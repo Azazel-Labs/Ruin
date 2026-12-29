@@ -4,8 +4,8 @@
 
 use super::super::Vec3;
 use super::super::flat::{
-    CAP_SHIFT, CLOSED, CULL_BACK, DASHED, DEPTH_BIAS, EDGE, FACING, FILL, FlatVertex, HEAD, JOIN_FIRST, JOIN_SECOND,
-    LINE, LIT, MATTE, MODE, OUTLINE, SECOND,
+    CAP_SHIFT, CLOSED, CULL_BACK, DASHED, EDGE, FACING, FILL, FlatVertex, HEAD, JOIN_FIRST, JOIN_SECOND, LINE, LIT,
+    MATTE, MODE, OUTLINE, SECOND,
 };
 use super::super::piece::{add, cross, dot, scale, sub, unit, unpack};
 use super::super::render3d::{Frame3d, SHINE, shone};
@@ -34,9 +34,9 @@ pub(super) struct Placed {
 
 /// A flat triangle on the image.
 pub(super) struct FlatTri {
-    /// Corners in sample coordinates, and the depth tested (1 / depth, a hair nearer).
+    /// Corners in sample coordinates, and the depth tested ([`Frame3d::nearness`], a hair nearer).
     pub(super) p: [[f32; 3]; 3],
-    /// 1 / each corner's depth, for interpolating with perspective.
+    /// 1 / each corner's depth, for interpolating with perspective: 1 without.
     iw: [f32; 3],
     /// Colors premultiplied, each by its corner's `iw`.
     c: [[f32; 4]; 3],
@@ -50,6 +50,8 @@ pub(super) struct FlatTri {
     flags: u32,
     /// Drawn where solids hide it rather than where they don't.
     hidden: bool,
+    /// Whether some of it is deeper than an orthographic view sees.
+    far: bool,
     pub(super) rows: [usize; 2],
 }
 
@@ -147,7 +149,7 @@ pub(super) fn place_vertex(fr: &Frame3d, v: &FlatVertex, hidden: bool) -> Option
         if mode == LIT {
             let n = unit(place([0.0; 3], 1.0, u, vv, v3(v, 16))).unwrap_or([0.0, 0.0, 1.0]);
             let n = if local { fr.place.spin(n) } else { n };
-            let eye = unit(sub(fr.eye, p)).unwrap_or(fr.forward);
+            let eye = unit(fr.toward_eye(p)).unwrap_or(fr.forward);
             out.normal = n;
             let shine = if flags & MATTE != 0 { 0.0 } else { SHINE };
             out.color = shone(color, n, v3(v, 20), eye, shine);
@@ -183,16 +185,18 @@ pub(super) fn place_vertex(fr: &Frame3d, v: &FlatVertex, hidden: bool) -> Option
     }
     let mut depth_at = 0.0;
     if mode == OUTLINE {
-        let to_eye = sub(fr.eye, a);
+        let to_eye = fr.toward_eye(a);
         let d2 = dot(to_eye, to_eye);
-        if d2 <= s * s {
-            return None;
-        }
-        let d = d2.sqrt();
-        let axis = scale(to_eye, 1.0 / d);
+        let axis = scale(to_eye, 1.0 / d2.sqrt());
         depth_at = fr.view(a)[2] - s;
-        a = add(a, scale(to_eye, s * s / d2));
-        s = s * (d2 - s * s).sqrt() / d;
+        // With no perspective it's the circle round the sphere's middle.
+        if !fr.even() {
+            if d2 <= s * s {
+                return None;
+            }
+            a = add(a, scale(to_eye, s * s / d2));
+            s = s * (d2 - s * s).sqrt() / d2.sqrt();
+        }
         let x = sub(fr.right, scale(axis, dot(fr.right, axis)));
         let x = if dot(x, x) < 1e-12 {
             sub(fr.up, scale(axis, dot(fr.up, axis)))
@@ -205,9 +209,9 @@ pub(super) fn place_vertex(fr: &Frame3d, v: &FlatVertex, hidden: bool) -> Option
     let p = at(a, s, u, vv, c);
     let o = at(a, s, u, vv, v3(v, 16));
     if flags & EDGE != 0 {
-        let m = sub(scale(add(p, o), 0.5), fr.eye);
+        let m = fr.toward_eye(scale(add(p, o), 0.5));
         let (n1, n2) = (fr.place.facing(v3(v, 20)), fr.place.facing(v3(v, 32)));
-        let seen = (dot(n1, n1) > 0.0 && dot(n1, m) < 0.0) || (dot(n2, n2) > 0.0 && dot(n2, m) < 0.0);
+        let seen = (dot(n1, n1) > 0.0 && dot(n1, m) > 0.0) || (dot(n2, n2) > 0.0 && dot(n2, m) > 0.0);
         if !seen {
             return None;
         }
@@ -365,7 +369,7 @@ pub(super) fn triangles(
             if mode == LIT && a.flags & CULL_BACK != 0 {
                 let n = add(add(a.normal, b.normal), c.normal);
                 let m = scale(add(add(a.world, b.world), c.world), 1.0 / 3.0);
-                if dot(n, sub(m, fr.eye)) > 0.0 {
+                if dot(n, fr.toward_eye(m)) < 0.0 {
                     continue;
                 }
             }
@@ -382,9 +386,10 @@ fn push(fr: &Frame3d, t: [Placed; 3], hidden: bool, ss: (usize, usize), size: (u
     let p = t.map(|v| {
         let img = v.img.unwrap_or_else(|| fr.screen(v.q));
         let depth = if v.img.is_some() { v.depth } else { v.q[2] };
-        [img[0] * ss.0 as f32, img[1] * ss.1 as f32, (1.0 + DEPTH_BIAS) / depth]
+        let near = fr.nudged(fr.nearness(depth), 1.0);
+        [img[0] * ss.0 as f32, img[1] * ss.1 as f32, near]
     });
-    if !p.iter().flatten().all(|v| v.is_finite()) {
+    if !p.iter().flatten().all(|v| v.is_finite()) || p.iter().all(|q| q[2] < 0.0) {
         return;
     }
     let y0 = p.iter().map(|q| q[1]).fold(f32::INFINITY, f32::min);
@@ -400,7 +405,7 @@ fn push(fr: &Frame3d, t: [Placed; 3], hidden: bool, ss: (usize, usize), size: (u
     if rows[0] >= rows[1] {
         return;
     }
-    let iw = t.map(|v| 1.0 / v.q[2]);
+    let iw = t.map(|v| 1.0 / fr.divisor(v.q[2]));
     let c = std::array::from_fn(|k| {
         let [r, g, b, a] = t[k].color;
         let w = iw[k];
@@ -419,6 +424,7 @@ fn push(fr: &Frame3d, t: [Placed; 3], hidden: bool, ss: (usize, usize), size: (u
         }),
         flags: t[0].flags,
         hidden,
+        far: p.iter().any(|q| q[2] < 0.0),
         rows,
     });
 }
@@ -451,12 +457,7 @@ pub(super) fn raster(
         (c, b, [0, 2, 1])
     };
     let area = area.abs();
-    let edge = |p: [f32; 3], q: [f32; 3]| {
-        let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
-        let keep = (dy == 0.0 && dx > 0.0) || dy > 0.0;
-        (p, dx, dy, if keep { 0.0 } else { f32::EPSILON })
-    };
-    let edges = [edge(b, c), edge(c, a), edge(a, b)];
+    let edges = [super::edge(b, c), super::edge(c, a), super::edge(a, b)];
     let xs = [a[0], b[0], c[0]];
     let x0 = (xs.iter().copied().fold(f32::INFINITY, f32::min) - 0.5).max(0.0).ceil() as usize;
     let x1 =
@@ -536,8 +537,11 @@ pub(super) fn raster(
                         continue;
                     }
                     let at = row + x;
+                    let d = w[0] * z[0] + w[1] * z[1] + w[2] * z[2];
+                    if t.far && d < 0.0 {
+                        continue;
+                    }
                     if let Some(depth) = depth {
-                        let d = w[0] * z[0] + w[1] * z[1] + w[2] * z[2];
                         let behind = depth[at];
                         if (t.hidden && d >= behind) || (!t.hidden && d <= behind) {
                             continue;

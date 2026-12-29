@@ -772,6 +772,7 @@ impl Document {
         }
         // An open select's list closes when a press lands outside it.
         self.close_selects_outside(target);
+        self.close_overlays_outside(user, target, pressed_at.0, pressed_at.1);
         // Where the touch really is says what it may scroll.
         let allowed = self.touch_action_of(origin);
         let t = &mut self.input.pointers.tracks[i];
@@ -1356,11 +1357,11 @@ impl Document {
             self.scroll_list_drag(&drag, t.list_scroll * dt.min(0.1));
             let response = self.move_pointer_list(i);
             if matches!(valid.outcome, KeyOutcome::Edited(_)) || matches!(response.outcome, KeyOutcome::Edited(_)) {
-                self.emit_event(crate::document::Event {
-                    user: t.user,
-                    node: drag.node,
-                    kind: crate::document::EventKind::Edited,
-                });
+                self.emit_event(crate::document::Event::new(
+                    t.user,
+                    drag.node,
+                    crate::document::EventKind::Edited,
+                ));
             }
         }
     }

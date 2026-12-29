@@ -1,6 +1,7 @@
 //! `text-box-trim` and `text-box-edge`: blocks' first and last lines trimmed to their text's edges.
 
 use super::*;
+use crate::style::computed::FontStyle;
 
 const SIZE: f32 = 20.0;
 
@@ -11,7 +12,7 @@ fn close(a: f32, b: f32) -> bool {
 /// The built-in font's edges, in pixels at [`SIZE`].
 fn edges() -> crate::text::FontEdges {
     let mut engine = TextEngine::new();
-    let font = engine.choose(&[Arc::from("sans-serif")], 400, false).font;
+    let font = engine.choose(&[Arc::from("sans-serif")], 400, FontStyle::Normal).font;
     let e = engine.font_edges(font);
     crate::text::FontEdges {
         ascent: e.ascent * SIZE,

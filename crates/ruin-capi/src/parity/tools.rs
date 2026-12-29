@@ -1,7 +1,7 @@
 //! What edits a value: fields, sliders, combos, colors and text.
 
 use ruin::document::Key;
-use ruin::im::{DragSpec, SpinSpec};
+use ruin::im::{DragSpec, Selected, SpinSpec};
 use ruin::widgets::ui;
 
 use super::{Part, Row, Step, has, no, str};
@@ -381,7 +381,7 @@ fn choices() -> Vec<Row> {
                 im: has(&["combo_with", "option"], |ui, v| {
                     ui.combo_with("Quality", ITEMS[v.at], |ui| {
                         for (i, item) in ITEMS.iter().enumerate() {
-                            if ui.option(item, i == v.at).clicked() {
+                            if ui.option(item, Selected::when(i == v.at)).clicked() {
                                 v.at = i;
                             }
                         }
@@ -414,7 +414,7 @@ fn choices() -> Vec<Row> {
                             str(ITEMS[(*v).at]),
                             Some(c!(|ui, v| {
                                 for (i, item) in ITEMS.iter().enumerate() {
-                                    if ruin_ui_option(ui, str(item), i == (*v).at).clicked {
+                                    if ruin_ui_option(ui, str(item), u32::from(i == (*v).at)).clicked {
                                         (*v).at = i;
                                     }
                                 }

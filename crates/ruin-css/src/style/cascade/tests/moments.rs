@@ -77,9 +77,49 @@ fn the_rules_of_a_moment_tried_alone_find_the_same_elements() {
         assert!(d.diags.is_empty(), "{:?}", d.diags);
         let found = both_ways(&mut d, moment);
         assert_eq!(found.len(), 18);
-        for (id, alone, among_all) in found {
+        let may: Vec<bool> = found.iter().map(|(id, ..)| may_exit(&d, id)).collect();
+        for ((id, alone, among_all), may) in found.into_iter().zip(may) {
             assert_eq!(alone, among_all, "{at}: #{id}");
             assert_eq!(alone, with.contains(&&*id), "{at}: #{id}");
+            // What tells most of the others apart misses none.
+            assert!(may || !alone || moment != Moment::Exit, "#{id} may");
+            assert!(!may || id != "plain", "#{id} has none of what they ask for");
         }
+    }
+}
+
+/// What [`RuleIndex::may_exit`] says of the element with this id.
+fn may_exit(d: &Doc, id: &str) -> bool {
+    let id = d.atoms.get(id);
+    let node = d
+        .tree
+        .descendants(d.tree.root())
+        .find(|&n| d.tree.element(n).is_some_and(|e| e.id == id));
+    d.index.may_exit(d.tree.element(node.unwrap()).unwrap())
+}
+
+#[test]
+fn an_exit_rule_for_every_element_may_be_for_any() {
+    let page = |rule: &str| {
+        doc(
+            "<div id='plain' class='b'></div>",
+            &format!("@-ruin-exit-style {{ {rule} }}"),
+        )
+    };
+    for rule in [
+        "* { opacity: 0 }",
+        ".a, * { opacity: 0 }",
+        ":not(.a) { opacity: 0 }",
+        ":is(.a, .b) { opacity: 0 }",
+    ] {
+        assert!(may_exit(&page(rule), "plain"), "{rule}");
+    }
+    for rule in [
+        ".a { opacity: 0 }",
+        "p { opacity: 0 }",
+        "#other { opacity: 0 }",
+        "[title] { opacity: 0 }",
+    ] {
+        assert!(!may_exit(&page(rule), "plain"), "{rule}");
     }
 }

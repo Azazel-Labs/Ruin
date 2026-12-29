@@ -187,11 +187,11 @@ bool ABerthPilot::Key(const FKey& Key, EInputEvent Event, float Amount)
 				// Held since stepping up to it, or since buying: each thing bought takes a press of its own.
 				return true;
 			}
-			return At->Panel->KeyInput(Key, bDown);
+			return At->Panel->KeyInput(Key, bDown ? ERuinPress::Down : ERuinPress::Up);
 		}
 		if (Key == EKeys::LeftMouseButton && Event != IE_Repeat)
 		{
-			return Pointer->Press(0, bDown);
+			return Pointer->Press(0, bDown ? ERuinPress::Down : ERuinPress::Up);
 		}
 		if (Event == IE_Pressed && (Key == EKeys::E || Key == EKeys::BackSpace))
 		{

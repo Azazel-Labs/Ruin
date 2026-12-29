@@ -127,8 +127,9 @@ public partial class CSharpSelftest : Node
         Same("methods",
             typeof(RuinPage).GetMethods(declared)
                 .Where(m => !m.IsSpecialName && !m.IsGenericMethod)
-                // An Array<Dictionary> is Array`1 by name.
-                .Select(m => Signature(m.ReturnType.Name.Split('`')[0], m.Name, m.GetParameters().Select(p => p.ParameterType.Name)))
+                // An Array<Dictionary> is Array`1 by name, and an enum is an int to Godot.
+                .Select(m => Signature(m.ReturnType.Name.Split('`')[0], m.Name,
+                    m.GetParameters().Select(p => p.ParameterType.IsEnum ? "Int32" : p.ParameterType.Name)))
                 .Order(StringComparer.Ordinal),
             methods
                 .Select(m => Signature(Typed(m["return"].AsGodotDictionary()), Pascal(m["name"].AsString()),
@@ -159,6 +160,13 @@ public partial class CSharpSelftest : Node
         Same("PageLoaded", heard, ["loaded"]);
         Check("diagnostics", page.GetDiagnostics(), "");
         Check("its place", page["go"].Rect, new Rect2(10, 10, 200, 30));
+
+        var picture = ImageTexture.CreateFromImage(Image.CreateEmpty(2, 2, false, Image.Format.Rgba8));
+        page.SetImageTexture("picture.png", picture, RuinAlpha.Transparent);
+#pragma warning disable CS0618 // As games said it before it had a name.
+        page.SetImageTexture("picture.png", picture, true);
+#pragma warning restore CS0618
+        page.SetImageTexture("picture.png", null);
 
         page["count"].Text = "Typed";
         Check("text", page["count"].Text, "Typed");

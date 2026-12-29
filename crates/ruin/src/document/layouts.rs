@@ -2,10 +2,11 @@
 //! names that isn't defined.
 
 use super::*;
+use crate::Change;
 use crate::layout::custom::{CustomLayout, Layouts};
 
 impl Document {
-    /// Defines `layout` as `name`: an element styled `display: layout(name)` lays its children out with it, its
+    /// Defines `layout` as `name`: an element styled `display: -ruin-layout(name)` lays its children out with it, its
     /// inputs read from custom properties `--name-<param>` (see [`crate::layout::custom`]). It replaces a layout
     /// defined as `name` before. The next update lays the page out anew.
     ///
@@ -15,7 +16,7 @@ impl Document {
     ///
     /// let mut doc = Document::from_html(
     ///     "page",
-    ///     r#"<div style="display: layout(radial); --radial-radius: 60px"><p>A</p><p>B</p><p>C</p></div>"#,
+    ///     r#"<div style="display: -ruin-layout(radial); --radial-radius: 60px"><p>A</p><p>B</p><p>C</p></div>"#,
     /// );
     /// let page = Viewport { width: 300.0, height: 300.0, auto_height: false };
     /// // Not yet defined: the page says so, and the element is laid out as a flow root.
@@ -55,7 +56,7 @@ impl Document {
     ///
     /// let mut doc = Document::from_html(
     ///     "page",
-    ///     r#"<div id="s" style="display: layout(steps); --steps-rise: 20px">
+    ///     r#"<div id="s" style="display: -ruin-layout(steps); --steps-rise: 20px">
     ///          <p style="width: 30px; height: 10px; margin: 0"></p>
     ///          <p style="width: 30px; height: 10px; margin: 0"></p>
     ///        </div>"#,
@@ -87,11 +88,12 @@ impl Document {
 
     /// Lays out with every layout in `layouts`, in place of those defined before: a host's set, given to each
     /// document it opens. The next update lays the page out anew, unless it's the set the document has.
-    pub fn set_layouts(&mut self, layouts: Layouts) {
-        if !Layouts::same(self.layouter.layouts(), &layouts) {
-            self.layouter.set_layouts(layouts);
+    pub fn set_layouts(&mut self, layouts: Layouts) -> Change {
+        let change = self.layouter.set_layouts(layouts);
+        if change.changed() {
             self.current = None;
         }
+        change
     }
 
     /// The custom layouts defined.
@@ -137,7 +139,7 @@ impl Document {
         }
     }
 
-    /// The elements `layouter` laid out as `display: layout(<name>)` of a layout that isn't defined, styled
+    /// The elements `layouter` laid out as `display: -ruin-layout(<name>)` of a layout that isn't defined, styled
     /// `styles`, as warnings: each lays its children out as `flow-root` does until it is.
     pub(crate) fn layout_diagnostics(&self, layouter: &Layouter, styles: &Styles, out: &mut Vec<Diagnostic>) {
         #[cfg(not(feature = "math"))]
@@ -174,7 +176,7 @@ impl Document {
                     node.source.unwrap_or(self.page),
                     node.span,
                     format!(
-                        "`{}` is `display: layout({name})`, but no layout is defined as `{name}`: it lays its \
+                        "`{}` is `display: -ruin-layout({name})`, but no layout is defined as `{name}`: it lays its \
                          children out as `flow-root` does",
                         self.selector(n)
                     ),

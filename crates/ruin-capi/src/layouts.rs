@@ -1,4 +1,4 @@
-//! Custom layouts authored in C or C++: an element styled `display: layout(name)` has its children placed by a
+//! Custom layouts authored in C or C++: an element styled `display: -ruin-layout(name)` has its children placed by a
 //! host callback. Callbacks must be deterministic and thread-safe: they can run on any thread, more than once
 //! per frame (to size the box, then to place its items), and must not re-enter document/core functions, retain
 //! borrowed arguments, throw exceptions or longjmp across Rust. They may call ruin_layout_items_* on the items
@@ -6,7 +6,6 @@
 
 #![cfg_attr(abi, values(RuinAvailable = RUIN_LAYOUT_*))]
 
-use std::ffi::c_char;
 use std::ffi::c_void;
 
 use crate::document::RuinDocument;
@@ -306,7 +305,7 @@ pub unsafe extern "C" fn ruin_layout_items_place(
 }
 
 /// Defines a host-authored layout under an ASCII identifier, replacing any defined there before: an element
-/// styled `display: layout(name)` has its children placed by `layout`. Layout "dial" with parameter "radius"
+/// styled `display: -ruin-layout(name)` has its children placed by `layout`. Layout "dial" with parameter "radius"
 /// reads the box's `--dial-radius`, and item parameter "turn" reads each child's `--dial-turn`; the two lists'
 /// names must be distinct. Params and their names are copied. After successful registration, data belongs to
 /// this registration until release; a rejected registration does not call release. If release is null, the
@@ -357,24 +356,20 @@ pub unsafe extern "C" fn ruin_document_define_layout(
 }
 
 /// Defines Ruin's radial layout under `name`, replacing any layout defined there before: an element styled
-/// `display: layout(name)` sets its children evenly around a circle, the first at the top, going clockwise.
+/// `display: -ruin-layout(name)` sets its children evenly around a circle, the first at the top, going clockwise.
 /// Its custom properties start with `--name-`: radius (a length), start (degrees the first item is turned by)
 /// and spread (degrees between items; 0 shares the whole circle); each child's `--name-turn` turns it on by
 /// that many degrees more. For example, define "radial", then use
-/// `display: layout(radial); --radial-radius: 120px`. Update the page afterwards.
+/// `display: -ruin-layout(radial); --radial-radius: 120px`. Update the page afterwards.
 ///
 /// # Safety
-/// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or live and exclusively used; `name` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_define_radial_layout(
-    doc: *mut RuinDocument,
-    name: *const c_char,
-    len: usize,
-) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_define_radial_layout(doc: *mut RuinDocument, name: RuinStr) -> RuinStatus {
     // SAFETY: the caller provides an exclusive document and readable name.
     unsafe {
         with_status(doc, |d| {
-            let name = utf8(name, len, "layout name")?;
+            let name = utf8(name, "layout name")?;
             if !identifier(name) || name.eq_ignore_ascii_case("none") {
                 return Err(Fail::range("invalid layout name"));
             }
@@ -388,9 +383,9 @@ pub unsafe extern "C" fn ruin_document_define_radial_layout(
 /// as `flow-root` does. Update the page afterwards.
 ///
 /// # Safety
-/// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or live and exclusively used; `name` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_remove_layout(doc: *mut RuinDocument, name: *const c_char, len: usize) -> bool {
+pub unsafe extern "C" fn ruin_document_remove_layout(doc: *mut RuinDocument, name: RuinStr) -> bool {
     // SAFETY: the caller provides an exclusive document and readable name.
-    unsafe { with(doc, false, |d| Ok(d.doc.remove_layout(utf8(name, len, "layout name")?))) }
+    unsafe { with(doc, false, |d| Ok(d.doc.remove_layout(utf8(name, "layout name")?))) }
 }

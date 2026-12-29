@@ -172,7 +172,7 @@ Give the page's entity a `RuinPanel`, and it stands where the entity is instead 
 ```rust
 commands.spawn((
     RuinPage::load(assets.load("shop.html")),
-    RuinPanel { size: Vec2::new(1280.0, 720.0), width: 1.8, curve: 40.0, ..default() },
+    RuinPanel { size: Vec2::new(1280.0, 720.0), width: 1.8, bend: Bend::Y(40.0), ..default() },
     Transform::from_xyz(0.0, 1.5, 0.0),
 ));
 ```
@@ -184,8 +184,8 @@ screen from any distance, what's in front hides it, and what the page lifts with
 | Field | Meaning |
 |---|---|
 | `size` | The size the page is laid out at, in CSS pixels. |
-| `width` | How wide the panel is in the world, along its curve. Its height follows from `size`. |
-| `curve` | How far it goes around its reader, in degrees; less than 0 bulges toward them. The page's own `-ruin-bend` comes first. |
+| `width` | How wide the panel is in the world, along its bend. Its height follows from `size`. |
+| `bend` | How it goes around its reader: `Bend::Y(40.0)` side to side, `Bend::X` top to bottom, `Bend::Dome` both ways, in degrees; less than 0 bulges toward them. The page's own `-ruin-host-bend` comes first. |
 | `brightness` | How bright its white is. Over 1, bright parts glow through the camera's bloom. |
 | `opacity` | How much of it shows. |
 | `ghost` | How much of its text shows through what's in front. |

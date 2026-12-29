@@ -13,10 +13,11 @@ use ferreal::prelude::*;
 use ruin::document::{AccessAction, Key, Pointing};
 use ruin::dom::NodeKind;
 use ruin::layout::Rect;
+use ruin::style::Bend;
 use ruin::text::TextFields;
 use ruin::{
-    Button, Document, FocusFrom, Input, KeyEvent, KeyOutcome, Modifiers, Narrator, NodeId, PadAxis, PadButton, PadKind,
-    Pointer, Response, Spoken, User, Viewport, WHEEL_LINE,
+    Button, Change, Document, FocusFrom, Input, KeyEvent, KeyOutcome, Modifiers, Narrator, NodeId, PadAxis, PadButton,
+    PadKind, Pointer, Response, Spoken, User, Viewport, WHEEL_LINE,
 };
 use ruin_capi::document::RuinDocument;
 
@@ -232,7 +233,7 @@ impl RuinView {
     fn set_element_style(&mut self, id: &str, property: &str, value: &str) -> bool {
         let mut taken = true;
         self.change(id, |doc, node| {
-            if let Err(why) = doc.set_style(node, property, Some(value)) {
+            if let Change::Failed(why) = doc.set_style(node, property, Some(value)) {
                 ferreal::error!("Ruin: {why}");
                 taken = false;
             }
@@ -387,7 +388,7 @@ impl RuinView {
     fn focus_element(&mut self, id: &str) -> bool {
         let Some(page) = &mut self.page else { return false };
         let node = page.doc.element_by_id(id);
-        (id.is_empty() || node.is_some()) && page.doc.focus(User::FIRST, node, FocusFrom::Keyboard)
+        (id.is_empty() || node.is_some()) && page.doc.focus(User::FIRST, node, FocusFrom::Keyboard).changed()
     }
 
     /// Where the element with `id` was drawn in the last frame, transforms and scrolling included: x, y, width and
@@ -453,11 +454,19 @@ impl RuinView {
             .map_or_else(Vec::new, |p| controls::custom(&p.doc, id, name))
     }
 
-    /// How far the page has its panel go around the reader, in degrees, as it is this frame of a transition: its root
-    /// element's `-ruin-bend`. Empty when it leaves that to the game.
+    /// How far the page has its panel go around the reader, in degrees, and which way (`ERuinBend`), as it is this frame of a
+    /// transition: its root element's `-ruin-host-bend`. Empty when it leaves that to the game.
     #[uoverride]
     fn page_curve(&self) -> Vec<f32> {
-        self.page.as_ref().and_then(|p| p.doc.curve()).into_iter().collect()
+        let Some(bend) = self.page.as_ref().and_then(|p| p.doc.host_bend()) else {
+            return Vec::new();
+        };
+        let way = match bend {
+            Bend::X(_) => 1.0,
+            Bend::Dome(_) => 2.0,
+            _ => 0.0,
+        };
+        vec![bend.degrees(), way]
     }
 
     /// The pointer on an element the game draws, as the game's own trace has it: `across` and `down` it, each from 0 to
@@ -705,7 +714,13 @@ impl RuinView {
             KeyEvent::up(&name, code)
         };
         let event = event
-            .with_mods(Modifiers::new(shift, mods & 2 != 0, mods & 4 != 0, mods & 8 != 0))
+            .with_mods(
+                Modifiers::NONE
+                    .with_shift(shift)
+                    .with_ctrl(mods & 2 != 0)
+                    .with_alt(mods & 4 != 0)
+                    .with_meta(mods & 8 != 0),
+            )
             .repeated(repeat);
         let response = page.input(self, Input::Key(event));
         page.act(response);
@@ -835,7 +850,7 @@ impl RuinView {
                 }
                 self.data.close();
                 let mut surface = Surface::new();
-                surface.core.set_blocks(self.reads_blocks());
+                surface.core.set_reads_blocks(self.reads_blocks());
                 self.opened += 1;
                 let page = Box::new(Page {
                     doc: doc.into(),

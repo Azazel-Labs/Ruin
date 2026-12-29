@@ -1,6 +1,6 @@
 use super::*;
 use crate::document::{Button, Damage, Input, Pointer, RenderNote, TRACE_CAPACITY, Viewport};
-use crate::remote::{Device, Line, Link, PageFrame, Viewer, ViewerEvent, pipe};
+use crate::remote::{Device, Line, Link, PageFrame, PickBy, Viewer, ViewerEvent, pipe};
 use crate::render::{FrameCosts, RenderFallback};
 
 const VIEW: Viewport = Viewport {
@@ -43,8 +43,11 @@ impl Both {
 
     fn frame(&mut self) -> Vec<ViewerEvent> {
         let damage = self.page.update(VIEW);
-        self.device
-            .follow("hud", &mut self.page, PageFrame::new(damage != Damage::None, 1.0));
+        self.device.follow(
+            "hud",
+            &mut self.page,
+            PageFrame::new(1.0).with_changed(damage != Damage::None),
+        );
         self.page.give_back_damage(damage);
         self.device.poll();
         self.viewer.poll()
@@ -101,7 +104,7 @@ fn every_frame_is_told_of_once_and_some_with_costs() {
     // They're what the list costs drawn afresh, though the glyphs were kept from the count before.
     let list = both.page.current().unwrap().display_list.clone();
     let costs = FrameCosts::of_list(&list, both.page.engine_mut());
-    let fresh = FrameReport::of(&both.page, &costs, false, ROWS);
+    let fresh = FrameReport::of(&both.page, &costs, CostSource::List, ROWS);
     for r in &counted {
         assert_eq!((r.total, &r.elements), (fresh.total, &fresh.elements));
     }
@@ -123,7 +126,8 @@ fn what_the_renderer_did_comes_with_the_frame() {
     let mut all = Vec::new();
     for i in 0..10u64 {
         let damage = both.page.update(VIEW);
-        both.device.follow("hud", &mut both.page, PageFrame::new(false, 1.0));
+        both.device
+            .follow("hud", &mut both.page, PageFrame::new(1.0).with_changed(false));
         both.page.give_back_damage(damage);
         both.device.poll();
         all.extend(reports(both.viewer.poll()).0);
@@ -215,8 +219,8 @@ fn an_element_is_picked_and_followed() {
         both.page.element_by_id("bar").unwrap(),
         both.page.element_by_id("label").unwrap(),
     );
-    assert_eq!(picked(&mut both, false), Some(Some(bar)));
-    assert_eq!(picked(&mut both, true), Some(Some(label)));
+    assert_eq!(picked(&mut both, PickBy::Pointer), Some(Some(bar)));
+    assert_eq!(picked(&mut both, PickBy::Paint), Some(Some(label)));
     let told = |events: Vec<ViewerEvent>| {
         events.into_iter().rev().find_map(|e| match e {
             ViewerEvent::Element { node, details, .. } => Some((node, *details)),

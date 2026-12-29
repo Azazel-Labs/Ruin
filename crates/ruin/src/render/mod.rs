@@ -147,15 +147,15 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use crate::paint::cpu::{
-    Emoji, Emojis, GlyphMask, MaskScratch, Motion, Seen, WORLD_EM, WORLD_LEVELS, Xf, blur_mask, clip_key,
+    Emoji, EmojiAt, Emojis, GlyphMask, MaskScratch, Motion, Seen, WORLD_EM, WORLD_LEVELS, Xf, blur_mask, clip_key,
     clip_mask_with, field_at, glyph_mask, host_shape, image_sampling, level_sampling, path_mask_with, round_px,
     sampling_scales, snap_glyph, snap_glyph_at, snap_glyph_x, snap_glyph_y, snap_path,
 };
 use crate::paint::image::Image;
 use crate::paint::vector::{self, MaskKey};
 use crate::paint::{
-    Brush, ClipPath, Cmd, Dash, DisplayList, GlyphPos, ImageFilter, NodeId, Paint, RRect, Rgba8, Splice, Spread, Stop,
-    Tile, fit,
+    Brush, ClipPath, Cmd, Dash, DisplayList, DrawnIn, GlyphPos, ImageFilter, NodeId, Paint, RRect, Rgba8, Splice,
+    Spread, Stop, Tile, fit,
 };
 use crate::style::computed::BlendMode;
 use crate::style::corner;

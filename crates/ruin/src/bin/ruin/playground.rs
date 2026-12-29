@@ -57,16 +57,15 @@ const MAX_HEAD: usize = 16 << 10;
 /// The largest image side drawn, in device pixels; taller pages are cut off there, and said to be.
 const MAX_SIDE: u32 = 8192;
 
-/// Starts the server on `port` (any free one for 0) and serves until the process is stopped.
-pub fn serve(port: u16, open: bool) -> Result<(), String> {
+/// Starts the server on `port` (any free one for 0) and serves until the process is stopped, with `then` given its
+/// address once it's up.
+pub fn serve(port: u16, then: impl FnOnce(&str)) -> Result<(), String> {
     let listener = TcpListener::bind(("127.0.0.1", port))
         .map_err(|e| format!("can't listen on 127.0.0.1:{port}: {e} (choose another port with --port)"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let url = format!("http://127.0.0.1:{port}/");
     eprintln!("Ruin playground at {url} (Ctrl+C stops it)");
-    if open && let Err(e) = open_browser(&url) {
-        eprintln!("can't open a browser ({e}): open {url} yourself");
-    }
+    then(&url);
     let state = Arc::new(State {
         gpu: Mutex::new(None),
         page: page_html(),
@@ -130,6 +129,13 @@ impl Gpu {
 
     fn max_side(&self) -> u32 {
         self.device.limits().max_texture_dimension_2d.min(MAX_SIDE)
+    }
+}
+
+/// Opens `url` in the user's browser, or tells them to when it can't.
+pub fn open_in_browser(url: &str) {
+    if let Err(e) = open_browser(url) {
+        eprintln!("can't open a browser ({e}): open {url} yourself");
     }
 }
 

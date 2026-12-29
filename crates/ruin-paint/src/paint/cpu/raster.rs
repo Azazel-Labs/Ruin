@@ -311,6 +311,7 @@ pub(crate) struct Raster {
     /// Glyph and path masks drawn before, shared with the rasters drawing bands of the page ([`band`]).
     pub(crate) glyphs: Arc<FastMap<GlyphMaskKey, GlyphMask>>,
     pub(crate) paths: Arc<FastMap<vector::MaskKey, GlyphMask>>,
+    pub(crate) cuts: Cuts,
     /// Glyphs' distance fields: big and scaled text.
     pub(crate) fields: Arc<Fields>,
     /// Which text is drawn from them ([`DisplayList::text_fields`]).
@@ -591,7 +592,7 @@ impl Raster {
 
     /// Plans how `list`'s projections are drawn ([`crate::paint::projection_layers`]), before drawing it.
     pub(crate) fn plan(&mut self, list: &DisplayList) {
-        self.projection_plan = crate::paint::projection_layers(&list.cmds, false);
+        self.projection_plan = crate::paint::projection_layers(&list.cmds, crate::paint::DrawnIn::Page);
     }
 
     /// Keeps a path's mask for the next drawing, but in a band's raster.
@@ -723,7 +724,7 @@ impl Raster {
             }
             Cmd::PushClipPath(c) => {
                 let xf = self.xf();
-                if let Some(e) = exact_clip(c, &xf) {
+                if let Some(e) = exact_clip_snapped(c, &xf, &crate::paint::edges::Units::Drawn, &mut self.cuts) {
                     let b = e.bounds();
                     // One that reaches nowhere has no parts, and covers nothing (as `ruin::render` encodes it).
                     let parts = match b == [0.0; 4] {
@@ -995,7 +996,9 @@ impl Raster {
                 } => {
                     for ((d, s), m) in dst[row.clone()].iter_mut().zip(&top.px[row.clone()]).zip(&px[row]) {
                         if s[3] > 0.0 {
-                            let shown = mask_value(space.encoded(*m), *luminance, *inverted);
+                            let by = MaskBy::when(*luminance);
+                            let shown = mask_value(space.encoded(*m), by);
+                            let shown = if *inverted { 1.0 - shown } else { shown };
                             blend(d, *s, top.opacity * shown);
                         }
                     }
@@ -1445,55 +1448,6 @@ impl Raster {
         {
             drop(cache);
             Arc::make_mut(&mut self.paths).insert(key, fresh);
-        }
-    }
-
-    /// Blends `c`, or `gradient` when there is one, through `mask`, with its top-left pixel at (`mx`, `my`) in
-    /// local coordinates. Through a transform that doesn't land it on whole pixels, the mask is filtered
-    /// bilinearly.
-    pub(crate) fn mask(&mut self, mask: &GlyphMask, mx: i32, my: i32, c: [f32; 4], gradient: Option<&PathGradient>) {
-        let space = self.space;
-        let color = |xf: &Xf, x: usize, y: usize| match gradient {
-            None => c,
-            Some(g) => space.ink(sample(&g.stops, g.t(local(xf, x, y)))),
-        };
-        let (mw, mh) = (mask.w as i32, mask.h as i32);
-        let Some(reg) = self.region([mx as f32, my as f32, (mx + mw) as f32, (my + mh) as f32]) else {
-            return;
-        };
-        let xf = self.xf();
-        if xf.whole_pixels() && gradient.is_none() && !self.per_pixel {
-            let (mx, my) = (mx + xf.fwd[4] as i32, my + xf.fwd[5] as i32);
-            for y in reg.y0..reg.y1 {
-                let row = (y as i32 - my) as usize * mask.w;
-                let (a, b) = (row + (reg.x0 as i32 - mx) as usize, row + (reg.x1 as i32 - mx) as usize);
-                let whole = self.clip_interior(y, reg);
-                self.put_mask_row(y, reg.x0, &mask.cov[a..b], c, whole);
-            }
-            return;
-        }
-        if xf.whole_pixels() {
-            let (mx, my) = (mx + xf.fwd[4] as i32, my + xf.fwd[5] as i32);
-            for y in reg.y0..reg.y1 {
-                let (row, inside) = ((y as i32 - my) as usize, self.inside(y, reg));
-                for x in reg.x0..reg.x1 {
-                    let a = mask.cov[row * mask.w + (x as i32 - mx) as usize];
-                    if a > 0.0 {
-                        self.put_within(x, y, color(&xf, x, y), a, inside);
-                    }
-                }
-            }
-            return;
-        }
-        for y in reg.y0..reg.y1 {
-            let inside = self.inside(y, reg);
-            for x in reg.x0..reg.x1 {
-                let [lx, ly] = local(&xf, x, y);
-                let a = bilinear(mask, lx - mx as f32 - 0.5, ly - my as f32 - 0.5);
-                if a > 0.0 {
-                    self.put_within(x, y, color(&xf, x, y), a, inside);
-                }
-            }
         }
     }
 }

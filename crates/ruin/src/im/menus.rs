@@ -3,7 +3,7 @@
 use crate::components::PopupSide;
 use crate::components::combo::{self, Combo};
 use crate::components::menu::{self, Focus};
-use crate::document::{Document, EventKind, FocusFrom, Key, NodeId, Rect};
+use crate::document::{Document, EventKind, FocusFrom, Key, Modifiers, NodeId, Rect};
 
 use crate::im::{Context, Kind, Response, Ui, mix, shown_part};
 
@@ -73,6 +73,7 @@ impl Ui<'_> {
         }
         st.pick = pick;
         let open = pick == id;
+        self.cx.popup_open |= open;
         self.doc.set_class(node, "open", open);
         menu::tab_stop(self.doc, node);
         if open && clicks > 0 {
@@ -193,6 +194,7 @@ impl Ui<'_> {
             );
         }
         let (open, at) = (st.open, st.pos);
+        self.cx.popup_open |= open;
         self.doc.set_class(popup, "open", open);
         if open {
             let (x, y) = at;
@@ -280,7 +282,8 @@ impl Context {
             let command = match event.kind {
                 EventKind::Key { key, shift } => {
                     self.menu_nav.reset_search(user);
-                    menu::key(doc, node, key, shift).or_else(|| combo::key(doc, user, node, key, shift))
+                    menu::key(doc, node, key, Modifiers::NONE.with_shift(shift))
+                        .or_else(|| combo::key(doc, user, node, key, shift))
                 }
                 EventKind::Text { ref text, time } => self.menu_nav.text(doc, user, node, text, time),
                 _ => None,

@@ -64,6 +64,9 @@ pub enum Scene {
     GridStart,
     /// [`Scene::TableCell`]'s change in that grid. Ruin's only, run only when asked for by key.
     GridCell,
+    /// A level editor's viewport ([`crate::gizmos`]): [`crate::gizmos::POINTS`] handles, a gizmo and lines, drawn again
+    /// each frame while one handle is dragged. Ruin's only, run only when asked for by key.
+    Gizmos,
     /// [`Scene::Hover`] while its frames are recorded, as the inspector's Record does: each frame's costs are counted
     /// and it's recorded, by a recorder that's full from the first. Ruin's only, run only when asked for by key.
     HoverRecorded,
@@ -100,6 +103,7 @@ pub const RUIN_ONLY: &[Scene] = &[
     Scene::TableCell,
     Scene::GridStart,
     Scene::GridCell,
+    Scene::Gizmos,
     Scene::HoverRecorded,
     Scene::Document { skips: true },
     Scene::Document { skips: false },
@@ -131,6 +135,7 @@ impl Scene {
             Scene::TableCell => "table-cell",
             Scene::GridStart => "grid-start",
             Scene::GridCell => "grid-cell",
+            Scene::Gizmos => "gizmos",
             Scene::HoverRecorded => "hover-recorded",
             Scene::Document { skips: true } => "document",
             Scene::Document { skips: false } => "document-whole",
@@ -162,6 +167,7 @@ impl Scene {
             Scene::TableCell => "Table cell",
             Scene::GridStart => "Grid start",
             Scene::GridCell => "Grid cell",
+            Scene::Gizmos => "Gizmos",
             Scene::HoverRecorded => "Hover recorded",
             Scene::Document { skips: true } => "Document",
             Scene::Document { skips: false } => "Document whole",
@@ -195,6 +201,7 @@ impl Scene {
             | Scene::Effects
             | Scene::Stress
             | Scene::Hud
+            | Scene::Gizmos
             | Scene::Document { .. } => (60, 30),
         }
     }

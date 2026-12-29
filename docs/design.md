@@ -710,7 +710,7 @@ time, for the page under the mouse.
 An engine drives all of it through `ruin::reflector::PageInspector`: it offers the page's input there first, and after
 each update hands over what changed and, when it can say, how its renderer drew the frame. So recording frames, their
 costs, frame capture, Close and the clicked source line work the same in every host, and a new host has one thing to
-connect. The C API is the same behind `ruin_document_enable_inspector`, with `ruin_document_open_inspector` for a debug
+connect. The C API is the same behind `ruin_document_enable_inspector`, with `ruin_document_show_inspector` for a debug
 menu or a device without a keyboard; `ruin_core_update` reports the drawing by itself.
 
 ### Remote inspection
@@ -846,7 +846,8 @@ Attributes cover identity/classes, inline styles, media addresses, control value
 and SVG geometry/presentation. `data-*` supports selectors, bindings and host data. `navkeys="app"` gives a widget
 its own directional keys and committed text after native controls; `navkeys="dpad"` leaves controls Left and
 Right (a checkbox turns off and on) and moves the focus on Up and Down, for menus driven by a pad. `navscope`
-keeps directional focus inside an element (Tab still leaves). See [input.md](input.md) for routing and [engines.md](engines.md) for host drawing and
+keeps directional focus inside an element (Tab still leaves), and `-ruin-spatial-navigation-contain: contain` looks
+inside it before beyond it. See [input.md](input.md) for routing and [engines.md](engines.md) for host drawing and
 textures. An `on<event>` name does not install an embedded script runtime; the host implements behavior.
 SVG presentation attributes enter the author cascade below author stylesheet rules. Unknown or unsupported
 features should be reported; known implementation differences remain listed under [Status](#status).
@@ -854,12 +855,12 @@ features should be reported; known implementation differences remain listed unde
 ### Selectors
 
 Type, `.class`, `#id`, `*`, `[attr]` and `[attr=value]`, compound selectors (`button.primary`), descendant (`a b`) and
-child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combinators, selector lists, and the pseudo-classes `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, their per-user forms `:hover-by(n)`, `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`, `:disabled`, `:enabled`, `:checked`, `:open`, `:placeholder-shown`, `:root`, `:scope`,
+child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combinators, selector lists, and the pseudo-classes `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, their per-user forms `:hover-by(n)`, `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`, `:disabled`, `:enabled`, `:checked`, `:open`, `:modal`, `:popover-open`, `:placeholder-shown`, `:root`, `:scope`,
 `:empty`, `:any-link`, `:link`, `:visited`, `:defined`, `:state()`, `:target`, `:dir()`, the form states `:required`, `:optional`,
 `:read-only`, `:read-write`, `:default`, `:indeterminate`, `:valid`, `:invalid`, `:user-valid`, `:user-invalid`,
 `:in-range` and `:out-of-range`,
 `:first-child`, `:last-child`, `:only-child`, `:nth-child(an+b)`, `:nth-last-child()`, `:nth-of-type()`,
-`:nth-last-of-type()`, `:first-of-type`, `:last-of-type` and `:only-of-type` (`odd`, `even`, `3`, `2n+1`, `-n+3`), for drag and drop `:dragging`, `:drop` (`:drop(valid)`) and `:drop(active)`, and Ruin's `:nav-blocked` and `:nav-blocked()` (see [input](input.md)).
+`:nth-last-of-type()`, `:first-of-type`, `:last-of-type` and `:only-of-type` (`odd`, `even`, `3`, `2n+1`, `-n+3`), for drag and drop `:-ruin-drag`, `:-ruin-drop` (`:-ruin-drop(valid)`) and `:-ruin-drop(active)`, and Ruin's `:nav-blocked` and `:nav-blocked()` (see [input](input.md)).
 Sibling combinators follow
 [Selectors](https://www.w3.org/TR/selectors-4/#adjacent-sibling-combinators): they compare element siblings
 under the same parent, skipping text/comments; hidden elements still count. Mixed child/descendant/sibling
@@ -868,9 +869,18 @@ The pseudo-elements are `::before`, `::after`, `::marker`, `::placeholder` (the 
 that's its placeholder), `::first-letter` (a generated box before the rest of its text node, which stays whole in the
 document: `Tree::letter_len` says how much of a text's start isn't laid out in its own place), `::first-line` (each element with text in
 the line gets a node that has its style there and is never rendered; the text is laid out in those styles for its first
-line, and what's after it in its own) and `::selection` (`color` and `background-color`; it's no box, so its rules are
-matched when a selection is drawn, for the elements it's in, and never when styles are computed). A rule for the last
-four keeps the declarations that apply to it, and warns about the rest.
+line, and what's after it in its own) and the highlights: `::selection`, `::highlight(name)`, `::target-text`,
+`::spelling-error` and `::grammar-error`. A highlight is no box, so its rules are matched when text is highlighted, for
+the elements that text is in, and never when styles are computed: a page that highlights nothing does no work for them.
+Each property goes down from highlight to highlight, not from the element. They take what draws text another way and
+moves none of it: `color`, `background-color`, the `text-decoration` properties, `text-underline-offset` and `-position`,
+`text-shadow` and `-webkit-text-fill-color`. A rule for `::placeholder`, `::first-letter`, `::first-line` or a highlight
+keeps the declarations that apply to it, and warns about the rest.
+
+What's highlighted is a `TextRange`, two places in the document's own text nodes. `text_range.rs` finds where that is in
+the laid-out text, whose white space is collapsed and whose letters `text-transform` may have changed, by going through
+both side by side. The highlights are worked out again when they or the layout change or something is restyled, and only
+the texts whose highlights came out different are painted.
 
 The rule index separates descendant dependencies from preceding/following-sibling dependencies for class, ID,
 attribute and interaction-state changes, including tests nested in logical pseudo-classes and position filters. A run of `+` visits only its
@@ -996,7 +1006,7 @@ has only the accepted value subset shown by `ruin spec`.
 
 | Group | Properties |
 |---|---|
-| Box | `display` (`block`, `flow-root`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `table`, `inline-table`, `table-row`, `table-cell`, `table-row-group`, `table-header-group`, `table-footer-group`, `table-column`, `table-column-group`, `table-caption`, `list-item`, `ruby`, `ruby-text`, `math`, `none`, and Ruin's `layout(<name>)`, a layout the app defines, its inputs custom properties), `position` (`static`, `relative`, `absolute`, `fixed`), `z-index`, `inset`, `top`/`right`/`bottom`/`left`, `anchor-name`, `position-anchor`, `anchor-scope`, `position-area`, `position-try-fallbacks`, `position-try-order`, `position-try`, `@position-try`, `position-visibility`, `anchor()`, `anchor-size()` and `anchor-center` (see [anchor.md](anchor.md)), `width` and `height` (lengths, `auto`, `min-content`, `max-content`, `fit-content`, `stretch`), `min-*`, `max-*`, `aspect-ratio`, `box-sizing`, `field-sizing` (`fixed`, `content`), `will-change`, `overflow` and `overflow-x`/`-y`/`-inline`/`-block` (`visible`, `hidden`, `clip`, `scroll`, `auto`), `scrollbar-gutter` (`auto`, `stable`, `both-edges`), `scrollbar-width` (`auto`, `thin`, `none`), `scrollbar-color`, `scroll-behavior`, `scroll-snap-type`, `scroll-snap-align`, `scroll-snap-stop`, `scroll-padding*` and `scroll-margin*` (with logical longhands), `overscroll-behavior` and `overscroll-behavior-x`/`-y`/`-inline`/`-block` (`auto`, `contain`, `none`), `overflow-anchor` (`auto`, `none`), `float` (`left`, `right`), `clear` (`left`, `right`, `both`), `shape-outside` (a basic shape, `margin-box`, `border-box`, `padding-box`, `content-box`, a gradient, `url()`, `image-set()`), `shape-margin`, `shape-image-threshold`, `contain` (`layout`, `paint`, `style`, `size`, `inline-size`, `content`, `strict`; style containment scopes quotation depth and counter mutations; size containment sizes the box as if empty in its axes, with the inline axis horizontal), `content-visibility` (`visible`, `auto`, `hidden`), `contain-intrinsic-size` with `-width`, `-height`, `-inline-size` and `-block-size` (`none`, a length, and `auto` before either) |
+| Box | `display` (`block`, `flow-root`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `table`, `inline-table`, `table-row`, `table-cell`, `table-row-group`, `table-header-group`, `table-footer-group`, `table-column`, `table-column-group`, `table-caption`, `list-item`, `ruby`, `ruby-text`, `math`, `none`, and Ruin's `-ruin-layout(<name>)`, a layout the app defines, its inputs custom properties), `position` (`static`, `relative`, `absolute`, `fixed`), `z-index`, `inset`, `top`/`right`/`bottom`/`left`, `anchor-name`, `position-anchor`, `anchor-scope`, `position-area`, `position-try-fallbacks`, `position-try-order`, `position-try`, `@position-try`, `position-visibility`, `anchor()`, `anchor-size()` and `anchor-center` (see [anchor.md](anchor.md)), `width` and `height` (lengths, `auto`, `min-content`, `max-content`, `fit-content`, `stretch`), `min-*`, `max-*`, `aspect-ratio`, `box-sizing`, `field-sizing` (`fixed`, `content`), `will-change`, `overflow` and `overflow-x`/`-y`/`-inline`/`-block` (`visible`, `hidden`, `clip`, `scroll`, `auto`), `scrollbar-gutter` (`auto`, `stable`, `both-edges`), `scrollbar-width` (`auto`, `thin`, `none`), `scrollbar-color`, `scroll-behavior`, `scroll-snap-type`, `scroll-snap-align`, `scroll-snap-stop`, `scroll-padding*` and `scroll-margin*` (with logical longhands), `overscroll-behavior` and `overscroll-behavior-x`/`-y`/`-inline`/`-block` (`auto`, `contain`, `none`), `overflow-anchor` (`auto`, `none`), `float` (`left`, `right`), `clear` (`left`, `right`, `both`), `shape-outside` (a basic shape, `margin-box`, `border-box`, `padding-box`, `content-box`, a gradient, `url()`, `image-set()`), `shape-margin`, `shape-image-threshold`, `contain` (`layout`, `paint`, `style`, `size`, `inline-size`, `content`, `strict`; style containment scopes quotation depth and counter mutations; size containment sizes the box as if empty in its axes, with the inline axis horizontal), `content-visibility` (`visible`, `auto`, `hidden`), `contain-intrinsic-size` with `-width`, `-height`, `-inline-size` and `-block-size` (`none`, a length, and `auto` before either) |
 | Spacing | `margin`, `padding`, and their sides; `gap`, `row-gap`, `column-gap` (and by their old names, `grid-gap`, `grid-row-gap`, `grid-column-gap`); logical properties: `margin-block`/`-inline` and `padding-block`/`-inline` with their `-start`/`-end` sides, `inset-block`/`-inline` and sides, `border-block`/`-inline` with sides and `-width`/`-style`/`-color`, `border-start-start-radius` and the other three corners, `inline-size`, `block-size` and their `min-`/`max-` forms (block and inline sides follow `writing-mode`, inline sides swapped by `direction: rtl`) |
 | Flex | `flex`, `flex-direction`, `flex-wrap` (with `balance`, which shares items out so the longest line is as short as it can be), `flex-line-count`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-basis` (with `content`), `order` (also for grid auto-placement), `justify-content`, `align-items`, `align-self` (`self-start` and `self-end` follow the item's own `direction`), `align-content`, each with `safe` or `unsafe` before a positional keyword |
 | Alignment, flex and grid | `justify-items`, `justify-self`, `place-content`, `place-items`, `place-self` |
@@ -1010,10 +1020,10 @@ has only the accepted value subset shown by `ruin spec`.
 | Tables | `border-collapse`, `border-spacing` (one or two lengths), `caption-side` (`top`, `bottom`), `empty-cells`, `table-layout` (`auto`, `fixed`); on a table's parts, `visibility: collapse` (rows, columns and groups of them), `vertical-align` and the border style `hidden` |
 | Paint | `background` / `background-image` (any number of layers) / `background-color`, `background-size` (lengths, `auto`, `cover`, `contain`), `background-position` (one to four values, including edge offsets), `background-repeat` (`repeat`, `no-repeat`, `round`, `space`, `repeat-x`, `repeat-y`), `background-position-x`/`-y` (with edge offsets), `background-clip` (`border-box`, `padding-box`, `content-box`, `text`), `background-origin`, `background-attachment` (`scroll`, `fixed`, `local`), `background-blend-mode` (all sixteen modes), `linear-gradient()`, `radial-gradient()` (`circle`/`ellipse`, an extent keyword or explicit radii: one length for a circle, two lengths or percentages for an ellipse), `repeating-linear-gradient()`, `repeating-radial-gradient()`, `conic-gradient()` (`from`, `at`, stops at angles or percentages), `repeating-conic-gradient()`, `url()` images (loaded as an `img`'s `src` is; `image-rendering` applies), `image-set()` of those and gradients (also in `border-image-source` and `list-style-image`), `border`, `border-width`/`-color`/`-style` (`solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`) per side, `border-radius` per corner, with one radius or two (`50% / 60% 40%`), `corner-shape` and its longhands by corner, side and writing direction (`round`, `squircle`, `square`, `bevel`, `scoop`, `notch`, `superellipse()`), `box-shadow` (outer and inset), `outline`, `outline-width`/`-style`/`-color`/`-offset`, `opacity`, `isolation` (`auto`, `isolate`; see Opacity), `mix-blend-mode` (all sixteen modes; see Blend modes), `filter` (`blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`, `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`; see Filters), `color`, `clip-path` (`url()`, or `inset()`, `xywh()`, `rect()`, `circle()`, `ellipse()`, `polygon()`, `path()` or `shape()` in any geometry box, or a box alone) |
 | Text | `font` (style, small caps, weight, width, size, line height and family; resets feature settings, kerning, variants, optical sizing, size adjustment and variation settings), `font-family`, `font-size`, `font-weight`, `font-style` (`oblique` with an angle too), `font-width` (and `font-stretch`: a percentage or a keyword), `font-variation-settings`, `font-optical-sizing` (`auto`, `none`), `font-size-adjust` (`none`, or a number or `from-font`, by `ex-height`, `cap-height`, `ch-width`, `ic-width` or `ic-height`), `font-synthesis` and its `-weight`, `-style`, `-small-caps` and `-position` longhands (the last two read, with no effect: neither is synthesized), `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; sets the containing block's paragraph base as well as box order and start/end alignment), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`, `break-spaces`, or a `white-space-collapse` and `text-wrap-mode` pair), `white-space-collapse` (`collapse`, `discard`, `preserve`, `preserve-breaks`, `preserve-spaces`, `break-spaces`), `text-wrap` and its `text-wrap-mode` (`wrap`, `nowrap`) and `text-wrap-style` (`auto`, `balance`, `pretty`, `stable`) longhands, `tab-size` (a number or a length), `text-indent` (a length, `each-line`; not `hanging` or a percentage), `word-spacing` (a length), `text-align: justify`, `text-align-last` (not `match-parent`), `text-justify` (`auto`, `none`, `inter-word`, `inter-character`, `distribute`), `hyphens` (`none`, `manual`, `auto` as `manual`), `hyphenate-character` (`auto` or one character), `hyphenate-limit-chars` (read, with no effect), `line-break` (`auto` as `strict`, `loose`, `normal`, `strict`, `anywhere`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `keep-all`, `break-all`, `break-word`), `text-overflow: ellipsis`, `line-clamp` (and `-webkit-line-clamp`: `none` or a number of lines), `text-fit` (`none`, `grow`, `shrink`; `consistent`, `per-line`, `per-line-all`, or Ruin's `box`; a percentage limit), `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `font-feature-settings` (four printable ASCII characters per tag, optional on/off or integer value; overrides variants), `font-kerning` (`auto`, `normal`, `none`), `font-variant` and its `-ligatures`, `-caps`, `-position`, `-east-asian`, `-alternates` (`historical-forms`, `stylistic()`, `styleset()`, `character-variant()`, `swash()`, `ornaments()`, `annotation()`, named by `@font-feature-values`) longhands, `font-palette` (`normal`, `light`, `dark`, a name of `@font-palette-values`, `palette-mix()`), `font-variant-numeric` (`normal`, `lining-nums`, `oldstyle-nums`, `proportional-nums`, `tabular-nums`, `diagonal-fractions`, `stacked-fractions`, `ordinal`, `slashed-zero`: OpenType features the font may lack), `-webkit-text-fill-color`, `-webkit-text-stroke` (`-width`, `-color`), `vertical-align`, `text-decoration` (`-line`, `-color`, `-thickness`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-underline-offset`, `text-underline-position`, `text-decoration-skip-ink`, `text-emphasis` (`-style`, `-color`, `-position`), `text-shadow`, `ruby-position` (`over`, `under`, `alternate`), `ruby-align` (`start`, `center`, `space-between`, `space-around`), `ruby-merge` (`separate`, `merge`, `auto`), `text-box`, `text-box-trim` (`none`, `trim-start`, `trim-end`, `trim-both`) and `text-box-edge` (`auto` and every `text-edge` pair, plus Ruin's `ink`), `@font-face` (`font-family`, `src` with TrueType, OpenType and WOFF2 files, `font-weight`, `font-style`, `font-width` (and `font-stretch`), `font-variation-settings`, `font-feature-settings`, `size-adjust`, `ascent-override`, `descent-override`, `line-gap-override`, `unicode-range`, `font-display`), `@font-palette-values` (`font-family`, `base-palette`, `override-colors`), `@font-feature-values`; `writing-mode` (`horizontal-tb`, `vertical-rl`, `vertical-lr`, `sideways-rl`, `sideways-lr`), `text-orientation` (`mixed`, `upright`, `sideways`) and `text-combine-upright` (`none`, `all`) |
-| Motion | `transform` (`translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms, and the 3D functions), `perspective`, `perspective-origin`, `backface-visibility`, `transform-style`, the `translate`, `rotate` and `scale` properties (applied in that order before `transform`), `transform-origin`, `transform-box`, CSS Motion Path's `offset-path` (`none`, `path()`, `shape()`, `ray()`, `circle()`, `ellipse()`, `inset()`, `xywh()`, `rect()`, `polygon()`, a `<coord-box>`), `offset-distance`, `offset-rotate`, `offset-anchor`, `offset-position` and `offset` (2D; `url()` paths are an error that says so), `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on the properties [Animation](#animation) lists, and on custom properties registered with `@property`, which move whatever reads them (gradient stops included) by restyling; `@keyframes` animations with `animation-timeline` (`auto`, `none`, `scroll()`, `view()`, named timelines), `animation-range` (and `-start`, `-end`), `scroll-timeline`, `view-timeline` (with their `-name`, `-axis` and `-inset` longhands), `timeline-scope` and `animation-composition` (see Animation's Scroll-driven animations and Composition), `animation-trigger`, `timeline-trigger` (`-name`, `-source`, `-range`, `-activation-range` and `-active-range` with `-start`/`-end`), `event-trigger` (`-name`, `-source`), `trigger-scope` |
+| Motion | `transform` (`translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms, and the 3D functions), `perspective`, Ruin's `-ruin-spatial` (`page`, for a page in a 3D scene), `perspective-origin`, `backface-visibility`, `transform-style`, the `translate`, `rotate` and `scale` properties (applied in that order before `transform`), `transform-origin`, `transform-box`, CSS Motion Path's `offset-path` (`none`, `path()`, `shape()`, `ray()`, `circle()`, `ellipse()`, `inset()`, `xywh()`, `rect()`, `polygon()`, a `<coord-box>`), `offset-distance`, `offset-rotate`, `offset-anchor`, `offset-position` and `offset` (2D; `url()` paths are an error that says so), `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on the properties [Animation](#animation) lists, and on custom properties registered with `@property`, which move whatever reads them (gradient stops included) by restyling; `@keyframes` animations with `animation-timeline` (`auto`, `none`, `scroll()`, `view()`, named timelines), `animation-range` (and `-start`, `-end`), `scroll-timeline`, `view-timeline` (with their `-name`, `-axis` and `-inset` longhands), `timeline-scope` and `animation-composition` (see Animation's Scroll-driven animations and Composition), `animation-trigger`, `timeline-trigger` (`-name`, `-source`, `-range`, `-activation-range` and `-active-range` with `-start`/`-end`), `event-trigger` (`-name`, `-source`), `trigger-scope` |
 | Art and effects | `border-image` nine-slice, `image-tint`, `image-rendering` (`auto`, `smooth`, `high-quality`, `crisp-edges`, `pixelated`), `image-orientation`, `mask` and its longhands (one layer), `mask-type`, `backdrop-filter`, SVG fill/stroke properties, and the Ruin `effect` registry with typed inputs |
 | Generated content and navigation | `content` on `::before`/`::after` (strings, `attr()`, the four quotation tokens, `counter()` and `counters()`), and on `::scroll-button()` and `::scroll-marker` (with alternative text after a `/`), `scroll-marker-group` (`none`, `before`, `after`, with `links` or `tabs`), `scroll-target-group` (`none`, `auto`), `scroll-initial-target` (`none`, `nearest`), `counter-reset`, `counter-increment`, `counter-set`, inherited `quotes` (`auto`, `none`, string pairs), `nav-up`, `nav-right`, `nav-down`, `nav-left` (local directional focus routes) |
-| Misc | `appearance` (`auto`, and Ruin's `host(<name>)`, a look the app draws), Ruin's `-ruin-bend` (`:root` only), `caret-color`, `cursor`, `pointer-events`, `touch-action` (`auto`, `none`, `pan-x`, `pan-y`, `pinch-zoom`, `manipulation`), `user-select` (`auto`, `none`, `text`), `visibility`, `window-drag` (`none`, `move`) and its older spelling `app-region` |
+| Misc | `appearance` (`auto`, and Ruin's `host(<name>)`, a look the app draws), Ruin's `-ruin-host-bend` (`:root` only), `caret-color`, `cursor`, `pointer-events`, `touch-action` (`auto`, `none`, `pan-x`, `pan-y`, `pinch-zoom`, `manipulation`), `user-select` (`auto`, `none`, `text`), `visibility`, `window-drag` (`none`, `move`) and its older spelling `app-region` |
 
 Values include lengths and percentages, `fr` (grid), `auto`, numbers, angles and times; `calc()`, `min()`,
 `max()` and `clamp()`, the rest of CSS Values 4's math functions (stepped `round()`, `mod()`, `rem()`, the
@@ -1552,12 +1562,15 @@ ordinary tiles do not allocate it.
 **A page in a 3D scene is drawn through its camera, by the pixel.** `world.wgsl` follows the paint shader's math and
 answers its `ruin_xform` and `ruin_clip` itself: the page's own transform and the panel's place in the view, as one map,
 found where each pixel's ray meets the layer. So the records are a flat page's, a camera's move uploads nothing but its
-uniform, and a curved panel needs no mesh. A page that's in a scene (`Document::set_in_world`) keeps the depth of every
-projection, all seen by one eye 10,000 CSS pixels away, from which the shader gets each layer's distance back. What a
-layer needs, a filter or a mask or a faded group, is drawn flat (`sheet.rs`) and stands in the scene through its
-element's transform. An emoji's texture holds it at 256 pixels to the em and halved six times (`Emojis::in_world`), and the
-shader chooses among them by the pixel (`world_glyph`): distance fields take seconds to make for an emoji and can't
-hold two in five of Windows' own. See [world.md](world.md).
+uniform, and a bent panel needs no mesh: its layers are planes, cylinders or balls that the ray is met with, and the
+page is drawn on the plane that touches there. One about `x` is one about `y` in a panel turned a quarter, which the
+uniform says, so the shader has one cylinder. A ball has the page by distance and direction from its middle. A page
+that's in a scene (`Document::set_in_world`) keeps the depth of every projection, all seen by one eye 10,000 CSS pixels
+away, from which the shader gets each layer's distance back. What a layer needs, a filter or a mask or a faded group, is
+drawn flat (`sheet.rs`) and stands in the scene through its element's transform. An emoji's texture holds it at 256
+pixels to the em and halved six times (`Emojis::in_world`), and the shader chooses among them by the pixel
+(`world_glyph`): distance fields take seconds to make for an emoji and can't hold two in five of Windows' own. See
+[world.md](world.md).
 
 **Text is drawn from distance fields from 48 device pixels to the em up, and from 20 where it's scaled or turned**
 (`ruin::text::TextFields`), and from masks below.
@@ -1635,7 +1648,7 @@ redrawn alone (it's copied), a box in a scene whose children change, and a windo
 scene (its children would go in among a plane's copies) still build the list again (`Fallback::Space3d`). Hit
 testing takes the scene the index keeps and tries its pieces from the front.
 
-**3D views are one image on the page.** `Document::set_camera` makes an element's content box a 3D view
+**3D views are one image on the page.** `Document::set_camera3d` makes an element's content box a 3D view
 (`Media::views`, a `ruin::paint::view3d::View3d`: a camera and recorded shapes), and `Document::draw3d` records
 what it draws, repainting the box only when the shapes or the camera changed. Each shape becomes geometry in the
 scene's own units, made once and kept by a hash of the shape (`view3d::piece`): an opaque filled sphere or capsule
@@ -1663,7 +1676,7 @@ generation-checked handles, each a group or a shape in its own space, its values
 tracks, its own, style rules and its material, then its parent. It's recorded into the view's shapes (each picked
 as its node, with a high bit set) before the first pass of an update when it changed, and again after the restyle
 when a custom property its `var()`s read changed, so an update matches a fresh frame; what `draw3d` draws goes after it. A camera that keeps something in view
-(`Document::fit_camera`, `Document::fits`) is placed from the camera the app set, the box's size and what's kept: each
+(`Document::fit_camera3d`, `Document::fits`) is placed from the camera the app set, the box's size and what's kept: each
 edge of the view is a plane every point kept must be inside, and with the camera's turn fixed the nearest eye is
 the root of a convex function made of straight pieces, found by Newton's method (`view3d::fit`). It's placed when the
 app changes any of them and before the first pass of an update, in the last layout, and again after the passes in
@@ -2284,7 +2297,7 @@ An element that starts being rendered (added, no longer `display: none`, on the 
 what `@starting-style` rules give it: the cascade styles it a second time with those rules among its others, against its
 parent's new style, only when it has transitions and rules of that kind are in effect, and its transitions start from
 there. A `transform` in percentages waits until the element's first layout says what they're of. Rules for
-pseudo-elements in `@starting-style` are a warning, as is one for `::selection`.
+pseudo-elements in `@starting-style` are a warning, highlights' too.
 
 **Border colors.** Each side has its own clock, delay, easing, reversal and keyframe track. `border-color`,
 `border` and side shorthands select the supported color longhands without expanding the timing lists: the
@@ -2560,7 +2573,7 @@ canvas (the root's or body's) changes at once. Instances can name up to
 **What can animate.** `transform`, `opacity`, `color`, `-webkit-text-fill-color`,
 `-webkit-text-stroke-color`, `background-color`, the four `border-*-color` longhands (also selected by
 `border-color`/`border`), `box-shadow`, `text-shadow`, `filter`, `backdrop-filter`, `border-radius`, `offset-distance`,
-`offset-rotate`, `clip-path` and `-ruin-bend`; an svg shape's `stroke-dashoffset`, `cx`, `cy`, `r`, `rx`, `ry`, `x` and
+`offset-rotate`, `clip-path` and `-ruin-host-bend`; an svg shape's `stroke-dashoffset`, `cx`, `cy`, `r`, `rx`, `ry`, `x` and
 `y`; `-webkit-text-stroke-width` and the `nav-*` properties, which switch halfway; and custom properties.
 `corner-shape`, `background-image`, `background-position`, `background-size`, `mask-image`, `mask-position`, `mask-size`
 and `border-image-source` animate too ([how](#animation)).
@@ -2734,7 +2747,7 @@ document mutations, `ruin::bind`, immediate mode, retained widgets, or an engine
 ## C API and front ends
 
 The generated [C header](../crates/ruin-capi/include/ruin.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `RUIN_ABI_VERSION` against the linked library (currently 25). Breaking API changes are allowed
+requirement. Check `RUIN_ABI_VERSION` against the linked library (currently 26). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
 Both authoring paths exist: retained markup/tree APIs and the ImGui-style `RuinIm` callback builder. The latter
@@ -2790,10 +2803,12 @@ what's still to come to all of them, not a release schedule.
 | Progress bar | `progress` | `progress` | `progress` | `progress` |  |  |
 | Plot | `plot_lines` | `plot` | `plot` | `plot_lines` |  |  |
 | Markup in a widget's place | `html` | `html` | `html` | `html` |  |  |
+| Elements of the page's own | `element`, `style` | `element` | a tag, as it is | `element`, `style` | any tag, with a style that follows the app's values |  |
 | Rows, groups, grids, lines and gaps | `row`, `group`, `separator`, `grid`, `space` | `row`, `group`, `separator`, `grid`, `space` | `row`, `group`, `separator`, `grid`, `space` | `row`, `group`, `separator`, `grid`, `space` |  |  |
 | Window | `window` | `window` | `window` | `window` |  |  |
+| Modal window | `modal` | `modal` | `modal` | `modal` | over a page that waits for it: the focus stays in it and goes back after, and Escape or its button closes it |  |
 | Collapsing header | `collapsing`, `tree_node` | `collapse`, `tree` | `collapse`, `tree` | `collapsing`, `tree_node` |  |  |
-| Tooltip | `tooltip` | `tooltip` | `tooltip` | — | after half a second of hover | the core's `title` |
+| Tooltip | `tooltip` | `tooltip` | `tooltip` | `tooltip` | after half a second of hover | the core's `title` |
 | Drag field (min, max, step, format) | `drag`, `drag_int` | `drag`, `drag_int` | `drag`, `drag_int` | `drag`, `drag_defaults`, `drag_int` | Shift ×10, Alt ×0.1, a click or Enter to type, Escape cancels |  |
 | Vector fields, colored axes | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` |  |  |
 | Slider | `slider` | `slider` | `slider` | `slider` | the arrow keys, Page Up and Down, Home and End step it |  |
@@ -2804,7 +2819,7 @@ what's still to come to all of them, not a release schedule.
 | Multiline text | `input_text_multiline` | `textarea` | `textarea` | `input_text_multiline` |  |  |
 | Tree view (selection, keys, lazy children) | `tree_view`, `tree_item` | `tree_view`, `tree_item` | `tree_view`, `tree_item` | `tree_view`, `tree_item` | arrows, Home and End; children are built only while open | choosing several |
 | List box (single, multiple) | `list_box`, `list_box_multi` | `list_box`, `list_box_multi` | `list_box`, `list_box_multi` | `list_box`, `list_box_multi` | a click, Ctrl and Shift clicks, arrows, Home and End (Shift extends) | building only the rows in view of a long list |
-| Table (resizable, sortable, virtual rows) | `table` | `table` | `table` | `table` | a heading's click sorts, its edge sizes its column, a press chooses a row; only the rows in view are built. In im and C the app sorts and a cell holds any widgets; `ruin::widgets` sorts by a compare function, and its cells are text | keys through the rows; the widgets' cells holding widgets |
+| Table (resizable, sortable, virtual rows) | `table` | `table`, `table_with` | `table`, `table_with` | `table` | a heading's click sorts, its edge sizes its column, a press chooses a row; only the rows in view are built, and a cell holds any widgets. In im and C the app sorts; `ruin::widgets` sorts by a compare function, and `table` there is the quick one for text | keys through the rows |
 | Log, console | `log` | `log` | `log` | `log` | only the lines in view are built, and it keeps to the end | filtering by level |
 | Tabs | `tabs` | `tabs` | `tabs` | `tabs` |  |  |
 | Splitters | `split_h`, `pane`, `split_v` | `split_h`, `split_v` | `split_h`, `pane`, `split_v` | `split_h`, `pane`, `split_v` |  |  |
@@ -2814,21 +2829,15 @@ what's still to come to all of them, not a release schedule.
 | Status bar | `status_bar` | `status_bar` | `status_bar` | `status_bar` |  |  |
 | Menu bar, menus, submenus | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | arrows, Home and End, Enter, Escape a level at a time, Tab out, and typing a label's start; [menu behavior](menus.md) |  |
 | Context menu | `context_menu` | `context_menu` | `context_menu` | `context_menu` | a right click, the Context Menu key or Shift+F10; the menu's keys, and the focus goes back after |  |
-| Toasts | `toasts` | `toasts` | `toasts` | — | short messages in the corner that go by themselves, or stay until closed; the pointer or the focus on them stops their time |  |
-| [Property grid](properties.md), inspector | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_group_closed`, `prop_wide`, `prop_row`, `prop_node`, `prop_many`, `prop_list`, `prop_list_nodes`, `inspect`, `inspect_as`, `inspect_or`, `inspect_rows` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node` | `props`, `prop`, `prop_group`, `props_view`, `props_bar`, `prop_row`, `prop_group_closed`, `prop_wide`, `prop_node` | one divider for every row, a search, and only what's changed; rows with a default, a checkbox, rows of their own or no name | headers that stay in view (sticky isn't supported), reflection through `ruin::reflector` |
-| Modal | — | — | — | — |  | next |
+| Toasts | `toasts` | `toasts` | `toasts` | `toasts` | short messages in the corner that go by themselves, or stay until closed; the pointer or the focus on them stops their time |  |
+| [Property grid](properties.md), inspector | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_group_closed`, `prop_wide`, `prop_row`, `prop_node`, `prop_many`, `prop_list`, `prop_list_nodes`, `inspect`, `inspect_as`, `inspect_or`, `inspect_rows` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node`, `prop_many`, `prop_list`, `prop_list_nodes` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node`, `tip`, `enabled`, `mixed`, `prop_many`, `prop_list` | `props`, `prop`, `prop_group`, `props_view`, `props_bar`, `prop_row`, `prop_group_closed`, `prop_wide`, `prop_node`, `prop_list` | one divider for every row, a search, and only what's changed; rows with a default, a checkbox, rows of their own or no name | headers that stay in view (sticky isn't supported), reflection through `ruin::reflector` |
 | Breadcrumbs | — | — | — | — |  | next |
 | Asset browser grid | — | — | — | — |  | later |
 | Curve, gradient editor | — | — | — | — |  | later |
 
 What one of them lacks, and why:
 
-- **tooltip**: C, to come: C has no function for it.
 - **combo of an enum**: C, C's enums are numbers: `ruin_ui_combo` takes the index.
-- **toasts**: C, on its way, with the next change to C's functions.
-- **row with a tip, or turned off**: `ruin::widgets`, to come: `prop` takes a name alone; `ui!`, to come, with the widgets.
-- **row for several objects**: `ruin::widgets`, to come: `prop` takes a name alone; `ui!`, to come, with the widgets.
-- **list whose items are added, moved and removed**: `ruin::widgets`, to come; `ui!`, to come, with the widgets; C, to come: C has no function for it.
 - **rows made of a Rust type**: `ruin::widgets`, to come: each field needs a `Var`, which `#[derive(Bind)]` could make; `ui!`, to come, with the widgets; C, a C struct doesn't say what its fields are: build a row for each.
 <!-- controls end -->
 
@@ -2921,12 +2930,19 @@ A frame whose paint path is `None` shares the list of the one before, at its own
 drawn, as they may be gone later. The copies take at most 32 MB (`FrameRecorder::set_drawing_limit`), counting outlines
 the lists share once and pictures only when nothing else has them. Past that the frames with the quickest updates lose
 theirs first, and those built again last; a frame that would be the first to go isn't copied at all.
+The inspector counts what a recorded frame cost when it's gone to (`FrameReport::of_capture`), from its copy: counting
+each while recording would slow the page that's recorded.
+
+A saved `Recording` has what its frames drew, so they open the same with no page (`Recording::capture`), on another
+machine too. For each page recorded, the file keeps every command, outline, picture, glyph and element once, and each
+frame has their numbers. A file from version 2, before that, still opens, with its reports alone. Saved from the
+inspector, elements also have the declarations that style them at that moment; the perf overlay has no page when it
+saves, so its files have declarations only for the costliest elements that a frame's report names.
 
 What a capture doesn't hold yet, for a tool that shows a frame being made:
 
 - The element tree with its boxes: only elements that commands draw for are kept. Adding it needs a new
   `CAPTURE_VERSION`.
-- Frames within a `Recording`, the file, which keeps each frame's report but nothing to draw it from.
 - What made each box lay out again, and why a batch of draws ended where it did.
 - What effects and host canvases cost: they're steps with no draws, so their cost isn't known, not zero.
 - Quick stepping: every replay draws the page from its first command.
@@ -3069,7 +3085,9 @@ name, is the render core that knows no GPU API, with its shaders in WGSL and HLS
 ### One core, equal front ends
 
 Markup, immediate mode, retained widgets and the C API build the same document. Core nodes have tag names, and
-components are markup with child-index paths to their parts. What's planned to make the front ends typed:
+components are markup with child-index paths to their parts. Anyone can add a front end outside Ruin's crates:
+`ruin::reconcile` and C's `ruin_reconciler_*` match each build with the last, and [front-ends.md](front-ends.md) says how,
+with Lua that has HTML and CSS in it as the sample. `ruin::im` has a matching of its own. What's planned to make the front ends typed:
 
 | Work | What's left |
 |---|---|
@@ -3078,7 +3096,7 @@ components are markup with child-index paths to their parts. What's planned to m
 | Typed geometry updates | Plot points, as `set_effect_input` has effects' inputs. |
 | Typed components | Named-part specifications in place of the child-index paths of `Component::parts`. |
 | Compile-time CSS | `css!` validates at compile time but emits text parsed again at runtime. |
-| Separate markup front end | A `ruin-markup` split, an optional markup feature and a guide to writing a front end. |
+| Separate markup front end | A `ruin-markup` split and an optional markup feature. |
 | Host-content primitive | A typed host-content kind with intrinsic sizing and local-coordinate input, beside canvases and engine textures. |
 
 Class handles are document-scoped and reject foreign use; register them again for a replacement page after
@@ -3117,7 +3135,7 @@ differences, not a claim of complete browser compatibility. The
 
 ### Layout, paint order and incremental updates
 
-- **Custom layouts:** `display: layout(<name>)` is Ruin's, for a layout the app defines (CSS's own is the Houdini
+- **Custom layouts:** `display: -ruin-layout(<name>)` is Ruin's, for a layout the app defines (CSS's own is the Houdini
   Layout API, which browsers haven't shipped). Its inputs are unregistered custom properties, so they change at once
   rather than transition, and its box has no baseline, so it sits on a line as an inline box without one would.
 - **Looks the app draws:** `appearance: host(<name>)` is Ruin's. The element is laid out and takes input as any other, and
@@ -3431,15 +3449,23 @@ differences, not a claim of complete browser compatibility. The
   per-user anchors, modifier snapshots, live option edits, cancellation and clock-driven edge autoscroll.
   Selection changes use the shared Rust/C Edited event stream. Touch retains tap selection and scrolling.
   [List selection](input.md#selecting-list-box-ranges) records Ruin's gesture and event-timing policy.
+- **`:hover` under a pointer that rests:** when the page moves or changes under it, what it hovers is found again once the
+  pointer moves or scrolls. A browser finds it again after the layout.
 - **Focus:** users have separate input/focus state. Directional route targets are revalidated when hidden or
   disabled; explicit focus-affecting attribute edits also check focus. Do not infer full browser focus lifecycle
   semantics for every style mutation. Shared domains arbitrate per-user ownership immediately; the losing
   document clears its local focus styling/editing/keyboard at its next update or input. Domains do not route keys.
 - **Selection defaults:** the user-agent sheet favors application behavior: the page is non-selectable by default,
   with designated text elements selectable. This differs from browser page-wide selection defaults.
-- **Styled selections and placeholders:** `::selection` takes `color` and `background-color`; `text-shadow` and text
-  decorations in it are a warning. An element's own selected images and boxes aren't tinted. `::placeholder` styles the
-  box that holds the field's text and its carets, so its `opacity` fades the caret of whoever is in the empty field too.
+- **Highlights and placeholders:** `::selection` and the other highlights don't take `-webkit-text-stroke`, and
+  selected images and boxes aren't tinted. What an element makes itself (`::before`, a list item's marker) is in a
+  selection, and never in a `::highlight()`. A `::highlight()`'s name is all that tells it from others: there are no
+  `Highlight` types, and `StaticRange`s have no counterpart, as a range is always of the text as it is now.
+  `::placeholder` styles the box that holds the field's text and its carets, so its `opacity` fades the caret of whoever
+  is in the empty field too.
+- **Links to text:** a text fragment (`#:~:text=`) is looked for in the page's text as it's laid out, so what isn't
+  displayed isn't found and nothing is opened to show it. White space alone parts words, but in the scripts written
+  without it, whose every letter may start one.
 - **Case mapping:** `text-transform` uses per-character Unicode mappings without language-specific casing;
   capitalize uses whitespace word boundaries and uppercase rather than full titlecase rules.
 - **Languages:** a text's nearest `lang` picks the shapes its font has for that language, such as Urdu's 4, 6 and 7,
@@ -3486,6 +3512,10 @@ differences, not a claim of complete browser compatibility. The
   and a host for the schemes of the web, not every rule of URL parsing. A number field's text that isn't a number is
   invalid, where browsers keep such text out of the field. With no form submission or reset, `:user-valid` and
   `:user-invalid` start only from a user's change, and nothing clears them.
+- **Dialogs and popovers:** a press outside closes a popover as the button goes down, where browsers wait for it to come
+  up. `cancel` can't be prevented: use `closedby="none"`. A popover isn't anchored to its button until the page's CSS says
+  so. The top layer is in the root element, so a page that fades `html` itself fades its dialogs too. A modal dialog
+  holds all of the users, those of a split screen's other parts too.
 - **Directions and links:** `:dir()` doesn't resolve `dir="auto"` from the text (it's left to the parent), and
   `:visited` never matches, as there's no history. `:defined` matches
   a custom element name only once the app has defined it (`Document::define_element`).
@@ -3506,8 +3536,8 @@ differences, not a claim of complete browser compatibility. The
   supported in `@position-try`, where browsers count from the positioned element (a
   warning says to set a registered custom property to them and read it there with `var()`).
 - **`random()` and `random-item()`:** the number is worked out from its key, the property and the element's place in the document's
-  storage, so a page looks the same each time it opens, where the standard draws new numbers for each page. An infinite
-  range or step doesn't come out as the standard says, two calls of a function on one element share the numbers that
+  storage, so a page looks the same each time it opens, where the standard draws new numbers for each page. `random()`s nest
+  in each other as deep as other math, 32 times. Two calls of a function on one element share the numbers that
   the body draws, and an unregistered custom property's are drawn where it's read (register it for one number that
   children share). Neither is supported in `@position-try`.
 - **`@function`, `if()`, `inherit()` and `attr()`:** they aren't supported in `@position-try` (a warning says so), nor is

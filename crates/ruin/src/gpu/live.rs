@@ -71,7 +71,7 @@ impl Renderer {
         let (frame, engine) = doc.current_with_engine().expect("a frame after an update");
         let rescaled = live.list.get().is_some_and(|(_, s)| s != scale);
         match live.list.update(&frame.display_list, &damage, scale) {
-            ListChange::Time(time) => self.set_time(time),
+            ListChange::Time(time) => _ = self.set_time(time),
             ListChange::Patch(list, ranges) => {
                 self.patch(device, queue, list, ranges, engine);
             }

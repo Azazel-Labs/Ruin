@@ -41,17 +41,17 @@ namespace CustomEffect
         Stroke.dash_phase = Turn;
         const RuinFxPoint Points[] = { {X - 10, Y + 62}, {X + 40, Y + 70}, {X + 80, Y + 60} };
         const float Widths[] = { 1.0f, 4.0f, 2.0f };
-        ruin_fx_polyline(Fx, Points, Widths, 3, false, Stroke);
+        ruin_fx_polyline(Fx, Points, Widths, 3, RUIN_POLYLINE_OPEN, Stroke);
         return ruin_fx_line(Fx, {X + 170, Y + 60}, {X + 220, Y + 70}, Stroke);
     }
 
     inline RuinStatus Register(RuinDocument* Doc)
     {
         const RuinEffectParam Params[] = {
-            { {"color", RUIN_NUL}, RUIN_EFFECT_COLOR, {0, 0xffefdf72} },
-            { {"radius", RUIN_NUL}, RUIN_EFFECT_LENGTH, {7.0f, 0} },
-            { {"speed", RUIN_NUL}, RUIN_EFFECT_NUMBER, {1.2f, 0} },
+            { RUIN_STR("color"), RUIN_EFFECT_COLOR, {0, 0xffefdf72} },
+            { RUIN_STR("radius"), RUIN_EFFECT_LENGTH, {7.0f, 0} },
+            { RUIN_STR("speed"), RUIN_EFFECT_NUMBER, {1.2f, 0} },
         };
-        return ruin_document_register_effect(Doc, {"orbit", RUIN_NUL}, Params, 3, Reach, Paint, nullptr, nullptr);
+        return ruin_document_register_effect(Doc, "orbit", Params, 3, Reach, Paint, nullptr, nullptr);
     }
 }

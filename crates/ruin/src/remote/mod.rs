@@ -19,7 +19,7 @@
 //! while captured.is_none() {
 //!     // The game's frame:
 //!     hud.update(viewport);
-//!     device.follow("hud", &mut hud, PageFrame::new(true, 1.0));
+//!     device.follow("hud", &mut hud, PageFrame::new(1.0));
 //!     device.poll();
 //!     // The computer's:
 //!     for event in viewer.poll() {
@@ -55,7 +55,7 @@ pub use device::{BUDGET, Device, GUESSES, PageFrame};
 pub use link::{Link, Pipe, pipe};
 pub use message::PROTOCOL;
 pub use tcp::{Listen, PORT, TcpHost, TcpLink};
-pub use viewer::{Viewer, ViewerEvent};
+pub use viewer::{PickBy, Viewer, ViewerEvent};
 pub use watch::{Happened, Watch};
 
 pub use crate::outline::cascade::CascadeAsk;

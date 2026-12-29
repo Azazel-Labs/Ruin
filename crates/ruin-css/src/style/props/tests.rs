@@ -99,6 +99,7 @@ fn every_supported_property_parses_something() {
         ("window-drag", "move"),
         ("app-region", "no-drag"),
         ("-webkit-app-region", "drag"),
+        ("-ruin-spatial-navigation-contain", "contain"),
         ("scrollbar-width", "thin"),
         ("scrollbar-color", "#888 transparent"),
         ("background", "red"),
@@ -127,6 +128,7 @@ fn every_supported_property_parses_something() {
         ("transform", "rotate(45deg)"),
         ("transform-origin", "left top"),
         ("perspective", "800px"),
+        ("-ruin-spatial", "page"),
         ("perspective-origin", "left top"),
         ("backface-visibility", "hidden"),
         ("transform-style", "preserve-3d"),
@@ -1348,4 +1350,15 @@ fn table_properties() {
         parse_str("visibility", "collapse").unwrap(),
         [Decl::Visibility(Visibility::Collapse)]
     );
+}
+
+#[test]
+fn a_proposed_property_is_pointed_to_the_one_with_ruins_prefix() {
+    for (name, ours) in [
+        ("spatial", "-ruin-spatial"),
+        ("spatial-navigation-contain", "-ruin-spatial-navigation-contain"),
+    ] {
+        let unknown = DeclError::Unknown { suggestion: Some(ours) };
+        assert_eq!(parse_str(name, "none"), Err(unknown), "{name}");
+    }
 }

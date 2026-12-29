@@ -6,7 +6,7 @@
 use crate::document::{RuinDocument, RuinNode, handle_of};
 use crate::domain::user_of;
 use crate::events::nav_code;
-use crate::ffi::{Fail, RuinStatus, with, with_status};
+use crate::ffi::{Fail, RuinChange, with, with_change};
 use ruin::{TouchEventKind, TouchPlace};
 
 /// The control is held now. A tick of the phone's motor goes well with it.
@@ -234,14 +234,9 @@ pub unsafe extern "C" fn ruin_document_touch_away(doc: *mut RuinDocument) -> boo
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_touch_editing(doc: *mut RuinDocument, on: bool) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_touch_editing(doc: *mut RuinDocument, on: bool) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with_status(doc, |d| {
-            d.doc.set_touch_editing(on);
-            Ok(())
-        })
-    }
+    unsafe { with_change(doc, |d| Ok(d.doc.set_touch_editing(on))) }
 }
 
 /// The `index`th control the players moved or resized, into `out`: false past the last. For the game to save, a set for
@@ -290,10 +285,10 @@ pub unsafe extern "C" fn ruin_document_set_touch_place(
     x: f32,
     y: f32,
     scale: f32,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let n = d.node(node)?;
             let id = d.doc.attr(n, "id").map(str::to_owned);
             let id = id.ok_or_else(|| Fail::range("the control has no `id`"))?;
@@ -301,8 +296,7 @@ pub unsafe extern "C" fn ruin_document_set_touch_place(
             places.retain(|p| p.id != id);
             let (x, y) = d.css(x, y);
             places.push(TouchPlace { id, x, y, scale });
-            d.doc.set_touch_places(&places);
-            Ok(())
+            Ok(d.doc.set_touch_places(&places))
         })
     }
 }

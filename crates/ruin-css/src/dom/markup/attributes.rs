@@ -1,15 +1,14 @@
 //! The attributes Ruin knows, and what each does: for diagnostics and the guide.
 
+/// What to do instead of sending a form.
+pub(super) const SENDS_NO_FORMS: &str =
+    "Ruin doesn't send forms: read the fields in your code when the button is activated";
+
 /// What to do instead of one of HTML's own form attributes, which Ruin leaves to the app.
 pub(super) fn instead(name: &str) -> Option<&'static str> {
     Some(match name {
         "pattern" => "Ruin doesn't check a field against a pattern: check its value in your code",
-        "action" | "method" | "enctype" | "formaction" | "formmethod" | "formenctype" => {
-            "Ruin doesn't send forms: read the fields in your code when the button is activated"
-        }
-        "novalidate" | "formnovalidate" => {
-            "an invalid form doesn't stop its button in Ruin: your code decides what the button does"
-        }
+        "action" | "enctype" | "formaction" | "formenctype" => SENDS_NO_FORMS,
         "autocomplete" => "there's no browser to fill the field in: set its value in your code to suggest one",
         _ => return None,
     })
@@ -125,13 +124,52 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "Disables a control; matches `:disabled`, and can't be focused",
     ),
     (
+        "autofocus",
+        "The element in a `dialog` or popover that takes the focus as it opens, in place of the first that can",
+    ),
+    (
+        "open",
+        "Shows a `dialog`, without keeping the user in it (`Document::show_dialog`); matches `:open`",
+    ),
+    (
+        "closedby",
+        "What closes a `dialog` besides the app: `any` (Escape, or a press outside it), `closerequest` (Escape: what a modal one has) or `none`",
+    ),
+    (
+        "popover",
+        "Makes the element a popover, hidden until it's shown over everything (`:popover-open`): `auto` (Escape, a press outside and another popover close it), `hint` (it leaves `auto` ones open) or `manual` (only the app and its buttons close it)",
+    ),
+    ("popovertarget", "The `id` of the popover a button shows and hides"),
+    (
+        "popovertargetaction",
+        "What a `popovertarget` button does: `toggle`, `show` or `hide`",
+    ),
+    (
+        "commandfor",
+        "The `id` of the dialog or popover a button's `command` is for",
+    ),
+    (
+        "command",
+        "What a `commandfor` button does: `show-modal`, `close`, `request-close`, `show-popover`, `hide-popover`, `toggle-popover`, or a name of the app's own that starts with `--`",
+    ),
+    (
+        "method",
+        "`dialog` makes a form's submit buttons close the `dialog` it's in; Ruin sends no forms",
+    ),
+    ("formmethod", "A submit button's own `method`, in place of its form's"),
+    (
+        "novalidate",
+        "Lets a form's buttons close its `dialog` though a control in it is `:invalid`",
+    ),
+    ("formnovalidate", "`novalidate`, for one submit button"),
+    (
         "tabindex",
         "Makes an element focusable; 0 or more puts it in the Tab order too, positive values first in their order",
     ),
     ("hidden", "Removes the element from rendering, like `display: none`"),
     (
         "draggable",
-        "`true` lets the pointer drag the element onto a `dropzone`; it follows the pointer and matches `:dragging`",
+        "`true` lets the pointer drag the element onto a `dropzone`; it follows the pointer and matches `:-ruin-drag`",
     ),
     (
         "drag-type",
@@ -147,7 +185,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "dropzone",
-        "Makes the element a drop target for what its list names: `files`, `text`, `url`, a MIME type, `.ext`, or a          `drag-type`; empty takes anything. Matches `:drop`, and `:drop(active)` under the drag",
+        "Makes the element a drop target for what its list names: `files`, `text`, `url`, a MIME type, `.ext`, or a          `drag-type`; empty takes anything. Matches `:-ruin-drop`, and `:-ruin-drop(active)` under the drag",
     ),
     (
         "drop-action",

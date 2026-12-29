@@ -312,12 +312,8 @@ fn keyboard_context_requests_restore_a_focused_descendant() {
     doc.focus(User::FIRST, Some(m.before), FocusFrom::Keyboard);
     for name in ["ContextMenu", "F10"] {
         doc.focus(two, Some(m.after), FocusFrom::Keyboard);
-        let key = crate::document::KeyEvent::down(name, name).with_mods(crate::document::Modifiers::new(
-            name == "F10",
-            false,
-            false,
-            false,
-        ));
+        let key = crate::document::KeyEvent::down(name, name)
+            .with_mods(crate::document::Modifiers::NONE.with_shift(name == "F10"));
         assert!(doc.input(two, Input::Key(key)).taken);
         settle(&mut doc, &mut ui);
         assert_eq!(doc.focused(two), Some(m.action));

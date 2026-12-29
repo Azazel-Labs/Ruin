@@ -1,6 +1,6 @@
 # Transition notifications
 
-Enable `Document::set_event_log(true)`, call `update`, then read `Document::transition_events()`.
+Call `update`, then read `Document::transition_events()`.
 Every reader sees the same list until the next update. Each `TransitionEvent` contains its target node,
 pseudo-element, property name, kind and active elapsed seconds:
 
@@ -27,7 +27,7 @@ their authored owner and exact pseudo-element, including nested markers. Registe
 their custom-property names, such as `--glow-strength`; this typed effect behavior is a Ruin extension.
 
 The C API exposes `RuinTransitionEvent`, `ruin_document_transition_event_count` and
-`ruin_document_transition_event`. Enable the existing document event log first. The property string is UTF-8
+`ruin_document_transition_event`. The property string is UTF-8
 and NUL-terminated, borrowed until the next call on that document; copy it to retain it. The shared inspector's
 event history includes these notifications without enabling the application log.
 

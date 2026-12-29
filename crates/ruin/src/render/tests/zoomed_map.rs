@@ -181,7 +181,7 @@ fn a_zoomed_map_stays_loose_when_a_marker_after_it_goes() {
         let damage = doc.update(VIEW);
         let frame = doc.current().unwrap().display_list.clone();
         match scaled.update(&frame, &damage, 1.0) {
-            crate::ListChange::Time(t) => core.set_time(t),
+            crate::ListChange::Time(t) => _ = core.set_time(t),
             crate::ListChange::Patch(l, ranges) => {
                 core.patch(l, ranges, doc.engine_mut());
                 list.clone_from(l);
@@ -279,7 +279,9 @@ fn zoom_places(
         let frame = doc.current().unwrap().display_list.clone();
         let (made, ahead) = (core.build_scratch.programs.made, core.build_scratch.programs.ahead);
         match scaled.update(&frame, &damage, 1.0) {
-            crate::ListChange::Time(t) => core.set_time(t),
+            crate::ListChange::Time(t) => {
+                core.set_time(t);
+            }
             crate::ListChange::Patch(l, ranges) => {
                 if whole.contains(&k) {
                     core.prepare(l, doc.engine_mut());

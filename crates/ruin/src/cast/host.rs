@@ -3,6 +3,7 @@
 //! The steps go as server-sent events, which every browser reads, connects again to by itself, and which need nothing
 //! but HTTP. The app's own thread does all of it, once a frame, and never waits: a viewer who's slow gets less.
 
+use crate::Change;
 use std::collections::VecDeque;
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -190,8 +191,11 @@ impl Host {
 
     /// The most steps to send in a second: 30 unless told another. The page's own animations run at the viewer's own
     /// rate whatever this is; it's what the app changes by itself that moves in steps.
-    pub fn set_rate(&mut self, steps: f32) {
-        self.period = Duration::from_secs_f32(1.0 / steps.clamp(0.1, 1000.0));
+    pub fn set_rate(&mut self, steps: f32) -> Change {
+        Change::set(
+            &mut self.period,
+            Duration::from_secs_f32(1.0 / steps.clamp(0.1, 1000.0)),
+        )
     }
 
     /// Lets viewers use the page, as `user`, or only look (`None`, as it starts): see [`Source::answer`]. Whoever can

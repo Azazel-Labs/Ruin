@@ -43,7 +43,7 @@ There's [Lua](lua.md) too, [Python](python.md) for apps, and [a JSON description
    `ruin_core_texture_drops` names once the GPU is done with them, then make one for each of `ruin_core_texture_writes`, of
    its size and format, and fill it with its pixels. Keep them by their ids. A write with a `key` is one of the engine's own
    textures ([below](#engine-textures-as-images)). When the GPU reads BC1 to BC5 and BC7, say so with
-   `ruin_core_set_blocks`, and DDS and KTX2 files of them stay compressed there, an eighth or a quarter of the size.
+   `ruin_core_set_reads_blocks`, and DDS and KTX2 files of them stay compressed there, an eighth or a quarter of the size.
 2. **Copy.** Copy the buffer writes, the atlas writes (each into its `layer`) and the image writes, then call
    `ruin_core_clear_writes`.
    With frames in flight, the GPU may still be reading last frame's records, so stage the bytes and copy them on
@@ -225,18 +225,17 @@ the body's children. `ruin_document_set_theme` installs the shared component the
 ```c
 static void controls(RuinUi *ui, void *data) {
     bool *enabled = (bool *)data;
-    RuinStr label = { "Enabled", RUIN_NUL };
-    ruin_ui_checkbox(ui, label, enabled);
+    ruin_ui_checkbox(ui, RUIN_STR("Enabled"), enabled);
 }
 
-/* Once: im = ruin_im_new(doc, ruin_document_element(doc, "tools", RUIN_NUL)); */
+/* Once: im = ruin_im_new(doc, ruin_document_element(doc, RUIN_STR("tools"))); */
 /* Each frame: send input first, build, then update the document and render core. */
 ruin_im_frame(im, doc, controls, &enabled);
 ruin_document_update(doc, width, height, scale);
 ruin_core_update(core, doc);
 ```
 
-Container functions (`ruin_ui_panel`, `window`, `row`, `grid`, `menu`, `split_h`, etc.) invoke nested callbacks
+Container functions (`ruin_ui_panel`, `window`, `modal`, `row`, `grid`, `menu`, `split_h`, etc.) invoke nested callbacks
 synchronously. A builder is valid only in the callback receiving it. Inside callbacks use `ruin_ui_*`;
 do not re-enter document/context/core functions on the borrowed page, retain the builder, throw an exception,
 or longjmp across Rust. Values and strings are borrowed only for each call. Text fields take `RuinString`,
@@ -279,8 +278,17 @@ lists. `ruin_document_parent`, `first_child`, `next_sibling` and `tag` walk it. 
 handle: it stays its node's while the node is in the page, and a removed node's handle fails with
 `RUIN_ERROR_RANGE`, even after its slot is reused.
 
-Turn on the event log (`ruin_document_set_event_log`) to read what input did once a frame, with
-`ruin_document_event_count` and `ruin_document_event`, instead of acting on each `RuinResponse`;
+The page keeps what input did, to read once a frame with `ruin_document_event_count` and `ruin_document_event` instead of
+acting on each `RuinResponse`:
+
+```c
+for (size_t i = 0; i < ruin_document_event_count(doc); i++) {
+    RuinEvent e;
+    if (!ruin_document_event(doc, i, &e, sizeof e)) continue; /* its size, as a later release may add to it */
+    if (e.kind == RUIN_EVENT_ACTIVATED && ruin_str_is(e.id, "buy")) buy(e.mods & RUIN_MOD_SHIFT ? 10 : 1);
+}
+```
+
 `ruin_document_animation_event` gives where keyframe animations got to. For typing, `ruin_document_text_input`
 says which field is being edited, where its caret is and what keyboard it wants (for a system keyboard or an
 input method's candidate window; `ruin_document_input_hints` gives any player's, and docs/guide.md maps the
@@ -302,7 +310,7 @@ other nanoseconds. They all run on the thread that calls `ruin_document_update`;
 host times itself. It's always built in and off until turned on.
 
 To see why, capture a frame: `ruin_document_capture_next_frame` has the next update record what it touched, and
-`ruin_document_save_frame_capture(doc, path, len)` after it writes the frame to a `.ruincap` file, by value (its
+`ruin_document_save_frame_capture(doc, path)` after it writes the frame to a `.ruincap` file, by value (its
 list, the elements it draws for, what the update did and why, every draw in order). `ruin capture frame.ruincap`
 prints what it cost and the findings, and replays it draw by draw; see [inspection](inspector.md#why-a-frame-cost-what-it-did).
 
@@ -361,7 +369,7 @@ painter order with paint, layer composition and backdrop capture. The game draws
 
 ### Custom layouts
 
-An element styled `display: layout(name)` has its children placed by a layout the host defines:
+An element styled `display: -ruin-layout(name)` has its children placed by a layout the host defines:
 `ruin_document_define_layout` takes the layout's parameters (read from the element's `--name-<param>`), its
 item parameters (read from each child's), and a callback. The callback gets the items and the room the box has
 (its content size where that's known, NaN where the callback's answer sets it), measures items with
@@ -550,8 +558,8 @@ all your pages together, and leaves nothing running when they're gone. The integ
   `ruin_key_code_glfw`, `ruin_key_code_sdl` and `ruin_key_code_win32` say where they are, for Ctrl+C on a layout whose letters
   aren't Latin, and `ruin_document_wheel_lines` takes a wheel's notches.
 - **A stick's y is down positive.** Unity, Unreal, Bevy and XInput have it up: send `-y` to `ruin_document_pad_axis`.
-- **An event's node is the deepest one there,** such as the icon in a button. `ruin_document_closest_id` gives the nearest
-  id, so `buy` for all of `<button id=buy><img ...> Buy</button>`.
+- **An event's node is the deepest one there,** such as the icon in a button. Its `id` is the nearest one around it, so
+  `buy` for all of `<button id=buy><img ...> Buy</button>`; `ruin_document_closest_id` gives any other node's.
 - **The screen's density:** `ruin_screen_density_for_window` measures it from a native window handle on Windows. Elsewhere it
   gives unknown.
 

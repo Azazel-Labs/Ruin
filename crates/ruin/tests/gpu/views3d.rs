@@ -106,10 +106,10 @@ fn views_draw_what_the_cpu_draws() {
     let [a, b, c] = ["a", "b", "c"].map(|id| doc.element_by_id(id).unwrap());
     for (yaw, pitch) in [(30.0, 35.0), (120.0, 60.0)] {
         for v in [a, b] {
-            doc.set_camera(v, Camera::orbit([0.0; 3], yaw, pitch, 22.0).fov_deg(40.0));
+            doc.set_camera3d(v, Camera::orbit([0.0; 3], yaw, pitch, 22.0).fov_deg(40.0));
             doc.draw3d(v, radar);
         }
-        doc.set_camera(
+        doc.set_camera3d(
             c,
             Camera::orbit([0.0, 0.0, 6.0], yaw - 30.0, 12.0, 6.0)
                 .fov_deg(70.0)
@@ -119,6 +119,44 @@ fn views_draw_what_the_cpu_draws() {
         doc.update(VIEW);
         for scale in [1.0, 2.0] {
             compare3d(&format!("views3d-{yaw}"), &mut doc, &mut gpu, VIEW, scale);
+        }
+    }
+}
+
+/// An editor's front, top and corner views, orthographic: the same shapes, models among them, and the floor cut by the near
+/// plane and past what the camera sees.
+#[test]
+fn orthographic_views_draw_what_the_cpu_draws() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html("views3d-orthographic.html", PAGE);
+    doc.update(VIEW);
+    let [a, b, c] = ["a", "b", "c"].map(|id| doc.element_by_id(id).unwrap());
+    let village = Model3d::record(village);
+    for (yaw, pitch) in [(0.0, 0.0), (0.0, 90.0), (30.0, 35.0)] {
+        let look = Camera::orbit([0.0; 3], yaw, pitch, 40.0);
+        doc.set_camera3d(a, look.orthographic(20.0));
+        doc.draw3d(a, radar);
+        doc.set_camera3d(b, look.orthographic(16.0));
+        doc.draw3d(b, |d| {
+            d.model(&village).stretch([1.0, 0.5, 1.0]);
+            d.model(&village).at([5.0, 3.0, 2.0]).fade(0.4);
+        });
+        doc.set_camera3d(c, Camera::orbit([0.0; 3], yaw, 20.0, 12.0).orthographic(12.0).near(6.0));
+        doc.draw3d(c, |d| {
+            floor(d);
+            // Ends far past the thousand heights that are drawn.
+            d.stroke(Stroke::px(3.0).color(orange()));
+            d.segment([-4.0, 1.0, 0.0], [-4.0, -9000.0, -24000.0]);
+        });
+        doc.update(VIEW);
+        for scale in [1.0, 2.0] {
+            compare3d(
+                &format!("views3d-orthographic-{yaw}-{pitch}"),
+                &mut doc,
+                &mut gpu,
+                VIEW,
+                scale,
+            );
         }
     }
 }
@@ -196,7 +234,7 @@ fn models_and_meshes_draw_what_the_cpu_draws() {
     for (yaw, pitch, rise) in [(30.0, 40.0, 0.02), (100.0, 89.9, 0.02), (150.0, 25.0, 0.5)] {
         for v in [a, b, c] {
             let near = if v == c { 14.0 } else { 0.1 };
-            doc.set_camera(v, Camera::orbit([0.0; 3], yaw, pitch, 34.0).fov_deg(40.0).near(near));
+            doc.set_camera3d(v, Camera::orbit([0.0; 3], yaw, pitch, 34.0).fov_deg(40.0).near(near));
             doc.draw3d(v, |d| {
                 d.fill(Color::from_hex(0x3c4a52)).mesh(&plain);
                 d.no_fill()
@@ -245,7 +283,7 @@ fn faded_blocks_hide_their_far_sides() {
     let ground = Arc::new(hills(2, 12.0, true).matte());
     for (yaw, stretch) in [(20.0, [1.0; 3]), (110.0, [1.6, 0.7, 1.1]), (250.0, [-1.0, 1.0, 1.3])] {
         for v in [a, b, c] {
-            doc.set_camera(v, Camera::orbit([0.0, 2.0, 0.0], yaw, 35.0, 11.0).fov_deg(42.0));
+            doc.set_camera3d(v, Camera::orbit([0.0, 2.0, 0.0], yaw, 35.0, 11.0).fov_deg(42.0));
             doc.draw3d(v, |d| {
                 d.no_stroke().fill(Color::from_hex(0x3c6a42)).mesh(&ground);
                 d.model(&house).turn([0.0, 1.0, 0.0], 15.0).stretch(stretch).fade(0.5);
@@ -276,7 +314,7 @@ fn a_faded_models_shapes_hide_each_other() {
             d.fill(teal()).sphere([0.0, 2.6, 1.0], World(2.0));
         });
         for v in [a, b, c] {
-            doc.set_camera(v, Camera::orbit([0.0, 2.0, 0.0], yaw, 25.0, 11.0).fov_deg(42.0));
+            doc.set_camera3d(v, Camera::orbit([0.0, 2.0, 0.0], yaw, 25.0, 11.0).fov_deg(42.0));
             doc.draw3d(v, |d| {
                 d.model(&shapes).fade(0.6);
             });
@@ -314,7 +352,7 @@ fn voxels_draw_what_the_cpu_draws() {
     for (yaw, pitch) in [(20.0, 30.0), (140.0, 60.0)] {
         for v in [a, b, c] {
             let near = if v == c { 13.0 } else { 0.1 };
-            doc.set_camera(v, Camera::orbit([0.0; 3], yaw, pitch, 20.0).fov_deg(42.0).near(near));
+            doc.set_camera3d(v, Camera::orbit([0.0; 3], yaw, pitch, 20.0).fov_deg(42.0).near(near));
             doc.draw3d(v, |d| {
                 d.light([0.5, 0.8, 0.6]);
                 d.voxels(&ground);
@@ -342,7 +380,7 @@ fn dug_voxels_patch_their_view() {
     let mut doc = Document::from_html("views3d-dig.html", PAGE);
     doc.update(VIEW);
     let a = doc.element_by_id("a").unwrap();
-    doc.set_camera(a, Camera::orbit([0.0; 3], 20.0, 40.0, 18.0).fov_deg(42.0));
+    doc.set_camera3d(a, Camera::orbit([0.0; 3], 20.0, 40.0, 18.0).fov_deg(42.0));
     let mut ground = ground();
     let mut list: Option<ruin::paint::DisplayList> = None;
     let mut patched = 0;
@@ -414,7 +452,7 @@ fn a_gliding_camera_patches_its_view() {
     let mut list: Option<ruin::paint::DisplayList> = None;
     let mut patched = 0;
     for (i, x) in [0.0, 0.37, 1.9, 4.25, 4.5].into_iter().enumerate() {
-        doc.set_camera(c, Camera::orbit([x, 0.0, x * 0.4], -16.0, 56.0, 40.0).fov_deg(36.0));
+        doc.set_camera3d(c, Camera::orbit([x, 0.0, x * 0.4], -16.0, 56.0, 40.0).fov_deg(36.0));
         doc.draw3d(c, ground);
         let damage = doc.update(VIEW);
         let frame = doc.current().unwrap().clone();
@@ -459,7 +497,7 @@ fn solids_at_the_same_depth_draw_as_a_fresh_view_does() {
     let mut doc = Document::from_html("views3d-ties.html", PAGE);
     doc.update(VIEW);
     let a = doc.element_by_id("a").unwrap();
-    doc.set_camera(a, Camera::orbit([0.0; 3], 30.0, 35.0, 22.0).fov_deg(40.0));
+    doc.set_camera3d(a, Camera::orbit([0.0; 3], 30.0, 35.0, 22.0).fov_deg(40.0));
     let (red, blue) = (Color::from_hex(0xe0402c), Color::from_hex(0x2c64e0));
     let mut list: Option<ruin::paint::DisplayList> = None;
     for colors in [&[blue][..], &[red, blue]] {

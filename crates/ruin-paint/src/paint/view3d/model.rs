@@ -52,6 +52,11 @@ impl PartialEq for Mesh {
 }
 
 impl Mesh {
+    /// Whether it has colors of its own.
+    pub(crate) fn colored(&self) -> bool {
+        !self.colors.is_empty()
+    }
+
     /// `triangles` of `points`, three of them each by their place in the list. Both sides are drawn, so the order
     /// round doesn't matter. A triangle that names a point there isn't is left out.
     pub fn new(points: Vec<Vec3>, triangles: Vec<[u32; 3]>) -> Mesh {
@@ -228,7 +233,7 @@ pub(crate) fn turn_round(axis: Vec3, deg: f32) -> Option<[f32; 4]> {
 }
 
 /// Direction `v` turned by unit quaternion `q`.
-fn spun(q: [f32; 4], v: Vec3) -> Vec3 {
+pub(crate) fn spun(q: [f32; 4], v: Vec3) -> Vec3 {
     let a = [q[0], q[1], q[2]];
     let t = add(cross(a, v), scale(v, q[3]));
     add(v, scale(cross(a, t), 2.0))
@@ -557,7 +562,7 @@ pub struct PlacedModel {
 
 impl ModelPieces {
     fn new(shapes: &[Shape3d]) -> ModelPieces {
-        let pieces = Pieces::new(shapes, None);
+        let pieces = Pieces::new(shapes.iter(), None);
         let mut h = std::hash::DefaultHasher::new();
         let mut m = ModelPieces {
             bounds: pieces.bounds,

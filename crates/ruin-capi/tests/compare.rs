@@ -4,13 +4,13 @@
 use ruin_capi::{compare::*, document::*, ffi::*};
 
 /// Half-covered orange on a page that's see-through, 20 by 10.
-const PAGE: &std::ffi::CStr = c"<body style='margin: 0; background: rgb(200 100 50 / 50%)'></body>";
+const PAGE: &str = "<body style='margin: 0; background: rgb(200 100 50 / 50%)'></body>";
 
 #[test]
 fn a_backends_pixels_are_compared_in_its_own_layout() {
     // SAFETY: handles are live, and every pointer is to what outlives its call.
     unsafe {
-        let doc = ruin_document_from_html(PAGE.as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of(PAGE));
         assert_eq!(ruin_document_update(doc, 20, 10, 1.0), RUIN_DAMAGE_FULL);
         let mut cpu = std::mem::zeroed::<RuinImage>();
         assert_eq!(ruin_document_render_cpu(doc, &mut cpu), RUIN_OK);
@@ -51,7 +51,7 @@ fn a_backends_pixels_are_compared_in_its_own_layout() {
 fn a_picture_of_another_size_differs_and_a_wrong_call_fails() {
     // SAFETY: handles are live; null and wrong lengths are what's tested.
     unsafe {
-        let doc = ruin_document_from_html(PAGE.as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of(PAGE));
         ruin_document_update(doc, 20, 10, 1.0);
         let mut cpu = std::mem::zeroed::<RuinImage>();
         assert_eq!(ruin_document_render_cpu(doc, &mut cpu), RUIN_OK);

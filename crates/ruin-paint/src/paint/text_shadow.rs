@@ -5,7 +5,7 @@ use crate::style::transition::{AnimatedValue, filter::FilterValue, shadow};
 
 /// The most CSS pixels a letter and its blur may take, across, for its shadow to be a mask of its own: past it, the
 /// run's shadow is a filter over its letters, which is worked out where it shows, however big they are.
-const MOST_MASK: f32 = 512.0;
+pub(crate) const MOST_MASK: f32 = 512.0;
 
 impl Builder<'_> {
     fn shadow_count(&self, node: NodeId, style: &ComputedStyle) -> usize {

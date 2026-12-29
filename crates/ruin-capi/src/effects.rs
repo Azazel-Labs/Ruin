@@ -5,12 +5,12 @@
 
 #![cfg_attr(abi, values(RuinEffectKind = RUIN_EFFECT_*))]
 
-use std::ffi::c_char;
 use std::ffi::c_void;
 
 use crate::document::{RuinDocument, RuinNode, RuinRect};
 use crate::effect_shapes::{RuinFx, color, finite, pack};
-use crate::ffi::{Fail, RUIN_OK, RuinStatus, RuinStr, slice, string, utf8, with, with_status};
+use crate::ffi::{Fail, RUIN_OK, RuinChange, RuinStatus, RuinStr, slice, string, utf8, with, with_change, with_status};
+use ruin::Change;
 use ruin::fx::effect::{Effect, Frame, Inputs, Param, Value};
 
 /// Unitless number parameter.
@@ -54,10 +54,10 @@ pub unsafe extern "C" fn ruin_document_set_effect_input(
     param: RuinStr,
     kind: u32,
     value: RuinEffectValue,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller lends the document and readable string views for this call.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let node = d.node(node)?;
             let effect = string(effect)?;
             let param = string(param)?;
@@ -80,10 +80,12 @@ pub unsafe extern "C" fn ruin_document_set_effect_input(
             } else {
                 Value::Number(value.number)
             };
-            d.doc
-                .set_effect_input(node, effect, param, Some(value))
-                .map_err(|e| Fail::range(e.to_string()))?;
-            Ok(())
+            Ok(Change::when(
+                d.doc
+                    .set_effect_input(node, effect, param, Some(value))
+                    .result()
+                    .map_err(|e| Fail::range(e.to_string()))?,
+            ))
         })
     }
 }
@@ -104,6 +106,7 @@ pub unsafe extern "C" fn ruin_document_clear_effect_input(
             let node = d.node(node)?;
             d.doc
                 .set_effect_input(node, string(effect)?, string(param)?, None)
+                .result()
                 .map_err(|e| Fail::range(e.to_string()))?;
             Ok(())
         })
@@ -318,17 +321,13 @@ pub unsafe extern "C" fn ruin_document_register_effect(
 /// with the effect shader and ruin_core_effect_place. Registration survives live-reload state transfer.
 ///
 /// # Safety
-/// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or live and exclusively used; `name` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_register_lightning(
-    doc: *mut RuinDocument,
-    name: *const c_char,
-    len: usize,
-) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_register_lightning(doc: *mut RuinDocument, name: RuinStr) -> RuinStatus {
     // SAFETY: the caller provides an exclusive document and readable name.
     unsafe {
         with_status(doc, |d| {
-            let name = utf8(name, len, "effect name")?;
+            let name = utf8(name, "effect name")?;
             if !identifier(name) || name.eq_ignore_ascii_case("none") {
                 return Err(Fail::range("invalid effect name"));
             }
@@ -341,17 +340,9 @@ pub unsafe extern "C" fn ruin_document_register_lightning(
 /// Removes the named effect, returning whether it was registered. Update the page afterwards.
 ///
 /// # Safety
-/// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or live and exclusively used; `name` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_unregister_effect(
-    doc: *mut RuinDocument,
-    name: *const c_char,
-    len: usize,
-) -> bool {
+pub unsafe extern "C" fn ruin_document_unregister_effect(doc: *mut RuinDocument, name: RuinStr) -> bool {
     // SAFETY: the caller provides an exclusive document and readable name.
-    unsafe {
-        with(doc, false, |d| {
-            Ok(d.doc.unregister_effect(utf8(name, len, "effect name")?))
-        })
-    }
+    unsafe { with(doc, false, |d| Ok(d.doc.unregister_effect(utf8(name, "effect name")?))) }
 }

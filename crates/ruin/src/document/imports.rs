@@ -46,13 +46,17 @@ pub(super) struct Imports {
 }
 
 impl Imports {
-    /// For a page that `cooked` may have, and whether its markup was there.
-    pub fn reading(cooked: Option<&Arc<Cooked>>, was_cooked: bool) -> Imports {
+    /// For a page that `cooked` may have.
+    pub fn reading(cooked: Option<&Arc<Cooked>>) -> Imports {
         Imports {
-            was_cooked,
             cooked: cooked.cloned(),
             ..Imports::default()
         }
+    }
+
+    /// Whether the page's own markup was cooked.
+    pub fn with_cooked_markup(self, was_cooked: bool) -> Imports {
+        Imports { was_cooked, ..self }
     }
 
     /// Where to read a sheet from rather than parse it.

@@ -5,7 +5,8 @@
 //! What's kept is taken as a list of `Reach`es: points, each with how far what's drawn reaches round it in the
 //! scene and in pixels. Each edge of the view is a plane through the eye that every one of them must be inside.
 //! With the camera's turn fixed, how far those planes let the eye come forward is the root of a convex function
-//! made of straight pieces, which Newton's method reaches in a few steps (`forward`).
+//! made of straight pieces, which Newton's method reaches in a few steps (`forward`). An orthographic camera's edges are
+//! planes along the way it looks, and it's how high the view is that's worked out, the same way (`Camera::level`).
 
 use std::sync::Arc;
 
@@ -18,7 +19,7 @@ use crate::paint::vector::{LineCap, Path, Seg};
 /// The margin a [`Fit`] keeps unless told otherwise: a twentieth of the view's height on every side.
 pub const MARGIN: Length = View(0.05);
 
-/// What a 3D view's camera keeps in view, and how (`Document::fit_camera`, [`Camera::fitted`]).
+/// What a 3D view's camera keeps in view, and how (`Document::fit_camera3d`, [`Camera::fitted`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fit {
     of: Of,
@@ -95,8 +96,8 @@ impl Fit {
         Fit { steady: true, ..self }
     }
 
-    /// Comes `by` times as near as fits (a wheel's zoom): 1 fits, 2 is half as far off, 0.5 twice. One that isn't
-    /// positive and finite leaves it as it was.
+    /// Comes `by` times as near as fits (a wheel's zoom): 1 fits, 2 is half as far off, 0.5 twice; an orthographic
+    /// camera's view is as many times less high. One that isn't positive and finite leaves it as it was.
     pub fn zoom(self, by: f32) -> Fit {
         let zoom = if by > 0.0 && by.is_finite() { by } else { self.zoom };
         Fit { zoom, ..self }
@@ -117,9 +118,10 @@ impl Camera {
     /// Its near plane moves in step, and never into it. `shapes` are what the view draws ([`View3d::shapes`]) for
     /// [`Fit::scene`], and what the node draws ([`Scene::record_node`]) for [`Fit::node`]; the others don't read
     /// them. A camera that can't draw, a view with no size and a fit of nothing leave it as it is, and a single
-    /// point is put in the middle at the distance the camera had.
+    /// point is put in the middle at the distance the camera had. An orthographic camera's height is worked out rather than
+    /// how far off it is: it only moves back when something would be behind it.
     ///
-    /// `Document::fit_camera` does this at each update; this is for a host that draws a view itself, or a camera
+    /// `Document::fit_camera3d` does this at each update; this is for a host that draws a view itself, or a camera
     /// placed once.
     ///
     /// ```
@@ -163,7 +165,90 @@ impl Camera {
             r.round += round;
             r.px = r.px.map(|p| p + px);
         }
-        self.placed(axes, size, fit.zoom, &reaches).unwrap_or(self)
+        let moved = match self.height {
+            Some(height) => self.level(axes, size, f64::from(height), fit.zoom, &reaches),
+            None => self.placed(axes, size, fit.zoom, &reaches),
+        };
+        moved.unwrap_or(self)
+    }
+
+    /// An orthographic camera `height` units high, its axes `axes`, moved and its height changed to show `reaches` whole,
+    /// then `zoom` times nearer.
+    fn level(self, axes: [Vec3; 3], [w, h]: [f32; 2], height: f64, zoom: f32, reaches: &[Reach]) -> Option<Camera> {
+        /// What's kept along an axis, as an edge of the view sees it: how far it goes toward the edge, and how much of the
+        /// view's height the edge is from the middle, in by its pixels, and those.
+        struct Side {
+            to: f64,
+            room: f64,
+            px: f64,
+        }
+        let sides = |k: usize| {
+            let half = [f64::from(w) / f64::from(h) / 2.0, 0.5][k];
+            [1.0, -1.0].map(|way| {
+                let one = |r: &Reach| {
+                    let px = f64::from(r.px[k * 2 + usize::from(way < 0.0)]) / f64::from(h);
+                    Side {
+                        to: way * (f64::from(dot(sub(r.at, self.eye), axes[k])) + f64::from(r.side[k]))
+                            + f64::from(r.round),
+                        // As in perspective: what's wider than the view in pixels can't fit.
+                        room: (half - px).max(half * 0.05),
+                        px,
+                    }
+                };
+                reaches.iter().map(one).collect::<Vec<Side>>()
+            })
+        };
+        let all = [sides(0), sides(1)];
+        // How far apart the edges would have to be moved for a view `tall`, and how fast that falls as it grows.
+        let most = |s: &[Side], tall: f64| {
+            (s.iter().map(|s| (s.to - s.room * tall, s.room))).reduce(|a, b| if b.0 > a.0 { b } else { a })
+        };
+        let mut tall = 0.0;
+        for [hi, lo] in &all {
+            for _ in 0..32 {
+                let (a, b) = (most(hi, tall)?, most(lo, tall)?);
+                let step = (a.0 + b.0) / (a.1 + b.1);
+                if step.is_nan() || step <= 1e-9 * tall {
+                    break;
+                }
+                tall += step;
+            }
+        }
+        // A point fits a view of any height.
+        if tall <= height * 1e-6 {
+            tall = height;
+        }
+        let mut at = [0.0f32; 3];
+        for (k, [hi, lo]) in all.iter().enumerate() {
+            let reach = |s: &[Side]| s.iter().map(|s| s.to + s.px * tall).fold(f64::NEG_INFINITY, f64::max);
+            let (least, greatest) = (most(hi, tall)?.0, -most(lo, tall)?.0);
+            let middle = (reach(hi) - reach(lo)) / 2.0;
+            at[k] = if least < greatest {
+                middle.clamp(least, greatest)
+            } else {
+                (least + greatest) / 2.0
+            } as f32;
+        }
+        let deep = |r: &Reach| dot(sub(r.at, self.eye), axes[2]);
+        let near = reaches.iter().map(|r| deep(r) - r.round).reduce(f32::min)?;
+        let far = reaches.iter().map(|r| deep(r) + r.round).reduce(f32::max)?;
+        let middle = near + (far - near) / 2.0;
+        let had = super::len(sub(self.target, self.eye));
+        // Far enough back that all of it is past the near plane.
+        let distance = had.max(middle - near + self.near * 1.1);
+        let place = |z: f32| {
+            let p = [at[0], at[1], z];
+            (0..3).fold(self.eye, |e, k| add(e, scale(axes[k], p[k])))
+        };
+        Some(
+            Camera {
+                eye: place(middle - distance),
+                target: place(middle),
+                ..self
+            }
+            .orthographic((tall / f64::from(zoom)) as f32),
+        )
+        .filter(Camera::valid)
     }
 
     /// The camera, its axes `axes`, moved to show `reaches` whole, then `zoom` times nearer.

@@ -102,7 +102,7 @@ fn an_app_turns_it_on_and_its_hotkey_toggles_it() {
     let (mut out, mut mirror) = (OverlayFrame::default(), Mirror::new());
     let mut app: Option<FrameFn> = Some(Box::new(|_, frame| {
         if frame.time > 0.0 && !frame.perf_overlay().is_shown() && frame.perf_overlay().recorder().frames().is_empty() {
-            frame.perf_overlay().show(true);
+            frame.perf_overlay().set_shown(true);
         }
     }));
     frame(&mut page, &mut app, &mut out, &mut mirror);

@@ -191,7 +191,7 @@ impl Parsed {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
-    use crate::render::shaders::{SHADERS, Stage};
+    use crate::render::shaders::{SHADERS, Stage, VIEW3D_SCENE};
     use wgpu::naga;
 
     /// Each is the shader of its name in the list, part by part.
@@ -223,13 +223,24 @@ mod tests {
         fn holds_return(block: &naga::Block) -> bool {
             block.iter().any(|s| matches!(s, naga::Statement::Return { .. })) || returns_inside(block)
         }
-        let module = naga::front::wgsl::parse_str(crate::render::shaders::VIEW3D.wgsl).unwrap();
-        for entry in module
-            .entry_points
-            .iter()
-            .filter(|e| e.stage == naga::ShaderStage::Fragment)
-        {
-            assert!(!returns_inside(&entry.function.body), "{}", entry.name);
+        for set in [crate::render::shaders::VIEW3D, VIEW3D_SCENE] {
+            let module = naga::front::wgsl::parse_str(set.wgsl).unwrap();
+            let fragments = module
+                .entry_points
+                .iter()
+                .filter(|e| e.stage == naga::ShaderStage::Fragment);
+            for entry in fragments {
+                assert!(!returns_inside(&entry.function.body), "{}", entry.name);
+            }
+            // What light and ink those give, which are functions of their own.
+            for name in ["lit", "inked"] {
+                let (_, function) = module
+                    .functions
+                    .iter()
+                    .find(|(_, f)| f.name.as_deref() == Some(name))
+                    .unwrap();
+                assert!(!returns_inside(&function.body), "{name}");
+            }
         }
     }
 
@@ -260,6 +271,11 @@ mod tests {
                     // For hosts' own pipelines: Ruin's renderer has none of it, so it's compiled for nothing.
                     let hosts = written.iter().position(|e| *e == ("fs", Stage::Fragment));
                     written.remove(hosts.expect("the paint shader has the entry point hosts are told of"));
+                }
+                if set.name == VIEW3D_SCENE.name {
+                    // Those of the shader it adds to, which its own stand in for.
+                    let plain = [("fs_lit", Stage::Fragment), ("fs_flat", Stage::Fragment)];
+                    written.retain(|e| !plain.contains(e));
                 }
                 written.sort_by_key(|(name, _)| *name);
                 assert_eq!(listed, written, "{} {blend:?}", set.name);

@@ -136,9 +136,9 @@ fn patched_filters_match_the_cpu_reference() {
     let (f, a) = (doc.element_by_id("f").unwrap(), doc.element_by_id("a").unwrap());
     type Step = (&'static str, Box<dyn Fn(&mut Document)>);
     let steps: [Step; 4] = [
-        ("hover", Box::new(move |d| d.set_hovered(User::FIRST, Some(a)))),
+        ("hover", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(a)))),
         ("gray", Box::new(move |d| _ = d.set_class(f, "gray", true))),
-        ("leave", Box::new(move |d| d.set_hovered(User::FIRST, None))),
+        ("leave", Box::new(move |d| _ = d.set_hovered(User::FIRST, None))),
         ("blur", Box::new(move |d| _ = d.set_class(f, "gray", false))),
     ];
     for (name, change) in steps {
@@ -187,9 +187,9 @@ fn patched_backdrops_match_the_cpu_reference() {
     let (g, a) = (doc.element_by_id("g").unwrap(), doc.element_by_id("a").unwrap());
     type Step = (&'static str, Box<dyn Fn(&mut Document)>);
     let steps: [Step; 4] = [
-        ("hover", Box::new(move |d| d.set_hovered(User::FIRST, Some(a)))),
+        ("hover", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(a)))),
         ("inv", Box::new(move |d| _ = d.set_class(g, "inv", true))),
-        ("leave", Box::new(move |d| d.set_hovered(User::FIRST, None))),
+        ("leave", Box::new(move |d| _ = d.set_hovered(User::FIRST, None))),
         ("blur", Box::new(move |d| _ = d.set_class(g, "inv", false))),
     ];
     for (name, change) in steps {

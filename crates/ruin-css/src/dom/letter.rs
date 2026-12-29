@@ -5,9 +5,9 @@
 use super::tree::{NodeId, Tree};
 
 /// The slot of [`Tree::generated`] with the `::first-letter` box.
-pub const LETTER: usize = 3;
+pub const LETTER: usize = 4;
 /// The slot of [`Tree::generated`] with what styles an element's text in its block's `::first-line`.
-pub const LINE: usize = 4;
+pub const LINE: usize = 5;
 
 /// Where a `::first-letter` box is and what's in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

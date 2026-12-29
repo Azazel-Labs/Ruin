@@ -33,7 +33,7 @@ use ruin::document::RenderNote;
 use ruin::gpu::Renderer;
 use ruin::paint::Blend;
 use ruin::render::PassItem;
-use ruin::{FrameDelta, Mirror};
+use ruin::{Change, FrameDelta, Mirror};
 
 use crate::page::{Drawn, Place, RuinPage};
 use crate::panel::RuinPanel;
@@ -325,10 +325,10 @@ fn extract(mut main: ResMut<MainWorld>, mut pages: ResMut<Pages>, mut query: Loc
         seen.push((entity, false));
         let page = pages.entry((entity, false)).or_default();
         page.take(&mut live.drawn, live.place, order);
-        page.panel = (on.zip(live.bent)).map(|((panel, at, layers), curve)| Panel {
+        page.panel = (on.zip(live.bent)).map(|((panel, at, layers), bend)| Panel {
             panel: *panel,
             at: *at,
-            curve,
+            bend,
             time: (live.doc.time() % 1000.0) as f32,
             layers: layers.cloned().unwrap_or_default(),
             camera,
@@ -398,7 +398,7 @@ impl Page {
             if self.bound.get(&b.key) == Some(texture) {
                 continue;
             }
-            if let Err(e) = renderer.set_texture(queue, b.key, Some(texture.clone())) {
+            if let Change::Failed(e) = renderer.set_texture(queue, b.key, Some(texture.clone())) {
                 error!("An image can't be on a Ruin page: {e}");
             }
             self.bound.insert(b.key, texture.clone());

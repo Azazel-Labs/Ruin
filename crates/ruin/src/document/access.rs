@@ -59,6 +59,7 @@ pub enum Toggled {
 /// How a screen reader announces changes in a node's content: `aria-live`, or what an `alert`, `status`, `log`,
 /// `timer` or `marquee` role implies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Live {
     /// Not at all, though what it's in is announced: `aria-live="off"`, a `timer`, a `marquee`.
     Off,
@@ -66,6 +67,11 @@ pub enum Live {
     Polite,
     /// At once, interrupting.
     Assertive,
+}
+
+impl Live {
+    /// Every way, in the order they're declared: what tells a screen reader of a page has something to say for each.
+    pub const ALL: &'static [Live] = &[Live::Off, Live::Polite, Live::Assertive];
 }
 
 /// A numeric value and its bounds: a slider's, a number field's, a progress bar's.
@@ -181,6 +187,7 @@ flags! {
 
 /// Something done to an [`AccessNode`], as a screen reader or a test does it: see [`Document::access_action`].
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum AccessAction<'a> {
     /// Moves the user's focus to it, shown as keyboard focus is.
     Focus,
@@ -226,6 +233,7 @@ pub struct AccessLine {
 
 /// One node of an [`AccessTree`]: an element, or a run of text, as assistive technology sees it.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct AccessNode {
     /// The element or text node it is.
     pub node: NodeId,
@@ -828,7 +836,9 @@ impl Document {
         n.expanded = match self.is_open(node) {
             Some(open) if role == Role::ComboBox => Some(open),
             _ if tag == "details" => Some(self.attr(node, "open").is_some()),
-            _ => aria("aria-expanded").and_then(|v| toggled(v).map(|t| t == Toggled::True)),
+            _ => aria("aria-expanded")
+                .and_then(|v| toggled(v).map(|t| t == Toggled::True))
+                .or_else(|| self.invoked_open(node)),
         };
         n.selected = self
             .option_selected(node)
@@ -865,7 +875,7 @@ impl Document {
         );
         let multiple = self.select_shape(node).is_some_and(|(_, m)| m) || aria_true("aria-multiselectable");
         s.set(AccessStates::MULTISELECTABLE, multiple);
-        s.set(AccessStates::MODAL, aria_true("aria-modal"));
+        s.set(AccessStates::MODAL, aria_true("aria-modal") || self.is_modal(node));
         s.set(AccessStates::BUSY, aria_true("aria-busy"));
         s.set(AccessStates::PROTECTED, role == Role::PasswordInput);
 
@@ -1005,7 +1015,7 @@ impl Document {
         let can = |a: Actions| n.actions.contains(a);
         let out = match action {
             AccessAction::Focus if can(Actions::FOCUS) => {
-                if self.focus(user, Some(node), FocusFrom::Keyboard) || self.focused(user) == Some(node) {
+                if self.focus(user, Some(node), FocusFrom::Keyboard).changed() || self.focused(user) == Some(node) {
                     KeyOutcome::Focused(node)
                 } else {
                     KeyOutcome::Ignored
@@ -1019,7 +1029,7 @@ impl Document {
                 }
             }
             AccessAction::SetValue(v) if can(Actions::SET_VALUE) => {
-                if self.set_value(node, v) {
+                if self.set_value(node, v).changed() {
                     KeyOutcome::Edited(node)
                 } else {
                     KeyOutcome::Pressed
@@ -1029,7 +1039,7 @@ impl Document {
             AccessAction::Increment | AccessAction::Decrement
                 if can(Actions::INCREMENT) && self.value(node).is_none() =>
             {
-                if self.focused(user) != Some(node) && !self.focus(user, Some(node), FocusFrom::Keyboard) {
+                if self.focused(user) != Some(node) && !self.focus(user, Some(node), FocusFrom::Keyboard).changed() {
                     return KeyOutcome::Ignored;
                 }
                 let up = action == AccessAction::Increment;
@@ -1063,7 +1073,7 @@ impl Document {
                 if let Some(lo) = r.min {
                     v = v.max(lo);
                 }
-                if self.set_value(node, &format_number(v)) {
+                if self.set_value(node, &format_number(v)).changed() {
                     KeyOutcome::Edited(node)
                 } else {
                     KeyOutcome::Pressed
@@ -1106,7 +1116,7 @@ impl Document {
         };
         if let (Some(kind), KeyOutcome::Activated(at) | KeyOutcome::Edited(at) | KeyOutcome::Focused(at)) = (kind, out)
         {
-            self.emit_event(crate::document::Event { user, node: at, kind });
+            self.emit_event(crate::document::Event::new(user, at, kind));
         }
         out
     }

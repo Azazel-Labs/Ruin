@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::paint::GlyphRun;
+use crate::style::computed::FontStyle;
 use crate::text::{Outline, OutlineSegment, TextEngine};
 
 /// Letters as big and as full of strokes as Chinese ones, each glyph id another: seven strokes across and down, as long as
@@ -29,7 +30,7 @@ impl GlyphSource for Strokes {
 
 /// A page in a scene of `count` different letters, `first` the first, in lines of 60.
 fn page(count: u32, first: u32) -> DisplayList {
-    let font = TextEngine::new().choose(&[], 400, false).font;
+    let font = TextEngine::new().choose(&[], 400, FontStyle::Normal).font;
     let mut list = DisplayList {
         size: (2000.0, 2000.0),
         in_world: true,

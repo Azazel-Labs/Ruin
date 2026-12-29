@@ -2,12 +2,13 @@
 //! CPU did, the findings, the costliest draws, a draw or a pixel in full, and with `--gpu-time` what the GPU
 //! takes to draw it and what each top finding's draws take of that.
 
+use crate::samples::PageFrom;
 use std::path::PathBuf;
 
 use ruin::Document;
 use ruin::paint::Cmd;
 use ruin::render::capture::{CaptureFile, FindingKind, FrameCapture, NONE};
-use ruin::render::{FrameRecorder, Recording};
+use ruin::render::{FrameRecorder, FrameReport, Recording};
 
 use crate::gpu_time::GpuClock;
 use crate::{Args, samples, write_png};
@@ -18,6 +19,8 @@ use ruin::gpu::GpuPass;
 pub(crate) struct CaptureArgs {
     /// Updates run before the captured one, a 60th of a second apart.
     pub(crate) frames: u32,
+    /// The frame of a saved recording to open, by its number.
+    pub(crate) frame: Option<u64>,
     pub(crate) draw: Option<usize>,
     pub(crate) pixel: Option<(u32, u32)>,
     pub(crate) top: usize,
@@ -31,6 +34,14 @@ pub(crate) struct CaptureArgs {
 
 pub(crate) fn run(args: &Args) -> Result<(), String> {
     let c = &args.capture;
+    if c.frame.is_some()
+        && args
+            .page
+            .as_ref()
+            .is_none_or(|p| p.extension().is_none_or(|e| e != "ruincap"))
+    {
+        return Err("--frame opens a frame of a saved recording, a .ruincap file".into());
+    }
     let capture = match (&args.from, &args.page) {
         (Some(_), Some(page)) => {
             return Err(format!(
@@ -49,11 +60,17 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
                 return Err("-o saves a new capture; this one is already a file".into());
             }
             match file {
-                CaptureFile::Frame(capture) => *capture,
-                CaptureFile::Recording(recording) => {
-                    print!("{}", describe_recording(recording, c.top));
-                    return Ok(());
+                CaptureFile::Recording(recording) => match c.frame {
+                    Some(n) => recorded_frame(&recording, n, args.scale)?,
+                    None => {
+                        print!("{}", describe_recording(recording, c.top));
+                        return Ok(());
+                    }
+                },
+                CaptureFile::Frame(_) if c.frame.is_some() => {
+                    return Err("--frame opens a frame of a recording; this file is one frame".into());
                 }
+                CaptureFile::Frame(capture) => *capture,
             }
         }
         (None, Some(page)) => {
@@ -112,9 +129,32 @@ fn save(capture: &FrameCapture, args: &Args) -> Result<(), String> {
     Ok(())
 }
 
+/// The frame `recording` lists as frame `n`.
+fn recorded_frame(recording: &Recording, n: u64, scale: f32) -> Result<FrameCapture, String> {
+    let frames = recording.frames();
+    let at = frames.iter().position(|f| f.frame == n).ok_or_else(|| match frames {
+        [first, .., last] => format!(
+            "the recording has no frame {n}: it has {} to {}",
+            first.frame, last.frame
+        ),
+        [only] => format!("the recording has no frame {n}: it has {} alone", only.frame),
+        [] => "the recording has no frames".to_owned(),
+    })?;
+    recording
+        .capture(at, scale)
+        .ok_or_else(|| format!("the recording doesn't have what frame {n} drew, only what it cost"))
+}
+
 /// A recording's frames, a line each (`!` before those built again), then the `top` costliest elements of each
 /// frame built again.
 fn describe_recording(recording: Recording, top: usize) -> String {
+    // The costs of a frame nobody looked at weren't counted.
+    let counted = |(i, f): (usize, &FrameReport)| {
+        let count = f.rebuilt.is_some() && f.elements.is_empty();
+        let capture = count.then(|| recording.capture(i, 1.0)).flatten()?;
+        Some((f.frame, FrameReport::of_capture(&capture.page, top)))
+    };
+    let counted: Vec<(u64, FrameReport)> = recording.frames().iter().enumerate().filter_map(counted).collect();
     let mut recorder = FrameRecorder::default();
     recorder.open(recording);
     let frames = recorder.frames();
@@ -126,6 +166,7 @@ fn describe_recording(recording: Recording, top: usize) -> String {
     }
     for f in frames.iter().filter(|f| f.rebuilt.is_some()) {
         out += &format!("\nFrame {}, costliest elements:\n", f.frame);
+        let f = counted.iter().find(|(n, _)| *n == f.frame).map_or(f, |(_, r)| r);
         for e in f.elements.iter().take(top) {
             let label = e.element.as_ref().map_or("(the canvas)", |e| e.label.as_str());
             out += &format!(
@@ -152,7 +193,7 @@ fn capture_page(args: &Args, page: &std::path::Path) -> Result<(FrameCapture, Op
     samples::add_fallback_fonts(&mut doc);
     doc.set_effects(samples::effects());
     doc.set_layouts(samples::layouts());
-    let mut app = samples::app_name(page, built).and_then(|n| samples::app(&n, &mut doc));
+    let mut app = samples::app_name(page, PageFrom::when(built)).and_then(|n| samples::app(&n, &mut doc));
     // An app that draws canvases changes the page for them (a game's world drops the still backdrop it covers),
     // as it does in a window: the capture is of the page it draws over. The canvases themselves are the app's
     // drawing, not Ruin's, and stay empty.

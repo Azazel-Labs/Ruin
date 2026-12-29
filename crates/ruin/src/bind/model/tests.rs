@@ -148,7 +148,7 @@ fn a_function_can_ask_where_its_arguments_are_from() {
     model.data("gold", &binds.var(Data::Num(5.0)));
     model.data("shop", &binds.var(Data::List(vec![item(1.0), item(2.0)])));
     let (origins, seen) = (model.origins(), Rc::new(RefCell::new(Vec::new())));
-    model.function_origins(true);
+    model.set_function_origins(true);
     let keep = seen.clone();
     model.function_with("see", Some(2), move |_| {
         for o in origins.borrow().iter() {
@@ -295,7 +295,7 @@ fn a_style_that_isnt_one_is_reported() {
     let mut binds = Bindings::new();
     let size = binds.var("4px".to_owned());
     let model = Model::new(&binds);
-    model.accept_late_names(true);
+    model.set_accepts_late_names(true);
     model.value("size", &size);
     let root = doc.tree().root();
     let errors = model.bind(&mut binds, &mut doc, root).errors;

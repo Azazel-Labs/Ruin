@@ -102,7 +102,7 @@ fn with(key: &'static str, code: &'static str, mods: Modifiers) -> Input<'static
 }
 
 fn ctrl() -> Modifiers {
-    Modifiers::new(false, true, false, false)
+    Modifiers::CTRL
 }
 
 fn nav(key: Key) -> Input<'static> {
@@ -194,7 +194,7 @@ fn fields_take_text_from_the_host() {
         KeyOutcome::Caret(mail)
     );
     assert_eq!(doc.value(mail), Some("a@b"));
-    assert_eq!(doc.commit_text(u, "me@here", true), KeyOutcome::Submitted(mail));
+    assert_eq!(doc.commit_text(u, "me@here", Submit::Yes), KeyOutcome::Submitted(mail));
     assert_eq!(doc.value(mail), Some("me@here"));
     let escape = key("Escape", "Escape");
     assert!(doc.input(u, escape).taken);
@@ -531,7 +531,7 @@ fn keys_work_on_any_layout() {
     );
     assert_eq!(sel(&doc), (12, 12));
     // Option on a Mac moves by words too.
-    let alt = Modifiers::new(false, false, true, false);
+    let alt = Modifiers::ALT;
     doc.input(u, with("ArrowLeft", "ArrowLeft", alt));
     assert_eq!(sel(&doc), (6, 6));
     doc.input(u, with("ArrowRight", "ArrowRight", ctrl()));
@@ -540,19 +540,16 @@ fn keys_work_on_any_layout() {
     assert_eq!(r.outcome, KeyOutcome::Edited(name));
     assert_eq!(doc.value(name), Some("hello  world"));
     // Command+Left goes to the start; Shift+Ctrl+Right selects a word.
-    let meta = Modifiers::new(false, false, false, true);
+    let meta = Modifiers::META;
     doc.input(u, with("ArrowLeft", "ArrowLeft", meta));
     assert_eq!(sel(&doc), (0, 0));
-    doc.input(
-        u,
-        with("ArrowRight", "ArrowRight", Modifiers::new(true, true, false, false)),
-    );
+    doc.input(u, with("ArrowRight", "ArrowRight", Modifiers::SHIFT | Modifiers::CTRL));
     assert_eq!(sel(&doc), (0, 5));
     // Ctrl+A on a Cyrillic layout: its key is "ф", in KeyA's place.
     assert_eq!(doc.input(u, with("ф", "KeyA", ctrl())).outcome, KeyOutcome::Caret(name));
     assert_eq!(sel(&doc), (0, 12));
     // AltGr (Ctrl+Alt on Windows) types: taken, with its text after.
-    let alt_gr = Modifiers::new(false, true, true, false);
+    let alt_gr = Modifiers::CTRL | Modifiers::ALT;
     let r = doc.input(u, with("@", "KeyQ", alt_gr));
     assert_eq!((r.taken, r.outcome), (true, KeyOutcome::Ignored));
     doc.input(u, Input::Text("@"));
@@ -593,7 +590,7 @@ fn clipboard_goes_through_the_host() {
     assert_eq!(doc.value(name), Some("secret"));
     // Shift+Delete cuts and Shift+Insert pastes, as on Windows.
     doc.input(u, nav(Key::SelectAll));
-    let shift = Modifiers::new(true, false, false, false);
+    let shift = Modifiers::SHIFT;
     assert_eq!(
         doc.input(u, with("Delete", "Delete", shift)).outcome,
         KeyOutcome::Cut(name)

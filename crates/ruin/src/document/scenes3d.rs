@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use crate::Change;
 use crate::dom::{Diagnostic, SourceId, Span};
 use crate::paint::view3d::scene::{Scene, SceneFile, SceneNode, parse_color};
 use crate::paint::view3d::{Color, Shape3d, View3d};
@@ -37,7 +38,7 @@ impl Document {
     /// kept from frame to frame, with their own transforms, names, classes and looks, where [`Document::draw3d`]
     /// draws a view again each frame. What `draw3d` draws in a view with a scene is drawn over it. The scene is
     /// drawn into the view at the next update, and again at each update after it changed or the custom
-    /// properties its `var()`s read did; the view needs a camera ([`Document::set_camera`]). `None` for a node
+    /// properties its `var()`s read did; the view needs a camera ([`Document::set_camera3d`]). `None` for a node
     /// that isn't an element.
     ///
     /// ```
@@ -47,7 +48,7 @@ impl Document {
     ///
     /// let mut doc = Document::from_html("orrery", "<div id='sky' style='width:200px;height:200px;--sun:gold'></div>");
     /// let sky = doc.element_by_id("sky").unwrap();
-    /// doc.set_camera(sky, Camera::orbit([0.0; 3], 30.0, 20.0, 12.0));
+    /// doc.set_camera3d(sky, Camera::orbit([0.0; 3], 30.0, 20.0, 12.0));
     /// let scene = doc.scene3d_mut(sky).unwrap();
     /// let sun = scene.add(Shape::sphere([0.0; 3], World(1.0)));
     /// scene.set_property(sun, "fill", "var(--sun)").unwrap();
@@ -66,9 +67,10 @@ impl Document {
 
     /// Makes `markup`, a scene file ([`SceneFile`]), the scene element `node` shows as a 3D view, in place of the one it
     /// had, and moves its camera where the file's `<camera>` is, if it has one. A file without one needs the app to say
-    /// where to look from ([`Document::set_camera`]): until then nothing is drawn, and a `no-camera` warning says so.
+    /// where to look from ([`Document::set_camera3d`]): until then nothing is drawn, and a `no-camera` warning says so.
     /// What's wrong in it is among [`Document::diagnostics`] under `name`, until the view's scene is read again or taken
-    /// away; the rest of it is shown. False for a node that isn't an element.
+    /// away; the rest of it is shown. Fails for a node that isn't an element, and is [`Change::Changed`] otherwise: the
+    /// scene is a new one, even when the file is the same.
     ///
     /// ```
     /// use ruin::document::Document;
@@ -88,14 +90,14 @@ impl Document {
     /// let score = doc.scene3d(stage).unwrap().find("score");
     /// assert!(score.is_some());
     /// ```
-    pub fn load_scene3d(&mut self, node: NodeId, name: &str, markup: &str) -> bool {
+    pub fn load_scene3d(&mut self, node: NodeId, name: &str, markup: &str) -> Change {
         if self.tree.element(node).is_none() {
-            return false;
+            return Change::Failed(self.why_not(node));
         }
         let source = self.sources.add(name, markup);
         let file = SceneFile::read_as(source, self.sources.get(source));
         if let Some(camera) = file.camera {
-            self.set_camera(node, camera);
+            self.set_camera3d(node, camera);
         }
         let slot = self.scenes.entry(node).or_default();
         slot.scene = file.scene;
@@ -105,7 +107,7 @@ impl Document {
         slot.file = Some((source, Span::new(start, end)));
         slot.presses.clear();
         slot.dirty = true;
-        true
+        Change::Changed
     }
 
     /// What's wrong in the scene files read, in their order: a view nobody gave a camera too, which draws nothing.
@@ -124,24 +126,24 @@ impl Document {
                 "this scene isn't drawn: its view has no camera",
             )
             .with_help(
-                "add a `<camera eye=\"0 0 10\" target=\"0 0 0\" />` to it, or give the view one with `set_camera`",
+                "add a `<camera eye=\"0 0 10\" target=\"0 0 0\" />` to it, or give the view one with `set_camera3d`",
             )
         }));
         all.sort_by_key(|d| (d.source.0, d.span.start));
         all
     }
 
-    /// Takes the scene away from 3D view `node`: it draws only what [`Document::draw3d`] draws again. Returns
-    /// whether it had one.
-    pub fn remove_scene3d(&mut self, node: NodeId) -> bool {
+    /// Takes the scene away from 3D view `node`: it draws only what [`Document::draw3d`] draws again.
+    /// [`Change::Unchanged`] when it had none.
+    pub fn remove_scene3d(&mut self, node: NodeId) -> Change {
         let Some(slot) = self.scenes.remove(&node) else {
-            return false;
+            return Change::Unchanged;
         };
         if let Some(view) = self.media.views.get_mut(&node) {
             Arc::make_mut(view).set_shapes(slot.overlay);
             self.repainted.push(node);
         }
-        true
+        Change::Changed
     }
 
     /// The scene node of 3D view `node` under page point (`x`, `y`), as [`Document::pick3d`] finds a shape: the

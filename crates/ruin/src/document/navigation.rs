@@ -39,6 +39,19 @@ impl Document {
         None
     }
 
+    /// The elements around `node`, nearest first, that arrows look inside before they look any further
+    /// (`-ruin-spatial-navigation-contain`), up to and without `scope`.
+    pub(crate) fn nav_containers(&self, node: NodeId, scope: Option<NodeId>) -> Vec<NodeId> {
+        let Some((frame, _)) = &self.current else {
+            return Vec::new();
+        };
+        self.tree
+            .ancestors(node)
+            .take_while(|&n| Some(n) != scope)
+            .filter(|&n| frame.styles.get(n).is_some_and(|s| s.spatial.contains_navigation()))
+            .collect()
+    }
+
     pub(crate) fn navigation_focus(&self, user: User) -> bool {
         self.navigation_focus & (1 << user.index()) != 0
     }

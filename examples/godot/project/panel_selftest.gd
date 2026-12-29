@@ -163,18 +163,22 @@ func play() -> void:
 	await shows("a hidden one does not show", [[Vector2(5, 5), SCENE]])
 	panel.visible = true
 
-	for curve in [60.0, -60.0]:
+	for bent in [[60.0, 0], [-60.0, 0], [60.0, 1], [-60.0, 1], [60.0, 2], [-60.0, 2]]:
+		var curve: float = bent[0]
 		panel.curve = curve
+		panel.bend = bent[1]
+		var how := "%d %s" % [curve, ["side to side", "top to bottom", "as a dome"][bent[1]]]
 		var points := []
 		for p in [[Vector2(16, 16), RED], [Vector2(48, 16), GREEN], [Vector2(16, 48), BLUE], [Vector2(24, 48), MAGENTA]]:
 			var there := panel.get_point_position(p[0])
 			var from := camera.position
 			var found = panel.get_point_at(from, there - from)
-			check("a ray finds the page, bent %d" % curve, found != null and found.distance_to(p[0]) < 0.1)
+			check("a ray finds the page, bent %s" % how, found != null and found.distance_to(p[0]) < 0.1)
 			points.append([camera.unproject_position(there) * 64.0 / SIZE, p[1]])
-		await shows("a page bent %d is where its points are" % curve, points)
+		await shows("a page bent %s is where its points are" % how, points)
 		check("not from behind", panel.get_point_at(MIDDLE - Vector3(0, 0, 2), Vector3(0, 0, 1)) == null)
 	panel.curve = 0
+	panel.bend = 0
 
 	var button := Vector2(32, 54)
 	mouse(button)
@@ -196,9 +200,9 @@ func play() -> void:
 
 	var aim := panel.get_point_position(button) - camera.position
 	check("a ray points at it", panel.point_at(camera.position, aim))
-	check("and presses it", panel.press(true))
+	check("and presses it", panel.press())
 	await shows("its mark is there", [[Vector2(26, 60), Color8(0, 255, 255)], [button, Color.WHITE]])
-	panel.press(false)
+	panel.release()
 	check("which the game hears", heard == ["go"])
 	check("one that misses doesn't", not panel.point_at(camera.position, Vector3.UP))
 	await shows("the mark is gone", [[button, MAGENTA]])

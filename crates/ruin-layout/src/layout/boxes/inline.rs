@@ -311,6 +311,7 @@ impl<M: Measure> View<'_, M> {
                 let claims = crate::flow::ContainingBlockClaims {
                     absolute: true,
                     fixed: false,
+                    top_layer: false,
                 };
                 let placed =
                     crate::flow::compute_oof_layout_for_area(self, n, &[candidate], area, style.direction, claims);
@@ -409,12 +410,15 @@ impl<M: Measure> View<'_, M> {
                 node: k,
                 order: (first + i) as u32,
                 position,
+                top_layer: self.boxes.top_layer(k),
                 static_position: Point {
                     x: AxisStaticPosition::from_edge(left + x, edge),
                     y: AxisStaticPosition::from_edge(top + y, AxisStaticEdge::Start),
                 },
             };
-            match self.measure.held_by(kind, boxes, width, bands, i) {
+            // Nothing in the text holds one in the top layer.
+            let held_by = (!candidate.top_layer).then(|| self.measure.held_by(kind, boxes, width, bands, i));
+            match held_by.flatten() {
                 Some(r) => {
                     let area = OofPositioningArea {
                         size: Size {

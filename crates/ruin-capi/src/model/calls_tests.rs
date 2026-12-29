@@ -2,7 +2,8 @@
 
 use super::tests::{content, number, text, view};
 use super::*;
-use crate::ffi::{RUIN_ERROR_NULL, RUIN_ERROR_RANGE, RUIN_ERROR_UTF8};
+use crate::ffi::RUIN_CHANGED;
+use crate::ffi::{RUIN_ERROR_NULL, RUIN_ERROR_RANGE, RUIN_ERROR_UTF8, RuinStr};
 use crate::model_calls::*;
 use crate::model_lists::ruin_model_set_list;
 use ruin::document::{Document, FocusFrom, Input, Key, User, Viewport};
@@ -15,7 +16,7 @@ struct Shop {
 
 fn said(s: RuinStr) -> String {
     // SAFETY: a view a call here was just given.
-    unsafe { utf8(s.ptr, s.len, "text") }.unwrap().to_owned()
+    unsafe { utf8(s, "text") }.unwrap().to_owned()
 }
 
 unsafe extern "C" fn money(call: *const RuinCall, answer: *mut RuinAnswer, data: *mut c_void) {
@@ -25,21 +26,30 @@ unsafe extern "C" fn money(call: *const RuinCall, answer: *mut RuinAnswer, data:
         assert_eq!((said(call.name).as_str(), call.arg_count), ("money", 1));
         let arg = *call.args;
         shop.calls.push(match arg.kind {
-            RUIN_VALUE_STRING => said(arg.text),
+            RUIN_VALUE_TEXT => said(arg.text),
             _ => arg.number.to_string(),
         });
         match arg.number {
-            _ if arg.kind == RUIN_VALUE_STRING => {
-                assert_eq!(ruin_answer_fail(answer, c"not a number".as_ptr(), 12), RUIN_OK)
+            _ if arg.kind == RUIN_VALUE_TEXT => {
+                assert_eq!(ruin_answer_fail(answer, RuinStr::of("not a number")), RUIN_OK)
             }
             n if n < 0.0 => {
-                assert_eq!(ruin_answer_set(answer, number(1.0)), RUIN_OK);
-                assert_eq!(ruin_answer_text(answer, [255u8].as_ptr().cast(), 1), RUIN_ERROR_UTF8);
+                assert_eq!(ruin_answer_set(answer, number(1.0)), RUIN_CHANGED);
+                assert_eq!(
+                    ruin_answer_text(
+                        answer,
+                        RuinStr {
+                            ptr: [255u8].as_ptr().cast(),
+                            len: 1
+                        }
+                    ),
+                    RUIN_ERROR_UTF8
+                );
             }
             0.0 => {}
             n => {
                 let s = format!("{n}{}", shop.sign);
-                assert_eq!(ruin_answer_text(answer, s.as_ptr().cast(), s.len()), RUIN_OK);
+                assert_eq!(ruin_answer_text(answer, RuinStr::of(&s)), RUIN_OK);
             }
         }
     }
@@ -50,7 +60,7 @@ unsafe extern "C" fn counted(call: *const RuinCall, answer: *mut RuinAnswer, dat
     // SAFETY: the call and the answer live for the callback, and the test gives a live number.
     unsafe {
         let said = format!("{}{};", (*call).arg_count, *data.cast::<char>());
-        ruin_answer_text(answer, said.as_ptr().cast(), said.len());
+        ruin_answer_text(answer, RuinStr::of(&said));
     }
 }
 
@@ -130,7 +140,10 @@ fn markup_calls_the_hosts_functions_and_handlers() {
             let fields = [view("name"), view("price")];
             ruin_model_set_list(m, view("shop"), fields.as_ptr(), 2, rows.as_ptr(), rows.len() / 2)
         };
-        assert_eq!(set(&[text("Lamp"), number(12.0), text("Rope"), number(3.0)]), RUIN_OK);
+        assert_eq!(
+            set(&[text("Lamp"), number(12.0), text("Rope"), number(3.0)]),
+            RUIN_CHANGED
+        );
 
         assert_eq!(
             ruin_model_function(m, view("round"), 1, Some(money), data),
@@ -195,7 +208,7 @@ fn markup_calls_the_hosts_functions_and_handlers() {
         assert_eq!(ruin_model_take_events(m, d), RUIN_OK);
         let mut call = std::mem::zeroed::<RuinCall>();
         assert!(ruin_model_next_call(m, &mut call));
-        assert_eq!(ruin_model_set(m, view("gold"), number(5.0)), RUIN_OK);
+        assert_eq!(ruin_model_set(m, view("gold"), number(5.0)), RUIN_CHANGED);
         assert_eq!((said(call.name), call.arg_count), ("buy".into(), 2));
         assert_eq!(said((*call.args).text), "Lamp");
         assert_eq!((*call.args.add(1)).number, 2.0);

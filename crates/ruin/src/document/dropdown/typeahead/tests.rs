@@ -31,7 +31,7 @@ const PAGE: &str = r#"<select id="s">
 fn page() -> Document {
     let mut doc = Document::from_html("typeahead.html", PAGE);
     doc.update(viewport());
-    assert!(doc.focus(U, Some(id(&doc, "s")), FocusFrom::Keyboard));
+    assert!(doc.focus(U, Some(id(&doc, "s")), FocusFrom::Keyboard).changed());
     doc
 }
 
@@ -99,19 +99,19 @@ fn key_then_text_applies_once_and_space_can_extend_a_prefix() {
 fn open_picker_highlights_then_commits_or_cancels() {
     let mut doc = page();
     let s = id(&doc, "s");
-    step(&mut doc, |d| d.key_down(U, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(U, Key::Enter, Modifiers::NONE));
     assert_eq!(typed(&mut doc, "blue"), KeyOutcome::Pressed);
     assert_eq!(value(&doc), "Zero");
     let i = doc.select_index(s).unwrap();
     assert_eq!(doc.option_label(doc.selects.list[i].active.unwrap()), "Blueberry");
     assert_eq!(
-        step(&mut doc, |d| d.key_down(U, Key::Enter, false)),
+        step(&mut doc, |d| d.key_down(U, Key::Enter, Modifiers::NONE)),
         KeyOutcome::Edited(s)
     );
     assert_eq!(value(&doc), "Blueberry");
-    step(&mut doc, |d| d.key_down(U, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(U, Key::Enter, Modifiers::NONE));
     typed(&mut doc, "a");
-    step(&mut doc, |d| d.key_down(U, Key::Escape, false));
+    step(&mut doc, |d| d.key_down(U, Key::Escape, Modifiers::NONE));
     assert_eq!(value(&doc), "Blueberry");
 }
 
@@ -127,7 +127,7 @@ fn listboxes_choose_scroll_and_replace_multiple_selection() {
             }
         });
         if multiple {
-            step(&mut doc, |d| d.key_down(U, Key::SelectAll, false));
+            step(&mut doc, |d| d.key_down(U, Key::SelectAll, Modifiers::NONE));
         }
         typed(&mut doc, "東京");
         assert_eq!(value(&doc), "東京");
@@ -155,7 +155,7 @@ fn unicode_commits_search_but_preedit_controls_and_shortcuts_do_not() {
     typed(&mut doc, "ÉC");
     assert_eq!(value(&doc), "Éclair");
     assert_eq!(typed(&mut doc, "\n"), KeyOutcome::Ignored);
-    let shortcut = KeyEvent::down("b", "KeyB").with_mods(Modifiers::new(false, true, false, false));
+    let shortcut = KeyEvent::down("b", "KeyB").with_mods(Modifiers::CTRL);
     assert!(!doc.input(U, Input::Key(shortcut)).taken);
     doc.set_time(2.0);
     typed(&mut doc, "東京");
@@ -175,7 +175,7 @@ fn users_focus_navigation_and_blur_have_independent_searches() {
     assert_eq!(doc.value(other), Some("Banana"));
     step(&mut doc, |d| d.input(u2, Input::Text("l")));
     assert_eq!(doc.value(other), Some("Blueberry"));
-    step(&mut doc, |d| d.key_down(U, Key::Home, false));
+    step(&mut doc, |d| d.key_down(U, Key::Home, Modifiers::NONE));
     typed(&mut doc, "a");
     assert_eq!(value(&doc), "Apple");
     doc.input(U, Input::Blur);

@@ -42,8 +42,9 @@ ruin capture page.html | hud.rs | frame.ruincap [-o frame.ruincap] what a frame 
                                                                        times, paint path and fallback reasons, the
                                                                        findings (what to change, costliest first),
                                                                        the costliest draws (--draw N, --pixel X Y,
-                                                                       --png, --heat, --gpu-time, --frames N;
-                                                                       --from ADDRESS: of an app on another device)
+                                                                       --png, --heat, --gpu-time, --frames N,
+                                                                       --frame N: of a recording's);
+                                                                       --from ADDRESS: an app on another device
 ruin inspect ADDRESS[:PORT] [--code CODE]                             a page another program or device draws, beside the
                                                                        inspector
 ruin check  page.html [--json]                                        report every problem; exit 1 on errors
@@ -54,6 +55,8 @@ ruin check  page.html [--json]                                        report eve
 ruin dump   page.html [--json]                                        the laid-out boxes and text
 ruin cook   page.html | folder [-o DIR]                               parse pages now, for a game to open them without
                                                                        doing so (see "Pages cooked for a build")
+ruin upgrade [folder] [--from 0.220] [--write]                        move a project to this Ruin: show what has another
+                                                                       name now, or change it (see "Moving to a newer Ruin")
 ruin playground [--port N] [--no-open]                                edit a page in a browser and see it drawn as you type
                                                                        (--export DIR: as a static site, drawn in the browser)
 ruin spec                                                             the supported subset, as JSON
@@ -104,6 +107,38 @@ The [Godot sample](../examples/godot/README.md#development-inspector) also suppo
 build it with `--no-default-features --features emoji` to exclude its inspector. The
 [Unreal sample](../examples/unreal/README.md#development-inspector) includes it in non-Shipping builds and excludes
 it automatically from Shipping.
+
+### Moving to a newer Ruin
+
+Install the new `ruin` command, then run it in your project's folder:
+
+```sh
+ruin upgrade            # shows what it would change, and writes nothing
+ruin upgrade --write    # changes it
+```
+
+It reads your pages, style sheets, and the CSS and markup in your code, and replaces the names that Ruin has given up. Each
+change is shown with its line before and after, and nothing else in the line moves: spacing and comments stay as you have them.
+
+```text
+ui/hud.css:613
+  - .row input.switch:checked > ruin-check { transform: translateX(19px) }
+  + .row input.switch:checked::checkmark { transform: translateX(19px) }
+```
+
+- **It knows where you come from** by the Ruin your `Cargo.toml` asks for, or your engine plugin's version. For a folder with
+  neither, `--from 0.220` says it. Without that it looks for every old name there has been.
+- **It changes only what it's sure of.** What it isn't sure of is under "Left for you", with the file, the line and what to
+  do: a selector that has no new form, a page whose look may depend on something that changed.
+- **In C and C++** it renames functions and constants, and turns `ruin_document_set_text(...) == RUIN_OK` into
+  `!= RUIN_CHANGE_FAILED` where a function's answer changed and a compiler wouldn't say so.
+- **In Rust, C# and the rest of C** the compiler finds what changed. The command moves the version in `Cargo.toml`, and
+  leaves the rest of your code to you and the changelog's "Breaking" lines.
+- **It leaves Ruin's own files alone,** such as an engine plugin or `ruin.h` in your project, and lists them: take the new
+  release's. It can't read Unreal's Blueprints, nor a name that a program puts together as it runs.
+- In a folder that git keeps, `git diff` shows what it wrote, and files that git ignores are left out.
+
+`ruin check` warns about an old name in a page (`old-name`), with the new one.
 
 ## Playground
 
@@ -387,6 +422,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `:nth-child()` and `:nth-last-child()` accept `of S` complex-selector filters, for example
   `:nth-child(even of :not([hidden]))` to stripe only visible rows. `:has()` styles an element by what's inside or
   after it: `.card:has(> img)`, `form:has(input:invalid)`, `li:has(+ li.active)`.
+  `:modal`, `:popover-open`, `:open` and `::backdrop` are for [dialogs and popovers](#dialogs-and-popovers).
   Links match `:any-link` and `:link` (`:visited` never does: there's no history), and `:empty`, `:defined`,
   `:scope` (where an `@scope` starts, and the root outside one), `:target` (the host names it with `Document::set_target`) and
   `:dir(ltr)` / `:dir(rtl)` from `dir` attributes work. Form controls match `:required`, `:optional`,
@@ -404,9 +440,12 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `::first-line` styles a block's first line of text, wherever it breaks. It takes `color`, the font, text and
   background properties, `letter-spacing`, `word-spacing` and `line-height`.
   `::placeholder` styles a text field's placeholder (`input::placeholder { color: #8a8a8a; font-style: italic }`), and
-  `::selection` the text a user selected, on the page or in a field: its `color` and `background-color`, each from the
-  nearest element that sets it. With either set, a selection shows only what the page says; with neither, it's in the
-  user's own color. Anything else in a `::selection` rule is a warning.
+  `::selection` the text a user selected, on the page or in a field. With its `color` or `background-color` set, a
+  selection shows only what the page says; with neither, it's in the user's own color. `::highlight(name)` styles text
+  the app picks out, such as what a search found or the words of code, with no element round any of it;
+  `::spelling-error` and `::grammar-error` what a checker found, and `::target-text` what a link quotes. All of these
+  take `color`, `background-color`, `text-decoration`, `text-underline-offset` and `text-shadow`, each from the nearest
+  element that sets it, and warn about anything else. See [finding and marking text](input.md#finding-and-marking-text).
   `<q>` supplies quotation marks; inherited `quotes` accepts explicit pairs, `none`, or language-aware `auto`
   from pinned CLDR data. See [quotation marks](quotes.md).
   `counter-reset`, `counter-increment`, `counter-set`, `counter()` and `counters()` support scoped numbering,
@@ -439,7 +478,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   of its family on any element; `border-collapse`, `border-spacing`, `caption-side`, `empty-cells`,
   `table-layout: auto | fixed` and `visibility: collapse`. Columns are as wide as what's in them needs. See
   [tables](tables.md).
-- **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | ruby | ruby-text | math | none` and `display: layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
+- **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | ruby | ruby-text | math | none` and `display: -ruin-layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
   flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), `order` for flex and grid items, grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`, `grid`,
   `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
   grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering),
@@ -501,7 +540,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   where it is, unless `overflow-anchor: none` says otherwise, as a list needs that builds only the rows in view between
   spacers it sizes itself (immediate mode's `ui.space` sees to it). A `VirtualList` shows a list
   of any length with a screenful of rows, reused as it scrolls (see below).
-- **Paint:** colors (hex, named, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, `color-mix()`, relative colors such as `oklch(from var(--brand) calc(l + 0.1) c h)`, `alpha(from <color> / <alpha>)`, `contrast-color()` (black or white, whichever stands out) and `light-dark(<light>, <dark>)` by the element's `color-scheme` and the host's preferred scheme, drawn in sRGB: wider colors are gamut mapped into it; `accent-color` tints checkboxes, radio buttons and range sliders, their marks in the color that stands out on it; `appearance: host(<name>)` gives a control a look that the app draws (see [Controls your app draws](#controls-your-app-draws)), and of its other values only `auto` is supported; `-ruin-bend` (`auto`, or `y` and an angle, on `:root`, transitions and animates) says how far the panel an app shows the page on goes around its reader, which the app bends (`Document::curve`), as Ruin's Unreal plugin does ([world.md](world.md)); `print-color-adjust` and `forced-color-adjust` are computed and inherited, though Ruin neither prints nor forces colors), `linear-gradient()`, `radial-gradient()` (sized by an extent keyword, a circle's radius or an ellipse's two
+- **Paint:** colors (hex, named, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, `color-mix()`, relative colors such as `oklch(from var(--brand) calc(l + 0.1) c h)`, `alpha(from <color> / <alpha>)`, `contrast-color()` (black or white, whichever stands out) and `light-dark(<light>, <dark>)` by the element's `color-scheme` and the host's preferred scheme, drawn in sRGB: wider colors are gamut mapped into it; `accent-color` tints checkboxes, radio buttons and range sliders, their marks in the color that stands out on it; `appearance: host(<name>)` gives a control a look that the app draws (see [Controls your app draws](#controls-your-app-draws)), and of its other values only `auto` is supported; `-ruin-host-bend` (`auto`, or `y`, `x` or `dome` and an angle, on `:root`, transitions and animates) says how far the panel an app shows the page on goes around its reader and which way, which the app bends (`Document::host_bend`), as Ruin's Unreal plugin does ([world.md](world.md)); `print-color-adjust` and `forced-color-adjust` are computed and inherited, though Ruin neither prints nor forces colors), `linear-gradient()`, `radial-gradient()` (sized by an extent keyword, a circle's radius or an ellipse's two
   radii, such as `ellipse 70% 45% at 50% 30%`) and `conic-gradient()` and their `repeating-` forms, mixed in any color space
   (`linear-gradient(in oklch longer hue, red, blue)`; sRGB when it isn't said and every color is in one of its older
   forms, Oklab otherwise), in as many background layers as you
@@ -674,11 +713,12 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   the pointer pressed or dragged on it (a touch moving along it, not across), its arrow keys move it by its
   `step`, Page Up and Down by a tenth, Home and End to its ends. Each change is `KeyOutcome::Edited`;
   `Document::checked`, `set_checked`, `value`, `set_value` and `range` read and set them, from C too. `:checked`
-  matches, and the marks are elements (`ruin-check`, `ruin-track`, `ruin-fill`, `ruin-thumb`) a page
-  restyles. A page's rule for `input` reaches these too, with no `padding` on a checkbox or radio button, as in
+  matches, and a page restyles the marks with `::checkmark`, `::-ruin-slider-track`, `::-ruin-slider-fill` and
+  `::-ruin-slider-thumb`, which is a switch\'s knob too (CSS Form Control Styling\'s names, with a prefix where no
+  browser has them yet). A page's rule for `input` reaches these too, with no `padding` on a checkbox or radio button, as in
   browsers, but with its background and border, which browsers leave out: write a text field's look as
   `input:not([type="checkbox"], [type="radio"], [type="range"])`. A switch keeps its knob off its ends with a `margin`
-  on `ruin-check`.
+  on its `::-ruin-slider-thumb`.
 - **Whether a form is filled in:** `Document::is_valid` answers for a control, or for a `<form>` and all its controls,
   as `:valid` and `:invalid` do; `ruin_document_is_valid` from C. A click activates an invalid form's button like any
   other, as Ruin sends no forms, so ask before the app acts on it.
@@ -689,9 +729,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   or relabeled are taken in. Typing searches display labels, repeated letters cycle, and rapid text extends
   the prefix; each user has a separate one-second search. Open pickers highlight matches until committed.
   Each choice is `KeyOutcome::Edited`; `value`, `set_value`, `selected_option`,
-  `select_option` and `is_open` read and set it, from C too. The chosen option matches `:checked`, and the box,
-  arrow and list are elements (`ruin-shown`, `ruin-arrow`, `ruin-picker`, `ruin-option`, `ruin-group`) a
-  page restyles. A `multiple` select, or one with a `size` over 1, is a list box: its options always shown,
+  `select_option` and `is_open` read and set it, from C too. The chosen option matches `:checked`, and a page
+  restyles the arrow with `::picker-icon`, the open list with `::picker(select)`, and the box and what\'s in the list as
+  elements (`ruin-shown`, `ruin-option`, `ruin-group`). A `multiple` select, or one with a `size` over 1, is a list box: its options always shown,
   `size` rows of them (4 by default) in a `ruin-list` that scrolls. A click chooses one; in a `multiple` one,
   Ctrl and Shift clicks add, let go and choose a run, Shift and Ctrl with the arrow keys do the same, Space adds
   or lets go and Ctrl+A chooses all. `selected_options`, `option_selected` and `set_option_selected` read and
@@ -713,7 +753,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   [Touch game controls](touch-controls.md) has all of it, and `examples/touch-controls.html` is a small game.
 - **Drag and drop:** `draggable="true"` elements dragged onto `dropzone` targets (with `drop-action="move"` the
   target takes them in, where they were let go: boards and lists to reorder, with no code), and the system's drags (files
-  from the desktop, text, links) dropped on the same targets, with `:dragging`, `:drop` and `:drop(active)` to
+  from the desktop, text, links) dropped on the same targets, with `:-ruin-drag`, `:-ruin-drop` and `:-ruin-drop(active)` to
   style them. `Document::drag` lets an app inspect what's being dragged, a file's name, type and path, before it
   lands. The window and the playground pass the system's drags in; `examples/drag.html` shows it.
   See [`docs/input.md`](input.md).
@@ -1106,7 +1146,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   frame, by the rule Ruin's GPU renderer is held to, says where they differ, and saves pictures of both and of the
   difference. `ruin::test::PAGES` are pages that are hard to draw right, with changes to make to them. See
   [Checking what you draw](engines.md#checking-what-you-draw).
-- **Blocked navigation:** the `navscope` attribute walls the arrows, d-pad and stick in. An arrow with nowhere to
+- **Blocked navigation:** the `navscope` attribute walls the arrows, d-pad and stick in, and
+  `-ruin-spatial-navigation-contain: contain` has them look inside an element before beyond it. An arrow with nowhere to
   go leaves `:nav-blocked` and `:nav-blocked(up|right|down|left)` on the focused element, restarts its keyframe
   animations on each hit, and logs one `NavBlocked` event and one UI cue per hit (see
   [input](input.md#hitting-a-wall-blocked-navigation-and-ui-cues)).
@@ -1208,7 +1249,7 @@ in the display list:
 ```rust
 let card = doc.element_by_id("card").unwrap();
 doc.set_class(card, "selected", true);
-doc.set_style(card, "opacity", Some("0.5"))?; // one CSS property of its own; the rest of its `style` stays
+doc.set_style(card, "opacity", Some("0.5")).result()?; // one CSS property of its own; the rest of its `style` stays
 let damage = doc.update(viewport); // Damage::None, Damage::Paint(command ranges), Damage::Splice or Damage::Full
 let frame = doc.current().unwrap(); // the live frame
 
@@ -1301,17 +1342,17 @@ let row = doc.template(r#"<div class="row"><b>_</b> <span>_</span></div>"#)?; //
 let copy = doc.insert_template(list, None, &row)?;                             // as cheap as insert_clone
 ```
 
-`Document::input` answers each input with what it did; a caller that reads input once a frame instead turns the
-event log on and reads the frame's events: presses, drags and releases with the element under them, and the
-buttons activated, fields edited and submitted, focus moved, context menus asked for, and the wheel turned where
-nothing under the pointer scrolled by it (what a map zooms by), for every user. Nothing takes them, so the
-immediate-mode layer, the widgets and the app's own code on one page each read them all; each update starts the
-next frame's. A reader that runs more than once a frame keeps an `EventCursor` and reads each event once.
+`Document::input` answers each input with what it did; a caller that reads input once a frame instead reads
+the frame's events: presses, drags and releases with the element under them, and the buttons activated, fields
+edited and submitted, focus moved, context menus asked for, and the wheel turned where nothing under the
+pointer scrolled by it (what a map zooms by), for every user. Nothing takes them, so the immediate-mode layer,
+the widgets and the app's own code on one page each read them all; each update starts the next frame's.
+(`Document::set_event_log(false)` keeps none, on a page nobody reads them on.) A reader that runs more than
+once a frame keeps an `EventCursor` and reads each event once.
 
 ```rust
-doc.set_event_log(true);
 // ... doc.input(user, input) as input comes in ...
-for e in doc.events() {} // Event { user, node, kind: EventKind::Activated | Press { x, y } | Drag { .. } | .. }
+for e in doc.events() {} // Event { user, node, kind: EventKind::Activated | Press { x, y } | Drag { .. } | .., .. }
 let mut cursor = EventCursor::default();
 let new = cursor.read(&doc); // what's come in since this cursor last read
 doc.update(viewport);
@@ -1376,6 +1417,43 @@ doc.transition_events(); // TransitionEvent { node, pseudo, property, kind: Run 
 
 Transition notifications include delays, cancellation and interrupted reversals, and also appear in the
 optional inspector history. Rust and C readers share the same state; see [contracts and differences](transition-events.md).
+
+### Dialogs and popovers
+
+A `<dialog>` or an element with `popover` is hidden until it's opened. Open, it's drawn over the whole page, whatever
+clips, moves or fades the element it's in, and `z-index` can't put anything over it. Most need no code:
+
+```html
+<button popovertarget="more">More</button>
+<div id="more" popover>...</div>
+
+<button commandfor="sure" command="show-modal">Delete</button>
+<dialog id="sure" closedby="any">
+  <form method="dialog">
+    <p>Delete the save?</p>
+    <button value="no" autofocus>Keep it</button>
+    <button value="yes">Delete</button>
+  </form>
+</dialog>
+```
+
+From code, `Document::show_modal`, `show_dialog`, `close_dialog`, `show_popover`, `hide_popover` and `toggle_popover` take
+the user it's for, and the same functions are in the C API (`ruin_document_show_modal`). The first five say as a `Change`
+whether they did anything, and why not. `Document::dialog_return_value` has the `value` of the button that closed a dialog.
+With the event log on, `EventKind::Toggle`, `Cancel` and `Close` say what happened.
+
+- **Focus.** What's opened takes the user's focus (to `autofocus`, or in a dialog the first thing that can have it) and
+  gives it back when it closes. A modal dialog takes every user's, as none can reach the page under it, and gives each
+  their own back.
+- **Closing.** Escape closes the last one opened: a popover unless it's `popover="manual"`, and a dialog unless it's
+  `closedby="none"`. A press outside closes popovers, and a dialog with `closedby="any"`.
+- **Forms.** A submit button in a `form method="dialog"` closes the dialog, unless the form isn't filled in: then its
+  first invalid control takes the focus.
+- **Looks.** `::backdrop` is the box between a dialog or popover and the page:
+  `dialog::backdrop { background: rgb(0 0 0 / 40%) }`. `:modal`, `:popover-open` and `:open` match while they're open.
+  Place a popover by what opened it with [anchors](anchor.md).
+
+What differs from browsers is under Status in [design.md](design.md#status).
 
 ### Pages cooked for a build
 
@@ -1471,11 +1549,11 @@ run_app("game", doc, options, Box::new(|doc, frame| -> FrameFn {
     let gpu = frame.gpu().expect("drawn on the GPU");
     let texture = gpu.device.create_texture(&view_descriptor); // RGBA8 unorm, TEXTURE_BINDING
     doc.set_image("game://view", Arc::new(Image::external(width, height, KEY)?)); // <img src="game://view">
-    frame.set_texture(KEY, Some(texture.clone()))?;
+    frame.set_texture(KEY, Some(texture.clone())).result()?;
     Box::new(move |doc, frame| {
         for input in frame.input() {
             match input {
-                AppInput::Button { down: true, taken: false, .. } => _ = frame.set_cursor_grab(CursorGrab::Locked),
+                AppInput::Button { down: true, taken: false, .. } => _ = frame.grab_cursor(CursorGrab::Locked),
                 AppInput::MouseMotion { dx, dy } => camera.turn(*dx, *dy),
                 AppInput::CloseRequested => doc.set_class(ask, "open", true), // frame.close() when they say so
                 _ => {}
@@ -1492,7 +1570,7 @@ pointer over its elements, except the page's `html` and `body` and the app's own
 showing an `Image::external` texture (`Document::is_app_view`). An element with `pointer-events: none`, a HUD's
 container say, lets the pointer through to the game, as in a browser. A press's release, and moves while it's held,
 belong to whoever took the press. `AppInput::MouseMotion` keeps coming with the cursor locked or at the screen's
-edge. `frame.set_cursor_grab` locks or confines the cursor where the system can (Windows and X11 confine it
+edge. `frame.grab_cursor` locks or confines the cursor where the system can (Windows and X11 confine it
 when asked to lock it), `set_cursor_visible`, `set_fullscreen`, `set_title`, `set_decorations`, `set_maximized`,
 `set_minimized` and `close` command the window, and `frame.window()` is winit's window for the rest
 (`ruin::window::winit` is the version Ruin uses).
@@ -2127,7 +2205,7 @@ use ruin::view3d::{Camera, Color, Px, Stroke, World};
 
 let radar = doc.element_by_id("radar").unwrap();
 // Looking at the origin from 30° round and 40° up, 80 units away, y up.
-doc.set_camera(radar, Camera::orbit([0.0; 3], 30.0, 40.0, 80.0).fov_deg(38.0));
+doc.set_camera3d(radar, Camera::orbit([0.0; 3], 30.0, 40.0, 80.0).fov_deg(38.0));
 doc.draw3d(radar, |d| {
     d.stroke(Stroke::px(1.0).color(Color::from_hex(0x4fe0cf)).dash(Px(6.0), Px(5.0)));
     for km in [10.0, 20.0, 30.0] {
@@ -2152,17 +2230,22 @@ behind the camera's near plane is cut away, so a floor under the camera still co
 dashed loop's dashes are fitted to come out whole. Shapes are drawn in the order they were recorded, each over
 those before it, except where a solid (below) is nearer.
 
-A camera can keep something in view, so its distance needn't be worked out by hand. `set_camera` then says only
+`.orthographic(height)` makes a camera draw what's far as big as what's near, `height` scene units from the view's top to
+its bottom, for the straight-on views of an editor or a plan. `Camera::orbit([0.0; 3], 0.0, 90.0, 100.0).orthographic(20.0)`
+looks straight down; with a pitch of 0 it looks from the front, and with a yaw of 90 as well, from the right. Shapes, picking, gizmos and fitting
+work alike through either kind; what a wheel changes is the height, not the distance.
+
+A camera can keep something in view, so its distance needn't be worked out by hand. `set_camera3d` then says only
 which way to look, and any distance will do:
 
 ```rust
 use ruin::view3d::{Camera, Fit, Px};
 
-doc.set_camera(stage, Camera::orbit([0.0; 3], yaw, pitch, 1.0));
-doc.fit_camera(stage, Fit::scene());                                   // all that's drawn in it
-doc.fit_camera(stage, Fit::sphere([0.0, 1.0, 0.0], 3.0));              // a ball
-doc.fit_camera(stage, Fit::block([0.0; 3], [8.0, 2.0, 8.0]));          // a box
-doc.fit_camera(stage, Fit::node(ship).margin(Px(24.0)).steady());      // a node of its scene and what it holds
+doc.set_camera3d(stage, Camera::orbit([0.0; 3], yaw, pitch, 1.0));
+doc.fit_camera3d(stage, Fit::scene());                                   // all that's drawn in it
+doc.fit_camera3d(stage, Fit::sphere([0.0, 1.0, 0.0], 3.0));              // a ball
+doc.fit_camera3d(stage, Fit::block([0.0; 3], [8.0, 2.0, 8.0]));          // a box
+doc.fit_camera3d(stage, Fit::node(ship).margin(Px(24.0)).steady());      // a node of its scene and what it holds
 ```
 
 `Fit::points`, `Fit::shape` and `Fit::shapes` take points and any of the scene shapes below, which needn't be drawn. What's
@@ -2170,9 +2253,9 @@ kept fills the box, whole and in the middle, inside a margin (a twentieth of the
 says otherwise), and the camera is placed again when the box is resized, what's kept moves or grows, or the view
 turns. Lines are fitted by their width, dots and labels by their size on screen. Seen from its side a thing can
 take less room than from its front, so a view that turns should be `.steady()`: it fits a ball round what's kept,
-and the camera stays the same distance off. `.zoom(2.0)` comes twice as near as fits, for a wheel to drive. The
+and the camera stays the same distance off. An orthographic camera is given the height that shows it all. `.zoom(2.0)` comes twice as near as fits, for a wheel to drive. The
 near plane moves in step and never cuts what's kept. `view3d(node)` has the camera as it was placed, and
-`unfit_camera` leaves it there. A floor far wider than the rest makes `Fit::scene()` back off to show all of it, so
+`unfit_camera3d` leaves it there. A floor far wider than the rest makes `Fit::scene()` back off to show all of it, so
 name what matters instead.
 
 `pick3d` takes a page point, as `Event`s give them, through whatever transforms the view is drawn under, and
@@ -2185,7 +2268,7 @@ this way. A point behind the camera puts its label just off the view's top left 
 hides; `unpin3d` puts it back. `remove_view3d` makes
 the box plain again.
 
-Labels can make room for each other, as the names on a map do. `doc.rank_pin(label, Some(3), 4.0)` gives a pinned
+Labels can make room for each other, as the names on a map do. `doc.rank_pin3d(label, Some(3), 4.0)` gives a pinned
 label a rank and 4 pixels of room on every side: while it's over one with a higher rank it's `:state(crowded)`, and
 the page's CSS says what that does.
 
@@ -2305,11 +2388,82 @@ letters standing toward the second), as the radar's range labels are. A click an
 a label that's markup (styled, focusable, with a background), pin an element instead.
 
 Opaque filled spheres, capsules and blocks hide what's behind them, whatever order it was recorded in. Where a
-line, ring, arc or grid passes behind one, that part is drawn with 0.3 of its stroke's alpha, so a planet's far
+line, ring or arc passes behind one, that part is drawn with 0.3 of its stroke's alpha, so a planet's far
 side and the orbits going round behind it still show, faintly; `Stroke::px(1.0).hidden(0.0)` leaves those parts
-out and `.hidden(1.0)` draws them as if in sight. Fills, text and the outlines of spheres, capsules and blocks
+out and `.hidden(1.0)` draws them as if in sight. A grid's are left out unless told otherwise
+(`d.grid(…).hidden(0.3)`), as a floor isn't seen through what stands on it. Fills, text and the outlines of spheres, capsules and blocks
 behind a solid are hidden, not faded. `examples/orbits.html` with `examples/rust/orbits_demo.rs` (the
 playground's Orbits) has buttons for the three.
+
+A shape recorded after `on_top()` is drawn over the scene, whatever in it is nearer, and a click takes it first, until
+`in_scene()`. Shapes on top still hide each other by depth.
+
+#### Gizmos and handles
+
+`ruin::view3d::gizmo` has the handles a level editor puts in its viewport. They're drawn each frame like everything else in
+`draw3d`: the app keeps its own values and one `Gizmos` for each view, and the call that draws a handle also changes the
+value while it's dragged.
+
+```rust
+use ruin::view3d::gizmo::{Gizmos, Tool, TransformGizmo};
+
+let gizmo = TransformGizmo { tool: Tool::Rotate, ..Default::default() };   // kept: the toolbar sets it
+
+// Each frame. `gizmo_input` has the view's camera, the pointer over it, and Ctrl and Shift.
+let input = doc.gizmo_input(stage, User::FIRST).unwrap();
+doc.draw3d(stage, |d| {
+    draw_level(d);
+    let mut g = gizmos.frame(d, &input);
+    let edit = g.transform(1, &mut crate_at, &gizmo);
+    if let Some(before) = edit.finished(crate_at) {
+        undo.push((before, crate_at));                                     // once a drag, not each frame
+    }
+});
+```
+
+`Tool` is `Move`, `Rotate`, `Scale` or `All` of them at once. Moving has an arrow for each axis, a square for each plane and
+a ring for across the screen; the amount dragged is written beside the pointer. `space` is the world's axes or the item's
+own, and handles keep their size on the screen at any distance. The steps in `steps` apply while Ctrl is held, or with
+`StepsWhen::NotHeld` unless it is: a distance, an angle and a scale to go by, or `Step::Grid` to land on multiples. Shift
+drags a tenth as far. `transforms` takes a slice, to drag several at once about their middle, the last one or each its own
+(`pivot`), and `gizmos.before()` has what they were.
+
+`edit.phase` says how the drag stands, from `Began` to `Ended` or `Cancelled`. `gizmos.cancel()` calls a drag off and puts the
+value back, for Escape. While `gizmos.busy()` the pointer is a handle's, so it shouldn't also turn the camera or pick; a press
+that no handle took is the app's.
+
+These make gizmos of your own, each with an id, the value it changes and a `HandleStyle` (its shape, size and colors, the steps it moves and
+turns by, and how high the amount dragged is written beside it):
+
+| Call | Changes |
+|---|---|
+| `axis(id, &mut point, along, &style)` | A point, along a line |
+| `plane(id, &mut point, normal, &style)` | A point, on a plane |
+| `point(id, &mut point, &style)` | A point, across the screen, as a spline's is |
+| `ring(id, center, axis, radius, &mut degrees, &style)` | An angle, by a knob on a ring |
+| `radius(id, center, &mut radius, &style)` | A ball's radius, as a light's or a sound's |
+| `bounds(id, &place, &mut [lo, hi], &style)` | A box's sides, in the axes of `place` |
+
+`marquee(id, color)` is a rectangle dragged over the view where no handle is. It returns a `Marquee` while there is one, whose
+`touches(model.bounds(), &place)` says whether something is in it. `g.draw()` is the recorder, for lines and shapes of your own
+between handles. A viewport that isn't a Ruin page's makes the input itself: `GizmoInput::new(camera, size).at(pointer).down(held)`.
+
+Over a game's own viewport, give the view the game's camera and, on the GPU, its depth, so that walls hide what's behind them:
+
+```rust
+let scene = SceneDepth::reversed([0.0, 0.0, width, height], near);         // where the view is in it, in its pixels
+// `SceneDepth::orthographic` for a camera that is.
+let depth = ViewDepth { depth: depth_view, scene, hidden: 0.25 };          // a quarter still shows of what's behind
+renderer.set_view3d_depth(&queue, doc.view3d_key(stage), Some(depth));
+```
+
+The gizmos are on top, so they always show. [render3d.md](render3d.md#over-a-games-own-scene) has more, and what it takes in
+each engine.
+
+From C they're `ruin_gizmos_*` ([below](#gizmos-from-c)), and C# has `Gizmos3D` ([csharp.md](csharp.md#3d-views)).
+
+`examples/level-editor.html` with `examples/rust/level_editor_demo.rs` (the playground's Level editor) uses all of it: tools and
+snapping, undo and redo, picking by click and by box, a lamp's light and a trigger's box.
 
 #### Scenes
 
@@ -2325,7 +2479,7 @@ use ruin::view3d::{Px, World};
 
 let scene = doc.scene3d_mut(stage).unwrap();
 let planet = scene.add(Shape::sphere([0.0; 3], World(2.5)));
-scene.set_property(planet, "fill", "var(--planet)")?;
+scene.set_property(planet, "fill", "var(--planet)").result()?;
 let moon = scene.add(Shape::group());
 let ball = scene.add_to(moon, Shape::sphere([0.0; 3], World(0.5))).unwrap();
 scene.set_name(ball, Some("Lumen"));
@@ -2402,8 +2556,8 @@ picked by their `SceneEvent::Click`.
 
 A scene can be a file, written as elements and read into a view with `load_scene3d(view, name, markup)`: a shape by its
 name, its arguments and properties as attributes, and what it holds inside it. `translate`, `rotate` and `scale` place a
-node, `<material>` names a look, `<camera>` moves the view's camera (a view needs one, from here or from `set_camera`, to
-draw anything: a `no-camera` warning says when it has none), and `hover:` and `active:` go before a property as
+node, `<material>` names a look, `<camera>` moves the view's camera (a view needs one, from here or from `set_camera3d`, to
+draw anything: a `no-camera` warning says when it has none; with a `height` it's orthographic), and `hover:` and `active:` go before a property as
 they do in `scene!`. The app then finds the nodes it changes by name. What Ruin can't use is among the page's diagnostics, with
 its line:
 
@@ -2456,7 +2610,8 @@ the others without one; `ui.scope(key, ..)` keys a list's rows by item. Two widg
 the line that built the second (`im.problems()`). Every widget is one of Ruin's components (`ruin::components`,
 feature `components`), a plain element with an `ru-` class, and their default theme is plain CSS: restyle it from
 the page (`#ui .ru-button { .. }`, `--ru-accent`), or put classes of your own on the next widget with
-`ui.class("danger")`. Markup written by hand with the same classes (`<button class="ru-button">`) looks the same,
+`ui.class("danger")`, or declarations with `ui.style("width: 40%")`. `ui.element("ul", |ui| ..)` builds any element
+of the page's own, with what's in it. Markup written by hand with the same classes (`<button class="ru-button">`) looks the same,
 and `components::Kit` puts copies of any component into a page and finds its parts.
 
 Sliders and pickers work by keyboard and by gamepad, and tell a screen reader what they're at, whichever way they're
@@ -2466,7 +2621,8 @@ chooses it, and Escape closes the picker with nothing changed.
 
 For editors and tools, `ruin::im` also has drag fields (`drag`, `drag_int`, and `vec2`/`vec3`/`vec4` with colored
 axes; drag to scrub, click to type), [numeric spin boxes](spin.md) (`spin`, shared with retained widgets
-and C's `ruin_ui_spin`), toggles, searchable pickers (`combo`, `combo_enum`), a menu bar with menus,
+and C's `ruin_ui_spin`), toggles, searchable pickers (`combo`, `combo_enum`), modal windows (`modal`: over a page that waits, the focus kept
+in it, closed by its button or Escape), a menu bar with menus,
 submenus and check items, context menus, tabs, splitters (`split_h`, `split_v` with `pane`), docking (`dock`:
 panels in stacks of tabs, a tab dragged onto another stack's middle to join it, an edge to split it, or between
 tabs to go there, or let go over its own panel to float it in a window moved by its bar and sized by any edge or corner; the layout a `DockLayout` the app keeps and saves as a line of text, and C's `ruin_ui_dock` keeps that line in a `RuinString`), panels, a toolbar with icon buttons, a status bar, tooltips, toasts (`toasts`: short messages in the corner that go by themselves, from a `Toasts` the app adds to with `show`, their time stopped while the pointer is on them), tree views that follow the arrow keys, logs that build only the lines in view,
@@ -2475,7 +2631,7 @@ tabs to go there, or let go over its own panel to float it in a window moved by 
 (`color`, `color3`: a square of saturation and value, hue and opacity strips, the channels and the hex code), list
 boxes with one or many chosen (`list_box`, `list_box_multi`), and tables whose headings sort and size their columns
 and which build only the rows in view (`table`). The retained widgets (`ruin::widgets`) have the same controls (`dock` takes the layout as a `Var<DockLayout>`, builds each panel's content once and moves it with its panel), their
-tables on `VirtualList`. Multiline text uses `ui.input_text_multiline("Notes", &mut notes)` in immediate mode
+`table` on `VirtualList` with text in its cells, and `table_with` with any widgets. Multiline text uses `ui.input_text_multiline("Notes", &mut notes)` in immediate mode
 or `ui.textarea(doc, parent, "Notes", &notes)` with a retained `Var<String>` (also `textarea("Notes", notes)` in
 `ui!`). C has `ruin_ui_input_text_multiline`; markup uses `<textarea>`. These share the core's editing,
 selection and IME behavior, with Enter inserting a line break. Size them with `.ru-textarea` CSS.
@@ -2518,7 +2674,7 @@ A tab's right click, or Context Menu or Shift+F10 on a focused tab, opens its me
 menus: Close, Close all but this, Close all to the left, Close all to the right, Close all, Float (Dock when
 floating) and Auto-hide (Pin when hidden). Items the panel's options rule out aren't there; items with nothing to
 do are disabled. The closes act on the tab's stack and skip panels that can't close, which keep their tabs.
-`hide_tab_action` leaves a built-in item out, `set_tab_menu(false)` turns the menus off, and the app adds items of
+`set_tab_action_hidden` leaves a built-in item out, `set_tab_menu(false)` turns the menus off, and the app adds items of
 its own: `DockApp::tab_menu` in immediate mode (`ui.dock_with`), `DockHooks::tab_menu` in retained widgets
 (`ui.dock_with`), and C's `RuinDockOptions::tab_menu`. The same hooks' `may_close` vetoes a close the user asks
 for (to confirm unsaved work, say). From code, `close`, `close_others`, `close_left`, `close_right` and
@@ -2674,9 +2830,9 @@ ui! { &mut ui, &mut doc, app; [open, sun, saving]
 A part of the UI that's used in more than one place is a component of the app's own: a function given the `Ui`,
 the page, the parent and its arguments, that builds into the parent and returns the element its children go
 into. `ui!` calls it by its path (`parts::card("Quests", gold)`), or by its bare name once it's listed after the
-values (`[gold] use [card]`), and it takes children and a `=> handler` as an element does. Plain elements take
-handlers for more than activation, and declarations of their style, checked as they compile as `css!` checks a
-sheet:
+values (`[gold] use [card]`), which goes before a widget of that name. It takes children and a `=> handler` as an
+element does. Plain elements take handlers for more than activation, and declarations of their style, checked as
+they compile as `css!` checks a sheet:
 
 ```rust
 use ruin::widgets::{Ui, percent, ui};
@@ -2763,10 +2919,15 @@ effects.draw_into(encoder, draw.target, Some(draw.scissor)); // in the canvas's 
 `ruin::fx::cpu::render` draws the same shapes on the CPU, the reference the GPU's are tested against; `cargo run
 -p ruin --features wgpu --example fx_lightning` writes a few frames of lightning around a button.
 
+### A way of your own to write pages
+
+`ruin::reconcile` matches what's built now with what was built before, for a language or a builder of your own beside these.
+[A way of your own to write Ruin](front-ends.md) has a small one in Rust, and Lua with HTML and CSS in it.
+
 ### Custom layouts
 
 An app can lay an element's children out itself: it defines a layout under a name, and a page names it in CSS,
-`display: layout(<name>)`. The layout reads custom properties as effects do, `--<name>-<input>` on the element
+`display: -ruin-layout(<name>)`. The layout reads custom properties as effects do, `--<name>-<input>` on the element
 and `--<name>-<input>` on each child for its item inputs, so they cascade and a class, `:hover` or an inline
 style changes them; they change at once rather than transition. It's handed the items (the children, but for
 those positioned out of flow or not drawn) and the room the box has, measures them, places each relative to the
@@ -2779,7 +2940,7 @@ doc.define_layout("radial", ruin::layout::custom::Radial); // or your own `impl 
 ```
 
 ```css
-.wheel { display: layout(radial); --radial-radius: 120px; width: 320px; height: 320px }
+.wheel { display: -ruin-layout(radial); --radial-radius: 120px; width: 320px; height: 320px }
 .wheel > .picked { --radial-turn: -6 }
 ```
 
@@ -3086,6 +3247,7 @@ shows them; see [inspection](inspector.md#why-a-frame-cost-what-it-did).
 ```
 ruin capture hud.rs --size 1585x854 -o hud.ruincap
 ruin capture hud.ruincap --pixel 400 300 --draw 12 --png draw12.png
+ruin capture recording.ruincap --frame 212 --png frame212.png
 ```
 
 The wgpu renderer (`crates/ruin/src/gpu`) is a backend over the same core: the model for one of your own.
@@ -3144,7 +3306,7 @@ what's left, use [`cargo xtask wrappers`](wrappers.md).
 ```c
 #include "ruin.h"
 
-RuinDocument *doc = ruin_document_from_html(html, RUIN_NUL);
+RuinDocument *doc = ruin_document_from_html(ruin_str(html));
 RuinCore *core = ruin_core_new(8192); // your GPU's largest texture
 
 for (;;) {
@@ -3155,15 +3317,28 @@ for (;;) {
 }
 ```
 
+Text goes in and comes out as a `RuinStr`, a pointer to UTF-8 and its length in bytes, so part of a longer string will do
+and it needs no NUL byte at its end. In C, `RUIN_STR("score")` makes one of a literal and `ruin_str(text)` one of a C
+string. In C++, a function that takes text also takes a literal, a `std::string` or a `std::string_view` as it is:
+
+```cpp
+std::string html = read_page();
+RuinDocument *doc = ruin_document_from_html(html);
+RuinNode title = ruin_document_element(doc, "title");
+```
+
+Ruin copies what it keeps. The function that returns text says how long it's valid. Go by its `len`: an empty one may have a
+null `ptr`.
+
 A page made of a string opens no files. Ask it for the style sheets, animations, images and fonts it names, and hand over
 each from wherever your game keeps them, or say that it hasn't got it, which becomes one of the page's diagnostics:
 
 ```c
 RuinStr name;
 for (uint32_t kind; (kind = ruin_document_wanted_file(doc, &name)) != RUIN_FILE_NONE;) {
-    Bytes b = my_archive_read(name.ptr);
-    if (b.data) ruin_document_load_file(doc, kind, name.ptr, name.len, b.data, b.len);
-    else ruin_document_file_failed(doc, kind, name.ptr, name.len, "not in the archive", RUIN_NUL);
+    Bytes b = my_archive_read(name.ptr, name.len);
+    if (b.data) ruin_document_load_file(doc, kind, name, b.data, b.len);
+    else ruin_document_file_failed(doc, kind, name, RUIN_STR("not in the archive"));
 }
 ```
 
@@ -3191,7 +3366,7 @@ The header spells out every record, binding and step, and asserts each record's 
 [`examples/c/backend.h`](../examples/c/backend.h) is a complete backend in plain C. It draws on the CPU, with each step
 commented with what a GPU backend does there, and CI checks every frame it draws against Ruin's CPU renderer.
 
-A 3D view ([3D views](#3d-views)) is drawn from C a frame at a time: `ruin_view3d_set_camera`, then
+A 3D view ([3D views](#3d-views)) is drawn from C a frame at a time: `ruin_view3d_set_camera` (a `height` above 0 makes it orthographic), then
 `ruin_view3d_begin`, shapes (`ruin_view3d_segment`, `_polyline`, `_round` for rings, arcs, discs and sectors,
 `_grid`, `_arrow`, `_sphere`, `_capsule`, `_block`, `_text`) each in the last `ruin_view3d_style`, `ruin_view3d_light` and
 `ruin_view3d_hidden_lines`, and `ruin_view3d_end`. `ruin_view3d_fit` has the camera keep a ball, a box, a scene
@@ -3202,6 +3377,34 @@ click hit, and `ruin_view3d_pin` keeps a label on a scene point. A scene is buil
 writes it, or as an override), `_set_material`, `_use_material`, `_set_name`, `_set_class`, `_move` and
 `_remove`, and asked with `ruin_scene_find`, `ruin_scene_pick` and `ruin_scene_pin`. `ruin_scene_load` reads one from
 markup.
+
+<a id="gizmos-from-c"></a>[Gizmos and handles](#gizmos-and-handles) are drawn in a frame of their own: `ruin_gizmos_begin` and `ruin_gizmos_end` take the
+place of `ruin_view3d_begin` and `ruin_view3d_end`, and the other `ruin_view3d_*` shapes go between them as before.
+
+```c
+RuinGizmos *gizmos = ruin_gizmos_new();                       // one for each view, kept
+RuinTransformGizmo tool = {0};                                // all zeros moves, in the world's axes
+tool.tool = RUIN_GIZMO_TOOL_ROTATE;
+
+// Each frame, once the page is laid out:
+RuinGizmoInput input;
+ruin_document_gizmo_input(doc, stage, 1, &input);             // or fill it in, over a viewport of your own
+ruin_gizmos_begin(gizmos, doc, stage, &input);
+draw_level(doc);
+RuinEdit edit = ruin_gizmos_transforms(gizmos, 1, &crate, 1, &tool);
+if (edit.phase == RUIN_EDIT_ENDED) {                          // once a drag, not each frame
+    size_t count;
+    push_undo(ruin_gizmos_before(gizmos, &count)[0], crate);
+}
+ruin_gizmos_end(gizmos);
+```
+
+The value is changed in place while it's dragged. `edit.change` is `RUIN_CHANGED` when this frame changed it, and
+`RUIN_CHANGE_FAILED`, with the reason in `ruin_last_error`, when an argument was bad. `ruin_gizmos_axis`, `_plane`, `_point`, `_ring`,
+`_radius` and `_bounds` are the handles for gizmos of your own; their style may be null, and so may the last argument, which gets
+the value from before the drag. `ruin_gizmos_marquee` drags a rectangle, and `ruin_gizmos_marquee_holds` and `_touches` say what's in it.
+`ruin_gizmos_busy`, `_hovered` and `_cancel` are for the rest of the editor. Transforms are in Ruin's axes, right-handed with y up:
+an engine with others converts its own on the way in and back.
 
 What doesn't change is kept, as in Rust. `ruin_mesh3d_new` takes triangles, `ruin_model3d_begin` and
 `ruin_model3d_end` record shapes as a model, and `ruin_voxels_new`, `_write`, `_dig`, `_build` and `_smooth` keep ground
@@ -3225,9 +3428,8 @@ template and a style sheet; with `RUIN_DEFINE_CAPTURE` a press on it is its own,
 the Tab order. The host reads the gamepad itself, so while such a control has the focus and aims by a stick, it
 keeps that stick's axes (and the buttons it uses) to itself rather than passing them on.
 
-No call unwinds into C: a panic returns `RUIN_ERROR_PANIC`, and `ruin_last_error` says why. Strings are UTF-8,
-passed as a pointer and a length (`RUIN_NUL` for a NUL-terminated one). Check `ruin_abi_version()` against
-`RUIN_ABI_VERSION` at startup.
+No call unwinds into C: a panic returns `RUIN_ERROR_PANIC`, and `ruin_last_error` says why. Check
+`ruin_abi_version()` against `RUIN_ABI_VERSION` at startup.
 
 The header is generated from the crate's Rust sources by `cargo run -p ruin-capi-gen`, and CI fails when the
 committed copy is stale. The same run writes its bindings for C# ([csharp.md](csharp.md)) and Lua

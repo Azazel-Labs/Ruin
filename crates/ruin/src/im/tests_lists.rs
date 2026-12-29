@@ -206,11 +206,11 @@ fn list_boxes_choose_one_or_many() {
     click_on(&mut doc, r[1]);
     build(&mut doc, &mut cx, &mut one_of, &mut many);
     assert_eq!(many, [false, true, false, false, false]);
-    hold(&mut doc, Modifiers::new(true, false, false, false));
+    hold(&mut doc, Modifiers::SHIFT);
     click_on(&mut doc, r[3]);
     build(&mut doc, &mut cx, &mut one_of, &mut many);
     assert_eq!(many, [false, true, true, true, false]);
-    hold(&mut doc, Modifiers::new(false, true, false, false));
+    hold(&mut doc, Modifiers::CTRL);
     click_on(&mut doc, r[2]);
     build(&mut doc, &mut cx, &mut one_of, &mut many);
     assert_eq!(many, [false, true, false, true, false]);

@@ -8,7 +8,7 @@ use godot::classes::sub_viewport::UpdateMode;
 use godot::classes::{ImageTexture, RenderingServer, SubViewport, Texture2D, Texture2Drd};
 use godot::prelude::*;
 use ruin::Document;
-use ruin::image::{Format, Image, Texels};
+use ruin::image::{Alpha, Format, Image, Texels};
 use ruin::test::{Comparison, Drawing};
 
 use crate::gpu::{Gpu, make_texture};
@@ -49,7 +49,7 @@ fn blocks(format: Format) -> Option<Image> {
             block[0] = block[0] & 0x80 | 0x40;
         }
     }
-    Image::from_blocks(SIDE, SIDE, format, vec![bytes], false).ok()
+    Image::from_blocks(SIDE, SIDE, format, vec![bytes], Alpha::Straight).ok()
 }
 
 /// RGBA texels, opaque and the same in fours, so that a half and a quarter of the size are exact.

@@ -151,7 +151,7 @@ float4 Fragment(FragmentInput_fs_lit v) : SV_Target0
     // graphics API and on what's drawn into, so the way it faces is worked out from its normal instead.
     float3 out_of = cross(ddx(v.world_3), ddy(v.world_3));
     out_of = dot(out_of, v.normal_4) < 0 ? -out_of : out_of;
-    if (dot(out_of, v.world_3 - cam.eye.xyz) >= 0)
+    if (dot(out_of, toward_eye(v.world_3)) <= 0)
     {
         discard;
     }

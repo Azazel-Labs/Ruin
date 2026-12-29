@@ -15,6 +15,7 @@
 //!
 //! A `<textarea>` is a text field over several lines: see [`area`].
 
+use crate::Change;
 use std::ops::Range;
 
 use ruin_css::grapheme;
@@ -40,6 +41,17 @@ const DOT: char = '\u{2022}';
 
 /// The `type`s of an `input` that are text fields; [`CONTROL_TYPES`] are controls, and [`PLANNED_TYPES`] neither.
 const TEXT_TYPES: &[&str] = &["text", "search", "email", "url", "tel", "number", "password"];
+
+/// Where [`Document::open_keyboard`] leaves the user's focus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum KeyboardFocus {
+    /// In the field, for a user who presses the keys with a pointer.
+    Field,
+    /// On the keyboard's first letter or digit, for one who moves through its keys, as with a gamepad.
+    Key,
+}
+
+ruin_css::when!(KeyboardFocus: Key else Field);
 
 /// How a user types into text fields: see [`Document::set_keyboard_mode`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -553,11 +565,12 @@ impl Document {
 
     /// Replaces a text field's value, as a script would (control characters but a text area's line breaks and
     /// tabs are left out, and `maxlength` isn't applied), moving the caret of every user editing it to the end. A slider's value is fitted to its `min`,
-    /// `max` and `step` (text that isn't a number is its default, halfway). Returns whether it changed.
-    pub fn set_value(&mut self, field: NodeId, value: &str) -> bool {
+    /// `max` and `step` (text that isn't a number is its default, halfway). Fails when `field` has no value to set, and for a select with no
+    /// such option.
+    pub fn set_value(&mut self, field: NodeId, value: &str) -> Change {
         let Some(i) = self.field_index(field) else {
-            if let Some(changed) = self.set_select_value(field, value) {
-                return changed;
+            if let Some(change) = self.set_select_value(field, value) {
+                return change;
             }
             return self.set_control_value_of(field, value);
         };
@@ -565,7 +578,7 @@ impl Document {
         push_clean(&mut clean, value, usize::MAX, self.fields.list[i].multiline);
         self.fields.list[i].dirty = true;
         if self.fields.list[i].value == clean {
-            return false;
+            return Change::Unchanged;
         }
         self.fields.list[i].by_user = false;
         let end = clean.len();
@@ -576,12 +589,12 @@ impl Document {
             e.caret = end;
         }
         self.refresh(i);
-        true
+        Change::Changed
     }
 
     /// [`Document::set_value`], where it's what a user wrote: the field shows its validity as if it had been typed.
     pub(crate) fn set_value_by_user(&mut self, field: NodeId, value: &str) -> bool {
-        let changed = self.set_value(field, value);
+        let changed = self.set_value(field, value).changed();
         if changed && let Some(i) = self.field_index(field) {
             let f = &mut self.fields.list[i];
             (f.by_user, f.user_changed) = (true, true);
@@ -787,10 +800,11 @@ impl Document {
                 continue;
             }
             if let Some(i) = self.field_index(e.field) {
-                // Selected text the page colors itself is highlighted as text is, not by a box behind it.
+                // Selected text the page styles is highlighted as text is, with no box behind it when it's colored.
                 let inner = self.fields.list[i].inner;
-                let boxed = !self.selection_styled(inner);
-                if !boxed {
+                let style = self.selection_style(inner);
+                let boxed = !style.sets_colors();
+                if style.is_set() {
                     self.highlight_field(i, &mut lit);
                 }
                 let (m, c) = self.place_field(i, boxed);
@@ -887,14 +901,16 @@ impl Document {
         let marks = f.marks;
         let mark = f.preedit.mark;
         self.fields.list[i].scroll = scroll;
-        let mut moved = self.set_translate(inner, (scroll != 0.0).then_some((-scroll, 0.0)));
+        let mut moved = self
+            .set_translate(inner, (scroll != 0.0).then_some((-scroll, 0.0)))
+            .changed();
         if let Some(m) = mark {
             if let Some(pieces) = &underline {
                 let (x, style) = lines::over(pieces);
-                moved |= self.set_translate(m, Some((x, 0.0)));
-                moved |= self.set_attr(m, "style", Some(&style));
+                moved |= self.set_translate(m, Some((x, 0.0))).changed();
+                moved |= self.set_attr(m, "style", Some(&style)).changed();
             }
-            moved |= self.set_class(m, "on", underline.is_some());
+            moved |= self.set_class(m, "on", underline.is_some()).changed();
         }
         let mut carets = false;
         for (u, place) in places.iter().enumerate() {
@@ -906,14 +922,14 @@ impl Document {
             let Some(m) = marks[u] else {
                 continue;
             };
-            carets |= self.set_translate(m.caret, Some((caret, 0.0)));
+            carets |= self.set_translate(m.caret, Some((caret, 0.0))).changed();
             let selected = boxed && !pieces.is_empty();
             if selected {
                 let (x, style) = lines::over(pieces);
-                moved |= self.set_translate(m.selection, Some((x, 0.0)));
-                moved |= self.set_attr(m.selection, "style", Some(&style));
+                moved |= self.set_translate(m.selection, Some((x, 0.0))).changed();
+                moved |= self.set_attr(m.selection, "style", Some(&style)).changed();
             }
-            moved |= self.set_class(m.selection, "on", selected);
+            moved |= self.set_class(m.selection, "on", selected).changed();
         }
         (moved || carets, carets)
     }
@@ -957,6 +973,7 @@ impl Document {
     pub fn activate(&mut self, user: User, node: NodeId) -> KeyOutcome {
         let out = self.activate_of(user, node);
         self.user_changed(out);
+        self.act_on(user, out);
         out
     }
 
@@ -1000,7 +1017,7 @@ impl Document {
         };
         self.select(user, at, at);
         if self.keyboard_mode(user) == KeyboardMode::OnScreen {
-            self.open_keyboard(user, false);
+            self.open_keyboard(user, KeyboardFocus::Field);
         }
     }
 

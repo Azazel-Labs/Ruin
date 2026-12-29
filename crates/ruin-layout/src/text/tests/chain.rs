@@ -3,7 +3,7 @@
 use super::super::tuned::Wanted;
 use super::tuned::{ruled, style};
 use super::*;
-use crate::style::computed::{AdjustMetric, FontSizeAdjust};
+use crate::style::computed::{AdjustMetric, FontSizeAdjust, FontStyle};
 
 fn families(names: &[&str]) -> Vec<Arc<str>> {
     names.iter().map(|&n| Arc::from(n)).collect()
@@ -28,13 +28,12 @@ fn drawn_in(e: &mut TextEngine, text: &str, font: FontId) -> Vec<(usize, u16)> {
 }
 
 fn adjusted(metric: AdjustMetric, value: f32) -> FontDetails {
-    FontDetails {
-        size_adjust: Some(FontSizeAdjust {
-            metric,
-            value: Some(value),
-        }),
-        ..FontDetails::default()
-    }
+    let mut details = FontDetails::default();
+    details.size_adjust = Some(FontSizeAdjust {
+        metric,
+        value: Some(value),
+    });
+    details
 }
 
 #[test]
@@ -44,7 +43,7 @@ fn what_a_font_lacks_comes_from_the_next_family_that_has_it() {
     let digits = ruled(&mut e, "digits", INTER, "unicode-range: U+30-39");
     let small = ruled(&mut e, "small", INTER, "unicode-range: U+61-7A");
     let list = families(&["capitals", "nowhere", "digits", "small", "sans-serif"]);
-    let font = e.choose(&list, 400, false).font;
+    let font = e.choose(&list, 400, FontStyle::Normal).font;
     let builtin = e.builtin;
     let faces = |e: &mut TextEngine, text: &str, font| -> Vec<usize> {
         drawn_in(e, text, font).into_iter().map(|(face, _)| face).collect()
@@ -53,14 +52,14 @@ fn what_a_font_lacks_comes_from_the_next_family_that_has_it() {
     assert_eq!(faces(&mut e, "Ab", font), [capitals, small]);
     assert_eq!(faces(&mut e, "A1b?", font), [capitals, digits, small, builtin]);
     // The same list is the same font, and another list isn't, though it starts with the same family.
-    assert_eq!(e.choose(&list, 400, false).font, font);
-    let other = e.choose(&families(&["capitals", "small"]), 400, false).font;
+    assert_eq!(e.choose(&list, 400, FontStyle::Normal).font, font);
+    let other = e.choose(&families(&["capitals", "small"]), 400, FontStyle::Normal).font;
     assert_ne!(other, font);
     assert_eq!(faces(&mut e, "A1b", other), [capitals, builtin, small]);
 
     // A face added later is found by text laid out again.
     let marks = ruled(&mut e, "nowhere", INTER, "unicode-range: U+21-2F, U+3F");
-    let font = e.choose(&list, 400, false).font;
+    let font = e.choose(&list, 400, FontStyle::Normal).font;
     assert_eq!(faces(&mut e, "A1b?", font), [capitals, digits, small, marks]);
 }
 
@@ -70,9 +69,9 @@ fn the_built_in_font_stands_in_at_the_text_s_weight_and_slant() {
     let capitals = ruled(&mut e, "capitals", INTER, "unicode-range: U+41-5A");
     let list = families(&["capitals"]);
     let (upright, slanted) = (e.builtin, e.builtin + 1);
-    let bold = e.choose(&list, 700, false).font;
+    let bold = e.choose(&list, 700, FontStyle::Normal).font;
     assert_eq!(drawn_in(&mut e, "Ab", bold)[1], (upright, 700));
-    let italic = e.choose(&list, 400, true).font;
+    let italic = e.choose(&list, 400, FontStyle::Italic).font;
     assert_eq!(drawn_in(&mut e, "Ab", italic), [(capitals, 400), (slanted, 400)]);
 }
 
@@ -88,7 +87,7 @@ fn a_rule_sizes_its_font() {
         INTER,
         "size-adjust: 50%; ascent-override: 200%; line-gap-override: 40%",
     );
-    let mut font = |family: &str| e.choose(&families(&[family]), 400, false).font;
+    let mut font = |family: &str| e.choose(&families(&[family]), 400, FontStyle::Normal).font;
     let (own, half, none, tall) = (font("own"), font("half"), font("none"), font("tall"));
     let (was, now) = (e.metrics(own), e.metrics(half));
     assert!(near(now.0, 0.5 * was.0) && near(now.1, 0.5 * was.1) && near(now.2, 0.5 * was.2));

@@ -18,6 +18,7 @@
 //! instead.
 
 pub mod curve;
+mod cut;
 mod stroke;
 
 #[cfg(test)]
@@ -26,6 +27,9 @@ mod tests;
 use crate::paint::cpu::{Xf, edge_coverage};
 use crate::paint::vector::{self, FillRule, LineCap, LineJoin, Path, PathStyle, Point, Seg, Transform};
 use curve::*;
+#[cfg(test)]
+pub(crate) use cut::CUT;
+pub use cut::Cut;
 
 /// A program's stops: two floats each, as the GPU renderer's stops buffer holds them. Integers (offsets, counts,
 /// flags) are whole floats, exact below 2^24.
@@ -873,12 +877,24 @@ pub(crate) struct Layout {
 /// from its edges (a tile would list too many): it's drawn from a mask then. A dashed stroke is its dashes'
 /// solid stroke: the path flattened as a mask's is, then cut as [`vector::dash`] cuts it.
 pub fn program(path: &Path, t: &Transform, style: &PathStyle, unit: f32) -> Option<PathProgram> {
+    Some(cut(path, t, style, unit)?.through(t))
+}
+
+/// [`program`], for any transform to draw it through: a fill's is alike for each, and a dashed stroke's is for those that
+/// scale it as `t` does.
+pub(crate) fn cut(path: &Path, t: &Transform, style: &PathStyle, unit: f32) -> Option<Cut> {
+    const EMPTY: Cut = Cut {
+        stops: Vec::new(),
+        grid: [0.0; 4],
+    };
+    #[cfg(test)]
+    CUT.set(CUT.get() + 1);
     if !(unit.is_finite() && unit > 0.0) {
         return None;
     }
-    let Some(to_path) = vector::invert(t) else {
-        return Some(PathProgram::EMPTY);
-    };
+    if vector::invert(t).is_none() {
+        return Some(EMPTY);
+    }
     let layout = match style {
         PathStyle::Fill(rule) => fill_layout(path, *rule, unit),
         PathStyle::Stroke(s) => match &s.dash {
@@ -894,7 +910,7 @@ pub fn program(path: &Path, t: &Transform, style: &PathStyle, unit: f32) -> Opti
         },
     };
     if layout.pieces.is_empty() {
-        return Some(PathProgram::EMPTY);
+        return Some(EMPTY);
     }
     let mut bounds = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
     for p in &layout.pieces {
@@ -919,19 +935,8 @@ pub fn program(path: &Path, t: &Transform, style: &PathStyle, unit: f32) -> Opti
     }
     let mut side = (TILE_PX * unit).max(w.max(h) / MAX_GRID);
     loop {
-        if let Some(stops) = lay_out(&layout, grid, side, margin, to_path) {
-            let c = |x: f32, y: f32| vector::apply(t, [x, y]);
-            let corners = [
-                c(grid[0], grid[1]),
-                c(grid[2], grid[1]),
-                c(grid[0], grid[3]),
-                c(grid[2], grid[3]),
-            ];
-            let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
-            for p in corners {
-                b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
-            }
-            return Some(PathProgram { stops, bounds: b });
+        if let Some(stops) = lay_out(&layout, grid, side, margin) {
+            return Some(Cut { stops, grid });
         }
         side *= 0.5;
         if side < MIN_TILE_PX * unit || w.max(h) / side > MAX_FINE_GRID {
@@ -1042,7 +1047,7 @@ fn edge_piece(at: usize, a: Point, c: Point, b: Point, quad: bool) -> Piece {
 }
 
 /// The program for `layout` over `grid` in tiles `side` across, or `None` when a tile lists too many.
-fn lay_out(layout: &Layout, grid: [f32; 4], side: f32, margin: f32, to_path: Transform) -> Option<Stops> {
+fn lay_out(layout: &Layout, grid: [f32; 4], side: f32, margin: f32) -> Option<Stops> {
     let cols = (((grid[2] - grid[0]) / side).ceil() as usize).max(1);
     let rows = (((grid[3] - grid[1]) / side).ceil() as usize).max(1);
     let fill = layout.mode & 3 != MODE_STROKE;
@@ -1116,15 +1121,15 @@ fn lay_out(layout: &Layout, grid: [f32; 4], side: f32, margin: f32, to_path: Tra
         return None;
     }
     let mut stops = Vec::with_capacity(len);
-    let m = to_path;
     stops.extend([
         [layout.mode as f32, len as f32],
         [cols as f32, rows as f32],
         [grid[0], grid[1]],
         [1.0 / side, 1.0 / side],
-        [m[0], m[1]],
-        [m[2], m[3]],
-        [m[4], m[5]],
+        // The transform's, which `Cut::through` puts in.
+        [0.0; 2],
+        [0.0; 2],
+        [0.0; 2],
         layout.stroke,
         [tiles_at as f32, entries_at as f32],
     ]);
@@ -1372,7 +1377,7 @@ pub fn coverage(prog: &[[f32; 2]], l: Point, j: [f32; 4]) -> f32 {
     if mode == MODE_STROKE {
         return stroke::coverage(prog, &f, count, entry);
     }
-    let left = word / TILE_LEFT % 2 == 1;
+    let ray = Ray::when(word / TILE_LEFT % 2 == 1);
     let mut w = (word / TILE_BACKDROP) as i32 - BACKDROP_BIAS;
     // The nearest edges that bound the fill if the winding number is 0 or 1 (the pixel on their left), or 0 or -1.
     let (mut pos, mut neg) = (Nearest::NONE, Nearest::NONE);
@@ -1386,8 +1391,8 @@ pub fn coverage(prog: &[[f32; 2]], l: Point, j: [f32; 4]) -> f32 {
             true => (prog[at + 1], prog[at + 2]),
             false => (a, prog[at + 1]),
         };
-        let (dir, right) = edge_crossing(p, a, c, b, quad);
-        w += winding(dir, right, left);
+        let (dir, right) = edge_crossing(p, a, quad.then_some(c), b);
+        w += winding((dir, right), ray);
         if e & ENTRY_WINDING != 0 {
             continue;
         }

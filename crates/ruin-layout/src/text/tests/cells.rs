@@ -5,7 +5,9 @@ use crate::style::cells::FAMILY;
 
 /// `text` laid out in the grid's font at `weight`: each character, its column and how it's drawn.
 fn columns(e: &mut TextEngine, text: &str, weight: u16, italic: bool) -> Vec<(char, f32, bool, bool)> {
-    let font = e.choose(&[FAMILY.into(), "sans-serif".into()], weight, italic).font;
+    let font = e
+        .choose(&[FAMILY.into(), "sans-serif".into()], weight, FontStyle::when(italic))
+        .font;
     let runs = [TextRun {
         font,
         ..run(e, text, 16.0).remove(0)

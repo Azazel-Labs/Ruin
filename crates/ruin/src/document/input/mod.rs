@@ -40,6 +40,7 @@ mod tests;
 mod touch_controls;
 mod trigger;
 
+use crate::Change;
 pub use adjust::TapArea;
 pub(crate) use touch_controls::{CHECKED as TOUCH_CHECKED, TOUCH_SHEET, TouchControls};
 pub use touch_controls::{TOUCH_STYLE, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace};
@@ -207,17 +208,30 @@ impl Modifiers {
         alt_graph: false,
     };
 
-    pub fn new(shift: bool, ctrl: bool, alt: bool, meta: bool) -> Modifiers {
-        Modifiers {
-            shift,
-            ctrl,
-            alt,
-            meta,
-            alt_graph: false,
-        }
+    pub const SHIFT: Modifiers = Modifiers::NONE.with_shift(true);
+    pub const CTRL: Modifiers = Modifiers::NONE.with_ctrl(true);
+    pub const ALT: Modifiers = Modifiers::NONE.with_alt(true);
+    /// The Windows key, or Command on a Mac.
+    pub const META: Modifiers = Modifiers::NONE.with_meta(true);
+    pub const ALT_GRAPH: Modifiers = Modifiers::NONE.with_alt_graph(true);
+
+    pub const fn with_shift(self, shift: bool) -> Modifiers {
+        Modifiers { shift, ..self }
     }
 
-    pub fn with_alt_graph(self, alt_graph: bool) -> Modifiers {
+    pub const fn with_ctrl(self, ctrl: bool) -> Modifiers {
+        Modifiers { ctrl, ..self }
+    }
+
+    pub const fn with_alt(self, alt: bool) -> Modifiers {
+        Modifiers { alt, ..self }
+    }
+
+    pub const fn with_meta(self, meta: bool) -> Modifiers {
+        Modifiers { meta, ..self }
+    }
+
+    pub const fn with_alt_graph(self, alt_graph: bool) -> Modifiers {
         Modifiers { alt_graph, ..self }
     }
 
@@ -226,6 +240,32 @@ impl Modifiers {
         (self.ctrl || self.meta) && !self.alt && !self.alt_graph
     }
 }
+
+/// The keys held in either: `Modifiers::CTRL | Modifiers::SHIFT`.
+impl std::ops::BitOr for Modifiers {
+    type Output = Modifiers;
+
+    fn bitor(self, other: Modifiers) -> Modifiers {
+        Modifiers {
+            shift: self.shift || other.shift,
+            ctrl: self.ctrl || other.ctrl,
+            alt: self.alt || other.alt,
+            meta: self.meta || other.meta,
+            alt_graph: self.alt_graph || other.alt_graph,
+        }
+    }
+}
+
+/// Whether [`Document::commit_text`] submits the field once its text is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Submit {
+    /// The text goes in, and the user is still editing.
+    No,
+    /// Then the field is submitted, as Enter would.
+    Yes,
+}
+
+ruin_css::when!(Submit: Yes else No);
 
 /// A key going down or up, as a browser's keyboard event has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -675,7 +715,7 @@ impl Document {
             && let Some(node) = self.focused(user)
         {
             let kind = crate::document::EventKind::Key { key, shift };
-            self.emit_event(crate::document::Event { user, node, kind });
+            self.emit_event(crate::document::Event::new(user, node, kind));
         }
         let r = self.dispatch(user, input);
         let adjusted = self.input.pointers.adjusted.take();
@@ -690,7 +730,7 @@ impl Document {
                 y: pointer.y,
                 keyboard: false,
             };
-            self.emit_event(crate::document::Event { user, node, kind });
+            self.emit_event(crate::document::Event::new(user, node, kind));
         }
         self.log_input(user, pressed, moved, adjusted.map(|a| (a.target, a.from)), &r);
         self.after_triggers(user, before, &input, r.outcome);
@@ -773,11 +813,11 @@ impl Document {
                     && let Some(node) = self.under(user, x, y)
                 {
                     let (dx, dy) = r.unscrolled;
-                    self.emit_event(crate::document::Event {
+                    self.emit_event(crate::document::Event::new(
                         user,
                         node,
-                        kind: crate::document::EventKind::Wheel { x, y, dx, dy },
-                    });
+                        crate::document::EventKind::Wheel { x, y, dx, dy },
+                    ));
                 }
                 // The content moved under the pointer.
                 self.hover_pointer(user);
@@ -893,7 +933,7 @@ impl Document {
             && let Some(node) = self.hit_test(g.x, g.y)
         {
             let kind = crate::document::EventKind::Gesture(g);
-            self.emit_event(crate::document::Event { user, node, kind });
+            self.emit_event(crate::document::Event::new(user, node, kind));
         }
     }
 
@@ -974,10 +1014,10 @@ impl Document {
     }
 
     /// Puts `value` in the field `user` is editing, all of it, as a system's text prompt returns it; with
-    /// `submit`, then submits the field as Enter would. Returns what it did: [`KeyOutcome::Submitted`],
+    /// [`Submit::Yes`], then submits the field as Enter would. Returns what it did: [`KeyOutcome::Submitted`],
     /// [`KeyOutcome::Edited`], or [`KeyOutcome::Ignored`] when they aren't editing a field. [`Document::events`] has
     /// the edit, and then the submit, as it does when they're typed.
-    pub fn commit_text(&mut self, user: User, value: &str, submit: bool) -> KeyOutcome {
+    pub fn commit_text(&mut self, user: User, value: &str, submit: Submit) -> KeyOutcome {
         let Some(field) = self.editing(user) else {
             return KeyOutcome::Ignored;
         };
@@ -988,8 +1028,8 @@ impl Document {
                 KeyOutcome::Caret(field)
             }
         });
-        if submit {
-            return self.as_typed(user, |doc| doc.key_down(user, Key::Enter, false));
+        if submit == Submit::Yes {
+            return self.as_typed(user, |doc| doc.key_down(user, Key::Enter, Modifiers::NONE));
         }
         out
     }
@@ -1019,21 +1059,23 @@ impl Document {
     /// outcome is then [`KeyOutcome::Edited`] (or [`KeyOutcome::Caret`] when nothing changed) rather than
     /// [`KeyOutcome::Paste`]. Without one, the host acts on those outcomes itself, as a browser does with its
     /// clipboard events.
-    pub fn set_clipboard(&mut self, clipboard: Option<Box<dyn Clipboard>>) {
+    pub fn set_clipboard(&mut self, clipboard: Option<Box<dyn Clipboard>>) -> Change {
+        let change = Change::when(self.clipboard.is_some() || clipboard.is_some());
         self.clipboard = clipboard;
+        change
     }
 
     /// Copies what `user` has selected, in the field they're editing or on the page, as Ctrl+C does: for an app's
     /// Edit menu or a context menu. [`KeyOutcome::Copied`], or [`KeyOutcome::Ignored`] with nothing selected.
     pub fn copy(&mut self, user: User) -> KeyOutcome {
-        self.key_down(user, Key::Copy, false)
+        self.key_down(user, Key::Copy, Modifiers::NONE)
     }
 
     /// Cuts what `user` has selected in the field they're editing, as Ctrl+X does. [`KeyOutcome::Cut`], or
     /// [`KeyOutcome::Caret`] with nothing selected; text selected on the page is copied, as it can't be cut.
     pub fn cut(&mut self, user: User) -> KeyOutcome {
-        match self.key_down(user, Key::Cut, false) {
-            KeyOutcome::Ignored => self.key_down(user, Key::Copy, false),
+        match self.key_down(user, Key::Cut, Modifiers::NONE) {
+            KeyOutcome::Ignored => self.key_down(user, Key::Copy, Modifiers::NONE),
             out => out,
         }
     }
@@ -1056,14 +1098,14 @@ impl Document {
             return KeyOutcome::Ignored;
         }
         if self.events.enabled() {
-            self.emit_event(crate::document::Event {
+            self.emit_event(crate::document::Event::new(
                 user,
                 node,
-                kind: crate::document::EventKind::Text {
+                crate::document::EventKind::Text {
                     text: text.into(),
                     time: self.time(),
                 },
-            });
+            ));
         }
         KeyOutcome::Pressed
     }
@@ -1092,7 +1134,7 @@ impl Document {
     /// Selects everything in the field `user` is editing, or else all the text on the page they can select, as
     /// Ctrl+A does.
     pub fn select_all(&mut self, user: User) -> KeyOutcome {
-        self.key_down(user, Key::SelectAll, false)
+        self.key_down(user, Key::SelectAll, Modifiers::NONE)
     }
 
     /// Copies `text`, as if it had been selected: a widget's own Copy.

@@ -21,6 +21,7 @@ mod mask;
 mod math;
 mod motion;
 mod multicol;
+mod overlay;
 mod parse;
 mod ruby;
 mod rules;

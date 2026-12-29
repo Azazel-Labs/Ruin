@@ -1,13 +1,14 @@
 //! Fonts and typing: font faces added from memory, an input method's composition, the field the user types into
 //! (for a system keyboard or a console's text prompt), and the mouse pointer to show.
 
-use std::ffi::c_char;
-
 use ruin::text::TextFields;
-use ruin::{Change, FaceInfo, Input, Response};
+use ruin::{FaceInfo, Input, Response, Submit};
 
 use crate::document::{FAILED, RuinDocument, RuinRect, RuinResponse, handle_of};
-use crate::ffi::{Fail, RUIN_ERROR_FORMAT, RUIN_NUL, RuinStatus, RuinStr, keep, put, utf8, with, with_status};
+use crate::ffi::{
+    Fail, RUIN_ERROR_FORMAT, RUIN_NUL, RuinChange, RuinStatus, RuinStr, keep, put, second, utf8, with, with_change,
+    with_status,
+};
 use crate::input_hints::RuinInputHints;
 
 /// Which text is drawn from its letters' distance fields rather than from masks, and how fine the fields are
@@ -36,17 +37,18 @@ pub struct RuinTextFields {
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_text_fields(doc: *mut RuinDocument, fields: RuinTextFields) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_text_fields(doc: *mut RuinDocument, fields: RuinTextFields) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let RuinTextFields { from, zoomed_from, em } = fields;
-            match d.doc.set_text_fields(TextFields { from, zoomed_from, em }) {
-                Change::Failed(_) => Err(Fail::range(
+            let change = d.doc.set_text_fields(TextFields { from, zoomed_from, em });
+            if change.failed() {
+                return Err(Fail::range(
                     "text's fields are from 0 pixels, and 16 to 256 texels an em",
-                )),
-                _ => Ok(()),
+                ));
             }
+            Ok(change)
         })
     }
 }
@@ -74,19 +76,18 @@ pub unsafe extern "C" fn ruin_document_text_fields(doc: *mut RuinDocument) -> Ru
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `src` and `bytes` point to as many readable bytes as their lengths say.
+/// `doc` is null or a live document; `src` is readable; `bytes` points to `len` readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_load_font(
     doc: *mut RuinDocument,
-    src: *const c_char,
-    src_len: usize,
+    src: RuinStr,
     bytes: *const u8,
     len: usize,
 ) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live, and `src` and `bytes` readable.
     unsafe {
         with_status(doc, |d| {
-            let src = utf8(src, src_len, "src")?;
+            let src = utf8(src, "src")?;
             if bytes.is_null() {
                 return Err(Fail::null("bytes"));
             }
@@ -98,36 +99,42 @@ pub unsafe extern "C" fn ruin_document_load_font(
     }
 }
 
+/// How a font face stands.
+pub type RuinFontStyle = u32;
+/// Upright.
+pub const RUIN_FONT_STYLE_NORMAL: RuinFontStyle = 0;
+/// Italic, for `font-style: italic`.
+pub const RUIN_FONT_STYLE_ITALIC: RuinFontStyle = 1;
+
 /// Adds a font face, `data_len` bytes of a TrueType, OpenType or WOFF2 file (copied), for `font-family: <family>`. A
 /// static face has weight `weight` (400 is normal, 700 bold); a variable face with a `wght` axis gives its range
-/// as `weight` to `max_weight`, and a static one gives 0 for `max_weight`. Fails with [`RUIN_ERROR_FORMAT`]
+/// as `weight` to `max_weight`, and a static one gives 0 for `max_weight`. `style` says whether it's the family's italic. Fails with [`RUIN_ERROR_FORMAT`]
 /// when the data isn't a font.
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `family` points to `family_len` readable bytes; `data` to `data_len`.
+/// `doc` is null or a live document; `family` is readable; `data` points to `data_len` readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_add_font(
     doc: *mut RuinDocument,
-    family: *const c_char,
-    family_len: usize,
+    family: RuinStr,
     data: *const u8,
     data_len: usize,
     weight: u16,
     max_weight: u16,
-    italic: bool,
+    style: RuinFontStyle,
 ) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live, and the string and data readable.
     unsafe {
         with_status(doc, |d| {
-            let family = utf8(family, family_len, "family")?;
+            let family = utf8(family, "family")?;
             if data.is_null() {
                 return Err(Fail::null("data"));
             }
             let data = std::slice::from_raw_parts(data, data_len).to_vec();
             let info = FaceInfo {
                 weight,
-                italic,
+                italic: second(style, "RuinFontStyle")?,
                 variable_weight: (max_weight != 0).then_some((weight, max_weight)),
             };
             if !d.doc.add_font(family, data, info) {
@@ -148,14 +155,9 @@ pub unsafe extern "C" fn ruin_document_add_font(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_system_fonts(doc: *mut RuinDocument, on: bool) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_system_fonts(doc: *mut RuinDocument, on: bool) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with_status(doc, |d| {
-            d.doc.set_system_fonts(on);
-            Ok(())
-        })
-    }
+    unsafe { with_change(doc, |d| Ok(d.doc.set_system_fonts(on))) }
 }
 
 /// An input method's composition: `text` shown in the field the user is editing, at the caret, not yet typed.
@@ -164,19 +166,18 @@ pub unsafe extern "C" fn ruin_document_set_system_fonts(doc: *mut RuinDocument, 
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `text` points to `len` readable bytes.
+/// `doc` is null or a live document; `text` is readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_compose(
     doc: *mut RuinDocument,
-    text: *const c_char,
-    len: usize,
+    text: RuinStr,
     cursor_start: usize,
     cursor_end: usize,
 ) -> RuinResponse {
     // SAFETY: the caller promises `doc` is null or live, and the string readable.
     unsafe {
         with(doc, FAILED, |d| {
-            let text = utf8(text, len, "text")?;
+            let text = utf8(text, "text")?;
             let cursor = (cursor_start != RUIN_NUL).then_some((cursor_start, cursor_end));
             Ok(d.send(Input::Compose { text, cursor }))
         })
@@ -250,23 +251,30 @@ pub unsafe extern "C" fn ruin_document_text_input(doc: *mut RuinDocument, out: *
     }
 }
 
+/// Whether text that's put in a field submits it too, as Enter would.
+pub type RuinSubmit = u32;
+/// It only fills the field.
+pub const RUIN_SUBMIT_NO: RuinSubmit = 0;
+/// It submits it as well.
+pub const RUIN_SUBMIT_YES: RuinSubmit = 1;
+
 /// Puts `value` in the field the document's user is editing, all of it, as a system's text prompt returns it;
-/// with `submit`, then submits it as Enter would.
+/// `submit` says whether to submit it then, as Enter would.
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `value` points to `len` readable bytes.
+/// `doc` is null or a live document; `value` is readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_commit_text(
     doc: *mut RuinDocument,
-    value: *const c_char,
-    len: usize,
-    submit: bool,
+    value: RuinStr,
+    submit: RuinSubmit,
 ) -> RuinResponse {
     // SAFETY: the caller promises `doc` is null or live, and the string readable.
     unsafe {
         with(doc, FAILED, |d| {
-            let value = utf8(value, len, "value")?;
+            let value = utf8(value, "value")?;
+            let submit = Submit::when(second(submit, "RuinSubmit")?);
             #[cfg(feature = "inspector")]
             if d.user == ruin::User::FIRST
                 && let Some(panel) = d.inspector.as_mut().and_then(|i| i.typed_in())

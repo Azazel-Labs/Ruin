@@ -4,6 +4,7 @@
 //! host, a script or a live-reload diff can hold ids without dangling. The tree carries a dirty mask per node, which
 //! the pipeline stages read and clear.
 
+use crate::{Change, SetError};
 use std::num::NonZeroU32;
 
 use super::letter::{LETTER, Letter};
@@ -140,11 +141,11 @@ impl ElementState {
     pub const FOCUS_WITHIN: ElementState = ElementState(16);
     /// A text field showing its placeholder: it has one, and its value is empty (`:placeholder-shown`).
     pub const PLACEHOLDER_SHOWN: ElementState = ElementState(32);
-    /// Being dragged (`:dragging`).
+    /// Being dragged (`:-ruin-drag`).
     pub const DRAGGING: ElementState = ElementState(64);
-    /// A drop target that takes the drag going on (`:drop`).
+    /// A drop target that takes the drag going on (`:-ruin-drop`).
     pub const DROP: ElementState = ElementState(128);
-    /// The drop target the drag going on would land on now (`:drop(active)`).
+    /// The drop target the drag going on would land on now (`:-ruin-drop(active)`).
     pub const DROP_ACTIVE: ElementState = ElementState(256);
     /// A checkbox or radio button that's checked, or a select's chosen option (`:checked`).
     pub const CHECKED: ElementState = ElementState(512);
@@ -179,6 +180,10 @@ impl ElementState {
     /// A scroll button whose scroll container can't scroll on that way (`::scroll-button():disabled`). An element
     /// is disabled by its attribute.
     pub const DISABLED: ElementState = ElementState(1 << 23);
+    /// A dialog open over the page that keeps the user in it (`:modal`).
+    pub const MODAL: ElementState = ElementState(1 << 24);
+    /// A popover that's shown (`:popover-open`).
+    pub const POPOVER_OPEN: ElementState = ElementState(1 << 25);
 
     #[inline]
     pub fn contains(self, other: ElementState) -> bool {
@@ -405,9 +410,9 @@ pub struct Tree {
     len: usize,
     /// How many of the live nodes are elements.
     elements: usize,
-    /// Elements' generated boxes, `::before` then `::after`: nodes whose parent is the element without being
+    /// Elements' generated boxes, `::before`, `::after`, `::marker` and `::backdrop`: nodes whose parent is the element without being
     /// among its children, so the document's own structure never has them (see [`Tree::rendered`]).
-    generated: FastMap<NodeId, [Option<NodeId>; 5]>,
+    generated: FastMap<NodeId, [Option<NodeId>; GENERATED]>,
     /// Scroll containers' boxes beside them, and the markers in those ([`Tree::beside`]): nothing until one has some.
     pub(super) parts: super::beside::Parts,
     /// The boxes in elements that show what was taken out of them, on its way out: generated boxes too, rendered after
@@ -419,6 +424,8 @@ pub struct Tree {
     sites: Sites,
     /// Elements' custom states, as `:state()` matches them ([`Tree::custom_states`]): nothing until one is set.
     pub(crate) states: FastMap<NodeId, Packed<Atom, 2>>,
+    /// The elements over the page and their places there ([`Tree::top_layer`]), from the lowest.
+    top_layer: Vec<(NodeId, u32)>,
     /// The tags the app defined ([`Tree::is_defined`]), for `:defined`.
     defined: Vec<Atom>,
     /// The elements a definition has filled in ([`Tree::is_upgraded`]): nothing until one is.
@@ -426,6 +433,9 @@ pub struct Tree {
     /// The nodes that changed, once something watches ([`Tree::watch`]).
     touched: Touched,
 }
+
+/// How many generated boxes an element can have: see [`Tree::generated`].
+pub const GENERATED: usize = 6;
 
 impl Default for Tree {
     fn default() -> Self {
@@ -455,6 +465,7 @@ impl Tree {
             leaving: FastMap::default(),
             letters: FastMap::default(),
             states: FastMap::default(),
+            top_layer: Vec::new(),
             defined: Vec::new(),
             upgraded: FastMap::default(),
             sites: Sites::default(),
@@ -695,7 +706,7 @@ impl Tree {
             if slots[LETTER].is_none() {
                 self.letters.remove(&parent);
             }
-            if *slots == [None; 5] {
+            if *slots == [None; GENERATED] {
                 self.generated.remove(&parent);
             }
             self.node_mut(id).parent = None;
@@ -763,6 +774,9 @@ impl Tree {
             if !self.upgraded.is_empty() {
                 self.upgraded.remove(&n);
             }
+            if !self.top_layer.is_empty() {
+                self.top_layer.retain(|&(t, _)| t != n);
+            }
             self.free.push(n.index);
             self.len -= 1;
         }
@@ -817,11 +831,17 @@ impl Tree {
         self.states.get(&id).map_or(&[], |s| &s[..])
     }
 
-    /// Turns custom state `state` of element `id` on or off. Returns whether that changed it: not for a node
-    /// that isn't an element in the tree, or a state already so. Restyling what reads it is the caller's.
-    pub fn set_custom_state(&mut self, id: NodeId, state: Atom, on: bool) -> bool {
-        if self.element(id).is_none() || self.custom_states(id).contains(&state) == on {
-            return false;
+    /// Turns custom state `state` of element `id` on or off. Fails for a node that isn't an
+    /// element in the tree. Restyling what reads it is the caller's.
+    pub fn set_custom_state(&mut self, id: NodeId, state: Atom, on: bool) -> Change {
+        if self.element(id).is_none() {
+            return Change::Failed(match self.get(id) {
+                Some(_) => SetError::NotTaken,
+                None => SetError::Gone,
+            });
+        }
+        if self.custom_states(id).contains(&state) == on {
+            return Change::Unchanged;
         }
         if on {
             self.states.entry(id).or_insert(Packed::Empty).push(state);
@@ -831,7 +851,7 @@ impl Tree {
                 self.states.remove(&id);
             }
         }
-        true
+        Change::Changed
     }
 
     /// Whether the app defined elements named `tag` (`Document::define_element`): `:defined` matches them.
@@ -875,11 +895,14 @@ impl Tree {
     }
 
     /// Records that the code at `site` built node `id`, for the inspector to show. It changes nothing drawn.
-    pub fn set_site(&mut self, id: NodeId, site: CodeSite) {
-        if self.get(id).is_some() {
-            let s = self.sites.intern(site);
-            self.sites.set(id.index(), Some(s));
+    pub fn set_site(&mut self, id: NodeId, site: CodeSite) -> Change {
+        if self.get(id).is_none() {
+            return Change::Failed(SetError::Gone);
         }
+        let site = Some(self.sites.intern(site));
+        let change = Change::when(self.sites.of(id.index()) != site);
+        self.sites.set(id.index(), site);
+        change
     }
 
     /// Says which source node `id` is reported in, at its span. It changes nothing of the page.
@@ -900,18 +923,18 @@ impl Tree {
         }
     }
 
-    /// Element `owner`'s generated boxes: its `::before`, `::after` and `::marker`, and the `::first-letter` box of
-    /// the text in it (in slot order). Last, a node that's never rendered: its style is that of the element's text in
-    /// a `::first-line`.
+    /// Element `owner`'s generated boxes: its `::before`, `::after`, `::marker` and `::backdrop`, and the
+    /// `::first-letter` box of the text in it (in slot order). Last, a node that's never rendered: its style is that of
+    /// the element's text in a `::first-line`.
     #[inline]
-    pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; 5] {
+    pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; GENERATED] {
         if self.generated.is_empty() {
-            return [None; 5];
+            return [None; GENERATED];
         }
         self.generated.get(&owner).copied().unwrap_or_default()
     }
 
-    /// Makes detached node `node` element `owner`'s `::before` (`which` 0) or `::after` (1), or `::marker` (2): its parent is the
+    /// Makes detached node `node` element `owner`'s `::before` (`which` 0), `::after` (1), `::marker` (2) or `::backdrop` (3): its parent is the
     /// element, but it's in none of its lists of children. The slot must be empty.
     pub fn set_generated(&mut self, owner: NodeId, which: usize, node: NodeId) {
         self.detach(node);
@@ -947,6 +970,37 @@ impl Tree {
         self.leaving.entry(owner).or_default().push(node);
         self.node_mut(node).parent = Some(owner);
         self.mark(owner, Dirty::LAYOUT | Dirty::PAINT);
+    }
+
+    /// The elements over the page (open modal dialogs and popovers), from the lowest, each with a number that says
+    /// where: the later one was opened, the higher. An element's `overlay` says whether it's drawn there.
+    #[inline]
+    pub fn top_layer(&self) -> &[(NodeId, u32)] {
+        &self.top_layer
+    }
+
+    /// Element `id`'s place over the page (see [`Tree::top_layer`]), if it's there.
+    #[inline]
+    pub fn top_layer_place(&self, id: NodeId) -> Option<u32> {
+        if self.top_layer.is_empty() {
+            return None;
+        }
+        self.top_layer.iter().find(|&&(n, _)| n == id).map(|&(_, at)| at)
+    }
+
+    /// Puts element `id` over the page, above what's there already. The caller restyles it.
+    pub fn raise_to_top_layer(&mut self, id: NodeId) {
+        self.top_layer.retain(|&(n, _)| n != id);
+        // From 1: see `Overlay`.
+        let at = self.top_layer.last().map_or(1, |&(_, at)| at + 1);
+        self.top_layer.push((id, at));
+    }
+
+    /// Takes element `id` from over the page. The caller restyles it. Returns whether it was there.
+    pub fn leave_top_layer(&mut self, id: NodeId) -> bool {
+        let before = self.top_layer.len();
+        self.top_layer.retain(|&(n, _)| n != id);
+        self.top_layer.len() != before
     }
 
     /// Whether any element has generated boxes.

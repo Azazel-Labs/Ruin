@@ -289,7 +289,8 @@ bool SRuinView::Key(const FKeyEvent& InKeyEvent, bool bDown)
 	{
 		Character.AppendChar((TCHAR)Char);
 	}
-	return View->KeyOrPadInput(InKeyEvent.GetKey(), Character, bDown, InKeyEvent.IsRepeat(), ModBits);
+	const ERuinPress Press = !bDown ? ERuinPress::Up : InKeyEvent.IsRepeat() ? ERuinPress::Held : ERuinPress::Down;
+	return View->KeyOrPadInput(InKeyEvent.GetKey(), Character, Press, ModBits);
 }
 
 FReply SRuinView::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)

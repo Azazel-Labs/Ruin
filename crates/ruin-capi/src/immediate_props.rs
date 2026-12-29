@@ -61,7 +61,7 @@ pub struct RuinProp {
 impl RuinProp {
     /// # Safety
     /// The strings are readable, and `when` is null or exclusively writable, while the result is used.
-    unsafe fn read<'a>(this: *const RuinProp) -> Result<Prop<'a>, Fail> {
+    pub(crate) unsafe fn read<'a>(this: *const RuinProp) -> Result<Prop<'a>, Fail> {
         // SAFETY: the caller promises a readable record, strings and value.
         unsafe {
             let p = this.as_ref().ok_or_else(|| Fail::null("prop"))?;

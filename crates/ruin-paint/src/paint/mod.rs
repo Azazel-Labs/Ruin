@@ -54,6 +54,7 @@ mod svg;
 mod tables;
 mod text;
 mod text_decor;
+mod text_highlight;
 mod text_shadow;
 mod tile;
 mod tiling;
@@ -78,7 +79,7 @@ use crate::layout::{BoxLayout, Held, InlineSpan, Item, LayoutResult, Rect, TextL
 use crate::style::Styles;
 use crate::style::computed::{
     BlendMode, BorderStyle, ClipPathValue, ComputedStyle, Decoration, DecorationStyle, ImageOrientation,
-    ImageRendering, Isolation, MaskValue, ObjectFit, Overflow, ScrollbarWidth, TextOverflow, UserSelect, Visibility,
+    ImageRendering, Isolation, MaskValue, ObjectFit, Overflow, ScrollbarWidth, TextOverflow, Visibility,
 };
 use crate::style::corner;
 use crate::style::transition::{Animatable, Track};

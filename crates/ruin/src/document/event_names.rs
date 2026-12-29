@@ -23,6 +23,9 @@ pub const EVENTS: &[&str] = &[
     "wheel",
     "scene",
     "nav-blocked",
+    "toggle",
+    "cancel",
+    "close",
 ];
 
 /// Whether an event can be called `name`: one of [`EVENTS`], or the name of an event of the app's own
@@ -55,5 +58,8 @@ pub fn event_name(kind: &EventKind) -> &str {
         EventKind::Gesture(_) => "gesture",
         EventKind::Scene { .. } => "scene",
         EventKind::NavBlocked { .. } => "nav-blocked",
+        EventKind::Toggle { .. } => "toggle",
+        EventKind::Cancel => "cancel",
+        EventKind::Close => "close",
     }
 }

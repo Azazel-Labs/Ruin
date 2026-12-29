@@ -2,6 +2,7 @@
 
 use super::tests::{has_class, id, step};
 use super::*;
+use crate::Modifiers;
 use crate::document::Viewport;
 use crate::document::focus::{FocusFrom, Key};
 
@@ -144,9 +145,9 @@ fn hints_set_from_code_read_back() {
             ..TextInputHints::default()
         },
     ] {
-        assert!(doc.set_input_hints(name, h));
+        assert!(doc.set_input_hints(name, h).changed());
         assert_eq!(doc.input_hints_of(name), Some(h));
-        assert!(!doc.set_input_hints(name, h), "nothing more to change");
+        assert!(!doc.set_input_hints(name, h).changed(), "nothing more to change");
     }
     assert_eq!(doc.attr(name, "type"), None, "neither a password nor a number now");
     // Within a form that says otherwise.
@@ -156,7 +157,7 @@ fn hints_set_from_code_read_back() {
         capitalize: Capitalize::None,
         ..TextInputHints::default()
     };
-    assert!(doc.set_input_hints(name, h));
+    assert!(doc.set_input_hints(name, h).changed());
     assert_eq!(doc.input_hints_of(name), Some(h));
     assert_eq!(doc.attr(name, "autocorrect"), Some("on"));
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
@@ -213,7 +214,7 @@ fn the_keyboard_lays_itself_out_for_each_field() {
     let open = |doc: &mut Document, name: &str| {
         let f = id(doc, name);
         step(doc, |d| d.focus(P1, Some(f), FocusFrom::Keyboard));
-        step(doc, |d| d.key_down(P1, Key::Enter, false))
+        step(doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE))
     };
     let pad = |last: &[&str]| {
         let mut r: Vec<Vec<String>> = ["123", "456", "789"]
@@ -294,14 +295,14 @@ fn the_enter_key_follows_enterkeyhint() {
     doc.set_keyboard_mode(P1, KeyboardMode::OnScreen);
     let mail = id(&doc, "mail");
     step(&mut doc, |d| d.focus(P1, Some(mail), FocusFrom::Keyboard));
-    step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE));
     let next = key(&doc, P1, "enter");
     assert_eq!(
         (label(&doc, next), doc.attr(next, "data-enter")),
         ("Next".into(), Some("next"))
     );
     step(&mut doc, |d| d.focus(P1, Some(next), FocusFrom::Keyboard));
-    let KeyOutcome::Focused(one) = step(&mut doc, |d| d.key_down(P1, Key::Enter, false)) else {
+    let KeyOutcome::Focused(one) = step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE)) else {
         panic!("Next didn't move the focus")
     };
     let pin = id(&doc, "pin");
@@ -316,7 +317,7 @@ fn the_enter_key_follows_enterkeyhint() {
     // Previous, from the next field on.
     let amount = id(&doc, "amount");
     step(&mut doc, |d| d.focus(P1, Some(amount), FocusFrom::Keyboard));
-    step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE));
     let prev = key(&doc, P1, "enter");
     assert_eq!(label(&doc, prev), "Prev");
     step(&mut doc, |d| d.activate(P1, prev));
@@ -324,7 +325,7 @@ fn the_enter_key_follows_enterkeyhint() {
     // Enter in a text area types a line break, and the keyboard stays.
     let note = id(&doc, "note");
     step(&mut doc, |d| d.focus(P1, Some(note), FocusFrom::Keyboard));
-    step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE));
     let enter = key(&doc, P1, "enter");
     assert_eq!(label(&doc, enter), "Enter");
     assert_eq!(step(&mut doc, |d| d.activate(P1, enter)), KeyOutcome::Edited(note));
@@ -334,7 +335,7 @@ fn the_enter_key_follows_enterkeyhint() {
     doc.set_keyboard_mode(P1, KeyboardMode::Host);
     step(&mut doc, |d| d.focus(P1, Some(mail), FocusFrom::Keyboard));
     assert_eq!(
-        step(&mut doc, |d| d.key_down(P1, Key::Enter, false)),
+        step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE)),
         KeyOutcome::Focused(pin)
     );
 }
@@ -353,7 +354,7 @@ fn shift_follows_autocapitalize() {
     // Words.
     let name = id(&doc, "name");
     step(&mut doc, |d| d.focus(P1, Some(name), FocusFrom::Keyboard));
-    step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE));
     assert_eq!(shift(&doc), Shift::Once);
     assert_eq!(label(&doc, key(&doc, P1, "a")), "A");
     for k in ["a", "d", "a", "space", "l"] {
@@ -363,7 +364,7 @@ fn shift_follows_autocapitalize() {
     // Sentences, in a text area.
     let note = id(&doc, "note");
     step(&mut doc, |d| d.focus(P1, Some(note), FocusFrom::Keyboard));
-    step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE));
     for k in ["h", "i", "space", "t", "h", "e", "r", "e", ".", "space", "o", "k"] {
         press(&mut doc, k);
     }
@@ -371,7 +372,7 @@ fn shift_follows_autocapitalize() {
     // Characters: locked, shown on the key.
     let find = id(&doc, "find");
     step(&mut doc, |d| d.focus(P1, Some(find), FocusFrom::Keyboard));
-    step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE));
     assert_eq!(shift(&doc), Shift::Locked);
     let shift_key = key(&doc, P1, "shift");
     assert!(has_class(&doc, shift_key, "locked"));
@@ -382,7 +383,7 @@ fn shift_follows_autocapitalize() {
     // Default: Shift is the user's alone.
     let site = id(&doc, "site");
     step(&mut doc, |d| d.focus(P1, Some(site), FocusFrom::Keyboard));
-    step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE));
     assert_eq!(shift(&doc), Shift::Off, "unlocked for a field that doesn't say");
 }
 
@@ -398,9 +399,9 @@ fn keyboards_follow_hints_changed_while_open() {
     }
     let (name, phone) = (id(&doc, "name"), id(&doc, "phone"));
     step(&mut doc, |d| d.focus(P1, Some(name), FocusFrom::Keyboard));
-    step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE));
     step(&mut doc, |d| d.focus(p2, Some(phone), FocusFrom::Keyboard));
-    step(&mut doc, |d| d.key_down(p2, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(p2, Key::Enter, Modifiers::NONE));
     assert_eq!(keyboard_attr(&doc, P1, "data-mode"), Some("text"));
     assert_eq!(keyboard_attr(&doc, p2, "data-mode"), Some("tel"));
     // Player one's focus is on a key that goes.
@@ -416,7 +417,7 @@ fn keyboards_follow_hints_changed_while_open() {
         "the other player's stays"
     );
     // The gamepad still moves among the new keys.
-    step(&mut doc, |d| d.key_down(P1, Key::Right, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Right, Modifiers::NONE));
     assert_eq!(doc.focused(P1), Some(key(&doc, P1, "2")));
     step(&mut doc, |d| d.set_attr(name, "enterkeyhint", Some("send")));
     assert_eq!(label(&doc, key(&doc, P1, "enter")), "Send");
@@ -435,14 +436,14 @@ fn up_from_the_space_bar_goes_back_to_the_key_it_came_from() {
     doc.set_keyboard_mode(P1, KeyboardMode::OnScreen);
     let f = id(&doc, "name");
     step(&mut doc, |d| d.focus(P1, Some(f), FocusFrom::Keyboard));
-    step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE));
     let space = key(&doc, P1, "space");
     for k in ["c", "v", "b"] {
         let from = key(&doc, P1, k);
         step(&mut doc, |d| d.focus(P1, Some(from), FocusFrom::Keyboard));
-        step(&mut doc, |d| d.key_down(P1, Key::Down, false));
+        step(&mut doc, |d| d.key_down(P1, Key::Down, Modifiers::NONE));
         assert_eq!(doc.focused(P1), Some(space), "down from {k}");
-        step(&mut doc, |d| d.key_down(P1, Key::Up, false));
+        step(&mut doc, |d| d.key_down(P1, Key::Up, Modifiers::NONE));
         assert_eq!(doc.focused(P1), Some(from), "up again to {k}");
     }
 }
@@ -475,7 +476,7 @@ fn the_built_in_keyboard_is_opaque_unless_the_page_says_otherwise() {
         doc.set_keyboard_mode(P1, KeyboardMode::OnScreen);
         let f = id(&doc, "find");
         step(&mut doc, |d| d.focus(P1, Some(f), FocusFrom::Keyboard));
-        step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
+        step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE));
         let root = doc.fields.keyboards[P1.index()].as_ref().unwrap().root;
         assert_eq!(alpha(&doc, root), want, "the keyboard, with `{css}`");
         // A key, the focused one, and Shift on and locked.
@@ -513,7 +514,7 @@ fn the_built_in_keyboard_fits_a_phone() {
         let f = id(doc, "find");
         doc.focus(P1, Some(f), FocusFrom::Keyboard);
         doc.update(viewport);
-        doc.key_down(P1, Key::Enter, false);
+        doc.key_down(P1, Key::Enter, Modifiers::NONE);
         doc.update(viewport);
         viewport
     };
@@ -588,7 +589,7 @@ fn a_snippet_has_the_built_in_keyboard() {
     let name = id(&doc, "name");
     doc.focus(P1, Some(name), FocusFrom::Pointer);
     doc.update(view);
-    doc.key_down(P1, Key::Enter, false);
+    doc.key_down(P1, Key::Enter, Modifiers::NONE);
     doc.update(view);
     let q = key(&doc, P1, "q");
     let r = doc.drawn_rect(q).expect("it's laid out");

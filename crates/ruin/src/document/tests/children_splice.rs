@@ -7,7 +7,7 @@ use super::*;
 
 /// [`step`], and the places the live paint index has for every drawn box and text are a fresh build's. Returns
 /// what kind of damage it was, and whether the list was built whole.
-fn changed(doc: &mut Document, change: impl FnOnce(&mut Document)) -> (&'static str, bool) {
+fn changed<T>(doc: &mut Document, change: impl FnOnce(&mut Document) -> T) -> (&'static str, bool) {
     let builds = doc.current.as_ref().map_or(0, |(_, index)| index.builds());
     let damage = step(doc, change);
     let kind = match &damage {

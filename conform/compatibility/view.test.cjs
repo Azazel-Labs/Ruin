@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {compatibilityRows, filterCompatibility} = require('./view.js');
+const {compatibilityRows, filterCompatibility, proposalHtml} = require('./view.js');
 const catalog = require('./catalog.json');
 const audit = require('./audit.json');
 const baseline = require('./baseline.json');
@@ -63,6 +63,24 @@ test('selectors, units, extensions and semantics have independent status', () =>
     assert(rows.some(r => r.kind === group.kind && r.name === name && r.status === group.status &&
       (!group.module || r.definitions.some(d => (d.href || '').includes(group.module)))), `unused audit: ${name}`);
   }
+});
+
+test('every addition names the closest proposal for CSS, or says that there is none', () => {
+  const link = (href, label) => `<a href="${href}">${label}</a>`;
+  for (const addition of audit.additions) {
+    assert('proposal' in addition, `${addition.name} needs a proposal, or null when there is none`);
+    const {proposal} = addition;
+    const html = proposalHtml(addition, link, String);
+    if (!proposal) {
+      assert.match(html, /No proposal/);
+      continue;
+    }
+    for (const part of ['name', 'href', 'stage', 'differs']) assert(proposal[part], `${addition.name}: ${part}`);
+    assert.match(proposal.href, /^https:\/\//);
+    assert(html.includes(proposal.href) && html.includes(proposal.differs), addition.name);
+    assert.deepEqual(find(addition.kind, addition.name).definitions, [{href: proposal.href}]);
+  }
+  assert.equal(proposalHtml(audit.differences[0], link, String), '');
 });
 
 test('filters search gaps, standardized values, modules and hidden entries without dropping matches', () => {

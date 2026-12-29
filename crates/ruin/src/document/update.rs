@@ -88,57 +88,6 @@ impl Document {
         damage
     }
 
-    /// Runs another `pass` of an update that changed `before` so far: what both changed.
-    pub(crate) fn joined(
-        &mut self,
-        before: Damage,
-        pass: fn(&mut Self, Viewport) -> Damage,
-        viewport: Viewport,
-    ) -> Damage {
-        let after = pass(self, viewport);
-        let now = self.current.as_ref().map_or(0, |f| f.0.display_list.cmds.len());
-        field::join(before, after, now)
-    }
-
-    pub(crate) fn update_pass(&mut self, viewport: Viewport) -> Damage {
-        profiling::scope!("ruin update pass");
-        #[cfg(feature = "inspect")]
-        {
-            self.motion_captures.restyled = false;
-        }
-        let mut work = std::mem::take(&mut self.work);
-        std::mem::swap(&mut self.restyle, &mut work.roots);
-        self.restyle_at.clear();
-        std::mem::swap(&mut self.texts_changed, &mut work.texts_changed);
-        std::mem::swap(&mut self.svgs_changed, &mut work.svgs_changed);
-        std::mem::swap(&mut self.scrolled, &mut work.scrolled);
-        std::mem::swap(&mut self.translated, &mut work.translated);
-        work.translated.sort_unstable();
-        work.translated.dedup();
-        std::mem::swap(&mut self.repainted, &mut work.repainted);
-        work.repainted.sort_unstable();
-        work.repainted.dedup();
-        self.note_asked(&work);
-        let mut watch = Stopwatch::start(self.timing.on || self.history.on);
-        let damage = self.update_with(viewport, &mut work, &mut watch);
-        // What an update does after its last lap is paint's.
-        watch.lap(Stage::Paint);
-        if self.timing.on {
-            watch.add_to(&mut self.timing.last);
-        }
-        if self.history.on {
-            watch.add_to(&mut self.history.pending.timings);
-        }
-        self.note_done(&work, &damage);
-        self.skip.stale |= damage == Damage::Full;
-        self.anchoring.told.clear();
-        work.clear();
-        self.work = work;
-        #[cfg(feature = "inspect")]
-        self.sync_motion_captures(viewport);
-        damage
-    }
-
     /// [`Document::update`]'s work, with the changes it takes in and its lists. Its laps charge each stage's time
     /// to `watch`; what comes after the last is the caller's to charge (paint's).
     pub(crate) fn update_with(&mut self, viewport: Viewport, work: &mut UpdateWork, watch: &mut Stopwatch) -> Damage {
@@ -294,9 +243,8 @@ impl Document {
             {
                 self.motion_captures.restyled = true;
             }
-            // What's restyled may match other `::selection` rules, though its own style stay as it is.
-            let index = self.index.as_ref().expect("the rule index");
-            self.selections.stale |= index.styles_selections() && self.selections.any();
+            // What's restyled may match other rules for highlights, though its own style stay as it is.
+            self.selections.stale |= self.selections.any() || !self.text_marks.is_empty();
             profiling::scope!("ruin restyle", &format!("{} roots", roots.len()));
             frame.styles.leaving = true;
             crate::style::restyle_into(
@@ -919,12 +867,13 @@ impl Document {
             }
             why = paint_index.take_fallback().or(scroll_why);
         }
-        // Selected text is highlighted where it's laid out now: the texts whose highlights changed are drawn
-        // again, and every text when the layout was made again (their indices may have moved).
-        if self.selections.stale || (relayout && (self.selections.any() || !self.media.highlights.is_empty())) {
+        // Selected and marked text is highlighted where it's laid out now: the texts whose highlights changed are
+        // drawn again, and every text when the layout was made again (their indices may have moved).
+        let lit = self.selections.any() || !self.text_marks.is_empty() || !self.media.highlights.is_empty();
+        if self.selections.stale || (relayout && lit) {
             self.selections.stale = false;
-            let changed = select::highlights(
-                &self.selections,
+            let changed = highlight::highlights(
+                (&self.selections, &self.text_marks),
                 CascadeInput {
                     tree: &self.tree,
                     atoms: &mut self.atoms,
@@ -1398,10 +1347,10 @@ impl Document {
             self.gliders
                 .start(places, &mut self.media, &styles, &layout, &mut Vec::new());
         }
-        // Selected text is highlighted; aside, afresh, the live highlights kept.
+        // Selected and marked text is highlighted; aside, afresh, the live highlights kept.
         let mut lit = Vec::new();
-        select::highlights(
-            &self.selections,
+        highlight::highlights(
+            (&self.selections, &self.text_marks),
             CascadeInput {
                 tree: &self.tree,
                 atoms: &mut self.atoms,

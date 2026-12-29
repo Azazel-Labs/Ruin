@@ -17,7 +17,8 @@ cargo run -p ruin-app --features bindgen --bin ruin-app-bindgen -- \
   generate target/release/libruin_app.so --language swift --out-dir out
 ```
 
-The rest of this page is about the whole C API.
+The rest of this page is about the whole C API. To make a new way of *writing* pages over it, see
+[A way of your own to write Ruin](front-ends.md).
 
 - [Making a wrapper](#making-a-wrapper)
 - [What's in the file](#whats-in-the-file)
@@ -61,7 +62,7 @@ has the size and offsets the JSON gives.
 ```json
 {
  "format": 1,
- "abi_version": 25,
+ "abi_version": 26,
  "library": "ruin_capi",
  "features": [{"name": "browser", "symbol": "RUIN_FEATURE_BROWSER"}],
  "modules": [{"name": "document", "docs": "...", "items": [...]}, ...]
@@ -160,7 +161,8 @@ The type alone doesn't say what a pointer is for, so each one also has:
 
 ## Rules that hold everywhere
 
-- **Strings are UTF-8** both ways. Where there's a length, `RUIN_NUL` means that the text ends at its first NUL byte.
+- **Strings are UTF-8**, and a `RuinStr` both ways: a pointer and a length in bytes, by value. A length of `RUIN_NUL` means
+  that the text ends at its first NUL byte.
 - **Errors:** `ruin_last_error` has a message for the last failure on this thread, and `ruin_last_status` its status. A call
   that works doesn't clear them, so look at them only after a call fails.
 - **A failure can look like an answer.** `false` or 0 may be either. Where it matters, the function's docs say which.

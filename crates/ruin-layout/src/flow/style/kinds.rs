@@ -124,6 +124,8 @@ pub struct ContainingBlockClaims {
     pub absolute: bool,
     /// Whether the node is the containing block for `position: fixed` boxes
     pub fixed: bool,
+    /// Whether the node holds the boxes of the top layer, as only the initial containing block does
+    pub top_layer: bool,
 }
 
 impl ContainingBlockClaims {
@@ -131,11 +133,13 @@ impl ContainingBlockClaims {
     pub const NONE: Self = Self {
         absolute: false,
         fixed: false,
+        top_layer: false,
     };
     /// Claims every out-of-flow box (the initial containing block)
     pub const ALL: Self = Self {
         absolute: true,
         fixed: true,
+        top_layer: true,
     };
 
     /// Whether the node is the containing block for a box with the given `position`
@@ -245,7 +249,7 @@ impl Overflow {
 ///
 /// <https://developer.mozilla.org/en-US/docs/Web/CSS/contain>
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
-pub struct Contain(u8);
+pub struct Contain(u16);
 
 impl Contain {
     /// No containment (the default)
@@ -276,6 +280,8 @@ impl Contain {
     pub const HOLDS_ABSOLUTE: Contain = Contain(1 << 6);
     /// Nor this: the room a box keeps at the end of its lines for a scrollbar, it keeps at their start too.
     pub const BOTH_GUTTERS: Contain = Contain(1 << 7);
+    /// Nor this: the box is in the top layer, so the initial containing block holds it, whatever it's in.
+    pub const TOP_LAYER: Contain = Contain(1 << 8);
     /// The containment implied by `contain: content` (`layout paint`, ignoring style containment)
     pub const CONTENT: Contain = Contain(Contain::LAYOUT.0 | Contain::PAINT.0);
 

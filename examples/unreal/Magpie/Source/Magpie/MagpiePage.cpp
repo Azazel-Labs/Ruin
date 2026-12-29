@@ -154,7 +154,7 @@ void AMagpiePage::Press(bool bDown)
 {
 	if (!PointedAt || bDown == bPressed) { return; }
 	bPressed = bDown;
-	Panel->PointerButton(*PointedAt, 0, bDown);
+	Panel->PointerButton(*PointedAt, 0, bDown ? ERuinPress::Down : ERuinPress::Up);
 	Wake();
 }
 
@@ -167,7 +167,7 @@ void AMagpiePage::Unpoint()
 	Wake();
 }
 
-bool AMagpiePage::Input(const FKey& Key, bool bDown) { Wake(); return Panel->KeyInput(Key, bDown); }
+bool AMagpiePage::Input(const FKey& Key, bool bDown) { Wake(); return Panel->KeyInput(Key, bDown ? ERuinPress::Down : ERuinPress::Up); }
 bool AMagpiePage::Axis(const FKey& Key, float Value) { Wake(); return Panel->AxisInput(Key, Value); }
 void AMagpiePage::Type(const FString& Text) { Wake(); GetView()->TextInput(Text); }
 void AMagpiePage::Focus(const FString& Id) { Wake(); GetView()->FocusElement(Id); }

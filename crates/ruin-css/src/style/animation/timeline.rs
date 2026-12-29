@@ -165,6 +165,7 @@ impl TimelineScope {
 /// The timelines an element names for animations to follow, and the names it scopes:
 /// [`crate::style::ComputedStyle::timelines`] has them, `None` while they're all initial.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Timelines {
     /// `scroll-timeline-name`: `None` entries are `none`.
     pub scroll_name: Arc<[Option<Arc<str>>]>,

@@ -1,6 +1,7 @@
 //! The display list: its commands, paints, glyph runs and clips, and the splices that edit it.
 
 use super::*;
+use crate::paint::vector::Polyline;
 
 /// A gradient color stop: offset along the gradient (0 to 1) and color.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -380,7 +381,7 @@ impl ExactShape {
                 }
                 b.close();
             }
-            ExactShape::Polygon(points) | ExactShape::Cut { points, .. } => b.polyline(points, true),
+            ExactShape::Polygon(points) | ExactShape::Cut { points, .. } => b.polyline(points, Polyline::Closed),
         }
         b.finish()
     }

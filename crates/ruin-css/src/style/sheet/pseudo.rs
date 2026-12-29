@@ -1,6 +1,6 @@
-//! Rules for `::placeholder`, `::selection`, `::first-letter` and `::first-line`, which only some properties apply to: a
-//! rule for one keeps those of its declarations, the others reported, apart from the rule for the elements its other
-//! selectors style.
+//! Rules for `::placeholder`, `::first-letter`, `::first-line`, and `::selection` and the other highlights, which only
+//! some properties apply to: a rule for one keeps those of its declarations, the others reported, apart from the rule for
+//! the elements its other selectors style.
 
 use super::{Declaration, Moment, Rule};
 use crate::dom::{Diagnostic, SourceId};
@@ -9,9 +9,13 @@ use crate::style::selector::{PseudoElement, Selector};
 use crate::style::token::lowercase;
 
 /// The pseudo-elements only some properties apply to.
-const LIMITED: [PseudoElement; 4] = [
+const LIMITED: [PseudoElement; 8] = [
     PseudoElement::Placeholder,
     PseudoElement::Selection,
+    PseudoElement::TargetText,
+    PseudoElement::SpellingError,
+    PseudoElement::GrammarError,
+    PseudoElement::Highlight,
     PseudoElement::FirstLetter,
     PseudoElement::FirstLine,
 ];
@@ -55,6 +59,22 @@ const FIRST_LINE: [&str; 12] = [
     "-webkit-text-stroke",
 ];
 
+/// What `::selection`, `::highlight()` and the other highlights take: what draws text another way and moves none of it.
+const HIGHLIGHT: [&str; 11] = [
+    "color",
+    "background-color",
+    // One with a `var()` is read for its color once that's known.
+    "background",
+    "text-decoration-line",
+    "text-decoration-color",
+    "text-decoration-style",
+    "text-decoration-thickness",
+    "text-decoration-skip-ink",
+    "text-decoration",
+    "text-shadow",
+    "-webkit-text-fill-color",
+];
+
 /// Appends `rule` to `rules`: as it is, or as a rule for each kind of what its selectors style where declarations of
 /// its don't apply to one. `text` is the sheet's, from byte `base` of `source`.
 pub(super) fn push(
@@ -67,7 +87,12 @@ pub(super) fn push(
 ) {
     if rule.moment != Moment::Always {
         // Only an element's own transitions start from, or go to, what it's given here.
-        let element = |s: &Selector| matches!(s.element, PseudoElement::None | PseudoElement::Placeholder);
+        let element = |s: &Selector| {
+            matches!(
+                s.element,
+                PseudoElement::None | PseudoElement::Placeholder | PseudoElement::ControlPart
+            )
+        };
         if !rule.selectors.iter().all(element) {
             diags.push(match rule.moment {
                 Moment::Exit => Diagnostic::warning(
@@ -141,7 +166,16 @@ pub(super) fn push(
                     "::first-line",
                     "it takes color, and the font, text and background properties, letter-spacing, word-spacing and line-height",
                 ),
-                _ => ("::selection", "it takes `color` and `background-color`"),
+                highlight => (
+                    match highlight {
+                        PseudoElement::TargetText => "::target-text",
+                        PseudoElement::SpellingError => "::spelling-error",
+                        PseudoElement::GrammarError => "::grammar-error",
+                        PseudoElement::Highlight => "::highlight()",
+                        _ => "::selection",
+                    },
+                    "it takes `color`, `background-color`, `text-decoration`, `text-underline-offset`, `text-underline-position` and `text-shadow`",
+                ),
             };
             diags.push(
                 Diagnostic::warning(
@@ -167,9 +201,8 @@ fn applies(element: PseudoElement, decl: &Decl) -> bool {
         return true;
     }
     let name = decl.longhand_name();
-    if element == PseudoElement::Selection {
-        // A `background` with a `var()` is read for its color once that's known.
-        return matches!(name, "color" | "background-color" | "background");
+    if element.is_highlight() {
+        return HIGHLIGHT.contains(&name) || name.starts_with("text-underline-");
     }
     let of = |p: &str| {
         name.strip_prefix(p)
@@ -210,7 +243,7 @@ mod tests {
     #[test]
     fn rules_keep_what_applies() {
         let css = "input, input::placeholder { color: red; padding: 1px 2px; font: 12px serif }
-            p::selection { background: var(--b); color: blue; text-shadow: none; --x: 1 }
+            p::selection { background: var(--b); color: blue; font-size: 2em; --x: 1 }
             a::selection { background: red } b::selection { background: url(x.png) red }";
         let mut diags = Vec::new();
         let sheet = parse_sheet(css, SourceId(0), 7, Origin::Author, &mut Atoms::default(), &mut diags);
@@ -224,7 +257,7 @@ mod tests {
                 ),
                 (
                     "not-in-pseudo-element",
-                    "`text-shadow` doesn't apply to `::selection`; it's ignored"
+                    "`font-size` doesn't apply to `::selection`; it's ignored"
                 ),
                 (
                     "not-in-pseudo-element",
@@ -248,6 +281,28 @@ mod tests {
                 (PseudoElement::Selection, 1, 1),
             ]
         );
+    }
+
+    #[test]
+    fn a_highlight_takes_what_moves_no_text() {
+        let css = "p::highlight(a), p::spelling-error { color: red; text-decoration: wavy underline; padding: 0;
+            text-underline-offset: 2px; text-shadow: 0 0 2px blue }";
+        let mut diags = Vec::new();
+        let sheet = parse_sheet(css, SourceId(0), 7, Origin::Author, &mut Atoms::default(), &mut diags);
+        let said: Vec<_> = diags.iter().map(|d| &*d.message).collect();
+        assert_eq!(
+            said,
+            [
+                "`padding` doesn't apply to `::spelling-error`; it's ignored",
+                "`padding` doesn't apply to `::highlight()`; it's ignored",
+            ]
+        );
+        let kinds: Vec<_> = sheet.rules.iter().map(|r| r.selectors[0].element).collect();
+        assert_eq!(kinds, [PseudoElement::SpellingError, PseudoElement::Highlight]);
+        let kept = sheet.rules[0].declarations.len();
+        assert_eq!(kept, sheet.rules[1].declarations.len());
+        // `color`, the longhands of `text-decoration`, the offset and the shadow.
+        assert!(kept >= 6, "{kept}");
     }
 
     #[test]

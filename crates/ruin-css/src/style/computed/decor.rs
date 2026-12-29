@@ -182,6 +182,7 @@ pub struct EmphasisPosition {
 
 /// The inherited text decoration and emphasis properties, and `caret-color`, together.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct TextDecor {
     /// `text-underline-offset`: `None` is `auto`; percentages are of the decorating element's font size.
     pub underline_offset: Option<Length>,

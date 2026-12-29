@@ -2,7 +2,7 @@
 
 Ruin's C API has C# bindings: `crates/ruin-capi/bindings/csharp/Ruin.g.cs` declares everything
 [`ruin.h`](../crates/ruin-capi/include/ruin.h) does, as P/Invoke, and `Ruin.cs` beside it adds a document that frees
-itself (and `Model.cs`, `ByName.cs`, `Follow.cs`, `View3D.cs`, `Drawing.cs` and `Narrator.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
+itself (and `Model.cs`, `ByName.cs`, `Follow.cs`, `View3D.cs`, `Gizmos3D.cs`, `Drawing.cs` and `Narrator.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
 [examples/unity](../examples/unity/README.md) uses them.
 
 For an app of your own, [`cargo xtask wrappers`](wrappers.md) puts together the library and the C# with only the features
@@ -22,7 +22,7 @@ Its declarations are C's, with C's names, so the header's comments read the same
 | `uint32_t`, `size_t`, `float` and the rest | `uint`, `nuint`, `float` and the rest |
 | `bool` parameter or result | `bool`, marshalled as one byte |
 | `bool` struct field | `byte` (0 or 1), so every struct is blittable |
-| `const char *` | `byte*`: UTF-8, with a length beside it, or `RUIN_NUL` for a NUL-terminated string |
+| `RuinStr`, `RuinText` | `RuinStr`: a `byte*` to UTF-8 and its length. `Utf8.Bytes` and `Utf8.View` make one of a `string` |
 | `RuinDocument *` and the other handles | a pointer to an empty struct of that name |
 | a `#[repr(C)]` struct | a `[StructLayout(LayoutKind.Sequential)]` struct, arrays as `fixed` buffers |
 | a typedef with named values (`RuinStatus`, `RuinDamage`, `RuinBuffer`, ...) | an enum: `RuinStatus.ErrorRange` |
@@ -112,6 +112,25 @@ if (ground.Hit(from, way, out var hit)) ground.Dig(hit.at, 4);
 Ruin's axes are right-handed. `Axes.FromUnity` turns Unity's points and transforms into them. What `Drawing3D` doesn't
 wrap (rings, text, light) is `RuinNative.ruin_view3d_*`'s, called in between. [The guide](guide.md#3d-views) says what
 models and voxels are for.
+
+`Gizmos3D.cs` has a level editor's handles, over `ruin_gizmos_*` ([what they do](guide.md#gizmos-and-handles)). Keep one
+`Gizmos3D` for each view, and draw with it instead of `view.Draw`:
+
+```csharp
+using var gizmos = new Gizmos3D();
+var tool = new RuinTransformGizmo { tool = RuinNative.RUIN_GIZMO_TOOL_ROTATE }; // the toolbar sets it
+
+// Each frame, once the page is laid out:
+gizmos.Draw(view, view.GizmoInput(), d =>
+{
+    DrawLevel(d);
+    if (gizmos.Transform(1, ref crate, tool).Ended) undo.Push((gizmos.Before()[0], crate));
+    gizmos.Radius(2, lamp, ref reach, out float was);
+});
+```
+
+A viewport that isn't a page's own fills in the `RuinGizmoInput` itself. `Axes.Flip` turns a transform the gizmo changed back into
+Unity's axes.
 
 ## A voice for the page
 

@@ -6,7 +6,7 @@ use crate::components::slider;
 use crate::components::{DRAG_THRESHOLD, DragSpec, PopupSide, SEARCH_FROM, contains_folded};
 use crate::document::{FocusFrom, Key};
 
-use crate::im::{Kind, Response, Ui, shown_part};
+use crate::im::{Kind, Response, Selected, Ui, shown_part};
 
 /// The class of each of a vector's fields, which colors its axis.
 const AXES: [&str; 4] = ["x", "y", "z", "w"];
@@ -122,7 +122,7 @@ impl Ui<'_> {
             let dx = x - x0;
             if st.moved || dx.abs() > DRAG_THRESHOLD {
                 st.moved = true;
-                let nv = spec.scrub(st.value, dx, mods.shift, mods.alt);
+                let nv = spec.scrub(st.value, dx, mods);
                 if nv != v {
                     v = nv;
                     changed = true;
@@ -224,7 +224,7 @@ impl Ui<'_> {
                         continue;
                     }
                     ui.id(i);
-                    if ui.option(item, i == *current).clicked() {
+                    if ui.option(item, Selected::when(i == *current)).clicked() {
                         changed |= *current != i;
                         *current = i;
                     }
@@ -268,6 +268,7 @@ impl Ui<'_> {
             st.open = false;
         }
         let open = st.open;
+        self.cx.popup_open |= open;
         if kind == Kind::Combo {
             slider::name(self.doc, handle, shown_part(label));
             let combo = Combo {
@@ -311,14 +312,14 @@ impl Ui<'_> {
         (s, r)
     }
 
-    /// A choice in a picker's popup or a list, shown chosen while `selected`. Clicking it closes the popup it's in.
+    /// A choice in a picker's popup or a list, shown chosen when `selected` says so. Clicking it closes the popup it's in.
     #[track_caller]
-    pub fn option(&mut self, label: &str, selected: bool) -> Response {
+    pub fn option(&mut self, label: &str, selected: Selected) -> Response {
         let s = self.widget(Kind::Option, Some(label));
         self.set_label(s, shown_part(label));
         let node = self.slot(s).node;
-        self.doc.set_class(node, "on", selected);
-        combo::choice(self.doc, node, selected);
+        self.doc.set_class(node, "on", selected == Selected::Yes);
+        combo::choice(self.doc, node, selected == Selected::Yes);
         let clicked = self.slot(s).input.clicks > 0;
         if clicked && self.cx.popups > 0 {
             self.cx.closing = true;

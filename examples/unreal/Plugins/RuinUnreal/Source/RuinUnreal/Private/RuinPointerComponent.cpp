@@ -99,7 +99,8 @@ void URuinPointerComponent::Follow()
 		if (bRay)
 		{
 			FHitResult Hit;
-			Pressed->PointerMove(Start, Direction, TraceTo(Start, Direction, Reach, Hit) && URuinControlComponent::Find(Hit.GetComponent(), Hit.BoneName) == Pressed);
+			const bool bMeets = TraceTo(Start, Direction, Reach, Hit) && URuinControlComponent::Find(Hit.GetComponent(), Hit.BoneName) == Pressed;
+			Pressed->PointerMove(Start, Direction, bMeets ? ERuinAim::On : ERuinAim::Off);
 		}
 		return;
 	}
@@ -113,7 +114,7 @@ void URuinPointerComponent::Follow()
 		{
 			FVector2D There;
 			float Distance = 0;
-			if (It->GetWorld() == GetWorld() && It->IsVisible() && (Kept ? Kept == *It : It->bTakesPointer)
+			if (It->IsRegistered() && It->GetWorld() == GetWorld() && It->IsVisible() && (Kept ? Kept == *It : It->bTakesPointer)
 				&& It->Trace(Start, Direction, There, Distance) && Distance < Reach)
 			{
 				Met.Add({ *It, There, Distance });
@@ -176,8 +177,10 @@ void URuinPointerComponent::Follow()
 	}
 }
 
-bool URuinPointerComponent::Press(int32 Button, bool bDown)
+bool URuinPointerComponent::Press(int32 Button, ERuinPress Press)
 {
+	if (Press == ERuinPress::Held) { return false; }
+	const bool bDown = Press == ERuinPress::Down;
 	if (bAway && bDown)
 	{
 		// The mouse is used again.
@@ -192,7 +195,7 @@ bool URuinPointerComponent::Press(int32 Button, bool bDown)
 		return false;
 	}
 	Held = FMath::Max(Held + (bDown ? 1 : -1), 0);
-	return Control ? Control->PointerButton(Button, bDown) : Panel->PointerButton(At, Button, bDown);
+	return Control ? Control->PointerButton(Button, Press) : Panel->PointerButton(At, Button, Press);
 }
 
 bool URuinPointerComponent::Wheel(float Notches)

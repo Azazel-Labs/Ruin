@@ -90,8 +90,8 @@ static class ByNameTests
 
     static void Press(Document doc, string key)
     {
-        doc.Key(key, key, true);
-        doc.Key(key, key, false);
+        doc.Key(key, key, RuinPress.Down);
+        doc.Key(key, key, RuinPress.Up);
     }
 
     public static void IsItsPage()

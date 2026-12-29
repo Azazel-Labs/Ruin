@@ -25,7 +25,7 @@ fn worked_on() -> Document {
     let mut doc = Document::from_html("page.html", PAGE);
     doc.update(viewport());
     let list = doc.element_by_id("list").unwrap();
-    assert!(doc.scroll_to(list, (0.0, 30.0)));
+    assert!(doc.scroll_to(list, (0.0, 30.0)).changed());
     let area = by_tag(&doc, "textarea", 0);
     doc.focus(User::FIRST, Some(area), FocusFrom::Script);
     doc.input(User::FIRST, Input::Text(" and more"));

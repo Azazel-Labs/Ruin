@@ -61,17 +61,17 @@ namespace Lumina
 
         void SetText(RuinDocument* Page, RuinNode Node, const char* Text)
         {
-            RuinLumina::CheckStatus(ruin_document_set_text(Page, Node, Text, RUIN_NUL), "set a text");
+            RuinLumina::Check(ruin_document_set_text(Page, Node, Text), "set a text");
         }
 
         void SetStyle(RuinDocument* Page, RuinNode Node, const char* Style)
         {
-            RuinLumina::CheckStatus(ruin_document_set_attr(Page, Node, "style", RUIN_NUL, Style, RUIN_NUL), "set a style");
+            RuinLumina::Check(ruin_document_set_attr(Page, Node, "style", Style), "set a style");
         }
 
         RuinNode Element(RuinDocument* Page, const std::string& Id)
         {
-            const RuinNode Node = ruin_document_element(Page, Id.c_str(), Id.size());
+            const RuinNode Node = ruin_document_element(Page, Id);
             RuinLumina::Check(Node != RUIN_NO_NODE, Id.c_str());
             return Node;
         }
@@ -277,9 +277,9 @@ namespace Lumina
         // The page and the shaders are read from the sources, so that an edit shows on the next start.
         const std::string Project(Global::GEngine->GetProjectPath().GetData(), size_t(Global::GEngine->GetProjectPath().Len()));
         const std::string Html = Project + "/Source/almanac.html";
-        Page = ruin_document_open(Html.c_str(), Html.size());
+        Page = ruin_document_open(Html);
         Check(Page != nullptr, "open almanac.html");
-        CheckStatus(ruin_document_set_in_world(Page, true), "say that the page is in a world");
+        Check(ruin_document_set_in_world(Page, true), "say that the page is in a world");
         const RuinStr Problems = ruin_document_diagnostics(Page);
         if (Problems.len != 0)
         {
@@ -358,7 +358,7 @@ namespace Lumina
     {
         CInputSubsystem* Input = GetWorld()->GetInput();
         const SWorldRay Ray = GetWorld()->GetCamera()->ScreenToWorldRay(Input->GetMousePosition());
-        const RuinWorldPanel At = { { kPageWidth, kPageHeight }, kPanelWidth, Curve };
+        const RuinWorldPanel At = { { kPageWidth, kPageHeight }, kPanelWidth, Curve, Bend };
         float Point[2];
         if (!RuinLumina::PanelPoint(FTransform(kPanelPlace).GetMatrix(), At, Ray, Point))
         {
@@ -411,8 +411,8 @@ namespace Lumina
 
             // A quarter of a turn around, it's between the sun and the page's reader.
             const bool bCrosses = std::abs(Part - 0.25) < kCrossing;
-            CheckStatus(ruin_document_set_class(Page, P.Button, "now", RUIN_NUL, bCrosses), "mark a planet");
-            CheckStatus(ruin_document_set_class(Page, P.Button, "kept", RUIN_NUL, I == Kept), "keep a planet");
+            Check(ruin_document_set_class(Page, P.Button, "now", bCrosses), "mark a planet");
+            Check(ruin_document_set_class(Page, P.Button, "kept", I == Kept), "keep a planet");
             P.StemSurface->SetVectorValue("Glow", I == Kept ? FVector4(P.Color * 2.5f, 0.0f) : FVector4(0.0f));
             const double Wait = (Part < 0.25 ? 0.25 - Part : 1.25 - Part) * P.Year;
             if (bCrosses && Crossing < 0)
@@ -436,10 +436,10 @@ namespace Lumina
         }
         SetText(Page, SaysText, Text);
 
-        CheckStatus(ruin_document_set_time(Page, Time), "set the time");
+        Check(ruin_document_set_time(Page, Time), "set the time");
         ruin_document_update(Page, uint32(kPageWidth), uint32(kPageHeight), 1.0f);
         CheckStatus(ruin_core_update(Core, Page), "read the page");
-        ruin_document_curve(Page, &Curve);
+        ruin_document_curve(Page, &Curve, &Bend);
     }
 
     void COrrery::DrawPage(FRenderContext& Context)
@@ -447,6 +447,7 @@ namespace Lumina
         FTransform Place(kPanelPlace);
         RuinWorldView View = RuinLumina::PanelView(Context, Place.GetMatrix(), kPanelWidth, kPageWidth, kPageHeight);
         View.curve = Curve;
+        View.bend = Bend;
         View.brightness = 1.4f;
         Panel->DrawInWorld(Context, Core, Page, View);
     }

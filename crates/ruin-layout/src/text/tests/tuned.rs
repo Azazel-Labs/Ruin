@@ -94,10 +94,8 @@ fn a_family_s_width_is_matched_before_its_style_and_weight() {
     let normal = ruled(&mut e, "wide", INTER, "font-weight: 700; font-style: italic");
     let wide = ruled(&mut e, "wide", INTER, "font-width: 150%");
     let mut pick = |width: f32| {
-        let details = FontDetails {
-            width,
-            ..FontDetails::default()
-        };
+        let mut details = FontDetails::default();
+        details.width = width;
         let font = e.choose_for(&style("wide", 400, details)).font;
         e.instance_of[font.0 as usize].0
     };
@@ -118,10 +116,8 @@ fn text_leans_along_a_font_s_own_axis() {
     ruled(&mut e, "some", &slanted, "font-style: oblique 0deg 10deg");
     ruled(&mut e, "upright", &slanted, "font-style: normal");
     let mut at = |family: &str, lean: FontStyle, slnt: Option<f32>| {
-        let details = FontDetails {
-            variations: slnt.map(|v| axes(&[(b"slnt", v)])).unwrap_or_default(),
-            ..FontDetails::default()
-        };
+        let mut details = FontDetails::default();
+        details.variations = slnt.map(|v| axes(&[(b"slnt", v)])).unwrap_or_default();
         let mut s = style(family, 400, details);
         s.font_style = lean;
         let choice = e.choose_for(&s);
@@ -152,10 +148,8 @@ fn text_leans_along_a_font_s_own_axis() {
 fn text_sets_a_variable_font_s_axes_over_its_weight_and_its_rule() {
     let mut e = TextEngine::new();
     let mut at = |weight: u16, list: &[(&[u8; 4], f32)]| {
-        let details = FontDetails {
-            variations: axes(list),
-            ..FontDetails::default()
-        };
+        let mut details = FontDetails::default();
+        details.variations = axes(list);
         e.choose_for(&style("inter", weight, details)).font
     };
     let regular = at(400, &[]);
@@ -165,19 +159,17 @@ fn text_sets_a_variable_font_s_axes_over_its_weight_and_its_rule() {
     assert_ne!(heavy, regular);
     assert_eq!(far, heavy, "no further than the axis goes");
     assert_eq!(unknown, regular, "an axis the font hasn't changes nothing");
-    assert_eq!(regular, e.choose(&[Arc::from("inter")], 400, false).font);
-    let bold = e.choose(&[Arc::from("inter")], 900, false).font;
+    assert_eq!(regular, e.choose(&[Arc::from("inter")], 400, FontStyle::Normal).font);
+    let bold = e.choose(&[Arc::from("inter")], 900, FontStyle::Normal).font;
     assert_eq!(ink(&mut e, heavy, 'H'), ink(&mut e, bold, 'H'));
     assert!(ink(&mut e, heavy, 'H') > 1.5 * ink(&mut e, regular, 'H'));
 
     // A rule's axes win over the weight, and the text's over the rule's.
     ruled(&mut e, "ruled", INTER, "font-variation-settings: 'wght' 900");
-    let by_rule = e.choose(&[Arc::from("ruled")], 400, false).font;
+    let by_rule = e.choose(&[Arc::from("ruled")], 400, FontStyle::Normal).font;
     assert_eq!(ink(&mut e, by_rule, 'H'), ink(&mut e, bold, 'H'));
-    let details = FontDetails {
-        variations: axes(&[(b"wght", 400.0)]),
-        ..FontDetails::default()
-    };
+    let mut details = FontDetails::default();
+    details.variations = axes(&[(b"wght", 400.0)]);
     let own = e.choose_for(&style("ruled", 700, details)).font;
     assert_eq!(ink(&mut e, own, 'H'), ink(&mut e, regular, 'H'));
 }
@@ -187,9 +179,9 @@ fn bold_is_made_for_a_font_that_has_none() {
     let mut e = TextEngine::new();
     e.add_face("one", INTER.to_vec(), FaceInfo::default()).unwrap();
     let one = [Arc::from("one")];
-    let regular = e.choose(&one, 400, false).font;
-    let bold = e.choose(&one, 700, false).font;
-    let medium = e.choose(&one, 500, false).font;
+    let regular = e.choose(&one, 400, FontStyle::Normal).font;
+    let bold = e.choose(&one, 700, FontStyle::Normal).font;
+    let medium = e.choose(&one, 500, FontStyle::Normal).font;
     assert_eq!(e.drawn_as(medium), regular, "not bold enough to need one");
     assert_ne!(bold, regular);
     for c in ['H', 'o', 'g', 'i', '8'] {
@@ -200,13 +192,11 @@ fn bold_is_made_for_a_font_that_has_none() {
     let width = |e: &mut TextEngine, font: FontId| e.shaper.shape_line(&e.fonts[font.0 as usize], "Hog").width;
     assert_eq!(width(&mut e, bold), width(&mut e, regular));
 
-    let details = FontDetails {
-        synthesis: FontSynthesis {
-            weight: false,
-            style: StyleSynthesis::None,
-            ..FontSynthesis::default()
-        },
-        ..FontDetails::default()
+    let mut details = FontDetails::default();
+    details.synthesis = FontSynthesis {
+        weight: false,
+        style: StyleSynthesis::None,
+        ..FontSynthesis::default()
     };
     let mut s = style("one", 700, details);
     s.font_style = FontStyle::Italic;
@@ -219,7 +209,7 @@ fn bold_is_made_for_a_font_that_has_none() {
     // A bold of its own is used as it is, whether its rule or the file says that's what it is.
     ruled(&mut e, "own", INTER, "font-weight: 400");
     ruled(&mut e, "own", INTER, "font-weight: 700");
-    let own = e.choose(&[Arc::from("own")], 700, false).font;
+    let own = e.choose(&[Arc::from("own")], 700, FontStyle::Normal).font;
     let mut bold_file = with_axis(INTER, b"wght", b"ZZZZ", [0.0, 0.0, 1.0]);
     let os2 = (0..64)
         .map(|i| 12 + 16 * i)
@@ -228,8 +218,8 @@ fn bold_is_made_for_a_font_that_has_none() {
     let os2 = u32::from_be_bytes(bold_file[os2 + 8..os2 + 12].try_into().unwrap()) as usize;
     bold_file[os2 + 4..os2 + 6].copy_from_slice(&700u16.to_be_bytes());
     ruled(&mut e, "file", &bold_file, "");
-    let file = e.choose(&[Arc::from("file")], 700, false).font;
-    let plain = e.choose(&[Arc::from("file")], 400, false).font;
+    let file = e.choose(&[Arc::from("file")], 700, FontStyle::Normal).font;
+    let plain = e.choose(&[Arc::from("file")], 400, FontStyle::Normal).font;
     assert_eq!(e.drawn_as(file), plain);
     assert!(
         ink(&mut e, own, 'H') > 1.3 * ink(&mut e, regular, 'H'),
@@ -243,12 +233,10 @@ fn oblique_only_keeps_italic_text_out_of_faces_that_lean() {
     let upright = ruled(&mut e, "two", INTER, "font-style: normal");
     let leaning = ruled(&mut e, "two", INTER, "font-style: oblique");
     let mut pick = |lean: FontStyle, family: &str, how: StyleSynthesis| {
-        let details = FontDetails {
-            synthesis: FontSynthesis {
-                style: how,
-                ..FontSynthesis::default()
-            },
-            ..FontDetails::default()
+        let mut details = FontDetails::default();
+        details.synthesis = FontSynthesis {
+            style: how,
+            ..FontSynthesis::default()
         };
         let mut s = style(family, 400, details);
         s.font_style = lean;
@@ -304,7 +292,7 @@ fn a_page_s_own_inter_hides_the_built_in_one() {
     let mut e = TextEngine::new();
     let own = ruled(&mut e, "Inter", INTER, "");
     let mut pick = |family: &str, italic: bool| {
-        let choice = e.choose(&[Arc::from(family)], 400, italic);
+        let choice = e.choose(&[Arc::from(family)], 400, FontStyle::when(italic));
         (e.instance_of[choice.font.0 as usize].0, choice.synthetic_italic)
     };
     assert_eq!(pick("inter", false), (own, false));
@@ -410,14 +398,9 @@ fn a_fonts_units_are_worked_out_once() {
         metric: AdjustMetric::ExHeight,
         value: Some(one.ex / 2.0),
     });
-    let half = e.font_units(&style(
-        "one",
-        400,
-        FontDetails {
-            size_adjust,
-            ..FontDetails::default()
-        },
-    ));
+    let mut details = FontDetails::default();
+    details.size_adjust = size_adjust;
+    let half = e.font_units(&style("one", 400, details));
     assert!((half.ch - one.ch / 2.0).abs() < 1e-3, "{half:?} {one:?}");
     assert_eq!(e.font_units(&style("one", 400, FontDetails::default())), one);
 }

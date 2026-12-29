@@ -32,7 +32,7 @@ fn page_adapter_consumes_inspector_input_and_releases_only_its_own_slot() {
     page.doc.focus(User::FIRST, Some(field), ruin::FocusFrom::Keyboard);
     assert!(!page.inspector.visible());
     assert_eq!(*base.slots.borrow(), [crate::SHOWN]);
-    let chord = KeyEvent::down("W", "KeyW").with_mods(Modifiers::new(true, true, false, false));
+    let chord = KeyEvent::down("W", "KeyW").with_mods(Modifiers::SHIFT | Modifiers::CTRL);
     assert!(page.input(&base, Input::Key(chord)).is_none());
     assert!(page.input(&base, Input::Key(chord.repeated(true))).is_none());
     assert!(page.input(&base, Input::Key(KeyEvent::up("w", "KeyW"))).is_none());

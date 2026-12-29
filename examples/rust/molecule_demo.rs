@@ -1,9 +1,9 @@
-//! The molecule's 3D: the stage is a box of the page made a 3D view (`Document::set_camera`), and every frame this
+//! The molecule's 3D: the stage is a box of the page made a 3D view (`Document::set_camera3d`), and every frame this
 //! app draws caffeine into it (`Document::draw3d`): each atom a lit sphere, each bond two lit capsules, half in
 //! each atom's color, a double bond two thinner ones side by side. A 3D view draws opaque solids with depth, so
 //! they meet correctly in any order; the app still sorts them back to front, since a click picks the last shape
 //! drawn under the pointer. The light rides with the camera, above and to its left. The camera is only turned: it
-//! keeps the atoms in view (`Document::fit_camera`), backing off as they swell, whatever the stage's size.
+//! keeps the atoms in view (`Document::fit_camera3d`), backing off as they swell, whatever the stage's size.
 //!
 //! It turns slowly on its own until the pointer is on it. Drag to turn it; a click picks the atom under the pointer (`Document::pick3d`), and its name is pinned over it
 //! (`Document::pin3d`). The buttons ease between ball and stick, space filling and sticks. The panel is the page's.
@@ -401,8 +401,8 @@ impl crate::samples::App for MoleculeDemo {
             let to = if m == self.mode { 1.0 } else { 0.0 };
             *b += (to - *b) * k;
         }
-        doc.set_camera(stage, self.camera());
-        doc.fit_camera(stage, self.fit());
+        doc.set_camera3d(stage, self.camera());
+        doc.fit_camera3d(stage, self.fit());
         let cam = doc.view3d(stage).map_or(self.camera(), |v| v.camera);
         // The light, above and to the left of the camera and a little in front of it.
         let forward = unit(sub(cam.target, cam.eye));

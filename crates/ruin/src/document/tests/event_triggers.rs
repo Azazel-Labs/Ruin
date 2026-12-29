@@ -267,10 +267,10 @@ fn text_from_a_system_keyboard_triggers() {
     let both = |doc: &Document| ["u", "v"].map(|of| opacity(doc, of).unwrap());
     let f = id(&doc, "f");
     step(&mut doc, |d| _ = d.focus(User::FIRST, Some(f), FocusFrom::Keyboard));
-    step(&mut doc, |d| _ = d.commit_text(User::FIRST, "a", false));
+    step(&mut doc, |d| _ = d.commit_text(User::FIRST, "a", Submit::No));
     at(&mut doc, 0.25);
     assert_eq!(both(&doc), [0.25, 0.0]);
-    step(&mut doc, |d| _ = d.commit_text(User::FIRST, "a", true));
+    step(&mut doc, |d| _ = d.commit_text(User::FIRST, "a", Submit::Yes));
     at(&mut doc, 0.5);
     assert_eq!(both(&doc), [0.5, 0.25]);
 }

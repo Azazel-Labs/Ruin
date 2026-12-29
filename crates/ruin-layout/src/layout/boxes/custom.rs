@@ -1,4 +1,4 @@
-//! Custom layouts (`display: layout(<name>)`, see [`crate::layout::custom`]): a box whose items an app's layout
+//! Custom layouts (`display: -ruin-layout(<name>)`, see [`crate::layout::custom`]): a box whose items an app's layout
 //! places, laid out here, where `ruin::flow` would lay a flow root out.
 //!
 //! The box sizes itself as a leaf does (its own `width`, `height`, their minimums and maximums, padding and
@@ -345,6 +345,7 @@ impl<M: Measure> View<'_, M> {
                 node: k,
                 order: order as u32,
                 position: self.boxes.style_at(k).position,
+                top_layer: self.boxes.top_layer(k),
                 static_position: Point {
                     x: AxisStaticPosition::from_edge(content.0, AxisStaticEdge::Start),
                     y: AxisStaticPosition::from_edge(content.1, AxisStaticEdge::Start),

@@ -1,4 +1,5 @@
 use super::*;
+use crate::Toward;
 use crate::document::{PaintPath, RenderNote};
 use crate::render::capture::{CaptureFile, FrameCapture};
 
@@ -34,7 +35,7 @@ fn record(doc: &mut Document, recorder: &mut FrameRecorder) -> bool {
     }
     let list = doc.current().unwrap().display_list.clone();
     let costs = FrameCosts::of_list(&list, doc.engine_mut());
-    recorder.record(doc, &costs, false, 10)
+    recorder.record(doc, &costs, CostSource::List, 10)
 }
 
 /// A recorder that recorded frames with the glow at 0, 30, ... 150 px, the third and fifth built again.
@@ -96,11 +97,11 @@ fn stepping_goes_one_frame_at_a_time_and_from_hitch_to_hitch() {
     // Rebuilt frames are the third and fifth recorded.
     let rebuilt: Vec<usize> = (0..6).filter(|&i| recorder.frames()[i].rebuilt.is_some()).collect();
     assert_eq!(rebuilt, [2, 4]);
-    assert_eq!(recorder.step_rebuilt(None, false), Some(4));
-    assert_eq!(recorder.step_rebuilt(Some(4), false), Some(2));
-    assert_eq!(recorder.step_rebuilt(Some(2), false), None);
-    assert_eq!(recorder.step_rebuilt(Some(0), true), Some(2));
-    assert_eq!(recorder.step_rebuilt(Some(4), true), None);
+    assert_eq!(recorder.step_rebuilt(None, Toward::Previous), Some(4));
+    assert_eq!(recorder.step_rebuilt(Some(4), Toward::Previous), Some(2));
+    assert_eq!(recorder.step_rebuilt(Some(2), Toward::Previous), None);
+    assert_eq!(recorder.step_rebuilt(Some(0), Toward::Next), Some(2));
+    assert_eq!(recorder.step_rebuilt(Some(4), Toward::Next), None);
     let why = recorder.frames()[2].rebuilt.as_ref().unwrap();
     assert_eq!(why.render, Some(RenderFallback::PassChanged));
     assert_eq!(why.element.as_ref().map(|e| e.label.as_str()), Some("div#glow"));

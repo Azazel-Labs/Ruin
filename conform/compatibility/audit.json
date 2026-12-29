@@ -873,6 +873,17 @@
     {
       "kind": "selector",
       "names": [
+        "::checkmark",
+        "::picker-icon",
+        "::picker()"
+      ],
+      "status": "subset",
+      "note": "::checkmark is a checkbox's or radio button's mark, not an option's; ::picker-icon a select's arrow; ::picker(select) its open list. A pseudo-class or ::before can't follow them. Ruin's controls always have these parts, where browsers want appearance: base or base-select first.",
+      "evidence": "crates/ruin-css/src/style/selector/part.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
         ":first-letter",
         "::first-letter"
       ],
@@ -905,8 +916,36 @@
         "::selection"
       ],
       "status": "subset",
-      "note": "color and background-color of selected text, on the page and in fields, each from the nearest element that sets it. Other properties are a warning; text-shadow and text decorations aren't drawn. With neither color set a selection has the user's own color.",
+      "note": "Colors, decoration lines and shadows of selected text, on the page and in fields, each from the nearest element that sets it. Other properties are a warning, -webkit-text-stroke among them. With neither color set a selection has the user's own color.",
       "evidence": "crates/ruin/src/document/tests/selection_colors.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::highlight()"
+      ],
+      "status": "subset",
+      "note": "Text the app names with Document::set_highlight: its colors, decoration lines and shadows, each from the nearest element that sets it, over other names' by priority. Other properties are a warning, -webkit-text-stroke among them.",
+      "evidence": "crates/ruin/src/document/highlight/tests.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::spelling-error",
+        "::grammar-error"
+      ],
+      "status": "subset",
+      "note": "Text the app marks with Document::set_text_marks, under a wavy line unless the page says otherwise. Ruin checks no spelling itself. Takes what ::highlight() does.",
+      "evidence": "crates/ruin/src/document/highlight/tests.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::target-text"
+      ],
+      "status": "subset",
+      "note": "The text a link's fragment quotes (#:~:text=), once the host follows it with Document::follow_fragment, or that the app marks itself. Takes what ::highlight() does.",
+      "evidence": "crates/ruin/src/document/fragment/tests.rs"
     },
     {
       "kind": "at-rule",
@@ -1995,75 +2034,235 @@
   "additions": [
     {
       "kind": "property",
-      "name": "-ruin-bend",
-      "note": "On :root, how far around its reader the panel goes that an app shows the page on in a 3D scene: auto (the app's own choice), or y and an angle, less than 0 to bulge toward the reader. Transitions and animates. A page in a window ignores it.",
-      "evidence": "crates/ruin/src/document/tests/curve.rs"
+      "name": "-ruin-host-bend",
+      "note": "On :root, how far around its reader the panel goes that an app shows the page on in a 3D scene: auto (the app's own choice), or an angle and which way: y (its sides come closer), x (its top and bottom do) or dome (all of them, as part of a ball, 180 degrees at most). Less than 0 bulges toward the reader. Transitions and animates. A page in a window ignores it. Its name in 0.220, -ruin-bend, still works.",
+      "evidence": "crates/ruin/src/document/tests/curve.rs",
+      "proposal": {
+        "name": "CSS bend(), csswg-drafts issue 6293",
+        "href": "https://github.com/w3c/csswg-drafts/issues/6293",
+        "stage": "An open issue since 2021 with no specification text.",
+        "differs": "The proposal is a set of transform functions for any element. Ruin's is a property for the panel the page is on, not an element: about y or x it bends by the angle that WebXR's cylinder layers have, and dome is Ruin's own."
+      }
     },
     {
       "kind": "property",
       "name": "-webkit-app-region",
       "note": "The oldest name of app-region, which Electron apps use.",
-      "evidence": "crates/ruin/src/document/tests/window_drag.rs"
+      "evidence": "crates/ruin/src/document/tests/window_drag.rs",
+      "proposal": {
+        "name": "window-drag, CSS Basic User Interface Level 4",
+        "href": "https://drafts.csswg.org/css-ui-4/#window-drag",
+        "stage": "The Working Group renamed app-region to window-drag in January 2026. Chromium has it, and keeps the old names.",
+        "differs": "window-drag is the standard's name, and Ruin has it too. This is the name before the rename, with Chromium's values."
+      }
     },
     {
       "kind": "property",
       "name": "app-region",
       "note": "Chromium's older name for window-drag, which it keeps: drag is move, no-drag and none are none. The same property, so the last declaration of either wins.",
-      "evidence": "crates/ruin/src/document/tests/window_drag.rs"
+      "evidence": "crates/ruin/src/document/tests/window_drag.rs",
+      "proposal": {
+        "name": "window-drag, CSS Basic User Interface Level 4",
+        "href": "https://drafts.csswg.org/css-ui-4/#window-drag",
+        "stage": "The Working Group renamed app-region to window-drag in January 2026. Chromium has it, and keeps the old names.",
+        "differs": "window-drag is the standard's name, and Ruin has it too. This is the name before the rename, with Chromium's values."
+      }
+    },
+    {
+      "kind": "property",
+      "name": "-ruin-bend",
+      "note": "What -ruin-host-bend was called in 0.220. It still works, and will go.",
+      "evidence": "crates/ruin/src/document/tests/curve.rs",
+      "proposal": null
+    },
+    {
+      "kind": "property",
+      "name": "-ruin-spatial-navigation-contain",
+      "note": "auto or contain. With contain, arrow keys, the d-pad and the stick look inside the element first for where to move a focus that's in it, and beyond it once nothing inside lies that way.",
+      "evidence": "crates/ruin/src/document/tests/navigation.rs",
+      "proposal": {
+        "name": "spatial-navigation-contain, CSS Spatial Navigation Level 1",
+        "href": "https://drafts.csswg.org/css-spatial-nav-1/",
+        "stage": "An editor's draft that no browser ships; the property is at risk.",
+        "differs": "In the draft, a scroll container is one with auto too, and scrolls to its end before the focus leaves it."
+      }
+    },
+    {
+      "kind": "property",
+      "name": "-ruin-spatial",
+      "note": "none or page. On a page in a 3D scene, what's lifted off the page inside the element (translate: 0 0 24px) stands off it, with no perspective needed. It does nothing on a page that isn't in a scene.",
+      "evidence": "crates/ruin/src/render/tests/in_world.rs",
+      "proposal": {
+        "name": "spatial, CSS Spatial Layout Level 1",
+        "href": "https://www.w3.org/TR/css-spatial-1/",
+        "stage": "A first Working Draft; no browser ships it.",
+        "differs": "There's no portal value. The draft lifts with inset-back, where Ruin has the z of translate and transform, which browsers have. The draft clips at a limit in front of the page, and Ruin doesn't."
+      }
     },
     {
       "kind": "property",
       "name": "effect",
       "note": "Composes registered host effects by custom identifier. The host supplies CPU/GPU implementations and parameter schemas.",
-      "evidence": "crates/ruin/src/document/clock.rs"
+      "evidence": "crates/ruin/src/document/clock.rs",
+      "proposal": {
+        "name": "paint(), CSS Painting API Level 1",
+        "href": "https://www.w3.org/TR/css-paint-api-1/",
+        "stage": "A Candidate Recommendation Draft; only Chrome and Edge ship it.",
+        "differs": "paint() draws an image inside the element's box from a script. An effect is the app's shader, which can also draw around the element, and does each frame."
+      }
     },
     {
       "kind": "property",
       "name": "image-tint",
       "note": "Multiplies sampled image color by a tint. Applies to supported image drawing, including host textures.",
-      "evidence": "crates/ruin-css/src/style/props/table.rs"
+      "evidence": "crates/ruin-css/src/style/props/table.rs",
+      "proposal": {
+        "name": "filter() images, Filter Effects Level 1",
+        "href": "https://www.w3.org/TR/filter-effects-1/",
+        "stage": "Only Safari ships it.",
+        "differs": "filter() makes a filtered copy of an image. No proposal multiplies an element's images by a color."
+      }
     },
     {
       "kind": "selector",
       "name": ":hover-by() :active-by() :focus-by() :focus-visible-by() :focus-within-by()",
       "note": "Per-user interaction selectors; user IDs begin at 1.",
-      "evidence": "crates/ruin-css/src/style/selector.rs"
+      "evidence": "crates/ruin-css/src/style/selector.rs",
+      "proposal": null
+    },
+    {
+      "kind": "selector",
+      "name": ":-ruin-drag :-ruin-drop :-ruin-drop()",
+      "note": "Host drag/drop states, including :-ruin-drop(valid) and :-ruin-drop(active). Their old names, :dragging and :drop, still work.",
+      "evidence": "crates/ruin-css/src/style/selector.rs",
+      "proposal": {
+        "name": ":drop and :drop(), Selectors Level 4 of 2018",
+        "href": "https://www.w3.org/TR/2018/WD-selectors-4-20180201/#drag-pseudos",
+        "stage": "Removed from Selectors 4 later. The CSS Working Group resolved in December 2025 to take drop targets up in Selectors 5 (csswg-drafts issue 11834), and :drag is an open issue (11584).",
+        "differs": "The names have Ruin's prefix until the group writes them down. :-ruin-drop() takes active and valid, as in the 2018 text, but not invalid."
+      }
     },
     {
       "kind": "selector",
       "name": ":dragging :drop :drop()",
-      "note": "Host drag/drop states, including :drop(valid) and :drop(active).",
-      "evidence": "crates/ruin-css/src/style/selector.rs"
+      "note": "What :-ruin-drag, :-ruin-drop and :-ruin-drop() were called before. They still work, and will go.",
+      "evidence": "crates/ruin-css/src/style/selector.rs",
+      "proposal": null
     },
     {
       "kind": "selector",
       "name": ":nav-blocked :nav-blocked()",
       "note": "The focused element after an arrow, the d-pad or the stick found nowhere to go; :nav-blocked(up|right|down|left) names the way. Each hit restarts its keyframe animations, for a shake.",
-      "evidence": "crates/ruin/src/document/tests/nav_cues.rs"
+      "evidence": "crates/ruin/src/document/tests/nav_cues.rs",
+      "proposal": {
+        "name": "The navnotarget event, CSS Spatial Navigation Level 1",
+        "href": "https://drafts.csswg.org/css-spatial-nav-1/",
+        "stage": "An editor's draft that no browser ships.",
+        "differs": "The draft tells a script that there was nowhere to go. No proposal has a selector for it."
+      }
     },
     {
       "kind": "value",
       "name": "text-fit: box",
       "note": "A Ruin keyword in text-fit's line slot: the whole text is wrapped again at one size, the largest (with grow) or the largest up to its own (with shrink) at which every line fits the width and the lines fit the box's height. CSS's text-fit fits lines to their width only.",
-      "evidence": "crates/ruin/src/document/tests/text_fit.rs"
+      "evidence": "crates/ruin/src/document/tests/text_fit.rs",
+      "proposal": {
+        "name": "text-fit, CSS Text Level 5",
+        "href": "https://drafts.csswg.org/css-text-5/",
+        "stage": "An editor's draft; Chrome and Edge ship it.",
+        "differs": "The draft fits lines to their width. The box keyword is Ruin's, and fits the text's height too."
+      }
     },
     {
       "kind": "value",
       "name": "Typed custom effect inputs",
       "note": "Custom properties are standard CSS; interpreting --<effect>-<input> as typed, animatable registered-effect parameters is a Ruin extension. The host may also set inputs directly.",
-      "evidence": "crates/ruin/src/document/tests/effect_inputs.rs"
+      "evidence": "crates/ruin/src/document/tests/effect_inputs.rs",
+      "proposal": {
+        "name": "@property, CSS Properties and Values API Level 1",
+        "href": "https://www.w3.org/TR/css-properties-values-api-1/",
+        "stage": "In every major browser.",
+        "differs": "The page declares the types with @property. Ruin has them from the registered effect, so a page declares nothing."
+      }
+    },
+    {
+      "kind": "value",
+      "name": "text-box: ink",
+      "note": "Trims a block's first and last lines to the glyphs actually drawn on each, so the padding around a label measures from its letters.",
+      "evidence": "crates/ruin/src/document/tests/text_box.rs",
+      "proposal": {
+        "name": "text-box, CSS Inline Level 3",
+        "href": "https://www.w3.org/TR/css-inline-3/",
+        "stage": "In every major browser, without an edge at the glyphs themselves. That's an open issue, for initial letters (csswg-drafts issue 5220).",
+        "differs": "The standard's edges are the font's metrics. The ink keyword is Ruin's."
+      }
+    },
+    {
+      "kind": "value",
+      "name": "display: -ruin-layout(<name>)",
+      "note": "A block that lays its children out with the layout the app defined under that name. Its old name, layout(<name>), still works.",
+      "evidence": "crates/ruin/src/document/tests/custom_layouts.rs",
+      "proposal": {
+        "name": "layout(), CSS Layout API Level 1",
+        "href": "https://www.w3.org/TR/css-layout-api-1/",
+        "stage": "A Working Draft from 2018; no browser has it on by default.",
+        "differs": "The syntax is the draft's, with Ruin's prefix. The app registers the layout, in Rust or C, where a browser would run a worklet's script."
+      }
+    },
+    {
+      "kind": "value",
+      "name": "appearance: host(<name>)",
+      "note": "A control whose look the app draws, such as a game engine's own button. See the behavior differences of appearance.",
+      "evidence": "crates/ruin/src/document/tests/looks.rs",
+      "proposal": null
+    },
+    {
+      "kind": "selector",
+      "name": "::-ruin-slider-track ::-ruin-slider-fill ::-ruin-slider-thumb",
+      "note": "The parts of a range slider, and with ::-ruin-slider-thumb the knob of a switch. The elements they style, ruin-track, ruin-fill and ruin-thumb, can still be selected by name, as can ruin-check, ruin-arrow and ruin-picker, which ::checkmark, ::picker-icon and ::picker(select) style.",
+      "evidence": "crates/ruin-css/src/style/selector/part.rs",
+      "proposal": {
+        "name": "::slider-track, ::slider-fill and ::slider-thumb, CSS Form Control Styling Level 1",
+        "href": "https://www.w3.org/TR/css-forms-1/",
+        "stage": "A Working Draft; no browser ships these three.",
+        "differs": "The names have Ruin's prefix until a browser has them. A switch has a thumb alone, and is an input with role=\"switch\"."
+      }
+    },
+    {
+      "kind": "attribute",
+      "name": "navscope",
+      "note": "Arrow keys, the d-pad and the stick keep the focus inside the element.",
+      "evidence": "crates/ruin/src/document/tests/navigation.rs",
+      "proposal": {
+        "name": "spatial-navigation-contain, CSS Spatial Navigation Level 1",
+        "href": "https://drafts.csswg.org/css-spatial-nav-1/",
+        "stage": "An editor's draft that no browser ships; the property is at risk.",
+        "differs": "The draft's property looks inside the element first and then lets the focus out, as -ruin-spatial-navigation-contain does. A navscope never lets it out."
+      }
     },
     {
       "kind": "at-rule",
       "name": "@-ruin-exit-style",
       "note": "Where an element goes when it's taken out of the tree, or turns display: none with display in its transition: the CSS working group's proposal (w3c/csswg-drafts#9500), which no browser has yet. A picture of what's removed animates its opacity, transform, filter and clip-path, by a transition or keyframes with an end; the element itself is gone at once.",
-      "evidence": "crates/ruin/src/document/tests/exit_style.rs"
+      "evidence": "crates/ruin/src/document/tests/exit_style.rs",
+      "proposal": {
+        "name": "@exit-style, csswg-drafts issue 9500",
+        "href": "https://github.com/w3c/csswg-drafts/issues/9500",
+        "stage": "An open issue since 2023 with no specification text, and its name isn't settled.",
+        "differs": "Written as the issue has it, with Ruin's prefix. Ruin animates a picture of what was removed, so only its opacity, transform, filter and clip-path move."
+      }
     },
     {
       "kind": "value",
       "name": "transition: -ruin-layout",
       "note": "A box that a layout moves or resizes glides there from where it was seen (FLIP). Not in transition: all.",
-      "evidence": "crates/ruin/src/document/tests/glide.rs"
+      "evidence": "crates/ruin/src/document/tests/glide.rs",
+      "proposal": {
+        "name": "Move animations, csswg-drafts issue 5524",
+        "href": "https://github.com/w3c/csswg-drafts/issues/5524",
+        "stage": "An open issue since 2020 with no specification text.",
+        "differs": "The issue asks for an animation that runs when an element has moved. Ruin's is a name in transition, and it covers a change of size too."
+      }
     }
   ],
   "differences": [

@@ -33,7 +33,9 @@ fn fixed_boxes_stay_in_the_window_as_the_host_scrolls_the_page() {
     let h = doc.current().unwrap().viewport.height;
     assert_eq!(start, [h - 40.0, h - 30.0, 0.0, h - 39.0, 100.0, 0.0, 720.0]);
     // What the host places itself is on the page.
-    step(&mut doc, |d| assert!(d.set_translate(menu, Some((0.0, 50.0)))));
+    step(&mut doc, |d| {
+        assert!(d.set_translate(menu, Some((0.0, 50.0))).changed())
+    });
 
     // The bar, what's in it and what's anchored to that move with the view; a box held by a transform, one the host
     // places and one anchored to the page don't.
@@ -51,16 +53,21 @@ fn fixed_boxes_stay_in_the_window_as_the_host_scrolls_the_page() {
         assert_eq!(doc.point_in(tab, 25.0, start[1] + y + 5.0), Some((5.0, 5.0)));
     }
     // Laid out again while scrolled.
-    step(&mut doc, |d| assert!(d.set_attr(ids[0], "style", Some("height: 60px"))));
+    step(&mut doc, |d| {
+        assert!(d.set_attr(ids[0], "style", Some("height: 60px")).changed())
+    });
     assert_eq!(doc.drawn_rect(ids[0]).unwrap().y, h - 60.0 + 250.0);
     step(&mut doc, |d| {
-        assert!(d.set_attr(ids[0], "style", Some("position: absolute; bottom: auto; top: 0")))
+        assert!(
+            d.set_attr(ids[0], "style", Some("position: absolute; bottom: auto; top: 0"))
+                .changed()
+        )
     });
     assert_eq!(doc.drawn_rect(ids[0]).unwrap().y, 0.0, "not fixed any more");
-    step(&mut doc, |d| assert!(d.set_attr(ids[0], "style", None)));
+    step(&mut doc, |d| assert!(d.set_attr(ids[0], "style", None).changed()));
     assert_eq!(tops(&doc), moved(250.0));
     // The host lets go of the menu.
-    step(&mut doc, |d| assert!(d.set_translate(menu, None)));
+    step(&mut doc, |d| assert!(d.set_translate(menu, None).changed()));
     assert_eq!(doc.drawn_rect(menu).unwrap().y, 250.0);
     step(&mut doc, |d| _ = d.remove(ids[0]));
     step(&mut doc, |d| d.set_page_scroll(0.0, 10.0));

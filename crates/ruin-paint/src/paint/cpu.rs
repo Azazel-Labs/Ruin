@@ -34,12 +34,13 @@ pub(crate) mod viewport;
 mod wide;
 
 pub use coverage::*;
-pub use emoji::{Emoji, Emojis, WORLD_EM, WORLD_LEVELS, emoji_at};
+pub use emoji::{Emoji, EmojiAt, Emojis, WORLD_EM, WORLD_LEVELS, emoji_at};
 pub use exact::*;
 pub use glyph_stroke::*;
 pub use masks::*;
 pub use motion::{Motion, motion_of};
 pub use raster::*;
+use ruin_css::Change;
 #[cfg(test)]
 pub(crate) use scroll::shift;
 pub(crate) use span::Whole;
@@ -285,17 +286,18 @@ impl Renderer {
 
     /// Draws each page over `backdrop`, which is transparent at first: where a page and its canvas
     /// ([`DisplayList::canvas`]) are see-through, what's drawn shows the backdrop. A browser's is white.
-    pub fn set_backdrop(&mut self, backdrop: Color) {
-        self.backdrop = Some(backdrop);
+    pub fn set_backdrop(&mut self, backdrop: Color) -> Change {
+        Change::set(&mut self.backdrop, Some(backdrop))
     }
 
     /// Blends in sRGB, as browsers do and as it does at first, or in linear light. The image is sRGB either way.
-    pub fn set_blend(&mut self, space: Blend) {
-        if self.raster.space != space {
-            self.raster.space = space;
+    pub fn set_blend(&mut self, space: Blend) -> Change {
+        let change = Change::set(&mut self.raster.space, space);
+        if change.changed() {
             // The next drawing is drawn whole, as on another canvas.
             self.canvas = None;
         }
+        change
     }
 
     /// Draws only `size` device pixels, with the page pixel `origin` at the top-left corner. Dimensions
@@ -304,12 +306,12 @@ impl Renderer {
     ///
     /// # Panics
     /// Panics if either origin coordinate is not finite.
-    pub fn set_view(&mut self, size: (u32, u32), origin: (f32, f32)) {
+    pub fn set_view(&mut self, size: (u32, u32), origin: (f32, f32)) -> Change {
         assert!(
             origin.0.is_finite() && origin.1.is_finite(),
             "viewport origin must be finite"
         );
-        self.view = Some(viewport::View { size, origin });
+        Change::set(&mut self.view, Some(viewport::View { size, origin }))
     }
 
     /// Returns to drawing the whole list at its own size, starting at page pixel (0, 0).
@@ -320,8 +322,9 @@ impl Renderer {
     /// Splits big drawings (a whole page, much of one changing) across `jobs`' threads, in bands of rows: rayon's
     /// global pool by default with Ruin's `threads` feature, the calling thread alone otherwise. Each drawing is
     /// the same, pixel for pixel, however it's split.
-    pub fn set_jobs(&mut self, jobs: crate::jobs::Pool) {
+    pub fn set_jobs(&mut self, jobs: crate::jobs::Pool) -> Change {
         self.jobs = jobs;
+        Change::Changed
     }
 
     /// The last drawing.
@@ -914,16 +917,24 @@ pub(crate) enum LayerMask {
     },
 }
 
-/// How much of what's masked a mask pixel `m` (premultiplied) shows. The luminance is CSS Masking's, of the
+/// What of a mask's pixels says how much shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MaskBy {
+    Alpha,
+    Luminance,
+}
+
+ruin_css::when!(MaskBy: Luminance else Alpha);
+
+/// How much of what's masked a mask pixel `m` (premultiplied) shows, before it's turned round for an
+/// inverted mask. The luminance is CSS Masking's, of the
 /// premultiplied sRGB color, so it's times the alpha.
-pub fn mask_value(m: [f32; 4], luminance: bool, inverted: bool) -> f32 {
-    let v = if luminance {
-        0.2125 * m[0] + 0.7154 * m[1] + 0.0721 * m[2]
-    } else {
-        m[3]
+pub fn mask_value(m: [f32; 4], by: MaskBy) -> f32 {
+    let v = match by {
+        MaskBy::Luminance => 0.2125 * m[0] + 0.7154 * m[1] + 0.0721 * m[2],
+        MaskBy::Alpha => m[3],
     };
-    let v = v.clamp(0.0, 1.0);
-    if inverted { 1.0 - v } else { v }
+    v.clamp(0.0, 1.0)
 }
 
 /// A glyph's coverage, positioned relative to its origin: `cov` is `w` by `h`, row by row, and its top-left

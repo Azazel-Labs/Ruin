@@ -2,6 +2,7 @@
 // key it is ("KeyA"). Unity's KeyCode names the key on a US layout, so `key` is too, for the keys that type;
 // what they type on the user's layout comes as text (IMGUI's characters), which is what a field uses.
 
+using System;
 using UnityEngine;
 #if ENABLE_INPUT_SYSTEM && RUIN_INPUT_SYSTEM
 using UnityEngine.InputSystem;
@@ -11,9 +12,13 @@ namespace Ruin.Unity
 {
     public static class RuinKeys
     {
-        /// <summary>The key's UI Events key and code, or (null, null) for one Ruin has no use for.</summary>
-        public static (string key, string code) Name(KeyCode k, bool shift)
+        /// <summary>
+        /// The key's UI Events key and code, or (null, null) for one Ruin has no use for. Of what's held with it, only
+        /// <see cref="EventModifiers.Shift"/> changes them.
+        /// </summary>
+        public static (string key, string code) Name(KeyCode k, EventModifiers held)
         {
+            bool shift = (held & EventModifiers.Shift) != 0;
             if (k >= KeyCode.A && k <= KeyCode.Z)
             {
                 char c = (char)('a' + (k - KeyCode.A));
@@ -84,6 +89,10 @@ namespace Ruin.Unity
                 default: return (null, null);
             }
         }
+
+        [Obsolete("Say EventModifiers.Shift for true, and EventModifiers.None for false.")]
+        public static (string key, string code) Name(KeyCode k, bool shift) =>
+            Name(k, shift ? EventModifiers.Shift : EventModifiers.None);
 
 #if ENABLE_INPUT_SYSTEM && RUIN_INPUT_SYSTEM
         /// <summary>The KeyCode of an Input System key, or None for one <see cref="Name"/> has no name for.</summary>

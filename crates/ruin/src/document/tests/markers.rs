@@ -107,14 +107,14 @@ fn changes_to_the_marker_and_the_shape_draw_as_fresh_frames() {
         let live = doc.current().unwrap().display_list.clone();
         assert_eq!(live, doc.frame(VP).display_list, "{what}");
     };
-    assert!(doc.set_attr(l, "marker-end", Some("url(#a)")));
+    assert!(doc.set_attr(l, "marker-end", Some("url(#a)")).changed());
     check(&mut doc, "marker set");
     assert!(red(pixel(&mut doc, 81, 30)));
-    assert!(doc.set_attr(marker, "orient", Some("180")));
+    assert!(doc.set_attr(marker, "orient", Some("180")).changed());
     check(&mut doc, "marker turned");
     assert!(red(pixel(&mut doc, 78, 26)));
     assert!(!red(pixel(&mut doc, 83, 30)));
-    assert!(doc.set_attr(l, "style", Some("marker: none")));
+    assert!(doc.set_attr(l, "style", Some("marker: none")).changed());
     check(&mut doc, "marker off");
     assert!(!red(pixel(&mut doc, 78, 26)));
 }

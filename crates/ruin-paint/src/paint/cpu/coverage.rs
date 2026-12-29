@@ -59,7 +59,7 @@ pub fn image_sampling(
     let shrink = per_axis[0].min(per_axis[1]);
     let whole = filter == ImageFilter::Crisp || (filter == ImageFilter::Pixelated && shrink <= 1.0);
     let level = if whole { 0 } else { image.level_for(shrink) };
-    let mut s = level_sampling(image, region, tile, level, filter == ImageFilter::Crisp);
+    let mut s = level_sampling(image, region, tile, level, filter);
     if filter == ImageFilter::Pixelated && whole {
         s.pixelated = per_axis.map(|t| {
             let k = (1.0 / t).round();
@@ -119,7 +119,7 @@ pub fn level_sampling(
     region: [u32; 4],
     tile: &Tile,
     level: u32,
-    nearest: bool,
+    filter: ImageFilter,
 ) -> ImageSampling {
     let full = image.level_size(level);
     let (offset, size) = level_region(region, level, full);
@@ -129,7 +129,7 @@ pub fn level_sampling(
         size,
         pitch: full.0,
         texels: [size.0 as f32 / tile.size[0], size.1 as f32 / tile.size[1]],
-        nearest,
+        nearest: filter == ImageFilter::Crisp,
         pixelated: [1; 2],
     }
 }

@@ -216,11 +216,11 @@ namespace Ruin.Unity
         {
             if (button.wasPressedThisFrame)
             {
-                doc.PadButton(index, true);
+                doc.PadButton(index, RuinPress.Down);
             }
             if (button.wasReleasedThisFrame)
             {
-                doc.PadButton(index, false);
+                doc.PadButton(index, RuinPress.Up);
             }
         }
 
@@ -245,7 +245,7 @@ namespace Ruin.Unity
                 {
                     continue;
                 }
-                SendKey(doc, t, false);
+                SendKey(doc, t, t.down ? RuinPress.Down : RuinPress.Up);
                 if (t.down && mod == 0)
                 {
                     repeating = t;
@@ -261,7 +261,7 @@ namespace Ruin.Unity
             if (Time.unscaledTime >= repeatAt)
             {
                 repeatAt = Time.unscaledTime + RepeatInterval;
-                SendKey(doc, repeating, true);
+                SendKey(doc, repeating, RuinPress.Held);
             }
         }
 
@@ -269,10 +269,10 @@ namespace Ruin.Unity
 
         static void PlaceIme(Vector2 at) => Keyboard.current?.SetIMECursorPosition(at);
 
-        void SendKey(Document doc, Typed t, bool repeat)
+        void SendKey(Document doc, Typed t, RuinPress press)
         {
             bool shift = (mods & RuinNative.RUIN_MOD_SHIFT) != 0;
-            var (key, code) = RuinKeys.Name(RuinKeys.KeyCodeOf(t.key), shift);
+            var (key, code) = RuinKeys.Name(RuinKeys.KeyCodeOf(t.key), shift ? EventModifiers.Shift : EventModifiers.None);
             if (key == null)
             {
                 return;
@@ -283,7 +283,7 @@ namespace Ruin.Unity
             {
                 key = shift ? label.ToUpperInvariant() : label.ToLowerInvariant();
             }
-            SendKey(doc, key, code, t.down, repeat, mods);
+            SendKey(doc, key, code, press, mods);
         }
 
         static uint Modifier(Key key)

@@ -166,7 +166,7 @@ fn a_drag_is_one_gesture() {
 #[test]
 fn shift_turns_finely_and_a_double_click_goes_back() {
     let mut editor = Editor::open();
-    let shift = KeyEvent::up("Unidentified", "").with_mods(Modifiers::new(true, false, false, false));
+    let shift = KeyEvent::up("Unidentified", "").with_mods(Modifiers::SHIFT);
     editor.input(Input::Key(shift));
     editor.mouse(80.0);
     editor.button(80.0, true);

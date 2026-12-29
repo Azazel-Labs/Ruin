@@ -126,7 +126,7 @@ public sealed class PanelDemo : MonoBehaviour
             panel.PointerMove(point);
             if (mouse.leftButton.wasPressedThisFrame)
             {
-                taken = panel.PointerButton(true);
+                taken = panel.PointerButton(RuinPress.Down);
             }
         }
         else
@@ -135,7 +135,7 @@ public sealed class PanelDemo : MonoBehaviour
         }
         if (mouse.leftButton.wasReleasedThisFrame)
         {
-            panel.PointerButton(false);
+            panel.PointerButton(RuinPress.Up);
         }
         dragging = mouse.leftButton.isPressed && (dragging || (mouse.leftButton.wasPressedThisFrame && !taken));
         if (dragging)

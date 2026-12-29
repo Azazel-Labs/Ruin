@@ -3,7 +3,7 @@
 use ruin::UpdateTimings;
 
 use crate::document::RuinDocument;
-use crate::ffi::{RuinStatus, put, with, with_status};
+use crate::ffi::{RuinChange, RuinStatus, put, with, with_change, with_status};
 
 /// How long the last [`ruin_document_update`](crate::document::ruin_document_update) spent in each stage, in
 /// nanoseconds, when [`ruin_document_set_update_timing`] turned timing on, and zero when it's off. Every stage
@@ -47,14 +47,9 @@ impl From<UpdateTimings> for RuinUpdateTimings {
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_update_timing(doc: *mut RuinDocument, on: bool) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_update_timing(doc: *mut RuinDocument, on: bool) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with_status(doc, |d| {
-            d.doc.set_update_timing(on);
-            Ok(())
-        })
-    }
+    unsafe { with_change(doc, |d| Ok(d.doc.set_update_timing(on))) }
 }
 
 /// Whether the document's updates time their stages. False for a null or unusable document.

@@ -1,6 +1,7 @@
 //! The render core: preparing a display list, its view, budgets and the globals it draws with.
 
 use super::*;
+use crate::Change;
 
 /// The draw data of a display list, kept from frame to frame and updated in place ([`ruin::render`] says what
 /// a backend does with it).
@@ -463,23 +464,24 @@ impl RenderCore {
     /// the small plain shader rather than the page one, [`PLAIN_RUN`] to begin with: where a pipeline switch
     /// drains the GPU, a short run isn't worth one. A software rasterizer pays for every branch of a shader on
     /// every fragment and nothing much for a switch, so 0 there draws every plain run plain.
-    pub fn set_plain_run(&mut self, fragments: u64) {
-        self.plain_run = fragments;
+    pub fn set_plain_run(&mut self, fragments: u64) -> Change {
+        Change::set(&mut self.plain_run, fragments)
     }
 
     /// Sets whether three smaller shaders draw what the page shader does ([`Shading::Boxes`],
     /// [`Shading::Gradients`] and [`Shading::Pictures`] for [`Shading::Page`]), which it doesn't to begin with: for a
     /// renderer whose page shader is still compiling, as they compile in about half its time. A page that goes back
     /// and forth between them draws slower than with the one.
-    pub fn set_page_parts(&mut self, parts: bool) {
-        self.page_parts = parts;
+    pub fn set_page_parts(&mut self, parts: bool) -> Change {
+        Change::set(&mut self.page_parts, parts)
     }
 
     /// Splits drawing many letters for the first time (a page's first frame) across `jobs`' threads: rayon's global
     /// pool by default (feature `threads`), or your engine's own job system, or [`Pool::serial`](crate::jobs::Pool::serial)
     /// to keep everything on the calling thread. What's drawn is the same.
-    pub fn set_jobs(&mut self, jobs: crate::jobs::Pool) {
+    pub fn set_jobs(&mut self, jobs: crate::jobs::Pool) -> Change {
         self.atlas.letters.jobs = jobs;
+        Change::Changed
     }
 
     /// Caps the texels a frame's layers may have, [`LAYER_BUDGET`] to begin with. Once the `isolation: isolate`
@@ -487,8 +489,8 @@ impl RenderCore {
     /// each thing it draws on its own, as an opacity without `isolation` does, where what overlaps shows through.
     /// A layer still open when the cap is reached may go past it by as much as the frame. It takes effect from
     /// the next [`prepare`](RenderCore::prepare).
-    pub fn set_layer_budget(&mut self, texels: u64) {
-        self.layer_budget = texels;
+    pub fn set_layer_budget(&mut self, texels: u64) -> Change {
+        Change::set(&mut self.layer_budget, texels)
     }
 
     /// The page's canvas color (straight alpha): its root's background, or its body's, or else transparent. When
@@ -1004,8 +1006,8 @@ impl RenderCore {
     ///
     /// An atlas bigger than the new cap starts again, empty: until the next [`RenderCore::prepare`] there's nothing to
     /// draw, and a patch prepares instead.
-    pub fn set_atlas_budget(&mut self, bytes: u64) {
-        self.atlas.budget = bytes;
+    pub fn set_atlas_budget(&mut self, bytes: u64) -> Change {
+        let change = Change::set(&mut self.atlas.budget, bytes);
         self.atlas.limit = mask_side(bytes, self.atlas.max);
         if self.squeeze > 0 {
             self.squeeze_to(0);
@@ -1015,6 +1017,7 @@ impl RenderCore {
             self.atlas.reset();
             self.prepared = false;
         }
+        change
     }
 
     /// How full the atlas is, and what it has let go of.
@@ -1036,7 +1039,7 @@ impl RenderCore {
     /// Sets the size of the root target and the page pixel at its top-left corner. It's one small write:
     /// scrolling and resizing the target don't need a new [`RenderCore::prepare`]. A host may set it every frame:
     /// the view as it was writes nothing.
-    pub fn set_view(&mut self, size: (u32, u32), origin: (f32, f32)) {
+    pub fn set_view(&mut self, size: (u32, u32), origin: (f32, f32)) -> Change {
         let was = self.view.replace((size, origin));
         if self.prepared {
             // What shows, and so what's hidden, is what the view holds.
@@ -1055,6 +1058,7 @@ impl RenderCore {
                 self.write_effect_globals();
             }
         }
+        Change::when(was != self.view)
     }
 
     /// Writes the root pass's uniforms.

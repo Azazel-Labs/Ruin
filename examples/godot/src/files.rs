@@ -1,7 +1,7 @@
 //! A page's files, read from Godot's file system, and looked at again while the game is made.
 
-use std::sync::Arc;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use godot::classes::{FileAccess, Os};

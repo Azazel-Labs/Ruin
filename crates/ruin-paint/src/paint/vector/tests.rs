@@ -40,7 +40,7 @@ fn path_data_draws_up_to_an_error() {
 fn arcs_end_where_asked_and_bulge_the_right_way() {
     let mut b = PathBuilder::new();
     b.move_to([0.0, 0.0]);
-    b.arc_to(5.0, 5.0, 0.0, false, true, [10.0, 0.0]);
+    b.arc_to(5.0, 5.0, 0.0, ArcSize::Small, ArcTurn::Clockwise, [10.0, 0.0]);
     let p = b.finish();
     let mut lines = Polylines::default();
     flatten(&p, &IDENTITY, &IDENTITY, &mut lines);
@@ -175,7 +175,7 @@ fn spans(out: &Polylines) -> Vec<(f32, f32)> {
 fn runs(lines: &[(&[Point], bool)]) -> Polylines {
     let mut out = Polylines::default();
     for &(l, closed) in lines {
-        out.push_run(l.iter().copied(), closed);
+        out.push_run(l.iter().copied(), Polyline::when(closed));
     }
     out
 }

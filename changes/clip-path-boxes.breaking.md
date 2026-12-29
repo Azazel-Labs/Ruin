@@ -1,1 +1,3 @@
 Breaking: `ClipPathValue::Shape` holds the box its shape is in beside the shape, and `ClipPathValue::Box` is a box alone; `BasicShape::Polygon` has `round`, how round its corners are, and `ShapeRadius` has `ClosestCorner` and `FarthestCorner`. A shape in Rust that named no box is in `GeometryBox::Border`, and a polygon with sharp corners has `round: Length::ZERO`. A basic shape on an svg element is in its stroke's bounds, as the standard has it, and not its fill's: write `fill-box` after the shape for those.
+
+<!-- upgrade: none, a compiler finds it in code, and in a page only its author knows which box was meant -->

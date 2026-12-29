@@ -32,7 +32,7 @@ fn blocked(node: NodeId, toward: Key, wall: bool) -> KeyOutcome {
 
 fn key(doc: &mut Document, user: User, key: Key) -> KeyOutcome {
     let mut out = KeyOutcome::Ignored;
-    step(doc, |d| out = d.key_down(user, key, false));
+    step(doc, |d| out = d.key_down(user, key, Modifiers::NONE));
     out
 }
 
@@ -155,7 +155,7 @@ fn ordinary_targets_keep_per_user_focus_until_blur_and_survive_reload() {
         d.set_attr(parent, "class", None);
     });
     let ordinary = id(&reload, "ordinary");
-    assert!(!reload.focus(U, Some(ordinary), FocusFrom::Script));
+    assert!(!reload.focus(U, Some(ordinary), FocusFrom::Script).changed());
     // Tab leaves an ordinary target without adding it to the Tab sequence.
     assert_eq!(key(&mut doc, U, Key::Tab), KeyOutcome::Focused(id(&doc, "a")));
     assert_eq!(key(&mut doc, U, Key::Tab), KeyOutcome::Focused(id(&doc, "near")));
@@ -301,4 +301,55 @@ fn a_dpad_move_off_any_control_enters_a_radio_group_at_its_checked_button() {
     assert_eq!(key(&mut doc, U, Key::Down), KeyOutcome::Focused(m));
     assert_eq!(key(&mut doc, U, Key::Right), KeyOutcome::Edited(l));
     assert_eq!(doc.checked(l), Some(true));
+}
+
+/// `-ruin-spatial-navigation-contain: contain`: what's inside comes before what's nearer outside, which is next once
+/// nothing inside lies that way.
+#[test]
+fn a_container_is_searched_before_what_is_around_it() {
+    let mut doc = Document::from_html(
+        "navigation",
+        r#"<style>body {margin:0} button {position:absolute; width:50px; height:20px; margin:0}
+.panel {-ruin-spatial-navigation-contain:contain}
+#left {left:0;top:0} #a {left:100px;top:0} #near {left:160px;top:0} #b {left:300px;top:40px} #far {left:400px;top:0}
+</style><button id='left'>L</button><div id='panel' class='panel'><button id='a'>A</button><button id='b'>B</button></div>
+<button id='near'>N</button><button id='far'>F</button>"#,
+    );
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    step(&mut doc, |_| {});
+    let [left, a, near, b, far] = ["left", "a", "near", "b", "far"].map(|n| id(&doc, n));
+    focus(&mut doc, U, "left");
+    assert_eq!(key(&mut doc, U, Key::Right), KeyOutcome::Focused(a));
+    // Past what's nearer but outside, then out of the panel's end.
+    assert_eq!(key(&mut doc, U, Key::Right), KeyOutcome::Focused(b));
+    assert_eq!(key(&mut doc, U, Key::Right), KeyOutcome::Focused(far));
+    // Back the way it came: out of the other side too.
+    for back in [b, a, left] {
+        assert_eq!(key(&mut doc, U, Key::Left), KeyOutcome::Focused(back));
+    }
+    // Without it, the nearest is next.
+    step(&mut doc, |d| {
+        let panel = id(d, "panel");
+        d.set_attr(panel, "class", None);
+    });
+    focus(&mut doc, U, "a");
+    assert_eq!(key(&mut doc, U, Key::Right), KeyOutcome::Focused(near));
+}
+
+#[test]
+fn a_move_back_out_of_a_container_waits_for_what_is_inside() {
+    let mut doc = Document::from_html(
+        "navigation",
+        r#"<style>body {margin:0} button {position:absolute; width:50px; height:20px; margin:0}
+#panel {-ruin-spatial-navigation-contain:contain}
+#out {left:100px;top:0} #b {left:160px;top:0} #a {left:0;top:0}
+</style><button id='out'>O</button><div id='panel'><button id='a'>A</button><button id='b'>B</button></div>"#,
+    );
+    step(&mut doc, |_| {});
+    let [a, b] = ["a", "b"].map(|n| id(&doc, n));
+    focus(&mut doc, U, "out");
+    assert_eq!(key(&mut doc, U, Key::Right), KeyOutcome::Focused(b));
+    assert_eq!(key(&mut doc, U, Key::Left), KeyOutcome::Focused(a));
+    assert_eq!(key(&mut doc, U, Key::Left), blocked(a, Key::Left, false));
+    assert_eq!(doc.focused(U), Some(a));
 }

@@ -54,11 +54,58 @@ fn steps_limits_and_fixed_numbers() {
         ("calc(random(fixed 0.5, 1, 3) * 1px)", 2.0),
         ("random(fixed 0.5, random(fixed 0.5, 0px, 4px), 1em)", 9.0),
         ("random(fixed 1, 0px, 100px, 33.333px)", 100.0),
+        ("random(fixed 0.5, 1em, 32px)", 24.0),
+        ("random(fixed 0.5, 10px, 100px, infinity * 1px)", 10.0),
+        ("random(fixed 0.5, 10px, 20px, -infinity * 1px)", 15.0),
+        ("random(fixed 0.5, 10px, infinity * 1px)", 0.0),
+        ("random(fixed 0.5, infinity * 1px, 10px)", 1e9),
+        ("random(fixed calc(1 / 4), 0px, 100px)", 25.0),
     ] {
         let d = doc(LIST, &format!("li {{ width: {value} }}"));
         assert!(d.diags.is_empty(), "{value}: {:?}", d.diags);
         assert!((width(&d, "a") - expected).abs() < 0.01, "{value}: {}", width(&d, "a"));
     }
+}
+
+/// One in another is worked out before it, each argument once, so that nesting them takes no more than writing them. The
+/// deepest are dropped as math that nests too deep is, wherever they're written.
+#[test]
+fn numbers_in_each_other() {
+    let nest = |depth: usize, start: &str, end: &str| {
+        format!("{}{start}{}", "random(fixed 0.5, ".repeat(depth), end.repeat(depth))
+    };
+    // Halfway from the last to 16px, again and again.
+    for (depth, expected) in [(1, 8.0), (2, 12.0), (14, 15.999), (32, 16.0)] {
+        for end in [", 16px)", ", 1em)", ", 16px, 0px)"] {
+            let value = nest(depth, "0px", end);
+            for css in [
+                format!("li {{ width: {value} }}"),
+                format!("li {{ --w: {value}; width: var(--w) }}"),
+                format!("@function --f() {{ result: {value} }} li {{ width: --f() }}"),
+            ] {
+                let d = doc(LIST, &css);
+                assert_eq!(d.diags, [], "{css}");
+                assert!((width(&d, "a") - expected).abs() < 0.01, "{css}: {}", width(&d, "a"));
+            }
+        }
+    }
+    for depth in [33, 1000, 20_000] {
+        let value = nest(depth, "0px", ", 16px)");
+        for (css, codes) in [
+            (format!("li {{ width: {value} }}"), &["invalid-value"][..]),
+            (
+                format!("li {{ --w: {value}; width: var(--w) }}"),
+                &["invalid-value", "undefined-variable"],
+            ),
+        ] {
+            let d = doc(LIST, &css);
+            assert_eq!(d.diags.iter().map(|d| d.code).collect::<Vec<_>>(), codes, "{depth}");
+            assert_eq!(d.by_id("a").width, Size::Auto, "{depth}");
+        }
+    }
+    // Each has a number of its own, the one inside too.
+    let d = doc(LIST, "li { width: random(random(0px, 1000px), 2000px) }");
+    assert_ne!(width(&d, "a"), width(&d, "b"));
 }
 
 /// An unregistered custom property has a `random()` as it's written, each use its own; a registered one has one number,
@@ -82,6 +129,7 @@ fn says_what_it_cant_do() {
         "random(1px, 2px, 3px, 4px)",
         "random(fixed 2, 1px, 2px)",
         "random(1px, 2deg)",
+        "random(fixed random(0, 1), 1px, 2px)",
         "random(,1px)",
     ] {
         let d = doc(LIST, &format!("li {{ width: {css} }}"));

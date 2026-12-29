@@ -2,7 +2,7 @@
 //! cells, only those in view built.
 
 use crate::components::{Column, Sort, column_width, list_key, select_click, write_cell_style, write_column_widths};
-use crate::document::{FocusFrom, Key};
+use crate::document::{FocusFrom, Key, Modifiers};
 
 use crate::im::{Kind, Response, Ui, shown_part};
 
@@ -46,12 +46,12 @@ impl Ui<'_> {
         let mods = self.modifiers();
         let mut changed = false;
         if let Some(i) = clicked {
-            changed |= select_click(selected, &mut anchor, i, mods.ctrl || mods.meta, mods.shift);
+            changed |= select_click(selected, &mut anchor, i, mods);
         }
         if let Some((key, shift, at)) = key
             && let Some(to) = list_key(key, at, items.len())
         {
-            changed |= select_click(selected, &mut anchor, to, false, shift);
+            changed |= select_click(selected, &mut anchor, to, Modifiers::NONE.with_shift(shift));
             self.focus_row(s, to);
         }
         self.stored(s).pick = anchor.map_or(0, |a| a as u64 + 1);
@@ -110,7 +110,7 @@ impl Ui<'_> {
     /// A table of `rows` rows under `columns`' headings: `cell` builds each cell in view, given the row and the
     /// column, so a table of a hundred thousand rows costs what a screenful does. A click on a sortable column's
     /// heading sets `sort` (sort the rows by it before the next frame), dragging a heading's edge sets its
-    /// column's width, and a press on a row (outside what's built in its cells) sets `selected`. Give it a
+    /// column's width, and a press on a row, or on what's in its cells, sets `selected`. Give it a
     /// height (it fills a panel's body); the columns scroll sideways when they're wider than it.
     #[track_caller]
     pub fn table(
@@ -203,11 +203,10 @@ impl Ui<'_> {
                 });
             })
         });
-        let node = self.slot(t).node;
         let mut buf = std::mem::take(&mut self.cx.scratch);
         buf.clear();
         write_column_widths(columns, &mut buf);
-        self.doc.set_attr(node, "style", Some(&buf));
+        self.cx.set_own_style(self.doc, t, &buf);
         self.cx.scratch = buf;
         let mut r = self.response(t, false, changed);
         r.held |= held;

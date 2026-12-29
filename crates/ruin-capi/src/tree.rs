@@ -5,23 +5,18 @@
 //! a removed node's handle (and its subtree's) then names nothing, and calls given it fail with
 //! [`RUIN_ERROR_RANGE`](crate::ffi::RUIN_ERROR_RANGE).
 
-use std::ffi::c_char;
-
 use ruin::dom::NodeKind;
 use ruin::{EditError, NodeId};
 
 use crate::document::{RUIN_NO_NODE, RuinDocument, RuinNode, handle_of};
 use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinStatus, RuinStr, keep, put, utf8, with, with_status};
 
-/// An attribute for [`ruin_document_create_element`]: its name and value, each as many bytes as its length says
-/// (or up to its first NUL byte, for [`RUIN_NUL`](crate::ffi::RUIN_NUL)).
+/// An attribute for [`ruin_document_create_element`]: its name and value.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct RuinAttr {
-    pub name: *const c_char,
-    pub name_len: usize,
-    pub value: *const c_char,
-    pub value_len: usize,
+    pub name: RuinStr,
+    pub value: RuinStr,
 }
 
 /// Markup parsed once by [`ruin_document_template`], to copy into the page with
@@ -86,22 +81,21 @@ pub unsafe extern "C" fn ruin_document_body(doc: *mut RuinDocument) -> RuinNode 
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `tag` points to `len` readable bytes; `attrs` points to `count` readable
+/// `doc` is null or a live document; `tag` is readable; `attrs` points to `count` readable
 /// attributes (it may be null when `count` is 0), each pointing to readable strings.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_create_element(
     doc: *mut RuinDocument,
     parent: RuinNode,
     before: RuinNode,
-    tag: *const c_char,
-    len: usize,
+    tag: RuinStr,
     attrs: *const RuinAttr,
     count: usize,
 ) -> RuinNode {
     // SAFETY: the caller promises `doc` is null or live, and the strings and attributes readable.
     unsafe {
         with(doc, RUIN_NO_NODE, |d| {
-            let tag = utf8(tag, len, "tag")?;
+            let tag = utf8(tag, "tag")?;
             let attrs = if count == 0 {
                 &[][..]
             } else if attrs.is_null() {
@@ -111,10 +105,7 @@ pub unsafe extern "C" fn ruin_document_create_element(
             };
             let mut pairs = Vec::with_capacity(attrs.len());
             for a in attrs {
-                pairs.push((
-                    utf8(a.name, a.name_len, "attribute name")?,
-                    utf8(a.value, a.value_len, "attribute value")?,
-                ));
+                pairs.push((utf8(a.name, "attribute name")?, utf8(a.value, "attribute value")?));
             }
             let (parent, before) = d.place(parent, before)?;
             let n = d.doc.create_element(parent, before, tag, &pairs).map_err(refused)?;
@@ -128,19 +119,18 @@ pub unsafe extern "C" fn ruin_document_create_element(
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `text` points to `len` readable bytes.
+/// `doc` is null or a live document; `text` is readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_create_text(
     doc: *mut RuinDocument,
     parent: RuinNode,
     before: RuinNode,
-    text: *const c_char,
-    len: usize,
+    text: RuinStr,
 ) -> RuinNode {
     // SAFETY: the caller promises `doc` is null or live, and the string readable.
     unsafe {
         with(doc, RUIN_NO_NODE, |d| {
-            let text = utf8(text, len, "text")?;
+            let text = utf8(text, "text")?;
             let (parent, before) = d.place(parent, before)?;
             let n = d.doc.create_text(parent, before, text).map_err(refused)?;
             Ok(handle_of(n))
@@ -155,7 +145,7 @@ pub unsafe extern "C" fn ruin_document_create_text(
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `html` points to `len` readable bytes; `out` is null or has room for `cap`
+/// `doc` is null or a live document; `html` is readable; `out` is null or has room for `cap`
 /// nodes; `count` is null or writable.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, count(out = cap), total(out = count))]
@@ -163,8 +153,7 @@ pub unsafe extern "C" fn ruin_document_insert_html(
     doc: *mut RuinDocument,
     parent: RuinNode,
     before: RuinNode,
-    html: *const c_char,
-    len: usize,
+    html: RuinStr,
     out: *mut RuinNode,
     cap: usize,
     count: *mut usize,
@@ -173,7 +162,7 @@ pub unsafe extern "C" fn ruin_document_insert_html(
     // writable for as many as they say.
     unsafe {
         with_status(doc, |d| {
-            let html = utf8(html, len, "html")?;
+            let html = utf8(html, "html")?;
             let (parent, before) = d.place(parent, before)?;
             let made = d.doc.insert_html(parent, before, html).map_err(refused)?;
             if !out.is_null() {
@@ -256,17 +245,13 @@ pub unsafe extern "C" fn ruin_document_insert_clone(
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `html` points to `len` readable bytes.
+/// `doc` is null or a live document; `html` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_template(
-    doc: *mut RuinDocument,
-    html: *const c_char,
-    len: usize,
-) -> RuinTemplate {
+pub unsafe extern "C" fn ruin_document_template(doc: *mut RuinDocument, html: RuinStr) -> RuinTemplate {
     // SAFETY: the caller promises `doc` is null or live, and the string readable.
     unsafe {
         with(doc, RUIN_NO_TEMPLATE, |d| {
-            let html = utf8(html, len, "html")?;
+            let html = utf8(html, "html")?;
             let t = d.doc.template(html).map_err(refused)?;
             d.templates.push(t);
             Ok(t.node().to_bits())

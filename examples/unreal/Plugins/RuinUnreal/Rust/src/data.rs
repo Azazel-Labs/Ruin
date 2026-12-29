@@ -31,7 +31,7 @@ impl Default for PageData {
     fn default() -> Self {
         let binds = Bindings::new();
         let model = Model::new(&binds);
-        model.accept_late_names(true);
+        model.set_accepts_late_names(true);
         PageData {
             binds,
             model,

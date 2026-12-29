@@ -1,0 +1,1 @@
+Modal windows, in every way of writing Ruin: `ui.modal("Quit?", &mut open, |ui| ..)` in `ruin::im`, `Ui::modal` in `ruin::widgets`, `modal("Quit?", open) { .. }` in `ui!`, and `ruin_ui_modal` in C. The page under one waits, the focus stays in it and goes back after, and Escape or its button closes it.

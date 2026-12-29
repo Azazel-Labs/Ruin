@@ -44,10 +44,9 @@ unsafe fn problem(doc: *mut RuinDocument, index: u32) -> Option<Read> {
 fn a_pages_problems_are_read_one_by_one() {
     // SAFETY: handles are live and strings are copied before the next check.
     unsafe {
-        let doc = ruin_document_from_html(
-            c"<style>\n.card { colr: red }\n</style>\n<p class=\"crad\">\u{e9}<img src=\"a.png\"></p>".as_ptr(),
-            RUIN_NUL,
-        );
+        let doc = ruin_document_from_html(RuinStr::of(
+            "<style>\n.card { colr: red }\n</style>\n<p class=\"crad\">\u{e9}<img src=\"a.png\"></p>",
+        ));
         assert_eq!(problem(doc, 0), None, "nothing is found before a check");
         let count = ruin_document_check(doc);
         let found: Vec<Read> = (0..count).map(|i| problem(doc, i).unwrap()).collect();
@@ -72,7 +71,7 @@ fn a_pages_problems_are_read_one_by_one() {
 
         // What a check found stays readable while the page changes, until the next one.
         ruin_document_free(doc);
-        let doc = ruin_document_from_html(c"<p onclick='go()'>x</p>".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of("<p onclick='go()'>x</p>"));
         assert_eq!(ruin_document_check(doc), 1);
         let before = problem(doc, 0);
         assert_eq!(ruin_document_update(doc, 100, 100, 1.0), RUIN_DAMAGE_FULL);
@@ -94,7 +93,7 @@ fn a_page_that_asks_for_values_is_told_of_once_until_a_model_is_bound() {
     use ruin_capi::model::*;
     // SAFETY: handles are live and strings are copied before the next check.
     unsafe {
-        let doc = ruin_document_from_html(c"<p>{{gold}}</p>\n<p>{{gems}}</p>".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of("<p>{{gold}}</p>\n<p>{{gems}}</p>"));
         assert_eq!(ruin_document_check(doc), 1);
         let found = problem(doc, 0).unwrap();
         assert_eq!((found.code.as_str(), found.at.0), ("not-bound", 1));
@@ -110,7 +109,7 @@ fn a_page_that_asks_for_values_is_told_of_once_until_a_model_is_bound() {
                 number: 3.0,
                 text: view(""),
             };
-            assert_eq!(ruin_model_set(model, view(name), three), RUIN_OK);
+            assert_eq!(ruin_model_set(model, view(name), three), RUIN_CHANGED);
         }
         assert_eq!(ruin_model_bind(model, doc, 0), RUIN_OK);
         assert_eq!(ruin_document_check(doc), 0);

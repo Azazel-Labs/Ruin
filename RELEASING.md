@@ -46,7 +46,9 @@ python scripts/changes.py    # checks the notes, and shows the version and chang
 ```
 
 Leave the version and CHANGELOG.md alone: the notes make both. `breaking` and `new` notes raise the minor version
-(0.217.0 → 0.218.0), and `fix` notes alone the patch (0.217.0 → 0.217.1).
+(0.217.0 → 0.218.0), and `fix` notes alone the patch (0.217.0 → 0.217.1). A `breaking` note also says what `ruin upgrade`
+does about the change ([changes/README.md](changes/README.md#rules-for-ruin-upgrade)), and the release puts these rules under
+its number.
 
 Changes are [reviewed as they land](docs/careful-review.md#as-a-change-lands) on main, so that a mistake is found while it's
 fresh rather than hours later in a release. When that finds one, the next release doesn't start until it's fixed, and one

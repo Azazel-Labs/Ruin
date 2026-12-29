@@ -3,8 +3,9 @@
 //! share: their documents recorded into a frame, and the window's input routed to them.
 
 use super::*;
+use crate::Change;
 use crate::document::{FrameDelta, RenderNote};
-use crate::render::PerfOverlay;
+use crate::render::{CostSource, PerfOverlay};
 
 /// An overlay's part of a frame: what changed in its document, whether it's shown, and whether it's a new
 /// document, to draw afresh.
@@ -26,10 +27,10 @@ impl PagePerf {
     /// The overlay the options ask for: shown or not, with their hotkey.
     pub(crate) fn new(options: &Options) -> PagePerf {
         let mut overlay = PerfOverlay::new();
-        if let Err(e) = overlay.set_hotkey(options.perf_overlay_key.as_deref()) {
+        if let Change::Failed(e) = overlay.set_hotkey(options.perf_overlay_key.as_deref()) {
             eprintln!("perf overlay: {e}");
         }
-        overlay.show(options.perf_overlay);
+        overlay.set_shown(options.perf_overlay);
         PagePerf {
             overlay,
             recorded: None,
@@ -61,7 +62,7 @@ impl Page {
             return;
         }
         let costs = perf.overlay.count_costs(&mut self.doc, self.scale);
-        perf.overlay.sync(&self.doc, costs.as_ref(), false);
+        perf.overlay.sync(&self.doc, costs.as_ref(), CostSource::List);
         let now = (perf.overlay.generation(), self.scale);
         let fresh = perf.recorded.is_none_or(|(g, _)| g != now.0);
         let full = perf.recorded != Some(now);

@@ -26,7 +26,7 @@ use crate::page::{Happened, Page};
 use crate::panel::RuinPanel3D;
 use crate::scenes;
 use crate::surface::Surface;
-use crate::textures::Textures;
+use crate::textures::{Alpha, Textures};
 use crate::voice::Voice;
 
 /// Shows an HTML/CSS page drawn by Ruin, sized to the control, and sends it the control's mouse, keyboard and
@@ -182,6 +182,14 @@ impl IControl for RuinView {
 
 #[godot_api]
 impl RuinView {
+    /// For `set_image_texture`: the texture's alpha means nothing, and the picture covers what's behind it.
+    #[constant]
+    pub const OPAQUE: Alpha = 0;
+
+    /// For `set_image_texture`: what's behind shows through where the texture's alpha says so.
+    #[constant]
+    pub const TRANSPARENT: Alpha = 1;
+
     /// A button or link was activated, by a click, a key or a gamepad. `id` is the element's, empty when it has
     /// none.
     #[signal]
@@ -324,7 +332,7 @@ impl RuinView {
 
     /// Draws `texture` wherever the page draws the picture `src`: an `<img src>`, or a `url()` in its styles. Any
     /// `Texture2D` does, such as a SubViewport's `get_texture()`: it's drawn from as it is, never copied, so what a camera
-    /// draws into it shows on the page each frame, with the page's corners, fits and filters. Say `transparent` for a
+    /// draws into it shows on the page each frame, with the page's corners, fits and filters. Say `TRANSPARENT` for a
     /// viewport whose background is. It stays for the pages opened after this one; `null` takes it back.
     ///
     /// With `gpu` off, the page shows the texture as it was when it was given.
@@ -333,8 +341,16 @@ impl RuinView {
         &mut self,
         src: GString,
         texture: Option<Gd<Texture2D>>,
-        #[opt(default = false)] transparent: bool,
+        #[opt(default = RuinView::OPAQUE)] alpha: Alpha,
     ) {
+        let transparent = match alpha {
+            Self::OPAQUE => false,
+            Self::TRANSPARENT => true,
+            other => {
+                godot_error!("RuinView.set_image_texture: alpha is OPAQUE or TRANSPARENT, not {other}");
+                return;
+            }
+        };
         self.textures.set(src.to_string(), texture, transparent);
     }
 

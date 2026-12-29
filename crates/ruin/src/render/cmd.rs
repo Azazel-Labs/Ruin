@@ -614,7 +614,7 @@ impl Build {
             while level + 1 < image.levels() && too_big(level) {
                 level += 1;
             }
-            s = level_sampling(image, region, tile, level, false);
+            s = level_sampling(image, region, tile, level, ImageFilter::Smooth);
         }
         // An icon shares the image atlas; any other picture has a texture of its own, its corner at texel 0, and so has
         // one of blocks the GPU reads, however small: they aren't the atlas's kind of texel. So does one that plays: its
@@ -743,7 +743,7 @@ impl Build {
                 if stroke > 0.0 {
                     continue;
                 }
-                let (tile, shape) = emoji.place(crate::paint::cpu::emoji_at(origin, g, smooth));
+                let (tile, shape) = emoji.place(crate::paint::cpu::emoji_at(origin, g, EmojiAt::when(smooth)));
                 let (w, h) = emoji.image.size();
                 let how = (ImageFilter::Smooth, [false; 4]);
                 let glyph = (IMAGE_GLYPH, color.0);

@@ -83,11 +83,11 @@ namespace Ruin.Unity
                     if (Input.GetKeyDown(key))
                     {
                         ShowPad(doc);
-                        doc.PadButton(button, true);
+                        doc.PadButton(button, RuinPress.Down);
                     }
                     if (Input.GetKeyUp(key))
                     {
-                        doc.PadButton(button, false);
+                        doc.PadButton(button, RuinPress.Up);
                     }
                 }
                 // The standard mapping's y is down; Unity's axes are up.
@@ -117,7 +117,7 @@ namespace Ruin.Unity
             if (e.command) mods |= RuinNative.RUIN_MOD_META;
             if (e.keyCode != KeyCode.None && !(down && Composing))
             {
-                var (key, code) = RuinKeys.Name(e.keyCode, e.shift);
+                var (key, code) = RuinKeys.Name(e.keyCode, e.modifiers);
                 if (key != null)
                 {
                     bool repeat = down && !held.Add(e.keyCode);
@@ -125,7 +125,8 @@ namespace Ruin.Unity
                     {
                         held.Remove(e.keyCode);
                     }
-                    taken = SendKey(doc, key, code, down, repeat, mods);
+                    RuinPress press = !down ? RuinPress.Up : repeat ? RuinPress.Held : RuinPress.Down;
+                    taken = SendKey(doc, key, code, press, mods);
                 }
             }
             // A typed character comes as a key-down of its own (Windows sends it apart from the key).

@@ -245,7 +245,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::BackdropFilter(v) => s.backdrop_filter = v.clone(),
         Decl::Effect(v) => s.effect = v.clone(),
         Decl::Appearance(v) => s.set_look(v.clone()),
-        Decl::Bend(v) => s.bend = *v,
+        Decl::HostBend(v) => s.host_bend = *v,
         Decl::TransitionProperty(v) => transitions(s).property = v.clone(),
         Decl::TransitionDuration(v) => transitions(s).duration = v.clone(),
         Decl::TransitionDelay(v) => transitions(s).delay = v.clone(),
@@ -293,6 +293,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::Scale(v) => s.set_individual_transform(|i| &mut i.scale, v.clone()),
         Decl::TransformOrigin(x, y) => s.transform_origin = (*x, *y),
         Decl::Perspective(v) => s.perspective = *v,
+        Decl::Spatial(v) => s.spatial.set_page(*v),
         Decl::PerspectiveOrigin(x, y) => s.perspective_origin = (*x, *y),
         Decl::BackfaceVisibility(v) => s.backface_visibility = *v,
         Decl::TransformStyle(v) => s.transform_style = *v,
@@ -418,6 +419,8 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::ImageOrientation(v) => s.image_orientation = *v,
         Decl::ImageTint(v) => s.image_tint = *v,
         Decl::ColorAdjust(d) => d.apply(s),
+        // The cascade then gives one the document opened its place.
+        Decl::Overlay(on) => s.overlay = if *on { Overlay::TOP } else { Overlay::NONE },
         Decl::Accent(target, contrast) => color_adjust::apply_accent(s, *target, *contrast),
         Decl::BorderImageSource(v) => {
             if v.is_some() || s.border_image.is_some() {
@@ -462,6 +465,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::ScrollbarGutter(v) => s.scrollbar_gutter = *v,
         Decl::FieldSizing(fits) => s.field_fits = *fits,
         Decl::TouchAction(v) => s.touch_action = *v,
+        Decl::SpatialNavigationContain(v) => s.spatial.set_contains_navigation(*v),
         Decl::ScrollbarWidth(v) => s.scrollbar_width = *v,
         Decl::Overscroll(axis, v) => s.overscroll[*axis] = *v,
         Decl::ScrollbarColor(v) => s.scrollbar_color = *v,

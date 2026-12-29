@@ -5,12 +5,12 @@
 use ruin::view3d::scene::{Shape, Transform};
 use ruin::view3d::{Camera, Color, Draw3d, Mesh, Model3d, Stroke, Voxel, Voxels};
 use ruin::{Document, NodeId, Viewport};
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{document::*, ffi::*, models3d::*, scenes3d::*, views3d::*, voxels3d::*};
-use std::ffi::CStr;
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
-const HTML: &CStr = c"<body style='margin:0'><div id='a' style='width:160px;height:120px'></div></body>";
+const HTML: &str = "<body style='margin:0'><div id='a' style='width:160px;height:120px'></div></body>";
 const EYE: [f32; 3] = [6.0, 7.0, 9.0];
 const GREEN: u32 = 0xff45_9f6f;
 const AT: RuinTransform3d = RuinTransform3d {
@@ -51,16 +51,17 @@ fn color(c: u32) -> Color {
 fn open() -> (*mut RuinDocument, RuinNode) {
     // SAFETY: the document is live until the test frees it.
     unsafe {
-        let doc = ruin_document_from_html(HTML.as_ptr(), RUIN_NUL);
-        let a = ruin_document_element(doc, c"a".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of(HTML));
+        let a = ruin_document_element(doc, RuinStr::of("a"));
         let camera = RuinCamera {
             eye: v(EYE[0], EYE[1], EYE[2]),
             target: v(0.0, 0.0, 0.0),
             up: v(0.0, 1.0, 0.0),
             fov_deg: 50.0,
             near: 0.1,
+            height: 0.0,
         };
-        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_OK);
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
         (doc, a)
     }
 }
@@ -85,9 +86,9 @@ fn pixels(doc: *mut RuinDocument) -> Vec<u32> {
 
 /// The pixels the same page draws when Rust sets its view up.
 fn by_rust(f: impl FnOnce(&mut Document, NodeId)) -> Vec<u32> {
-    let mut doc = Document::from_html("a", HTML.to_str().unwrap());
+    let mut doc = Document::from_html("a", HTML);
     let a = doc.element_by_id("a").unwrap();
-    doc.set_camera(a, Camera::look_at(EYE, [0.0; 3]).fov_deg(50.0).near(0.1));
+    doc.set_camera3d(a, Camera::look_at(EYE, [0.0; 3]).fov_deg(50.0).near(0.1));
     f(&mut doc, a);
     doc.update(Viewport {
         width: 160.0,
@@ -191,8 +192,8 @@ fn a_model_recorded_from_c_draws_as_one_recorded_in_rust() {
         assert_eq!(ruin_view3d_least_width(doc, 3.0), RUIN_OK);
         assert_eq!(ruin_view3d_segment(doc, v(-3.0, 0.2, 3.0), v(3.0, 0.2, 3.0)), RUIN_OK);
         assert_eq!(
-            ruin_view3d_end(doc, null_mut()),
-            RUIN_ERROR_STATE,
+            (ruin_view3d_end(doc), ruin_last_status()),
+            (RUIN_CHANGE_FAILED, RUIN_ERROR_STATE),
             "the model isn't ended"
         );
         let model = ruin_model3d_end(doc);
@@ -204,7 +205,7 @@ fn a_model_recorded_from_c_draws_as_one_recorded_in_rust() {
             RUIN_OK
         );
         assert_eq!(ruin_view3d_model(doc, model, AT, 0.6), RUIN_OK);
-        assert_eq!(ruin_view3d_end(doc, null_mut()), RUIN_OK);
+        assert_eq!(ruin_view3d_end(doc), RUIN_CHANGED);
         let mut info = RuinModelInfo3d::default();
         assert_eq!(ruin_model3d_info(model, &mut info), RUIN_OK);
         assert!(
@@ -248,7 +249,7 @@ fn a_model_is_picked_whole_or_by_its_shapes() {
             assert_eq!(ruin_view3d_begin(doc, a), RUIN_OK);
             assert_eq!(ruin_view3d_style(doc, filled(GREEN, pick)), RUIN_OK);
             assert_eq!(ruin_view3d_model(doc, ball, HERE, 1.0), RUIN_OK);
-            assert_eq!(ruin_view3d_end(doc, null_mut()), RUIN_OK);
+            assert_eq!(ruin_view3d_end(doc), RUIN_CHANGED);
             ruin_document_update(doc, 160, 120, 1.0);
             let mut hit = 0;
             assert_eq!(ruin_view3d_pick(doc, a, 80.0, 60.0, &mut hit), RUIN_OK);
@@ -280,7 +281,7 @@ fn a_model_made_on_a_loading_thread_draws_in_another_document() {
         let (doc, a) = open();
         assert_eq!(ruin_view3d_begin(doc, a), RUIN_OK);
         assert_eq!(ruin_view3d_model(doc, model, HERE, 1.0), RUIN_OK);
-        assert_eq!(ruin_view3d_end(doc, null_mut()), RUIN_OK);
+        assert_eq!(ruin_view3d_end(doc), RUIN_CHANGED);
         ruin_model3d_free(model);
         let c = pixels(doc);
         ruin_document_free(doc);
@@ -340,7 +341,7 @@ fn draw_voxels(doc: *mut RuinDocument, a: RuinNode, ground: *mut RuinVoxels) {
     unsafe {
         assert_eq!(ruin_view3d_begin(doc, a), RUIN_OK);
         assert_eq!(ruin_view3d_voxels(doc, ground, HERE, 1.0), RUIN_OK);
-        assert_eq!(ruin_view3d_end(doc, null_mut()), RUIN_OK);
+        assert_ne!(ruin_view3d_end(doc), RUIN_CHANGE_FAILED);
     }
 }
 
@@ -481,12 +482,12 @@ fn a_scene_holds_meshes_models_and_voxels() {
         let (mut terrain, mut sheet) = (0, 0);
         assert_eq!(ruin_scene_add_model(doc, a, 0, model, &mut terrain), RUIN_OK);
         assert_eq!(ruin_scene_add_mesh(doc, a, terrain, mesh, &mut sheet), RUIN_OK);
-        let (name, value) = (c"fill".as_ptr(), c"white".as_ptr());
+        let (name, value) = (RuinStr::of("fill"), RuinStr::of("white"));
         assert_eq!(
-            ruin_scene_set_property(doc, a, sheet, RUIN_SCENE_OWN, name, RUIN_NUL, value, RUIN_NUL),
-            RUIN_OK
+            ruin_scene_set_property(doc, a, sheet, RUIN_SCENE_OWN, name, value),
+            RUIN_CHANGED
         );
-        assert_eq!(ruin_scene_set_transform(doc, a, terrain, AT), RUIN_OK);
+        assert_eq!(ruin_scene_set_transform(doc, a, terrain, AT), RUIN_CHANGED);
         let before = pixels(doc);
         let scene = |ground: Voxels| {
             by_rust(move |doc, a| {
@@ -505,10 +506,12 @@ fn a_scene_holds_meshes_models_and_voxels() {
         r.dig([1.0, 0.0, 1.0], 1.0);
         assert_eq!(pixels(doc), before, "a model stays as it was");
         let dug = ruin_voxels_model(ground);
-        assert_eq!(ruin_scene_set_model(doc, a, terrain, dug), RUIN_OK);
+        assert_eq!(ruin_scene_set_model(doc, a, terrain, dug), RUIN_CHANGED);
         same(&pixels(doc), &scene(r));
-        assert_eq!(ruin_scene_set_mesh(doc, a, terrain, null()), RUIN_ERROR_NULL);
-        assert_eq!(ruin_scene_set_mesh(doc, a, 12345, mesh), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_scene_set_mesh(doc, a, terrain, null()), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
+        assert_eq!(ruin_scene_set_mesh(doc, a, 12345, mesh), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         for m in [model, dug] {
             ruin_model3d_free(m);
         }
@@ -557,7 +560,7 @@ fn what_c_gets_wrong_is_refused() {
         assert_eq!(ruin_view3d_model(doc, empty, nowhere, 1.0), RUIN_ERROR_RANGE);
         assert_eq!(ruin_view3d_model(doc, empty, HERE, f32::NAN), RUIN_ERROR_RANGE);
         assert_eq!(ruin_view3d_model(doc, empty, HERE, 1.0), RUIN_OK);
-        assert_eq!(ruin_view3d_end(doc, null_mut()), RUIN_OK);
+        assert_eq!(ruin_view3d_end(doc), RUIN_CHANGED);
 
         for grid in [
             RuinVoxelGrid3d {
@@ -623,4 +626,51 @@ fn what_c_gets_wrong_is_refused() {
         ruin_model3d_free(null_mut());
         ruin_document_free(doc);
     }
+}
+
+#[test]
+fn a_grid_is_not_seen_through_solids_unless_asked() {
+    let shot = |hidden: Option<f32>, grid: bool| {
+        let (doc, a) = open();
+        // SAFETY: the document is live until it's freed below.
+        unsafe {
+            assert_eq!(ruin_view3d_begin(doc, a), RUIN_OK);
+            if let Some(share) = hidden {
+                assert_eq!(ruin_view3d_hidden_lines(doc, share), RUIN_OK);
+            }
+            let block = filled(GREEN, 0);
+            assert_eq!(ruin_view3d_style(doc, block), RUIN_OK);
+            let (size, square) = (v(6.0, 3.0, 6.0), v(0.0, 0.0, 0.0));
+            assert_eq!(
+                ruin_view3d_block(doc, v(0.0, 1.5, 0.0), size, square, square, 0.0),
+                RUIN_OK
+            );
+            let line = RuinStyle3d {
+                stroke_on: true,
+                stroke: 0xff00_00ff,
+                width: RuinLength3d {
+                    value: 2.0,
+                    unit: RUIN_LENGTH3D_PX,
+                },
+                ..RuinStyle3d::default()
+            };
+            assert_eq!(ruin_view3d_style(doc, line), RUIN_OK);
+            // Under the block, and no wider than it, so all of it is hidden.
+            if grid {
+                let (from, u, w) = (v(-2.0, 0.0, -2.0), v(1.0, 0.0, 0.0), v(0.0, 0.0, 1.0));
+                assert_eq!(ruin_view3d_grid(doc, from, u, w, 4, 4), RUIN_OK);
+            }
+            assert_eq!(ruin_view3d_end(doc), RUIN_CHANGED);
+            let out = pixels(doc);
+            ruin_document_free(doc);
+            out
+        }
+    };
+    let bare = shot(None, false);
+    same(&shot(None, true), &bare);
+    assert_ne!(
+        shot(Some(RUIN_HIDDEN_LINES), true),
+        bare,
+        "a share that's set is a grid's too"
+    );
 }

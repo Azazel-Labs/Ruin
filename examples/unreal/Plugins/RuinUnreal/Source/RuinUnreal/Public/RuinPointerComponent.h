@@ -7,6 +7,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "InputCoreTypes.h"
+#include "RuinEnums.h"
 #include "RuinPointerComponent.generated.h"
 
 class URuinControlComponent;
@@ -54,7 +55,9 @@ public:
 
 	/** Presses or lets go: 0 the primary button, 1 the secondary, 2 the middle. Returns whether a page took it. */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
-	bool Press(int32 Button, bool bDown);
+	bool Press(int32 Button, ERuinPress Press);
+	UE_DEPRECATED(5.0, "Say ERuinPress::Down for true, and ERuinPress::Up for false.")
+	bool Press(int32 Button, bool bDown) { return Press(Button, bDown ? ERuinPress::Down : ERuinPress::Up); }
 
 	/** Turns the wheel, in notches: more than 0 scrolls down. */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")

@@ -192,7 +192,7 @@ impl Document {
             && let Some(node) = self.focused(user)
         {
             let kind = crate::document::EventKind::Key { key, shift };
-            self.emit_event(crate::document::Event { user, node, kind });
+            self.emit_event(crate::document::Event::new(user, node, kind));
         }
         self.nav(user, key, true, shift, repeat)
     }
@@ -221,7 +221,7 @@ impl Document {
                 if let Some((node, kind)) = did
                     && self.events.enabled()
                 {
-                    self.emit_event(crate::document::Event { user, node, kind });
+                    self.emit_event(crate::document::Event::new(user, node, kind));
                 }
                 self.events.carry = false;
             }

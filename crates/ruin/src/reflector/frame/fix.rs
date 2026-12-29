@@ -266,6 +266,12 @@ impl Fix {
         self.tried.set(Vec::new());
     }
 
+    /// The recorder has a file's frames now: what was done to the page isn't what made them.
+    pub fn new_file(&mut self) {
+        self.moments.clear();
+        self.opened = None;
+    }
+
     /// Hears what the person does on `page`, after its update.
     pub fn listen(&mut self, page: &mut Document) {
         self.moments.listen(page, self.reel.recording.peek());
@@ -595,8 +601,8 @@ fn median(ms: &[f64]) -> f64 {
     sorted.get(sorted.len() / 2).copied().unwrap_or(0.0)
 }
 
-/// The frame that took longest, or paints most where no time is known. The page's first frame, which has everything to
-/// do, is it only when there's no other.
+/// The frame that took longest, or the last where no time is known. The page's first frame, which has everything to do,
+/// is it only when there's no other.
 fn slowest(recorder: &FrameRecorder, ms: &[f64]) -> Option<usize> {
     let frames = recorder.frames();
     let first = |r: &FrameReport| {
@@ -605,9 +611,9 @@ fn slowest(recorder: &FrameRecorder, ms: &[f64]) -> Option<usize> {
             .is_some_and(|r| r.fallback == Some(Fallback::FirstFrame))
     };
     (0..frames.len()).max_by(|&a, &b| {
-        let key = |i: usize| (!first(&frames[i]), ms[i], frames[i].total.cost);
-        let ((a, am, ac), (b, bm, bc)) = (key(a), key(b));
-        a.cmp(&b).then(am.total_cmp(&bm)).then(ac.total_cmp(&bc))
+        let key = |i: usize| (!first(&frames[i]), ms[i]);
+        let ((a, am), (b, bm)) = (key(a), key(b));
+        a.cmp(&b).then(am.total_cmp(&bm))
     })
 }
 
@@ -615,7 +621,9 @@ fn headline(ms: f64, usual: f64, moment: Option<&str>, frame: u64) -> String {
     let what = moment.map_or_else(|| format!("frame {frame}"), str::to_owned);
     let times = if usual > 0.0 { ms / usual } else { f64::INFINITY };
     if ms <= 0.0 {
-        return format!("No times are known here. {} paints the most.", capital(&what));
+        return format!(
+            "No times are known here, so no moment is the slowest. This is {what}: press a bar for another."
+        );
     }
     if ms < SEEN_MS {
         return format!(

@@ -115,6 +115,32 @@ pub fn filter_props(doc: &mut Document, grid: NodeId, view: &PropsView) {
     stripe_props(doc, grid);
 }
 
+/// Keeps room at property grid `grid`'s right edge (the class `gutter`) while a row in it has an arrow back to its
+/// default, or is a list's item, with a cross. Rows in what's closed don't count, unless `all` do: a search looks
+/// into those.
+#[cfg(feature = "widgets")]
+pub(crate) fn props_gutter(doc: &mut Document, grid: NodeId, all: bool) {
+    let tree = doc.tree();
+    let is = |n: NodeId, class: &str| {
+        let atom = doc.atoms().get(class);
+        atom.is_some_and(|a| tree.element(n).is_some_and(|e| e.has_class(a)))
+    };
+    let mut todo: Vec<NodeId> = tree.children(grid).collect();
+    let mut gutter = false;
+    while let Some(n) = todo.pop() {
+        if is(n, "ru-props") {
+            continue;
+        }
+        if is(n, "ru-reset") || (is(n, "ru-prop") && is(n, "item")) {
+            gutter = true;
+            break;
+        }
+        let closed = !all && (is(n, "ru-pgroup") || is(n, "ru-pnode")) && !is(n, "open");
+        todo.extend(tree.children(n).filter(|&c| !(closed && is(c, "ru-rows"))));
+    }
+    doc.set_class(grid, "gutter", gutter);
+}
+
 /// What a property grid says when its search finds no row.
 pub(crate) const NO_MATCH: &str = "No properties match";
 

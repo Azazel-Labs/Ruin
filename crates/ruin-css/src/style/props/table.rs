@@ -80,7 +80,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "display",
         "box",
-        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | [block | inline]? table | inline-table | table-row | table-cell | table-row-group | table-header-group | table-footer-group | table-column | table-column-group | table-caption | ruby | ruby-text | [block | inline]? math | [block | inline]? [flow | flow-root]? list-item | layout(<custom-ident>)",
+        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | [block | inline]? table | inline-table | table-row | table-cell | table-row-group | table-header-group | table-footer-group | table-column | table-column-group | table-caption | ruby | ruby-text | [block | inline]? math | [block | inline]? [flow | flow-root]? list-item | -ruin-layout(<custom-ident>)",
     ),
     p("position", "box", "static | relative | absolute | fixed"),
     p("z-index", "box", "auto | <integer>"),
@@ -571,7 +571,8 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("effect", "paint", "none | <custom-ident>#"),
     p("appearance", "paint", "auto | host(<custom-ident>)"),
     // How far the panel an app shows the page on goes around its reader. The app bends it: a page in a window is flat.
-    p("-ruin-bend", "paint", "auto | [y && <angle>]"),
+    p("-ruin-host-bend", "paint", "auto | [[x | y | dome] && <angle>]"),
+    p("-ruin-bend", "paint", "auto | [[x | y | dome] && <angle>]"),
     p(
         "transform",
         "paint",
@@ -594,6 +595,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "[left | center | right | <length>] [top | center | bottom | <length>]?",
     ),
     p("perspective", "paint", "none | <length>"),
+    p("-ruin-spatial", "paint", "none | page"),
     p(
         "perspective-origin",
         "paint",
@@ -1164,6 +1166,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "interaction",
         "auto | <id> [current | root | <target-name>]?",
     ),
+    p("-ruin-spatial-navigation-contain", "interaction", "auto | contain"),
     inh("-webkit-text-fill-color", "text", "<color>"),
     inh("-webkit-text-stroke", "text", "<line-width> || <color>"),
     inh("-webkit-text-stroke-width", "text", "<line-width>"),
@@ -1222,6 +1225,13 @@ pub fn lookup(name: &str) -> Result<&'static PropSpec, DeclError> {
     }
     if name.starts_with("background-") {
         return Err(DeclError::Planned { milestone: "M1" });
+    }
+    // Only proposed for CSS, and Ruin has it with its prefix.
+    let ours = |p: &&PropSpec| p.name.strip_prefix("-ruin-") == Some(name);
+    if let Some(p) = PROPERTIES.iter().find(ours) {
+        return Err(DeclError::Unknown {
+            suggestion: Some(p.name),
+        });
     }
     Err(DeclError::Unknown {
         // A real property isn't a typo of another.

@@ -7,7 +7,7 @@ use quote::{ToTokens, quote, quote_spanned};
 use syn::parse::ParseStream;
 use syn::{Expr, Ident, LitStr, Pat, Token, braced, parenthesized};
 
-use crate::{Cx, Item, Named, parse_body, parse_name};
+use crate::{Cx, Item, Named, parse_body, parse_items, parse_name};
 
 /// What's named after a widget's arguments: `button("Save", class = "big", class:busy = saving.get())`.
 #[derive(Default)]
@@ -17,6 +17,9 @@ pub(crate) struct Options {
     icon: Option<Expr>,
     hints: Option<Expr>,
     hooks: Option<Expr>,
+    tip: Option<Expr>,
+    enabled: Option<Expr>,
+    mixed: Option<Expr>,
 }
 
 /// Which widgets take each option but `class`, which all of them do.
@@ -24,7 +27,13 @@ const TAKERS: &[(&str, &[&str])] = &[
     ("icon", &["tool", "tree_item"]),
     ("hints", &["field", "textarea", "search"]),
     ("hooks", &["dock"]),
+    ("tip", ROWS),
+    ("enabled", ROWS),
+    ("mixed", &["prop", "prop_or", "prop_when", "prop_node"]),
 ];
+
+/// A property grid's rows that have a name.
+const ROWS: &[&str] = &["prop", "prop_or", "prop_when", "prop_node", "prop_many", "prop_list"];
 
 /// One of a dock's panels: `"Scene" => { .. }`, or `name => { .. }` for any other.
 pub(crate) struct Arm {
@@ -111,7 +120,9 @@ impl Options {
         let Some((_, takers)) = TAKERS.iter().find(|(o, _)| *o == name) else {
             return Err(syn::Error::new(
                 span,
-                format!("a widget has no `{name}`: it takes `class`, and some `icon`, `hints` or `hooks`"),
+                format!(
+                    "a widget has no `{name}`: it takes `class`, and some `icon`, `hints`, `hooks`, `tip`, `enabled` or `mixed`"
+                ),
             ));
         };
         if !takers.contains(&widget) {
@@ -124,6 +135,9 @@ impl Options {
         let to = match name.as_str() {
             "icon" => &mut self.icon,
             "hints" => &mut self.hints,
+            "tip" => &mut self.tip,
+            "enabled" => &mut self.enabled,
+            "mixed" => &mut self.mixed,
             _ => &mut self.hooks,
         };
         if to.is_some() {
@@ -153,6 +167,28 @@ impl Options {
             out.extend(quote! { #ui.input_hints(#hints); });
         }
         out
+    }
+
+    /// A property row called `label`, with what's said of it here.
+    pub(crate) fn prop(&self, cx: &Cx, label: &Expr) -> TokenStream {
+        let k = &cx.krate;
+        let name = quote! { ::core::convert::AsRef::<str>::as_ref(&(#label)) };
+        if self.tip.is_none() && self.enabled.is_none() && self.mixed.is_none() {
+            return name;
+        }
+        let tip = self
+            .tip
+            .iter()
+            .map(|t| quote! { .tip(::core::convert::AsRef::<str>::as_ref(&(#t))) });
+        let enabled = self.enabled.iter().map(|e| {
+            let e = cx.closure(e);
+            quote! { .enabled(#e) }
+        });
+        let mixed = self.mixed.iter().map(|e| {
+            let e = cx.closure(e);
+            quote! { .mixed(#e) }
+        });
+        quote! { #k::Prop::new(#name) #(#tip)* #(#enabled)* #(#mixed)* }
     }
 
     /// The classes of a part that's made already, `node`.
@@ -269,7 +305,143 @@ pub(crate) fn parse_arms(input: ParseStream<'_>, dock: &Ident) -> syn::Result<Ve
     Ok(arms)
 }
 
+/// What a row for several values, or a list's items, holds: a name for the one being edited, and what edits it,
+/// `{ speed => { .. } }`.
+pub(crate) fn parse_named_body(input: ParseStream<'_>, row: &Ident) -> syn::Result<(Ident, Vec<Named>)> {
+    let wanted = || {
+        let of = if row == "prop_many" { "[a, b]" } else { "items, || new" };
+        syn::Error::new(
+            row.span(),
+            format!("`{row}` names the value its row edits: `{row}(name, {of}) {{ value => {{ .. }} }}`"),
+        )
+    };
+    let inner;
+    braced!(inner in input);
+    if !(inner.peek(Ident) && inner.peek2(Token![=>])) {
+        return Err(wanted());
+    }
+    let value = inner.parse()?;
+    inner.parse::<Token![=>]>()?;
+    if !inner.peek(syn::token::Brace) {
+        return Err(wanted());
+    }
+    let body = parse_body(&inner)?;
+    if inner.peek(Token![,]) {
+        inner.parse::<Token![,]>()?;
+    }
+    if !inner.is_empty() {
+        return Err(wanted());
+    }
+    Ok((value, body))
+}
+
+/// What a `table_with`'s cells hold, after names for the row's item and the column: `{ |file, column| .. }`.
+pub(crate) fn parse_cell_body(input: ParseStream<'_>, table: &Ident) -> syn::Result<(Ident, Ident, Vec<Named>)> {
+    let inner;
+    braced!(inner in input);
+    let names = |inner: ParseStream<'_>| {
+        inner.parse::<Token![|]>()?;
+        let item = inner.parse()?;
+        inner.parse::<Token![,]>()?;
+        let column = inner.parse()?;
+        inner.parse::<Token![|]>()?;
+        Ok((item, column))
+    };
+    let (item, column) = names(&inner).map_err(|_: syn::Error| {
+        syn::Error::new(
+            table.span(),
+            "`table_with` names the row's item and the column its cells are built for: \
+             `table_with(rows, vars, compare) { |item, column| .. }`",
+        )
+    })?;
+    Ok((item, column, parse_items(&inner)?))
+}
+
 impl Cx {
+    /// `table_with(rows, vars, compare) { |item, column| .. }`.
+    pub(crate) fn table_with(
+        &self,
+        name: &Ident,
+        args: &[Expr],
+        item: &Ident,
+        column: &Ident,
+        body: &[Named],
+    ) -> TokenStream {
+        let (k, ui, doc, parent) = (&self.krate, &self.ui, &self.doc, &self.parent);
+        let (rows, vars, compare) = (&args[0], &args[1], self.given(&args[2]));
+        let mut cx = self.clone();
+        cx.vars.insert(item.to_string());
+        let inner = cx.inside(body);
+        let clones = self.clones(inner.clone(), Some(item));
+        quote_spanned! {name.span()=>
+            #ui.#name(#doc, #parent, &(#rows), &(#vars), {
+                #clones
+                move |#ui: &mut #k::Ui, #doc: &mut #k::Document, #parent: #k::NodeId, #item, #column: usize| { #inner }
+            }, #compare)
+        }
+    }
+
+    /// `prop_many(name, [a, b]) { value => { .. } }`, and `prop_list(name, items, || new) { item => { .. } }`, whose
+    /// items can have rows of their own: `{ item => { value() { .. } rows() { .. } } }`.
+    pub(crate) fn prop_of(
+        &self,
+        name: &Ident,
+        args: &[Expr],
+        options: &Options,
+        value: &Ident,
+        body: &[Named],
+    ) -> TokenStream {
+        let (k, ui, doc, parent) = (&self.krate, &self.ui, &self.doc, &self.parent);
+        let row = options.prop(self, &args[0]);
+        let mut cx = self.clone();
+        cx.vars.insert(value.to_string());
+        if name == "prop_many" {
+            let values = match &args[1] {
+                // The page's values, not moved into the row. A method call, so a `&Var` is cloned into a `Var`.
+                Expr::Array(a) => {
+                    let each = a.elems.iter();
+                    quote! { [#((#each).clone()),*] }
+                }
+                e => e.to_token_stream(),
+            };
+            let call = quote_spanned! {name.span()=> #ui.#name(#doc, #parent, #row, &(#values)) };
+            let inner = cx.inside(body);
+            return quote! {
+                match #call {
+                    ::core::option::Option::Some((#parent, #value)) => {
+                        #inner
+                        ::core::option::Option::Some(#parent)
+                    }
+                    ::core::option::Option::None => ::core::option::Option::None,
+                }
+            };
+        }
+        let build = |held: &[Named], both: bool| {
+            let inner = cx.inside(held);
+            let clones = self.clones(inner.clone(), Some(value));
+            // One of the two may have no use for it.
+            let used = both.then(|| quote! { _ = &#value; });
+            quote! {{
+                #clones
+                move |#ui: &mut #k::Ui, #doc: &mut #k::Document, #parent: #k::NodeId, #value| { #used #inner }
+            }}
+        };
+        let (items, new) = (&args[1], self.given(&args[2]));
+        match places(body) {
+            Some((beside, under)) => {
+                let nodes = Ident::new("prop_list_nodes", name.span());
+                let (beside, under) = (build(beside, true), build(under, true));
+                quote_spanned! {name.span()=>
+                    #ui.#nodes(#doc, #parent, #row, &(#items), #new, #beside, #under)
+                }
+            }
+            None => {
+                let beside = build(body, false);
+                quote_spanned! {name.span()=> #ui.#name(#doc, #parent, #row, &(#items), #new, #beside) }
+            }
+        }
+    }
+
     /// This, in a tree view `tree`'s rows.
     fn in_tree(&self, tree: &Ident) -> Cx {
         let mut cx = self.clone();
@@ -334,14 +506,12 @@ impl Cx {
     }
 
     /// `prop_node(name, open) { value() { .. } rows() { .. } }`.
-    pub(crate) fn prop_node(&self, name: &Ident, args: &[Expr], body: &[Named]) -> TokenStream {
+    pub(crate) fn prop_node(&self, name: &Ident, args: &[Expr], options: &Options, body: &[Named]) -> TokenStream {
         let (ui, doc, parent) = (&self.ui, &self.doc, &self.parent);
         let site = Span::mixed_site();
         let (value, rows) = (Ident::new("__ruin_value", site), Ident::new("__ruin_rows", site));
-        let (label, open) = (&args[0], &args[1]);
-        let call = quote_spanned! {name.span()=>
-            #ui.#name(#doc, #parent, ::core::convert::AsRef::<str>::as_ref(&(#label)), &(#open))
-        };
+        let (row, open) = (options.prop(self, &args[0]), &args[1]);
+        let call = quote_spanned! {name.span()=> #ui.#name(#doc, #parent, #row, &(#open)) };
         let (beside, under) = places(body).unwrap_or_default();
         let (beside, under) = (self.inside(beside), self.inside(under));
         quote! {{
@@ -482,6 +652,11 @@ mod tests {
             r#"select { option(value = "a") { "A" } }"#,
             "table(rows, vars, |r, c, o| (), by)",
             r#"combo_with("A", now) { option("B", true) => pick() }"#,
+            r#"prop("A", tip = "What it does", enabled = open.get(), mixed = busy.get()) { }"#,
+            r#"prop_node("A", open, tip = "x", class = "y") { rows() { } }"#,
+            r#"prop_many("A", [a, b], enabled = open.get()) { x => { drag("", x, spec) } }"#,
+            r#"prop_list("A", items, || 1) { n => { drag_int("", n, spec) } }"#,
+            r#"prop_list("A", items, new) { n => { value() { } rows() { prop("B") { } } }, }"#,
         ] {
             assert_eq!(said(items), "", "{items}");
         }
@@ -532,6 +707,18 @@ mod tests {
             (r#"button(class = "a", "A")"#, "come before what's named"),
             (r#"tool("A", true, icon = X, icon = Y)"#, "given twice"),
             (r#"tooltip(a, "b") { }"#, "holds no children"),
+            (r#"button("A", tip = "x")"#, "`button` takes no `tip`: `prop`, "),
+            (r#"prop_many("A", [a], mixed = true) { x => { } }"#, "takes no `mixed`"),
+            (r#"prop_many("A", [a]) { label("x") }"#, "names the value its row edits"),
+            (
+                r#"prop_list("A", items, new) { n => { } m => { } }"#,
+                "names the value its row edits",
+            ),
+            (
+                r#"prop_list("A", items) { n => { } }"#,
+                "takes (name, items, new), given 2",
+            ),
+            (r#"prop_list("A", items, new)"#, "holds children"),
         ] {
             let said = said(items);
             assert!(said.contains(want), "{items}: `{said}`, not `{want}`");

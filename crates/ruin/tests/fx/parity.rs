@@ -4,7 +4,7 @@
 use ruin::fx::cpu::{self, Placement};
 use ruin::fx::gpu::FxRenderer;
 use ruin::fx::lightning::{Bolt, Crackle, bolt, crackle};
-use ruin::fx::{Cap, Fill, Fx, Stroke};
+use ruin::fx::{Cap, Fill, Fx, Polyline, Stroke};
 use ruin::gpu::{headless_device, wgpu};
 use ruin::layout::RRect;
 use ruin::layout::Rect;
@@ -29,13 +29,13 @@ fn scene() -> Fx {
     );
     fx.polyline(
         &[[80.0, 10.0], [110.0, 40.0], [130.0, 12.0], [150.0, 38.0]],
-        false,
+        Polyline::Open,
         &Stroke::new(6.0, blue).gradient(gold),
     );
     fx.polyline_widths(
         &[[160.0, 10.0], [190.0, 30.0], [170.0, 55.0]],
         &[1.0, 6.0, 2.0],
-        true,
+        Polyline::Closed,
         &Stroke::new(3.0, red).cap(Cap::Square),
     );
     fx.disc([25.0, 80.0], 12.0, &Fill::new(red).gradient(gold).feather(1.5));

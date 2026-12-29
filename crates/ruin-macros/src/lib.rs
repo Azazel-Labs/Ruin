@@ -142,6 +142,11 @@ pub fn ui(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     }
 }
 
+thread_local! {
+    /// The components the `ui!` being read lists, which are the app's own even when Ruin has a widget of that name.
+    static LISTED: std::cell::RefCell<BTreeSet<String>> = const { std::cell::RefCell::new(BTreeSet::new()) };
+}
+
 /// `$crate; ui, doc, parent; [vars] use [components] items`
 struct Input {
     krate: TokenStream,
@@ -185,6 +190,23 @@ enum Item {
         layout: Expr,
         options: words::Options,
         arms: Vec<words::Arm>,
+    },
+    /// A property's row for several objects, or a list of them: what's built for a value the row names.
+    PropOf {
+        name: Ident,
+        args: Vec<Expr>,
+        options: words::Options,
+        value: Ident,
+        body: Vec<Named>,
+    },
+    /// A table whose cells hold widgets: what's built for a row's item and a column, which the page names.
+    TableWith {
+        name: Ident,
+        args: Vec<Expr>,
+        options: words::Options,
+        item: Ident,
+        column: Ident,
+        body: Vec<Named>,
     },
     Element {
         tag: Ident,
@@ -292,6 +314,7 @@ impl Parse for Input {
                 components.insert(c.to_string());
             }
         }
+        LISTED.set(components.clone());
         let items = parse_items(input)?;
         Ok(Input {
             krate,
@@ -377,6 +400,10 @@ impl Parse for Item {
         }
         let name: Ident = input.parse()?;
         let n = name.to_string();
+        // The app's own first, so that a widget Ruin gets later takes no name from it.
+        if input.peek(syn::token::Paren) && LISTED.with_borrow(|l| l.contains(&n)) {
+            return parse_component(input, name.into(), true);
+        }
         // A widget's classes are named in its call, so `button.x` is the plain element where `button(..)` is the
         // widget. `table` and `option` are the widgets only when they're given values.
         let element = TAGS.contains(&n.as_str())
@@ -419,6 +446,27 @@ impl Parse for Item {
                     layout: args.remove(0),
                     name,
                     options,
+                });
+            }
+            if matches!(n.as_str(), "prop_many" | "prop_list") && input.peek(syn::token::Brace) {
+                let (value, body) = words::parse_named_body(input, &name)?;
+                return Ok(Item::PropOf {
+                    name,
+                    args,
+                    options,
+                    value,
+                    body,
+                });
+            }
+            if n == "table_with" && input.peek(syn::token::Brace) {
+                let (item, column, body) = words::parse_cell_body(input, &name)?;
+                return Ok(Item::TableWith {
+                    name,
+                    args,
+                    options,
+                    item,
+                    column,
+                    body,
                 });
             }
             let body = if input.peek(syn::token::Brace) {
@@ -917,7 +965,7 @@ impl Cx {
                 handler,
             } => {
                 let before = options.before(self);
-                let made = self.widget(name, args, body.as_deref(), handler.as_ref());
+                let made = self.widget(name, args, options, body.as_deref(), handler.as_ref());
                 if before.is_empty() {
                     made
                 } else {
@@ -932,6 +980,29 @@ impl Cx {
             } => {
                 let before = options.before(self);
                 let made = self.dock(name, layout, options, arms);
+                quote! {{ #before #made }}
+            }
+            Item::PropOf {
+                name,
+                args,
+                options,
+                value,
+                body,
+            } => {
+                let before = options.before(self);
+                let made = self.prop_of(name, args, options, value, body);
+                quote! {{ #before #made }}
+            }
+            Item::TableWith {
+                name,
+                args,
+                options,
+                item,
+                column,
+                body,
+            } => {
+                let before = options.before(self);
+                let made = self.table_with(name, args, item, column, body);
                 quote! {{ #before #made }}
             }
             Item::Component {
@@ -1078,7 +1149,14 @@ impl Cx {
         }
     }
 
-    fn widget(&self, name: &Ident, args: &[Expr], body: Option<&[Named]>, handler: Option<&Expr>) -> TokenStream {
+    fn widget(
+        &self,
+        name: &Ident,
+        args: &[Expr],
+        options: &words::Options,
+        body: Option<&[Named]>,
+        handler: Option<&Expr>,
+    ) -> TokenStream {
         let (ui, doc, parent) = (&self.ui, &self.doc, &self.parent);
         let text = |e: &Expr| quote! { ::core::convert::AsRef::<str>::as_ref(&(#e)) };
         // Every method is named with the page's span, the widget's name's: `#[track_caller]` records its line
@@ -1088,7 +1166,7 @@ impl Cx {
         let held = body.unwrap_or_default();
         match name.to_string().as_str() {
             "split_h" | "split_v" => return self.split(name, args, held),
-            "prop_node" => return self.prop_node(name, args, held),
+            "prop_node" => return self.prop_node(name, args, options, held),
             "tree_view" => return self.tree_view(name, args, held),
             "tree_item" => return self.tree_item(name, args, body),
             _ => {}
@@ -1128,8 +1206,8 @@ impl Cx {
                 let h = handler.map_or_else(|| quote! { |_| {} }, |h| self.handler(h));
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, #h) }
             }
-            "checkbox" | "field" | "textarea" | "plot" | "collapse" | "tree" | "toggle" | "search" | "prop_group"
-            | "prop_when" | "color" | "color3" => {
+            "checkbox" | "field" | "textarea" | "plot" | "collapse" | "tree" | "modal" | "toggle" | "search"
+            | "prop_group" | "color" | "color3" => {
                 let (t, v) = (text(&args[0]), &args[1]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#v)) }
             }
@@ -1149,7 +1227,19 @@ impl Cx {
                 let t = text(&args[0]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t) }
             }
-            "window" | "panel" | "menu" | "prop" => {
+            "prop" => {
+                let row = options.prop(self, &args[0]);
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #row) }
+            }
+            "prop_when" => {
+                let (row, on) = (options.prop(self, &args[0]), &args[1]);
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #row, &(#on)) }
+            }
+            "prop_or" => {
+                let (row, v, default) = (options.prop(self, &args[0]), &args[1], &args[2]);
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #row, &(#v), #default) }
+            }
+            "window" | "panel" | "menu" => {
                 let t = text(&args[0]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t) }
             }
@@ -1157,7 +1247,7 @@ impl Cx {
                 let value = &args[0];
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, &(#value)) }
             }
-            "prop_or" | "drag" | "drag_int" | "spin" | "vec2" | "vec3" | "vec4" => {
+            "drag" | "drag_int" | "spin" | "vec2" | "vec3" | "vec4" => {
                 let (t, v, spec) = (text(&args[0]), &args[1], &args[2]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#v), #spec) }
             }

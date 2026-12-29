@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use crate::document::Key;
+use crate::document::{Key, Modifiers};
 
 /// How far a press moves, in pixels, before it's a drag (scrubbing a drag field, say) rather than a click.
 pub const DRAG_THRESHOLD: f32 = 3.0;
@@ -59,14 +59,14 @@ impl DragSpec {
         DragSpec { decimals, ..self }
     }
 
-    /// The value, `dx` pixels along from where a drag started at `from`: faster with `coarse` (Shift), slower
-    /// with `fine` (Alt), rounded and kept in range.
-    pub fn scrub(&self, from: f64, dx: f32, coarse: bool, fine: bool) -> f64 {
+    /// The value, `dx` pixels along from where a drag started at `from`: ten times faster with Shift held, ten
+    /// times slower with Alt, rounded and kept in range.
+    pub fn scrub(&self, from: f64, dx: f32, mods: Modifiers) -> f64 {
         let mut speed = self.speed;
-        if coarse {
+        if mods.shift {
             speed *= 10.0;
         }
-        if fine {
+        if mods.alt {
             speed *= 0.1;
         }
         self.keep(from + f64::from(dx) * speed)
@@ -210,12 +210,12 @@ mod tests {
     #[test]
     fn scrubbing_rounds_and_clamps() {
         let spec = DragSpec::default().range(0.0, 1.0).speed(0.01).decimals(2);
-        assert_eq!(spec.scrub(0.5, 10.0, false, false), 0.6);
-        assert_eq!(spec.scrub(0.5, 10.0, true, false), 1.0);
-        assert_eq!(spec.scrub(0.5, 10.0, false, true), 0.51);
-        assert_eq!(spec.scrub(0.5, -100.0, false, false), 0.0);
+        assert_eq!(spec.scrub(0.5, 10.0, Modifiers::NONE), 0.6);
+        assert_eq!(spec.scrub(0.5, 10.0, Modifiers::SHIFT), 1.0);
+        assert_eq!(spec.scrub(0.5, 10.0, Modifiers::ALT), 0.51);
+        assert_eq!(spec.scrub(0.5, -100.0, Modifiers::NONE), 0.0);
         let int = DragSpec::int();
-        assert_eq!(int.scrub(3.0, 12.0, false, false), 5.0);
+        assert_eq!(int.scrub(3.0, 12.0, Modifiers::NONE), 5.0);
     }
 
     #[test]

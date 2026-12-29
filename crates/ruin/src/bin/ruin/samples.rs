@@ -28,6 +28,8 @@ mod gallery_demo;
 mod hud_demo;
 #[path = "../../../../../examples/rust/im_demo.rs"]
 mod im_demo;
+#[path = "../../../../../examples/rust/level_editor_demo.rs"]
+mod level_editor_demo;
 #[path = "../../../../../examples/rust/library_demo.rs"]
 mod library_demo;
 #[path = "../../../../../examples/rust/loot_demo.rs"]
@@ -81,6 +83,10 @@ pub const SAMPLES: &[(&str, &str)] = &[
     (
         "carousel-3d.html",
         include_str!("../../../../../examples/carousel-3d.html"),
+    ),
+    (
+        "level-editor.html",
+        include_str!("../../../../../examples/level-editor.html"),
     ),
     ("radar.html", include_str!("../../../../../examples/radar.html")),
     ("molecule.html", include_str!("../../../../../examples/molecule.html")),
@@ -267,6 +273,10 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
             "controls_demo.rs",
             include_str!("../../../../../examples/rust/controls_demo.rs"),
         )],
+        "level-editor.html" => &[(
+            "level_editor_demo.rs",
+            include_str!("../../../../../examples/rust/level_editor_demo.rs"),
+        )],
         "radar.html" => &[(
             "radar_demo.rs",
             include_str!("../../../../../examples/rust/radar_demo.rs"),
@@ -411,7 +421,7 @@ doc.set_effects(effects);
 "#;
 
 /// How the playground defines its layouts, shown with them.
-const DEFINE: &str = r#"// An app defines each layout once, under the name pages use in CSS (`display: layout(radial)`), and gives
+const DEFINE: &str = r#"// An app defines each layout once, under the name pages use in CSS (`display: -ruin-layout(radial)`), and gives
 // the set to its documents. The playground does this for every page:
 let mut layouts = Layouts::new();
 layouts.define("radial", Radial);
@@ -429,6 +439,7 @@ pub fn group(name: &str) -> &'static str {
         "title-screen.html"
         | "hero.html"
         | "carousel-3d.html"
+        | "level-editor.html"
         | "radar.html"
         | "library.html"
         | "heroes.html"
@@ -479,6 +490,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "servers.rs" => Some(Box::new(servers_demo::ServersDemo::new(doc))),
         "carousel-3d.html" => Some(Box::new(carousel_demo::CarouselDemo::new(doc))),
         "library.html" => Some(Box::new(library_demo::LibraryDemo::new(doc))),
+        "level-editor.html" => Some(Box::new(level_editor_demo::LevelEditorDemo::new(doc))),
         "radar.html" => Some(Box::new(radar_demo::RadarDemo::new(doc))),
         "combat-text.html" => Some(Box::new(combat_demo::CombatDemo::new(doc))),
         "controls.html" => Some(Box::new(controls_demo::ControlsDemo::new(doc))),
@@ -510,6 +522,7 @@ pub fn has_app(name: &str) -> bool {
             | "servers.rs"
             | "carousel-3d.html"
             | "library.html"
+            | "level-editor.html"
             | "radar.html"
             | "combat-text.html"
             | "controls.html"
@@ -526,11 +539,26 @@ pub fn has_app(name: &str) -> bool {
     )
 }
 
-/// The name of the sample whose app ([`app`]) may drive `page`: the page's own, for a sample `built` from Rust,
+/// Where a sample's page comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PageFrom {
+    File,
+    /// Built by the sample's Rust.
+    Rust,
+}
+
+impl PageFrom {
+    /// [`PageFrom::Rust`] when `rust` is true, and [`PageFrom::File`] otherwise.
+    pub fn when(rust: bool) -> PageFrom {
+        if rust { PageFrom::Rust } else { PageFrom::File }
+    }
+}
+
+/// The name of the sample whose app ([`app`]) may drive `page`: the page's own, for a sample built from Rust,
 /// or the file name of one of the repository's own `examples/*.html` (the radar, the hero carousel), which a small
 /// app drives as it does in the playground.
-pub fn app_name(page: &std::path::Path, built: bool) -> Option<String> {
-    if built {
+pub fn app_name(page: &std::path::Path, from: PageFrom) -> Option<String> {
+    if from == PageFrom::Rust {
         return Some(page.to_string_lossy().into_owned());
     }
     let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -582,7 +610,7 @@ pub fn effects() -> ruin::fx::effect::Effects {
     effects
 }
 
-/// The layouts the playground's pages can name in CSS: `display: layout(radial)`.
+/// The layouts the playground's pages can name in CSS: `display: -ruin-layout(radial)`.
 pub fn layouts() -> ruin::layout::custom::Layouts {
     let mut layouts = ruin::layout::custom::Layouts::new();
     layouts.define("radial", ruin::layout::custom::Radial);

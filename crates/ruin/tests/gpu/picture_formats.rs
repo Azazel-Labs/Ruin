@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use ruin::document::{Document, Viewport};
 use ruin::gpu::{texture_image, wgpu};
-use ruin::image::{Format, Image, Texels};
+use ruin::image::{Alpha, Format, Image, Texels};
 
 use crate::common::*;
 
@@ -57,7 +57,14 @@ fn blocks(format: Format, levels: u32, premultiplied: bool) -> Image {
         }
         bytes
     };
-    Image::from_blocks(64, 48, format, (0..levels).map(level).collect(), premultiplied).unwrap()
+    Image::from_blocks(
+        64,
+        48,
+        format,
+        (0..levels).map(level).collect(),
+        Alpha::when(premultiplied),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -270,7 +277,7 @@ fn an_engine_texture_that_is_not_what_its_image_says_is_turned_away() {
     doc.set_image("pic", Arc::new(texture_image(&srgb, 9).unwrap()));
     let list = doc.frame(VIEW).display_list.scaled(1.0);
     (gpu.renderer).prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
-    assert!(gpu.renderer.set_texture(&gpu.queue, 9, Some(plain)).is_err());
-    assert!(gpu.renderer.set_texture(&gpu.queue, 9, Some(depth)).is_err());
-    assert!(gpu.renderer.set_texture(&gpu.queue, 9, Some(srgb)).is_ok());
+    assert!(gpu.renderer.set_texture(&gpu.queue, 9, Some(plain)).failed());
+    assert!(gpu.renderer.set_texture(&gpu.queue, 9, Some(depth)).failed());
+    assert!(gpu.renderer.set_texture(&gpu.queue, 9, Some(srgb)).changed());
 }

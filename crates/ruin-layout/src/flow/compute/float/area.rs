@@ -19,6 +19,9 @@ const ROUND_POINT: usize = 8;
 /// The most rows a shape is kept in.
 const MOST_ROWS: f32 = 1024.0;
 
+/// How many rows, or groups of them, are kept together as one, so that however many are beside a line, few are looked at.
+const GROUP: usize = 8;
+
 /// About the most rows, all together, that are looked at to add a margin to a shape kept in them: with a margin that
 /// reaches across so many, those it's kept in with its margin are taller.
 const MOST_GROWN: f32 = 128.0 * MOST_ROWS;
@@ -38,6 +41,11 @@ pub struct FloatArea {
     shape: AreaShape,
     /// Where it starts and ends, down from the top of the margin box: it ends before it starts where there's nothing of it
     extent: Pair,
+    /// How far across it reaches at its widest, all the way down
+    whole: Option<(f32, f32)>,
+    /// How far across each [`GROUP`] of its rows reaches, then each as many groups, and so on: nothing for a shape that
+    /// isn't in rows
+    groups: Vec<Vec<Option<Pair>>>,
 }
 
 #[cfg(test)]
@@ -239,6 +247,54 @@ fn rows_reach(
         .reduce(join)
 }
 
+/// How far across each group of `rows` reaches, then each group of those, until there's one group
+fn grouped(rows: &[Option<Pair>]) -> Vec<Vec<Option<Pair>>> {
+    let group = |rows: &[Option<Pair>]| rows.iter().copied().flatten().reduce(join);
+    let mut groups: Vec<Vec<Option<Pair>>> = Vec::new();
+    loop {
+        let last = groups.last().map_or(rows, |g| &g[..]);
+        if last.len() <= GROUP {
+            return groups;
+        }
+        let next = last.chunks(GROUP).map(group).collect();
+        groups.push(next);
+    }
+}
+
+/// How far across the rows from `from` up to `to` reach, all of whose `groups` are [`grouped`]
+fn grouped_reach(rows: &[Option<Pair>], groups: &[Vec<Option<Pair>>], mut from: usize, mut to: usize) -> Option<Pair> {
+    let mut reach: Option<Pair> = None;
+    let mut add = |row: Option<Pair>| {
+        if let Some(row) = row {
+            reach = Some(reach.map_or(row, |r| join(r, row)));
+        }
+    };
+    let mut rows = rows;
+    let mut groups = groups.iter();
+    while from < to {
+        // What's at the ends of whole groups.
+        while from < to && !from.is_multiple_of(GROUP) {
+            add(rows[from]);
+            from += 1;
+        }
+        while from < to && !to.is_multiple_of(GROUP) {
+            to -= 1;
+            add(rows[to]);
+        }
+        match groups.next() {
+            Some(next) => {
+                (from, to) = (from / GROUP, to / GROUP);
+                rows = next;
+            }
+            None => {
+                rows[from..to].iter().for_each(|&row| add(row));
+                break;
+            }
+        }
+    }
+    reach
+}
+
 /// `shape` with its margin in its rows, if it's in rows with one, down a margin box `height` tall: so many rows may be
 /// within a margin of a line that they're looked at once, not for each line
 fn grown(shape: AreaShape, height: f32) -> AreaShape {
@@ -322,12 +378,25 @@ impl FloatArea {
                 }
             }
         };
-        FloatArea {
+        let groups = match &shape {
+            AreaShape::Rows { rows, .. } => grouped(rows),
+            _ => Vec::new(),
+        };
+        let mut area = FloatArea {
             width,
             height,
             shape,
             extent: [top.max(0.0), bottom.min(height)],
-        }
+            whole: None,
+            groups,
+        };
+        area.whole = area.reach(area.extent[0], area.extent[1]);
+        area
+    }
+
+    /// How far across the shape reaches at its widest
+    pub(super) fn whole(&self) -> Option<(f32, f32)> {
+        self.whole
     }
 
     /// Where the shape starts and ends, down from the top of the margin box
@@ -363,12 +432,26 @@ impl FloatArea {
                 .filter_map(|o| outline_reach(o, *margin, top, bottom))
                 .reduce(join)?,
             AreaShape::Rows {
-                top: first,
-                tall,
-                rows,
-                inset,
-                margin,
-            } => rows_reach(rows, *first, *tall, *inset, *margin, top, bottom)?,
+                top: first, tall, rows, ..
+            } => {
+                // Their margin is in them (see [`grown`]), so it's the rows from the first beside these heights to the
+                // last: which those are may be one off, for rounding.
+                let mut from = ((top - first) / tall).max(0.0) as usize;
+                let mut to = (((bottom - first) / tall).max(0.0) as usize)
+                    .saturating_add(1)
+                    .min(rows.len());
+                let beside = |k: usize| {
+                    let y = first + k as f32 * tall;
+                    y < bottom && top < y + tall
+                };
+                while from < to && !beside(from) {
+                    from += 1;
+                }
+                while from < to && !beside(to - 1) {
+                    to -= 1;
+                }
+                grouped_reach(rows, &self.groups, from, to)?
+            }
         };
         let (left, right) = (left.max(0.0), right.min(self.width));
         (left < right).then_some((left, right))
@@ -385,6 +468,28 @@ mod tests {
             (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01,
             "{a:?} is not {b:?}"
         );
+    }
+
+    /// However many rows a stretch is beside, it's as wide as the widest of them.
+    #[test]
+    fn rows_reach_as_far_together_as_one_by_one() {
+        for count in [0, 1, 7, 8, 9, 63, 64, 65, 100, 513, 1000] {
+            // Some with nothing in them.
+            let rows: Vec<Option<Pair>> = (0..count)
+                .map(|k| (k % 5 != 0).then(|| [(k * 37 % 101) as f32, (150 + k * 53 % 97) as f32]))
+                .collect();
+            let groups = grouped(&rows);
+            for from in (0..=count).step_by(1 + count / 40) {
+                for to in (from..=count).step_by(1 + count / 50) {
+                    let one_by_one = rows[from..to].iter().copied().flatten().reduce(join);
+                    assert_eq!(
+                        grouped_reach(&rows, &groups, from, to),
+                        one_by_one,
+                        "{from}..{to} of {count}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

@@ -6,6 +6,7 @@
 //! it hit a wall, something was confirmed or changed, a list opened), each once, so the host plays one sound for
 //! each and nothing else.
 
+use crate::Change;
 use std::collections::VecDeque;
 
 use crate::dom::{ElementState, NodeId, USERS};
@@ -69,11 +70,11 @@ fn side(toward: Key) -> Option<ElementState> {
 impl Document {
     /// Turns cues on or off: while they're on, input (and a held direction's repeats) queue a [`Cue`] for each
     /// thing a sound answers, for [`Document::take_cues`]. Off, nothing is queued and what was is dropped.
-    pub fn set_cues(&mut self, on: bool) {
-        self.cues.on = on;
+    pub fn set_cues(&mut self, on: bool) -> Change {
         if !on {
             self.cues.list.clear();
         }
+        Change::set(&mut self.cues.on, on)
     }
 
     /// Takes the cues queued since the last take, oldest first, for the host to play a sound for each. Unlike
@@ -113,12 +114,16 @@ impl Document {
     /// [`Document::key_down`] for a key that may be a held key's `repeat`: works out `:nav-blocked`, the
     /// blocked event and the cues of what it did.
     pub(crate) fn key_down_from(&mut self, user: User, key: Key, shift: bool, repeat: bool) -> KeyOutcome {
-        let out = self.key_down_outcome(user, key, shift);
+        let mut out = self.key_down_outcome(user, key, shift);
+        if out == KeyOutcome::Ignored && key == Key::Escape && self.escape_overlay(user) {
+            out = KeyOutcome::Pressed;
+        }
         match out {
             KeyOutcome::Blocked { node, toward, .. } => self.nav_hit(user, node, toward, repeat),
             _ => self.set_blocked(user, None),
         }
         self.user_changed(out);
+        self.act_on(user, out);
         self.cue_outcome(user, out);
         out
     }
@@ -137,7 +142,7 @@ impl Document {
         self.set_blocked(user, Some((node, toward)));
         if self.events.enabled() {
             let kind = EventKind::NavBlocked { toward };
-            self.emit_event(Event { user, node, kind });
+            self.emit_event(Event::new(user, node, kind));
         }
         self.push_cue(Cue {
             user,

@@ -2,23 +2,27 @@
 //! (an immediate-mode layer, a widget toolkit, a host's own code) instead of acting on each [`crate::document::Response`]
 //! as it comes.
 //!
-//! It's off until [`Document::set_event_log`] turns it on, and costs nothing while off. Each [`Document::input`]
-//! adds what it did, and [`Document::events`] lists what was added since the last [`Document::update`]; each
+//! It's kept from the start, and [`Document::set_event_log`] turns it off for a page nobody reads it on. Each
+//! [`Document::input`] adds what it did, and [`Document::events`] lists what was added since the last [`Document::update`]; each
 //! update adds where keyframes and transitions got to, in [`Document::animation_events`] and
 //! [`Document::transition_events`], until the
 //! next. Nothing takes them: every front end on the page reads the same frame's events, and each update starts
 //! the next frame's.
 
+use crate::Change;
 use std::sync::Arc;
 
 use crate::dom::NodeId;
 
 use crate::paint::view3d::scene::SceneNode;
 
-use crate::document::{Document, KeyOutcome, Response, SceneEvent, User};
+use crate::document::{Document, KeyOutcome, Modifiers, Response, SceneEvent, User};
 
-/// Something one user's input did to an element: see [`Document::events`].
+/// Something one user's input did to an element: see [`Document::events`]. [`Event::new`] makes one, for an
+/// app that tells its handlers (`Ui::dispatch`) of something that wasn't input. A later release may give it more
+/// fields.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Event {
     /// Whose input it was.
     pub user: User,
@@ -26,6 +30,30 @@ pub struct Event {
     /// pointer when it went down, and the caller looks up from it for what it cares about.
     pub node: NodeId,
     pub kind: EventKind,
+    /// The modifier keys the user held when it happened, as [`Document::modifiers`] says: for a click that a held
+    /// Ctrl or Shift changes, read after the keys may have come up. [`Modifiers::NONE`] in one made with
+    /// [`Event::new`], until you set it.
+    pub mods: Modifiers,
+}
+
+impl Event {
+    /// What `user` did to `node`, as an app that takes input of its own tells it.
+    ///
+    /// ```
+    /// use ruin::{Document, Event, EventKind, User};
+    /// let doc = Document::from_html("shop.html", "<body><button id=buy>Buy</button></body>");
+    /// let buy = doc.element_by_id("buy").unwrap();
+    /// let event = Event::new(User::FIRST, buy, EventKind::Activated);
+    /// assert_eq!((event.node, event.kind), (buy, EventKind::Activated));
+    /// ```
+    pub fn new(user: User, node: NodeId, kind: EventKind) -> Event {
+        Event {
+            user,
+            node,
+            kind,
+            mods: Modifiers::NONE,
+        }
+    }
 }
 
 /// What an [`Event`] was.
@@ -70,7 +98,7 @@ pub enum EventKind {
     /// A navigation key went down while the element had the user's focus, or a gamepad's button or stick that does
     /// what one does (a direction, East for Escape), whatever the key then did: a widget
     /// that moves through its own items (a tree, a menu, a list) acts on it. Inside an element with
-    /// `navkeys="app"`, the arrow, Home/End and PageUp/PageDown keys do nothing else. [`Document::modifiers`] has the modifier
+    /// `navkeys="app"`, the arrow, Home/End and PageUp/PageDown keys do nothing else. [`Event::mods`] has the modifier
     /// keys held.
     Key { key: crate::document::Key, shift: bool },
     /// Committed text for a focused custom control inside `navkeys="app"`. Native fields and
@@ -98,6 +126,14 @@ pub enum EventKind {
     /// matches `:nav-blocked` ([`KeyOutcome::Blocked`]). Logged once for each hit: a held key's or d-pad's
     /// repeats against the same wall log none.
     NavBlocked { toward: crate::document::Key },
+    /// A dialog or popover opened or closed: by [`Document::show_modal`] and its kin, a button that names it, Escape
+    /// or a press outside. Of a button that did it, this comes before its [`EventKind::Activated`].
+    Toggle { open: bool },
+    /// A dialog is closing because the user pressed Escape, or outside it, or activated a button with
+    /// `command="request-close"`: not by its own choice of buttons. [`EventKind::Close`] follows.
+    Cancel,
+    /// A dialog closed: [`Document::dialog_return_value`] has what with.
+    Close,
     /// An event the app's own code raised on the element with [`Document::emit`]: what a custom control did
     /// (`knob-change`), named with a hyphen as custom elements are, so it never takes the name of one of the
     /// events above. `detail` is whatever it carries, as text (a number, some JSON), or empty.
@@ -221,11 +257,13 @@ impl EventLog {
 }
 
 impl Document {
-    /// Turns the event log on or off: while it's on, each [`Document::input`] records what it did to the page's
-    /// elements, for [`Document::events`]. Turning it off drops what's logged; with several front ends on one
-    /// page, any of them may have turned it on, so leave it on. Optional development event observers are
+    /// Turns the event log off, or on again. It's on from the start: each [`Document::input`] records what it did to the
+    /// page's elements, for [`Document::events`]. Turning it off drops what's logged, for every front end on the page,
+    /// so turn it off only on one that none reads. (While it's on, an animation that shows nothing, as when an
+    /// `!important` style hides all it changes, still counts for [`Document::is_animating`], as it has events to come.)
+    /// Optional development event observers are
     /// independent: this setting neither starts nor stops their histories.
-    pub fn set_event_log(&mut self, on: bool) {
+    pub fn set_event_log(&mut self, on: bool) -> Change {
         if on != self.events.on {
             self.animating.events.clear();
             self.events.transition_events.clear();
@@ -235,18 +273,23 @@ impl Document {
                 self.events.transitions.clear();
             }
         }
-        self.events.on = on;
+        let change = Change::set(&mut self.events.on, on);
         if !on {
             self.events.events.clear();
             self.events.carried.clear();
         }
-        self.animating.report(on, &self.media, &self.tree);
+        if on {
+            self.animating.start_reports(&self.media, &self.tree);
+        } else {
+            self.animating.stop_reports();
+        }
+        change
     }
 
     /// What input did to the page's elements since the last [`Document::update`], oldest first: this frame's
     /// events, the same for every reader. Read them between the input and the update (as the app's frame runs);
     /// the update starts the next frame's list. A reader that runs more than once a frame reads with an
-    /// [`EventCursor`]. Empty unless [`Document::set_event_log`] turned the log on.
+    /// [`EventCursor`]. Empty while [`Document::set_event_log`] has the log off.
     ///
     /// An event's node may have been removed since: its id is then stale, and the tree doesn't find it.
     pub fn events(&self) -> &[Event] {
@@ -255,8 +298,8 @@ impl Document {
 
     /// Where the page's keyframe animations got to in the last [`Document::update`], oldest first, until the
     /// next. Each update works out what passed since the one before, so events are as timely as the updates.
-    /// Empty unless [`Document::set_event_log`] turned the log on; animations already playing then are reported
-    /// from where they are, with no [`AnimationEventKind::Start`].
+    /// Empty while [`Document::set_event_log`] has the log off; animations already playing when it's turned on again are
+    /// reported from where they are, with no [`AnimationEventKind::Start`].
     ///
     /// Elements removed from the page since report nothing, and neither do the user agent's own animations (the
     /// caret's blink).
@@ -265,7 +308,8 @@ impl Document {
     }
 
     /// Transition notifications from the last live update, available to every reader until the next.
-    /// Enabled by `set_event_log`; attaching starts at the current state without replaying earlier events.
+    /// Empty while `set_event_log` has the log off; turning it on again starts at the current state without replaying
+    /// earlier events.
     /// Removed targets retain their stale node IDs; removed pseudo-elements identify their authored owner.
     /// These are frame notifications, not DOM dispatch/bubbling or a Web Animations API.
     pub fn transition_events(&self) -> &[TransitionEvent] {
@@ -303,7 +347,6 @@ impl Document {
     /// use ruin::{Document, EventKind, User};
     ///
     /// let mut doc = Document::from_html("knob.html", "<body><my-knob id=k></my-knob></body>");
-    /// doc.set_event_log(true);
     /// let knob = doc.element_by_id("k").unwrap();
     /// assert!(doc.emit(User::FIRST, knob, "knob-change", "0.75"));
     /// let EventKind::Custom { name, detail } = &doc.events()[0].kind else { unreachable!() };
@@ -314,19 +357,22 @@ impl Document {
         if !self.events.enabled() || !element || !name.contains('-') || name.contains(char::is_whitespace) {
             return false;
         }
-        self.emit_event(Event {
+        self.emit_event(Event::new(
             user,
             node,
-            kind: EventKind::Custom {
+            EventKind::Custom {
                 name: name.into(),
                 detail: detail.into(),
             },
-        });
+        ));
         true
     }
 
     /// Fan out without turning a development observer into an application log reader.
-    pub(crate) fn emit_event(&mut self, event: Event) {
+    pub(crate) fn emit_event(&mut self, mut event: Event) {
+        event.mods = self.modifiers(event.user);
+        // A host that sends only `Input::Nav` says nothing else of Shift.
+        event.mods.shift |= matches!(event.kind, EventKind::Key { shift: true, .. });
         #[cfg(feature = "event-trace")]
         self.trace_input_event(&event);
         let scene = if self.scenes.is_empty() {
@@ -360,7 +406,7 @@ impl Document {
         let now = u.press_target;
         let (x, y) = u.pointer.unwrap_or_default();
         let button_down = u.button_down;
-        let mut push = |node, kind| self.emit_event(Event { user, node, kind });
+        let mut push = |node, kind| self.emit_event(Event::new(user, node, kind));
         if let Some(n) = pressed
             && now != pressed
         {
@@ -388,6 +434,7 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Submit;
     use crate::document::{Button, Input, Pointer, Viewport};
 
     fn viewport() -> Viewport {
@@ -444,8 +491,14 @@ mod tests {
     }
 
     #[test]
-    fn off_until_turned_on() {
+    fn kept_from_the_start_until_turned_off() {
         let mut doc = doc();
+        down(&mut doc, 10.0, 10.0);
+        up(&mut doc, 10.0, 10.0);
+        let b = id(&doc, "b");
+        assert!(drain(&mut doc).contains(&Event::new(User::FIRST, b, EventKind::Activated)));
+        assert_eq!(doc.set_event_log(true), Change::Unchanged);
+        assert_eq!(doc.set_event_log(false), Change::Changed);
         down(&mut doc, 10.0, 10.0);
         up(&mut doc, 10.0, 10.0);
         assert!(drain(&mut doc).is_empty());
@@ -514,19 +567,19 @@ mod tests {
         let mut doc = doc();
         doc.set_event_log(true);
         let f = id(&doc, "f");
-        assert_eq!(doc.commit_text(U, "no field", true), KeyOutcome::Ignored);
+        assert_eq!(doc.commit_text(U, "no field", Submit::Yes), KeyOutcome::Ignored);
         assert!(drain(&mut doc).is_empty());
         doc.focus(U, Some(f), crate::document::FocusFrom::Script);
 
-        assert_eq!(doc.commit_text(U, "hi", false), KeyOutcome::Edited(f));
+        assert_eq!(doc.commit_text(U, "hi", Submit::No), KeyOutcome::Edited(f));
         assert_eq!(kinds(&drain(&mut doc)), vec![(f, EventKind::Edited)]);
-        assert_eq!(doc.commit_text(U, "hi", false), KeyOutcome::Caret(f));
+        assert_eq!(doc.commit_text(U, "hi", Submit::No), KeyOutcome::Caret(f));
         assert!(drain(&mut doc).is_empty(), "it was that already");
 
-        assert_eq!(doc.commit_text(U, "done", true), KeyOutcome::Submitted(f));
+        assert_eq!(doc.commit_text(U, "done", Submit::Yes), KeyOutcome::Submitted(f));
         let both = vec![(f, EventKind::Edited), (f, EventKind::Submitted)];
         assert_eq!(kinds(&drain(&mut doc)), both);
-        assert_eq!(doc.commit_text(U, "done", true), KeyOutcome::Submitted(f));
+        assert_eq!(doc.commit_text(U, "done", Submit::Yes), KeyOutcome::Submitted(f));
         assert_eq!(kinds(&drain(&mut doc)), vec![(f, EventKind::Submitted)]);
 
         assert_eq!(doc.paste(U, "!"), KeyOutcome::Edited(f));
@@ -735,8 +788,8 @@ mod tests {
     #[test]
     fn modifiers_follow_the_keys() {
         let mut doc = doc();
-        let ctrl = crate::document::Modifiers::new(false, true, false, false);
-        assert_eq!(doc.modifiers(User::FIRST), crate::document::Modifiers::NONE);
+        let ctrl = Modifiers::CTRL;
+        assert_eq!(doc.modifiers(User::FIRST), Modifiers::NONE);
         doc.input(
             User::FIRST,
             Input::Key(crate::document::KeyEvent::down("Control", "ControlLeft")),
@@ -744,13 +797,47 @@ mod tests {
         assert_eq!(doc.modifiers(User::FIRST), ctrl);
         let up = crate::document::KeyEvent::down("Control", "ControlLeft").with_mods(ctrl);
         doc.input(User::FIRST, Input::Key(crate::document::KeyEvent { down: false, ..up }));
-        assert_eq!(doc.modifiers(User::FIRST), crate::document::Modifiers::NONE);
+        assert_eq!(doc.modifiers(User::FIRST), Modifiers::NONE);
         doc.input(
             User::FIRST,
             Input::Key(crate::document::KeyEvent::down("Shift", "ShiftLeft")),
         );
         doc.input(User::FIRST, Input::Blur);
-        assert_eq!(doc.modifiers(User::FIRST), crate::document::Modifiers::NONE);
+        assert_eq!(doc.modifiers(User::FIRST), Modifiers::NONE);
+    }
+
+    #[test]
+    fn an_event_keeps_the_modifiers_it_happened_with() {
+        let mut doc = doc();
+        doc.set_event_log(true);
+        let key = |down| {
+            let key = crate::document::KeyEvent::down("Control", "ControlLeft");
+            Input::Key(crate::document::KeyEvent { down, ..key })
+        };
+        doc.input(User::FIRST, key(true));
+        down(&mut doc, 10.0, 10.0);
+        doc.input(User::FIRST, key(false));
+        up(&mut doc, 10.0, 10.0);
+        let mods = |kind: &EventKind| doc.events().iter().find(|e| e.kind == *kind).map(|e| e.mods);
+        assert_eq!(mods(&EventKind::Press { x: 10.0, y: 10.0 }), Some(Modifiers::CTRL));
+        assert_eq!(
+            mods(&EventKind::Activated),
+            Some(Modifiers::NONE),
+            "it was let go by then"
+        );
+        doc.update(viewport());
+
+        // A host with key names of its own says only whether Shift was held.
+        doc.input(
+            User::FIRST,
+            Input::Nav {
+                key: crate::document::Key::Down,
+                down: true,
+                shift: true,
+            },
+        );
+        let e = doc.events().iter().find(|e| matches!(e.kind, EventKind::Key { .. }));
+        assert_eq!(e.map(|e| e.mods), Some(Modifiers::SHIFT));
     }
 
     #[test]
@@ -782,6 +869,7 @@ mod text_tests {
         let b = doc.element_by_id("b").unwrap();
         let user = User::new(2).unwrap();
         doc.focus(user, Some(b), FocusFrom::Keyboard);
+        doc.set_event_log(false);
         assert_eq!(doc.input(user, Input::Text("off")).outcome, KeyOutcome::Pressed);
         assert!(doc.events().is_empty());
         doc.set_event_log(true);

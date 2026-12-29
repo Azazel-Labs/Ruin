@@ -15,7 +15,8 @@ pub const DISPLAY: &str = "display";
 pub const VISIBILITY: &str = "visibility";
 
 /// What an element has itself of what a transition or animation gives it another value of for now.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct Own {
     /// Pixels: what a transition of `font-size` heads for.
     pub font_size: Option<f32>,
@@ -120,10 +121,11 @@ impl ComputedStyle {
     }
 
     pub(crate) fn set_own(&mut self, set: impl FnOnce(&mut Own)) {
-        let mut own = self.own.as_deref().copied().unwrap_or_default();
+        let mut own = self.own.as_deref().cloned().unwrap_or_default();
         set(&mut own);
-        if self.own.as_deref().copied().unwrap_or_default() != own {
-            self.own = (own != Own::default()).then(|| Arc::new(own));
+        let own = (own != Own::default()).then_some(own);
+        if self.own.as_deref() != own.as_ref() {
+            self.own = own.map(Arc::new);
         }
     }
 

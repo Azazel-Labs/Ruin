@@ -623,7 +623,8 @@ impl<'a> Cascader<'a> {
                 || PARTS
                     .clone()
                     .any(|k| part_box(tree, node, k).is_some_and(|n| styles.custom_samples.contains_key(&n))));
-        let slot = if s.no_share || sampled {
+        // One over the page has a place there of its own.
+        let slot = if s.no_share || sampled || tree.top_layer_place(node).is_some() {
             None
         } else if let Some(inline) = inline {
             let mut h = FastHasher::default();
@@ -743,6 +744,7 @@ impl<'a> Cascader<'a> {
                 k if k == PseudoElement::Before as u32 => g[0],
                 k if k == PseudoElement::After as u32 => g[1],
                 k if k == PseudoElement::Marker as u32 => g[2],
+                k if k == PseudoElement::Backdrop as u32 => g[3],
                 k if k == PseudoElement::FirstLetter as u32 => g[LETTER],
                 k if k == PseudoElement::FirstLine as u32 => g[LINE],
                 k if k == PseudoElement::BeforeMarker as u32 => g[0].and_then(|b| tree.generated(b)[2]),
@@ -960,6 +962,7 @@ impl<'a> Cascader<'a> {
                     buttons.contains(&(r >> KIND_SHIFT)) && sheets[s as usize].origin != Origin::UserAgent
                 }),
         );
+        style.finish_overlay(tree.top_layer_place(node));
         // A custom layout's item: its custom properties are its inputs (see `ComputedStyle::custom_layout`).
         style.set_layout_item_of(parent_style);
         // `::before` and `::after` inherit from the element, and are kept in its style when they have content
@@ -976,6 +979,10 @@ impl<'a> Cascader<'a> {
                 // Only a list item has a marker: the user agent's `::marker` rule matches every element, and
                 // cascading it for each was a second cascade per element.
                 if marker && !parent.display.is_list_item() {
+                    return None;
+                }
+                // Only what's over the page has a backdrop.
+                if kind == PseudoElement::Backdrop as u32 && !parent.overlay.is_on() {
                     return None;
                 }
                 let mut pseudo = ComputedStyle::inherit(parent);
@@ -1028,6 +1035,12 @@ impl<'a> Cascader<'a> {
                         pseudo.display = Display::Block;
                     }
                 }
+                // A backdrop needs no content, and is fixed under what it's for.
+                if kind == PseudoElement::Backdrop as u32 {
+                    pseudo.content = Content::Parts([].into());
+                    pseudo.overlay = parent.overlay.backdrop();
+                    pseudo.finish_overlay(None);
+                }
                 (kind == PseudoElement::FirstLetter as u32
                     || kind == PseudoElement::FirstLine as u32
                     || (matches!(pseudo.content, Content::Parts(_)) || pseudo.marker_image.is_some())
@@ -1037,6 +1050,7 @@ impl<'a> Cascader<'a> {
             let mut before = generate([PseudoElement::Before as u32; 2], &style, Role::Box);
             let mut after = generate([PseudoElement::After as u32; 2], &style, Role::Box);
             let marker = generate([PseudoElement::Marker as u32; 2], &style, Role::Marker);
+            let backdrop = generate([PseudoElement::Backdrop as u32; 2], &style, Role::Box);
             for (pseudo, kind) in [
                 (&mut before, PseudoElement::BeforeMarker),
                 (&mut after, PseudoElement::AfterMarker),
@@ -1048,6 +1062,7 @@ impl<'a> Cascader<'a> {
                         before: None,
                         after: None,
                         marker: Some(marker),
+                        backdrop: None,
                         scroll: None,
                         first_letter: None,
                         first_line: None,
@@ -1061,12 +1076,13 @@ impl<'a> Cascader<'a> {
             };
             let first_letter = of_text(PseudoElement::FirstLetter);
             let first_line = of_text(PseudoElement::FirstLine);
-            if before.is_some() || after.is_some() || marker.is_some() || first_letter.is_some() || first_line.is_some()
-            {
+            let boxes = before.is_some() || after.is_some() || marker.is_some() || backdrop.is_some();
+            if boxes || first_letter.is_some() || first_line.is_some() {
                 style.generated = Some(Arc::new(Generated {
                     before,
                     after,
                     marker,
+                    backdrop,
                     scroll: None,
                     first_letter,
                     first_line,
@@ -1149,15 +1165,15 @@ impl<'a> Cascader<'a> {
             }
         }
         // The panel a page is on bends as one: only the root element says how.
-        if style.bend.is_some() && tree.node(node).parent() != Some(tree.root()) {
-            let declared = decls().rfind(|(_, d, _, _)| matches!(d.decl, Decl::Bend(Some(_))));
+        if style.host_bend.is_some() && tree.node(node).parent() != Some(tree.root()) {
+            let declared = decls().rfind(|(_, d, _, _)| matches!(d.decl, Decl::HostBend(Some(_))));
             if let Some((src, d, _, _)) = declared {
                 ctx.report(
                     Diagnostic::warning(
                         "unsupported-value",
                         src,
                         d.span,
-                        "`-ruin-bend` bends the whole page, so only the root element's is used",
+                        "`-ruin-host-bend` bends the whole page, so only the root element's is used",
                     )
                     .with_help("set it on `:root`"),
                 );

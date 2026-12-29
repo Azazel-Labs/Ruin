@@ -231,7 +231,7 @@ impl<'a> GpuClock<'a> {
         let none = "no GPU adapter for --gpu-time";
         let (device, queue, mut whole) = ruin::gpu::headless_renderer(format).ok_or(none)?;
         let (_, _, mut other) = ruin::gpu::headless_renderer(format).ok_or(none)?;
-        if !whole.set_gpu_timing(&queue, true) || !other.set_gpu_timing(&queue, true) {
+        if whole.set_gpu_timing(&queue, true).failed() || other.set_gpu_timing(&queue, true).failed() {
             return Err("this GPU can't time its work (no timestamp queries)".into());
         }
         // One target for every run, as a window draws into the same few: a new texture's first use costs what a

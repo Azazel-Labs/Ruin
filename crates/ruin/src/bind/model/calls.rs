@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use super::expr::{Expr, Place};
 use super::{BindError, Data, Env, Model, Origin, Part, Shared, ToValue, Value};
+use crate::Change;
 use crate::bind::{AnyGame, Runtime, Var};
 use crate::document::{Document, NodeId};
 
@@ -331,7 +332,7 @@ impl Model {
         )
     }
 
-    /// Where the arguments of a handler are from, while it runs, and of a function after [`Model::function_origins`].
+    /// Where the arguments of a handler are from, while it runs, and of a function after [`Model::set_function_origins`].
     #[doc(hidden)]
     pub fn origins(&self) -> super::Origins {
         self.shared.origins.clone()
@@ -339,8 +340,8 @@ impl Model {
 
     /// Whether [`Model::origins`] says where a function's arguments are from too, which costs a little for each call.
     #[doc(hidden)]
-    pub fn function_origins(&self, on: bool) {
-        self.shared.function_origins.set(on);
+    pub fn set_function_origins(&self, on: bool) -> Change {
+        Change::when(self.shared.function_origins.replace(on) != on)
     }
 
     /// Whether a function or handler can have this name: as [`Model::is_name`] has it, and none of Ruin's own

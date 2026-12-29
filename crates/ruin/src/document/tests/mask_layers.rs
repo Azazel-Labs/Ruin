@@ -102,11 +102,14 @@ fn changes_to_the_mask_layer_draw_as_fresh_frames() {
             (75, 50),
         ),
     ] {
-        assert!(doc.set_attr(
-            d,
-            "style",
-            Some(&format!("width:100px;height:100px;background:blue;{style}"))
-        ));
+        assert!(
+            doc.set_attr(
+                d,
+                "style",
+                Some(&format!("width:100px;height:100px;background:blue;{style}"))
+            )
+            .changed()
+        );
         doc.update(VP);
         let live = doc.current().unwrap().display_list.clone();
         assert_eq!(live, doc.frame(VP).display_list, "{style}");

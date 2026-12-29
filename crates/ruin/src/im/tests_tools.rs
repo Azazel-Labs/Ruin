@@ -171,9 +171,9 @@ fn build(ui: &mut Ui<'_>, t: &mut Tools, n: &mut Nodes) {
             n.edit = ui.cx.slots[ui.cx.stack.last().unwrap().next[1] as usize].handle;
         });
         ui.toolbar(|ui| {
-            ui.icon("+").tool("##add", false);
+            ui.icon("+").tool("##add", Selected::No);
             ui.tool_separator();
-            ui.tool("Play", t.on);
+            ui.tool("Play", Selected::when(t.on));
         });
         ui.split_h("main", &mut t.split, |ui| {
             ui.pane(|ui| {
@@ -181,15 +181,25 @@ fn build(ui: &mut Ui<'_>, t: &mut Tools, n: &mut Nodes) {
                     ui.tree_view("scene", |ui| {
                         for &(name, kids) in SCENE {
                             ui.default_open();
-                            let r = ui.tree_item(name, t.selected == name, kids.is_empty(), |ui| {
-                                for &kid in kids {
-                                    let r = ui.tree_item(kid, t.selected == kid, true, |_| {});
-                                    if r.clicked() {
-                                        t.selected = kid;
+                            let r = ui.tree_item(
+                                name,
+                                Selected::when(t.selected == name),
+                                TreeNode::when(kids.is_empty()),
+                                |ui| {
+                                    for &kid in kids {
+                                        let r = ui.tree_item(
+                                            kid,
+                                            Selected::when(t.selected == kid),
+                                            TreeNode::Leaf,
+                                            |_| {},
+                                        );
+                                        if r.clicked() {
+                                            t.selected = kid;
+                                        }
+                                        n.tree.push((kid, r.node()));
                                     }
-                                    n.tree.push((kid, r.node()));
-                                }
-                            });
+                                },
+                            );
                             if r.clicked() {
                                 t.selected = name;
                             }

@@ -164,7 +164,7 @@ static void money(const RuinCall *call, RuinAnswer *answer, void *data) {
     char text[32];
     (void)data; /* the last argument of ruin_model_function */
     snprintf(text, sizeof text, "%d g", (int)call->args[0].number);
-    ruin_answer_text(answer, text, RUIN_NUL);
+    ruin_answer_text(answer, ruin_str(text));
 }
 
 /* data-on-activated="buy(i)" calls this. */
@@ -179,14 +179,14 @@ static void buy(Game *game, size_t i) {
 static void give(RuinModel *model, const Game *game) {
     RuinStr fields[2];
     RuinModelValue values[2 * 2];
-    ruin_model_set(model, ruin_str("gold"), ruin_value_number(game->gold));
-    fields[0] = ruin_str("name");
-    fields[1] = ruin_str("price");
+    ruin_model_set(model, RUIN_STR("gold"), ruin_value_number(game->gold));
+    fields[0] = RUIN_STR("name");
+    fields[1] = RUIN_STR("price");
     for (size_t i = 0; i < game->shop_count; i++) {
-        values[2 * i] = ruin_value_text(game->shop[i].name);
+        values[2 * i] = ruin_value_text(ruin_str(game->shop[i].name));
         values[2 * i + 1] = ruin_value_number(game->shop[i].price);
     }
-    ruin_model_set_list(model, ruin_str("shop"), fields, 2, values, game->shop_count);
+    ruin_model_set_list(model, RUIN_STR("shop"), fields, 2, values, game->shop_count);
 }
 
 /* Each frame, after its input. */
@@ -208,10 +208,10 @@ And once, at the start:
 ```c
 /* Once: every name the page uses, then the page bound to them. */
 RuinModel *model = ruin_model_new(doc);
-ruin_model_set(model, ruin_str("name"), ruin_value_text("Ada"));
+ruin_model_set(model, RUIN_STR("name"), ruin_value_text(RUIN_STR("Ada")));
 give(model, &game);
-ruin_model_function(model, ruin_str("money"), 1, money, NULL);
-ruin_model_handler(model, ruin_str("buy"), 1);
+ruin_model_function(model, RUIN_STR("money"), 1, money, NULL);
+ruin_model_handler(model, RUIN_STR("buy"), 1);
 if (ruin_model_bind(model, doc, 0) != RUIN_OK) {
     fprintf(stderr, "%s\n", ruin_model_problems(model).ptr);
     return 1;
@@ -404,7 +404,7 @@ number, a text or a yes or no: C#'s `string Money(int n)`, GDScript's `func mone
 | | |
 |---|---|
 | Rust | `model.function("money", \|n: u32\| format!("{n} g"))` |
-| C | `ruin_model_function(model, ruin_str("money"), 1, money, NULL)` |
+| C | `ruin_model_function(model, RUIN_STR("money"), 1, money, NULL)` |
 | C# | `model.Function("money", 1, args => $"{args[0]} g")` |
 | Godot | `set_function("money", func(n): return "%d g" % n)` |
 | Lua | `functions = { money = function(n) return n .. " g" end }` in `page:bind` |
@@ -455,7 +455,7 @@ Where your class is the page, a handler is a method too: `void Buy(Item item)`, 
 | | |
 |---|---|
 | Rust | `model.handler("buy", move \|id: u32\| ...)` |
-| C | `ruin_model_handler(model, ruin_str("buy"), 1)`, then `ruin_model_next_call` each frame |
+| C | `ruin_model_handler(model, RUIN_STR("buy"), 1)`, then `ruin_model_next_call` each frame |
 | C# | `model.Handler("buy", 1, args => ...)` |
 | Godot | `set_handler("buy", func(id): ...)` |
 | Lua | `handlers = { buy = function(id) ... end }` in `page:bind` |

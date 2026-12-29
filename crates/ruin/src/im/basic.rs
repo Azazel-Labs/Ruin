@@ -172,7 +172,7 @@ impl Ui<'_> {
             let mut buf = std::mem::take(&mut self.cx.scratch);
             buf.clear();
             _ = write!(buf, "height: {h}px");
-            self.doc.set_attr(node, "style", Some(&buf));
+            self.cx.set_own_style(self.doc, s, &buf);
             self.doc.place_by_hand(node);
             self.cx.scratch = buf;
         }
@@ -200,11 +200,10 @@ impl Ui<'_> {
         let n = f32::from(columns.max(1));
         if self.slot(s).shown != n {
             self.cx.slots[s as usize].shown = n;
-            let node = self.slot(s).node;
             let mut buf = std::mem::take(&mut self.cx.scratch);
             buf.clear();
             _ = write!(buf, "grid-template-columns: repeat({n}, 1fr)");
-            self.doc.set_attr(node, "style", Some(&buf));
+            self.cx.set_own_style(self.doc, s, &buf);
             self.cx.scratch = buf;
         }
         self.inside(s, build)

@@ -40,30 +40,30 @@ static void release(void *data) {
 
 static RuinRect rect(RuinDocument *doc, const char *id) {
     RuinRect r = {0, 0, 0, 0};
-    assert(ruin_document_element_rect(doc, ruin_document_element(doc, id, RUIN_NUL), &r) == RUIN_OK);
+    assert(ruin_document_element_rect(doc, ruin_document_element(doc, ruin_str(id)), &r) == RUIN_OK);
     return r;
 }
 
 int main(void) {
     const char *html = "<body style='margin:0'>"
-        "<div id='wheel' style='display:layout(radial);--radial-radius:60px;width:160px;height:160px'>"
+        "<div id='wheel' style='display:-ruin-layout(radial);--radial-radius:60px;width:160px;height:160px'>"
         "<p id='n' style='margin:0;width:20px;height:20px'></p><p style='margin:0;width:20px;height:20px'></p>"
         "<p id='s' style='margin:0;width:20px;height:20px'></p><p style='margin:0;width:20px;height:20px'></p></div>"
-        "<div id='hand' style='display:layout(arc);--arc-gap:4px;--arc-dip:12px;width:fit-content'>"
+        "<div id='hand' style='display:-ruin-layout(arc);--arc-gap:4px;--arc-dip:12px;width:fit-content'>"
         "<p id='first' style='margin:0;width:30px;height:40px'></p><p id='mid' style='margin:0;width:30px;height:40px'></p>"
         "<p id='last' style='margin:0;width:30px;height:40px'></p></div></body>";
-    RuinDocument *doc = ruin_document_from_html(html, RUIN_NUL);
+    RuinDocument *doc = ruin_document_from_html(ruin_str(html));
     RuinEffectParam params[] = {
         { {"gap", RUIN_NUL}, RUIN_EFFECT_LENGTH, {0.0f, 0} },
         { {"dip", RUIN_NUL}, RUIN_EFFECT_LENGTH, {0.0f, 0} }
     };
-    RuinStr name = {"arc", RUIN_NUL};
+    RuinStr name = RUIN_STR("arc");
     unsigned released = 0;
     ArcData *data = (ArcData *)malloc(sizeof(*data));
     RuinRect wheel, n, s, hand, first, mid, last;
     assert(doc && data);
     data->released = &released;
-    assert(ruin_document_define_radial_layout(doc, "radial", RUIN_NUL) == RUIN_OK);
+    assert(ruin_document_define_radial_layout(doc, RUIN_STR("radial")) == RUIN_OK);
     assert(ruin_document_define_layout(doc, name, params, 2, NULL, 0, arc, release, data) == RUIN_OK);
     assert(ruin_document_update(doc, 400, 400, 1.0f) != RUIN_DAMAGE_ERROR);
 

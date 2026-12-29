@@ -113,21 +113,21 @@ local KEYS = {
     pageup = "PageUp", pagedown = "PageDown", space = " ",
 }
 
-local function key(name, down, repeating)
+local function key(name, press)
     local is, mods = love.keyboard.isDown, 0
     if is("lshift", "rshift") then mods = mods + ruin.K.RUIN_MOD_SHIFT end
     if is("lctrl", "rctrl") then mods = mods + ruin.K.RUIN_MOD_CTRL end
     if is("lalt", "ralt") then mods = mods + ruin.K.RUIN_MOD_ALT end
     if is("lgui", "rgui") then mods = mods + ruin.K.RUIN_MOD_META end
-    page:key(KEYS[name] or name, down, { repeating = repeating, mods = mods })
+    page:key(KEYS[name] or name, press, { mods = mods })
 end
 
 function love.keypressed(name, _, repeating)
-    key(name, true, repeating)
+    key(name, repeating and "held" or "down")
 end
 
 function love.keyreleased(name)
-    key(name, false)
+    key(name, "up")
 end
 
 function love.textinput(typed)

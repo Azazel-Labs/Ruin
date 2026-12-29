@@ -72,7 +72,7 @@ impl Document {
                     ),
                     format!(
                         "leave it out of the rule that gives it that background, as `input:not([type=\"checkbox\"], \
-                         [type=\"radio\"], [type=\"range\"])` does, or give its `ruin-check` a `{paint}` that stands out"
+                         [type=\"radio\"], [type=\"range\"])` does, or give its `::checkmark` a `{paint}` that stands out"
                     ),
                 ),
                 Unseen::Size([w, h], [cw, ch]) => (

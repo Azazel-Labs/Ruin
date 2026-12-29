@@ -52,9 +52,9 @@ static FString CheckSeeThrough(UWorld* World)
 	Need(PanelAt(Clear) == Panels[1], TEXT("it keeps the pointer from the page behind it"));
 	// A press that began on it is its own until it ends.
 	PanelAt(Button);
-	Pointer->Press(0, true);
+	Pointer->Press(0, ERuinPress::Down);
 	Need(PanelAt(Clear) == Panels[0], TEXT("a press goes on to the page behind it"));
-	Pointer->Press(0, false);
+	Pointer->Press(0, ERuinPress::Up);
 	Panels[0]->bTakesPointer = false;
 	Need(PanelAt(Button) == Panels[1], TEXT("the pointer finds it when it shouldn't"));
 	Panels[0]->bTakesPointer = true;
@@ -76,13 +76,18 @@ FString CheckRuinPanels(UWorld* World)
 	}
 	AActor* Owner = World->SpawnActor<AActor>();
 	FString Wrong = CheckSeeThrough(World);
-	for (const float Curve : { 0.f, 40.f, -30.f, 200.f })
+	const TPair<ERuinBend, float> Bends[] = { { ERuinBend::SideToSide, 0 }, { ERuinBend::SideToSide, 40 },
+		{ ERuinBend::SideToSide, -30 }, { ERuinBend::SideToSide, 200 }, { ERuinBend::TopToBottom, 40 },
+		{ ERuinBend::TopToBottom, -30 }, { ERuinBend::Dome, 40 }, { ERuinBend::Dome, -30 }, { ERuinBend::Dome, 170 } };
+	for (const TPair<ERuinBend, float>& Bent : Bends)
 	{
+		const float Curve = Bent.Value;
 		URuinPanelComponent* Panel = NewObject<URuinPanelComponent>(Owner);
 		Panel->Page = Page;
 		Panel->PageSize = FIntPoint(400, 300);
 		Panel->Width = 80;
 		Panel->Curve = Curve;
+		Panel->Bend = Bent.Key;
 		// Away from everything, and turned every way: what's worked out must not lean on the world's axes.
 		Panel->SetWorldTransform(FTransform(FRotator(20, 130, 15), FVector(0, 0, 5000 + Curve * 10)));
 		Panel->RegisterComponent();
@@ -94,7 +99,7 @@ FString CheckRuinPanels(UWorld* World)
 		}));
 		View->SetNumbers(TEXT("all"), { 1, 2, 3 });
 		const auto Tick = [&] { Panel->TickComponent(1 / 60.f, LEVELTICK_All, nullptr); };
-		const auto Fail = [&](const TCHAR* What) { Wrong += FString::Printf(TEXT("panel curved %.0f: %s; "), Curve, What); };
+		const auto Fail = [&](const TCHAR* What) { Wrong += FString::Printf(TEXT("panel curved %.0f (%s): %s; "), Curve, *UEnum::GetValueAsString(Bent.Key), What); };
 		Tick();
 
 		// From the middle of its curve or in front of it, each point of the page is where it's drawn.
@@ -128,8 +133,8 @@ FString CheckRuinPanels(UWorld* World)
 		Pointer->RegisterComponent();
 		Pointer->SetRay(Eye, Panel->PointInWorld(Where.GetCenter()) - Eye);
 		Pointer->TickComponent(1 / 60.f, LEVELTICK_All, nullptr);
-		Pointer->Press(0, true);
-		Pointer->Press(0, false);
+		Pointer->Press(0, ERuinPress::Down);
+		Pointer->Press(0, ERuinPress::Up);
 		Tick();
 		if (Pointer->GetPanel() != Panel || Pressed != TArray<int32>{ 2 })
 		{
@@ -141,8 +146,8 @@ FString CheckRuinPanels(UWorld* World)
 		View->FocusElement(TEXT("b2"));
 		for (const FKey& Key : { EKeys::Gamepad_DPad_Down, EKeys::Gamepad_FaceButton_Bottom })
 		{
-			Panel->KeyInput(Key, true);
-			Panel->KeyInput(Key, false);
+			Panel->KeyInput(Key, ERuinPress::Down);
+			Panel->KeyInput(Key, ERuinPress::Up);
 			Tick();
 		}
 		if (Pressed != TArray<int32>{ 3 })

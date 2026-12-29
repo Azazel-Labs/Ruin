@@ -12,10 +12,12 @@
 //! `RUIN_VALUE_RECORD`: the name of its list, and its row there as the page has it. `ruin_model_call_origin` says which of
 //! the model's values any argument of a handler is from.
 
-use std::ffi::{c_char, c_void};
+use ruin::Change;
+use std::ffi::c_void;
 
 use crate::ffi::{
-    Fail, Handle, RUIN_ERROR_PANIC, RUIN_ERROR_STATE, RuinStatus, RuinStr, keep, put, utf8, with, with_status,
+    Fail, Handle, RUIN_ERROR_PANIC, RUIN_ERROR_STATE, RuinChange, RuinStatus, RuinStr, keep, put, utf8, with,
+    with_change, with_status,
 };
 use crate::model::{RUIN_VALUE_RECORD, RuinModel, RuinModelValue};
 use crate::model_lists::tagged;
@@ -215,27 +217,26 @@ pub unsafe extern "C" fn ruin_model_function_changed(model: *mut RuinModel, name
 /// # Safety
 /// `answer` is null or the running callback's. A string in `value` is readable for its length.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_answer_set(answer: *mut RuinAnswer, value: RuinModelValue) -> RuinStatus {
+pub unsafe extern "C" fn ruin_answer_set(answer: *mut RuinAnswer, value: RuinModelValue) -> RuinChange {
     // SAFETY: the caller provides the running callback's answer and a readable value.
     unsafe {
-        with_status(answer, |a| {
+        with_change(answer, |a| {
             // A bad value is a failure of the function's, and not the answer before it.
             let value = value.read().inspect_err(|e| a.result = Err(e.message.clone()))?;
-            a.result = Ok(value);
-            Ok(())
+            Ok(Change::set(&mut a.result, Ok(value)))
         })
     }
 }
 
-/// Answers a call with `len` bytes of UTF-8 text (or `RUIN_NUL`), copied.
+/// Answers a call with text, copied.
 /// # Safety
-/// `answer` is null or the running callback's. `text` is readable for `len` bytes, or to its NUL byte.
+/// `answer` is null or the running callback's. `text` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_answer_text(answer: *mut RuinAnswer, text: *const c_char, len: usize) -> RuinStatus {
+pub unsafe extern "C" fn ruin_answer_text(answer: *mut RuinAnswer, text: RuinStr) -> RuinStatus {
     // SAFETY: the caller provides the running callback's answer and readable bytes.
     unsafe {
         with_status(answer, |a| {
-            let text = utf8(text, len, "answer").inspect_err(|e| a.result = Err(e.message.clone()))?;
+            let text = utf8(text, "answer").inspect_err(|e| a.result = Err(e.message.clone()))?;
             a.result = Ok(text.into());
             Ok(())
         })
@@ -245,13 +246,13 @@ pub unsafe extern "C" fn ruin_answer_text(answer: *mut RuinAnswer, text: *const 
 /// Says that a call can't be answered, and why: the page shows nothing for it, and the message is in
 /// `ruin_model_take_problems` with the call's place in the page.
 /// # Safety
-/// `answer` is null or the running callback's. `message` is readable for `len` bytes, or to its NUL byte.
+/// `answer` is null or the running callback's. `message` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_answer_fail(answer: *mut RuinAnswer, message: *const c_char, len: usize) -> RuinStatus {
+pub unsafe extern "C" fn ruin_answer_fail(answer: *mut RuinAnswer, message: RuinStr) -> RuinStatus {
     // SAFETY: the caller provides the running callback's answer and readable bytes.
     unsafe {
         with_status(answer, |a| {
-            a.result = Err(utf8(message, len, "message")?.to_owned());
+            a.result = Err(utf8(message, "message")?.to_owned());
             Ok(())
         })
     }
@@ -367,7 +368,7 @@ pub unsafe extern "C" fn ruin_model_take_problems(model: *mut RuinModel) -> Ruin
 /// `name` is readable for its length, unchanged while the name is used.
 unsafe fn call_name<'a>(name: RuinStr) -> Result<&'a str, Fail> {
     // SAFETY: passed on from the caller.
-    let name = unsafe { utf8(name.ptr, name.len, "function name") }?;
+    let name = unsafe { utf8(name, "function name") }?;
     if Model::is_function_name(name) {
         Ok(name)
     } else {

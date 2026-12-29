@@ -4,7 +4,7 @@
 use crate::bind::Var;
 use crate::components::combo::{self, Combo};
 use crate::components::menu::{self, Focus, Navigation};
-use crate::document::{Document, ElementState, Event, EventKind, FocusFrom, Key, NodeId, Rect, User};
+use crate::document::{Document, ElementState, Event, EventKind, FocusFrom, Key, Modifiers, NodeId, Rect, User};
 
 use crate::widgets::{Shared, Ui};
 
@@ -98,7 +98,8 @@ impl Popups {
                     let command = match &e.kind {
                         EventKind::Key { key, shift } => {
                             self.navigation.reset_search(e.user);
-                            menu::key(doc, node, *key, *shift).or_else(|| combo::key(doc, e.user, node, *key, *shift))
+                            menu::key(doc, node, *key, Modifiers::NONE.with_shift(*shift))
+                                .or_else(|| combo::key(doc, e.user, node, *key, *shift))
                         }
                         EventKind::Text { text, time } => self.navigation.text(doc, e.user, node, text, *time),
                         _ => None,
@@ -267,6 +268,11 @@ impl Popups {
                 placed.extend((p.place)(doc, &placed));
             }
         }
+    }
+
+    /// Whether a popup in `node` is open.
+    pub(crate) fn any_open_in(&self, doc: &Document, node: NodeId) -> bool {
+        self.list.iter().any(|p| p.open.peek() && contains(doc, node, p.area))
     }
 
     pub(crate) fn drop_scope(&mut self, s: u32) {

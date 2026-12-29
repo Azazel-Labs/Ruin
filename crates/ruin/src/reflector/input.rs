@@ -1,6 +1,7 @@
 //! Shared inspector routing for engine adapters and the C API. The host owns the overlay and rendering.
 use crate::document::{Button, Document, Input, Pointer, PointerKind, User};
 use crate::reflector::{InspectorPanel, PanelPlace};
+use crate::{Change, Toward};
 
 /// Borrow the visible inspector's document and panel for one input.
 pub struct InspectorOverlay<'a> {
@@ -59,8 +60,8 @@ impl InspectorInput {
     /// Says where the overlay's top left corner is on the page, in the page's CSS pixels, for a host that scrolls
     /// the page itself (the page's document lays out taller than the window): a pick at a pointer's position on
     /// the overlay is at that position plus this on the page. Zero, the default, when they line up.
-    pub fn set_page_offset(&mut self, x: f32, y: f32) {
-        self.offset = (x, y);
+    pub fn set_page_offset(&mut self, x: f32, y: f32) -> Change {
+        Change::set(&mut self.offset, (x, y))
     }
 
     /// Whether the visible inspector owns the pointer cursor.
@@ -203,7 +204,8 @@ impl InspectorInput {
         {
             if e.down {
                 let forward = if tab { !e.mods.shift } else { e.key == "PageDown" };
-                o.panel.next_section(forward);
+                o.panel
+                    .next_section(if forward { Toward::Next } else { Toward::Previous });
             }
             return Some(InspectorRoute::Consumed);
         }

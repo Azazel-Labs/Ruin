@@ -182,8 +182,9 @@ bool URuinViewBase::ReadsBlocks()
 	return true;
 }
 
-void URuinViewBase::SetImageTexture(const FString& Src, UTexture* Texture, bool bTransparent)
+void URuinViewBase::SetImageTexture(const FString& Src, UTexture* Texture, ERuinAlpha Alpha)
 {
+	const bool bTransparent = Alpha == ERuinAlpha::Transparent;
 	check(IsInGameThread());
 	if (!Texture)
 	{
@@ -247,7 +248,7 @@ void URuinViewBase::TestTexture(const FString& Src, int32 Slot, int32 Width, int
 {
 	if (Pixels.IsEmpty())
 	{
-		SetImageTexture(Src, Slot < 0 ? nullptr : PrepareTexture(Slot), true);
+		SetImageTexture(Src, Slot < 0 ? nullptr : PrepareTexture(Slot), ERuinAlpha::Transparent);
 		return;
 	}
 	UTexture2D* Texture = UTexture2D::CreateTransient(Width, Height, PF_B8G8R8A8);
@@ -270,7 +271,7 @@ void URuinViewBase::TestTexture(const FString& Src, int32 Slot, int32 Width, int
 		Bulk.Unlock();
 	}
 	Texture->UpdateResource();
-	SetImageTexture(Src, Texture, true);
+	SetImageTexture(Src, Texture, ERuinAlpha::Transparent);
 }
 
 void URuinViewBase::SetPasses(TConstArrayView<uint32> Passes)
@@ -748,8 +749,9 @@ static FString DeviceInUse()
 	return Id.InputClassName.ToString() + TEXT(" ") + Id.HardwareDeviceIdentifier.ToString();
 }
 
-bool URuinViewBase::KeyOrPadInput(const FKey& Key, const FString& Character, bool bDown, bool bRepeat, int32 Mods)
+bool URuinViewBase::KeyOrPadInput(const FKey& Key, const FString& Character, ERuinPress Press, int32 Mods)
 {
+	const bool bDown = Press != ERuinPress::Up, bRepeat = Press == ERuinPress::Held;
 	if (!Key.IsGamepadKey())
 	{
 		return KeyInput(Key.GetFName().ToString(), Character, bDown, bRepeat, Mods);

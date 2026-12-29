@@ -43,6 +43,7 @@ use ruin::widgets::Var;
 use ruin::{im, widgets};
 
 use crate::immediate::RuinUi;
+use crate::immediate_toasts::RuinToasts;
 use crate::strings::RuinString;
 use sides::{Side, SideC, SideIm, SideWidgets};
 
@@ -107,6 +108,8 @@ enum Step {
     Wait(u32),
     /// The clock goes on by this much.
     Seconds(f64),
+    /// One and then the other, compared after both: for what the first leaves different on purpose.
+    Both(&'static Step, &'static Step),
 }
 
 /// What the controls edit: each uses what it needs of it, and all of it's compared after each step.
@@ -264,13 +267,16 @@ struct CValues {
     two: [f32; 2],
     three: [f32; 3],
     four: [f32; 4],
-    flags: [bool; 3],
+    /// The first `flag_count` are in use.
+    flags: [bool; 8],
+    flag_count: usize,
     clicks: u32,
     row: usize,
     sort: crate::immediate_collections::RuinSort,
     widths: [f32; 2],
     view: crate::immediate_props::RuinPropsView,
     layout: *mut RuinString,
+    toasts: *mut RuinToasts,
 }
 
 /// Controls to try, by what [`Part::what`] has in it, from `RUIN_PARITY_ONLY`: all of them unless it's set.

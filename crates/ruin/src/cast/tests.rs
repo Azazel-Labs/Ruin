@@ -522,6 +522,7 @@ fn an_old_answer_leaves_what_was_typed_since() {
     assert!(
         pair.screen
             .focus(User::FIRST, Some(there), crate::document::FocusFrom::Keyboard)
+            .changed()
     );
     let mut asks = Vec::new();
     for c in ["a", "b", "c"] {

@@ -88,7 +88,7 @@ fn emoji_fade_and_change_as_a_fresh_frame_has_them() {
         let damage = doc.update(VIEWPORT);
         let frame = doc.current().unwrap().clone();
         match damage {
-            Damage::None => gpu.renderer.set_time(time),
+            Damage::None => _ = gpu.renderer.set_time(time),
             Damage::Paint(ranges) => {
                 gpu.renderer
                     .patch(&gpu.device, &gpu.queue, &frame.display_list, &ranges, doc.engine_mut());

@@ -647,6 +647,7 @@ impl TextLayout {
 
 /// The text of a run of inline content and how it's styled.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct InlineText {
     pub text: SmallString,
     pub runs: Few<TextRun>,

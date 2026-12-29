@@ -4,7 +4,7 @@
 
 use ruin::document::{Document, FallbackFont, Image, Viewport};
 use ruin::gpu::{WorldPipelines, WorldScene, wgpu};
-use ruin::render::{SceneDepth, WorldPointer, WorldView};
+use ruin::render::{Bend, SceneDepth, WorldPanel, WorldPointer, WorldView};
 
 use crate::common::*;
 
@@ -505,7 +505,8 @@ fn a_curved_page_goes_around_its_reader() {
     </style></head><body><div id="a"></div><div id="b"></div><div id="c"></div></body></html>"##;
     for curve in [90.0f32, -60.0] {
         let there = scene(&gpu, &plain([0; 3]), 0.0, 1);
-        let view = WorldView { curve, ..turned(0.0) };
+        let bend = Bend::Y(curve);
+        let view = WorldView { bend, ..turned(0.0) };
         let found = drawn(&mut gpu, html, &there, &view);
         let r = SIZE[0] / curve.to_radians();
         for (x, z) in [(40.0f32, 0.0f32), (240.0, 0.0), (400.0, 60.0)] {
@@ -524,6 +525,203 @@ fn a_curved_page_goes_around_its_reader() {
             );
         }
     }
+}
+
+/// The panel that [`turned`] and the like see, in the space `WorldPanel` has, and the way the pixel at (x, y) looks from
+/// `far` away, `degrees` to the side.
+fn ray(x: u32, y: u32, degrees: f32, far: f32) -> ([f32; 3], [f32; 3]) {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (right, down) = (x as f32 + 0.5 - SIZE[0] * 0.5, y as f32 + 0.5 - SIZE[1] * 0.5);
+    let seen = |[x, y, z]: [f32; 3]| [x * cos - z * sin, y, x * sin + z * cos];
+    (seen([0.0, 0.0, far]), seen([right, -down, -FAR]))
+}
+
+/// Each pixel of a page that's one color is lit exactly where a ray through it meets the page, and one of its border where it
+/// meets the border: from the front, from the side, and past where a bend hides part of itself.
+#[test]
+fn a_bent_page_is_drawn_where_a_ray_meets_it() {
+    let Some(mut gpu) = gpu() else { return };
+    let full = r##"<html><style>body { margin: 0; width: 480px; height: 360px; background: #fff }</style><body></body></html>"##;
+    let ring = r##"<html><style>body { margin: 0 }
+        div { box-sizing: border-box; width: 480px; height: 360px; border: 30px solid #fff }</style><body><div></div></body></html>"##;
+    for way in [Bend::Y(1.0), Bend::X(1.0), Bend::Dome(1.0)] {
+        for (degrees, side) in [(50.0, 0.0), (-50.0, 35.0), (170.0, 20.0), (-170.0, 50.0), (3.0, 40.0)] {
+            let bend = way.by(degrees);
+            let far = FAR * 1.5;
+            let view = WorldView {
+                bend,
+                ..away(side, far)
+            };
+            let panel = WorldPanel {
+                page: SIZE,
+                width: SIZE[0],
+                bend,
+            };
+            for (html, border) in [(full, None), (ring, Some(30.0))] {
+                let there = scene(&gpu, &plain([0; 3]), 0.0, 1);
+                let found = drawn(&mut gpu, html, &there, &view);
+                // Whether the pixel's middle sees what's white, and whether it sees the page all but edge on.
+                let meets = |x: u32, y: u32| {
+                    let (from, along) = ray(x, y, side, far);
+                    let Some((point, _)) = panel.trace(from, along) else {
+                        return (false, false);
+                    };
+                    let faces = panel.place(point).1;
+                    let [turned, long] = [faces, along].map(|v| (0..3).map(|i| v[i] * along[i]).sum::<f32>());
+                    let [x, y] = point;
+                    let edge = x.min(y).min(SIZE[0] - x).min(SIZE[1] - y);
+                    (border.is_none_or(|b| edge < b), turned > -0.25 * long.sqrt())
+                };
+                let (mut lit, mut wrong) = (0, Vec::new());
+                for y in 2..HEIGHT - 2 {
+                    for x in 2..WIDTH - 2 {
+                        let here = meets(x, y).0;
+                        // Edges cover part of a pixel. On a bend's horizon a pixel sees a long way across the page, so what's
+                        // hidden just past it shows in it a little.
+                        if (0..25).any(|i| meets(x + i % 5 - 2, y + i / 5 - 2) != (here, false)) {
+                            continue;
+                        }
+                        lit += u32::from(here);
+                        let v = found.pixel(x, y)[0];
+                        let wants = if here { 255 } else { 0 };
+                        if v.abs_diff(wants) >= 2 {
+                            wrong.push((x, y, v));
+                        }
+                    }
+                }
+                // A corner that's on the horizon is a pixel or two beside it.
+                assert!(wrong.len() <= 8, "{bend:?} from {side}, {border:?}: {wrong:?}");
+                assert!(lit > 500, "{bend:?} from {side}: {lit} lit");
+            }
+        }
+    }
+}
+
+/// Dots on a bent page, one of them off it, are where the math has them, as big as the bend leaves them.
+#[test]
+fn dots_on_a_bent_page_are_where_they_belong() {
+    let Some(mut gpu) = gpu() else { return };
+    let dots = [
+        [60.0f32, 50.0, 0.0],
+        [240.0, 180.0, 0.0],
+        [400.0, 300.0, 0.0],
+        [100.0, 290.0, 50.0],
+        [410.0, 70.0, 50.0],
+    ];
+    let html: String = dots
+        .iter()
+        .map(|[x, y, z]| {
+            let (x, y) = (x - 10.0, y - 10.0);
+            format!("<i style='left: {x}px; top: {y}px; transform: translateZ({z}px)'></i>")
+        })
+        .collect();
+    let html = format!(
+        "<html><style>body {{ margin: 0; width: 480px; height: 360px; perspective: 1000px }}
+        i {{ position: absolute; width: 20px; height: 20px; border-radius: 10px; background: #fff }}</style><body>{html}</body></html>"
+    );
+    for way in [Bend::X(1.0), Bend::Dome(1.0)] {
+        for (degrees, side) in [(80.0, 0.0), (-60.0, 0.0), (60.0, 30.0), (-60.0, -25.0)] {
+            let bend = way.by(degrees);
+            let there = scene(&gpu, &plain([0; 3]), 0.0, 1);
+            let view = WorldView { bend, ..turned(side) };
+            let found = drawn(&mut gpu, &html, &there, &view);
+            let panel = WorldPanel {
+                page: SIZE,
+                width: SIZE[0],
+                bend,
+            };
+            for [x, y, z] in dots {
+                // The pixel that a point z off the page is seen at.
+                let seen = |point: [f32; 2]| {
+                    let (at, faces) = panel.place(point);
+                    let p: [f32; 3] = std::array::from_fn(|i| at[i] + faces[i] * z);
+                    let row = |r: usize| {
+                        let m = view.panel_to_clip.map(|c| c[r]);
+                        m[0] * p[0] - m[1] * p[1] + m[2] * p[2] + m[3]
+                    };
+                    [
+                        (row(0) / row(3) + 1.0) * SIZE[0] * 0.5,
+                        (1.0 - row(1) / row(3)) * SIZE[1] * 0.5,
+                    ]
+                };
+                let [ax, ay] = seen([x, y]);
+                let (mut sum, mut all) = ([0.0; 2], 0.0);
+                for py in 0..HEIGHT {
+                    for px in 0..WIDTH {
+                        let at = [px as f32 + 0.5, py as f32 + 0.5];
+                        if (at[0] - ax).hypot(at[1] - ay) < 18.0 {
+                            let v = srgb_to_light(found.pixel(px, py)[0]);
+                            sum = [sum[0] + at[0] * v, sum[1] + at[1] * v];
+                            all += v;
+                        }
+                    }
+                }
+                let [fx, fy] = sum.map(|v| v / all);
+                assert!(
+                    (fx - ax).hypot(fy - ay) < 0.35,
+                    "{bend:?} from {side}: the dot at {x}, {y} is at {fx}, {fy} for {ax}, {ay}"
+                );
+                // Its size, from an outline of points.
+                let around: Vec<_> = (0..64)
+                    .map(|i| {
+                        let (sin, cos) = (i as f32 / 64.0 * std::f32::consts::TAU).sin_cos();
+                        seen([x + 10.0 * cos, y + 10.0 * sin])
+                    })
+                    .collect();
+                let area: f32 = (0..64)
+                    .map(|i| {
+                        let (a, b) = (around[i], around[(i + 1) % 64]);
+                        (a[0] * b[1] - a[1] * b[0]) * 0.5
+                    })
+                    .sum();
+                assert!(
+                    (all / area.abs() - 1.0).abs() < 0.03,
+                    "{bend:?} from {side}: {all} for {area}"
+                );
+            }
+        }
+    }
+}
+
+/// A page bent about x is one bent about y, turned over its corner: as the page is, letter for letter.
+#[test]
+fn one_about_x_is_one_about_y_on_its_side() {
+    let Some(mut gpu) = gpu() else { return };
+    let boxes = [
+        [20, 30, 90, 40, 12],
+        [200, 60, 120, 150, 30],
+        [30, 250, 300, 60, 8],
+        [380, 40, 60, 280, 0],
+    ];
+    let page = |over: bool| {
+        let all: String = boxes
+            .iter()
+            .map(|&[x, y, w, h, r]| {
+                // The other way in a page of 360 by 480, which its first 480 pixels across hold the middle of.
+                let [x, y, w, h] = if over { [y + 60, x - 60, h, w] } else { [x, y, w, h] };
+                format!("<i style='left:{x}px;top:{y}px;width:{w}px;height:{h}px;border-radius:{r}px'></i>")
+            })
+            .collect();
+        format!(
+            "<html><style>body {{ margin: 0; width: 480px; height: 360px }}
+            i {{ position: absolute; background: #fff }}</style><body>{all}</body></html>"
+        )
+    };
+    // The page's height bends as far as its width does for as many pixels, so that the radius is one.
+    let (y, x) = (Bend::Y(80.0), Bend::X(80.0 * SIZE[1] / SIZE[0]));
+    let mut draw = |html: &str, bend| {
+        let there = scene(&gpu, &plain([0; 3]), 0.0, 1);
+        drawn(&mut gpu, html, &there, &WorldView { bend, ..turned(0.0) })
+    };
+    let (upright, over) = (draw(&page(false), y), draw(&page(true), x));
+    let mut worst = 0;
+    for v in 4..HEIGHT - 4 {
+        for u in 64..WIDTH - 64 {
+            let (a, b) = (upright.pixel(u, v)[0], over.pixel(v + 60, u - 60)[0]);
+            worst = worst.max(a.abs_diff(b));
+        }
+    }
+    assert!(worst <= 3, "they differ by {worst}");
 }
 
 #[test]
@@ -564,16 +762,24 @@ fn from_behind_it_is_mirrored_or_not_there() {
         p { position: absolute; margin: 0; left: 160px; top: 140px }
     </style></head><body><div id="a"></div><div id="b"></div><p>Berth</p></body></html>"##;
     let under = plain([20, 20, 20]);
-    for curve in [0.0, 60.0, -60.0] {
+    for bend in [
+        Bend::FLAT,
+        Bend::Y(60.0),
+        Bend::Y(-60.0),
+        Bend::X(60.0),
+        Bend::X(-60.0),
+        Bend::Dome(60.0),
+        Bend::Dome(-60.0),
+    ] {
         let there = scene(&gpu, &under, 0.0, 1);
-        let mut view = WorldView { curve, ..turned(180.0) };
+        let mut view = WorldView { bend, ..turned(180.0) };
         let none = drawn(&mut gpu, html, &there, &view);
-        assert!(none.pixels == under.pixels, "curved {curve}: nothing shows from behind");
+        assert!(none.pixels == under.pixels, "{bend:?}: nothing shows from behind");
         view.behind = 1.0;
         let found = drawn(&mut gpu, html, &there, &view);
         let there = scene(&gpu, &under, 0.0, 1);
         let view = WorldView {
-            curve: -curve,
+            bend: bend.by(-bend.degrees()),
             ..turned(0.0)
         };
         let mut expected = drawn(&mut gpu, html, &there, &view);
@@ -581,7 +787,7 @@ fn from_behind_it_is_mirrored_or_not_there() {
             row.as_chunks_mut::<4>().0.reverse();
         }
         check_linear_within(
-            &format!("in-world-behind-{curve}"),
+            &format!("in-world-behind-{bend:?}"),
             &expected,
             &found,
             1.0,
@@ -714,4 +920,14 @@ fn glass_shows_the_scene_behind_it() {
     let most = across.iter().fold(0.0f32, |a, &b| a.max(b));
     let least = across.iter().fold(255.0f32, |a, &b| a.min(b));
     assert!(most - least < 45.0, "from {least} to {most} under the glass");
+}
+
+/// How much light an sRGB value is, from 0 to 1.
+fn srgb_to_light(v: u8) -> f32 {
+    let v = f32::from(v) / 255.0;
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
 }

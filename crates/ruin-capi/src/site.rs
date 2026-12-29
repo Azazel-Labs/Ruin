@@ -9,7 +9,7 @@ use std::ffi::c_char;
 use ruin::CodeSite;
 
 use crate::document::{RuinDocument, RuinNode};
-use crate::ffi::{Fail, RUIN_NUL, RuinStatus, RuinStr, keep, put, utf8, with, with_status};
+use crate::ffi::{Fail, RuinChange, RuinStr, c_str, keep, put, with, with_change};
 
 /// A place in the app's code: `file` and `function` are NUL-terminated (`function` may be null), `line` is
 /// one-based, and `column` is one-based or 0 when unknown. Ruin copies the strings.
@@ -23,22 +23,28 @@ pub struct RuinSite {
     pub function: *const c_char,
 }
 
+/// The site's file and function: the function is empty when there's none.
+///
+/// # Safety
+///
+/// The strings are null or NUL-terminated, and readable and unchanged while they're used.
+pub(crate) unsafe fn names<'a>(site: RuinSite) -> Result<(&'a str, &'a str), Fail> {
+    // SAFETY: the caller promises NUL-terminated, readable strings or null.
+    let (file, function) = unsafe { (c_str(site.file, "site file")?, c_str(site.function, "site function")?) };
+    if file.is_empty() {
+        return Err(Fail::null("site file"));
+    }
+    Ok((file, function))
+}
+
 /// The site's strings, copied.
 ///
 /// # Safety
 ///
 /// The strings are null or NUL-terminated and readable for the call.
 pub(crate) unsafe fn code_site(site: RuinSite) -> Result<CodeSite, Fail> {
-    // SAFETY: the caller promises NUL-terminated, readable strings or null.
-    let (file, function) = unsafe {
-        (
-            utf8(site.file, RUIN_NUL, "site file")?,
-            utf8(site.function, RUIN_NUL, "site function")?,
-        )
-    };
-    if file.is_empty() {
-        return Err(Fail::null("site file"));
-    }
+    // SAFETY: passed on from the caller.
+    let (file, function) = unsafe { names(site) }?;
     Ok(CodeSite {
         file: Cow::Owned(file.to_owned()),
         line: site.line,
@@ -57,13 +63,12 @@ pub(crate) unsafe fn code_site(site: RuinSite) -> Result<CodeSite, Fail> {
 /// `doc` is null or a live document, and the site's strings are null or NUL-terminated and readable for the
 /// call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_site(doc: *mut RuinDocument, node: RuinNode, site: RuinSite) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_site(doc: *mut RuinDocument, node: RuinNode, site: RuinSite) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and readable strings.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let n = d.node(node)?;
-            d.doc.set_site(n, code_site(site)?);
-            Ok(())
+            Ok(d.doc.set_site(n, code_site(site)?))
         })
     }
 }

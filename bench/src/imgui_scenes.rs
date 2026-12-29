@@ -145,6 +145,7 @@ pub fn run(scene: Scene, frames: Frames) -> Stats {
         | Scene::TableCell
         | Scene::GridStart
         | Scene::GridCell
+        | Scene::Gizmos
         | Scene::HoverRecorded
         | Scene::Document { .. }
         | Scene::OpenDocument { .. } => unreachable!("a scene for Ruin only"),

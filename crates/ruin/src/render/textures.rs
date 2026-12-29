@@ -5,7 +5,7 @@
 //! stays bound beside it), so a picture is an instance like any other: it's patched, spliced, hidden and kept as the
 //! rest are. Only when a pass is drawn are its runs cut where the texture they need changes ([`PassItem::Textured`]).
 //!
-//! A picture of GPU blocks (BC1 to BC7) keeps them on a GPU that reads them ([`RenderCore::set_blocks`]), and the shader
+//! A picture of GPU blocks (BC1 to BC7) keeps them on a GPU that reads them ([`RenderCore::set_reads_blocks`]), and the shader
 //! does what decoding them would have.
 //!
 //! A texture nothing draws is let go of at the next change to the page: at once when its picture is gone, or when
@@ -13,6 +13,7 @@
 //! and forth between two pages doesn't upload them again.
 
 use super::*;
+use crate::Change;
 use crate::paint::image::Format;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -167,7 +168,7 @@ pub(crate) struct Textures {
     /// How many times that side is halved, for a page whose pictures don't fit the budget: the biggest are drawn from
     /// smaller mip levels, so that none is left out.
     pub(crate) halvings: u32,
-    /// Whether the backend's GPU reads blocks (see [`RenderCore::set_blocks`]).
+    /// Whether the backend's GPU reads blocks (see [`RenderCore::set_reads_blocks`]).
     blocks: bool,
     /// The longest side of a picture that shares the image atlas ([`ICON_SIDE`]).
     pub(crate) icon: u32,
@@ -550,10 +551,10 @@ impl RenderCore {
     /// drawn from smaller mip levels, softer, until they do. A host's own textures don't count.
     ///
     /// It takes effect with the next [`RenderCore::prepare`], which the next draw makes when it has to.
-    pub fn set_image_budget(&mut self, bytes: u64) {
+    pub fn set_image_budget(&mut self, bytes: u64) -> Change {
         let textures = &mut self.atlas.textures;
         if textures.budget == bytes {
-            return;
+            return Change::Unchanged;
         }
         textures.budget = bytes;
         let limit = atlas_side(textures.sheet_bytes() / 4, self.atlas.max);
@@ -565,31 +566,35 @@ impl RenderCore {
         }
         self.atlas.finest_fields();
         self.prepared = false;
+        Change::Changed
     }
 
     /// Whether the backend's GPU reads block-compressed textures (BC1 to BC7): a picture made of blocks
     /// ([`Image::from_blocks`]) is given to it as they are then ([`TextureWrite::format`]), a quarter of its pixels'
     /// bytes or less, rather than decoded. Off to begin with. It takes effect with the next [`RenderCore::prepare`],
     /// which the next change makes when it has to.
-    pub fn set_blocks(&mut self, read: bool) {
-        if std::mem::replace(&mut self.atlas.textures.blocks, read) != read {
+    pub fn set_reads_blocks(&mut self, read: bool) -> Change {
+        let change = Change::set(&mut self.atlas.textures.blocks, read);
+        if change.changed() {
             self.atlas.textures.clear();
             self.prepared = false;
         }
+        change
     }
 
     /// Says how many pictures' textures the backend binds at once: [`TEXTURES_AT_ONCE`], for one whose shaders choose among
     /// them ([`crate::render::SHADER_BINDLESS`]), rather than 1. A run is then cut only where what it draws is on another
     /// page of them ([`RenderCore::texture_page`]), so that many pictures are one draw. Call it before the first
     /// [`RenderCore::prepare`]: the textures there are now are let go of.
-    pub fn set_textures_at_once(&mut self, count: u32) {
+    pub fn set_textures_at_once(&mut self, count: u32) -> Change {
         let textures = &mut self.atlas.textures;
-        if textures.at_once != count.max(1) {
+        let change = Change::set(&mut textures.at_once, count.max(1));
+        if change.changed() {
             textures.clear();
             textures.free.clear();
-            textures.at_once = count.max(1);
             self.prepared = false;
         }
+        change
     }
 
     /// Which textures to bind for texture `id`, for a backend that binds many at once: those of the page it's on, each at its
@@ -603,9 +608,10 @@ impl RenderCore {
     /// Shares the image atlas among pictures drawn from `side` texels a side or less, rather than [`ICON_SIDE`]: to measure
     /// what suits.
     #[doc(hidden)]
-    pub fn set_icon_side(&mut self, side: u32) {
-        self.atlas.textures.icon = side;
+    pub fn set_icon_side(&mut self, side: u32) -> Change {
+        let change = Change::set(&mut self.atlas.textures.icon, side);
         self.forget_glyphs();
+        change
     }
 
     /// How much GPU memory pictures take.

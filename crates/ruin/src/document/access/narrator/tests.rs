@@ -1,4 +1,4 @@
-use crate::document::{Document, Key, Narrator, User, Viewport};
+use crate::document::{Document, Key, Modifiers, Narrator, Toward, User, Viewport};
 
 const USER: User = User::FIRST;
 
@@ -32,13 +32,13 @@ impl Heard {
 
     fn tab(&mut self) -> Vec<String> {
         self.after(|d| {
-            d.focus_next(USER, false);
+            d.focus_next(USER, Toward::Next);
         })
     }
 
     fn key(&mut self, key: Key) -> Vec<String> {
         self.after(|d| {
-            d.key_down(USER, key, false);
+            d.key_down(USER, key, Modifiers::NONE);
             d.key_up(USER, key);
         })
     }
@@ -92,7 +92,7 @@ fn what_the_focus_is_in_is_said_on_the_way_in_only() {
     assert_eq!(h.tab(), ["!Back, button"]);
     // Asked where they are, it's said whole.
     h.after(|d| {
-        d.focus_next(USER, true);
+        d.focus_next(USER, Toward::Previous);
     });
     assert_eq!(
         texts(h.narrator.read_focus(&h.doc, USER)),
@@ -155,7 +155,7 @@ fn the_page_announces_itself_after_what_the_user_did() {
     assert_eq!(h.after(set("saved", "Saved")), ["Saved"]);
     assert_eq!(h.after(set("alert", "Low health")), ["!Low health"]);
     let both = |d: &mut Document| {
-        d.focus_next(USER, false);
+        d.focus_next(USER, Toward::Next);
         set("saved", "Saving")(d);
     };
     assert_eq!(h.after(both), ["!Save, button", "Saving"]);
@@ -209,7 +209,7 @@ fn the_words_can_be_another_languages_and_each_line_says_its_own() {
     h.after(|_| {});
     assert_eq!(h.tab(), ["!Start, Schaltfläche"]);
     h.after(|d| {
-        d.focus_next(USER, false);
+        d.focus_next(USER, Toward::Next);
     });
     let line = &h.narrator.read_focus(&h.doc, USER)[0];
     assert_eq!(

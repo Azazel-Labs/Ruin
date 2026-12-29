@@ -55,7 +55,7 @@ FReply SRuinPage::Button(const FGeometry& MyGeometry, const FPointerEvent& Event
 {
 	const FKey Is = Event.GetEffectingButton();
 	const int32 Index = Is == EKeys::RightMouseButton ? 1 : Is == EKeys::MiddleMouseButton ? 2 : Is == EKeys::ThumbMouseButton ? 3 : Is == EKeys::ThumbMouseButton2 ? 4 : 0;
-	const bool bTook = Page->PointerButton(Player(Event), At(MyGeometry, Event), Index, bDown);
+	const bool bTook = Page->PointerButton(Player(Event), At(MyGeometry, Event), Index, bDown ? FRuinPage::EPress::Down : FRuinPage::EPress::Up);
 	if (bDown && bTook)
 	{
 		return FReply::Handled().CaptureMouse(SharedThis(this)).SetUserFocus(SharedThis(this), EFocusCause::Mouse);
@@ -103,7 +103,8 @@ FReply SRuinPage::Key(const FKeyEvent& Event, bool bDown)
 	const uint32 Char = Event.GetCharacter();
 	FString Character;
 	if (Char >= 32 && Char != 127 && Char < 0xD800) { Character.AppendChar(TCHAR(Char)); }
-	return Page->Key(Player(Event), Event.GetKey(), Character, bDown, Event.IsRepeat(), Event.GetModifierKeys()) ? FReply::Handled() : FReply::Unhandled();
+	const FRuinPage::EPress Press = !bDown ? FRuinPage::EPress::Up : Event.IsRepeat() ? FRuinPage::EPress::Held : FRuinPage::EPress::Down;
+	return Page->Key(Player(Event), Event.GetKey(), Character, Press, Event.GetModifierKeys()) ? FReply::Handled() : FReply::Unhandled();
 }
 
 FReply SRuinPage::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& Event)

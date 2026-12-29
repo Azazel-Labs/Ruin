@@ -3,6 +3,7 @@
 //! its form); and whether the keyboard may correct words (`autocorrect`, else `spellcheck`). Ruin's on-screen
 //! keyboard lays itself out by these, and hosts pass them to a system keyboard.
 
+use crate::Change;
 use crate::dom::diag::suggest;
 use crate::dom::{Atom, Atoms, Diagnostic, NodeId, SourceId, Span, Tree};
 
@@ -232,9 +233,9 @@ impl Default for TextInputHints {
 }
 
 impl TextInputHints {
-    /// Whether a field of `mode` corrects words when nothing says.
-    pub fn default_autocorrect(mode: InputMode, secret: bool) -> bool {
-        !secret && matches!(mode, InputMode::Text | InputMode::Search)
+    /// Whether a field of `mode` corrects words when nothing says, unless it's a password's.
+    pub fn default_autocorrect(mode: InputMode) -> bool {
+        matches!(mode, InputMode::Text | InputMode::Search)
     }
 }
 
@@ -405,10 +406,10 @@ impl Document {
     /// for [`InputMode::Number`]), `enterkeyhint`, `autocapitalize`, `autocorrect` when it differs from what
     /// the field would read without it, and `type=password` for a secret `input`. [`Capitalize::Default`] takes
     /// the attribute away, leaving it to the field's form. [`TextInputHints::multiline`] is the element's (a
-    /// `textarea`) and isn't set. Returns whether anything changed; false too when `node` isn't a text field.
-    pub fn set_input_hints(&mut self, node: NodeId, hints: TextInputHints) -> bool {
+    /// `textarea`) and isn't set. Fails when `node` isn't a text field.
+    pub fn set_input_hints(&mut self, node: NodeId, hints: TextInputHints) -> Change {
         let Some(i) = self.field_index(node) else {
-            return false;
+            return Change::Failed(self.why_not(node));
         };
         let area = self.fields.list[i].multiline;
         let mut changed = false;
@@ -418,27 +419,27 @@ impl Document {
                     .is_some_and(|t| t.trim().eq_ignore_ascii_case(name))
             };
             if hints.secret {
-                changed |= self.set_attr(node, "type", Some("password"));
+                changed |= self.set_attr(node, "type", Some("password")).changed();
             } else if hints.mode == InputMode::Number {
-                changed |= self.set_attr(node, "type", Some("number"));
+                changed |= self.set_attr(node, "type", Some("number")).changed();
             } else if is(self, "password") || is(self, "number") {
                 // Any other type keeps saying what the field is (an `email` field's value is checked as one).
-                changed |= self.set_attr(node, "type", None);
+                changed |= self.set_attr(node, "type", None).changed();
             }
         }
         let mode = (hints.mode != InputMode::Number).then(|| hints.mode.name());
-        changed |= self.set_attr(node, "inputmode", mode);
+        changed |= self.set_attr(node, "inputmode", mode).changed();
         let enter = (hints.enter != EnterKey::Default).then(|| hints.enter.name());
-        changed |= self.set_attr(node, "enterkeyhint", enter);
+        changed |= self.set_attr(node, "enterkeyhint", enter).changed();
         let capitalize = (hints.capitalize != Capitalize::Default).then(|| hints.capitalize.name());
-        changed |= self.set_attr(node, "autocapitalize", capitalize);
+        changed |= self.set_attr(node, "autocapitalize", capitalize).changed();
         // Left out when the form, `spellcheck` or the mode already say the same.
         let usual = self
             .input_hints_of(node)
             .is_some_and(|h| self.inherited_autocorrect(node, h.mode, h.secret));
         let correct = (hints.autocorrect != usual).then_some(if hints.autocorrect { "on" } else { "off" });
-        changed |= self.set_attr(node, "autocorrect", correct);
-        changed
+        changed |= self.set_attr(node, "autocorrect", correct).changed();
+        Change::when(changed)
     }
 
     /// Element `node`'s attribute `name`, else its form's.
@@ -458,7 +459,7 @@ impl Document {
                     .find_map(|n| self.attr(n, "spellcheck"))
                     .and_then(|v| on_off(v, "true", "false"))
             })
-            .unwrap_or_else(|| TextInputHints::default_autocorrect(mode, secret))
+            .unwrap_or_else(|| !secret && TextInputHints::default_autocorrect(mode))
     }
 
     /// Takes in a hint attribute set from code: open on-screen keyboards follow the field they're typing into.

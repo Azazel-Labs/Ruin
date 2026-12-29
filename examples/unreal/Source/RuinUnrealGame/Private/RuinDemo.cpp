@@ -127,9 +127,9 @@ void URuinDemo::Tick(float DeltaTime)
 		// Exercise the generated C++ -> Rust input bridge and the real visible overlay slot.
 		if (Frames == 20 || Frames == 24)
 		{
-			bInspectorShortcutPassed &= View->KeyInput(TEXT("W"), TEXT(""), true, false, 3);
-			bInspectorShortcutPassed &= View->KeyInput(TEXT("W"), TEXT(""), true, true, 3);
-			bInspectorShortcutPassed &= View->KeyInput(TEXT("W"), TEXT(""), false, false, 0);
+			bInspectorShortcutPassed &= View->KeyOrPadInput(EKeys::W, FString(), ERuinPress::Down, 3);
+			bInspectorShortcutPassed &= View->KeyOrPadInput(EKeys::W, FString(), ERuinPress::Held, 3);
+			bInspectorShortcutPassed &= View->KeyOrPadInput(EKeys::W, FString(), ERuinPress::Up, 0);
 		}
 		if (Frames == 21 || Frames == 25)
 		{
@@ -141,8 +141,8 @@ void URuinDemo::Tick(float DeltaTime)
 			// It opens picking: the first Escape stops that, the second closes it.
 			for (int32 Press = 0; Press < 2; ++Press)
 			{
-				bInspectorShortcutPassed &= View->KeyInput(TEXT("Escape"), TEXT(""), true, false, 0);
-				bInspectorShortcutPassed &= View->KeyInput(TEXT("Escape"), TEXT(""), false, false, 0);
+				bInspectorShortcutPassed &= View->KeyOrPadInput(EKeys::Escape, FString(), ERuinPress::Down, 0);
+				bInspectorShortcutPassed &= View->KeyOrPadInput(EKeys::Escape, FString(), ERuinPress::Up, 0);
 			}
 			bInspectorShortcutPassed &= View->GetTarget(1) == nullptr;
 		}

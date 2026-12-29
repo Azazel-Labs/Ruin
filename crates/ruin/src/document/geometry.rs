@@ -4,7 +4,7 @@
 
 use crate::dom::NodeId;
 use crate::layout::{Item, LayoutResult, Rect};
-use crate::paint::Placement;
+use crate::paint::{DrawnIn, Placement};
 use crate::style::computed::ComputedStyle;
 use crate::style::transform3d as t3;
 
@@ -223,7 +223,7 @@ impl Document {
             }
             let placed = styles
                 .get(a)
-                .map(|s| crate::paint::placement_of(s, &m, self.media.in_world));
+                .map(|s| crate::paint::placement_of(s, &m, DrawnIn::when(self.media.in_world)));
             Some((a, placed))
         })
     }

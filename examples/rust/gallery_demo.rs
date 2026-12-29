@@ -4,7 +4,9 @@
 
 use ruin::Document;
 use ruin::components::icons;
-use ruin::im::{Column, Context, DragSpec, Flavor, Level, Prop, Sort, SpinSpec, Toast, Toasts, Ui, set_flavor};
+use ruin::im::{
+    Column, Context, DragSpec, Flavor, Level, Prop, Selected, Sort, SpinSpec, Toast, Toasts, TreeNode, Ui, set_flavor,
+};
 
 const FLAVORS: &[(Flavor, &str)] = &[
     (Flavor::Editor, "Editor"),
@@ -215,14 +217,14 @@ impl Gallery {
                 .into_iter()
                 .enumerate()
                 {
-                    let r = ui.icon(icon).tool(&format!("##{name}"), self.tool == i);
+                    let r = ui.icon(icon).tool(&format!("##{name}"), Selected::when(self.tool == i));
                     if r.clicked() {
                         self.tool = i;
                     }
                     ui.tooltip(&r, name);
                 }
                 ui.tool_separator();
-                ui.tool("Text tool", false);
+                ui.tool("Text tool", Selected::No);
                 ui.tool_separator();
                 ui.combo_enum("Flavor", &mut self.flavor, FLAVORS);
             });
@@ -284,13 +286,26 @@ impl Gallery {
                         let names = ["Assets", "Textures", "Brick", "Grass", "Sounds", "Steps", "Scripts"];
                         let mut row = |ui: &mut Ui<'_>, i: usize, leaf: bool, kids: &[usize]| {
                             ui.default_open();
-                            let r = ui.tree_item(names[i], self.selected == i, leaf, |ui| {
-                                for &k in kids {
-                                    if ui.tree_item(names[k], self.selected == k, true, |_| {}).clicked() {
-                                        self.selected = k;
+                            let r = ui.tree_item(
+                                names[i],
+                                Selected::when(self.selected == i),
+                                TreeNode::when(leaf),
+                                |ui| {
+                                    for &k in kids {
+                                        if ui
+                                            .tree_item(
+                                                names[k],
+                                                Selected::when(self.selected == k),
+                                                TreeNode::Leaf,
+                                                |_| {},
+                                            )
+                                            .clicked()
+                                        {
+                                            self.selected = k;
+                                        }
                                     }
-                                }
-                            });
+                                },
+                            );
                             if r.clicked() {
                                 self.selected = i;
                             }

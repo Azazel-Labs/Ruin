@@ -40,6 +40,9 @@ TYPES = {
     "Option<Gd<SubViewport>>": ("SubViewport?", ".As<SubViewport>()"),
 }
 
+# Rust's name for an int that's one of a few constants of RuinView's: the C# enum of them, in RuinPage.cs.
+ENUMS = {"Alpha": "RuinAlpha"}
+
 KEYWORDS = {"base", "class", "event", "new", "object", "out", "params", "ref", "string", "this"}
 
 
@@ -63,6 +66,8 @@ def fail(message):
 
 
 def cs_type(rust, where):
+    if rust in ENUMS:
+        return ENUMS[rust], ".AsInt32()"
     if rust not in TYPES:
         fail(f"{where} has type {rust}, which csharp.py has no C# type for: add it to TYPES")
     return TYPES[rust]
@@ -158,7 +163,18 @@ def default_of(param, where):
     """A parameter's default, as C# writes it after its name."""
     if not param.default:
         return ""
+    if param.type in ENUMS:
+        return f" = {ENUMS[param.type]}.{pascal(param.default.removeprefix('RuinView::').lower())}"
     return f" = {param.default}{'f' if cs_type(param.type, where)[0] == 'float' else ''}"
+
+
+def argument(param):
+    """A parameter, as it's given to Godot."""
+    name = camel(param.name)
+    if param.type in ENUMS:
+        return f"(int){name}"
+    # Godot's conversion to a Variant takes a null, and says it doesn't.
+    return name + "!" * cs_type(param.type, param.name)[0].endswith("?")
 
 
 def generate():
@@ -213,8 +229,7 @@ def generate():
         params = ", ".join(
             f"{cs_type(p.type, m.name)[0]} {camel(p.name)}" + default_of(p, m.name) for p in m.params
         )
-        # Godot's conversion to a Variant takes a null, and says it doesn't.
-        args = "".join(f", {camel(p.name)}{'!' * cs_type(p.type, p.name)[0].endswith('?')}" for p in m.params)
+        args = "".join(f", {argument(p)}" for p in m.params)
         out += [
             f"    public {cs} {pascal(m.name)}({params}) =>",
             f"        CallView(Native.{pascal(m.name)}{args}){convert};",

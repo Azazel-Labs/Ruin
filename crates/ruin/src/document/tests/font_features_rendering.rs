@@ -2,9 +2,10 @@ use super::*;
 
 #[path = "../../../fonts/features/cases.rs"]
 mod fixture;
+use fixture::TextIn;
 
-fn document(css: &str, text: &str, svg: bool) -> Document {
-    let mut doc = Document::from_html("features.html", &fixture::html(css, text, svg));
+fn document(css: &str, text: &str, within: TextIn) -> Document {
+    let mut doc = Document::from_html("features.html", &fixture::html(css, text, within));
     doc.load_fonts_with(|src| {
         assert_eq!(src, "features.ttf");
         Ok(fixture::FONT.to_vec())
@@ -27,19 +28,19 @@ fn glyphs(frame: &Frame) -> Vec<(u32, f32, f32)> {
 #[test]
 fn font_features_select_known_glyphs_and_pixels_in_html_and_svg() {
     for &(css, text, expected) in fixture::CASES {
-        for svg in [false, true] {
-            let mut actual = document(css, text, svg);
-            let mut oracle = document(fixture::ORACLE_CSS, expected, svg);
+        for within in [TextIn::Html, TextIn::Svg] {
+            let mut actual = document(css, text, within);
+            let mut oracle = document(fixture::ORACLE_CSS, expected, within);
             let actual_frame = actual.frame(viewport());
             let oracle_frame = oracle.frame(viewport());
             assert!(actual.diagnostics().is_empty(), "{css}: {:?}", actual.diagnostics());
             assert!(oracle.diagnostics().is_empty(), "{:?}", oracle.diagnostics());
-            assert!(!glyphs(&actual_frame).is_empty(), "{css}, svg={svg}");
-            assert_eq!(glyphs(&actual_frame), glyphs(&oracle_frame), "{css}, svg={svg}");
+            assert!(!glyphs(&actual_frame).is_empty(), "{css}, {within:?}");
+            assert_eq!(glyphs(&actual_frame), glyphs(&oracle_frame), "{css}, {within:?}");
             assert_eq!(
                 actual.render(&actual_frame, 1.0).pixels,
                 oracle.render(&oracle_frame, 1.0).pixels,
-                "pixels: {css}, svg={svg}"
+                "pixels: {css}, {within:?}"
             );
         }
     }
@@ -47,9 +48,9 @@ fn font_features_select_known_glyphs_and_pixels_in_html_and_svg() {
 
 #[test]
 fn letters_set_apart_join_only_when_told_to() {
-    for svg in [false, true] {
+    for within in [TextIn::Html, TextIn::Svg] {
         let ids = |css: &str, text: &str| -> Vec<u32> {
-            let mut doc = document(css, text, svg);
+            let mut doc = document(css, text, within);
             glyphs(&doc.frame(viewport())).iter().map(|g| g.0).collect()
         };
         let apart = ids(fixture::ORACLE_CSS, "fi fl st");
@@ -63,15 +64,15 @@ fn letters_set_apart_join_only_when_told_to() {
             ("letter-spacing:1px;font-feature-settings:'liga'", 1),
         ] {
             let drawn = ids(css, "fi fl st");
-            assert_eq!(apart.len() - drawn.len(), joined, "{css}, svg={svg}");
+            assert_eq!(apart.len() - drawn.len(), joined, "{css}, {within:?}");
         }
     }
 }
 
 #[test]
 fn kerning_moves_glyphs_by_the_fonts_known_pair_adjustment() {
-    for svg in [false, true] {
-        let mut plain = document("font-kerning:none", "AV", svg);
+    for within in [TextIn::Html, TextIn::Svg] {
+        let mut plain = document("font-kerning:none", "AV", within);
         let unkerned = glyphs(&plain.frame(viewport()));
         assert_eq!(unkerned.len(), 2);
         for css in [
@@ -79,21 +80,21 @@ fn kerning_moves_glyphs_by_the_fonts_known_pair_adjustment() {
             "font-kerning:normal",
             "font-kerning:none;font-feature-settings:'kern' on",
         ] {
-            let mut doc = document(css, "AV", svg);
+            let mut doc = document(css, "AV", within);
             let kerned = glyphs(&doc.frame(viewport()));
             assert_eq!(kerned[0], unkerned[0]);
             assert_eq!(kerned[1].0, unkerned[1].0);
-            assert_eq!(kerned[1].1, unkerned[1].1 - 8.0, "{css}, svg={svg}");
+            assert_eq!(kerned[1].1, unkerned[1].1 - 8.0, "{css}, {within:?}");
         }
-        let mut overridden = document("font-kerning:normal;font-feature-settings:'kern' off", "AV", svg);
+        let mut overridden = document("font-kerning:normal;font-feature-settings:'kern' off", "AV", within);
         assert_eq!(glyphs(&overridden.frame(viewport())), unkerned);
     }
 }
 
 #[test]
 fn equal_advance_feature_changes_repaint_and_restore_original_pixels() {
-    for svg in [false, true] {
-        let mut doc = document("", "a0", svg);
+    for within in [TextIn::Html, TextIn::Svg] {
+        let mut doc = document("", "a0", within);
         doc.update(viewport());
         let original = doc.current().unwrap().clone();
         let original_pixels = doc.render(&original, 1.0).pixels;
@@ -106,15 +107,15 @@ fn equal_advance_feature_changes_repaint_and_restore_original_pixels() {
         ] {
             doc.set_attr(subject, "style", Some(css));
             let damage = doc.update(viewport());
-            assert_ne!(damage, Damage::None, "{css}, svg={svg}");
+            assert_ne!(damage, Damage::None, "{css}, {within:?}");
             let live = doc.current().unwrap().clone();
             // All these substitutions have equal advances. A geometry-only test cannot catch them.
             let positions = |f: &Frame| glyphs(f).iter().map(|g| (g.1, g.2)).collect::<Vec<_>>();
-            assert_eq!(positions(&live), positions(&original), "{css}, svg={svg}");
+            assert_eq!(positions(&live), positions(&original), "{css}, {within:?}");
             let pixels = doc.render(&live, 1.0).pixels;
             let fresh = doc.frame(viewport());
             assert_eq!(pixels, doc.render(&fresh, 1.0).pixels, "fresh: {css}");
-            let mut oracle = document(fixture::ORACLE_CSS, expected, svg);
+            let mut oracle = document(fixture::ORACLE_CSS, expected, within);
             let frame = oracle.frame(viewport());
             assert_eq!(pixels, oracle.render(&frame, 1.0).pixels, "oracle: {css}");
             if expected == "a0" {
@@ -129,9 +130,9 @@ fn equal_advance_feature_changes_repaint_and_restore_original_pixels() {
 #[test]
 fn missing_caps_features_do_not_synthesize_outlines_or_change_text() {
     // Inter has no smcp/c2sc/pcap/c2pc. Ruin documents feature-only caps, with no synthesis.
-    for svg in [false, true] {
+    for within in [TextIn::Html, TextIn::Svg] {
         let make = |css: &str| {
-            let html = fixture::html(css, "aA", svg)
+            let html = fixture::html(css, "aA", within)
                 .replace("@font-face{font-family:'Ruin Features';src:url(features.ttf)}", "")
                 .replace("'Ruin Features'", "sans-serif");
             Document::from_html("missing-features.html", &html)
@@ -143,8 +144,8 @@ fn missing_caps_features_do_not_synthesize_outlines_or_change_text() {
             let mut doc = make(&format!("font-variant-caps:{caps}"));
             let actual = doc.frame(viewport());
             assert!(doc.diagnostics().is_empty());
-            assert_eq!(glyphs(&actual), glyphs(&frame), "{caps}, svg={svg}");
-            assert_eq!(doc.render(&actual, 1.0).pixels, expected, "{caps}, svg={svg}");
+            assert_eq!(glyphs(&actual), glyphs(&frame), "{caps}, {within:?}");
+            assert_eq!(doc.render(&actual, 1.0).pixels, expected, "{caps}, {within:?}");
         }
     }
 }

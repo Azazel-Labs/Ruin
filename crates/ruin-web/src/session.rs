@@ -10,7 +10,7 @@ use ruin::{Gesture, Input, KeyEvent, NodeId, PadAxis, PadButton, PadKind, Screen
 use crate::files::SessionFiles;
 use crate::inspector::{Inspector, Routed};
 use crate::protocol::{DragPhase, Edit, Message, PointerEvent, PointerPhase, Target};
-use crate::{Page, drag_data, drag_json, modifiers, pointer, screen_density};
+use crate::{PEN_ERASER, Page, drag_data, drag_json, modifiers, pointer, screen_density};
 
 /// The most templates a page keeps parsed for inserts: past it they're parsed afresh.
 const TEMPLATES: usize = 64;
@@ -459,7 +459,7 @@ impl Page {
                     Some(on) => *on,
                     None => !doc.has_class_id(n, id).map_err(|e| e.to_string())?,
                 };
-                doc.set_class_id(n, id, on).map_err(|e| e.to_string())?;
+                doc.set_class_id(n, id, on).result().map_err(|e| e.to_string())?;
             }
             Edit::SetStyle {
                 target,
@@ -467,7 +467,9 @@ impl Page {
                 value,
             } => {
                 let n = node(doc, target)?;
-                doc.set_style(n, property, Some(value)).map_err(|e| e.to_string())?;
+                doc.set_style(n, property, Some(value))
+                    .result()
+                    .map_err(|e| e.to_string())?;
             }
             Edit::Insert { parent, html } => {
                 let parent = node(doc, parent)?;
@@ -519,7 +521,11 @@ fn pointer_input(e: &PointerEvent) -> Input<'static> {
     };
     let p = pointer(
         kind,
-        e.kind == ruin::PointerKind::Eraser,
+        if e.kind == ruin::PointerKind::Eraser {
+            PEN_ERASER
+        } else {
+            0
+        },
         // Only told apart from the others' by it: one below zero is a number of its own as well.
         e.id.cast_unsigned(),
         (e.x, e.y),

@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use crate::components::{PopupSide, TOOLTIP_FRAMES, split_fraction, split_percent};
 
-use crate::im::{Kind, Response, SplitAt, Ui, mix, shown_part};
+use crate::im::{Kind, Response, Selected, SplitAt, Ui, mix, shown_part};
 
 /// Mixed into a widget's id to make the id of its tooltip.
 const TOOLTIP: u64 = 0x7001_7139;
@@ -60,14 +60,13 @@ impl Ui<'_> {
         *fraction = at.fraction;
         // The first pane's share, as the splitter left it.
         if let Some(p) = at.first {
-            let pane = self.slot(p).node;
             let f = split_percent(at.fraction);
             if self.slot(p).shown != f {
                 self.cx.slots[p as usize].shown = f;
                 let mut buf = std::mem::take(&mut self.cx.scratch);
                 buf.clear();
                 _ = write!(buf, "flex-basis: {f}%");
-                self.doc.set_attr(pane, "style", Some(&buf));
+                self.cx.set_own_style(self.doc, p, &buf);
                 self.cx.scratch = buf;
             }
         }
@@ -150,14 +149,14 @@ impl Ui<'_> {
         self.inside(s, build)
     }
 
-    /// A toolbar's button, shown pressed while `on`: give it an icon with [`Ui::icon`] first, and a label of
+    /// A toolbar's button, shown pressed when `selected` says so: give it an icon with [`Ui::icon`] first, and a label of
     /// `"##name"` to show the icon alone.
     #[track_caller]
-    pub fn tool(&mut self, label: &str, on: bool) -> Response {
+    pub fn tool(&mut self, label: &str, selected: Selected) -> Response {
         let s = self.widget(Kind::Tool, Some(label));
         self.set_label(s, shown_part(label));
         let node = self.slot(s).node;
-        self.doc.set_class(node, "on", on);
+        self.doc.set_class(node, "on", selected == Selected::Yes);
         let clicked = self.slot(s).input.clicks > 0;
         self.response(s, clicked, false)
     }

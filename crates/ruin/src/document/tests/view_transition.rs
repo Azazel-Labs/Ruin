@@ -334,7 +334,7 @@ fn a_page_that_changes_its_looks_meanwhile_is_patched() {
     for (name, change) in [
         (
             "hover",
-            Box::new(move |d: &mut Document| d.set_hovered(User::FIRST, Some(b))) as Box<dyn Fn(&mut Document)>,
+            Box::new(move |d: &mut Document| _ = d.set_hovered(User::FIRST, Some(b))) as Box<dyn Fn(&mut Document)>,
         ),
         ("text color", Box::new(move |d| _ = d.set_class(b, "lit", true))),
         ("what travels", Box::new(move |d| _ = d.set_class(a, "lit", true))),
@@ -503,7 +503,7 @@ fn a_page_is_itself_again_after_a_transition() {
                 if skip {
                     assert!(d.skip_view_transition())
                 } else {
-                    d.set_time(2.0)
+                    _ = d.set_time(2.0)
                 }
             });
             assert!(!doc.in_view_transition());
@@ -531,7 +531,7 @@ fn the_samples_are_themselves_after_a_transition() {
                 if skip {
                     _ = d.skip_view_transition()
                 } else {
-                    d.set_time(1.6)
+                    _ = d.set_time(1.6)
                 }
             });
             assert!(!doc.in_view_transition(), "{}", path.display());

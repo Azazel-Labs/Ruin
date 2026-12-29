@@ -39,11 +39,12 @@
 
 #![cfg_attr(abi, values(RuinPipeline3d = RUIN_PIPELINE3D_*))]
 
+use ruin::Change;
 use std::sync::LazyLock;
 
 use ruin::render::{Passes3d, Pipeline3d, RenderCore};
 
-use crate::ffi::{RuinStatus, RuinStr, guard, put, with, with_status};
+use crate::ffi::{RuinChange, RuinStr, guard, put, with, with_change};
 use crate::render::RuinCore;
 
 /// The floats of a call's uniforms ([`ruin_core_uniforms3d`]).
@@ -203,17 +204,18 @@ impl Views {
 ///
 /// `core` is null or a live core.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_core_set_draws_3d(core: *mut RuinCore, draws: bool) -> RuinStatus {
+pub unsafe extern "C" fn ruin_core_set_draws_3d(core: *mut RuinCore, draws: bool) -> RuinChange {
     // SAFETY: the caller promises `core` is null or live.
     unsafe {
-        with_status(core, |c| {
-            if c.views3d.kept.is_some() != draws {
+        with_change(core, |c| {
+            let changed = c.views3d.kept.is_some() != draws;
+            if changed {
                 c.views3d = Views {
                     kept: draws.then(Passes3d::new),
                     ..Views::default()
                 };
             }
-            Ok(())
+            Ok(Change::when(changed))
         })
     }
 }

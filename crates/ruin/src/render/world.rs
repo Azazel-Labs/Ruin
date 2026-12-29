@@ -3,6 +3,8 @@
 
 use std::ops::Range;
 
+pub use crate::style::Bend;
+
 use super::records::{ClipRecord, Hot};
 use super::stats::{part_of, push_run};
 use super::{
@@ -22,7 +24,8 @@ pub struct SceneDepth {
     /// Where the view is in the depth texture, in its texels: x, y, width, height.
     pub view: [f32; 4],
     /// What makes a depth `d` of the texture's a distance along the view: `1 / (d * decode[0] + decode[1])`. See
-    /// [`SceneDepth::reversed`], [`SceneDepth::reversed_far`] and [`SceneDepth::forward`].
+    /// [`SceneDepth::reversed`], [`SceneDepth::reversed_far`] and [`SceneDepth::forward`]. An orthographic camera's
+    /// depths go evenly, and it's `d * decode[0] + decode[1]` ([`SceneDepth::orthographic`]).
     pub decode: [f32; 2],
 }
 
@@ -42,6 +45,14 @@ impl SceneDepth {
     /// One that's 0 at the near plane and 1 at the far one.
     pub fn forward(view: [f32; 4], near: f32, far: f32) -> SceneDepth {
         let decode = [1.0 / far - 1.0 / near, 1.0 / near];
+        SceneDepth { view, decode }
+    }
+
+    /// An orthographic camera's, whose depth of 0 is `at_0` scene units away and of 1 `at_1`: the far plane and the near
+    /// one where depth is reversed, and the other way round where it isn't. It's for a 3D view whose own camera is
+    /// orthographic too ([`Camera::orthographic`](crate::view3d::Camera::orthographic)), and not for a page in the world.
+    pub fn orthographic(view: [f32; 4], at_0: f32, at_1: f32) -> SceneDepth {
+        let decode = [at_1 - at_0, at_0];
         SceneDepth { view, decode }
     }
 }
@@ -70,9 +81,8 @@ pub struct WorldView {
     /// The page's size in its pixels, and how many of them a CSS pixel is.
     pub page: [f32; 2],
     pub scale: f32,
-    /// How far around its reader the panel goes, in degrees (`Document::curve`): 0 is flat, and less than 0 bulges toward
-    /// the reader.
-    pub curve: f32,
+    /// How the panel goes around its reader (`Document::host_bend`).
+    pub bend: Bend,
     /// The distance to the camera's near plane.
     pub near: f32,
     pub depth: SceneDepth,
@@ -99,7 +109,7 @@ impl WorldView {
             view,
             page,
             scale: 1.0,
-            curve: 0.0,
+            bend: Bend::FLAT,
             near: 0.01,
             depth,
             brightness: 1.0,
@@ -131,28 +141,33 @@ impl WorldView {
         let ray_y = apply([0.0, -2.0 / height, 0.0]);
         let with = |v: [f64; 3], w: f32| [v[0] as f32, v[1] as f32, v[2] as f32, w];
         let clip = |r: usize| self.panel_to_clip.map(|c| c[r]);
-        let radius = match self.curve.abs() < 0.05 {
-            true => 0.0,
-            false => self.page[0] / self.curve.to_radians(),
+        let radius = self.bend.radius(self.page).unwrap_or(0.0);
+        // The shader bends about y alone: for one about x, the space it bends in has x and y in each other's places.
+        let (way, about_x) = match self.bend {
+            _ if radius == 0.0 => (0.0, false),
+            Bend::Y(_) => (0.0, false),
+            Bend::X(_) => (1.0, true),
+            _ => (2.0, false),
         };
+        let turned = |[x, y, z, w]: [f32; 4]| if about_x { [y, x, z, w] } else { [x, y, z, w] };
         if radius == 0.0 && eye[2] <= 0.0 && self.behind <= 0.0 {
             return None;
         }
         let depth = self.depth.view;
-        let (mark, mark_color) = self.pointer.map_or(([0.0; 4], [0.0; 4]), |p| {
+        let (mark, mark_color) = self.pointer.map_or(([0.0, 0.0, 0.0, way], [0.0; 4]), |p| {
             let ring = if p.pressed { 7.0 } else { 11.0 };
             let [r, g, b, a] = p.color;
             let at = p.at.map(|v| v * self.scale);
-            ([at[0], at[1], ring * self.scale, 0.0], [r * a, g * a, b * a, a])
+            ([at[0], at[1], ring * self.scale, way], [r * a, g * a, b * a, a])
         });
         let rows = [
-            clip(0),
-            clip(1),
-            clip(3),
-            with(eye, radius),
-            with(ray, crate::paint::WORLD_PERSPECTIVE * self.scale),
-            with(ray_x, self.near),
-            with(ray_y, 1.0 / self.scale),
+            turned(clip(0)),
+            turned(clip(1)),
+            turned(clip(3)),
+            turned(with(eye, radius)),
+            turned(with(ray, crate::paint::WORLD_PERSPECTIVE * self.scale)),
+            turned(with(ray_x, self.near)),
+            turned(with(ray_y, 1.0 / self.scale)),
             [self.page[0], self.page[1], self.view[2], self.view[3]],
             [self.view[0], self.view[1], self.depth.decode[0], self.depth.decode[1]],
             [depth[2] / self.view[2], depth[3] / self.view[3], depth[0], depth[1]],
@@ -463,9 +478,14 @@ mod tests {
 
     #[test]
     fn a_curve_is_the_page_wrapped_around_a_radius() {
-        let world = |curve| WorldView { curve, ..view() }.record().unwrap()[3][3];
-        assert!((world(180.0) - 400.0 / std::f32::consts::PI).abs() < 1e-3);
-        assert!(world(-90.0) < 0.0);
+        let world = |bend| WorldView { bend, ..view() }.record().unwrap()[3][3];
+        let half = |bend, long: f32| assert!((world(bend) - long / std::f32::consts::PI).abs() < 1e-3, "{bend:?}");
+        half(Bend::Y(180.0), 400.0);
+        half(Bend::X(180.0), 200.0);
+        half(Bend::Dome(180.0), 400.0);
+        assert!(world(Bend::Y(-90.0)) < 0.0);
+        // No farther than it can go.
+        assert_eq!(world(Bend::Dome(300.0)), world(Bend::Dome(180.0)));
     }
 
     #[test]

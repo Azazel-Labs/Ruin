@@ -34,7 +34,7 @@ pub fn set(doc: &mut Document, view: NodeId, id: &str, markup: &str) -> Result<(
 
 /// Looks at a view from `eye` toward `target`, `fov` degrees of it from its top to its bottom.
 pub fn look(doc: &mut Document, view: NodeId, eye: Vector3, target: Vector3, fov: f32) {
-    doc.set_camera(view, Camera::look_at(place(eye), place(target)).fov_deg(fov));
+    doc.set_camera3d(view, Camera::look_at(place(eye), place(target)).fov_deg(fov));
 }
 
 /// What `f` does with node `node` of the scene in `view`, if there is one.
@@ -47,7 +47,7 @@ fn change<R>(doc: &mut Document, view: NodeId, node: &str, f: impl FnOnce(&mut S
 /// Sets a property of a node, as in its markup: `fill`, `stroke`, `opacity`.
 pub fn set_property(doc: &mut Document, view: NodeId, node: &str, name: &str, value: &str) -> Result<(), String> {
     match change(doc, view, node, |scene, at| scene.set_property(at, name, value)) {
-        Some(set) => set.map_err(|e| e.to_string()),
+        Some(set) => set.result().map(|_| ()).map_err(|e| e.to_string()),
         None => Err("no such node".to_owned()),
     }
 }

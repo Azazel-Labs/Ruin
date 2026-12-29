@@ -10,6 +10,7 @@ use std::f32::consts::PI;
 use std::sync::Arc;
 
 pub use parse::{parse_numbers, parse_path_data, parse_transform};
+pub use ruin_layout::fx::Polyline;
 
 pub type Point = [f32; 2];
 
@@ -239,6 +240,26 @@ pub fn projective_bounds(m: &Projective, r: [f32; 4]) -> Option<[f32; 4]> {
     (out[0] <= out[2] && out[1] <= out[3]).then_some(out)
 }
 
+/// Which of the two arcs between the same points on an ellipse: SVG's large-arc flag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ArcSize {
+    /// Half the ellipse or less.
+    Small,
+    /// Half the ellipse or more.
+    Large,
+}
+
+ruin_css::when!(ArcSize: Large else Small);
+
+/// Which way an arc turns, as it's seen on the page, where y goes down: SVG's sweep flag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ArcTurn {
+    Counterclockwise,
+    Clockwise,
+}
+
+ruin_css::when!(ArcTurn: Clockwise else Counterclockwise);
+
 /// One step of a path. `Move` starts a subpath, `Close` ends one with a line back to its start.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Seg {
@@ -411,8 +432,9 @@ impl PathBuilder {
     }
 
     /// An elliptical arc to `p`, as SVG's `A` command draws it: radii `rx`, `ry`, the ellipse turned by `rotation`
-    /// degrees, taking the large or small way round, and sweeping clockwise (in y-down coordinates) or not.
-    pub fn arc_to(&mut self, rx: f32, ry: f32, rotation: f32, large: bool, sweep: bool, p: Point) {
+    /// degrees, taking the large or small way round, and turning one way or the other.
+    pub fn arc_to(&mut self, rx: f32, ry: f32, rotation: f32, size: ArcSize, turn: ArcTurn, p: Point) {
+        let (large, sweep) = (size == ArcSize::Large, turn == ArcTurn::Clockwise);
         let p0 = self.cur;
         if p0 == p {
             return;
@@ -483,13 +505,13 @@ impl PathBuilder {
         }
         self.move_to([x + rx, y]);
         self.line_to([x + w - rx, y]);
-        self.arc_to(rx, ry, 0.0, false, true, [x + w, y + ry]);
+        self.arc_to(rx, ry, 0.0, ArcSize::Small, ArcTurn::Clockwise, [x + w, y + ry]);
         self.line_to([x + w, y + h - ry]);
-        self.arc_to(rx, ry, 0.0, false, true, [x + w - rx, y + h]);
+        self.arc_to(rx, ry, 0.0, ArcSize::Small, ArcTurn::Clockwise, [x + w - rx, y + h]);
         self.line_to([x + rx, y + h]);
-        self.arc_to(rx, ry, 0.0, false, true, [x, y + h - ry]);
+        self.arc_to(rx, ry, 0.0, ArcSize::Small, ArcTurn::Clockwise, [x, y + h - ry]);
         self.line_to([x, y + ry]);
-        self.arc_to(rx, ry, 0.0, false, true, [x + rx, y]);
+        self.arc_to(rx, ry, 0.0, ArcSize::Small, ArcTurn::Clockwise, [x + rx, y]);
         self.close();
     }
 
@@ -509,8 +531,8 @@ impl PathBuilder {
         self.close();
     }
 
-    /// A polyline through `points`, closed into a polygon with `close`.
-    pub fn polyline(&mut self, points: &[Point], close: bool) {
+    /// A polyline through `points`, or the polygon they're the corners of for [`Polyline::Closed`].
+    pub fn polyline(&mut self, points: &[Point], line: Polyline) {
         let Some((&first, rest)) = points.split_first() else {
             return;
         };
@@ -518,7 +540,7 @@ impl PathBuilder {
         for &p in rest {
             self.line_to(p);
         }
-        if close {
+        if line == Polyline::Closed {
             self.close();
         }
     }
@@ -718,7 +740,7 @@ pub fn dash(polylines: &Polylines, d: &Dash, out: &mut Polylines) {
         .sum();
     if total / period > 100_000.0 {
         for (l, closed) in polylines.iter() {
-            out.push_run(l.iter().copied(), closed);
+            out.push_run(l.iter().copied(), Polyline::when(closed));
         }
         return;
     }
@@ -752,7 +774,7 @@ pub fn dash(polylines: &Polylines, d: &Dash, out: &mut Polylines) {
                 let p = if l > 0.0 { lerp(a, b, t / l) } else { a };
                 out.push(p);
                 if k % 2 == 0 {
-                    out.end(false);
+                    out.end(Polyline::Open);
                 }
                 k = (k + 1) % lengths.len();
                 remain = lengths[k];
@@ -766,12 +788,12 @@ pub fn dash(polylines: &Polylines, d: &Dash, out: &mut Polylines) {
             if closed && starts_on && out.len() == first_out {
                 // Never off: the whole subpath, still closed.
                 out.discard_open();
-                out.push_run(line.iter().copied(), true);
+                out.push_run(line.iter().copied(), Polyline::Closed);
             } else if closed && starts_on {
                 // The last dash runs into the first, through the start.
                 out.join_open_before(first_out);
             } else {
-                out.end(false);
+                out.end(Polyline::Open);
             }
         } else {
             // Points of a gap's end that no dash took up.
@@ -924,14 +946,14 @@ impl Polylines {
     }
 
     /// Adds a whole run.
-    pub fn push_run(&mut self, points: impl IntoIterator<Item = Point>, closed: bool) {
+    pub fn push_run(&mut self, points: impl IntoIterator<Item = Point>, line: Polyline) {
         self.points.extend(points);
-        self.flush(closed);
+        self.flush(line == Polyline::Closed);
     }
 
     /// Ends the open run: kept when it has two points, or one that isn't closed.
-    pub fn end(&mut self, closed: bool) {
-        self.flush(closed);
+    pub fn end(&mut self, line: Polyline) {
+        self.flush(line == Polyline::Closed);
     }
 
     /// The open run's points.
@@ -1044,7 +1066,7 @@ pub fn stroke(polylines: &Polylines, s: &Stroke, scale: f32, out: &mut Polylines
                 let (sn, cs) = (2.0 * PI * i as f32 / sides as f32).sin_cos();
                 [c[0] + hw * cs, c[1] + hw * sn]
             }),
-            true,
+            Polyline::Closed,
         );
     };
     let add = |p: Point, d: Point, k: f32| [p[0] + d[0] * k, p[1] + d[1] * k];
@@ -1072,7 +1094,7 @@ pub fn stroke(polylines: &Polylines, s: &Stroke, scale: f32, out: &mut Polylines
                             [p[0] + hw, p[1] + hw],
                             [p[0] - hw, p[1] + hw],
                         ],
-                        true,
+                        Polyline::Closed,
                     ),
                     LineCap::Butt => {}
                 }
@@ -1104,7 +1126,7 @@ pub fn stroke(polylines: &Polylines, s: &Stroke, scale: f32, out: &mut Polylines
             }
             out.push_run(
                 [add(a, nrm, 1.0), add(b, nrm, 1.0), add(b, nrm, -1.0), add(a, nrm, -1.0)],
-                true,
+                Polyline::Closed,
             );
         }
         // Joins at every vertex between two segments.
@@ -1139,9 +1161,9 @@ pub fn stroke(polylines: &Polylines, s: &Stroke, scale: f32, out: &mut Polylines
                         let (sn, cs) = (a0 + sweep * k as f32 / steps as f32).sin_cos();
                         out.push([p[0] + hw * cs, p[1] + hw * sn]);
                     }
-                    out.end(true);
+                    out.end(Polyline::Closed);
                 }
-                LineJoin::Bevel => out.push_run([p, q0, q1], true),
+                LineJoin::Bevel => out.push_run([p, q0, q1], Polyline::Closed),
                 LineJoin::Miter => {
                     // The miter's length over the stroke width is 1 / sin(half the angle between segments).
                     let ratio = 1.0 / ((1.0 + dot) / 2.0).max(0.0).sqrt();
@@ -1149,9 +1171,9 @@ pub fn stroke(polylines: &Polylines, s: &Stroke, scale: f32, out: &mut Polylines
                     let bl = bis[0].hypot(bis[1]);
                     if ratio <= s.miter_limit && bl > 1e-6 {
                         let tip = add(p, [bis[0] / bl, bis[1] / bl], side * hw * ratio);
-                        out.push_run([p, q0, tip, q1], true);
+                        out.push_run([p, q0, tip, q1], Polyline::Closed);
                     } else {
-                        out.push_run([p, q0, q1], true);
+                        out.push_run([p, q0, q1], Polyline::Closed);
                     }
                 }
             }

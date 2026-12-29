@@ -62,9 +62,20 @@ fn byte(v: f32) -> u8 {
     (v.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
-/// Writes `rgba`'s hex code to `buf`: `#RRGGBB`, and `#RRGGBBAA` with `alpha`.
-pub fn write_hex(rgba: [f32; 4], alpha: bool, buf: &mut String) {
-    let n = if alpha { 4 } else { 3 };
+/// How [`write_hex`] writes a color.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Hex {
+    /// `#RRGGBB`, leaving its alpha out.
+    Rgb,
+    /// `#RRGGBBAA`.
+    Rgba,
+}
+
+ruin_css::when!(Hex: Rgba else Rgb);
+
+/// Writes `rgba`'s hex code to `buf`, as `hex` says.
+pub fn write_hex(rgba: [f32; 4], hex: Hex, buf: &mut String) {
+    let n = if hex == Hex::Rgba { 4 } else { 3 };
     buf.push('#');
     for &c in &rgba[..n] {
         _ = write!(buf, "{:02X}", byte(c));
@@ -179,10 +190,10 @@ mod tests {
     #[test]
     fn hex_codes() {
         let mut buf = String::new();
-        write_hex([1.0, 0.5, 0.0, 0.25], true, &mut buf);
+        write_hex([1.0, 0.5, 0.0, 0.25], Hex::Rgba, &mut buf);
         assert_eq!(buf, "#FF800040");
         buf.clear();
-        write_hex([1.0, 0.5, 0.0, 0.25], false, &mut buf);
+        write_hex([1.0, 0.5, 0.0, 0.25], Hex::Rgb, &mut buf);
         assert_eq!(buf, "#FF8000");
         assert_eq!(parse_hex("#ff8000"), Some([1.0, 128.0 / 255.0, 0.0, 1.0]));
         assert_eq!(parse_hex(" f80 "), Some([1.0, 136.0 / 255.0, 0.0, 1.0]));

@@ -591,7 +591,8 @@ fn lottie_effects_match_the_cpu_reference() {
         } else {
             std::fs::read_to_string(dir.join(format!("{c}.json"))).unwrap()
         };
-        let warnings = doc.set_animation(&format!("{c}.json"), &json).unwrap();
+        doc.set_animation(&format!("{c}.json"), &json).unwrap();
+        let warnings = doc.animation_warnings(&format!("{c}.json"));
         // The stroke's brush is said to be drawn hard.
         assert_eq!(warnings.len(), usize::from(c == "effect-stroke"), "{c}: {warnings:?}");
     }
@@ -700,7 +701,8 @@ fn lottie_text_matches_the_cpu_reference() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conform/lottie/cases");
     for c in cases {
         let json = std::fs::read_to_string(dir.join(format!("{c}.json"))).unwrap();
-        let warnings = doc.set_animation(&format!("{c}.json"), &json).unwrap();
+        doc.set_animation(&format!("{c}.json"), &json).unwrap();
+        let warnings = doc.animation_warnings(&format!("{c}.json"));
         assert!(warnings.is_empty(), "{c}: {warnings:?}");
     }
     let viewport = Viewport {
@@ -874,7 +876,8 @@ fn lottie_merge_paths_match_the_cpu_reference() {
     );
     let html = r#"<html><body style="margin: 0; background: white"><lottie src="merge.json" width="100" height="100" loop></lottie></body></html>"#;
     let mut doc = Document::from_html("merge.html", html);
-    let warnings = doc.set_animation("merge.json", &json).unwrap();
+    doc.set_animation("merge.json", &json).unwrap();
+    let warnings = doc.animation_warnings("merge.json");
     assert!(warnings.is_empty(), "{warnings:?}");
     let viewport = Viewport {
         width: 110.0,
@@ -962,7 +965,8 @@ fn lottie_effects_patch_their_parameters_in_place() {
     let html = format!("<html><body style='margin:0;background:white'>{tags}</body></html>");
     let mut doc = Document::from_html("patched-effects.html", &html);
     for (c, json) in &cases {
-        let warnings = doc.set_animation(&format!("{c}.json"), json).unwrap();
+        doc.set_animation(&format!("{c}.json"), json).unwrap();
+        let warnings = doc.animation_warnings(&format!("{c}.json"));
         assert!(warnings.is_empty(), "{c}: {warnings:?}");
     }
     let viewport = Viewport {

@@ -119,7 +119,7 @@ fn the_workflows_use_the_same_versions() {
 }
 
 /// A new sample with a folder of its own is a platform in the list, or is named here as needing only Rust (and `lua`
-/// an interpreter, which its README names).
+/// and `luax` an interpreter, which their READMEs name).
 #[test]
 fn every_sample_with_a_folder_is_in_the_list() {
     let only_rust = [
@@ -130,6 +130,7 @@ fn every_sample_with_a_folder_is_in_the_list() {
         "film",
         "fonts",
         "lua",
+        "luax",
         "lumina",
         "novel",
         "python",

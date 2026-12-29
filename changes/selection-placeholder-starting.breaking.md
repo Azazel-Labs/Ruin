@@ -4,3 +4,5 @@
   whether it's in a text field (`false` for text on the page). Code that makes one sets both.
 - Breaking: `sheet::Rule` gains `starting`, whether the rule is in `@starting-style`. Code that makes a `Rule` sets it to
   `false`.
+
+<!-- upgrade: none, a compiler finds it -->

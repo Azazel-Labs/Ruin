@@ -13,13 +13,13 @@
 //!
 //! ```
 //! # extern crate ruin_layout as ruin;
-//! use ruin::fx::{Fill, Fx, Stroke, cpu};
+//! use ruin::fx::{Fill, Fx, Polyline, Stroke, cpu};
 //! use ruin::style::values::Color;
 //!
 //! let mut fx = Fx::new();
 //! let blue = Color::rgba(0.4, 0.7, 1.0, 1.0);
 //! fx.line([10.0, 10.0], [90.0, 30.0], &Stroke::new(3.0, blue).glow(6.0, 0.8).add());
-//! fx.polyline(&[[10.0, 50.0], [40.0, 70.0], [70.0, 50.0], [90.0, 70.0]], false, &Stroke::new(2.0, blue).dash(6.0, 4.0));
+//! fx.polyline(&[[10.0, 50.0], [40.0, 70.0], [70.0, 50.0], [90.0, 70.0]], Polyline::Open, &Stroke::new(2.0, blue).dash(6.0, 4.0));
 //! fx.disc([50.0, 85.0], 6.0, &Fill::new(Color::WHITE));
 //! let image = cpu::render(&fx, (100, 100), cpu::Placement::default(), Color::BLACK);
 //! assert_eq!(image.width, 100);
@@ -146,6 +146,15 @@ pub struct Glow {
     pub radius: f32,
     pub strength: f32,
 }
+
+/// Whether a line through points stops at the last or goes back to the first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Polyline {
+    Open,
+    Closed,
+}
+
+ruin_css::when!(Polyline: Closed else Open);
 
 /// How a line, polyline, ring or arc is drawn.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -373,17 +382,17 @@ impl Fx {
         self.stroke_points(&[a, b], None, false, stroke);
     }
 
-    /// A line through `points`, the segments meeting in round joins, back to the first when `closed`. Where
+    /// A line through `points`, the segments meeting in round joins, back to the first for [`Polyline::Closed`]. Where
     /// segments meet each pixel is covered once, so a translucent polyline has no darker joints. A gradient
     /// and dashes run along its whole length.
-    pub fn polyline(&mut self, points: &[[f32; 2]], closed: bool, stroke: &Stroke) {
-        self.stroke_points(points, None, closed, stroke);
+    pub fn polyline(&mut self, points: &[[f32; 2]], line: Polyline, stroke: &Stroke) {
+        self.stroke_points(points, None, line == Polyline::Closed, stroke);
     }
 
     /// [`Fx::polyline`] with its width given at each point, changing smoothly between them: a bolt that's
     /// thin at its ends, a brush stroke. `widths` has a width per point (the stroke's width for any missing).
-    pub fn polyline_widths(&mut self, points: &[[f32; 2]], widths: &[f32], closed: bool, stroke: &Stroke) {
-        self.stroke_points(points, Some(widths), closed, stroke);
+    pub fn polyline_widths(&mut self, points: &[[f32; 2]], widths: &[f32], line: Polyline, stroke: &Stroke) {
+        self.stroke_points(points, Some(widths), line == Polyline::Closed, stroke);
     }
 
     fn stroke_points(&mut self, points: &[[f32; 2]], widths: Option<&[f32]>, closed: bool, stroke: &Stroke) {

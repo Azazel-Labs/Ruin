@@ -149,8 +149,7 @@ fn open(scene: Scene) -> Result<(Document, Viewport), String> {
         Scene::GridStart | Scene::GridCell => (doc("grid.html", &grid_html()), viewport(WIDTH, TABLE_HEIGHT)),
         Scene::Spinners => {
             let mut d = doc("spinners.html", &spinners_html());
-            d.set_animation("spinner.json", SPINNER_JSON)
-                .map_err(|e| format!("the spinner doesn't parse: {e}"))?;
+            compat::set_animation(&mut d, "spinner.json", SPINNER_JSON)?;
             (d, viewport(WIDTH, SPINNERS_HEIGHT))
         }
         #[cfg(all(ruin_stress_page, any(ruin_events, ruin_drain_events)))]
@@ -178,6 +177,11 @@ fn open(scene: Scene) -> Result<(Document, Viewport), String> {
             drop(crate::hud::mount(&mut d));
             (d, hud_viewport())
         }
+        #[cfg(ruin_gizmos)]
+        Scene::Gizmos => (
+            doc("gizmos.html", crate::gizmos::HTML),
+            viewport(WIDTH, crate::gizmos::HEIGHT),
+        ),
         Scene::Scrolling => (doc("rows.html", &rows_html()), viewport(WIDTH, LIST_HEIGHT)),
         Scene::Document { skips } | Scene::OpenDocument { skips } => (
             doc("document.html", &document_html(skips)),
@@ -303,6 +307,10 @@ fn hover_recorded(gpu: &mut Option<Gpu>, submit: &mut dyn FnMut(), frames: Frame
     use ruin::render::{FrameCosts, FrameRecorder};
     // The elements the inspector keeps of each frame.
     const ELEMENTS: usize = 40;
+    #[cfg(ruin_cost_source)]
+    const DRAWN: ruin::render::CostSource = ruin::render::CostSource::Renderer;
+    #[cfg(not(ruin_cost_source))]
+    const DRAWN: bool = true;
     let (mut doc, at) = opened(Scene::HoverRecorded);
     doc.update(at);
     let centers = button_centers(&doc);
@@ -321,7 +329,7 @@ fn hover_recorded(gpu: &mut Option<Gpu>, submit: &mut dyn FnMut(), frames: Frame
     recorder.start();
     for i in 0..recorder.capacity() {
         change(&mut doc, i);
-        assert!(recorder.record(&doc, &first, true, ELEMENTS), "a frame to record");
+        assert!(recorder.record(&doc, &first, DRAWN, ELEMENTS), "a frame to record");
     }
     upload(gpu, &mut doc, Damage::Full);
     submit();
@@ -336,7 +344,7 @@ fn hover_recorded(gpu: &mut Option<Gpu>, submit: &mut dyn FnMut(), frames: Frame
             let frame = doc.current().expect("a frame");
             let costs = renderer.map(|r| r.core().costs(&frame.display_list));
             stages::lap("costs");
-            recorder.record(&doc, costs.as_ref().unwrap_or(&first), true, ELEMENTS);
+            recorder.record(&doc, costs.as_ref().unwrap_or(&first), DRAWN, ELEMENTS);
             stages::lap("record");
             uploaded
         },
@@ -674,6 +682,25 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
                 frames,
                 |i| {
                     let damage = hud_frame(&mut doc, app.as_mut(), setup + i, at);
+                    upload(gpu, &mut doc, damage)
+                },
+                &mut submit,
+            )
+        }
+        #[cfg(ruin_gizmos)]
+        Scene::Gizmos => {
+            let (mut doc, at) = opened(scene);
+            let mut level = crate::gizmos::Level::new(&mut doc);
+            let damage = doc.update(at);
+            upload(gpu, &mut doc, damage);
+            level.press(&mut doc);
+            let damage = doc.update(at);
+            upload(gpu, &mut doc, damage);
+            measure_with(
+                frames,
+                |i| {
+                    level.drag(&mut doc, i);
+                    let damage = doc.update(at);
                     upload(gpu, &mut doc, damage)
                 },
                 &mut submit,

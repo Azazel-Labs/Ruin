@@ -33,6 +33,8 @@ Don't assume that CSS which works in a browser works here. Look it up, then let 
 
 ### Versions
 
+`ruin upgrade` in a project's folder shows what a newer Ruin has other names for in its pages, styles and code, and what it can't change by itself, with what to do there. `ruin upgrade --write` makes the changes. Install the new `ruin` command first.
+
 Ruin releases often, and its API still changes between versions. The links below are to the newest code, on `main`, which may be ahead of the version you have. The `ruin` crate has a copy of this file (`llms.txt`, beside its `Cargo.toml`) whose links are to its own version. If yours has none, put the version's tag (such as `v0.218.0`) in place of `main` in a link.
 
 ## Documentation
@@ -42,6 +44,7 @@ The guide is long: fetch it once and search it by heading. The links to its part
 - [Guide](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md): everything about building with Ruin
 - [What it supports](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#what-it-supports): the markup, selectors and CSS, in words
 - [From Rust](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#from-rust): the crate's features, changing a live page, events, lists and elements of your own
+- [Dialogs and popovers](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#dialogs-and-popovers): `<dialog>`, `popover` and the buttons that open them, with no code
 - [Immediate mode](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#immediate-mode): `ruin::im`
 - [A window an app owns](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#a-window-an-app-owns): Ruin in a window you made yourself
 - [A window something else made](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#a-window-something-else-made): a page in a window you have a handle of
@@ -75,6 +78,7 @@ Each release has the plugins for Unreal, Unity, Godot, Bevy, macroquad and Lumin
 - [Python](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/python.md): a window or an image of a page that shows ordinary Python values
 - [A library with only what your app needs](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/wrappers.md): `cargo xtask wrappers` builds the C library with the features an app names, and writes the header, C# and Lua that go with it
 - [Any other language](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/other-languages.md): the C API as JSON, [`ruin.abi.json`](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/crates/ruin-capi/include/ruin.abi.json), to generate a wrapper from
+- [A way of your own to write Ruin](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/front-ends.md): a language or builder beside markup and immediate mode, over `ruin::reconcile` or `ruin_reconciler_*`, with [Lua that has HTML and CSS in it](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/luax/README.md) as the sample
 - [Pages in a 3D world](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/world.md): panels in a game's world, drawn straight into its frame, with widgets that stand off them, and curves
 - [An engine of your own](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/engines.md): drawing Ruin with your own renderer, and [its 3D views](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/backend3d/README.md) on your own GPU
 - [Consoles](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/consoles.md): for a licensed studio, what the C library needs of a platform and [what to run there first](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/c/first.c); no console has been tested

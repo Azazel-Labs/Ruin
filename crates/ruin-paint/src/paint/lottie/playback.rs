@@ -55,11 +55,11 @@ impl Playback {
         }
     }
 
-    /// Frames into the stretch at `time`, gone round when `looping`, else held within it.
-    fn kept(&self, a: &Animation, time: f64, looping: bool) -> f64 {
+    /// Frames into the stretch at `time`, gone round for [`Repeat::Loop`], else held within it.
+    fn kept(&self, a: &Animation, time: f64, repeat: Repeat) -> f64 {
         let (_, len) = self.range(a);
         let p = self.position(a, time);
-        if looping && len > 0.0 {
+        if repeat == Repeat::Loop && len > 0.0 {
             p.rem_euclid(len)
         } else {
             // Just before the end, so what ends there is still drawn.
@@ -68,15 +68,16 @@ impl Playback {
     }
 
     /// The frame shown at clock time `time`.
-    pub fn frame(&self, a: &Animation, time: f64, looping: bool) -> f32 {
+    pub fn frame(&self, a: &Animation, time: f64, repeat: Repeat) -> f32 {
         if *self == Playback::default() {
-            return a.frame_at(time, looping);
+            return a.frame_at(time, repeat);
         }
-        self.range(a).0 + self.kept(a, time, looping) as f32
+        self.range(a).0 + self.kept(a, time, repeat) as f32
     }
 
     /// Whether the frame shown still changes after `time`.
-    pub fn moving(&self, a: &Animation, time: f64, looping: bool) -> bool {
+    pub fn moving(&self, a: &Animation, time: f64, repeat: Repeat) -> bool {
+        let looping = repeat == Repeat::Loop;
         if *self == Playback::default() {
             return looping || time < a.duration();
         }
@@ -93,9 +94,9 @@ impl Playback {
     }
 
     /// The same, playing on from where it is at `time`.
-    pub fn from_now(&self, a: &Animation, time: f64, looping: bool) -> Playback {
+    pub fn from_now(&self, a: &Animation, time: f64, repeat: Repeat) -> Playback {
         Playback {
-            at: self.kept(a, time, looping),
+            at: self.kept(a, time, repeat),
             since: time,
             ..*self
         }

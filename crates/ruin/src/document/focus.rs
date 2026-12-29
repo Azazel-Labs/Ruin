@@ -7,8 +7,9 @@ use crate::dom::{ElementState, NodeId, NodeKind, USERS};
 use crate::hash::FastMap;
 use crate::layout::Rect;
 use crate::style::computed::{ComputedStyle, ContentVisibility, Display, Position, Visibility};
+use crate::{Change, Modifiers};
 
-use crate::document::Document;
+use crate::document::{Document, TextRange};
 
 /// One of the users a document tells apart, numbered from 1 up to 8. A page used by one person needs only
 /// [`User::FIRST`].
@@ -39,6 +40,13 @@ impl User {
     pub(crate) fn index(self) -> usize {
         usize::from(self.0 - 1)
     }
+}
+
+/// Which way to go through things in order: on to the next, or back to the one before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Toward {
+    Next,
+    Previous,
 }
 
 /// How the focus came to move, for `:focus-visible`: focus from the keyboard is shown, focus from the pointer
@@ -276,9 +284,10 @@ impl Document {
     /// Moves `user`'s pointer onto element `to` (`None`: off every element). It and its ancestors are hovered
     /// by the user (`:hover-by(n)`), and `:hover` while any user hovers them, so an element stays hovered until
     /// every pointer over it has left.
-    pub fn set_hovered(&mut self, user: User, to: Option<NodeId>) {
+    pub fn set_hovered(&mut self, user: User, to: Option<NodeId>) -> Change {
         let from = std::mem::replace(&mut self.users[user.index()].hovered, to);
         self.move_user_chain(user, from, to, ElementState::HOVER);
+        Change::when(from != to)
     }
 
     /// The element under `user`'s pointer, as [`Document::set_hovered`] left it.
@@ -288,12 +297,13 @@ impl Document {
 
     /// Presses `user`'s pointer on element `on` (`None`: lets it go). It and its ancestors are active for the
     /// user (`:active-by(n)`), and `:active` while any user presses them.
-    pub fn set_pressed(&mut self, user: User, on: Option<NodeId>) {
+    pub fn set_pressed(&mut self, user: User, on: Option<NodeId>) -> Change {
         let from = std::mem::replace(&mut self.users[user.index()].pressed, on);
         self.move_user_chain(user, from, on, ElementState::ACTIVE);
         // Still active while Space presses it.
         let space = self.users[user.index()].space_pressed;
         self.set_user_chain(space, user, ElementState::ACTIVE, true);
+        Change::when(from != on)
     }
 
     /// An element's tab index: its `tabindex`, or 0 for a button, a link with an `href` and a text field, or
@@ -376,6 +386,12 @@ impl Document {
         self.users[user.index()].focused.filter(|_| !self.focus_lost(user))
     }
 
+    /// Whether any user holds the pointer down on something in the page, such as a slider being dragged.
+    #[cfg(any(feature = "im", feature = "widgets"))]
+    pub(crate) fn press_held(&self) -> bool {
+        self.users.iter().any(|u| u.press_target.is_some())
+    }
+
     /// The element holding `user`'s focus here, even one another document in the domain took it from since.
     pub(crate) fn held_focus(&self, user: User) -> Option<NodeId> {
         self.users[user.index()].focused
@@ -384,29 +400,29 @@ impl Document {
     /// Moves `user`'s focus to element `node`, or takes it away with `None`. Users focus elements apart, and
     /// two can focus the same one. The element matches `:focus` and `:focus-by(n)` (and `:focus-visible` and
     /// `:focus-visible-by(n)` when `from` says it's to be shown), and it and its ancestors match `:focus-within`
-    /// and `:focus-within-by(n)`. Returns whether anything changed; an element that can't be focused (see
-    /// [`Document::is_focusable`]) leaves the focus where it was.
+    /// and `:focus-within-by(n)`. Fails for an element that can't be focused (see
+    /// [`Document::is_focusable`]), and leaves the focus where it was.
     ///
     /// An element shown by a change the document hasn't styled yet (a class taken off a hidden menu, say) takes
     /// the focus now, as a browser styles the page before it focuses: if the next [`Document::update`] finds it
     /// still hidden, the focus goes back where it was.
-    pub fn focus(&mut self, user: User, node: Option<NodeId>, from: FocusFrom) -> bool {
+    pub fn focus(&mut self, user: User, node: Option<NodeId>, from: FocusFrom) -> Change {
         let Some(n) = node else {
-            return self.move_focus(user, None, from);
+            return Change::when(self.move_focus(user, None, from));
         };
         if !self.may_focus(user, n) || !self.takes_focus(n) {
-            return false;
+            return Change::Failed(self.why_not(n));
         }
         let deferred = !self.is_focusable(n);
         if deferred && !self.style_pending() {
-            return false;
+            return Change::Failed(self.why_not(n));
         }
         let old = self.users[user.index()].focused;
         let changed = self.move_focus(user, node, from);
         if deferred && changed {
             self.users[user.index()].deferred = Some((n, old));
         }
-        changed
+        Change::when(changed)
     }
 
     /// Puts back each user's focus that [`Document::focus`] gave an element still unstyled, if the update
@@ -419,6 +435,13 @@ impl Document {
                 continue;
             };
             if self.users[user.index()].focused == Some(node) && !self.focus_shown(node) {
+                // A dialog that just opened has another for it, if anything in it takes the focus.
+                let within = self.overlay_of(node);
+                let next = within.and_then(|o| self.overlay_focus(user, o, true, true));
+                if next.is_some() || within.is_some_and(|o| self.is_modal(o)) {
+                    changed |= self.move_focus(user, next, FocusFrom::Script);
+                    continue;
+                }
                 let old = old.filter(|&o| self.tree.element(o).is_some() && self.is_focusable(o));
                 changed |= self.move_focus(user, old, FocusFrom::Script);
             }
@@ -601,13 +624,14 @@ impl Document {
         }
     }
 
-    /// Moves `user`'s focus along the Tab order from their focused element, or from the start (the end, `back`)
+    /// Moves `user`'s focus along the Tab order from their focused element, or from the start (the end, going back)
     /// when nothing is: elements with a positive `tabindex` first, lowest first, then those with 0 and the
     /// buttons, links and text fields, in document order, skipping what's disabled or not rendered. It wraps
     /// around. A group of radio buttons is one stop: the one checked, or with none (or one that can't be focused)
-    /// the first, and the last going `back`; the arrow keys move in it. The focus is shown, and the element scrolled
+    /// the first, and the last going back; the arrow keys move in it. The focus is shown, and the element scrolled
     /// into view. Returns the focused element.
-    pub fn focus_next(&mut self, user: User, back: bool) -> Option<NodeId> {
+    pub fn focus_next(&mut self, user: User, toward: Toward) -> Option<NodeId> {
+        let back = toward == Toward::Previous;
         let t = self.tags();
         let root = self.tree.root();
         // From where the focused element is in the order; one out of it (tabindex -1) is where it is in the
@@ -665,8 +689,9 @@ impl Document {
     /// came from, when it went the opposite way and that element still lies `toward` this one and can take the
     /// focus (as a console's menus do: down onto a wide button and up again returns to the key it left); or
     /// chooses the nearest element in the Tab order that lies `toward` it, counting distance across that
-    /// direction twice so what's in line comes first. Inside a `navscope` element, only what's in it counts
-    /// (a `nav-*` route still goes where it says). Returns the focused element, or `None` when nothing is
+    /// direction twice so what's in line comes first. In an element with `-ruin-spatial-navigation-contain: contain`,
+    /// what's in it comes before anything nearer outside. Inside a `navscope` element, only what's in it counts (a
+    /// `nav-*` route still goes where it says). Returns the focused element, or `None` when nothing is
     /// focused or nothing lies that way. The focus is shown and the target scrolled into view; a self-route
     /// leaves both focus and scroll unchanged.
     pub fn focus_toward(&mut self, user: User, toward: Key) -> Option<NodeId> {
@@ -696,49 +721,59 @@ impl Document {
         };
         // Inside a `navscope`, only what's in it.
         let scope = self.nav_scope(from);
-        let can = |doc: &Document, n: NodeId| {
+        let can = |doc: &Document, n: NodeId, within: Option<NodeId>| {
             matches!(doc.tree.node(n).kind, NodeKind::Element(_))
                 && doc.tab_index(n, &t).is_some_and(|i| i >= 0)
                 && doc.shown(n, &t)
                 && doc.reachable(user, n)
-                && scope.is_none_or(|s| doc.tree.is_inside(n, s))
+                && within.is_none_or(|s| doc.tree.is_inside(n, s))
         };
-        if let Some(back) = self.trail_back(user, from, toward, |doc, n| {
-            can(doc, n) && seen(doc, n).is_some_and(|r| lies(&r))
-        }) {
-            self.focus(user, Some(back), FocusFrom::Keyboard);
-            self.scroll_into_view(back);
-            return Some(back);
+        // Then what's nearest in each `-ruin-spatial-navigation-contain: contain` around it, and only then beyond.
+        let containers = self.nav_containers(from, scope).into_iter().map(|n| (Some(n), false));
+        for (within, last) in containers.chain([(scope, true)]) {
+            // What the last move left waits while something in here lies that way.
+            let back = last || within.is_some_and(|c| self.trail_leads_into(user, from, toward, c));
+            if back
+                && let Some(back) = self.trail_back(user, from, toward, |doc, n| {
+                    can(doc, n, within) && seen(doc, n).is_some_and(|r| lies(&r))
+                })
+            {
+                self.focus(user, Some(back), FocusFrom::Keyboard);
+                self.scroll_into_view(back);
+                return Some(back);
+            }
+            let mut best: Option<((f32, f32), NodeId)> = None;
+            for n in self.tree.focus_order(self.tree.root()) {
+                if n == from || (!last && Some(n) == within) || !can(self, n, within) {
+                    continue;
+                }
+                let Some(r) = seen(self, n) else { continue };
+                let (x, y) = center(&r);
+                // How far it is that way (from edge to edge, 0 when they overlap), and how far off to the side.
+                let gap = |a0: f32, a1: f32, b0: f32, b1: f32| (b0 - a1).max(a0 - b1).max(0.0);
+                if !lies(&r) {
+                    continue;
+                }
+                let (along, across) = match toward {
+                    Key::Down => ((r.y - at.bottom()).max(0.0), gap(at.x, at.right(), r.x, r.right())),
+                    Key::Up => ((at.y - r.bottom()).max(0.0), gap(at.x, at.right(), r.x, r.right())),
+                    Key::Right => ((r.x - at.right()).max(0.0), gap(at.y, at.bottom(), r.y, r.bottom())),
+                    _ => ((at.x - r.right()).max(0.0), gap(at.y, at.bottom(), r.y, r.bottom())),
+                };
+                // Ties go to the one whose center is nearest.
+                let score = (along + 2.0 * across, (x - cx).abs() + (y - cy).abs());
+                if best.is_none_or(|(b, _)| score < b) {
+                    best = Some((score, n));
+                }
+            }
+            if let Some((_, n)) = best {
+                self.trail_moved(user, from, n, toward);
+                self.focus(user, Some(n), FocusFrom::Keyboard);
+                self.scroll_into_view(n);
+                return Some(n);
+            }
         }
-        let mut best: Option<((f32, f32), NodeId)> = None;
-        for n in self.tree.focus_order(self.tree.root()) {
-            if n == from || !can(self, n) {
-                continue;
-            }
-            let Some(r) = seen(self, n) else { continue };
-            let (x, y) = center(&r);
-            // How far it is that way (from edge to edge, 0 when they overlap), and how far off to the side.
-            let gap = |a0: f32, a1: f32, b0: f32, b1: f32| (b0 - a1).max(a0 - b1).max(0.0);
-            if !lies(&r) {
-                continue;
-            }
-            let (along, across) = match toward {
-                Key::Down => ((r.y - at.bottom()).max(0.0), gap(at.x, at.right(), r.x, r.right())),
-                Key::Up => ((at.y - r.bottom()).max(0.0), gap(at.x, at.right(), r.x, r.right())),
-                Key::Right => ((r.x - at.right()).max(0.0), gap(at.y, at.bottom(), r.y, r.bottom())),
-                _ => ((at.x - r.right()).max(0.0), gap(at.y, at.bottom(), r.y, r.bottom())),
-            };
-            // Ties go to the one whose center is nearest.
-            let score = (along + 2.0 * across, (x - cx).abs() + (y - cy).abs());
-            if best.is_none_or(|(b, _)| score < b) {
-                best = Some((score, n));
-            }
-        }
-        let (_, n) = best?;
-        self.trail_moved(user, from, n, toward);
-        self.focus(user, Some(n), FocusFrom::Keyboard);
-        self.scroll_into_view(n);
-        Some(n)
+        None
     }
 
     /// What [`Document::focus_at`] would focus.
@@ -782,12 +817,27 @@ impl Document {
     /// [`Document::element_rect`] has it, for a host that scrolls the page to show it too.
     pub fn scroll_into_view(&mut self, node: NodeId) -> Option<Rect> {
         let node = self.reveal_later(node)?;
-        let mut rect = self.element_rect(node)?;
+        self.scroll_to_show(node, |doc| doc.element_rect(node))
+    }
+
+    /// [`Document::scroll_into_view`], of `range` of the page's text: the first line it's on, or the element it's in
+    /// while `content-visibility: auto` leaves it out. `None` when it isn't on the page.
+    pub fn scroll_text_into_view(&mut self, range: &TextRange) -> Option<Rect> {
+        let node = self.text_node_at(range.start)?;
+        if self.left_out(node) {
+            return self.scroll_into_view(self.tree.node(node).parent()?);
+        }
+        self.scroll_to_show(node, |doc| doc.text_rects(range).first().copied())
+    }
+
+    /// [`Document::scroll_into_view`], of what `place` finds the place of, in `node`.
+    fn scroll_to_show(&mut self, node: NodeId, place: impl Fn(&Document) -> Option<Rect>) -> Option<Rect> {
+        let mut rect = place(self)?;
         let fixed = |doc: &Document, n: NodeId| {
             doc.current
                 .as_ref()
                 .and_then(|(f, _)| f.styles.get(n))
-                .is_some_and(|s| s.position == Position::Fixed)
+                .is_some_and(|s| s.position == Position::Fixed || s.overlay.is_on())
         };
         // How much further a scroll container still gliding will go.
         let left = |doc: &Document, n: NodeId| {
@@ -832,7 +882,7 @@ impl Document {
             let dy = by(rect.y, rect.bottom(), view.y, view.bottom());
             if (dx != 0.0 || dy != 0.0) && self.scroll_onward(a, (dx, dy)) {
                 (lx, ly) = left(self, a);
-                rect = self.element_rect(node)?;
+                rect = place(self)?;
                 rect.x -= owed.0 + lx;
                 rect.y -= owed.1 + ly;
             }
@@ -862,8 +912,10 @@ impl Document {
     /// (`:nav-blocked(left)` and the rest say which way) until the user's next key or focus move, and each hit
     /// starts its keyframe animations again, for a shake. Inside a `navscope` element, arrows never move the
     /// focus out of it, nor scroll what's around it.
-    pub fn key_down(&mut self, user: User, key: Key, shift: bool) -> KeyOutcome {
-        self.key_down_from(user, key, shift, false)
+    ///
+    /// Of the keys held with it, `mods`, only Shift counts here: [`Document::input`] takes shortcuts.
+    pub fn key_down(&mut self, user: User, key: Key, mods: Modifiers) -> KeyOutcome {
+        self.key_down_from(user, key, mods.shift, false)
     }
 
     /// What [`Document::key_down`] does, before `:nav-blocked` and the cues are worked out.
@@ -899,7 +951,7 @@ impl Document {
             && self.attr(n, "disabled").is_none()
             && self.control_kind(n) == Some(crate::document::controls::Kind::Check)
         {
-            return if self.set_checked(n, key == Key::Right) {
+            return if self.set_checked(n, key == Key::Right).changed() {
                 KeyOutcome::Edited(n)
             } else {
                 KeyOutcome::Pressed
@@ -954,7 +1006,7 @@ impl Document {
         match key {
             Key::ContextMenu => self.keyboard_context_menu(user),
             Key::Tab => self
-                .focus_next(user, shift)
+                .focus_next(user, if shift { Toward::Previous } else { Toward::Next })
                 .map_or(KeyOutcome::Ignored, KeyOutcome::Focused),
             Key::Up | Key::Down | Key::Left | Key::Right
                 if focused.is_some_and(|n| self.nav_keys(n) == NavKeys::Dpad) =>
@@ -1155,7 +1207,9 @@ impl Document {
         self.set_user_chain(pressed, user, ElementState::ACTIVE, true);
         if self.focused(user) == Some(n) {
             // A checkbox or radio button toggles, as a click does.
-            self.activate_control(n).unwrap_or(KeyOutcome::Activated(n))
+            let out = self.activate_control(n).unwrap_or(KeyOutcome::Activated(n));
+            self.act_on(user, out);
+            out
         } else {
             KeyOutcome::Ignored
         }
@@ -1163,322 +1217,4 @@ impl Document {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::document::{Damage, Viewport};
-
-    const U: User = User::FIRST;
-
-    fn viewport() -> Viewport {
-        Viewport {
-            width: 400.0,
-            height: 300.0,
-            auto_height: false,
-        }
-    }
-
-    /// Makes a change, brings the frame up to date and checks it against a fresh one.
-    fn step<T>(doc: &mut Document, change: impl FnOnce(&mut Document) -> T) -> T {
-        let out = change(doc);
-        let damage = doc.update(viewport());
-        let live = doc.current().unwrap().display_list.clone();
-        let fresh = doc.frame(viewport()).display_list;
-        assert_eq!(live, fresh, "after {damage:?}");
-        out
-    }
-
-    fn id(doc: &Document, id: &str) -> NodeId {
-        doc.element_by_id(id).unwrap()
-    }
-
-    fn has(doc: &Document, node: NodeId, state: ElementState) -> bool {
-        doc.tree().node(node).state.contains(state)
-    }
-
-    const TAB: &str = r#"<html><head><style>
-        body { margin: 0; font-size: 14px }
-        button { display: block; width: 80px; height: 30px; padding: 0; border: 0 }
-        .group:focus-within { background: #eef }
-        :focus { color: red }
-        button:focus-visible { outline: 3px solid blue }
-        #list { height: 60px; overflow: auto }
-    </style></head><body>
-        <div class="group" id="top"><button id="a">A</button><button id="b">B</button><button id="c" disabled>C</button></div>
-        <div><button id="d">D</button><span id="s" tabindex="-1">span</span><p id="e" tabindex="0">E</p></div>
-        <p>Read <a id="l" href="x">a link</a> and <a id="n">not one</a>.</p>
-        <div id="list"><button id="b1">1</button><button id="b2">2</button><button id="b3">3</button></div>
-        <button id="first" tabindex="2">first</button>
-        <button style="display: none">none</button><button style="visibility: hidden">hidden</button>
-        <canvas><button id="fallback">f</button></canvas>
-    </body></html>"#;
-
-    /// Tab goes through positive tabindexes first, then the rest in document order, skipping what's disabled,
-    /// not rendered or out of the order, and wraps; Shift+Tab goes back. Each step matches a fresh frame.
-    #[test]
-    fn tab_order() {
-        let mut doc = Document::from_html("tab.html", TAB);
-        assert_eq!(doc.update(viewport()), Damage::Full);
-        let order = ["first", "a", "b", "d", "e", "l", "b1", "b2", "b3", "first"];
-        for want in order {
-            let got = step(&mut doc, |d| d.key_down(U, Key::Tab, false));
-            assert_eq!(got, KeyOutcome::Focused(id(&doc, want)), "{want}");
-            assert!(has(&doc, id(&doc, want), ElementState::FOCUS_VISIBLE));
-        }
-        for want in ["b3", "b2"] {
-            let got = step(&mut doc, |d| d.key_down(U, Key::Tab, true));
-            assert_eq!(got, KeyOutcome::Focused(id(&doc, want)), "back to {want}");
-        }
-        // The list scrolled to show the third button, and the second shows without scrolling back.
-        let list = id(&doc, "list");
-        assert_eq!(doc.scroll_offset(list), (0.0, 30.0));
-        // Out of the order, an element focused by a script is where Tab goes on from.
-        let s = id(&doc, "s");
-        assert!(step(&mut doc, |d| d.focus(U, Some(s), FocusFrom::Script)));
-        assert_eq!(
-            step(&mut doc, |d| d.key_down(U, Key::Tab, false)),
-            KeyOutcome::Focused(id(&doc, "e"))
-        );
-        // What can't be focused isn't.
-        let n = id(&doc, "n");
-        assert!(!doc.is_focusable(n));
-        assert!(!doc.is_focusable(id(&doc, "c")));
-        assert!(!doc.is_focusable(id(&doc, "fallback")));
-        assert!(!step(&mut doc, |d| d.focus(U, Some(n), FocusFrom::Script)));
-        assert_eq!(doc.focused(U), Some(id(&doc, "e")));
-    }
-
-    /// `:focus-within` is on the focused element and its ancestors only, `:focus-visible` only for focus from the
-    /// keyboard (or a script after it), and disabling the focused element takes the focus away.
-    #[test]
-    fn focus_states() {
-        let mut doc = Document::from_html("tab.html", TAB);
-        doc.update(viewport());
-        let (top, a, d) = (id(&doc, "top"), id(&doc, "a"), id(&doc, "d"));
-        step(&mut doc, |doc| doc.focus(U, Some(a), FocusFrom::Keyboard));
-        assert!(has(&doc, top, ElementState::FOCUS_WITHIN) && has(&doc, a, ElementState::FOCUS_WITHIN));
-        assert!(has(&doc, a, ElementState::FOCUS) && has(&doc, a, ElementState::FOCUS_VISIBLE));
-        step(&mut doc, |doc| doc.focus(U, Some(d), FocusFrom::Keyboard));
-        assert!(!has(&doc, top, ElementState::FOCUS_WITHIN));
-        assert!(!has(&doc, a, ElementState::FOCUS) && !has(&doc, a, ElementState::FOCUS_VISIBLE));
-        // A click on a button focuses it, unshown; on nothing focusable, takes the focus away.
-        let r = doc.element_rect(a).unwrap();
-        let got = step(&mut doc, |doc| doc.focus_at(U, r.x + 5.0, r.y + 5.0));
-        assert_eq!(got, Some(a));
-        assert!(has(&doc, a, ElementState::FOCUS) && !has(&doc, a, ElementState::FOCUS_VISIBLE));
-        // A script's focus after the pointer's isn't shown either; after the keyboard's it is.
-        step(&mut doc, |doc| doc.focus(U, Some(d), FocusFrom::Script));
-        assert!(!has(&doc, d, ElementState::FOCUS_VISIBLE));
-        step(&mut doc, |doc| doc.key_down(U, Key::Tab, false));
-        step(&mut doc, |doc| doc.focus(U, Some(d), FocusFrom::Script));
-        assert!(has(&doc, d, ElementState::FOCUS_VISIBLE));
-        // Focused again, shown as it is, nothing changes.
-        assert!(!doc.focus(U, Some(d), FocusFrom::Keyboard));
-        assert_eq!(step(&mut doc, |doc| doc.focus_at(U, 390.0, 290.0)), None);
-        assert!(!has(&doc, d, ElementState::FOCUS) && !has(&doc, top, ElementState::FOCUS_WITHIN));
-        // Disabled while focused, it loses the focus.
-        step(&mut doc, |doc| doc.focus(U, Some(a), FocusFrom::Keyboard));
-        step(&mut doc, |doc| doc.set_attr(a, "disabled", Some("")));
-        assert_eq!(doc.focused(U), None);
-        assert!(!has(&doc, a, ElementState::FOCUS) && !has(&doc, top, ElementState::FOCUS_WITHIN));
-    }
-
-    /// A text field's focus is always shown, as the keyboard is about to be used; a checkbox's as a button's is.
-    #[test]
-    fn a_text_fields_focus_shows() {
-        let html = r#"<style>body { margin: 0 } input, textarea { display: block; width: 90px; height: 20px }</style>
-            <input id="a"><textarea id="b"></textarea><input id="c" type="checkbox"><button id="d">D</button>"#;
-        let mut doc = Document::from_html("fields.html", html);
-        doc.update(viewport());
-        for (name, shown) in [("a", true), ("b", true), ("c", false), ("d", false), ("a", true)] {
-            let node = id(&doc, name);
-            let r = doc.element_rect(node).unwrap();
-            step(&mut doc, |doc| doc.focus_at(U, r.x + 5.0, r.y + 5.0));
-            assert_eq!(doc.focused(U), Some(node), "{name}");
-            assert_eq!(has(&doc, node, ElementState::FOCUS_VISIBLE), shown, "{name}");
-        }
-        // As the field's focus was shown, a script's after it is too.
-        let d = id(&doc, "d");
-        step(&mut doc, |doc| doc.focus(U, Some(d), FocusFrom::Script));
-        assert!(has(&doc, d, ElementState::FOCUS_VISIBLE));
-    }
-
-    /// Enter activates a button or a link, Space a button once it's let go (pressing it meanwhile), and neither
-    /// anything else.
-    #[test]
-    fn activation() {
-        let mut doc = Document::from_html("tab.html", TAB);
-        doc.update(viewport());
-        let (a, l, e) = (id(&doc, "a"), id(&doc, "l"), id(&doc, "e"));
-        step(&mut doc, |doc| doc.focus(U, Some(a), FocusFrom::Keyboard));
-        assert_eq!(
-            step(&mut doc, |doc| doc.key_down(U, Key::Enter, false)),
-            KeyOutcome::Activated(a)
-        );
-        assert_eq!(
-            step(&mut doc, |doc| doc.key_down(U, Key::Space, false)),
-            KeyOutcome::Pressed
-        );
-        assert!(has(&doc, a, ElementState::ACTIVE) && has(&doc, id(&doc, "top"), ElementState::ACTIVE));
-        assert_eq!(
-            step(&mut doc, |doc| doc.key_up(U, Key::Space)),
-            KeyOutcome::Activated(a)
-        );
-        assert!(!has(&doc, a, ElementState::ACTIVE));
-        // Focus moving away while Space is down lets the button go, unactivated.
-        step(&mut doc, |doc| doc.key_down(U, Key::Space, false));
-        step(&mut doc, |doc| doc.key_down(U, Key::Tab, false));
-        assert!(!has(&doc, a, ElementState::ACTIVE));
-        assert_eq!(step(&mut doc, |doc| doc.key_up(U, Key::Space)), KeyOutcome::Ignored);
-        step(&mut doc, |doc| doc.focus(U, Some(l), FocusFrom::Keyboard));
-        assert_eq!(doc.key_down(U, Key::Enter, false), KeyOutcome::Activated(l));
-        assert_eq!(doc.key_down(U, Key::Space, false), KeyOutcome::Ignored);
-        step(&mut doc, |doc| doc.focus(U, Some(e), FocusFrom::Keyboard));
-        assert_eq!(doc.key_down(U, Key::Enter, false), KeyOutcome::Ignored);
-        // A link's rect is what its text covers, inside its paragraph's.
-        let r = doc.element_rect(l).unwrap();
-        assert!(r.w > 10.0 && r.w < 100.0 && r.h > 10.0 && r.h < 30.0, "{r:?}");
-    }
-
-    /// The arrow keys move the focus to the nearest element that way, in line first.
-    #[test]
-    fn arrows_move_by_direction() {
-        let mut html = String::from(
-            r#"<html><head><style>
-            body { margin: 0 }
-            .g { display: grid; grid-template-columns: 50px 50px 50px; gap: 10px }
-            button { width: 50px; height: 20px; padding: 0; border: 0 }
-            </style></head><body><div class="g">"#,
-        );
-        for i in 0..9 {
-            html += &format!(r#"<button id="b{i}">{i}</button>"#);
-        }
-        html += "</div></body></html>";
-        let mut doc = Document::from_html("grid.html", &html);
-        doc.update(viewport());
-        let b = |doc: &Document, i: usize| id(doc, &format!("b{i}"));
-        // Nothing focused: the keys are the host's.
-        assert_eq!(doc.key_down(U, Key::Down, false), KeyOutcome::Ignored);
-        for (from, key, to) in [
-            (4, Key::Up, Some(1)),
-            (4, Key::Down, Some(7)),
-            (4, Key::Left, Some(3)),
-            (4, Key::Right, Some(5)),
-            (2, Key::Down, Some(5)),
-            (6, Key::Right, Some(7)),
-            (0, Key::Left, None),
-            (0, Key::Up, None),
-            (8, Key::Down, None),
-        ] {
-            let f = b(&doc, from);
-            step(&mut doc, |doc| doc.focus(U, Some(f), FocusFrom::Keyboard));
-            let got = step(&mut doc, |doc| doc.key_down(U, key, false));
-            // Nothing that way on the whole page: blocked at its edge, which the host may scroll.
-            let want = to.map_or(
-                KeyOutcome::Blocked {
-                    node: f,
-                    toward: key,
-                    wall: false,
-                },
-                |t| KeyOutcome::Focused(b(&doc, t)),
-            );
-            assert_eq!(got, want, "{from} {key:?}");
-        }
-        // With the one beside it disabled, the nearest that way is diagonal.
-        let (b4, b5) = (b(&doc, 4), b(&doc, 5));
-        step(&mut doc, |doc| doc.set_attr(b5, "disabled", Some("")));
-        step(&mut doc, |doc| doc.focus(U, Some(b4), FocusFrom::Keyboard));
-        let got = step(&mut doc, |doc| doc.key_down(U, Key::Right, false));
-        assert!(
-            got == KeyOutcome::Focused(b(&doc, 2)) || got == KeyOutcome::Focused(b(&doc, 8)),
-            "{got:?}"
-        );
-    }
-
-    /// Users hover, press and focus apart: an element stays `:hover` until every pointer over it has left, and
-    /// each user's keys move their own focus. `:hover-by(n)` and the others style one user's.
-    #[test]
-    fn users_act_apart() {
-        let html = r#"<html><head><style>
-            body { margin: 0 }
-            button { display: block; width: 80px; height: 30px; padding: 0; border: 0 }
-            button:hover-by(1) { color: red }
-            button:hover-by(2) { background: blue }
-            button:active-by(2) { background: navy }
-            button:focus-by(2) { outline: 2px solid green }
-            .p:focus-within-by(1) { background: #eee }
-        </style></head><body><div class="p" id="p"><button id="a">A</button><button id="b">B</button></div>
-        <button id="c">C</button></body></html>"#;
-        let mut doc = Document::from_html("users.html", html);
-        assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
-        doc.update(viewport());
-        let (p1, p2) = (User::FIRST, User::new(2).unwrap());
-        assert_eq!(
-            (User::new(0), User::new(9), User::new(8).map(User::number)),
-            (None, None, Some(8))
-        );
-        let (p, a, b, c) = (id(&doc, "p"), id(&doc, "a"), id(&doc, "b"), id(&doc, "c"));
-        let users = |doc: &Document, n: NodeId, s: ElementState| doc.tree().node(n).users.get(s);
-
-        // Both pointers on one button; it's hovered until both have left it.
-        step(&mut doc, |d| d.set_hovered(p1, Some(a)));
-        step(&mut doc, |d| d.set_hovered(p2, Some(a)));
-        assert_eq!(users(&doc, a, ElementState::HOVER), 0b11);
-        step(&mut doc, |d| d.set_hovered(p1, Some(b)));
-        assert!(has(&doc, a, ElementState::HOVER) && has(&doc, b, ElementState::HOVER));
-        assert_eq!(
-            (users(&doc, a, ElementState::HOVER), users(&doc, p, ElementState::HOVER)),
-            (0b10, 0b11)
-        );
-        step(&mut doc, |d| d.set_hovered(p2, None));
-        assert!(!has(&doc, a, ElementState::HOVER) && has(&doc, p, ElementState::HOVER));
-        assert_eq!((doc.hovered(p1), doc.hovered(p2)), (Some(b), None));
-
-        // Presses: active until every user lets go.
-        step(&mut doc, |d| d.set_pressed(p1, Some(b)));
-        step(&mut doc, |d| d.set_pressed(p2, Some(b)));
-        step(&mut doc, |d| d.set_pressed(p1, None));
-        assert_eq!(users(&doc, b, ElementState::ACTIVE), 0b10);
-        assert!(has(&doc, b, ElementState::ACTIVE));
-        step(&mut doc, |d| d.set_pressed(p2, None));
-        assert!(!has(&doc, b, ElementState::ACTIVE));
-
-        // Each user's Tab moves their own focus; two can focus one button.
-        assert_eq!(
-            step(&mut doc, |d| d.key_down(p1, Key::Tab, false)),
-            KeyOutcome::Focused(a)
-        );
-        assert_eq!(
-            step(&mut doc, |d| d.key_down(p2, Key::Tab, false)),
-            KeyOutcome::Focused(a)
-        );
-        assert_eq!(users(&doc, a, ElementState::FOCUS), 0b11);
-        assert_eq!(
-            step(&mut doc, |d| d.key_down(p2, Key::Down, false)),
-            KeyOutcome::Focused(b)
-        );
-        assert_eq!(
-            step(&mut doc, |d| d.key_down(p2, Key::Tab, false)),
-            KeyOutcome::Focused(c)
-        );
-        assert_eq!((doc.focused(p1), doc.focused(p2)), (Some(a), Some(c)));
-        assert!(has(&doc, a, ElementState::FOCUS) && has(&doc, c, ElementState::FOCUS));
-        assert_eq!(users(&doc, p, ElementState::FOCUS_WITHIN), 0b01);
-
-        // Keys act on their user's focus alone.
-        assert_eq!(doc.key_down(p1, Key::Enter, false), KeyOutcome::Activated(a));
-        assert_eq!(
-            step(&mut doc, |d| d.key_down(p2, Key::Space, false)),
-            KeyOutcome::Pressed
-        );
-        assert_eq!(users(&doc, c, ElementState::ACTIVE), 0b10);
-        assert_eq!(step(&mut doc, |d| d.key_up(p1, Key::Space)), KeyOutcome::Ignored);
-        assert_eq!(step(&mut doc, |d| d.key_up(p2, Key::Space)), KeyOutcome::Activated(c));
-        assert!(!has(&doc, c, ElementState::ACTIVE));
-
-        // A button disabled under both users' focus loses both.
-        step(&mut doc, |d| d.focus(p2, Some(a), FocusFrom::Script));
-        step(&mut doc, |d| d.set_attr(a, "disabled", Some("")));
-        assert_eq!((doc.focused(p1), doc.focused(p2)), (None, None));
-        assert!(!has(&doc, a, ElementState::FOCUS) && !has(&doc, p, ElementState::FOCUS_WITHIN));
-    }
-}
+mod tests;

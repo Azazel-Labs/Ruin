@@ -518,6 +518,13 @@ mod container {
     }
 }
 
+mod bend {
+    use super::wire;
+    use crate::style::Bend;
+
+    wire! { enum Bend { Y(a), X(a), Dome(a) } }
+}
+
 mod corner {
     use super::wire;
     use crate::style::corner::CornerShape;
@@ -731,7 +738,7 @@ mod props_decl {
             ContentVisibility(a), ContainIntrinsic(a, b), OverflowAnchor(a),
             ScrollMarkerGroup(a, b), ScrollTargetGroup(a), ScrollInitialTarget(a),
             ScrollBehavior(a), ScrollPadding(a, b), ScrollMargin(a, b), Column(a), VectorEffect(a), Custom(a, b),
-            CustomWide(a, b), FontDetail(a), Bend(a), TextAlignHeading, WindowDrag(a), FloatShape(a), WillChange(a), ScrollbarGutter(a),
+            CustomWide(a, b), FontDetail(a), HostBend(a), Spatial(a), SpatialNavigationContain(a), TextAlignHeading, WindowDrag(a), FloatShape(a), WillChange(a), ScrollbarGutter(a), Overlay(a),
             FieldSizing(a), ViewTransitionName(a), ViewTransitionClass(a), BorderCollapse(a),
             BorderSpacing(a, b), CaptionSide(a), EmptyCells(a), TableLayout(a), Rule(a), Pending { name, value },
         }
@@ -804,18 +811,19 @@ mod selector {
 
     wire! {
         struct Selector { parts, specificity, element, part }
-        enum PartTest { Is(a), IsNot(a), By(a, b), Any(a), None(a) }
+        enum PartTest { Is(a), IsNot(a), By(a, b), Any(a), None(a), Named(a) }
         struct Compound { tag, id, classes, attrs, pseudos, logical, filtered_nth, languages, has, impossible }
         enum Combinator { Descendant, Child, AdjacentSibling, GeneralSibling }
         enum PseudoElement {
             None, Before, After, Marker, BeforeMarker, AfterMarker, Selection, Placeholder, ScrollMarkerGroup,
             ScrollMarker, ScrollButtonUp, ScrollButtonRight, ScrollButtonDown, ScrollButtonLeft,
             ScrollButtonBlockStart, ScrollButtonInlineStart, ScrollButtonInlineEnd, ScrollButtonBlockEnd,
-            FirstLetter, FirstLine, ScrollButtons,
+            FirstLetter, FirstLine, TargetText, SpellingError, GrammarError, Highlight, ScrollButtons, ControlPart,
+            Backdrop,
         }
         enum Pseudo {
             Hover, Active, Focus, FocusVisible, FocusWithin, By(a, b), Disabled, Enabled, Checked, Open,
-            PlaceholderShown, Dragging, Drop, DropActive, NavBlocked(a), FirstChild, LastChild, OnlyChild,
+            Modal, PopoverOpen, PlaceholderShown, Dragging, Drop, DropActive, NavBlocked(a), FirstChild, LastChild, OnlyChild,
             Nth { a, b, last, of_type }, OnlyOfType, Root, Scope, ScopeRoot, Empty, AnyLink, Visited, Defined, Required,
             Optional, ReadWrite, ReadOnly, Default, Indeterminate, Valid, Invalid, UserValid, UserInvalid, InRange,
             OutOfRange, Target, TargetPlace(a), State(a),
@@ -889,7 +897,7 @@ mod transition {
             Transform, BorderTopLeftRadius, BorderTopRightRadius, BorderBottomRightRadius, BorderBottomLeftRadius,
             BoxShadow, TextShadow, Filter, TextFillColor, TextStrokeColor, TextStrokeWidth, NavUp, NavRight, NavDown,
             NavLeft, BackdropFilter, StrokeDashoffset, Cx, Cy, R, Rx, Ry, X, Y, OffsetDistance, OffsetRotate,
-            ClipPath, Bend, BackgroundImage, CornerTopLeftShape, CornerTopRightShape, CornerBottomRightShape,
+            ClipPath, HostBend, BackgroundImage, CornerTopLeftShape, CornerTopRightShape, CornerBottomRightShape,
             CornerBottomLeftShape, BackgroundPositionX, BackgroundPositionY, BackgroundSize, MaskPosition, MaskSize,
             MaskImage, BorderImageSource, Width, Height, MinWidth, MinHeight, MaxWidth, MaxHeight, Top, Right, Bottom, Left, MarginTop,
             MarginRight, MarginBottom, MarginLeft, PaddingTop, PaddingRight, PaddingBottom, PaddingLeft, RowGap,

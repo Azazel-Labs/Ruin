@@ -2,8 +2,11 @@
 //! the CPU did to make it and why. What a frame capture holds of the document (see [`Document::capture_page`]);
 //! the renderer's side is added by `ruin::render::capture`.
 
+use std::hash::Hash;
+
 use super::*;
 use crate::paint::capture::{CaptureError, ListCapture, Reader, Writer};
+use crate::text::GlyphFont;
 
 /// No element: a command no box drew, in [`PageCapture::cmd_elements`].
 pub const NO_ELEMENT: u32 = u32::MAX;
@@ -78,22 +81,31 @@ pub(crate) struct RecordedFrame<'a> {
     pub scale: f32,
     /// Parallel to the list's commands.
     pub owners: &'a [Option<NodeId>],
-    pub causes: &'a [(NodeId, RestyleCause)],
+    /// Why elements were restyled, in words.
+    pub causes: &'a [(NodeId, Arc<str>)],
     pub history: Vec<FrameRecord>,
     /// An element as the recorder named it, if it did.
     pub name: &'a dyn Fn(NodeId) -> Option<CapturedElement>,
 }
 
-/// Collects elements, each once.
-struct Elements<'a> {
+/// Collects elements, each once, by what tells them apart: a page's by their ids, a file's by their numbers in it.
+struct Elements<'a, K> {
     /// The element as text; `None` for one there's nothing to say of.
-    name: &'a dyn Fn(NodeId) -> Option<CapturedElement>,
-    index: FastMap<NodeId, u32>,
+    name: &'a dyn Fn(K) -> Option<CapturedElement>,
+    index: FastMap<K, u32>,
     list: Vec<CapturedElement>,
 }
 
-impl Elements<'_> {
-    fn of(&mut self, node: NodeId) -> Option<u32> {
+impl<'a, K: Copy + Eq + Hash> Elements<'a, K> {
+    fn new(name: &'a dyn Fn(K) -> Option<CapturedElement>) -> Elements<'a, K> {
+        Elements {
+            name,
+            index: FastMap::default(),
+            list: Vec::new(),
+        }
+    }
+
+    fn of(&mut self, node: K) -> Option<u32> {
         if let Some(&i) = self.index.get(&node) {
             return Some(i);
         }
@@ -103,11 +115,53 @@ impl Elements<'_> {
         Some(i)
     }
 
-    fn all(&mut self, nodes: &[NodeId]) -> Vec<u32> {
+    fn all(&mut self, nodes: &[K]) -> Vec<u32> {
         let mut out: Vec<u32> = nodes.iter().filter_map(|&n| self.of(n)).collect();
         out.sort_unstable();
         out.dedup();
         out
+    }
+}
+
+/// What a capture is put together from. `K` tells its elements apart.
+pub(crate) struct Assembly<'a, K> {
+    pub viewport: Viewport,
+    pub scale: f32,
+    pub time: f64,
+    pub list: ListCapture,
+    /// Parallel to the list's commands.
+    pub owners: &'a [Option<K>],
+    pub causes: Vec<(K, String)>,
+    pub history: Vec<FrameRecord>,
+    /// The element as text; `None` for one there's nothing to say of.
+    pub name: &'a dyn Fn(K) -> Option<CapturedElement>,
+}
+
+impl<K: Copy + Eq + Hash> Assembly<'_, K> {
+    pub(crate) fn capture(self) -> PageCapture {
+        self.capture_with(|_| None)
+    }
+
+    fn capture_with(self, detail: impl FnOnce(&mut Elements<'_, K>) -> Option<CapturedDetail>) -> PageCapture {
+        let mut elements = Elements::new(self.name);
+        let owners = self.owners.iter();
+        let cmd_elements = owners
+            .map(|o| o.and_then(|n| elements.of(n)).unwrap_or(NO_ELEMENT))
+            .collect();
+        let causes = self.causes.into_iter();
+        let causes = causes.filter_map(|(n, c)| Some((elements.of(n)?, c))).collect();
+        let detail = detail(&mut elements);
+        PageCapture {
+            viewport: self.viewport,
+            scale: self.scale,
+            time: self.time,
+            list: self.list,
+            elements: elements.list,
+            cmd_elements,
+            history: self.history,
+            causes,
+            detail,
+        }
     }
 }
 
@@ -159,16 +213,30 @@ impl Document {
         let list = ListCapture::record(list, &mut self.engine);
         let history = self.frame_history().copied().collect();
         let name = |n: NodeId| self.tree.get(n).is_some().then(|| self.name_element(n));
-        Some(self.assemble(
+        let causes = self.history.last_causes.iter();
+        let assembly = Assembly {
             viewport,
             scale,
+            time: self.media.time,
             list,
-            &owners,
-            &self.history.last_causes,
-            detail,
+            owners: &owners,
+            causes: causes.map(|&(n, c)| (n, c.describe(&self.atoms))).collect(),
             history,
-            &name,
-        ))
+            name: &name,
+        };
+        let mut capture = assembly.capture_with(|elements| {
+            detail.map(|d| CapturedDetail {
+                restyled: elements.all(&d.restyled),
+                relaid: elements.all(&d.relaid),
+                texts: elements.all(&d.texts),
+                repainted: elements.all(&d.repainted),
+                scrolled: elements.all(&d.scrolled),
+                translated: elements.all(&d.translated),
+                passes: d.passes,
+            })
+        });
+        self.declarations(&mut capture.elements, viewport);
+        Some(capture)
     }
 
     /// Captures a frame that a recorder kept of this page. An element's declarations are as they are now: none for one
@@ -180,68 +248,20 @@ impl Document {
         };
         list.time = frame.time;
         let list = ListCapture::record(&list, &mut self.engine);
-        PageCapture {
+        let causes = frame.causes.iter();
+        let assembly = Assembly {
+            viewport: frame.viewport,
+            scale: frame.scale,
             time: frame.time,
-            ..self.assemble(
-                frame.viewport,
-                frame.scale,
-                list,
-                frame.owners,
-                frame.causes,
-                None,
-                frame.history,
-                frame.name,
-            )
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn assemble(
-        &self,
-        viewport: Viewport,
-        scale: f32,
-        list: ListCapture,
-        owners: &[Option<NodeId>],
-        causes: &[(NodeId, RestyleCause)],
-        detail: Option<UpdateDetail>,
-        history: Vec<FrameRecord>,
-        name: &dyn Fn(NodeId) -> Option<CapturedElement>,
-    ) -> PageCapture {
-        let mut elements = Elements {
-            name,
-            index: FastMap::default(),
-            list: Vec::new(),
-        };
-        let cmd_elements = owners
-            .iter()
-            .map(|o| o.and_then(|n| elements.of(n)).unwrap_or(NO_ELEMENT))
-            .collect();
-        let causes = causes
-            .iter()
-            .filter_map(|&(n, c)| Some((elements.of(n)?, c.describe(&self.atoms))))
-            .collect();
-        let detail = detail.map(|d| CapturedDetail {
-            restyled: elements.all(&d.restyled),
-            relaid: elements.all(&d.relaid),
-            texts: elements.all(&d.texts),
-            repainted: elements.all(&d.repainted),
-            scrolled: elements.all(&d.scrolled),
-            translated: elements.all(&d.translated),
-            passes: d.passes,
-        });
-        let mut elements = elements.list;
-        self.declarations(&mut elements, viewport);
-        PageCapture {
-            viewport,
-            scale,
-            time: self.media.time,
             list,
-            elements,
-            cmd_elements,
-            history,
-            causes,
-            detail,
-        }
+            owners: frame.owners,
+            causes: causes.map(|(n, c)| (*n, c.to_string())).collect(),
+            history: frame.history,
+            name: frame.name,
+        };
+        let mut capture = assembly.capture();
+        self.declarations(&mut capture.elements, frame.viewport);
+        capture
     }
 
     /// Element `node`, which the page has, as text: all of a [`CapturedElement`] but its declarations.
@@ -265,16 +285,26 @@ impl Document {
     }
 
     #[cfg(not(feature = "inspect"))]
-    fn declarations(&self, _: &mut [CapturedElement], _: Viewport) {}
+    pub(crate) fn declarations(&self, _: &mut [CapturedElement], _: Viewport) {}
 
     /// Each element's winning declarations for what it draws (backgrounds, borders, shadows, color, opacity,
     /// filters, transforms, clips), each with where it was written, as `viewport` styles them.
     #[cfg(feature = "inspect")]
-    fn declarations(&self, elements: &mut [CapturedElement], viewport: Viewport) {
+    pub(crate) fn declarations(&self, elements: &mut [CapturedElement], viewport: Viewport) {
         let nodes: Vec<Option<NodeId>> = elements.iter().map(|e| NodeId::from_bits(e.node)).collect();
         for (e, found) in elements.iter_mut().zip(self.drawn_declarations_at(&nodes, viewport)) {
             e.declarations = found;
         }
+    }
+
+    /// Every font the page has loaded, in the order that display lists number them ([`TextEngine::glyph_fonts`]).
+    pub(crate) fn glyph_fonts(&self) -> &[GlyphFont] {
+        self.engine.glyph_fonts()
+    }
+
+    /// What `cause` says in words.
+    pub(crate) fn cause_in_words(&self, cause: RestyleCause) -> String {
+        cause.describe(&self.atoms)
     }
 
     /// The elements `nodes`, by value, as a frame capture keeps them (see [`CapturedElement`]): each once, in the
@@ -285,11 +315,8 @@ impl Document {
             return Vec::new();
         };
         let viewport = frame.viewport;
-        let mut elements = Elements {
-            name: &|n| self.tree.get(n).is_some().then(|| self.name_element(n)),
-            index: FastMap::default(),
-            list: Vec::new(),
-        };
+        let name = |n| self.tree.get(n).is_some().then(|| self.name_element(n));
+        let mut elements = Elements::new(&name);
         for &n in nodes {
             elements.of(n);
         }

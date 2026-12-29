@@ -6,15 +6,14 @@
 
 mod gpu;
 
-use std::ffi::CStr;
 use std::ptr::{null, null_mut};
 
 use gpu::{Backend, Cost, list};
 use ruin_capi::{document::*, ffi::*, models3d::*, passes3d::*, render::*, scenes3d::*, views3d::*, voxels3d::*};
 
 const SIZE: (u32, u32) = (800, 500);
-const PAGE: &CStr =
-    c"<body style='margin:0;background:#9cc4e4'><div id=stage style='width:800px;height:500px'></div></body>";
+const PAGE: &str =
+    "<body style='margin:0;background:#9cc4e4'><div id=stage style='width:800px;height:500px'></div></body>";
 const CELLS: [u32; 3] = [64, 20, 64];
 const SQUARE: RuinVec3 = v(0.0, 0.0, 0.0);
 
@@ -41,6 +40,10 @@ fn ok(status: RuinStatus) {
     assert_eq!(status, RUIN_OK, "a call to Ruin failed");
 }
 
+fn set(change: RuinChange) {
+    assert_ne!(change, RUIN_CHANGE_FAILED, "a call to Ruin that sets something failed");
+}
+
 struct Village {
     doc: *mut RuinDocument,
     stage: RuinNode,
@@ -64,8 +67,8 @@ impl Village {
     unsafe fn new() -> Village {
         // SAFETY: the arrays are as long as is said, and the document is live.
         unsafe {
-            let doc = ruin_document_from_html(PAGE.as_ptr(), RUIN_NUL);
-            let stage = ruin_document_element(doc, c"stage".as_ptr(), RUIN_NUL);
+            let doc = ruin_document_from_html(RuinStr::of(PAGE));
+            let stage = ruin_document_element(doc, RuinStr::of("stage"));
             look(doc, stage, 0.0);
 
             ok(ruin_model3d_begin(doc, stage));
@@ -167,12 +170,10 @@ impl Village {
             style(doc, 0x90d8_a050, 3.0);
             ok(ruin_view3d_mesh(doc, self.pond));
             ok(ruin_view3d_segment(doc, v(-14.0, 1.5, 12.0), v(14.0, 1.5, -12.0)));
-            let label = c"The village";
             ok(ruin_view3d_text(
                 doc,
                 v(0.0, 7.0, 0.0),
-                label.as_ptr(),
-                RUIN_NUL,
+                RuinStr::of("The village"),
                 RuinLength3d {
                     value: 20.0,
                     unit: RUIN_LENGTH3D_PX,
@@ -180,7 +181,7 @@ impl Village {
                 SQUARE,
                 SQUARE,
             ));
-            ok(ruin_view3d_end(doc, null_mut()));
+            set(ruin_view3d_end(doc));
         }
     }
 }
@@ -192,9 +193,10 @@ unsafe fn look(doc: *mut RuinDocument, stage: RuinNode, yaw: f32) {
         up: v(0.0, 1.0, 0.0),
         fov_deg: 45.0,
         near: 0.5,
+        height: 0.0,
     };
     // SAFETY: the caller's document is live.
-    unsafe { ok(ruin_view3d_set_camera(doc, stage, camera)) }
+    unsafe { set(ruin_view3d_set_camera(doc, stage, camera)) }
 }
 
 /// A frame of the document in both cores: `gpu`'s drawn by the backend, `cpu`'s pixels as they come. They must be alike.
@@ -256,7 +258,7 @@ fn main() {
     unsafe {
         let village = Village::new();
         let (doc, cores) = (village.doc, (ruin_core_new(8192), ruin_core_new(8192)));
-        ok(ruin_core_set_draws_3d(cores.0, true));
+        set(ruin_core_set_draws_3d(cores.0, true));
         village.draw(1.0);
         let mut frame = |name: &str| frame(name, doc, cores, &mut backend, out.as_deref());
         let first = frame("first");

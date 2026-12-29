@@ -122,6 +122,7 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
         | Scene::TableCell
         | Scene::GridStart
         | Scene::GridCell
+        | Scene::Gizmos
         | Scene::HoverRecorded
         | Scene::Document { .. }
         | Scene::OpenDocument { .. } => unreachable!("a scene for Ruin only"),

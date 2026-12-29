@@ -6,14 +6,14 @@
 //! Make one for each user with [`ruin_narrator_new`], call [`ruin_narrator_update`] after each `ruin_document_update`, and
 //! hand each line to what speaks. A line whose `interrupts` is true cuts off what's being said; the others wait for it.
 
-use std::ffi::c_char;
-
-use ruin::Narrator;
+use ruin::{Change, Narrator};
 
 use crate::access::Strings;
 use crate::document::{RuinDocument, RuinNode, handle_of};
 use crate::domain::user_of;
-use crate::ffi::{Fail, Handle, RuinStatus, RuinStr, free, guard, handle, put, utf8, with, with_status};
+use crate::ffi::{
+    Fail, Handle, RuinChange, RuinStatus, RuinStr, free, guard, handle, put, utf8, with, with_change, with_status,
+};
 
 /// Follows one user through a page and says what a screen reader would. Make one with [`ruin_narrator_new`], and free it
 /// with [`ruin_narrator_free`]. It keeps no page: it may outlive one, and be given another.
@@ -187,38 +187,27 @@ pub unsafe extern "C" fn ruin_narrator_restart(narrator: *mut RuinNarrator) -> R
 ///
 /// `narrator` is null or a live narrator.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_narrator_set_follows_pointer(narrator: *mut RuinNarrator, follow: bool) -> RuinStatus {
+pub unsafe extern "C" fn ruin_narrator_set_follows_pointer(narrator: *mut RuinNarrator, follow: bool) -> RuinChange {
     // SAFETY: the caller promises it's null or live.
-    unsafe {
-        with_status(narrator, |n| {
-            n.narrator.set_follows_pointer(follow);
-            Ok(())
-        })
-    }
+    unsafe { with_change(narrator, |n| Ok(n.narrator.set_follows_pointer(follow))) }
 }
 
 /// Says `to` in place of `word`, one of [`ruin_narrator_words`], for a page in another language: "Schaltfläche" for
-/// "button". `{1}` and `{2}` in a word are where numbers go. [`RUIN_ERROR_RANGE`](crate::ffi::RUIN_ERROR_RANGE) for a word
-/// that isn't one of them.
+/// "button". `{1}` and `{2}` in a word are where numbers go. It fails with
+/// [`RUIN_ERROR_RANGE`](crate::ffi::RUIN_ERROR_RANGE) for a word that isn't one of them.
 ///
 /// # Safety
 ///
-/// `narrator` is null or a live narrator; `word` and `to` point to `word_len` and `to_len` readable bytes.
+/// `narrator` is null or a live narrator; `word` and `to` are readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_narrator_set_word(
-    narrator: *mut RuinNarrator,
-    word: *const c_char,
-    word_len: usize,
-    to: *const c_char,
-    to_len: usize,
-) -> RuinStatus {
-    // SAFETY: the caller promises it's null or live, and that the strings are readable for their lengths.
+pub unsafe extern "C" fn ruin_narrator_set_word(narrator: *mut RuinNarrator, word: RuinStr, to: RuinStr) -> RuinChange {
+    // SAFETY: the caller promises it's null or live, and that the text is readable.
     unsafe {
-        with_status(narrator, |n| {
-            let (word, to) = (utf8(word, word_len, "word")?, utf8(to, to_len, "to")?);
+        with_change(narrator, |n| {
+            let (word, to) = (utf8(word, "word")?, utf8(to, "to")?);
             match n.narrator.set_word(word, to) {
-                ruin::Change::Failed(_) => Err(Fail::range(format!("a narrator has no word {word:?}"))),
-                _ => Ok(()),
+                Change::Failed(_) => Err(Fail::range(format!("a narrator has no word {word:?}"))),
+                set => Ok(set),
             }
         })
     }

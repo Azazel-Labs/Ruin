@@ -174,7 +174,8 @@ set_image_texture("minimap", $MinimapViewport.get_texture())  # <img src="minima
 ```
 
 The page draws from the texture itself, which is never copied, so what the camera draws shows each frame, with the page's
-corners, fits, masks and filters. Say `true` after it for a viewport whose background is transparent. It stays for the pages opened after
+corners, fits, masks and filters. Say `RuinView.TRANSPARENT` after it for a viewport whose background is
+transparent, or `RuinAlpha.Transparent` in C#. It stays for the pages opened after
 this one, and `null` takes it back.
 
 ### 3D scenes in a page
@@ -219,7 +220,8 @@ any distance, what's in front hides it, and what the page lifts with `translateZ
 |---|---|
 | `page_size` | The size the page is laid out at. |
 | `width` | How wide the panel is, along its curve. Its height follows from `page_size`. |
-| `curve` | How far it goes around its reader, in degrees; less than 0 bulges toward them. The page's own `-ruin-bend` comes first. |
+| `curve` | How far it goes around its reader, in degrees; less than 0 bulges toward them. The page's own `-ruin-host-bend` comes first. |
+| `bend` | Which way it goes: side to side, top to bottom, or both ways as a dome. |
 | `resolution` | Pixels to one of `page_size` in its blurs, masks and faded groups. The rest needs none. |
 | `brightness` | How bright its white is. Over 1, bright parts glow with the environment's glow. |
 | `opacity` | How much of it shows. |
@@ -240,8 +242,10 @@ func _process(_delta: float) -> void:
 	$Panel.point_at(camera.global_position, -camera.global_basis.z)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action("use"):
-		$Panel.press(event.is_pressed())
+	if event.is_action_pressed("use"):
+		$Panel.press()
+	elif event.is_action_released("use"):
+		$Panel.release()
 ```
 
 `get_point_at` says which point of the page a ray meets, and `get_point_position` where in the world a point of it is. None of

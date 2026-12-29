@@ -1,4 +1,4 @@
-//! Masks: glyphs, clip paths and paths rasterized into coverage.
+//! Masks: glyphs, clip paths and paths rasterized into coverage, and drawn through it.
 
 use super::*;
 
@@ -442,4 +442,61 @@ pub fn path_mask_with<'a>(
     }
     (mask.x, mask.y, mask.w, mask.h) = (mx, my, w, h);
     mask
+}
+
+impl Raster {
+    /// Blends `c`, or `gradient` when there is one, through `mask`, with its top-left pixel at (`mx`, `my`) in
+    /// local coordinates. Through a transform that doesn't land it on whole pixels, the mask is filtered
+    /// bilinearly.
+    pub(crate) fn mask(&mut self, mask: &GlyphMask, mx: i32, my: i32, c: [f32; 4], gradient: Option<&PathGradient>) {
+        let space = self.space;
+        let color = |xf: &Xf, x: usize, y: usize| match gradient {
+            None => c,
+            Some(g) => space.ink(sample(&g.stops, g.t(local(xf, x, y)))),
+        };
+        let xf = self.xf();
+        // It may be anywhere, billions of pixels away too: on whole pixels, its place on the screen is worked out in
+        // whole numbers, which a `f32` that size doesn't hold.
+        let whole = xf.whole_pixels();
+        let (mx, my) = match whole {
+            true => (mx.saturating_add(xf.fwd[4] as i32), my.saturating_add(xf.fwd[5] as i32)),
+            false => (mx, my),
+        };
+        let end = |from: i32, by: usize| from.saturating_add(by as i32) as f32;
+        let r = [mx as f32, my as f32, end(mx, mask.w), end(my, mask.h)];
+        let Some(reg) = (if whole { self.device_region(r) } else { self.region(r) }) else {
+            return;
+        };
+        if whole && gradient.is_none() && !self.per_pixel {
+            for y in reg.y0..reg.y1 {
+                let row = (y as i32 - my) as usize * mask.w;
+                let (a, b) = (row + (reg.x0 as i32 - mx) as usize, row + (reg.x1 as i32 - mx) as usize);
+                let interior = self.clip_interior(y, reg);
+                self.put_mask_row(y, reg.x0, &mask.cov[a..b], c, interior);
+            }
+            return;
+        }
+        if whole {
+            for y in reg.y0..reg.y1 {
+                let (row, inside) = ((y as i32 - my) as usize, self.inside(y, reg));
+                for x in reg.x0..reg.x1 {
+                    let a = mask.cov[row * mask.w + (x as i32 - mx) as usize];
+                    if a > 0.0 {
+                        self.put_within(x, y, color(&xf, x, y), a, inside);
+                    }
+                }
+            }
+            return;
+        }
+        for y in reg.y0..reg.y1 {
+            let inside = self.inside(y, reg);
+            for x in reg.x0..reg.x1 {
+                let [lx, ly] = local(&xf, x, y);
+                let a = bilinear(mask, lx - mx as f32 - 0.5, ly - my as f32 - 0.5);
+                if a > 0.0 {
+                    self.put_within(x, y, color(&xf, x, y), a, inside);
+                }
+            }
+        }
+    }
 }

@@ -142,12 +142,12 @@ fn an_app_runs_on_the_screen_until_it_closes() {
             assert!(
                 frame
                     .set_keyboard_names(&super::super::KeyboardNames::layout("nowhere"))
-                    .is_err()
+                    .failed()
             );
             assert!(
                 frame
                     .set_keyboard_names(&super::super::KeyboardNames::layout("fr"))
-                    .is_ok()
+                    .changed()
             );
             seen.lock().unwrap().push(frame.size());
             if n == 30 {

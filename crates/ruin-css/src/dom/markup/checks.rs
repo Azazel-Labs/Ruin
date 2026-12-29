@@ -106,6 +106,14 @@ pub fn attribute_problems(name: &str, value: &str, tag: &str, mut report: impl F
             in_value: false,
         });
     }
+    if matches!(name, "method" | "formmethod") && !value.trim().eq_ignore_ascii_case("dialog") {
+        report(Problem {
+            code: "unsupported-attribute",
+            message: format!("`{name}` does nothing in Ruin unless it's `dialog`"),
+            help: attributes::SENDS_NO_FORMS.into(),
+            in_value: true,
+        });
+    }
     if PLANNED_ARIA.contains(&name) {
         report(Problem {
             code: "planned-attribute",

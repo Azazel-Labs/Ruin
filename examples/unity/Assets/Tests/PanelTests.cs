@@ -4,6 +4,7 @@
 using System.Collections;
 using System.IO;
 using NUnit.Framework;
+using Ruin;
 using Ruin.Unity;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -170,31 +171,34 @@ public sealed class PanelTests
     {
         bool pressed = false;
         panel.PageEvent += e => pressed |= e.kind == Ruin.RuinNative.RUIN_EVENT_ACTIVATED;
-        foreach (float curve in new[] { 0f, 70f, -70f })
+        foreach (var (curve, bend) in new[] {
+            (0f, RuinBend.SideToSide), (70f, RuinBend.SideToSide), (-70f, RuinBend.SideToSide), (50f, RuinBend.TopToBottom),
+            (-50f, RuinBend.TopToBottom), (70f, RuinBend.Dome), (-70f, RuinBend.Dome) })
         {
             panel.curve = curve;
+            panel.bend = bend;
             pressed = false;
-            yield return See($"curve{curve}");
+            yield return See($"curve{curve}{bend}");
             foreach (var at in new[] { new Vector2(20, 20), new Vector2(400, 225), new Vector2(700, 400) })
             {
                 Vector3 there = panel.PointInWorld(at);
                 Vector3 from = camera.transform.position;
-                Assert.IsTrue(panel.Trace(new Ray(from, (there - from).normalized), out Vector2 point, out float far), $"{at}, {curve}");
-                Assert.Less((point - at).magnitude, 0.1f, $"{at}, {curve}: {point}");
+                Assert.IsTrue(panel.Trace(new Ray(from, (there - from).normalized), out Vector2 point, out float far), $"{at}, {curve} {bend}");
+                Assert.Less((point - at).magnitude, 0.1f, $"{at}, {curve} {bend}: {point}");
                 Assert.AreEqual((there - from).magnitude, far, 1e-3f);
             }
             // What the math finds at a place is what's drawn there.
             Vector3 view = camera.WorldToViewportPoint(panel.PointInWorld(new Vector2(190, 90)));
-            Shows($"the red of a page bent {curve}", Color.red, view.x, 1 - view.y);
+            Shows($"the red of a page bent {curve} {bend}", Color.red, view.x, 1 - view.y);
             view = camera.WorldToViewportPoint(panel.PointInWorld(new Vector2(190, 110)));
-            Shows($"what's under the red of a page bent {curve}", Color.black, view.x, 1 - view.y);
+            Shows($"what's under the red of a page bent {curve} {bend}", Color.black, view.x, 1 - view.y);
             panel.PointerMove(new Vector2(700, 380));
-            panel.PointerButton(true);
+            panel.PointerButton(RuinPress.Down);
             yield return null;
-            panel.PointerButton(false);
+            panel.PointerButton(RuinPress.Up);
             yield return null;
             yield return null;
-            Assert.IsTrue(pressed, $"the button, bent {curve}");
+            Assert.IsTrue(pressed, $"the button, bent {curve} {bend}");
             panel.PointerLeave();
         }
         Assert.IsFalse(panel.Trace(new Ray(new Vector3(100, 1, 2), Vector3.back), out _, out _), "it's met only from the front");

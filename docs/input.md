@@ -151,6 +151,43 @@ over isn't followed. Outside a field, Ctrl+A selects all the selectable text and
 the element the text flows in). Each user has their own selection, drawn in their color. Read it with
 `doc.page_selection(user)` and take it away with `doc.clear_page_selection(user)`.
 
+<a id="finding-and-marking-text"></a>
+**Finding and marking text.** `doc.find_text("needle")` gives every place the page says that: in upper or lower case,
+over any white space and inline elements, but not from one block to the next, nor in what isn't shown or what
+`content-visibility` leaves out while it's far from the view. Each is a `TextRange`. Give them a name, and the page's CSS draws them:
+
+```rust
+let found = doc.find_text("needle");
+doc.set_highlight("found", &found);
+if let Some(first) = found.first() {
+    doc.scroll_text_into_view(first);
+}
+```
+
+```css
+::highlight(found) { background-color: gold; color: black }
+```
+
+The page itself stays as it is, and nothing is laid out again, so code in many colors or a log that follows a search
+costs no elements. No ranges take a highlight away. Where highlights overlap, the one of the higher
+`doc.set_highlight_priority("found", 1)` is on top, and of two alike the one highlighted later.
+
+A range is of the document's own text: `TextRange::new(node, 4..9)` is bytes 4 to 9 of a text node, or of all the text in
+an element. It stays at those places when the text changes, so set the highlight again when what it marks has moved.
+`doc.text_rects(&range)` says where it is on the page, for a popup beside it, and `doc.range_text(&range)` what it says.
+
+`doc.set_text_marks(TextMark::SpellingError, &ranges)` marks what a spelling checker found, and `TextMark::GrammarError`
+what a grammar checker did. They have a wavy red and a wavy green line under them, unless `::spelling-error` and
+`::grammar-error` say otherwise. Ruin checks neither itself.
+
+**Following a link into a page.** `doc.follow_fragment("rules")` goes where a link to `#rules` leads: the element with that
+`id` becomes `:target`, and what it's in scrolls to show it. A link can also quote text, as Chrome's "Copy link to
+highlight" makes them: `#:~:text=quick,fox` marks the first place that goes from "quick" to "fox", which `::target-text`
+styles. It returns where that is, for a host that scrolls the page itself. The browser component follows its links so.
+
+From C these are `ruin_document_find_text`, `ruin_document_set_highlight`, `ruin_document_set_text_marks`,
+`ruin_document_follow_fragment` and the others in `ruin.h` under the same names.
+
 **Selecting text with a finger.** A touch that lies still for half a second on such text, or in a text field, selects
 the word there, and dragged on takes in word after word. The selection then has a handle at each end to drag and a menu
 with what applies of Cut, Copy, Paste and Select all; on an empty field or past its text, the menu pastes at the caret.
@@ -291,8 +328,8 @@ libraries already have both. With winit, `ruin::winit` [does all of this](guide.
   view, without a NUL terminator, valid until document update, log disable or destruction. Copy it to retain
   it.
 - The secondary button (a right click, a pen's barrel button) logs `EventKind::ContextMenu { x, y, keyboard: false }` on the
-  element under it, where a context menu opens. `Document::modifiers(user)` says which modifier keys the user
-  holds, for a click that adds to a selection. Context Menu and Shift+F10 log the same event with
+  element under it, where a context menu opens. Every event's `mods` says which modifier keys the user held then,
+  for a click that adds to a selection, and `Document::modifiers(user)` which they hold now. Context Menu and Shift+F10 log the same event with
   `keyboard: true` on the focused control, anchored to its drawn bottom-left corner after scrolling it into
   view, clamped to the viewport. This preserves pointer state, and lets menus suppress stationary hover
   while keyboard navigation is active. `Key::ContextMenu` is the equivalent semantic navigation operation.
@@ -426,6 +463,11 @@ button:nav-blocked { animation: shake 0.25s }
 <div id="inventory" navscope> <button>Sword</button> <button>Shield</button> </div>
 ```
 
+To keep the focus in a panel only while there's somewhere to go in it, use `-ruin-spatial-navigation-contain: contain`
+in its CSS. The arrows, the d-pad and the stick then look inside it first, past what's nearer but outside, and leave it
+once nothing inside lies that way. It isn't a wall. The property is `spatial-navigation-contain` from the draft of
+[CSS Spatial Navigation](https://drafts.csswg.org/css-spatial-nav-1/), with Ruin's prefix as no browser has it.
+
 Each new hit restarts the focused element's keyframe animations (and its `::before`'s and `::after`'s), so the
 shake plays again on every bump. `Document::restart_animations(node)` does the same for any element, such as a
 container styled with `:has(:nav-blocked)`.
@@ -457,7 +499,7 @@ From C, `ruin_document_set_cues`, `ruin_document_take_cue` (one `RuinCue` at a t
 
 Send buttons as `Input::Pad { button, down }` and sticks as `Input::Axis { axis, value }` (-1 to 1, y down).
 `PadButton::standard(i)` and `PadAxis::standard(i)` read the W3C standard mapping's numbering, which browsers share.
-From C they're `ruin_document_pad_button(doc, RUIN_PAD_BUTTON_SOUTH, down)` and
+From C they're `ruin_document_pad_button(doc, RUIN_PAD_BUTTON_SOUTH, down ? RUIN_PRESS_DOWN : RUIN_PRESS_UP)` and
 `ruin_document_pad_axis(doc, RUIN_PAD_AXIS_LEFT_Y, value)`, with a name for each.
 
 A stick pushed right or **down** is positive, as in browsers and SDL. Unity, Unreal, Bevy and XInput have up positive, so
@@ -542,8 +584,8 @@ text or a link from another program) coming over the window. Either way the page
   children that comes after the point it was let go, read across a row of them or down a column, or after the
   last of them. A board of cards, a list to reorder or an inventory works with no code; the drop is still
   reported, after the move. Any other value is an error.
-- CSS shows it: `:dragging` on the element dragged, `:drop` (or `:drop(valid)`) on every target that takes
-  what's dragged, while it's dragged, and `:drop(active)` on the one it would land on now.
+- CSS shows it: `:-ruin-drag` on the element dragged, `:-ruin-drop` (or `:-ruin-drop(valid)`) on every target that takes
+  what's dragged, while it's dragged, and `:-ruin-drop(active)` on the one it would land on now.
 - Events, in the log: `DragStart` and `DragEnd { dropped }` on the element dragged, `DragEnter` and `DragLeave`
   on targets as the pointer comes over and leaves them, and `Drop { x, y }` on the target it landed on.
   `Document::dropped(user)` has what was dropped and where, until the next update, and the drop's response is

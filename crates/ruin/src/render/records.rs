@@ -171,7 +171,7 @@ pub(crate) fn track_value(v: &AnimatedValue) -> [u32; 4] {
         // Placed by paint along the box's path, which rewrites its transform each frame.
         AnimatedValue::OffsetDistance(_) | AnimatedValue::OffsetRotate(_) => [0; 4],
         // The app reads it, to bend what it draws the page on.
-        AnimatedValue::Bend(_) => [0; 4],
+        AnimatedValue::HostBend(_) => [0; 4],
         // Paint samples it and rewrites the box's transform, and what it draws where its size runs.
         AnimatedValue::Place(_) => [0; 4],
         // Paint samples these and writes what they draw again.

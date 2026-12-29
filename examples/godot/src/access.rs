@@ -235,12 +235,7 @@ fn write(
     if let Some(on) = n.expanded {
         put("set_list_item_expanded", on.to_variant());
     }
-    if let Some(live) = n.live {
-        let mode = match live {
-            Live::Off => 0,
-            Live::Polite => 1,
-            Live::Assertive => 2,
-        };
+    if let Some(mode) = n.live.and_then(live) {
         put("set_live", mode.to_variant());
     }
     // Godot counts from 0.
@@ -366,9 +361,25 @@ fn role(role: Role) -> i64 {
     }
 }
 
+/// Godot's `AccessibilityLiveMode` for `l`: always one, which a test checks, as Ruin may have more ways later.
+fn live(l: Live) -> Option<i64> {
+    Some(match l {
+        Live::Off => 0,
+        Live::Polite => 1,
+        Live::Assertive => 2,
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_live_setting_is_one_of_godots() {
+        let missing: Vec<_> = Live::ALL.iter().filter(|&&l| live(l).is_none()).collect();
+        assert!(missing.is_empty(), "{missing:?}");
+    }
 
     #[test]
     fn godots_actions_are_the_pages() {

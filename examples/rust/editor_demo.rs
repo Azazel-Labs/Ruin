@@ -13,7 +13,9 @@
 
 use ruin::Document;
 use ruin::components::icons;
-use ruin::im::{Context, DockLayout, Flavor, Inspect, InspectOptions, Level, Prop, PropsView, Ui, set_flavor};
+use ruin::im::{
+    Context, DockLayout, Flavor, Inspect, InspectOptions, Level, Prop, PropsView, Selected, TreeNode, Ui, set_flavor,
+};
 
 /// The demo's own styles: the viewport and what's drawn in it. Everything else is the components' theme.
 const CSS: &str = "
@@ -488,7 +490,9 @@ impl Editor {
                 (Tool::Rotate, icons::ROTATE, "Rotate"),
                 (Tool::Scale, icons::SCALE, "Scale"),
             ] {
-                let r = ui.icon(icon).tool(&format!("##{name}"), self.tool == tool);
+                let r = ui
+                    .icon(icon)
+                    .tool(&format!("##{name}"), Selected::when(self.tool == tool));
                 if r.clicked() {
                     self.tool = tool;
                 }
@@ -497,7 +501,7 @@ impl Editor {
             ui.tool_separator();
             let play = ui
                 .icon(if self.playing { icons::STOP } else { icons::PLAY })
-                .tool("##play", self.playing);
+                .tool("##play", Selected::when(self.playing));
             if play.clicked() {
                 self.playing = !self.playing;
                 self.say(Level::Info, if self.playing { "Play." } else { "Stopped." });
@@ -532,8 +536,8 @@ impl Editor {
         ui.default_open().icon(e.shape.icon());
         let r = ui.tree_item(
             &format!("{}###{i}", e.name),
-            self.selected == Some(i),
-            kids.is_empty(),
+            Selected::when(self.selected == Some(i)),
+            TreeNode::when(kids.is_empty()),
             |ui| {
                 for &k in &kids {
                     self.entity_row(ui, k);

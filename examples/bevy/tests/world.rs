@@ -13,7 +13,7 @@ use bevy::render::gpu_readback::{Readback, ReadbackComplete};
 use bevy::render::render_resource::{TextureFormat, TextureUsages};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use bevy_ruin::{Blend, RuinPage, RuinPanel, RuinPlugin};
+use bevy_ruin::{Bend, Blend, RuinPage, RuinPanel, RuinPlugin};
 
 /// A side of the picture: its rows are 256 bytes, which a readback doesn't pad.
 const SIZE: u32 = 64;
@@ -240,8 +240,15 @@ fn what_is_in_front_hides_it_and_hidden_things_dont_show() {
 fn a_curved_page_is_where_its_points_are() {
     let mut scene = scene(Blend::Srgb, Msaa::Off);
     scene.app.world_mut().entity_mut(scene.camera).insert(Hdr);
-    for curve in [60.0, -60.0] {
-        scene.panel(|p| p.curve = curve);
+    for bend in [
+        Bend::Y(60.0),
+        Bend::Y(-60.0),
+        Bend::X(60.0),
+        Bend::X(-60.0),
+        Bend::Dome(60.0),
+        Bend::Dome(-60.0),
+    ] {
+        scene.panel(|p| p.bend = bend);
         let world = scene.app.world_mut();
         let panel = *world.get::<RuinPanel>(scene.page).expect("the panel");
         let at = GlobalTransform::from(*world.get::<Transform>(scene.page).expect("a place"));

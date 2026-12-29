@@ -96,10 +96,10 @@ impl Reporter {
         }
     }
 
-    /// Starts or stops reporting where animations get to, for the event log. Those playing in `media` as it
+    /// Starts reporting where animations get to, for the event log. Those playing in `media` as it
     /// starts are taken as they are, reporting nothing of where they got to before.
-    pub(super) fn report(&mut self, on: bool, timelines: &[Timeline], time: f64, tree: &Tree) {
-        if on && !self.on {
+    pub(super) fn start(&mut self, timelines: &[Timeline], time: f64, tree: &Tree) {
+        if !self.on {
             for t in timelines.iter().filter(|t| told(tree, t)) {
                 if let Err(at) = self.find(t) {
                     let (phase, elapsed) = t.phase(time);
@@ -118,10 +118,12 @@ impl Reporter {
                 }
             }
         }
-        if !on {
-            self.reported.clear();
-        }
-        self.on = on;
+        self.on = true;
+    }
+
+    pub(super) fn stop(&mut self) {
+        self.reported.clear();
+        self.on = false;
     }
 
     /// Where animation `t` is in the reported list, or where it would go.

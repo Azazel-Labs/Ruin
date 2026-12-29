@@ -102,7 +102,7 @@ impl Views {
 
     fn draw(&mut self, view: NodeId, turn: f32, opacity: f32) {
         let doc = &mut self.page.doc;
-        doc.set_camera(view, Camera::orbit([0.0, 1.0, 0.0], turn, 28.0, 21.0).fov_deg(40.0));
+        doc.set_camera3d(view, Camera::orbit([0.0, 1.0, 0.0], turn, 28.0, 21.0).fov_deg(40.0));
         doc.draw3d(view, |d| self.scene.draw(d, opacity));
     }
 
@@ -143,7 +143,7 @@ impl Views {
         self.draw(small, 185.0, 1.0);
         // Whatever the project draws with.
         let doc = &mut self.page.doc;
-        if !doc.set_view_samples3d(big, Some(4)) || !doc.set_view_samples3d(small, Some(1)) {
+        if doc.set_view_samples3d(big, Some(4)).failed() || doc.set_view_samples3d(small, Some(1)).failed() {
             return Err("no samples".to_owned());
         }
         self.check("while their shaders compile", 0..=0)?;

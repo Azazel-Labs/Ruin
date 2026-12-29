@@ -13,12 +13,11 @@ select serial execution:
 ```c
 RuinJobs *jobs = ruin_jobs_serial();
 if (jobs) {
-    RuinStatus status = ruin_document_set_jobs(doc, jobs);
+    if (!ruin_document_set_jobs(doc, jobs)) { /* read ruin_last_error() */ }
     ruin_jobs_free(jobs); /* doc retained its own reference on success */
-    /* Handle status before continuing. */
 }
 /* Restore the default worker pool. */
-RuinStatus status = ruin_document_set_jobs(doc, NULL);
+ruin_document_set_jobs(doc, NULL);
 ```
 
 Use `ruin_jobs_new(concurrency, run, release, data)` for a host scheduler. The positive concurrency hint

@@ -551,7 +551,11 @@ impl Page {
             } else {
                 KeyEvent::up(key, code)
             };
-            let mods = Modifiers::new(shift, ctrl, alt, meta);
+            let mods = Modifiers::NONE
+                .with_shift(shift)
+                .with_ctrl(ctrl)
+                .with_alt(alt)
+                .with_meta(meta);
             Ok(p.send(Input::Key(event.with_mods(mods).repeated(repeating))))
         })
     }

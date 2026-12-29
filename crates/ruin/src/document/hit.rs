@@ -1,6 +1,7 @@
 //! Hit testing, scrolling, and offsets set from code.
 
 use super::*;
+use crate::Change;
 
 #[cfg(test)]
 thread_local! {
@@ -40,7 +41,8 @@ impl Document {
     /// [`Document::hit_test`] as if `skip`, and everything in it, weren't there: what's under an element being
     /// dragged.
     pub(crate) fn hit_test_without(&self, x: f32, y: f32, skip: Option<NodeId>) -> Option<NodeId> {
-        self.hit(x, y, skip, false)
+        // What's under a modal dialog is out of reach.
+        self.hit(x, y, skip, false).filter(|&n| !self.inert(n))
     }
 
     /// The innermost element drawn at a point of the live frame, as [`Document::hit_test`] finds it but counting
@@ -335,23 +337,29 @@ impl Document {
 
     /// Scrolls scroll container `node` to `offset`, kept within its range in the live frame, or, when it snaps
     /// (`scroll-snap-type`), to the snap position nearest it: at once, or gliding there as the clock runs when it
-    /// has `scroll-behavior: smooth`. Returns whether it moved, or will. The next update moves its content by
-    /// rewriting one transform.
+    /// has `scroll-behavior: smooth`. It's changed when it moved, or will, and fails when `node` isn't a scroll container.
+    /// The next update moves its content by rewriting one transform.
     ///
     /// Before the page's first update nothing is laid out: the offset is where the first frame has it, kept
     /// within its range then, for a list opened where it was left.
-    pub fn scroll_to(&mut self, node: NodeId, offset: (f32, f32)) -> bool {
+    pub fn scroll_to(&mut self, node: NodeId, offset: (f32, f32)) -> Change {
         if self.current.is_none() {
+            if self.tree.element(node).is_none() {
+                return Change::Failed(self.why_not(node));
+            }
             let to = (offset.0.max(0.0), offset.1.max(0.0));
             self.tree.touch(node, crate::dom::Touch::Changed);
-            return self.tree.element(node).is_some() && self.media.scroll.insert(node, to) != Some(to);
+            return Change::when(self.media.scroll.insert(node, to) != Some(to));
+        }
+        if self.kept_scroll_range(node).is_none() {
+            return Change::Failed(self.why_not(node));
         }
         let moved = self.scroll_snapped(node, offset, SnapIntent::Nearest);
         // What was changed before is counted in where it's to be.
         if moved && !(self.splices.is_empty() && self.restyle.is_empty() && self.texts_changed.is_empty()) {
             self.anchoring.told.push((Some(node), false));
         }
-        moved
+        Change::when(moved)
     }
 
     /// Scrolls scroll container `node` to `offset`, kept within its range, whether or not it snaps there.
@@ -379,17 +387,20 @@ impl Document {
     /// Moves element `node`'s box by `offset`, `(x, y)` in pixels, through a translate before its `transform`,
     /// as CSS's `translate` property does; `None` takes it away. Nothing is restyled or laid out: the next update
     /// repaints the box alone, and hit testing follows it. What places or animates many boxes every frame (a
-    /// virtual list's rows, a dragged item) moves them this way. Returns whether it moved.
-    pub fn set_translate(&mut self, node: NodeId, offset: Option<(f32, f32)>) -> bool {
+    /// virtual list's rows, a dragged item) moves them this way.
+    pub fn set_translate(&mut self, node: NodeId, offset: Option<(f32, f32)>) -> Change {
         self.set_offset(node, offset.map(|(x, y)| Translate::px(x, y)))
     }
 
     /// Moves element `node`'s box as [`Document::set_translate`] does, by pixels and percentages of its own size
     /// ([`Translate`]): what CSS's `translate: 40% 0` would, without the style text, its parsing or a restyle. A
-    /// slider's fill or a progress bar's moves this way each time its value changes. Returns whether it moved.
-    pub fn set_offset(&mut self, node: NodeId, offset: Option<Translate>) -> bool {
-        if self.tree.element(node).is_none() || self.media.translate.get(&node).copied() == offset {
-            return false;
+    /// slider's fill or a progress bar's moves this way each time its value changes.
+    pub fn set_offset(&mut self, node: NodeId, offset: Option<Translate>) -> Change {
+        if self.tree.element(node).is_none() {
+            return Change::Failed(self.why_not(node));
+        }
+        if self.media.translate.get(&node).copied() == offset {
+            return Change::Unchanged;
         }
         let was = match offset {
             Some(o) => self.media.translate.insert(node, o),
@@ -402,7 +413,7 @@ impl Document {
         self.tree.touch(node, crate::dom::Touch::Changed);
         // Each node once: the list is sorted and deduplicated as the update takes it.
         self.translated.push(node);
-        true
+        Change::Changed
     }
 
     /// How far [`Document::set_translate`] moved element `node`, in pixels, if it did (not counting the

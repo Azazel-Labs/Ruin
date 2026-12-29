@@ -24,7 +24,7 @@ fn page(size: Viewport) -> Document {
 
 fn frame(overlay: &mut Document, panel: &mut InspectorPanel, page: &Document, size: Viewport) {
     for _ in 0..2 {
-        panel.sync(overlay, page, false, 0.0);
+        panel.sync(overlay, page, PageUpdate::Unchanged, 0.0);
         overlay.update(size);
     }
 }
@@ -154,7 +154,7 @@ fn ctrl_tab_walks_the_sections() {
     }
     let mut ctrl_tab = |page: &mut Document, overlay: &mut Document, panel: &mut InspectorPanel, shift: bool| {
         let mut down = KeyEvent::down("Tab", "Tab");
-        down.mods = Modifiers::new(shift, true, false, false);
+        down.mods = Modifiers::CTRL.with_shift(shift);
         let o = InspectorOverlay {
             document: overlay,
             panel,

@@ -110,7 +110,7 @@ fn navscope_walls_in_the_focus() {
     let mut doc = page();
     focus(&mut doc, "b");
     assert!(matches!(
-        doc.key_down(U, Key::Right, false),
+        doc.key_down(U, Key::Right, Modifiers::NONE),
         KeyOutcome::Blocked { wall: true, .. }
     ));
     let panel = id(&doc, "panel");
@@ -118,7 +118,10 @@ fn navscope_walls_in_the_focus() {
         d.set_attr(panel, "navscope", None);
     });
     focus(&mut doc, "b");
-    assert_eq!(doc.key_down(U, Key::Right, false), KeyOutcome::Focused(id(&doc, "out")));
+    assert_eq!(
+        doc.key_down(U, Key::Right, Modifiers::NONE),
+        KeyOutcome::Focused(id(&doc, "out"))
+    );
     let r = doc.input(U, Input::Key(KeyEvent::down("ArrowRight", "ArrowRight")));
     assert_eq!(
         (r.taken, r.outcome),
@@ -136,7 +139,10 @@ fn navscope_walls_in_the_focus() {
         d.set_attr(panel, "navscope", Some(""));
     });
     focus(&mut doc, "b");
-    assert_eq!(doc.key_down(U, Key::Tab, false), KeyOutcome::Focused(id(&doc, "out")));
+    assert_eq!(
+        doc.key_down(U, Key::Tab, Modifiers::NONE),
+        KeyOutcome::Focused(id(&doc, "out"))
+    );
 }
 
 /// A d-pad held toward a wall moves along until it gets there, then cues the block once; what the repeats log
@@ -176,11 +182,11 @@ fn hits_restart_the_shake() {
     focus(&mut doc, "a");
     let start = |doc: &Document| doc.media.tracks.iter().find(|t| t.node == a).map(|t| t.start);
     doc.set_time(1.0);
-    doc.key_down(U, Key::Left, false);
+    doc.key_down(U, Key::Left, Modifiers::NONE);
     doc.update(viewport());
     assert_eq!(start(&doc), Some(1.0));
     doc.set_time(1.5);
-    doc.key_down(U, Key::Left, false);
+    doc.key_down(U, Key::Left, Modifiers::NONE);
     doc.update(viewport());
     assert_eq!(start(&doc), Some(1.5));
     // Restarted by hand too.
@@ -224,7 +230,7 @@ fn cues_follow_what_input_did() {
     });
     assert_eq!(cues(&mut doc), [CueKind::Open]);
     doc.set_cues(false);
-    doc.key_down(U, Key::Left, false);
+    doc.key_down(U, Key::Left, Modifiers::NONE);
     doc.set_cues(true);
     assert!(cues(&mut doc).is_empty());
 }

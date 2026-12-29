@@ -222,8 +222,8 @@ void UBerthFilm::Point(ABerthPilot& Me, const FString& Id, double At, bool bPres
 	{
 		const double In = Clock - KioskSince;
 		const double Step = 1.0 / Rate;
-		if (In >= At && In < At + Step) { Me.GetPointer()->Press(0, true); }
-		if (In >= At + 0.1 && In < At + 0.1 + Step) { Me.GetPointer()->Press(0, false); }
+		if (In >= At && In < At + Step) { Me.GetPointer()->Press(0, ERuinPress::Down); }
+		if (In >= At + 0.1 && In < At + 0.1 + Step) { Me.GetPointer()->Press(0, ERuinPress::Up); }
 	}
 }
 
@@ -243,8 +243,8 @@ void UBerthFilm::Work(ABerthPilot& Me, double In, float DeltaTime)
 	const FVector Eye = Kiosk->GetEye().GetLocation();
 	Me.GetPointer()->SetRay(Eye, At - Eye);
 	const auto Now = [&](double Time) { return In >= Time && In - DeltaTime < Time; };
-	if (Now(15.8) || Now(18.9)) { Me.GetPointer()->Press(0, true); }
-	if (Now(18.0) || Now(19.05)) { Me.GetPointer()->Press(0, false); }
+	if (Now(15.8) || Now(18.9)) { Me.GetPointer()->Press(0, ERuinPress::Down); }
+	if (Now(18.0) || Now(19.05)) { Me.GetPointer()->Press(0, ERuinPress::Up); }
 }
 
 TStatId UBerthFilm::GetStatId() const

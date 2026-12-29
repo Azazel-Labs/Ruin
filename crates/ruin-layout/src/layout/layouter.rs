@@ -2,6 +2,7 @@
 
 use super::built::ReadOut;
 use super::*;
+use ruin_css::Change;
 
 /// A leaf's place in [`Built::leaves`], kept so that an `Option` of one is no bigger.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -220,7 +221,7 @@ pub(crate) struct Built {
     /// The custom layouts defined when it was built (see [`Layouter::set_layouts`]).
     pub(crate) layouts: custom::Layouts,
     pub(crate) opaque: Option<Arc<dyn OpaqueRows>>,
-    /// Elements built as `display: layout(<name>)` of a layout that isn't defined, once each, some of which may
+    /// Elements built as `display: -ruin-layout(<name>)` of a layout that isn't defined, once each, some of which may
     /// not be any more (see [`Layouter::undefined_layouts`]).
     pub(crate) undefined_layouts: Vec<NodeId>,
     /// The leaves an update takes in, kept for the next.
@@ -239,6 +240,8 @@ pub(crate) struct Built {
     pub(crate) marked: Vec<u32>,
     /// The buffers an update gathers leaves' new text in, kept for the next.
     pub(crate) inline: InlineBuilder,
+    /// The list of leaves others may be like, empty between updates (see [`Builder::alike`]).
+    pub(crate) alikes: Vec<Alike>,
     /// How many boxes and leaves [`Built::splice`] left behind: nothing reaches them, and they're let go of when
     /// the tree is built again, once they're as many as half its boxes.
     pub(crate) dead: usize,
@@ -328,31 +331,34 @@ impl Layouter {
     /// `overflow: scroll` (or `auto`, once it overflows) lays its content out that much narrower or shorter. The
     /// default, 0, is overlay scrollbars, drawn over the content as on macOS and phones. The next pass lays
     /// everything out again.
-    pub fn set_scrollbar_width(&mut self, width: f32) {
-        let width = width.max(0.0);
-        if self.scrollbar != width {
-            self.scrollbar = width;
+    pub fn set_scrollbar_width(&mut self, width: f32) -> Change {
+        let change = Change::set(&mut self.scrollbar, width.max(0.0));
+        if change.changed() {
             self.built = None;
         }
+        change
     }
 
     pub fn scrollbar_width(&self) -> f32 {
         self.scrollbar
     }
 
-    /// Lays `display: layout(<name>)` out with `layouts` (see [`crate::layout::custom`]) in place of those it had.
+    /// Lays `display: -ruin-layout(<name>)` out with `layouts` (see [`crate::layout::custom`]) in place of those it had.
     /// The next pass lays everything out again, unless they're the same set.
-    pub fn set_layouts(&mut self, layouts: custom::Layouts) {
-        if !custom::Layouts::same(&self.layouts, &layouts) {
-            self.layouts = layouts;
-            self.built = None;
+    pub fn set_layouts(&mut self, layouts: custom::Layouts) -> Change {
+        if custom::Layouts::same(&self.layouts, &layouts) {
+            return Change::Unchanged;
         }
+        self.layouts = layouts;
+        self.built = None;
+        Change::Changed
     }
 
     /// Has `rows` say where images are opaque, for a float whose `shape-outside` is one: without it, lines go around
     /// such a float's margin box.
-    pub fn set_opaque_rows(&mut self, rows: Arc<dyn OpaqueRows>) {
+    pub fn set_opaque_rows(&mut self, rows: Arc<dyn OpaqueRows>) -> Change {
         self.opaque = Some(rows);
+        Change::Changed
     }
 
     /// The custom layouts it lays out with.
@@ -360,7 +366,7 @@ impl Layouter {
         &self.layouts
     }
 
-    /// The elements of the last pass whose `display: layout(<name>)` named a layout that isn't defined, some
+    /// The elements of the last pass whose `display: -ruin-layout(<name>)` named a layout that isn't defined, some
     /// more than once, and some that may have been restyled since: they're laid out as `flow-root`.
     #[doc(hidden)]
     pub fn undefined_layouts(&self) -> &[NodeId] {
@@ -373,8 +379,9 @@ impl Layouter {
     }
 
     /// Splits eligible large text batches across `jobs`; small ones stay on the caller.
-    pub fn set_jobs(&mut self, jobs: Pool) {
+    pub fn set_jobs(&mut self, jobs: Pool) -> Change {
         self.jobs = jobs;
+        Change::Changed
     }
 
     /// Gives the leaves the lane left without their content (see [`Lane`]) theirs back from `last`, before

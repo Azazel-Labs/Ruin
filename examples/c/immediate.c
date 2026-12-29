@@ -17,8 +17,7 @@ typedef struct App {
 } App;
 
 static RuinStr text(const char *value) {
-    RuinStr s = { value, RUIN_NUL };
-    return s;
+    return ruin_str(value);
 }
 
 static void controls(RuinUi *ui, void *data) {
@@ -57,18 +56,18 @@ static RuinNode find_input(RuinDocument *doc, RuinNode node) {
 
 int main(void) {
     RuinDocument *doc = ruin_document_from_html(
-        "<body><p id=\"markup\">Retained markup</p><input id=\"retained-field\" value=\"before\">"
-        "<div id=\"tools\"></div></body>", RUIN_NUL);
+        RUIN_STR("<body><p id=\"markup\">Retained markup</p><input id=\"retained-field\" value=\"before\">"
+        "<div id=\"tools\"></div></body>"));
     assert(doc);
-    RuinNode retained = ruin_document_element(doc, "markup", RUIN_NUL);
-    RuinNode root = ruin_document_element(doc, "tools", RUIN_NUL);
+    RuinNode retained = ruin_document_element(doc, RUIN_STR("markup"));
+    RuinNode root = ruin_document_element(doc, RUIN_STR("tools"));
     RuinIm *im = ruin_im_new(doc, root);
     RuinCore *core = ruin_core_new(8192);
     App app = { 0, 0, 0, true, 0.5f, 1.0, NULL, NULL, { 0, false, false, false, false, false } };
-    app.name = ruin_string_new("hello", RUIN_NUL);
-    app.notes = ruin_string_new("first\nsecond", RUIN_NUL);
+    app.name = ruin_string_new(RUIN_STR("hello"));
+    app.notes = ruin_string_new(RUIN_STR("first\nsecond"));
     assert(im && core && app.name && app.notes);
-    assert(ruin_document_set_theme(doc, "editor", RUIN_NUL) == RUIN_OK);
+    assert(ruin_document_set_theme(doc, RUIN_STR("editor")));
     assert(ruin_im_frame(im, doc, frame, &app) == RUIN_OK);
     assert(ruin_document_update(doc, 600, 500, 1.0f) != RUIN_DAMAGE_ERROR);
     assert(ruin_core_update(core, doc) == RUIN_OK);
@@ -89,7 +88,7 @@ int main(void) {
     RuinNode field = find_input(doc, app.input);
     assert(field);
     assert(ruin_document_focus(doc, 1, field));
-    ruin_document_text(doc, "!", RUIN_NUL);
+    ruin_document_text(doc, RUIN_STR("!"));
     assert(ruin_im_frame(im, doc, frame, &app) == RUIN_OK);
     RuinStr name = ruin_string_get(app.name);
     assert(name.len == 6 && memcmp(name.ptr, "hello!", 6) == 0);
@@ -98,21 +97,21 @@ int main(void) {
     RuinStr tag = ruin_document_tag(doc, area);
     assert(tag.len == 8 && memcmp(tag.ptr, "textarea", 8) == 0);
     assert(ruin_document_focus(doc, 1, area));
-    ruin_document_key(doc, "Enter", RUIN_NUL, "Enter", RUIN_NUL, true, false, 0);
-    ruin_document_text(doc, "third", RUIN_NUL);
+    ruin_document_key(doc, RUIN_STR("Enter"), RUIN_STR("Enter"), RUIN_PRESS_DOWN, 0);
+    ruin_document_text(doc, RUIN_STR("third"));
     assert(ruin_im_frame(im, doc, frame, &app) == RUIN_OK);
     assert(app.multiline.changed && !app.multiline.submitted);
     RuinStr notes = ruin_string_get(app.notes);
     assert(notes.len == 18 && memcmp(notes.ptr, "first\nsecond\nthird", 18) == 0);
-    assert(ruin_string_set(app.notes, "host\nreplacement", RUIN_NUL) == RUIN_OK);
+    assert(ruin_string_set(app.notes, RUIN_STR("host\nreplacement")));
     assert(ruin_im_frame(im, doc, frame, &app) == RUIN_OK);
     assert(!app.multiline.changed);
     notes = ruin_document_value(doc, area);
     assert(notes.len == 16 && memcmp(notes.ptr, "host\nreplacement", 16) == 0);
-    assert(ruin_document_element(doc, "markup", RUIN_NUL) == retained);
-    RuinNode retained_field = ruin_document_element(doc, "retained-field", RUIN_NUL);
-    assert(ruin_document_set_value(doc, retained_field, "after", RUIN_NUL));
-    assert(ruin_document_set_text(doc, retained, "Updated markup", RUIN_NUL) == RUIN_OK);
+    assert(ruin_document_element(doc, RUIN_STR("markup")) == retained);
+    RuinNode retained_field = ruin_document_element(doc, RUIN_STR("retained-field"));
+    assert(ruin_document_set_value(doc, retained_field, RUIN_STR("after")));
+    assert(ruin_document_set_text(doc, retained, RUIN_STR("Updated markup")));
     assert(ruin_document_update(doc, 600, 500, 1.0f) != RUIN_DAMAGE_ERROR);
     assert(ruin_core_update(core, doc) == RUIN_OK);
     RuinImage image;

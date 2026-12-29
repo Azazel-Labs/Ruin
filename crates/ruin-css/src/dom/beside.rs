@@ -237,11 +237,11 @@ impl Tree {
     }
 
     /// What's rendered in element `id`, in order: its marker and `::before`, its children, each with the boxes
-    /// beside it, its `::after`, and what's on its way out of it; and a `::first-letter` box before what has the
-    /// letter.
+    /// beside it, its `::after` and `::backdrop`, and what's on its way out of it; and a `::first-letter` box before
+    /// what has the letter.
     #[inline]
     pub fn rendered(&self, id: NodeId) -> Rendered<'_> {
-        let [before, after, marker, ..] = self.generated(id);
+        let [before, after, marker, backdrop, ..] = self.generated(id);
         let letter = self.letter_in(id);
         Rendered {
             tree: self,
@@ -250,7 +250,7 @@ impl Tree {
             children: self.children(id),
             around: [None; 7],
             at: 7,
-            last: after,
+            last: [after, backdrop],
             leaving: self.leaving(id).iter(),
             letter,
         }
@@ -261,7 +261,7 @@ impl Tree {
     pub fn children_beside(&self, id: NodeId) -> Rendered<'_> {
         Rendered {
             first: [None; 2],
-            last: None,
+            last: [None; 2],
             leaving: [].iter(),
             letter: None,
             ..self.rendered(id)
@@ -288,11 +288,11 @@ impl Tree {
 
     /// What's rendered after `id` in its parent `p`, but for a `::first-letter` box.
     fn next_in(&self, id: NodeId, p: NodeId) -> Option<NodeId> {
-        let [before, after, marker, ..] = self.generated(p);
+        let [before, after, marker, backdrop, ..] = self.generated(p);
         let first = || self.node(p).first_child().map(|c| self.first_beside(c));
         // What's on its way out comes last.
         let leaving = self.leaving(p);
-        let last = leaving.first().copied();
+        let last = backdrop.or_else(|| leaving.first().copied());
         let after_children = after.or(last);
         if marker == Some(id) {
             return before.or_else(first).or(after_children);
@@ -302,6 +302,9 @@ impl Tree {
         }
         if after == Some(id) {
             return last;
+        }
+        if backdrop == Some(id) {
+            return leaving.first().copied();
         }
         if let Some(at) = leaving.iter().position(|&n| n == id) {
             return leaving.get(at + 1).copied();
@@ -363,7 +366,7 @@ pub struct Rendered<'a> {
     /// The boxes beside the last child, and itself, from `at` still to come.
     around: [Option<NodeId>; 7],
     at: usize,
-    last: Option<NodeId>,
+    last: [Option<NodeId>; 2],
     /// What's on its way out of the element ([`Tree::leaving`]).
     leaving: std::slice::Iter<'a, NodeId>,
     /// A `::first-letter` box still to come, and what it comes right before.
@@ -381,14 +384,21 @@ impl Iterator for Rendered<'_> {
         if self.first != [None, None] {
             return self.first[0].take().or_else(|| self.first[1].take());
         }
-        self.children
-            .next()
-            .or_else(|| self.last.take())
-            .or_else(|| self.leaving.next().copied())
+        self.children.next().or_else(|| self.next_last())
     }
 }
 
 impl Rendered<'_> {
+    /// What's next once the children are done.
+    #[inline]
+    fn next_last(&mut self) -> Option<NodeId> {
+        let [after, backdrop] = &mut self.last;
+        after
+            .take()
+            .or_else(|| backdrop.take())
+            .or_else(|| self.leaving.next().copied())
+    }
+
     /// What's next when more than the children may be.
     #[inline(never)]
     fn next_among(&mut self) -> Option<NodeId> {
@@ -418,7 +428,7 @@ impl Rendered<'_> {
                 }
             }
             let Some(child) = self.children.next() else {
-                return self.last.take().or_else(|| self.leaving.next().copied());
+                return self.next_last();
             };
             let Some(b) = self.tree.beside(child) else {
                 return Some(child);

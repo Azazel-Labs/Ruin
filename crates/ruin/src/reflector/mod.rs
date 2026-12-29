@@ -30,10 +30,12 @@
 //! assert_eq!(reflector.highlight(&page), Some(at));
 //! ```
 
+use crate::Change;
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
-use crate::document::{CodeSite, Document, EditError, EventKind, FocusFrom, NodeId, Rect, User};
+use crate::document::{CodeSite, Document, EditError, EventKind, FocusFrom, NodeId, Rect, Toward, User};
+use crate::render::{CostSource, FrameReport};
 use crate::widgets::{DockLayout, Reply, TreeMove, Ui, Var, ui};
 
 use sections::{Problem, Row};
@@ -42,7 +44,7 @@ mod input;
 pub use input::{InspectorInput, InspectorOverlay, InspectorRoute};
 
 mod panel;
-pub use panel::{InspectorPanel, PageHighlight, PanelPlace};
+pub use panel::{InspectorPanel, PageHighlight, PageUpdate, PanelPlace};
 mod host;
 pub use host::{PageFrame, PageInspector};
 
@@ -458,7 +460,8 @@ impl Reflector {
     pub fn update(&mut self, panel: &mut Document) -> usize {
         self.fit(panel);
         let n = self.ui.update(panel);
-        let mut changed = false;
+        // One asked for before the last update, by a host that doesn't show the page to `follow_draw`.
+        let mut changed = self.cost.save_recording(None);
         // The two share the recorder: each takes in what the other asked of it.
         for _ in 0..2 {
             let step = self.cost.step() | self.frame.step(panel, self.cost.recorder(), self.cost.reads());
@@ -480,14 +483,34 @@ impl Reflector {
     /// something new to show.
     pub(super) fn follow_draw(&mut self, page: &mut Document, scale: f32) -> bool {
         self.frame.listen(page);
-        let mut changed = false;
+        let mut changed = self.cost.save_recording(Some(page));
+        let mut uncounted = self.cost.uncounted();
         if let Some(frame) = self.frame.take_open() {
             let recorder = self.cost.recorder();
             let at = recorder.position(frame);
-            let capture = at.and_then(|i| recorder.capture(i, page, scale));
+            let mut capture = at.and_then(|i| recorder.capture(i, page, scale));
+            if let Some(c) = capture.as_ref().filter(|_| uncounted == Some(frame)) {
+                self.cost.show_counted(&FrameReport::of_capture(&c.page, cost::ROWS));
+                uncounted = None;
+            }
+            let recorder = self.cost.recorder();
+            if let Some(c) = &mut capture
+                && self.cost.opened()
+            {
+                // A file's ids are another page's: they'd name whatever this one has there.
+                c.page.elements.iter_mut().for_each(|e| e.node = 0);
+            }
             let report = at.and_then(|i| recorder.frames().get(i));
             self.frame.show_recorded(capture, report);
             changed = true;
+        }
+        if let Some(frame) = uncounted {
+            let recorder = self.cost.recorder();
+            let at = recorder.position(frame);
+            if let Some(c) = at.and_then(|i| recorder.capture_page(i, page, scale)) {
+                self.cost.show_counted(&FrameReport::of_capture(&c, cost::ROWS));
+                changed = true;
+            }
         }
         self.frame.work(page, scale) | changed
     }
@@ -540,11 +563,11 @@ impl Reflector {
         true
     }
 
-    /// Shows the next section after the one last shown this way (the one before it when `forward` is false), in
+    /// Shows the section after the one last shown this way, or the one before it, in
     /// the order the narrow layout's tabs list them: what Ctrl+Tab and Ctrl+Shift+Tab do in the inspector.
-    pub fn next_section(&mut self, forward: bool) -> &'static str {
+    pub fn next_section(&mut self, toward: Toward) -> &'static str {
         let n = sections::ALL.len();
-        self.cycled = if forward {
+        self.cycled = if toward == Toward::Next {
             (self.cycled + 1) % n
         } else {
             (self.cycled + n - 1) % n
@@ -586,16 +609,22 @@ impl Reflector {
         self.cost.wanted(page)
     }
 
-    /// Whether the Cost section shows or records, so a frame soon may have its costs counted.
+    /// Records `page`'s live frame, if the recorder is recording, and leaves its costs for when it's looked at, so that
+    /// [`Reflector::costs_wanted`] doesn't ask for them.
+    pub(crate) fn record_frame(&mut self, page: &Document) {
+        self.cost.record_frame(page);
+    }
+
+    /// Whether the Cost section shows, so a frame soon may have its costs counted.
     pub(crate) fn may_want_costs(&self) -> bool {
-        self.cost.may_want()
+        self.cost.is_open()
     }
 
     /// Takes what each element of `page`'s live frame costs, for the Cost section to show and its recorder to
     /// keep: `costs` are the renderer's for that frame ([`crate::render::RenderCore::costs`] by the renderer that
     /// drew it, `drawn`, or else [`crate::render::FrameCosts::of_list`]).
     pub fn show_costs(&mut self, page: &Document, costs: &crate::render::FrameCosts, drawn: bool) {
-        let report = crate::render::FrameReport::of(page, costs, drawn, cost::ROWS);
+        let report = FrameReport::of(page, costs, CostSource::when(drawn), cost::ROWS);
         self.cost.take(page, report);
     }
 
@@ -610,20 +639,20 @@ impl Reflector {
 
     /// Starts recording the page's frames (or stops), as the Cost section's Record button does: from then on
     /// [`Reflector::costs_wanted`] asks for each frame's costs, and the recorder keeps their reports.
-    pub fn record_frames(&mut self, on: bool) {
-        self.cost.set_recording(on);
+    pub fn set_recording(&mut self, on: bool) -> Change {
+        self.cost.set_recording(on)
     }
 
     /// Keeps the last `frames` frames recorded ([`crate::render::RECORDED_FRAMES`] until told).
-    pub fn set_recorded_frames(&mut self, frames: usize) {
-        self.cost.set_recorded_frames(frames);
+    pub fn set_recorded_frames(&mut self, frames: usize) -> Change {
+        self.cost.set_recorded_frames(frames)
     }
 
     /// Gives what the Draw and Cost sections' Save buttons save to the host, from [`Reflector::take_save`], rather
     /// than writing it to a file: for a host with no files, as in a browser. Off by default.
-    pub fn set_saves_to_host(&mut self, on: bool) {
-        self.frame.saves.set_to_host(on);
+    pub fn set_saves_to_host(&mut self, on: bool) -> Change {
         self.cost.saves().set_to_host(on);
+        self.frame.saves.set_to_host(on)
     }
 
     /// The oldest save the host hasn't had, when it keeps them ([`Reflector::set_saves_to_host`]).
@@ -643,26 +672,28 @@ impl Reflector {
     }
 
     /// The recorded frame the Cost section shows, if it shows one: picks on the page find its elements
-    /// ([`crate::render::FrameReport::element_at`]) and the highlight is where it drew them.
-    pub fn recorded_frame(&self) -> Option<&crate::render::FrameReport> {
+    /// ([`FrameReport::element_at`]) and the highlight is where it drew them.
+    pub fn recorded_frame(&self) -> Option<&FrameReport> {
         self.cost.pinned()
     }
 
     /// Opens a recording (a saved `.ruincap`'s, [`crate::render::capture::CaptureFile`]) in the Cost section, to
-    /// step through as if just recorded: it shows the first frame built again.
+    /// step through as if just recorded: it shows the first frame built again. The Draw section opens what its frames
+    /// drew, whatever page is inspected.
     pub fn show_recording(&mut self, recording: crate::render::Recording) {
         self.cost.open_recording(recording);
+        self.frame.new_file();
         self.show_section(sections::COST);
     }
 
     /// Shows `report` in the Cost section: the live frame's, or one kept from an earlier frame (a recorder's),
     /// which it names its elements and picks against by value.
-    pub fn show_report(&mut self, page: &Document, report: crate::render::FrameReport) {
+    pub fn show_report(&mut self, page: &Document, report: FrameReport) {
         self.cost.show(page, report);
     }
 
     /// The frame report the Cost section shows, if it has one.
-    pub fn cost_report(&self) -> Option<&crate::render::FrameReport> {
+    pub fn cost_report(&self) -> Option<&FrameReport> {
         self.cost.report()
     }
 
@@ -777,15 +808,19 @@ impl Reflector {
     /// Shows only the widgets the app's code built in the outline (`true`), as its **Widgets only** button does,
     /// leaving out their parts and markup; a pick then selects the widget the element under the pointer is part
     /// of.
-    pub fn set_widgets_only(&mut self, on: bool) {
+    pub fn set_widgets_only(&mut self, on: bool) -> Change {
+        let change = Change::when(self.widgets.get() != on);
         self.widgets.set(on);
+        change
     }
 
     /// Makes the selection follow the page's keyboard focus (`true`), as the panel's **Focus** button does: each
     /// time focus moves to an element, it's picked, so Tab and the arrow keys can be watched walking the page.
     /// A pick in between holds until focus moves again.
-    pub fn set_follow_focus(&mut self, on: bool) {
+    pub fn set_follow_focus(&mut self, on: bool) -> Change {
+        let change = Change::when(self.follow.get() != on);
         self.follow.set(on);
+        change
     }
 
     /// With **Focus** on, picks the page's focused element when focus has moved to it since it was last
@@ -814,8 +849,10 @@ impl Reflector {
     /// Picks what's painted (`true`), as the panel's **Painted** button does: elements with `pointer-events:
     /// none`, such as labels and overlays the pointer passes through, are picked too. Off, a pick finds what takes
     /// the pointer, as a click on the page would.
-    pub fn set_pick_painted(&mut self, on: bool) {
+    pub fn set_pick_painted(&mut self, on: bool) -> Change {
+        let change = Change::when(self.painted.get() != on);
         self.painted.set(on);
+        change
     }
 
     /// Opens the outline's rows that `node` is in, so its row shows.
@@ -828,16 +865,20 @@ impl Reflector {
     }
 
     /// Closes the outline's row of element `node` (`open` false) or opens it, as its arrow does.
-    pub fn set_open(&mut self, node: NodeId, open: bool) {
-        if self.closed.with(|c| c.contains(&node)) == open {
+    pub fn set_open(&mut self, node: NodeId, open: bool) -> Change {
+        let change = Change::when(self.closed.with(|c| c.contains(&node)) == open);
+        if change.changed() {
             self.closed.update(|c| toggle(c, node));
         }
+        change
     }
 
     /// Shows only the outline's rows whose element or code line holds `text` (in any case), with the rows
     /// they're in; empty shows them all. The panel's filter box sets it too.
-    pub fn set_filter(&mut self, text: &str) {
+    pub fn set_filter(&mut self, text: &str) -> Change {
+        let change = Change::when(self.filter.with(|f| f != text));
         self.filter.set(text.to_owned());
+        change
     }
 
     /// The outline's rows shown now: the whole [`outline`] less what's in closed rows or filtered out.

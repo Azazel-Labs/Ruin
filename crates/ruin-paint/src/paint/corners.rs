@@ -9,6 +9,7 @@
 
 use super::vector::{FillRule, LineCap, LineJoin, Path, PathBuilder, PathStyle, Point, Stroke, Transform};
 use super::*;
+use crate::paint::vector::Polyline;
 use crate::style::corner::{CornerShape, CornerShapes};
 use crate::style::transition::AnimatedValue;
 use crate::style::values::ColorValue;
@@ -184,7 +185,7 @@ fn closed<const N: usize>(shapes: [&Contour; N]) -> Path {
     let mut b = PathBuilder::new();
     for points in shapes.iter().flat_map(|s| &s.loops) {
         if points.len() > 2 {
-            b.polyline(points, true);
+            b.polyline(points, Polyline::Closed);
         }
     }
     b.finish()

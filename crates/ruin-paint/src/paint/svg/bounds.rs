@@ -5,11 +5,16 @@ use super::*;
 
 /// An element's bounds, each x0, y0, x1, y1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) struct Bounds {
+pub(crate) struct Bounds {
     pub(super) fill: [f32; 4],
     /// With the strokes, when they were asked for.
     pub(super) stroke: [f32; 4],
 }
+
+/// The bounds of elements, each by the svg it's looked up in, itself, the viewport percentages are of and how many
+/// `use`s it's drawn through: whether they were asked for with its strokes, and what they are. Groups in each other
+/// that each ask for theirs would work out everything in them once a group otherwise.
+pub(crate) type Boxes = crate::hash::FastMap<(NodeId, NodeId, [u32; 2], u32), (bool, Option<Bounds>)>;
 
 /// Which bounds something is worked out from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,8 +80,16 @@ pub(super) fn path_bounds(path: &Path) -> Option<[f32; 4]> {
     (b[0] <= b[2]).then_some(b)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many paths were stroked for their bounds, on this thread.
+    pub(super) static STROKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The tight bounds of what `line` covers along `path`, or `None` when it covers nothing.
 fn stroke_bounds(path: &Path, line: &Stroke) -> Option<[f32; 4]> {
+    #[cfg(test)]
+    STROKED.set(STROKED.get() + 1);
     let [x0, y0, x1, y1] = path_bounds(path)?;
     // As finely as a path's own bounds are found.
     let s = 1024.0 / (x1 - x0).max(y1 - y0).max(line.width);
@@ -113,6 +126,33 @@ impl Builder<'_> {
         depth: u32,
         stroked: bool,
     ) -> Option<Bounds> {
+        // What it's drawn through changes only its own line.
+        if via.is_some() && matches!(p.role, Role::Shape | Role::Text) {
+            return self.svg_bounds_now(root, node, p, basis, via, depth, stroked);
+        }
+        let key = (root, node, basis.map(f32::to_bits), depth);
+        if let Some(&(with, bounds)) = self.svg_boxes.get(&key)
+            && (with || !stroked)
+        {
+            return bounds;
+        }
+        let bounds = self.svg_bounds_now(root, node, p, basis, None, depth, stroked);
+        self.svg_boxes.insert(key, (stroked, bounds));
+        bounds
+    }
+
+    /// [`Builder::svg_bounds`], worked out.
+    #[allow(clippy::too_many_arguments)]
+    fn svg_bounds_now(
+        &mut self,
+        root: NodeId,
+        node: NodeId,
+        p: &Parsed,
+        basis: [f32; 2],
+        via: Option<&Through>,
+        depth: u32,
+        stroked: bool,
+    ) -> Option<Bounds> {
         match p.role {
             Role::Shape => {
                 let fill = p.bbox?;
@@ -120,11 +160,16 @@ impl Builder<'_> {
                     true => self.svg_pen(node, basis, via),
                     false => None,
                 };
-                let stroke = p
-                    .path
-                    .as_deref()
-                    .zip(line)
-                    .and_then(|(path, line)| stroke_bounds(path, &line));
+                let stroke = p.path.as_deref().zip(line).and_then(|(path, line)| {
+                    if let Some((_, bounds)) = p.lined.as_ref().filter(|(l, _)| *l == line) {
+                        return *bounds;
+                    }
+                    let bounds = stroke_bounds(path, &line);
+                    if let Some(kept) = self.svg.get_mut(&node).filter(|k| k.hash == p.hash) {
+                        kept.lined = Some((line, bounds));
+                    }
+                    bounds
+                });
                 Some(Bounds {
                     fill,
                     stroke: stroke.map_or(fill, |s| union(fill, s)),

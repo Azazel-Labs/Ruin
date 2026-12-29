@@ -76,18 +76,54 @@ pub struct ExactClip<'a> {
     inv: Transform,
 }
 
+/// The programs clip paths' parts were cut into ([`edges::cut`]), `None` for one that makes none, which takes the longest
+/// to find out: one clip may be opened round each of many shapes, moved for each, and again in every frame.
+#[doc(hidden)]
+#[derive(Debug, Default)]
+pub struct Cuts {
+    /// By a path's key, its rule and how big its pixels are.
+    kept: FastMap<(u64, bool, u32), Option<Arc<edges::Cut>>>,
+    /// About how many stops they have.
+    stops: usize,
+}
+
+/// The most stops [`Cuts`] keeps, 8 bytes each: past them it starts again.
+const KEPT_STOPS: usize = 1 << 20;
+
+impl Cuts {
+    fn program(&mut self, path: &Path, t: &Transform, rule: FillRule, unit: f32) -> Option<PathProgram> {
+        let key = (path.key(), rule == FillRule::EvenOdd, unit.to_bits());
+        if !self.kept.contains_key(&key) {
+            let cut = edges::cut(path, t, &PathStyle::Fill(rule), unit).map(Arc::new);
+            // A path that makes none takes its room in the map.
+            self.stops += 16 + cut.as_ref().map_or(0, |c| c.len());
+            if self.stops > KEPT_STOPS {
+                self.kept.clear();
+                self.stops = 0;
+            }
+            self.kept.insert(key, cut);
+        }
+        Some(self.kept.get(&key)?.as_ref()?.through(t))
+    }
+}
+
 /// A clip path renderers cover exactly, drawn through `xf`: at most [`MAX_EXACT_PARTS`] parts, through a transform
 /// that doesn't flatten them, each an [`ExactShape`] (a polygon of at most [`MAX_EXACT_EDGES`] edges) or a path
 /// whose edges make a program ([`edges::program`], at most [`MAX_PART_STOPS`] long). `None` for any other, which
 /// is drawn from its mask ([`clip_mask`]).
 pub fn exact_clip<'a>(c: &'a ClipPath, xf: &Xf) -> Option<ExactClip<'a>> {
-    exact_clip_snapped(c, xf, &edges::Units::Drawn)
+    exact_clip_snapped(c, xf, &edges::Units::Drawn, &mut Cuts::default())
 }
 
 /// [`exact_clip`], with its programs made for what `units` says (a power of two at or below their scale, or a
-/// zoomed transform's cut): the GPU renderer's, made for a range of a transform's scales.
+/// zoomed transform's cut): the GPU renderer's, made for a range of a transform's scales. `cuts` has those made before.
 #[doc(hidden)]
-pub fn exact_clip_snapped<'a>(c: &'a ClipPath, xf: &Xf, units: &edges::Units) -> Option<ExactClip<'a>> {
+pub fn exact_clip_snapped<'a>(
+    c: &'a ClipPath,
+    xf: &Xf,
+    units: &edges::Units,
+    cuts: &mut Cuts,
+) -> Option<ExactClip<'a>> {
     let snap = !matches!(units, edges::Units::Drawn);
     if c.parts.len() > MAX_EXACT_PARTS {
         return None;
@@ -117,10 +153,10 @@ pub fn exact_clip_snapped<'a>(c: &'a ClipPath, xf: &Xf, units: &edges::Units) ->
             Some(b) => {
                 let (unit, k) = units.unit(xf, t, b)?;
                 coarser = [coarser[0].min(k), coarser[1].max(k)];
-                edges::program(&p.path, t, &PathStyle::Fill(p.rule), unit)?
+                cuts.program(&p.path, t, p.rule, unit)?
             }
             // No points: nothing.
-            None => edges::program(&p.path, t, &PathStyle::Fill(p.rule), 1.0)?,
+            None => cuts.program(&p.path, t, p.rule, 1.0)?,
         };
         if prog.stops.len() > MAX_PART_STOPS {
             return None;

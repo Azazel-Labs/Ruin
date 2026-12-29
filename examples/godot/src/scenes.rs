@@ -3,7 +3,7 @@
 use godot::prelude::*;
 use ruin::view3d::Camera;
 use ruin::view3d::scene::{Scene, SceneNode, Transform};
-use ruin::{Document, NodeId};
+use ruin::{Change, Document, NodeId};
 
 use crate::view::RuinView;
 
@@ -18,7 +18,8 @@ impl RuinView {
                 doc.remove_scene3d(node);
                 true
             } else {
-                doc.load_scene3d(node, &format!("{id}.scene"), &markup.to_string())
+                !doc.load_scene3d(node, &format!("{id}.scene"), &markup.to_string())
+                    .failed()
             }
         })
         .unwrap_or(false)
@@ -34,7 +35,7 @@ impl RuinView {
         #[opt(default = 45.0)] fov: f32,
     ) -> bool {
         let camera = Camera::look_at(eye.to_array(), target.to_array()).fov_deg(fov);
-        self.element(&id, |doc, node| doc.set_camera(node, camera)).is_some()
+        self.element(&id, |doc, node| doc.set_camera3d(node, camera)).is_some()
     }
 
     /// Sets a property of a node of an element's scene, as in its markup: `fill`, `stroke`, `opacity`. A property or
@@ -43,7 +44,7 @@ impl RuinView {
     pub fn set_scene_property(&mut self, id: GString, node: GString, property: GString, value: GString) -> bool {
         let set = |scene: &mut Scene, at| scene.set_property(at, &property.to_string(), &value.to_string());
         match self.scene_node(&id, &node, set) {
-            Some(Err(e)) => {
+            Some(Change::Failed(e)) => {
                 godot_warn!("Ruin: {property} of {node}: {e}");
                 false
             }

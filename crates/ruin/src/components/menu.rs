@@ -1,8 +1,9 @@
 //! Keyboard navigation for the shared menu components. Front ends apply the requested open/close
 //! changes to their own state; focus and pointer arbitration stay the same in both.
 
+use crate::Toward;
 use crate::components::combo;
-use crate::document::{Document, FocusFrom, Key, NodeId, User};
+use crate::document::{Document, FocusFrom, Key, Modifiers, NodeId, User};
 
 /// Where a menu command puts focus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,7 +56,7 @@ impl Navigation {
                     if let Some(n) = from {
                         doc.focus(user, Some(n), FocusFrom::Keyboard);
                     }
-                    doc.focus_next(user, back);
+                    doc.focus_next(user, if back { Toward::Previous } else { Toward::Next });
                     continue;
                 }
             };
@@ -374,7 +375,8 @@ fn switch(doc: &Document, top: NodeId, back: bool, enter: bool) -> Option<Comman
 
 /// Interpret a navigation key on a menu header or item. Separators, disabled and hidden items are skipped.
 /// Enter on an item is left to the document's activation event. Space retains the button's release behavior.
-pub fn key(doc: &Document, node: NodeId, key: Key, shift: bool) -> Option<Command> {
+pub fn key(doc: &Document, node: NodeId, key: Key, mods: Modifiers) -> Option<Command> {
+    let shift = mods.shift;
     let head = has_class(doc, node, "ru-menu-head");
     if !head && !has_class(doc, node, "ru-mitem") {
         return None;

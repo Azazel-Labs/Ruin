@@ -55,7 +55,7 @@ fn inline_opacity_matches_the_cpu_reference() {
             doc.set_class(n, "half", nested);
         }
         match doc.update(VIEWPORT) {
-            Damage::None => gpu.renderer.set_time(doc.current().unwrap().display_list.time),
+            Damage::None => _ = gpu.renderer.set_time(doc.current().unwrap().display_list.time),
             Damage::Paint(ranges) => {
                 let frame = doc.current().unwrap();
                 list.patch_scaled(&frame.display_list, &ranges, scale);

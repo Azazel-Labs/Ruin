@@ -99,7 +99,7 @@ struct Dial;
 
 fn set_value(doc: &mut Document, node: NodeId, v: i32) -> Handled {
     let v = v.clamp(0, 100).to_string();
-    if doc.set_attr(node, "value", Some(&v)) {
+    if doc.set_attr(node, "value", Some(&v)).changed() {
         doc.emit(User::FIRST, node, "dial-change", &v);
         Handled::Edited
     } else {

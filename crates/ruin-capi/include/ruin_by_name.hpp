@@ -151,7 +151,7 @@ struct Value {
         switch (from.kind) {
         case RUIN_VALUE_BOOL: set_bool(from.boolean); break;
         case RUIN_VALUE_NUMBER: set_number(from.number); break;
-        case RUIN_VALUE_STRING: set_text(from.text.ptr, from.text.len); break;
+        case RUIN_VALUE_TEXT: set_text(from.text.ptr, from.text.len); break;
         default: clear(); break;
         }
     }
@@ -775,7 +775,7 @@ private:
     static void answer(const RuinCall *call, RuinAnswer *answer, void *data) {
         const Called &c = *static_cast<const Called *>(data);
         if (!c.method) {
-            ruin_answer_text(answer, "", 0); // Said once, as the page was bound.
+            ruin_answer_text(answer, ""); // Said once, as the page was bound.
             return;
         }
         ByName &of = *c.of;
@@ -798,7 +798,7 @@ private:
             if (c.asked_again()) of.answers += std::hash<std::string>()(value.to_text());
             ruin_answer_set(answer, value.view());
         } else {
-            ruin_answer_fail(answer, wrong.c_str(), wrong.size());
+            ruin_answer_fail(answer, wrong);
         }
     }
 
@@ -816,7 +816,7 @@ private:
         size_t cell = 0;
         s.objects.clear();
         const RuinStr name{s.name.c_str(), s.name.size()};
-        RuinStatus status = RUIN_OK;
+        RuinChange change = RUIN_UNCHANGED;
         if (s.holds == Holds::List) {
             const size_t count = has == Holds::List ? engine.count(s.at) : 0;
             for (size_t row = 0; row < count; ++row) {
@@ -829,19 +829,19 @@ private:
             const size_t width = std::max<size_t>(s.fields.size(), 1);
             if (whole) {
                 fill(s);
-                status = ruin_model_set_list(model, name, names.data(), names.size(), values.data(), count);
+                change = ruin_model_set_list(model, name, names.data(), names.size(), values.data(), count);
             } else {
                 for (size_t at : s.changed) {
                     const RuinStr field = s.fields.empty() ? RuinStr{"", 0} : ruin_str(s.fields[at % width].name.c_str());
-                    status = ruin_model_set_list_value(model, name, at / width, field, s.cells[at].value.view());
-                    if (status != RUIN_OK) break;
+                    change = ruin_model_set_list_value(model, name, at / width, field, s.cells[at].value.view());
+                    if (change == RUIN_CHANGE_FAILED) break;
                 }
             }
         } else if (s.holds == Holds::Record) {
             const bool there = has == Holds::Record && show_row(s, s.at, true, cell);
             if (!s.given || there != s.there || !s.changed.empty()) {
                 fill(s);
-                status = ruin_model_set_record(model, name, names.data(), values.data(), there ? names.size() : 0);
+                change = ruin_model_set_record(model, name, names.data(), values.data(), there ? names.size() : 0);
             }
             s.there = there;
         } else {
@@ -853,10 +853,10 @@ private:
             keep(s, cell);
             if (!s.given || !s.changed.empty()) {
                 s.known.read(s.cells[0].value.view());
-                status = ruin_model_set(model, name, s.known.view());
+                change = ruin_model_set(model, name, s.known.view());
             }
         }
-        if (status != RUIN_OK) failed(s.name.c_str());
+        if (change == RUIN_CHANGE_FAILED) failed(s.name.c_str());
         gave = gave || !s.given || !s.changed.empty();
         s.given = true;
     }

@@ -1,6 +1,7 @@
+use crate::Modifiers;
 use crate::document::{
-    AccessAction, AccessNode, Actions, Document, EventKind, FocusFrom, Key, KeyOutcome, Role, TablePlace, Toggled,
-    User, Viewport,
+    AccessAction, AccessNode, Actions, Document, EventKind, FocusFrom, Key, KeyOutcome, Live, Role, TablePlace,
+    Toggled, User, Viewport,
 };
 
 fn viewport() -> Viewport {
@@ -75,7 +76,7 @@ fn aria_roles_and_states_override_tags() {
     assert!(name.states.contains(crate::document::AccessStates::REQUIRED));
     assert!(t.find(Role::Strong, "bold").is_some());
     let alert = t.with_role(Role::Alert).next().unwrap();
-    assert_eq!(alert.live, Some(crate::document::Live::Assertive));
+    assert_eq!(alert.live, Some(Live::Assertive));
     assert_eq!(t.get(alert.children[0]).unwrap().name, "Low health");
     assert_eq!(t.find(Role::Tab, "One").unwrap().selected, Some(true));
 }
@@ -170,7 +171,7 @@ fn selects_report_their_choice_and_open() {
     let easy = easy.node;
     let revision = d.access_revision();
     d.focus(User::FIRST, Some(s), FocusFrom::Keyboard);
-    d.key_down(User::FIRST, Key::Up, false);
+    d.key_down(User::FIRST, Key::Up, Modifiers::NONE);
     d.update(viewport());
     assert_ne!(d.access_revision(), revision);
     let combo = d.access_tree(User::FIRST).get(s).unwrap().clone();
@@ -285,7 +286,7 @@ impl Heard {
         h
     }
 
-    fn after(&mut self, edit: impl FnOnce(&mut Document)) -> Vec<String> {
+    fn after<T>(&mut self, edit: impl FnOnce(&mut Document) -> T) -> Vec<String> {
         edit(&mut self.doc);
         self.doc.update(viewport());
         let said = self.announcer.update(&self.doc.access_tree(User::FIRST));
@@ -406,11 +407,11 @@ fn the_revision_changes_with_the_tree() {
     assert_eq!(d.access_revision(), at);
     let edits: [&dyn Fn(&mut Document); 5] = [
         // Neither of these two draws anything again.
-        &|d| assert!(d.set_attr(a, "aria-label", Some("B"))),
-        &|d| assert!(d.set_text(hint, "y")),
-        &|d| assert!(d.set_checked(c, true)),
-        &|d| assert!(d.set_indeterminate(c, true)),
-        &|d| assert!(d.focus(User::FIRST, Some(a), FocusFrom::Pointer)),
+        &|d| assert!(d.set_attr(a, "aria-label", Some("B")).changed()),
+        &|d| assert!(d.set_text(hint, "y").changed()),
+        &|d| assert!(d.set_checked(c, true).changed()),
+        &|d| assert!(d.set_indeterminate(c, true).changed()),
+        &|d| assert!(d.focus(User::FIRST, Some(a), FocusFrom::Pointer).changed()),
     ];
     for (i, edit) in edits.iter().enumerate() {
         edit(&mut d);
@@ -465,10 +466,10 @@ fn a_fields_text_is_its_lines_and_the_caret() {
     // The caret, where a user moves it.
     let (f, t) = (id(&d, "f"), id(&d, "t"));
     d.focus(u, Some(f), FocusFrom::Keyboard);
-    d.key_down(u, Key::Home, false);
+    d.key_down(u, Key::Home, Modifiers::NONE);
     let before = d.access_revision();
-    d.key_down(u, Key::Right, false);
-    d.key_down(u, Key::Right, false);
+    d.key_down(u, Key::Right, Modifiers::NONE);
+    d.key_down(u, Key::Right, Modifiers::NONE);
     d.update(viewport());
     assert_ne!(d.access_revision(), before);
     assert_eq!(node(&d, "f").text.unwrap().selection, Some([(0, 2); 2]));
@@ -709,4 +710,18 @@ fn a_hidden_label_that_goes_changes_the_revision() {
     d.update(viewport());
     assert_eq!(name(&d), "x");
     assert_ne!(second, d.access_revision());
+}
+
+#[test]
+fn every_live_setting_is_in_the_list_of_them() {
+    for live in Live::ALL {
+        // A new one goes in `Live::ALL` too, which the C API's and the engines' tests go by.
+        let place = match live {
+            Live::Off => 0,
+            Live::Polite => 1,
+            Live::Assertive => 2,
+        };
+        assert_eq!(Live::ALL[place], *live);
+    }
+    assert_eq!(Live::ALL.len(), 3);
 }

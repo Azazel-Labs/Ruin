@@ -58,6 +58,9 @@ enum Op {
     /// Pops a value, a start and an end, and pushes where the value is from start to end: clamped to 0 to 1, or
     /// not (`no-clamp`).
     Progress(bool),
+    /// Pops a least, a most, a step if it has one, and how far from the first to the second to go, and pushes the
+    /// number a `random()` picks there.
+    Random(bool),
 }
 
 impl Op {
@@ -65,7 +68,14 @@ impl Op {
     fn nonlinear(&self) -> bool {
         matches!(
             self,
-            Op::Min(_) | Op::Max(_) | Op::Clamp | Op::Unary(_) | Op::Binary(_) | Op::Hypot(_) | Op::Progress(_)
+            Op::Min(_)
+                | Op::Max(_)
+                | Op::Clamp
+                | Op::Unary(_)
+                | Op::Binary(_)
+                | Op::Hypot(_)
+                | Op::Progress(_)
+                | Op::Random(_)
         )
     }
 }
@@ -172,6 +182,12 @@ fn eval_ops(ops: &[Op], leaf: &dyn Fn(Length) -> f32, anchor: &dyn Fn(AnchorRef)
             Op::Progress(clamp) => {
                 n -= 2;
                 stack[n - 1] = functions::progress(stack[n - 1], stack[n], stack[n + 1], clamp);
+            }
+            Op::Random(stepped) => {
+                let from = n - 3 - usize::from(stepped);
+                let step = stepped.then(|| stack[from + 2]);
+                stack[from] = random::pick(stack[from], stack[from + 1], step, stack[n - 1]);
+                n = from + 1;
             }
         }
     }
@@ -355,7 +371,7 @@ pub(crate) enum Value {
 pub(crate) fn is_math(name: &str) -> bool {
     [
         "calc", "min", "max", "clamp", "round", "mod", "rem", "abs", "sign", "sin", "cos", "tan", "asin", "acos",
-        "atan", "atan2", "pow", "sqrt", "hypot", "log", "exp", "progress",
+        "atan", "atan2", "pow", "sqrt", "hypot", "log", "exp", "progress", "random",
     ]
     .iter()
     .any(|f| crate::style::token::name_eq(name, f))
@@ -544,6 +560,7 @@ fn intern(ops: Vec<Op>) -> Option<Length> {
             Op::Binary(f) => (26 + 256 * f.bits(), 0.0),
             Op::Hypot(k) => (27 + 256 * k as u32, 0.0),
             Op::Progress(clamp) => (28 + 256 * clamp as u32, 0.0),
+            Op::Random(stepped) => (29 + 256 * stepped as u32, 0.0),
         };
         key.extend([tag, v.to_bits()]);
     }
@@ -622,7 +639,8 @@ impl crate::cook::wire::Wire for Calc {
 
 crate::cook::wire::wire! {
     enum Op {
-        Len(a), Num(a), Add, Sub, Mul, Div, Min(a), Max(a), Clamp, Anchor(a), Unary(a), Binary(a), Hypot(a), Progress(a)
+        Len(a), Num(a), Add, Sub, Mul, Div, Min(a), Max(a), Clamp, Anchor(a), Unary(a), Binary(a), Hypot(a), Progress(a),
+        Random(a)
     }
 }
 
@@ -644,6 +662,7 @@ impl Parser {
             Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Binary(_) => self.depth -= 1,
             Op::Min(k) | Op::Max(k) | Op::Hypot(k) => self.depth -= k as usize - 1,
             Op::Clamp | Op::Progress(_) => self.depth -= 2,
+            Op::Random(stepped) => self.depth -= 2 + usize::from(stepped),
             Op::Unary(_) => {}
         }
         self.ops.push(op);
@@ -672,6 +691,7 @@ impl Parser {
                 });
                 ty
             }
+            "random" => self.random(&mut args)?,
             name => self.other(name, args)?,
         };
         self.nesting -= 1;

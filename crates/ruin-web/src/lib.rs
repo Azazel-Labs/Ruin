@@ -16,7 +16,9 @@
 //! kept between frames ([`Page`]), the messages and what takes them ([`protocol`], [`Session`]), the display
 //! list kept on the GPU ([`Screen`]), and the size drawn at ([`Canvas`]).
 
+use ruin::Change;
 use ruin::gpu::{Renderer, wgpu};
+use ruin::reflector::PageUpdate;
 use ruin::{
     AnimationEvent, AnimationEventKind, Damage, Document, DragData, DragItem, Input, KeyOutcome, KeyboardMode,
     ListChange, Modifiers, Pointer, PointerKind, Response, ScaledList, ScreenDensity, User, Viewport,
@@ -230,15 +232,17 @@ impl Page {
 
     /// Types into fields on Ruin's on-screen keyboard (`true`) or the browser's own, for every user but those
     /// whose keyboard the page's app chose.
-    pub fn set_on_screen_keyboard(&mut self, on: bool) {
+    pub fn set_on_screen_keyboard(&mut self, on: bool) -> Change {
         let mode = if on { KeyboardMode::OnScreen } else { KeyboardMode::Host };
+        let mut changed = false;
         for n in 1..=8 {
             if let Some(user) = User::new(n)
                 && !self.own_keyboards[usize::from(n) - 1]
             {
-                self.doc.set_keyboard_mode(user, mode);
+                changed |= self.doc.set_keyboard_mode(user, mode).changed();
             }
         }
+        Change::when(changed)
     }
 
     /// Hands `input` to user `user` (1 to 8) and says what it did, as JSON on one line: whether the page took
@@ -314,12 +318,15 @@ pub fn drag_json(data: &DragData) -> String {
     format!("[{}]", items.join(","))
 }
 
-/// A pointer as a browser's `PointerEvent` has it: `pointerType` (`mouse`, `touch`, `pen`), the pen's eraser
-/// from its buttons, and tilt, twist and contact size where it says them.
+/// The eraser's bit in a `PointerEvent`'s `buttons`.
+pub const PEN_ERASER: u16 = 32;
+
+/// A pointer as a browser's `PointerEvent` has it: `pointerType` (`mouse`, `touch`, `pen`), its `buttons`, which
+/// have the pen's eraser, and tilt, twist and contact size where it says them.
 #[allow(clippy::too_many_arguments)]
 pub fn pointer(
     kind: &str,
-    eraser: bool,
+    buttons: u16,
     id: u64,
     (x, y): (f32, f32),
     pressure: f32,
@@ -331,7 +338,7 @@ pub fn pointer(
     let kind = match kind {
         "mouse" => PointerKind::Mouse,
         "touch" => PointerKind::Touch,
-        "pen" if eraser => PointerKind::Eraser,
+        "pen" if buttons & PEN_ERASER != 0 => PointerKind::Eraser,
         "pen" => PointerKind::Pen,
         _ => PointerKind::Other,
     };
@@ -346,7 +353,12 @@ pub fn pointer(
 /// Modifier keys from bits: 1 Shift, 2 Control, 4 Alt, 8 Meta, 16 AltGraph.
 pub fn modifiers(bits: u32) -> Modifiers {
     let on = |b: u32| bits & b != 0;
-    Modifiers::new(on(1), on(2), on(4), on(8)).with_alt_graph(on(16))
+    Modifiers::NONE
+        .with_shift(on(1))
+        .with_ctrl(on(2))
+        .with_alt(on(4))
+        .with_meta(on(8))
+        .with_alt_graph(on(16))
 }
 
 /// What an input did, and what the browser shows after it, as JSON on one line (see [`Page::input`]).
@@ -554,7 +566,7 @@ impl Screen {
     ) {
         let Some(frame) = doc.current() else { return };
         match self.list.update(&frame.display_list, &damage, scale) {
-            ListChange::Time(t) => self.renderer.set_time(t),
+            ListChange::Time(t) => _ = self.renderer.set_time(t),
             ListChange::Patch(list, ranges) => {
                 self.renderer.patch(device, queue, list, ranges, doc.engine_mut());
             }
@@ -600,7 +612,7 @@ pub enum GpuTime {
 pub fn drawn_json(
     canvas: &Canvas,
     renderer: &str,
-    changed: bool,
+    update: PageUpdate,
     layout_ms: f64,
     draw_ms: f64,
     gpu: Option<GpuTime>,
@@ -609,6 +621,7 @@ pub fn drawn_json(
 ) -> String {
     let diagnostics = page.diagnostics_json_if_changed();
     let notes: Vec<String> = canvas.notes.iter().map(|n| samples::json_string(n)).collect();
+    let changed = update == PageUpdate::Changed;
     let gpu = match gpu {
         Some(GpuTime::Busy(ms)) => format!("{ms:.3},\"gpu\":\"busy\""),
         Some(GpuTime::Latency(ms)) => format!("{ms:.3},\"gpu\":\"latency\""),
@@ -628,7 +641,7 @@ pub fn drawn_json(
         page.shift,
         notes.join(","),
         diagnostics.as_deref().unwrap_or("null"),
-        render_json(&page.doc, changed),
+        render_json(&page.doc, update),
     )
 }
 
@@ -636,8 +649,13 @@ pub fn drawn_json(
 /// `{"path":"rebuilt","fallback":"transform-changed","why":"…","element":"div#map"}`, with `fallback`, `why` and
 /// `element` `null` when it didn't build the frame again or no one element was why; `null` for a frame that
 /// changed nothing, or one the renderer didn't note. What the playground's status line says of rebuilds.
-pub fn render_json(doc: &Document, changed: bool) -> String {
-    let Some(note) = doc.frame_history().last().and_then(|r| r.render).filter(|_| changed) else {
+pub fn render_json(doc: &Document, update: PageUpdate) -> String {
+    let Some(note) = doc
+        .frame_history()
+        .last()
+        .and_then(|r| r.render)
+        .filter(|_| update == PageUpdate::Changed)
+    else {
         return "null".into();
     };
     let opt = |s: Option<String>| s.map_or_else(|| "null".to_string(), |s| samples::json_string(&s));

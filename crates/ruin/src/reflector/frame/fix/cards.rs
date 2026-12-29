@@ -1,7 +1,7 @@
 //! What to change in a frame to make it cheaper, a card each: what the update worked out again, what the renderer's
 //! findings say ([`FrameCapture::findings`]), and the few steps that most of the painting goes to.
 
-use crate::document::{CapturedDeclaration, CapturedElement};
+use crate::document::{CapturedDeclaration, CapturedElement, NodeId};
 use crate::reflector::frame::watch::Opened;
 use crate::reflector::frame::words;
 use crate::render::capture::{Finding, FindingKind, FrameCapture, NONE};
@@ -345,9 +345,8 @@ fn written(d: &CapturedDeclaration) -> String {
 }
 
 fn change_of(c: &FrameCapture, element: u32, (property, value): (&'static str, &'static str)) -> Option<Change> {
-    Some(Change {
-        node: c.page.elements.get(element as usize)?.node,
-        property,
-        value,
-    })
+    let node = c.page.elements.get(element as usize)?.node;
+    // A file's elements aren't the page's: there's nothing to try it on.
+    NodeId::from_bits(node)?;
+    Some(Change { node, property, value })
 }

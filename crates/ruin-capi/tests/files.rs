@@ -40,8 +40,8 @@ unsafe fn give(doc: *mut RuinDocument, files: &[(&str, &[u8])]) -> Vec<(u32, Str
             }
             let called = text(name);
             let status = match files.iter().find(|(n, _)| *n == called) {
-                Some((_, b)) => ruin_document_load_file(doc, kind, name.ptr, name.len, b.as_ptr(), b.len()),
-                None => ruin_document_file_failed(doc, kind, name.ptr, name.len, c"not packed".as_ptr(), RUIN_NUL),
+                Some((_, b)) => ruin_document_load_file(doc, kind, name, b.as_ptr(), b.len()),
+                None => ruin_document_file_failed(doc, kind, name, RuinStr::of("not packed")),
             };
             asked.push((kind, called, status));
         }
@@ -53,12 +53,10 @@ unsafe fn give(doc: *mut RuinDocument, files: &[(&str, &[u8])]) -> Vec<(u32, Str
 fn a_page_is_given_its_files_from_memory_and_names_those_it_cant_have() {
     // SAFETY: handles are live and strings are copied before the next call.
     unsafe {
-        let doc = ruin_document_from_html(
-            c"<link rel='stylesheet' href='menu.css'><link rel='stylesheet' href='gone.css'>\
-              <body><p>A</p><img src='flag.png'><img src='gone.png'><img src='bad.png'><lottie src='gone.json'></lottie></body>"
-                .as_ptr(),
-            RUIN_NUL,
-        );
+        let doc = ruin_document_from_html(RuinStr::of(
+            "<link rel='stylesheet' href='menu.css'><link rel='stylesheet' href='gone.css'>\
+              <body><p>A</p><img src='flag.png'><img src='gone.png'><img src='bad.png'><lottie src='gone.json'></lottie></body>",
+        ));
         let css = "@font-face { font-family: Menu; src: url('gone.woff2'), url('menu.ttf') }
             body { margin: 0; display: flex; background: #102030 }
             p, img { width: 20px; height: 20px; margin: 0; flex: none }
@@ -109,9 +107,9 @@ fn a_page_is_given_its_files_from_memory_and_names_those_it_cant_have() {
         assert_eq!(at(95, 10), [0x10, 0x20, 0x30, 255], "the background");
 
         // One that turns up after all is drawn.
-        let name = c"gone.png".as_ptr();
+        let name = RuinStr::of("gone.png");
         assert_eq!(
-            ruin_document_load_file(doc, RUIN_FILE_IMAGE, name, RUIN_NUL, PNG.as_ptr(), PNG.len()),
+            ruin_document_load_file(doc, RUIN_FILE_IMAGE, name, PNG.as_ptr(), PNG.len()),
             RUIN_OK
         );
         assert_eq!(give(doc, &[]), []);
@@ -123,20 +121,20 @@ fn a_page_is_given_its_files_from_memory_and_names_those_it_cant_have() {
 fn a_kind_there_isnt_and_null_are_errors() {
     // SAFETY: the document is live; null is what's tested.
     unsafe {
-        let doc = ruin_document_from_html(c"<p>x</p>".as_ptr(), RUIN_NUL);
-        let name = c"x".as_ptr();
+        let doc = ruin_document_from_html(RuinStr::of("<p>x</p>"));
+        let name = RuinStr::of("x");
         for kind in [RUIN_FILE_NONE, RUIN_FILE_FONT + 1, u32::MAX] {
             assert_eq!(
-                ruin_document_load_file(doc, kind, name, 1, name.cast(), 1),
+                ruin_document_load_file(doc, kind, name, name.ptr.cast(), 1),
                 RUIN_ERROR_RANGE
             );
-            assert_eq!(ruin_document_file_failed(doc, kind, name, 1, name, 1), RUIN_ERROR_RANGE);
+            assert_eq!(ruin_document_file_failed(doc, kind, name, name), RUIN_ERROR_RANGE);
         }
         assert_eq!(ruin_document_wanted_file(doc, std::ptr::null_mut()), RUIN_FILE_NONE);
         assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
         let sheet = [0xffu8];
         assert_eq!(
-            ruin_document_load_file(doc, RUIN_FILE_STYLESHEET, name, 1, sheet.as_ptr(), 1),
+            ruin_document_load_file(doc, RUIN_FILE_STYLESHEET, name, sheet.as_ptr(), 1),
             RUIN_ERROR_FORMAT,
             "not UTF-8"
         );

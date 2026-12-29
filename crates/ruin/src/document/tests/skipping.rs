@@ -212,7 +212,7 @@ fn hidden_content_is_left_out_wherever_it_is() {
     assert_eq!(doc.element_rect(a).unwrap().h, 0.0);
     assert_eq!(doc.element_rect(keep).unwrap().h, tall, "as tall as it was");
     assert!(doc.element_rect(button).is_none() && !doc.is_focusable(button));
-    assert!(!doc.focus(User::FIRST, Some(button), FocusFrom::Script));
+    assert!(!doc.focus(User::FIRST, Some(button), FocusFrom::Script).changed());
     step(&mut doc, |d| {
         d.set_class(a, "off", false);
         d.set_class(keep, "off", false);
@@ -299,14 +299,14 @@ fn what_has_the_focus_is_laid_out_and_tab_reaches_what_is_left_out() {
     let a = id(&doc, "a70");
     assert!(!shown(&doc, 70));
     step(&mut doc, |d| {
-        assert!(d.focus(User::FIRST, Some(a), FocusFrom::Keyboard));
+        assert!(d.focus(User::FIRST, Some(a), FocusFrom::Keyboard).changed());
         d.scroll_into_view(a);
     });
     let (r, view) = (doc.element_rect(a).unwrap(), doc.element_rect(list).unwrap());
     assert!(r.y >= view.y && r.bottom() <= view.bottom(), "{r:?} in {view:?}");
     // Tab goes on from there in order.
     step(&mut doc, |d| {
-        assert_eq!(d.focus_next(User::FIRST, false), d.element_by_id("a71"));
+        assert_eq!(d.focus_next(User::FIRST, Toward::Next), d.element_by_id("a71"));
     });
     // Scrolled away from, it stays, alone.
     step(&mut doc, |d| {
@@ -433,7 +433,8 @@ fn any_edits_and_scrolling_leave_a_frame_as_a_fresh_one() {
                             d.insert_html(n, None, "<p>More</p>").unwrap();
                         }
                         _ => {
-                            d.focus_next(User::FIRST, roll(2) == 0);
+                            let toward = if roll(2) == 0 { Toward::Previous } else { Toward::Next };
+                            d.focus_next(User::FIRST, toward);
                         }
                     }
                 }
@@ -545,7 +546,7 @@ fn selecting_the_whole_page_selects_what_is_left_out() {
     let mut doc = Document::from_html("all.html", &(css.to_owned() + &long_page(60, AUTO)));
     step(&mut doc, |_| {});
     step(&mut doc, |d| {
-        d.key_down(User::FIRST, Key::SelectAll, false);
+        d.key_down(User::FIRST, Key::SelectAll, Modifiers::NONE);
     });
     let words = |doc: &Document| {
         doc.page_selection(User::FIRST)
@@ -662,5 +663,35 @@ fn parts_of_a_table_are_always_laid_out() {
     step(&mut doc, |_| {});
     for (name, laid_out) in [("caption", true), ("cell", true), ("held", true), ("named", false)] {
         assert_eq!(doc.element_rect(id(&doc, name)).is_some(), laid_out, "{name}");
+    }
+}
+
+/// A card that's left out goes elsewhere, and what comes near the view as it goes is laid out in the same update: what
+/// that says changed is all that did, in a list of any height.
+#[test]
+fn a_card_moves_as_what_is_after_it_comes_near() {
+    const PAGE: &str = "<style>#list { height: 210px; overflow: auto } .post { content-visibility: auto }</style>
+        <div id='list'><p>Today</p><div><div>Two posts, and a longer line of words that wraps when it is narrow</div> more </div>\
+        <div class='post'><button id='to'>Pinned</button><section id='card' class='post'><p>A card</p></section><p>End</p></div><button>
+        <section class='post'></section></button></div>";
+    let view = Viewport {
+        width: 400.0,
+        height: 300.0,
+        auto_height: false,
+    };
+    for height in 150..340 {
+        let mut doc = Document::from_html("card.html", &PAGE.replace("210px", &format!("{height}px")));
+        let (mut mirror, mut delta) = (Mirror::new(), FrameDelta::default());
+        let mut follow = |doc: &mut Document| {
+            let damage = doc.update(view);
+            doc.record_delta(&damage, 1.0, &mut delta);
+            mirror.apply(&delta);
+            let live = &doc.current().unwrap().display_list;
+            assert_eq!(&mirror.list, live, "{height}px: {damage:?}");
+        };
+        follow(&mut doc);
+        let (card, to) = (id(&doc, "card"), id(&doc, "to"));
+        doc.move_node(card, to, None).unwrap();
+        follow(&mut doc);
     }
 }

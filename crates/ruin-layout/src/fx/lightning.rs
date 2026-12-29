@@ -12,7 +12,7 @@ use crate::style::corner;
 use crate::style::values::Color;
 
 use crate::fx::effect::{Effect, Frame, Inputs, Param};
-use crate::fx::{Fill, Fx, Stroke};
+use crate::fx::{Fill, Fx, Polyline, Stroke};
 
 /// How a bolt looks.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -208,13 +208,13 @@ fn draw(fx: &mut Fx, s: &mut Scratch, width: f32, style: &Bolt) {
     fx.polyline_widths(
         &s.next,
         &s.core,
-        false,
+        Polyline::Open,
         &Stroke::new(width, fade(halo)).glow(style.glow * 2.5, 0.9).add(),
     );
     fx.polyline_widths(
         points,
         widths,
-        false,
+        Polyline::Open,
         &Stroke::new(width, fade(style.color)).glow(style.glow, 0.9).add(),
     );
     s.core.clear();
@@ -222,7 +222,7 @@ fn draw(fx: &mut Fx, s: &mut Scratch, width: f32, style: &Bolt) {
     fx.polyline_widths(
         points,
         &s.core,
-        false,
+        Polyline::Open,
         &Stroke::new(width * 0.4, fade(style.core)).add(),
     );
 }

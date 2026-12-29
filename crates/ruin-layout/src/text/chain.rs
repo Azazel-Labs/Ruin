@@ -141,18 +141,16 @@ impl TextEngine {
             .and_then(|&k| self.chains[k].details.as_ref())
             .filter(|d| d.size_adjust.is_some() || d.palette != FontPalette::Normal);
         let Some(details) = details else { return found };
-        let details = FontDetails {
-            size_adjust: details.size_adjust,
-            palette: details.palette.clone(),
-            rules: details.rules.clone(),
-            ..FontDetails::default()
-        };
+        let mut shared = FontDetails::default();
+        shared.size_adjust = details.size_adjust;
+        shared.palette = details.palette.clone();
+        shared.rules = details.rules.clone();
         let (face, weight) = self.instance_of[found.0 as usize];
         let wanted = tuned::Wanted {
             weight,
             ..tuned::Wanted::REGULAR
         };
-        self.tuned(face, wanted, &details, None).0
+        self.tuned(face, wanted, &shared, None).0
     }
 
     /// The characters of `text` that show and that neither `ids`, their families' other faces nor `last` has.

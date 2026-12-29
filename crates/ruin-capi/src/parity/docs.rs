@@ -11,8 +11,10 @@ const END: &str = "<!-- controls end -->\n";
 /// The functions a front end has a row's controls in, as a cell.
 fn cell<'a, F: 'a>(ways: impl Iterator<Item = &'a Way<F>>) -> String {
     let mut names: Vec<&str> = Vec::new();
+    let mut written = false;
     for way in ways {
         if let Way::Has(all, _) = way {
+            written |= all.is_empty();
             for name in *all {
                 if !names.contains(name) {
                     names.push(name);
@@ -21,7 +23,8 @@ fn cell<'a, F: 'a>(ways: impl Iterator<Item = &'a Way<F>>) -> String {
         }
     }
     if names.is_empty() {
-        return "—".to_owned();
+        // `ui!` needs no word for what's a tag already.
+        return if written { "a tag, as it is" } else { "—" }.to_owned();
     }
     names.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ")
 }

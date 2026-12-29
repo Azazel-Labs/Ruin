@@ -22,5 +22,5 @@ pub use site::{CodeSite, SiteId};
 #[doc(hidden)]
 pub use touched::{Place, Touch};
 pub use tree::{
-    Attr, Classes, Dirty, Element, ElementState, Namespace, Node, NodeId, NodeKind, Tree, USERS, UserStates,
+    Attr, Classes, Dirty, Element, ElementState, GENERATED, Namespace, Node, NodeId, NodeKind, Tree, USERS, UserStates,
 };

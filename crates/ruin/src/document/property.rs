@@ -366,6 +366,15 @@ fn font_size(media: &mut Media, node: NodeId, was: &AnimatedValues, style: &Comp
     }
 }
 
+/// Whether an element takes a custom property's value from its parent, where nothing sets it: `@property`'s `inherits`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Inherits {
+    No,
+    Yes,
+}
+
+ruin_css::when!(Inherits: Yes else No);
+
 /// Why [`Document::register_property`] didn't register a custom property.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PropertyError(pub String);
@@ -387,10 +396,10 @@ impl Document {
     /// anew.
     ///
     /// ```
-    /// # use ruin::document::{Document, Viewport};
+    /// # use ruin::document::{Document, Inherits, Viewport};
     /// let mut doc = Document::from_html("page", r#"<div id="box" style="width: var(--size)"></div>"#);
-    /// doc.register_property("--size", "<length>", false, Some("40px")).unwrap();
-    /// assert!(doc.register_property("--size", "<length>", false, Some("2em")).is_err());
+    /// doc.register_property("--size", "<length>", Inherits::No, Some("40px")).unwrap();
+    /// assert!(doc.register_property("--size", "<length>", Inherits::No, Some("2em")).is_err());
     /// let frame = doc.frame(Viewport { width: 100.0, height: 100.0, auto_height: false });
     /// let div = doc.element_by_id("box").unwrap();
     /// assert_eq!(frame.styles.get(div).unwrap().custom_property("--size"), Some("40px"));
@@ -404,9 +413,10 @@ impl Document {
         &mut self,
         name: &str,
         syntax: &str,
-        inherits: bool,
+        inherits: Inherits,
         initial_value: Option<&str>,
     ) -> Result<(), PropertyError> {
+        let inherits = inherits == Inherits::Yes;
         let registration =
             crate::style::property::Registration::new(name, syntax, inherits, initial_value).map_err(PropertyError)?;
         let mut registered: Vec<_> = self

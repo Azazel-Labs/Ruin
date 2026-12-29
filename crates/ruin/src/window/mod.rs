@@ -140,7 +140,7 @@ pub struct Options {
     /// The effects pages can name in CSS (`effect: <name>`), given to the page each time it's read (see
     /// [`Document::set_effects`]). None by default.
     pub effects: Effects,
-    /// The layouts pages can name in CSS (`display: layout(<name>)`), given to the page each time it's read (see
+    /// The layouts pages can name in CSS (`display: -ruin-layout(<name>)`), given to the page each time it's read (see
     /// [`Document::set_layouts`]). None by default.
     pub layouts: crate::layout::custom::Layouts,
     /// Fonts for characters no font a page chose nor the built-in has, given to the page each time it's read

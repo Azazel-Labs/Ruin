@@ -79,7 +79,8 @@ impl State {
         if let Some(o) = self.overlay.as_mut() {
             o.doc.doc.set_time(page.time());
             // The core has the frame after this: what it did with it comes to `rendered`.
-            o.panel.follow(&mut o.doc.doc, page, PageFrame::new(changed, scale));
+            o.panel
+                .follow(&mut o.doc.doc, page, PageFrame::new(scale).with_changed(changed));
             if let Some(site) = o.panel.take_open_request() {
                 self.open = Some(site);
             }

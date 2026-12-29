@@ -15,14 +15,15 @@ usage:
   ruin record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
                [--script steps.txt] [--do \"move #play; click\"] [--quality N] [--no-cursor] [--gpu]
                [--encoder auto|ffmpeg|builtin] [--system-fonts] [--on-screen-keyboard] [--keyboard-layout NAME]
-  ruin capture <page.html | hud.rs | ... | frame.ruincap> [-o frame.ruincap] [--frames N] [--size WxH] [--scale N]
-               [--time S] [--top N] [--draw N] [--pixel X Y] [--png out.png] [--heat out.png] [--gpu-time]
+  ruin capture <page.html | hud.rs | ... | frame.ruincap> [-o frame.ruincap] [--frames N] [--frame N] [--size WxH]
+               [--scale N] [--time S] [--top N] [--draw N] [--pixel X Y] [--png out.png] [--heat out.png] [--gpu-time]
                [--orbit DEG] [--orbit-frames N] [--orbit-cpu] [--orbit-change same|moved|recolored|added]
   ruin capture --from ADDRESS[:PORT] [--code CODE] [--page NAME] [-o frame.ruincap] [the rest as above]
   ruin inspect ADDRESS[:PORT] [--code CODE] [--page NAME] [--size WxH]
   ruin check  <page.html> [--json] [--access] [--deck] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin dump   <page.html> [--json] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin cook   <page.html | folder> [-o DIR]
+  ruin upgrade [folder] [--from VERSION] [--write]
   ruin playground [--port N] [--no-open] [--export DIR]
   ruin spec
   ruin --version
@@ -45,7 +46,8 @@ record   plays the page over time, doing what a script says (glide the pointer t
 capture  runs the page (a sample with its app) for --frames updates (default 30), captures the next frame and
          prints what it cost and why: the update's stage times, its paint path and the named reason for any
          fallback, what was restyled and why, the GPU work estimated, the findings (what to change, costliest
-         first), and the costliest draws. -o saves the capture to open later in place of a page. --draw N
+         first), and the costliest draws. -o saves the capture to open later in place of a page. A saved
+         recording lists its frames, and --frame N tells the same of the one it lists as frame N. --draw N
          describes draw N (and --png replays the frame up to it, outlined); --pixel X Y lists every draw that
          shaded that device pixel, bottom to top; --heat writes the overdraw heat map; --gpu-time times the
          frame on this machine's GPU against a fixed reference drawn with it, each render pass apart, and
@@ -68,6 +70,11 @@ cook     parses each page now, for a game to open it without doing so: writes pa
          folder, where Document::open and Ruin's plugins find it. Ship it with the page and its style sheets, which
          are parsed as ever when they or Ruin changed since: cook again with each build of the game. Prints what's
          wrong with the pages, and exits 1 if any of it is an error
+upgrade  changes a project's files where a newer Ruin has another name for something: its pages, style sheets, the CSS
+         and markup in its code, calls of the C API, and the version in Cargo.toml. Without --write it only shows
+         what it would change, line by line. It changes nothing but the names, and lists what it can't be sure of,
+         with what to do there. The folder is this one unless you name another, and in one that git keeps it
+         leaves out what git ignores
 playground  serves a page on this machine to edit markup in and see Ruin draw it as you type
 spec     prints the supported HTML and CSS subset as JSON
 
@@ -125,7 +132,9 @@ spec     prints the supported HTML and CSS subset as JSON
          browser source, and `?delay=4` to it to show the page four seconds late
 --cast-network  the same for other computers, whose address ends in this code: eight characters or more, that nobody
          guesses. What's sent isn't encrypted
---from   the device to capture a frame from: an address, and its port when that isn't 7878
+--from   the device to capture a frame from: an address, and its port when that isn't 7878. For upgrade, the Ruin
+         that the project is for, such as 0.220 (default: what its Cargo.toml or its engine plugin says)
+--write  upgrade writes the changes to the files
 --code   the code the device shows, when it shows one
 --page   which of the device's pages, by its name (default: the first)
 --port   the playground's port on 127.0.0.1 (default 8642), or the one view listens at for --remote (default
@@ -143,6 +152,7 @@ const COMMANDS: &[&str] = &[
     "check",
     "dump",
     "cook",
+    "upgrade",
     "playground",
     "spec",
 ];

@@ -222,10 +222,11 @@ pub(crate) fn joined(mut pieces: Vec<[f32; 2]>) -> Vec<[f32; 2]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::style::computed::FontStyle;
 
     /// Letters 10 pixels wide, drawn in the order `drawn` (each its bytes) has them.
     fn line(text: &str, order: &[&str], rtl: bool) -> Vec<Letter> {
-        let font = crate::text::TextEngine::new().choose(&[], 400, false).font;
+        let font = crate::text::TextEngine::new().choose(&[], 400, FontStyle::Normal).font;
         let glyphs = order.iter().enumerate().map(|(i, s)| crate::text::Glyph {
             font,
             glyph: 1,

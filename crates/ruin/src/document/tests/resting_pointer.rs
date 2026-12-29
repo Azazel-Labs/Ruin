@@ -31,9 +31,9 @@ fn a_resting_mouse_hovers_what_moves_under_it() {
     });
     assert_eq!(doc.hovered(u), Some(a));
     assert!(doc.tree().node(a).state.contains(ElementState::HOVER));
-    step(&mut doc, |d| assert!(d.set_class(a, "tall", true)));
+    step(&mut doc, |d| assert!(d.set_class(a, "tall", true).changed()));
     assert_eq!(doc.hovered(u), Some(a));
-    step(&mut doc, |d| assert!(d.set_class(a, "tall", false)));
+    step(&mut doc, |d| assert!(d.set_class(a, "tall", false).changed()));
     // What's taken out from under it leaves what comes in its place.
     step(&mut doc, |d| _ = d.remove(a));
     assert_eq!(doc.hovered(u), Some(c));
@@ -42,7 +42,7 @@ fn a_resting_mouse_hovers_what_moves_under_it() {
         _ = d.set_attr(top, "style", Some("margin: 0; height: 20px"))
     });
     assert_eq!(doc.hovered(u), Some(x));
-    step(&mut doc, |d| assert!(d.scroll_to(list, (0.0, 20.0))));
+    step(&mut doc, |d| assert!(d.scroll_to(list, (0.0, 20.0)).changed()));
     assert_eq!(doc.hovered(u), Some(y));
 }
 
@@ -51,7 +51,7 @@ fn a_resting_mouse_hovers_what_moves_under_it() {
 fn a_hover_that_moves_the_page_comes_to_rest() {
     let mut doc = page((10.0, 10.0));
     let [top, a] = ids(&doc, ["top", "a"]);
-    step(&mut doc, |d| assert!(d.set_class(a, "hides", true)));
+    step(&mut doc, |d| assert!(d.set_class(a, "hides", true).changed()));
     step(&mut doc, |d| _ = d.set_attr(top, "style", Some("margin: 0; height: 0")));
     let hovered = doc.hovered(User::FIRST);
     assert_eq!(hovered, Some(a));

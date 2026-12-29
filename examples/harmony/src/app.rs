@@ -160,12 +160,11 @@ impl ApplicationHandler for App {
             WindowEvent::ModifiersChanged(held) => {
                 let held = held.state();
                 let has = |key| held.contains(key);
-                self.modifiers = Modifiers::new(
-                    has(ModifiersState::SHIFT),
-                    has(ModifiersState::CONTROL),
-                    has(ModifiersState::ALT),
-                    has(ModifiersState::META),
-                );
+                self.modifiers = Modifiers::NONE
+                    .with_shift(has(ModifiersState::SHIFT))
+                    .with_ctrl(has(ModifiersState::CONTROL))
+                    .with_alt(has(ModifiersState::ALT))
+                    .with_meta(has(ModifiersState::META));
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 let down = event.state == ElementState::Pressed;

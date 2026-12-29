@@ -26,9 +26,9 @@ unsafe fn lines(said: *const RuinSpoken, count: usize) -> Vec<String> {
 fn a_narrator_gives_lines_for_a_voice_to_say() {
     // SAFETY: the test owns the document and the narrator, and reads what they lend before the next call.
     unsafe {
-        let html = c"<html lang=en><title>Settings</title><button id=play>Play</button>
+        let html = "<html lang=en><title>Settings</title><button id=play>Play</button>
             <input type=checkbox aria-label=Subtitles><p>Ready.</p></html>";
-        let doc = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of(html));
         let narrator = ruin_narrator_new();
         let mut count = 99;
         let next = |count: &mut usize| {
@@ -37,21 +37,18 @@ fn a_narrator_gives_lines_for_a_voice_to_say() {
         };
         assert_eq!(next(&mut count), ["!Settings (en)"]);
         assert_eq!(next(&mut count), [""; 0]);
-        assert!(ruin_document_focus(
-            doc,
-            1,
-            ruin_document_element(doc, c"play".as_ptr(), RUIN_NUL)
-        ));
+        let play = ruin_document_element(doc, RuinStr::of("play"));
+        assert_eq!(ruin_document_focus(doc, 1, play), RUIN_CHANGED);
         assert_eq!(next(&mut count), ["!Play, button (en)"]);
 
         // Another language's words, once it's asked where the user is.
-        let (word, to) = (c"button", c"Schaltfläche");
-        let status = ruin_narrator_set_word(narrator, word.as_ptr(), RUIN_NUL, to.as_ptr(), RUIN_NUL);
-        assert_eq!(status, RUIN_OK);
+        let set = |word, to| ruin_narrator_set_word(narrator, RuinStr::of(word), RuinStr::of(to));
+        assert_eq!(set("button", "Schaltfläche"), RUIN_CHANGED);
+        assert_eq!(set("button", "Schaltfläche"), RUIN_UNCHANGED);
         let here = ruin_narrator_read_focus(narrator, doc, 1, &mut count);
         assert_eq!(lines(here, count), ["!Play, Schaltfläche (en)"]);
-        let status = ruin_narrator_set_word(narrator, c"buton".as_ptr(), RUIN_NUL, to.as_ptr(), RUIN_NUL);
-        assert_eq!(status, RUIN_ERROR_RANGE);
+        assert_eq!(set("buton", "Schaltfläche"), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert!(text(ruin_narrator_words()).lines().any(|w| w == "button"));
 
         let page = ruin_narrator_read_page(narrator, doc, 1, &mut count);
@@ -74,7 +71,8 @@ fn a_narrator_gives_lines_for_a_voice_to_say() {
         assert_eq!((count, ruin_last_status()), (0, RUIN_ERROR_RANGE));
         assert!(ruin_narrator_update(std::ptr::null_mut(), doc, 1, &mut count).is_null());
         assert!(ruin_narrator_update(narrator, std::ptr::null_mut(), 1, &mut count).is_null());
-        assert_eq!(ruin_narrator_set_follows_pointer(narrator, true), RUIN_OK);
+        assert_eq!(ruin_narrator_set_follows_pointer(narrator, true), RUIN_CHANGED);
+        assert_eq!(ruin_narrator_set_follows_pointer(narrator, true), RUIN_UNCHANGED);
         // It keeps no page, so it outlives one.
         ruin_document_free(doc);
         ruin_narrator_free(narrator);

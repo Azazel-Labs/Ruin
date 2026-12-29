@@ -176,7 +176,7 @@ overlay.SetImageTexture("minimap", minimapTarget);  // <img src="minimap">, or u
 ```
 
 The page draws from the texture itself, which is never copied, so what the camera draws shows each frame, with the page's corners,
-fits, masks and filters. Say `transparent: true` for a render texture whose alpha counts. It stays for the pages opened after this one, and
+fits, masks and filters. Say `RuinAlpha.Transparent` for a render texture whose alpha counts. It stays for the pages opened after this one, and
 `null` takes it back. For a document of your own, a `RuinTextures` does the same.
 
 `overlay.Document.Shapes()` lists each letter, box, border and vector path the page drew, with its place and color, and
@@ -208,7 +208,8 @@ distance, what's in front hides it, and what the page lifts with `translateZ` st
 |---|---|
 | `page`, `pageSize` | The page, and the size it's laid out at, in CSS pixels. |
 | `width` | How wide the panel is, along its curve. Its height follows from `pageSize`. |
-| `curve` | How far it goes around its reader, in degrees; less than 0 bulges toward them. The page's own `-ruin-bend` comes first. |
+| `curve` | How far it goes around its reader, in degrees; less than 0 bulges toward them. The page's own `-ruin-host-bend` comes first. |
+| `bend` | Which way it goes: `SideToSide`, `TopToBottom`, or both ways as a `Dome`. |
 | `resolution` | Pixels to a CSS pixel in its blurs, masks and faded groups. The rest needs none. |
 | `brightness` | How bright its white is. Over 1, bright parts glow through the camera's bloom. |
 | `opacity` | How much of it shows. |
@@ -227,7 +228,7 @@ point of the page a ray meets:
 if (panel.Trace(ray, out Vector2 point, out float distance) && !Physics.Raycast(ray, distance))
 {
     panel.PointerMove(point);
-    if (pressed) panel.PointerButton(true);
+    if (pressed) panel.PointerButton(RuinPress.Down);
 }
 else
 {

@@ -103,7 +103,7 @@ struct Views<'a, B> {
 impl<B: ViewBase> Views<'_, B> {
     fn draw(&mut self, view: NodeId, turn: f32, opacity: f32) {
         let camera = Camera::orbit([0.0, 1.0, 0.0], turn, 28.0, 21.0).fov_deg(40.0);
-        self.doc.set_camera(view, camera);
+        self.doc.set_camera3d(view, camera);
         self.doc.draw3d(view, |d| self.scene.draw(d, opacity));
     }
 
@@ -141,7 +141,7 @@ pub fn run(base: &impl ViewBase, slot: i32) -> Vec<Outcome> {
     };
     views.draw(big, 20.0, 1.0);
     // Whatever pages are drawn with.
-    if !views.doc.set_view_samples3d(big, Some(4)) {
+    if views.doc.set_view_samples3d(big, Some(4)).failed() {
         views.out.push(failure("views: samples"));
     }
     views.check("first", 1..=1);

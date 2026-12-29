@@ -10,14 +10,22 @@ mod letters;
 mod lines;
 mod scroll;
 use crate::dom::Element;
+use crate::hash::{FastMap, FastSet};
 use crate::style::StyleChange;
 use crate::style::computed::{Content, ContentPart};
 pub(crate) use context::State as ContextState;
 use edit::Splices;
 
-/// Generated slots, in storage order: before, after, marker, first letter, first line. Render order puts the marker
-/// first.
-const TAGS: [&str; 5] = ["::before", "::after", "::marker", "::first-letter", "::first-line"];
+/// Generated slots, in storage order: before, after, marker, backdrop, first letter, first line. Render order puts the
+/// marker first.
+const TAGS: [&str; crate::dom::GENERATED] = [
+    "::before",
+    "::after",
+    "::marker",
+    "::backdrop",
+    "::first-letter",
+    "::first-line",
+];
 /// A scroll container's marker group, which has markers in it (see [`scroll`]) and no content of its own.
 const GROUP: &str = "::scroll-marker-group";
 
@@ -28,6 +36,46 @@ pub(crate) struct Changed<'a> {
     pub changes: &'a mut Vec<StyleChange>,
     /// Their texts that changed.
     pub texts: &'a mut Vec<NodeId>,
+}
+
+/// What letters and lines are to be, each by the node it's found from: a page may have thousands, and every update asks
+/// for each.
+struct ByNode<T> {
+    at: FastMap<NodeId, usize>,
+    items: Vec<T>,
+}
+
+impl<T> Default for ByNode<T> {
+    fn default() -> Self {
+        ByNode {
+            at: FastMap::default(),
+            items: Vec::new(),
+        }
+    }
+}
+
+impl<T> ByNode<T> {
+    fn get_mut(&mut self, node: NodeId) -> Option<&mut T> {
+        self.at.get(&node).map(|&i| &mut self.items[i])
+    }
+
+    /// Adds `item` for `node`, which has none.
+    fn push(&mut self, node: NodeId, item: T) {
+        self.at.insert(node, self.items.len());
+        self.items.push(item);
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &T> {
+        #[cfg(test)]
+        WALKS.set(WALKS.get() + 1);
+        self.items.iter()
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often all of a [`ByNode`] was gone through.
+    pub(crate) static WALKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Makes, restyles or removes generated boxes so each element has those its style gives it: of the elements the
@@ -52,11 +100,11 @@ pub(crate) fn sync(
     context.sync(tree, atoms, styles, structural);
     let mut owners = std::mem::take(&mut styles.generated);
     owners.extend_from_slice(context.owners());
-    owners.extend(
-        restyled.iter().filter(|&&n| {
-            tree.generated(n) != [None; 5] || tree.beside(n).is_some() || tree.scroll_marker(n).is_some()
-        }),
-    );
+    owners.extend(restyled.iter().filter(|&&n| {
+        tree.generated(n) != [None; crate::dom::GENERATED]
+            || tree.beside(n).is_some()
+            || tree.scroll_marker(n).is_some()
+    }));
     owners.sort_unstable();
     owners.dedup();
     // Generated descendants are synchronized through their authored origin below, never twice.
@@ -77,13 +125,17 @@ pub(crate) fn sync(
     };
     for &owner in &owners {
         let generated = sync.styles.get(owner).and_then(|s| s.generated.clone());
-        for which in 0..3 {
+        // The letters and lines have a look of their own, below.
+        for which in 0..crate::dom::LETTER {
             let want = generated.as_deref().and_then(|g| match which {
                 0 => g.before.as_ref(),
                 1 => g.after.as_ref(),
-                _ => g.marker.as_ref(),
+                2 => g.marker.as_ref(),
+                _ => g.backdrop.as_ref(),
             });
-            if let Some(node) = sync.one(owner, owner, which, which, want)
+            // A marker of `::before` and of `::after` are parts 3 and 4.
+            let part = if which == 3 { context::BACKDROP } else { which };
+            if let Some(node) = sync.one(owner, owner, which, part, want)
                 && which < 2
             {
                 let marker = want

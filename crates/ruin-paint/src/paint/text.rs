@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::layout::Upright;
+use crate::style::computed::FontStyle;
 use crate::text::{RunSpacing, Standing};
 
 /// The shear of synthetic italics.
@@ -472,7 +473,7 @@ impl<'a> Builder<'a> {
         self.text_cmds(i, t, first_cmd);
         self.cmds.push(Cmd::PopTransform);
         let p = &t.paragraph;
-        let lit = self.highlights(i);
+        let inks = text_highlight::Inks::new(self.highlights(i));
         // Those a cut line keeps, and its ellipsis.
         let cuts = std::mem::take(&mut self.cuts);
         let kept: Vec<Upright>;
@@ -505,13 +506,13 @@ impl<'a> Builder<'a> {
         while k < upright.len() {
             let u = upright[k];
             let g = p.glyphs[u.glyph as usize];
-            let ink = self.ink(t, lit, &g);
+            let ink = inks.at(g.cluster);
             let same = upright[k..]
                 .iter()
                 .take_while(|v| {
                     let h = p.glyphs[v.glyph as usize];
                     (h.font, h.size, h.style, v.scale) == (g.font, g.size, g.style, u.scale)
-                        && self.ink(t, lit, &h) == ink
+                        && inks.at(h.cluster) == ink
                 })
                 .count();
             let run = &upright[k..k + same];
@@ -555,19 +556,6 @@ impl<'a> Builder<'a> {
         let from = all.partition_point(|h| (h.text as usize) < i);
         let to = from + all[from..].iter().take_while(|h| h.text as usize == i).count();
         &all[from..to]
-    }
-
-    /// The color `lit`, a text's highlights, give its glyph `g`: the last one's over it.
-    fn ink(&self, t: &TextLayout, lit: &[Highlight], g: &crate::text::Glyph) -> Option<Color> {
-        let h = lit.iter().rfind(|h| h.range.contains(&g.cluster))?;
-        h.ink.filter(|_| h.field || self.selectable(t, g.style))
-    }
-
-    /// Whether the user can select the glyphs of the text's run style `style`, which are drawn.
-    pub(crate) fn selectable(&self, t: &TextLayout, style: u32) -> bool {
-        t.node_of(style)
-            .and_then(|n| self.styles.get(n))
-            .is_some_and(|s| s.user_select == UserSelect::Text && s.visibility == Visibility::Visible)
     }
 
     /// Draws text `i`, laid out as `t`, whose first command, which its runs' places are told from, is `first_cmd`.
@@ -637,40 +625,15 @@ impl<'a> Builder<'a> {
             }
         }
 
-        // Selected text, over the inline backgrounds and under the glyphs: a rectangle on each line, as tall as
-        // the line, from the first selected glyph the user can select to the last.
+        // Marked text, over the inline backgrounds and under the glyphs.
         self.fade_to(t, &mut fades, None, first_cmd);
         let lit = self.highlights(i);
         if !lit.is_empty() {
             // Drawn again whenever it changes, rather than recolored or moved.
             self.text_runs.push(TextRun::Cut);
+            self.highlight_backgrounds(t, lit);
         }
-        let inked = lit.iter().any(|h| h.ink.is_some());
-        for h in lit {
-            for line in &p.lines {
-                let shift = t.shift(line);
-                // In text of both directions, what's selected may be drawn with some that isn't between.
-                for glyphs in p.glyphs[line.glyphs.clone()]
-                    .chunk_by(|a, b| h.range.contains(&a.cluster) == h.range.contains(&b.cluster))
-                {
-                    let (mut x0, mut x1) = (f32::INFINITY, f32::NEG_INFINITY);
-                    for g in glyphs {
-                        if h.range.contains(&g.cluster) && (h.field || self.selectable(t, g.style)) {
-                            x0 = x0.min(g.x + shift);
-                            x1 = x1.max(g.x + shift + g.advance);
-                        }
-                    }
-                    if x0 < x1 && h.color.a > 0.0 {
-                        let rect = Rect::new(ox + x0, oy + line.top, x1 - x0, line.height);
-                        self.cmds.push(Cmd::Fill {
-                            joins: [false; 4],
-                            shape: RRect::new(rect, [0.0; 4]),
-                            paint: Paint::Solid(h.color),
-                        });
-                    }
-                }
-            }
-        }
+        let inks = text_highlight::Inks::new(lit);
 
         // Glyph runs: consecutive glyphs of one font, size and style, each moved by its line's alignment.
         let mut line = 0;
@@ -680,6 +643,10 @@ impl<'a> Builder<'a> {
         let cuts = std::mem::take(&mut self.cuts);
         if !cuts.is_empty() {
             self.text_runs.push(TextRun::Cut);
+        }
+        if !lit.is_empty() {
+            self.fade_to(t, &mut fades, None, first_cmd);
+            self.highlight_under(t, lit, &cuts);
         }
         // The font and size the text's decoration lines are placed by: its first decorated run's, so one line
         // stays one line through bold or smaller words.
@@ -699,7 +666,7 @@ impl<'a> Builder<'a> {
                 let by = *placed_by.get_or_insert((first.font, first.size));
                 self.decoration(t, i..j, by, [d.underline.clone(), d.overline.clone(), None], &cuts);
             }
-            // The run whole, or where selected text has a color of its own, the pieces of one color. One of nothing but
+            // The run whole, or where marked text has a color of its own, the pieces of one color. One of nothing but
             // inline boxes, such as a button alone on its line, has no glyph to draw.
             let boxes = self.boxes && p.glyphs[i..j].iter().all(|g| g.glyph == crate::text::INLINE_BOX);
             let mut from = if boxes { j } else { i };
@@ -707,12 +674,12 @@ impl<'a> Builder<'a> {
                 self.text_runs.push(TextRun::Boxes(node));
             }
             while from < j {
-                let ink = if inked { self.ink(t, lit, &p.glyphs[from]) } else { None };
-                let to = if inked {
-                    let same = |g: &&crate::text::Glyph| self.ink(t, lit, g) == ink;
-                    from + p.glyphs[from..j].iter().take_while(same).count()
-                } else {
+                let ink = inks.at(p.glyphs[from].cluster);
+                let to = if inks.is_empty() {
                     j
+                } else {
+                    let same = |g: &&crate::text::Glyph| inks.at(g.cluster) == ink;
+                    from + p.glyphs[from..j].iter().take_while(same).count()
                 };
                 match node {
                     // Its color isn't the element's, to change with it.
@@ -725,6 +692,11 @@ impl<'a> Builder<'a> {
                     }),
                     None => {}
                 }
+                // Text drawn in no color of its own still shows in a highlight's.
+                let style = style.or_else(|| {
+                    let own = self.styles.get(node.filter(|_| ink.is_some())?)?;
+                    (own.visibility == Visibility::Visible).then_some(own)
+                });
                 if let Some(style) = style {
                     let skew = self.skew(t, first.style);
                     let (font, size, color) = (first.font, first.size, ink.unwrap_or(style.text_color()));
@@ -763,6 +735,10 @@ impl<'a> Builder<'a> {
             if let Some((d, by)) = decorations.zip(placed_by) {
                 self.decoration(t, i..j, by, [None, None, d.line_through], &cuts);
             }
+        }
+        if !lit.is_empty() {
+            self.fade_to(t, &mut fades, None, first_cmd);
+            self.highlight_over(t, lit, &cuts);
         }
         for c in cuts.iter().filter(|c| c.upright.is_none()) {
             if let (Some(style), Some(node)) = (self.run_style(t, c.style), t.node_of(c.style)) {
@@ -1072,7 +1048,7 @@ impl<'a> Builder<'a> {
         let heights = lines.each_ref().map(|line| {
             let Some(d) = line.as_deref() else { return 0.0 };
             let metric = d.font.as_ref().map_or(thickness * size, |f| {
-                let font = self.engine.choose(&f.family, f.weight, f.italic).font;
+                let font = self.engine.choose(&f.family, f.weight, FontStyle::when(f.italic)).font;
                 self.engine.underline(font).1 * f.size
             });
             d.thickness.unwrap_or(metric).round().max(1.0)

@@ -134,8 +134,7 @@ namespace Ruin
             fixed (byte* wp = w, tp = t)
             {
                 RuinException.Check(
-                    RuinNative.ruin_narrator_set_word(Raw, wp, (nuint)(w.Length - 1), tp, (nuint)(t.Length - 1)),
-                    "ruin_narrator_set_word");
+                    RuinNative.ruin_narrator_set_word(Raw, Utf8.View(wp, w), Utf8.View(tp, t)), "ruin_narrator_set_word");
             }
             GC.KeepAlive(this);
         }

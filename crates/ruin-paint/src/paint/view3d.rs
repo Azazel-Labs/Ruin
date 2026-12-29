@@ -15,6 +15,7 @@
 
 pub mod fit;
 pub mod flat;
+pub mod gizmo;
 pub mod model;
 mod pick;
 pub mod piece;
@@ -27,17 +28,20 @@ pub mod voxels;
 #[cfg(test)]
 mod tests;
 
+use ruin_css::Change;
 use std::sync::Arc;
 
 use crate::paint::vector::Point;
 pub use crate::paint::vector::{LineCap, LineJoin};
-use crate::paint::{Cmd, Rect};
+use crate::paint::{Cmd, NodeId, Rect};
 /// The colors, caps and joins a stroke takes, here with the rest of what a 3D view is drawn with.
 pub use crate::style::values::Color;
 pub use fit::Fit;
-pub use model::{Mesh, Model3d, Placement};
+use model::Placement;
+pub use model::{Mesh, Model3d};
 use render3d::Frame3d;
 pub use render3d::Render3d;
+pub use scene::Transform;
 // The CSS readers, as scene/style.rs names them (ruin-macros compiles it too).
 use crate::style as css;
 pub use text::Letters;
@@ -69,7 +73,7 @@ impl Length {
 
 /// Where a 3D view looks from, and how wide: a perspective camera at `eye` looking at `target`, with `up`
 /// toward the top of the view, `fov_deg` degrees of the scene from its top edge to its bottom, and nothing
-/// nearer than `near` (in scene units) drawn.
+/// nearer than `near` (in scene units) drawn. With [`Camera::orthographic`] it has no perspective.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
     pub eye: Vec3,
@@ -77,6 +81,9 @@ pub struct Camera {
     pub up: Vec3,
     pub fov_deg: f32,
     pub near: f32,
+    /// How many scene units high the view is, for an orthographic camera, which reads no `fov_deg`; `None` for a
+    /// perspective one ([`Camera::orthographic`]).
+    pub height: Option<f32>,
 }
 
 impl Camera {
@@ -90,6 +97,7 @@ impl Camera {
             up: [0.0, 1.0, 0.0],
             fov_deg: 45.0,
             near: (len(d) * 0.01).max(1e-4),
+            height: None,
         }
     }
 
@@ -111,6 +119,27 @@ impl Camera {
         Camera { fov_deg, ..self }
     }
 
+    /// The camera without perspective: what's far off is drawn as big as what's near, `height` scene units from the
+    /// view's top to its bottom, as a level editor's top, front and side views are. How far off the eye is changes only
+    /// what's in front of it: it zooms by `height`. Nothing farther past the near plane than a thousand times `height` and
+    /// twice the way to the target is drawn.
+    ///
+    /// ```
+    /// # extern crate ruin_paint as ruin;
+    /// use ruin::paint::view3d::Camera;
+    ///
+    /// // From straight above, -z toward the top of the view, 20 units of the ground from its top to its bottom.
+    /// let top = Camera::look_at([0.0, 100.0, 0.0], [0.0; 3]).orthographic(20.0);
+    /// let front = Camera::look_at([0.0, 0.0, 100.0], [0.0; 3]).orthographic(20.0);
+    /// # assert!(top.valid() && front.valid());
+    /// ```
+    pub fn orthographic(self, height: f32) -> Camera {
+        Camera {
+            height: Some(height),
+            ..self
+        }
+    }
+
     /// The camera drawing nothing nearer than `near` scene units.
     pub fn near(self, near: f32) -> Camera {
         Camera { near, ..self }
@@ -121,16 +150,18 @@ impl Camera {
         Camera { up, ..self }
     }
 
-    /// Whether it can draw: finite, its eye apart from its target, a field of view between 0 and 180 degrees,
-    /// and a near plane in front of it.
+    /// Whether it can draw: finite, its eye apart from its target, a field of view between 0 and 180 degrees (or a
+    /// height more than 0), and a near plane in front of it.
     pub fn valid(&self) -> bool {
         let finite = |v: Vec3| v.iter().all(|c| c.is_finite());
         finite(self.eye)
             && finite(self.target)
             && finite(self.up)
             && len(piece::sub(self.target, self.eye)) > 0.0
-            && self.fov_deg > 0.0
-            && self.fov_deg < 180.0
+            && match self.height {
+                Some(h) => h > 0.0 && h.is_finite(),
+                None => self.fov_deg > 0.0 && self.fov_deg < 180.0,
+            }
             && self.near > 0.0
             && self.near.is_finite()
     }
@@ -145,7 +176,7 @@ pub struct Stroke {
     pub dash: Option<[Length; 2]>,
     pub cap: LineCap,
     pub join: LineJoin,
-    /// The share of its alpha it keeps where it passes behind a filled sphere or capsule: [`HIDDEN`] unless told
+    /// The share of its alpha it keeps where it passes behind a solid: [`HIDDEN`] unless told
     /// otherwise, 1 to draw it there as in sight and 0 to leave it out.
     pub hidden: f32,
     /// The least it's drawn wide, in pixels: a width in scene units shrinks with distance down to this
@@ -320,11 +351,14 @@ impl Geometry {
 /// A shape recorded in a 3D view: what it is, its fill and stroke (either may be missing), and the id a click
 /// on it is picked as.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Shape3d {
     pub geometry: Geometry,
     pub fill: Option<Color>,
     pub stroke: Option<Stroke>,
     pub pick: Option<u64>,
+    /// Whether it's drawn over the scene, whatever is in front of it ([`Draw3d::on_top`]).
+    pub on_top: bool,
 }
 
 /// What a 3D view draws: its camera and its shapes, in order ([`View3d::shapes`]), and how many samples a pixel
@@ -334,8 +368,20 @@ pub struct View3d {
     pub camera: Camera,
     shapes: Vec<Shape3d>,
     samples: Option<u8>,
-    /// The shapes' pieces, made when first drawn after they change.
+    /// The shapes' pieces, made when first drawn after they change: the scene's, and those of what's on top of it.
     pieces: piece::PieceCache,
+    top: piece::PieceCache,
+    spare: Spare,
+}
+
+/// Room for shapes, empty: the list a view had before its last, for its next. A copy of a view has none.
+#[derive(Debug, Default)]
+struct Spare(Vec<Shape3d>);
+
+impl Clone for Spare {
+    fn clone(&self) -> Spare {
+        Spare::default()
+    }
 }
 
 /// Equal when they draw the same.
@@ -359,6 +405,20 @@ pub fn held_samples(samples: u8) -> u8 {
     }
 }
 
+/// What the image of a view's shapes on top has in its id, besides the view's.
+const ON_TOP: u64 = 1 << 62;
+
+/// What tells the view in element `node`'s box from a page's others ([`View3d::paint`]).
+pub(crate) fn id_of(node: NodeId) -> u64 {
+    node.index() as u64 + 1
+}
+
+/// The key of the texture of the view in element `node`'s box ([`Render3d::key`]).
+#[doc(hidden)]
+pub fn key_of(node: NodeId) -> u64 {
+    render3d::KEY_BASE | id_of(node)
+}
+
 /// A shape's longest sweep, a whole turn.
 const TURN: f32 = std::f32::consts::TAU;
 
@@ -370,6 +430,8 @@ impl View3d {
             shapes: Vec::new(),
             samples: None,
             pieces: Default::default(),
+            top: Default::default(),
+            spare: Spare::default(),
         }
     }
 
@@ -381,12 +443,35 @@ impl View3d {
     /// Its shapes, to change.
     pub fn shapes_mut(&mut self) -> &mut Vec<Shape3d> {
         self.pieces.stale();
+        self.top.stale();
         &mut self.shapes
     }
 
     /// Replaces its shapes.
-    pub fn set_shapes(&mut self, shapes: Vec<Shape3d>) {
-        *self.shapes_mut() = shapes;
+    pub fn set_shapes(&mut self, shapes: Vec<Shape3d>) -> Change {
+        if self.shapes() == shapes {
+            self.keep_room(shapes);
+            return Change::Unchanged;
+        }
+        let old = std::mem::replace(self.shapes_mut(), shapes);
+        self.keep_room(old);
+        Change::Changed
+    }
+
+    /// An empty list to record its next shapes into, for [`View3d::set_shapes`]: with the room of one it had, so that shapes
+    /// drawn again each frame are in the same two lists from then on.
+    #[doc(hidden)]
+    pub fn room(&mut self) -> Vec<Shape3d> {
+        std::mem::take(&mut self.spare.0)
+    }
+
+    /// Keeps `list`'s room for [`View3d::room`], unless it's far more than the view's shapes take.
+    #[doc(hidden)]
+    pub fn keep_room(&mut self, mut list: Vec<Shape3d>) {
+        list.clear();
+        if list.capacity() <= self.shapes.len().max(16) * 4 {
+            self.spare.0 = list;
+        }
     }
 
     /// Its shapes, taken out of it.
@@ -403,8 +488,8 @@ impl View3d {
     /// Draws it with `samples` a pixel (1, 2, 4 or 8; others are taken as the nearest below, and a GPU holds it
     /// to what it supports), or with its document's for `None`. More samples smooth its edges at a cost in
     /// memory and fill: on the CPU, 1 draws one sample a pixel, 2 two and 4 or 8 four.
-    pub fn set_samples(&mut self, samples: Option<u8>) {
-        self.samples = samples.map(held_samples);
+    pub fn set_samples(&mut self, samples: Option<u8>) -> Change {
+        Change::set(&mut self.samples, samples.map(held_samples))
     }
 
     /// Records the view's shapes again: what `f` draws replaces what was there.
@@ -428,6 +513,7 @@ impl View3d {
             stroke: Some(Stroke::px(1.0)),
             pick: None,
             light: LIGHT,
+            on_top: false,
             letters,
         };
         f(&mut d);
@@ -449,12 +535,13 @@ impl View3d {
     /// one image ([`Render3d`]) drawn through the camera with depth: its opaque filled spheres, capsules and
     /// blocks first, so each sample shows the nearest whatever order they were recorded in, then everything else
     /// over them in recorded order, where the solids don't hide it (and, for a stroke with a `hidden` share,
-    /// faded where they do).
+    /// faded where they do). What's recorded [`Draw3d::on_top`] is a second image over it, drawn the same way.
     pub fn paint(&self, id: u64, content: Rect, samples: u8, cmds: &mut Vec<Cmd>) {
-        let pieces = self.pieces.get(&self.shapes);
         let samples = self.samples.unwrap_or(samples);
-        if let Some(cmd) = Render3d::new(id, pieces, self.camera, content, 1.0, samples).and_then(Render3d::cmd) {
-            cmds.push(cmd);
+        for (id, pieces) in [(id, self.pieces()), (id | ON_TOP, self.top_pieces())] {
+            if let Some(cmd) = Render3d::new(id, pieces, self.camera, content, 1.0, samples).and_then(Render3d::cmd) {
+                cmds.push(cmd);
+            }
         }
     }
 
@@ -465,12 +552,17 @@ impl View3d {
     pub fn pick(&self, content: Rect, at: Point, slop: f32) -> Option<u64> {
         let frame = self.frame(content)?;
         let at = [at[0] - content.x, at[1] - content.y];
-        let pieces = self.pieces.get(&self.shapes);
-        let mut found = pick::Found::new(frame, at, slop);
-        for (s, p) in self.shapes.iter().zip(&pieces.list) {
-            found.look(&frame, s.pick, p, matches!(s.geometry, Geometry::Flat { .. }));
-        }
-        found.pick()
+        // What's on top is over all the rest.
+        [(true, self.top_pieces()), (false, self.pieces())]
+            .into_iter()
+            .find_map(|(on_top, pieces)| {
+                let mut found = pick::Found::new(frame, at, slop);
+                let shapes = self.shapes.iter().filter(|s| s.on_top == on_top);
+                for (s, p) in shapes.zip(&pieces.list) {
+                    found.look(&frame, s.pick, p, matches!(s.geometry, Geometry::Flat { .. }));
+                }
+                found.pick()
+            })
     }
 
     /// Where scene point `point` is drawn in content box `content`, if it's in front of the near plane.
@@ -488,18 +580,23 @@ impl View3d {
         Some([content.x + x, content.y + y]).filter(|p| p.iter().all(|v| v.is_finite()))
     }
 
-    /// The ray through point `at` (in the coordinates `content` is in): the eye, and the way from it a unit long, for
-    /// what a pointer is over that isn't a shape with a pick id, as the ground a click digs ([`Voxels::hit`]).
+    /// The ray through point `at` (in the coordinates `content` is in): the eye (or for an orthographic
+    /// camera the point beside it that the ray leaves from), and the way from it a unit long, for what a pointer is over that isn't a shape with a pick id, as the ground a click digs ([`Voxels::hit`]).
     pub fn ray(&self, content: Rect, at: Point) -> Option<[Vec3; 2]> {
         let frame = self.frame(content)?;
-        let way = pick::way(&frame, [at[0] - content.x, at[1] - content.y]);
-        way.iter().all(|v| v.is_finite()).then_some([self.camera.eye, way])
+        let ray = frame.ray([at[0] - content.x, at[1] - content.y]);
+        ray.iter().flatten().all(|v| v.is_finite()).then_some(ray)
     }
 
-    /// Its shapes' pieces, the same ones until its shapes change.
+    /// The pieces of its shapes but those on top, the same ones until its shapes change.
     #[doc(hidden)]
     pub fn pieces(&self) -> Arc<piece::Pieces> {
-        self.pieces.get(&self.shapes)
+        self.pieces.get(&self.shapes, false)
+    }
+
+    /// The pieces of its shapes on top.
+    fn top_pieces(&self) -> Arc<piece::Pieces> {
+        self.top.get(&self.shapes, true)
     }
 
     /// The camera over content box `content`, in its pixels from its corner.
@@ -526,6 +623,7 @@ pub struct Draw3d<'a> {
     stroke: Option<Stroke>,
     pick: Option<u64>,
     light: Vec3,
+    on_top: bool,
     letters: Option<Letters<'a>>,
 }
 
@@ -611,6 +709,15 @@ impl Added<'_> {
         (lb > 1e-6 * len(up) && lb.is_finite()).then(|| [a, b.map(|c| c / lb)])
     }
 
+    /// Draws the parts of the shape's lines behind solids with `share` of their alpha, as [`Stroke::hidden`] does for
+    /// every shape that follows.
+    pub fn hidden(mut self, share: f32) -> Self {
+        if let Some(stroke) = self.shape.as_mut().and_then(|s| s.stroke.as_mut()) {
+            *stroke = stroke.hidden(share);
+        }
+        self
+    }
+
     /// Narrows a block's top across it by `share` of its width, held to 0 to 1: 0 leaves it a box, 1 draws its
     /// top to a ridge along its depth, a gable roof.
     pub fn taper(mut self, share: f32) -> Self {
@@ -658,7 +765,7 @@ impl Added<'_> {
 
     /// Places a model by a scene node's transform, in place of where it was: scaled, turned by a quaternion, then moved,
     /// as an engine's own objects are. One that isn't finite leaves it where it was.
-    pub fn placed(mut self, by: scene::Transform) -> Self {
+    pub fn placed(mut self, by: Transform) -> Self {
         if let Some(p) = self.placement()
             && by.valid()
         {
@@ -735,6 +842,20 @@ impl<'a> Draw3d<'a> {
         self
     }
 
+    /// Draws the shapes that follow over the scene, whatever in it is in front of them: a gizmo inside what it moves.
+    /// They still hide each other by depth, and a click takes them before the scene's.
+    pub fn on_top(&mut self) -> &mut Self {
+        self.on_top = true;
+        self
+    }
+
+    /// Draws the shapes that follow in the scene, where what's in front hides them, as they are until
+    /// [`Draw3d::on_top`].
+    pub fn in_scene(&mut self) -> &mut Self {
+        self.on_top = false;
+        self
+    }
+
     fn add(&mut self, geometry: Geometry) -> Added<'_> {
         let filled = geometry.has_area();
         let fill = self.fill.filter(|_| filled);
@@ -747,6 +868,7 @@ impl<'a> Draw3d<'a> {
             fill,
             stroke: self.stroke,
             pick: self.pick,
+            on_top: self.on_top,
         });
         Added {
             shape: self.shapes.last_mut(),
@@ -824,9 +946,11 @@ impl<'a> Draw3d<'a> {
         }
     }
 
-    /// Grid lines `cells[0]` steps of `u` across and `cells[1]` steps of `v` from `origin`.
+    /// Grid lines `cells[0]` steps of `u` across and `cells[1]` steps of `v` from `origin`. A floor's lines aren't seen
+    /// through what stands on it, whatever the stroke says of other lines ([`Stroke::hidden`]): [`Added::hidden`] shows
+    /// them there.
     pub fn grid(&mut self, origin: Vec3, u: Vec3, v: Vec3, cells: [u16; 2]) -> Added<'_> {
-        self.add(Geometry::Grid { origin, u, v, cells })
+        self.add(Geometry::Grid { origin, u, v, cells }).hidden(0.0)
     }
 
     /// A line from `from` to `to` with a head at `to`, `head` long, facing the camera: a gizmo's axis.
@@ -871,17 +995,26 @@ impl<'a> Draw3d<'a> {
         })
     }
 
-    /// `mesh`'s triangles, their colors tinted by the fill, lit by the light where they have normals. An opaque one
-    /// hides what's behind it, as a block does. It has no stroke.
+    /// `mesh`'s triangles, their colors tinted by the fill (as they are with no fill), lit by the light where they have
+    /// normals. One with no colors of its own is the fill's color, and with no fill isn't drawn. An opaque one hides what's
+    /// behind it, as a block does. It has no stroke.
     pub fn mesh(&mut self, mesh: &Arc<Mesh>) -> Added<'_> {
-        if self.fill.is_none() {
+        let light = self.light;
+        // Its colors are what's seen: with no fill to tint them, they're as they are.
+        let before = self.fill;
+        if before.is_none() && !mesh.colored() {
             return Added { shape: None };
         }
-        let light = self.light;
+        self.fill = before.or(mesh.colored().then_some(Color::WHITE));
+        let shape = self.shapes.len();
         self.add(Geometry::Mesh {
             mesh: mesh.clone(),
             light,
-        })
+        });
+        self.fill = before;
+        Added {
+            shape: self.shapes.get_mut(shape),
+        }
     }
 
     /// `model`, in the colors it was recorded in: [`Added::at`], [`Added::turn`], [`Added::stretch`] and [`Added::fade`]
@@ -896,6 +1029,7 @@ impl<'a> Draw3d<'a> {
             fill: None,
             stroke: None,
             pick: self.pick,
+            on_top: self.on_top,
         });
         Added {
             shape: self.shapes.last_mut(),
@@ -910,7 +1044,8 @@ impl<'a> Draw3d<'a> {
         self.model(&model)
     }
 
-    /// `text` at `at`, an em `size` long: filled with the fill and outlined with the stroke, each line centered on
+    /// `text` at `at`, an em `size` long: filled with the fill over an outline of the stroke, half its width showing
+    /// round the letters, so a dark one keeps a label readable over anything. Each line centered on
     /// `at`, the first's baseline through it. It faces the camera ([`Added::along`] lays it in a plane), so in
     /// `Px` it's a label the same size at any distance and in `World` a sign in the scene. Recorded without a
     /// text engine ([`View3d::add_with`]), it draws nothing.

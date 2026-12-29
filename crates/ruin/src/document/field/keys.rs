@@ -1,5 +1,6 @@
 //! What keys do in a text field: move the caret and selection, delete, copy, cut and paste, and Enter.
 
+use crate::KeyboardFocus;
 use ruin_css::grapheme;
 
 use super::{EnterKey, InputMode, KeyboardMode, Selection};
@@ -132,7 +133,7 @@ impl Document {
                     && self.input_hints_of(field).is_some_and(|h| h.mode != InputMode::None) =>
             {
                 return Some(
-                    self.open_keyboard(user, true)
+                    self.open_keyboard(user, KeyboardFocus::Key)
                         .map_or(KeyOutcome::Ignored, KeyOutcome::Focused),
                 );
             }

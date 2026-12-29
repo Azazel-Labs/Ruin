@@ -18,6 +18,7 @@
 #include "GenericPlatform/ICursor.h"
 #include "InputCoreTypes.h"
 #include "UObject/Object.h"
+#include "RuinEnums.h"
 #include "RuinViewBase.generated.h"
 
 class FRuinRenderer;
@@ -153,7 +154,8 @@ class RUINUNREAL_API URuinViewBase : public UObject
 public:
 	URuinViewBase(const FObjectInitializer& ObjectInitializer);
 
-	// Overridden in Rust (RuinView in ../../Rust/src/lib.rs, which documents each).
+	// Overridden in Rust (RuinView in ../../Rust/src/lib.rs, which documents each). For keys and a gamepad's buttons, a game
+	// calls KeyOrPadInput, below.
 
 	virtual bool OpenPage(const FString& Path) { return false; }
 	virtual TArray<uint8> CookPage(const FString& Path) { return {}; }
@@ -308,10 +310,12 @@ public:
 
 	/** Draws Texture wherever the page draws the picture Src: an `<img src>`, or a `url()` in its styles. Any 2D texture
 	 * does, such as a render target that a scene capture draws into: it's drawn from as it is, never copied, so what
-	 * changes in it shows on the page at the page's next frame, with its corners, fits and filters. Say bTransparent for a
+	 * changes in it shows on the page at the page's next frame, with its corners, fits and filters. Say ERuinAlpha::Transparent for a
 	 * render target with alpha of its own (premultiplied, as Ruin's own is). It stays for the pages opened after this one; null takes it
 	 * back. */
-	void SetImageTexture(const FString& Src, UTexture* Texture, bool bTransparent = false);
+	void SetImageTexture(const FString& Src, UTexture* Texture, ERuinAlpha Alpha = ERuinAlpha::Opaque);
+	UE_DEPRECATED(5.0, "Say ERuinAlpha::Transparent for true, and ERuinAlpha::Opaque for false.")
+	void SetImageTexture(const FString& Src, UTexture* Texture, bool bTransparent) { SetImageTexture(Src, Texture, bTransparent ? ERuinAlpha::Transparent : ERuinAlpha::Opaque); }
 
 	/** Runs Handler when an element calls it: `data-on-activated="buy(item.id)"`. It can change anything, the page too.
 	 * False for a name markup can't call. */
@@ -325,7 +329,12 @@ public:
 	void RunHandlers();
 
 	/** A key, with a gamepad's buttons and sticks among them, by Unreal's names. Returns whether the page took it. */
-	bool KeyOrPadInput(const FKey& Key, const FString& Character, bool bDown, bool bRepeat, int32 Mods);
+	bool KeyOrPadInput(const FKey& Key, const FString& Character, ERuinPress Press, int32 Mods);
+	UE_DEPRECATED(5.0, "Say ERuinPress::Down, Held or Up in place of the two bools.")
+	bool KeyOrPadInput(const FKey& Key, const FString& Character, bool bDown, bool bRepeat, int32 Mods)
+	{
+		return KeyOrPadInput(Key, Character, !bDown ? ERuinPress::Up : bRepeat ? ERuinPress::Held : ERuinPress::Down, Mods);
+	}
 	bool StickInput(const FKey& Key, float Value);
 	/**
 	 * The player has a gamepad in their hands, for a page that isn't sent all they press on it: a HUD, or a menu whose game
@@ -370,13 +379,17 @@ public:
 	/** Which text is drawn from its letters' distance fields rather than from masks: from `From` device pixels to the em (48
 	 * to begin with, 0 for all of it), or `ZoomedFrom` where it's scaled or turned (20 to begin with), with `Em` texels of a field
 	 * to an em (64 to begin with, from 16 to 256). A field serves every size and place, also turned and zoomed, but takes more
-	 * memory and longer to make than one size's mask. */
+	 * memory and longer to make than one size's mask. Fails, changing nothing, for a size less than 0 and an `Em` out of range. */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
-	void SetTextFields(float From = 48.0f, float ZoomedFrom = 20.0f, float Em = 64.0f)
+	ERuinChange SetTextFields(float From = 48.0f, float ZoomedFrom = 20.0f, float Em = 64.0f)
 	{
-		FieldsFrom = From >= 0.0f ? From : 0.0f;
-		FieldsZoomedFrom = ZoomedFrom >= 0.0f ? ZoomedFrom : 0.0f;
-		FieldsEm = FMath::Clamp(Em, 16.0f, 256.0f);
+		// Written so that a NaN fails too.
+		if (!(From >= 0.0f && ZoomedFrom >= 0.0f && Em >= 16.0f && Em <= 256.0f)) { return ERuinChange::Failed; }
+		if (From == FieldsFrom && ZoomedFrom == FieldsZoomedFrom && Em == FieldsEm) { return ERuinChange::Unchanged; }
+		FieldsFrom = From;
+		FieldsZoomedFrom = ZoomedFrom;
+		FieldsEm = Em;
+		return ERuinChange::Changed;
 	}
 
 	/** For a page on something in the world: its texture has mipmaps and is filtered. Choose before the first frame. */

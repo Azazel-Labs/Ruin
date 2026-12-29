@@ -1,5 +1,6 @@
 //! Pictures' textures: one for each picture too big for the image atlas, the host's own, and 3D views', all drawn from
 //! beside the atlas, by the ids the core gives them ([`RenderCore::texture_writes`]).
+use crate::Change;
 use std::borrow::Cow;
 use std::sync::Arc;
 
@@ -116,19 +117,24 @@ impl Renderer {
         queue: &wgpu::Queue,
         key: u64,
         texture: Option<wgpu::Texture>,
-    ) -> Result<(), &'static str> {
+    ) -> Change<&'static str> {
         if key == 0 {
-            return Err("a texture key must be nonzero");
+            return Change::Failed("a texture key must be nonzero");
         }
         if let Some(t) = &texture {
-            check_texture(t)?;
+            if let Err(why) = check_texture(t) {
+                return Change::Failed(why);
+            }
             let mut images = (self.core.textures())
                 .filter(|p| p.key == Some(key))
                 .filter_map(|p| p.image);
             if images.any(|image| !suits(image, t)) {
-                return Err("the texture's size, mip levels or linear light aren't the image's: see texture_image");
+                return Change::Failed(
+                    "the texture's size, mip levels or linear light aren't the image's: see texture_image",
+                );
             }
         }
+        let change = Change::when(texture.is_some() || self.textures.contains_key(&key));
         match texture {
             Some(t) => {
                 self.textures.insert(key, t);
@@ -137,13 +143,17 @@ impl Renderer {
                 self.textures.remove(&key);
             }
         }
-        // What draws from it draws from the new one.
+        self.refill(queue, key);
+        change
+    }
+
+    /// Has what draws from the texture whose key is `key`, a host's or a 3D view's, draw from the one it is now.
+    pub(crate) fn refill(&mut self, queue: &wgpu::Queue, key: u64) {
         let again = (self.core.textures())
             .filter(|p| p.key == Some(key))
             .filter_map(|p| Some((p.id, p.key, None, p.image?.clone(), p.level)))
             .collect();
         self.fill_pictures(&self.device.clone(), queue, again);
-        Ok(())
     }
 
     /// Brings the pictures' textures up to the core's: lets go of those nothing draws any more, and makes and fills
@@ -195,8 +205,23 @@ impl Renderer {
             let given = key.and_then(|key| self.textures.get(&key));
             let host = given.filter(|t| suits(&image, t));
             let pass = self.views3d.pass(id);
-            let (texture, owned) = if let Some(texture) = host {
-                (texture.clone(), false)
+            // Of the one level it has when it's this renderer's own.
+            let view_of = |texture: &wgpu::Texture, level| {
+                texture.create_view(&wgpu::TextureViewDescriptor {
+                    base_mip_level: level,
+                    mip_level_count: Some(1),
+                    ..Default::default()
+                })
+            };
+            let (view, owned) = if let Some(texture) = host {
+                (view_of(texture, level), None)
+            } else if let Some(pass) = pass.as_ref().filter(|p| self.views3d.in_scene(p.key)) {
+                // One over a game's scene, drawn each time the page is, once the scene's depth is ([`ViewDepth`]).
+                let shared = (self.shared.view3d).get_or_init(|| view3d::Shared3d::new(device));
+                let texture = view3d::Views3d::texture(device, pass, &mut self.retired);
+                self.views3d
+                    .keep((device, queue), shared, pass, &texture, &mut self.retired);
+                (view_of(&texture, 0), Some(texture))
             } else if let Some(pass) = pass {
                 // A 3D view: drawn here from the geometry kept for it, not uploaded from the CPU.
                 let name = format!("3D view {:#x} ({width}x{height})", key.unwrap_or_default());
@@ -210,16 +235,11 @@ impl Renderer {
                     device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("ruin 3D") })
                 });
                 let supported = self.shared.samples3d.load(std::sync::atomic::Ordering::Relaxed);
-                let texture = self.views3d.draw(
-                    device,
-                    shared,
-                    encoder,
-                    &pass,
-                    (&name, writes),
-                    supported,
-                    &mut self.retired,
-                );
-                (texture, true)
+                let texture = view3d::Views3d::texture(device, &pass, &mut self.retired);
+                let view = view_of(&texture, 0);
+                self.views3d
+                    .draw((device, shared), encoder, &pass, &view, (&name, writes), supported);
+                (view, Some(texture))
             } else {
                 // Whole blocks, for a picture made of them.
                 let (size, texel, row, rows) = match format {
@@ -255,14 +275,8 @@ impl Renderer {
                     },
                     texture.size(),
                 );
-                (texture, true)
+                (view_of(&texture, 0), Some(texture))
             };
-            let view = texture.create_view(&wgpu::TextureViewDescriptor {
-                base_mip_level: if owned { 0 } else { level },
-                mip_level_count: Some(1),
-                ..Default::default()
-            });
-            let owned = owned.then_some(texture);
             let (binding, core) = (&self.shared.pictures, &self.core);
             let was = self.pictures.insert(device, binding, core, (id, key), (owned, view));
             if let Some(t) = was {

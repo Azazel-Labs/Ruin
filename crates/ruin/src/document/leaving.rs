@@ -47,7 +47,8 @@ impl Document {
     /// What `node`, still in the page, leaves behind as it's taken out: `None` when it goes at once, as it does without
     /// a rule in `@-ruin-exit-style` for it, a transition or animation to go by, or a box that's drawn.
     pub(crate) fn leaves(&mut self, node: NodeId) -> Option<Leaves> {
-        if !self.index.as_ref().is_some_and(RuleIndex::has_exits) {
+        let element = self.tree.element(node)?;
+        if !self.index.as_ref().is_some_and(|index| index.may_exit(element)) {
             return None;
         }
         if self.leaving.iter().any(|l| l.node == node) || self.tag_name(node)?.starts_with("ruin-") {
@@ -163,13 +164,12 @@ impl Document {
         let px = |v: f32| LengthAuto::Length(Length::Px(v));
         (style.inset[3], style.inset[0]) = (px(at.0), px(at.1));
         // Nothing else of the box changes, whatever the element was: a `transition: all` has only these to run.
-        let from = AnimatedValues {
-            opacity: from.opacity,
-            transform: from.transform,
-            filter: from.filter,
-            clip_path: from.clip_path,
-            ..AnimatedValues::of(&style)
-        };
+        let was = from;
+        let mut from = AnimatedValues::of(&style);
+        from.opacity = was.opacity;
+        from.transform = was.transform;
+        from.filter = was.filter;
+        from.clip_path = was.clip_path;
         Some(Leaves {
             holder,
             picture,

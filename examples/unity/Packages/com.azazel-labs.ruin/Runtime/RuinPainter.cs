@@ -193,7 +193,7 @@ namespace Ruin.Unity
             {
                 throw RuinException.Last("ruin_core_new");
             }
-            RuinException.Check(RuinNative.ruin_core_set_blocks(core, ReadsBlocks()), "ruin_core_set_blocks");
+            RuinException.Check(RuinNative.ruin_core_set_reads_blocks(core, ReadsBlocks()), "ruin_core_set_reads_blocks");
             views = RuinViews.Create();
 #if UNITY_EDITOR
             compiledViews = new int[RuinViews.Passes];

@@ -9,6 +9,14 @@ use crate::style::{ComputedStyle, Styles};
 /// Past this many boxes and texts laid out again, a container's content is read afresh.
 const MOST_CHANGED: usize = 64;
 
+/// What [`Extent::measure`] keeps of what it read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Keep {
+    Nothing,
+    /// What a change in place needs.
+    Parts,
+}
+
 /// What a scroll container's scrollable overflow reaches in a layout: the boxes and text it holds, but not what
 /// a box inside clips. Kept with which items reach furthest and which items it counts, a layout changed in place
 /// is taken in from what changed alone.
@@ -50,8 +58,9 @@ impl Extent {
     }
 
     /// How far it scrolls on each axis in `layout`, reading everything it holds; `None` when it isn't a scroll
-    /// container. With `keep`, it keeps what it needs to take in a change in place (see [`Extent::update`]).
-    pub fn measure(&mut self, styles: &Styles, layout: &LayoutResult, keep: bool) -> Option<(f32, f32)> {
+    /// container. With [`Keep::Parts`], it keeps what it needs to take in a change in place (see [`Extent::update`]).
+    pub fn measure(&mut self, styles: &Styles, layout: &LayoutResult, keep: Keep) -> Option<(f32, f32)> {
+        let keep = keep == Keep::Parts;
         (self.valid, self.one_way) = (false, false);
         let style = styles.get(self.node)?;
         if !crate::paint::scrolls(style) {

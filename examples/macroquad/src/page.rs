@@ -9,7 +9,7 @@ use macroquad::math::{Rect, Vec2, vec2};
 use macroquad::miniquad::window::{dpi_scale, screen_size};
 use macroquad::texture::{DrawTextureParams, Texture2D, draw_texture_ex};
 use macroquad::time::get_time;
-use ruin::{Document, EventCursor, MediaInput, MediaResolution, NodeId, User, Viewport};
+use ruin::{Change, Document, EventCursor, MediaInput, MediaResolution, NodeId, User, Viewport};
 
 use crate::event::{self, RuinEvent};
 use crate::input::{self, Feed, PageInput, Router};
@@ -314,7 +314,7 @@ impl RuinPage {
     /// takes it away. Returns whether there is one. One that Ruin doesn't take is a warning in the log.
     pub fn set_style(&mut self, id: &str, property: &str, value: Option<&str>) -> bool {
         self.with_element(id, |doc, node| {
-            if let Err(e) = doc.set_style(node, property, value) {
+            if let Change::Failed(e) = doc.set_style(node, property, value) {
                 warn!("{e}");
             }
         })

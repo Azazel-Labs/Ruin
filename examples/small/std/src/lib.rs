@@ -60,7 +60,7 @@ pub mod thread {
 
 #[macro_export]
 macro_rules! thread_local {
-    ($($(#[$a:meta])* static $n:ident: $t:ty = const $e:block;)*) => {
-        $($(#[$a])* static $n: $crate::thread::LocalKey<$t> = $crate::thread::LocalKey::new($e);)*
+    ($($(#[$a:meta])* $v:vis static $n:ident: $t:ty = const $e:block;)*) => {
+        $($(#[$a])* $v static $n: $crate::thread::LocalKey<$t> = $crate::thread::LocalKey::new($e);)*
     };
 }

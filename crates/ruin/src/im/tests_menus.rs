@@ -300,8 +300,7 @@ fn keyboard_context_requests_open_without_a_pointer_and_restore_each_invoker() {
     doc.focus(User::FIRST, Some(before), FocusFrom::Keyboard);
     for name in ["ContextMenu", "F10"] {
         doc.focus(two, Some(after), FocusFrom::Keyboard);
-        let key =
-            crate::document::KeyEvent::down(name, name).with_mods(Modifiers::new(name == "F10", false, false, false));
+        let key = crate::document::KeyEvent::down(name, name).with_mods(Modifiers::NONE.with_shift(name == "F10"));
         assert!(doc.input(two, Input::Key(key)).taken);
         settle(&mut doc, &mut cx, &mut app);
         assert_eq!(doc.focused(two), Some(node(&cx, &doc, "Context action")));

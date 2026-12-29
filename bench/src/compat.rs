@@ -36,6 +36,7 @@ fn missing_ruin(scene: Scene) -> Option<&'static str> {
             Some("no animation events to read (Document::animation_events)")
         }
         Scene::Hud if !cfg!(ruin_hud) => Some("no game HUD sample (examples/rust/hud_demo.rs)"),
+        Scene::Gizmos if !cfg!(ruin_gizmos) => Some("no gizmos in 3D views (ruin::view3d::gizmo)"),
         Scene::Effects if !cfg!(ruin_effects) => {
             Some("no registered effects with transitioning inputs (Document::register_effect)")
         }
@@ -179,6 +180,14 @@ pub fn open_linked(name: &str, html: &str, css: &str) -> Document {
     let mut doc = Document::from_html(name, html);
     doc.load_links_with(|href| Ok((href.to_owned(), css.to_owned())));
     doc
+}
+
+/// Adds the Lottie animation `json` to the document as `src`, the scenes' spinner, or says why it can't be read.
+pub fn set_animation(doc: &mut Document, src: &str, json: &str) -> Result<(), String> {
+    let set = doc.set_animation(src, json);
+    #[cfg(ruin_change)]
+    let set = set.result();
+    set.map(|_| ()).map_err(|e| format!("the spinner doesn't parse: {e}"))
 }
 
 /// Reads the animation events the last update reported, naming each one's element, as the playground's log does:

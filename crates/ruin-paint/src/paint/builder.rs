@@ -52,6 +52,8 @@ pub(crate) struct Builder<'a> {
     /// not themselves (the outermost `use` they're drawn through); `None` while a mask draws, whose shapes aren't
     /// hit.
     pub(crate) svg_hit: Option<(usize, Option<NodeId>)>,
+    /// The bounds of svg elements, as they were first asked for.
+    pub(crate) svg_boxes: svg::Boxes,
     /// Set when an svg lookup found its element outside the svg it searched first.
     pub(crate) read_outside: std::cell::Cell<bool>,
     /// Where the coordinates being drawn in start, on the page: the origin of the group being drawn (see
@@ -277,6 +279,7 @@ pub fn rebuild(
         readers,
         svg_shapes,
         svg_hit: None,
+        svg_boxes: Default::default(),
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),
         space: NO_CMD,

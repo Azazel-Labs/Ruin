@@ -1,8 +1,8 @@
 //! Growable UTF-8 strings owned by the host, for immediate-mode text fields. No fixed buffer or truncation.
 
-use std::ffi::c_char;
+use ruin::Change;
 
-use crate::ffi::{Handle, RuinStatus, RuinStr, free, guard, keep, utf8, with, with_status};
+use crate::ffi::{Handle, RuinChange, RuinStr, free, guard, keep, utf8, with, with_change};
 
 /// A growable UTF-8 value. The host owns it and frees it with [`ruin_string_free`].
 pub struct RuinString {
@@ -21,13 +21,13 @@ impl Handle for RuinString {
 /// Copies UTF-8 into a new growable string, or returns null on failure.
 ///
 /// # Safety
-/// `text` points to `len` readable bytes, or is NUL-terminated when `len` is `RUIN_NUL`.
+/// `text` is readable.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, returns(owned))]
-pub unsafe extern "C" fn ruin_string_new(text: *const c_char, len: usize) -> *mut RuinString {
+pub unsafe extern "C" fn ruin_string_new(text: RuinStr) -> *mut RuinString {
     guard(std::ptr::null_mut(), || {
         // SAFETY: the caller provides readable text.
-        let value = unsafe { utf8(text, len, "text")? }.to_owned();
+        let value = unsafe { utf8(text, "text")? }.to_owned();
         Ok(Box::into_raw(Box::new(RuinString {
             value,
             out: String::new(),
@@ -49,14 +49,13 @@ pub unsafe extern "C" fn ruin_string_free(text: *mut RuinString) {
 /// Copies a new UTF-8 value into the string.
 ///
 /// # Safety
-/// `text` is null or live and exclusively used; `value` points to `len` readable bytes (or `RUIN_NUL`).
+/// `text` is null or live and exclusively used; `value` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_string_set(text: *mut RuinString, value: *const c_char, len: usize) -> RuinStatus {
+pub unsafe extern "C" fn ruin_string_set(text: *mut RuinString, value: RuinStr) -> RuinChange {
     // SAFETY: the caller provides the live handle and readable text.
     unsafe {
-        with_status(text, |s| {
-            s.value = utf8(value, len, "value")?.to_owned();
-            Ok(())
+        with_change(text, |s| {
+            Ok(Change::set(&mut s.value, utf8(value, "value")?.to_owned()))
         })
     }
 }

@@ -97,9 +97,9 @@ sealed class Window : Form
     /// <summary>Tab and the arrows are the page's too.</summary>
     protected override bool ProcessDialogKey(Keys keys) => false;
 
-    protected override void OnKeyDown(KeyEventArgs e) => page.Key(KeyName(e.KeyCode), "", true, false, Mods(e));
+    protected override void OnKeyDown(KeyEventArgs e) => page.Key(KeyName(e.KeyCode), "", RuinPress.Down, Mods(e));
 
-    protected override void OnKeyUp(KeyEventArgs e) => page.Key(KeyName(e.KeyCode), "", false, false, Mods(e));
+    protected override void OnKeyUp(KeyEventArgs e) => page.Key(KeyName(e.KeyCode), "", RuinPress.Up, Mods(e));
 
     protected override void OnKeyPress(KeyPressEventArgs e)
     {

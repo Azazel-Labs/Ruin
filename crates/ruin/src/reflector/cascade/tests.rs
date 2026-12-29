@@ -1,6 +1,6 @@
 use super::*;
 use crate::document::{FocusFrom, Input, Key, User, Viewport};
-use crate::reflector::InspectorPanel;
+use crate::reflector::{InspectorPanel, PageUpdate};
 
 fn viewport() -> Viewport {
     Viewport {
@@ -52,11 +52,11 @@ fn cascade_opens_lazily_and_refreshes_pending_edits_without_render_damage() {
     let node = page.element_by_id("target").unwrap();
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
     panel.select(Some(node));
-    panel.sync(&mut overlay, &page, true, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);
     assert!(panel.reflector.cascade.last.is_none());
     assert!(panel.reflector.cascade.text.peek().is_empty());
     activate(&mut overlay, "Cascade");
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     let shown = panel.reflector.cascade.text.peek();
     assert!(shown.contains("width: selected"), "{shown}");
     assert!(shown.contains("width: overridden"));
@@ -64,7 +64,7 @@ fn cascade_opens_lazily_and_refreshes_pending_edits_without_render_damage() {
     assert!(!shown.contains("UserAgent"));
     page.set_attr(node, "style", Some("width:123px"));
     activate(&mut overlay, "Refresh cascade");
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert!(
         panel
             .reflector
@@ -74,7 +74,7 @@ fn cascade_opens_lazily_and_refreshes_pending_edits_without_render_damage() {
             .contains("current inline style: Width(Length(Px(123.0)))")
     );
     activate(&mut overlay, "Show defaults");
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert!(panel.reflector.cascade.text.peek().contains("UserAgent"));
     overlay.update(viewport());
     assert!(overlay.diagnostics().is_empty(), "{:?}", overlay.diagnostics());
@@ -95,16 +95,16 @@ fn ancestry_filters_are_typed_and_replacement_clears_the_selected_page() {
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
     panel.select(Some(node));
     panel.show_section("Cascade");
-    panel.sync(&mut overlay, &page, true, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);
     let before = panel.reflector.cascade.text.peek();
     assert!(!before.contains("color:green"));
     activate(&mut overlay, "Show ancestors");
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert!(panel.reflector.cascade.text.peek().contains("color:green"));
     let mut replacement = Document::from_html("second.html", "<body><button id=second>New</button></body>");
     replacement.update(viewport());
     panel.observe(&mut replacement);
-    panel.sync(&mut overlay, &replacement, true, 0.0);
+    panel.sync(&mut overlay, &replacement, PageUpdate::Changed, 0.0);
     assert_eq!(
         panel.reflector.cascade.text.peek(),
         "Select an element to inspect its cascade."
@@ -135,9 +135,9 @@ fn property_field_follows_inheritance_and_links_select_the_source() {
     let outer = page.element_by_id("outer").unwrap();
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
     panel.select(Some(target));
-    panel.sync(&mut overlay, &page, true, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);
     activate(&mut overlay, "Cascade");
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     overlay.update(viewport());
     let field = overlay
         .tree()
@@ -152,17 +152,17 @@ fn property_field_follows_inheritance_and_links_select_the_source() {
         .unwrap();
     overlay.focus(User::FIRST, Some(field), FocusFrom::Script);
     overlay.input(User::FIRST, Input::Text("color"));
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     let shown = panel.reflector.cascade.text.peek();
     assert!(shown.contains("color: inheritance path"), "{shown}");
     assert!(shown.contains("color:green"));
     assert!(!shown.contains("width:"));
     assert_eq!(panel.reflector.cascade.links.peek().len(), 2);
     activate(&mut overlay, "declared here");
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert_eq!(panel.selected(), Some(outer));
     panel.reflector.cascade.property.set("padding-left".to_owned());
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert!(
         panel
             .reflector
@@ -172,7 +172,7 @@ fn property_field_follows_inheritance_and_links_select_the_source() {
             .contains("Ends at the initial value")
     );
     panel.reflector.cascade.property.set("padding".to_owned());
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert!(
         panel
             .reflector
@@ -183,9 +183,9 @@ fn property_field_follows_inheritance_and_links_select_the_source() {
     );
     assert!(panel.reflector.cascade.links.peek().is_empty());
     panel.reflector.cascade.property.set("color".to_owned());
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     page.remove(outer).unwrap();
-    panel.sync(&mut overlay, &page, true, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);
     assert!(panel.reflector.cascade.links.peek().is_empty());
     overlay.update(viewport());
     assert!(overlay.diagnostics().is_empty(), "{:?}", overlay.diagnostics());

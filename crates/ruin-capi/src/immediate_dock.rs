@@ -134,7 +134,7 @@ unsafe fn set_options(layout: &mut DockLayout, o: &RuinDockOptions) -> Result<()
     layout.set_locked(o.locked);
     layout.set_tab_menu(!o.no_tab_menu);
     for (bit, action) in ACTIONS {
-        layout.hide_tab_action(action, o.hidden_actions & bit != 0);
+        layout.set_tab_action_hidden(action, o.hidden_actions & bit != 0);
     }
     Ok(())
 }

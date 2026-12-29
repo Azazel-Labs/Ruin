@@ -301,7 +301,7 @@ mod inspector {
                 auto_height: false,
             };
             let damage = self.doc.update(view);
-            let frame = PageFrame::new(damage != Damage::None, self.place.scale);
+            let frame = PageFrame::new(self.place.scale).with_changed(damage != Damage::None);
             self.doc.give_back_damage(damage);
             self.inspector.over.follow(&mut self.doc, frame);
             if let Some(panel) = self.inspector.over.document_mut() {

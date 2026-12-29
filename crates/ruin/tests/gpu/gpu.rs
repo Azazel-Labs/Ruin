@@ -69,3 +69,4 @@ mod timing;
 mod transformed_edges;
 mod view_transitions;
 mod views3d;
+mod views_in_scene;

@@ -343,9 +343,18 @@ const UI_SITE_MACRO: &str = "
 #define RUIN_UI_SITE(ui) ruin_ui_site((ui), RUIN_HERE)
 ";
 
-/// A string and a model's values from what C has, written once the header has `RuinModelValue`.
-const VALUE_HELPERS: &str = "
-// A view of a C string.
+/// What makes a `RuinStr` from what C and C++ have, written right after it. A function's parameter is a [`TEXT`], which
+/// in C++ converts by itself. That's for parameters alone: 32-bit and ARM64 Windows return a C++ type with a constructor
+/// another way than C's struct, so what's returned stays a `RuinStr`.
+const STR_HELPERS: &str = "
+// A literal as a `RuinStr`, its length known when it's compiled: `RUIN_STR(\"score\")`.
+#ifdef __cplusplus
+#define RUIN_STR(literal) (RuinStr{\"\" literal, sizeof(literal) - 1})
+#else
+#define RUIN_STR(literal) ((RuinStr){\"\" literal, sizeof(literal) - 1})
+#endif
+
+// A C string as a `RuinStr`, up to its first NUL byte. `ruin_str(NULL)` is no string at all.
 static inline RuinStr ruin_str(const char *text) {
     RuinStr s;
     s.ptr = text;
@@ -362,7 +371,32 @@ static inline bool ruin_str_is(RuinStr s, const char *text) {
     return text[i] == 0;
 }
 
-// Values for a model: `ruin_model_set(model, ruin_str(\"score\"), ruin_value_number(3));`. A text's bytes are borrowed
+// A function's text parameter. In C it's a `RuinStr`. In C++ it's also made from a literal or another C string, a
+// `std::string`, a `std::string_view`, or anything else with `data()` and `size()` of `char`:
+// `ruin_document_element(doc, \"score\")`. It borrows their bytes for the call.
+#ifdef __cplusplus
+}
+struct RuinText : RuinStr {
+    RuinText(const RuinStr &text) : RuinStr(text) {}
+    RuinText(const char *text) : RuinStr(ruin_str(text)) {}
+    RuinText(const char *text, size_t len) : RuinStr{text, len} {}
+    template <class S>
+    RuinText(const S &text, decltype(static_cast<const char *>(text.data())) = nullptr,
+             decltype(static_cast<size_t>(text.size())) = 0)
+        : RuinStr{text.data(), text.size()} {}
+};
+extern \"C\" {
+#else
+typedef RuinStr RuinText;
+#endif
+";
+
+/// A function's text parameter in the header: [`STR_HELPERS`].
+const TEXT: &str = "RuinText";
+
+/// A model's values from what C has, written once the header has `RuinModelValue`.
+const VALUE_HELPERS: &str = "
+// Values for a model: `ruin_model_set(model, RUIN_STR(\"score\"), ruin_value_number(3));`. A text's bytes are borrowed
 // until the call it's given to returns, which copies them.
 static inline RuinModelValue ruin_value_bool(bool on) {
     RuinModelValue v;
@@ -380,10 +414,10 @@ static inline RuinModelValue ruin_value_number(double number) {
     return v;
 }
 
-static inline RuinModelValue ruin_value_text(const char *text) {
+static inline RuinModelValue ruin_value_text(RuinText text) {
     RuinModelValue v = ruin_value_bool(false);
-    v.kind = RUIN_VALUE_STRING;
-    v.text = ruin_str(text);
+    v.kind = RUIN_VALUE_TEXT;
+    v.text = text;
     return v;
 }
 ";
@@ -508,6 +542,9 @@ impl Header {
                     let _ = writeln!(body, "    {};", declare(&c, &field));
                 }
                 let _ = write!(self.out, "typedef struct {name} {{\n{body}}} {name};\n");
+                if name == "RuinStr" {
+                    self.out.push_str(STR_HELPERS);
+                }
                 self.types.insert(name);
                 Ok(())
             }
@@ -538,7 +575,10 @@ impl Header {
                     let Pat::Ident(p) = &*arg.pat else {
                         return Err(format!("{name} has a parameter that isn't a plain name"));
                     };
-                    let c = self.c_type(&arg.ty).map_err(|e| format!("{name}({}): {e}", p.ident))?;
+                    let mut c = self.c_type(&arg.ty).map_err(|e| format!("{name}({}): {e}", p.ident))?;
+                    if c.base == "RuinStr" {
+                        c.base = TEXT.to_string();
+                    }
                     params.push(declare(&c, &p.ident.to_string()));
                 }
                 self.ui_site |= name == "ruin_ui_site";

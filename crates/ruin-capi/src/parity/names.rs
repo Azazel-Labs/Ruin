@@ -32,6 +32,13 @@ const AROUND: &[Around] = &[
         c: &["default_open"],
     },
     Around {
+        why: "a modal window whose flag its own callback may write, which C's is made of",
+        im: &["modal_with"],
+        widgets: &[],
+        markup: &[],
+        c: &[],
+    },
+    Around {
         why: "a place for what's built next: a retained widget is a node, and the document sets it",
         im: &["at"],
         widgets: &[],
@@ -89,9 +96,10 @@ const AROUND: &[Around] = &[
         c: &[],
     },
     Around {
-        why: "the page's own elements and components, which `ui!` writes as they are",
+        why: "components of the app's own, and text with no element around it, which `ui!` writes as they are: in \
+              immediate mode a component is a function",
         im: &[],
-        widgets: &["component", "element", "root", "static_text"],
+        widgets: &["component", "root", "static_text"],
         markup: &[],
         c: &[],
     },
@@ -169,7 +177,7 @@ fn markup() -> BTreeSet<String> {
     let options = names("words.rs", "(\"");
     assert_eq!(
         options,
-        ["icon", "hints", "hooks"],
+        ["icon", "hints", "hooks", "tip", "enabled", "mixed"],
         "the options, as `TAKERS` lists them"
     );
     let mut all: BTreeSet<String> = names("specs.rs", "name: \"").into_iter().chain(options).collect();

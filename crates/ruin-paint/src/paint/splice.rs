@@ -193,6 +193,7 @@ pub fn splice(
         readers: std::mem::take(&mut index.readers),
         svg_shapes: std::mem::take(&mut index.svg_shapes),
         svg_hit: None,
+        svg_boxes: Default::default(),
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),
         space: NO_CMD,
@@ -333,6 +334,7 @@ pub fn slide(
         readers: std::mem::take(&mut index.readers),
         svg_shapes: std::mem::take(&mut index.svg_shapes),
         svg_hit: None,
+        svg_boxes: Default::default(),
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),
         space: NO_CMD,
@@ -433,13 +435,14 @@ fn same_root(old: &LayoutResult, new: &LayoutResult) -> bool {
         })
 }
 
-/// Joins ranges, in order, that touch.
+/// Joins ranges, in order of where they start, that touch or are in each other: what a box drawn again draws has in it
+/// what came near the view in the same change.
 pub(crate) fn merge_touching(ranges: &mut Vec<Range<usize>>) {
     let mut n = 0;
     for k in 0..ranges.len() {
         let r = ranges[k].clone();
-        if n > 0 && ranges[n - 1].end == r.start {
-            ranges[n - 1].end = r.end;
+        if n > 0 && r.start <= ranges[n - 1].end {
+            ranges[n - 1].end = ranges[n - 1].end.max(r.end);
         } else {
             ranges[n] = r;
             n += 1;

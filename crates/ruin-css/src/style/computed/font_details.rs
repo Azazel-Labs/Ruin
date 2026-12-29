@@ -40,6 +40,7 @@ pub struct PaletteMix {
 /// `font-palette`, `font-synthesis`' longhands and the names in `font-variant-alternates`. Most text has them all initial, so
 /// a style keeps them apart: see [`ComputedStyle::font_details`].
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct FontDetails {
     /// `font-feature-settings`: OpenType features turned on, off or to one of their choices.
     pub features: FontFeatureSettings,

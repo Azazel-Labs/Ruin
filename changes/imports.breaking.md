@@ -3,3 +3,5 @@ Breaking: an address in a linked sheet is from where that sheet is, as the web h
 `Document::set_stylesheet` are as they were. `Document::load_links_with` and `Document::wanted_stylesheets` also ask for the
 sheets that sheets import, so ask again after each until there are none. `StyleSheet` has new fields, `address` and
 `imports`.
+
+<!-- upgrade: with linked-addresses -->

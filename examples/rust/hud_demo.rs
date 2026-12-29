@@ -172,16 +172,16 @@ struct Writer {
 impl Writer {
     fn translate(&mut self, doc: &mut Document, node: NodeId, x: f32, y: f32) {
         let round = |v: f32| (v * 8.0).round() / 8.0;
-        self.changed += usize::from(doc.set_translate(node, Some((round(x), round(y)))));
+        self.changed += usize::from(doc.set_translate(node, Some((round(x), round(y)))).changed());
     }
     fn text(&mut self, doc: &mut Document, node: NodeId, text: &str) {
-        self.changed += usize::from(doc.set_text(node, text));
+        self.changed += usize::from(doc.set_text(node, text).changed());
     }
     fn class(&mut self, doc: &mut Document, node: NodeId, class: ClassId, on: bool) {
-        self.changed += usize::from(doc.set_class_id(node, class, on).unwrap_or(false));
+        self.changed += usize::from(doc.set_class_id(node, class, on).changed());
     }
     fn attr(&mut self, doc: &mut Document, node: NodeId, name: &str, value: Option<&str>) {
-        self.changed += usize::from(doc.set_attr(node, name, value));
+        self.changed += usize::from(doc.set_attr(node, name, value).changed());
     }
 }
 

@@ -62,7 +62,8 @@ pub(crate) struct Walk<'a> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Lift {
     /// Its `z-index`, if it has one that counts.
-    pub(crate) z: Option<i32>,
+    /// One in the top layer has one over all those (see [`crate::style::computed::Overlay::z`]).
+    pub(crate) z: Option<i64>,
     pub(crate) node: crate::flow::NodeId,
     pub(crate) item: Item,
     /// Read out of tree order (see [`Walk::hoisted`]).
@@ -403,7 +404,7 @@ impl Walk<'_> {
                     let style = self.styles.get(dom);
                     let is_positioned = style.is_some_and(|s| s.position.positioned());
                     let mut z = style
-                        .and_then(|s| s.z_index.or(s.will_change.z_index().then_some(0)))
+                        .and_then(|s| s.overlay.z(s.z_index.or(s.will_change.z_index().then_some(0))))
                         .filter(|_| is_positioned || (items_stack && !boxes.out_of_flow(child)));
                     // One that isn't positioned, but draws a box that is, goes where CSS has every stacking context:
                     // among the positioned boxes.
@@ -596,6 +597,10 @@ impl Walk<'_> {
         let boxes = self.boxes;
         let mut fading = Vec::new();
         for &child in boxes.hoisted_of(node) {
+            // What's in the top layer is out of everything it's in.
+            if boxes.top_layer(child) {
+                continue;
+            }
             let mut by = None;
             // The boxes it's in that may fade, and how many of them are in the one that draws it.
             fading.clear();

@@ -5,7 +5,7 @@ use crate::document::event_trace::{TraceEvent, lock, record};
 impl Animating {
     pub(crate) fn trace_cursor(&self, media: &Media, tree: &Tree) -> Reporter {
         let mut cursor = Reporter::default();
-        cursor.report(true, &self.timelines, media.time, tree);
+        cursor.start(&self.timelines, media.time, tree);
         cursor
     }
 

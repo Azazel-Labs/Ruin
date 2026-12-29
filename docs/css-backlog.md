@@ -19,21 +19,21 @@ those engines, and the standard spelling of each is listed instead. The report s
 
 The gaps that ship in every major browser or in most of them, in one place: what to support next.
 
-- **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
+- **Selectors:** `:buffering`, `:muted`, `:paused`, `:playing`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
 - **Shadow:** `::part()`, `::slotted()`, `:host`, `:host()`
 - **Filter effects:** `color-interpolation-filters`, `flood-color`, `flood-opacity`, `lighting-color`
-- **Pseudo:** `::details-content`, `::highlight()`, `::target-text`, `::grammar-error`, `::spelling-error`
 - **Page:** `page`, `@page`, `size` (@page), `page-orientation` (@page)
 - **SVG:** `color-interpolation`, `shape-rendering`, `text-rendering`, `d`
 - **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
 - **Webvtt:** `::cue`, `::cue()`
-- **Forms:** `::file-selector-button`, `::checkmark`, `::picker-icon`, `::picker()`
 - **Fonts:** `font-display` (@font-face), `font-language-override`, `font-variant-emoji`
 - **CSS 2:** `:first`, `:left`, `:right`
 - **Media queries:** `scripting` (@media)
 - **Text:** `text-autospace`
 - **View transitions:** `@view-transition`
+- **Pseudo:** `::details-content`
 - **Position:** `::backdrop`
+- **Forms:** `::file-selector-button`
 - **Writing modes:** `unicode-bidi`
 - **Namespaces:** `@namespace`
 - **Syntax:** `@charset`
@@ -56,11 +56,11 @@ the ones above, as Chromium alone is most of the browsers in use.
 
 - **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari), `:interest-source`, `:interest-target`
 - **Shadow:** `:host-context()`
-- **Pseudo:** `::interest-button`
 - **Inline:** `initial-letter`
 - **Media queries:** `horizontal-viewport-segments` (@media), `prefers-reduced-transparency` (@media), `vertical-viewport-segments` (@media)
 - **Text:** `text-spacing-trim`
 - **View transitions:** `view-transition-scope`
+- **Pseudo:** `::interest-button`
 - **Position:** `overlay`
 - **Values:** `integrity()`
 - **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`
@@ -81,14 +81,12 @@ the ones above, as Chromium alone is most of the browsers in use.
 
 Modules with the most gaps every browser ships come first, then most browsers, then half.
 
-### Selectors (26, 9 everywhere, 5 most, 4 half)
+### Selectors (24, 7 everywhere, 5 most, 4 half)
 
 - `:buffering`: selector, **everywhere**
-- `:modal`: selector, **everywhere**
 - `:muted`: selector, **everywhere**
 - `:paused`: selector, **everywhere**
 - `:playing`: selector, **everywhere**
-- `:popover-open`: selector, **everywhere**
 - `:seeking`: selector, **everywhere**
 - `:stalled`: selector, **everywhere**
 - `:volume-locked`: selector, **everywhere**
@@ -126,16 +124,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `flood-opacity`: property, **everywhere**
 - `lighting-color`: property, **everywhere**
 - `filter()`: function
-
-### Pseudo (7, 3 everywhere, 2 most, 1 half)
-
-- `::details-content`: selector, **everywhere**
-- `::highlight()`: selector, **everywhere**
-- `::target-text`: selector, **everywhere**
-- `::grammar-error`: selector, **most** (not Firefox)
-- `::spelling-error`: selector, **most** (not Firefox)
-- `::interest-button`: selector, **half** (Chrome and Edge)
-- `::search-text`: selector
 
 ### Page (23, 3 everywhere, 1 most, 0 half)
 
@@ -188,31 +176,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `::cue()`: selector, **everywhere**
 - `::cue-region`: selector
 - `::cue-region()`: selector
-
-### Forms (22, 1 everywhere, 3 most, 0 half)
-
-- `::file-selector-button`: selector, **everywhere**
-- `::checkmark`: selector, **most** (not Firefox)
-- `::picker-icon`: selector, **most** (not Firefox)
-- `::picker()`: selector, **most** (not Firefox)
-- `::field-content`: selector
-- `input-security`: property
-- `slider-orientation`: property
-- `control-value()`: function
-- `::clear-icon`: selector
-- `::color-swatch`: selector
-- `::field-component`: selector
-- `::field-separator`: selector
-- `::reveal-icon`: selector
-- `::slider-fill`: selector
-- `::slider-thumb`: selector
-- `::slider-track`: selector
-- `::step-control`: selector
-- `::step-down`: selector
-- `::step-up`: selector
-- `:high-value`: selector
-- `:low-value`: selector
-- `:optimal-value`: selector
 
 ### Fonts (11, 1 everywhere, 2 most, 0 half)
 
@@ -279,10 +242,38 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `navigation`: descriptor in @view-transition
 - `types`: descriptor in @view-transition
 
+### Pseudo (3, 1 everywhere, 0 most, 1 half)
+
+- `::details-content`: selector, **everywhere**
+- `::interest-button`: selector, **half** (Chrome and Edge)
+- `::search-text`: selector
+
 ### Position (2, 1 everywhere, 0 most, 1 half)
 
 - `::backdrop`: selector, **everywhere**
 - `overlay`: property, **half** (Chrome and Edge)
+
+### Forms (19, 1 everywhere, 0 most, 0 half)
+
+- `::file-selector-button`: selector, **everywhere**
+- `::field-content`: selector
+- `input-security`: property
+- `slider-orientation`: property
+- `control-value()`: function
+- `::clear-icon`: selector
+- `::color-swatch`: selector
+- `::field-component`: selector
+- `::field-separator`: selector
+- `::reveal-icon`: selector
+- `::slider-fill`: selector
+- `::slider-thumb`: selector
+- `::slider-track`: selector
+- `::step-control`: selector
+- `::step-down`: selector
+- `::step-up`: selector
+- `:high-value`: selector
+- `:low-value`: selector
+- `:optimal-value`: selector
 
 ### Writing modes (2, 1 everywhere, 0 most, 0 half)
 

@@ -101,7 +101,7 @@ fn click(doc: &mut Document, at: (f32, f32), time: f64) -> KeyOutcome {
 }
 
 fn ctrl(key: &'static str, code: &'static str) -> Input<'static> {
-    Input::Key(KeyEvent::down(key, code).with_mods(Modifiers::new(false, true, false, false)))
+    Input::Key(KeyEvent::down(key, code).with_mods(Modifiers::CTRL))
 }
 
 /// Where a line of an element's text starts and ends, a little in.
@@ -335,7 +335,7 @@ fn a_selection_stays_with_its_text_as_the_page_changes() {
     });
     assert_eq!(doc.page_selection(p2).as_deref(), Some("Second line here"));
     assert_eq!(doc.page_selection(P1).as_deref(), Some("Row two"));
-    let colors: Vec<_> = doc.media.highlights.iter().map(|h| h.color).collect();
+    let colors: Vec<_> = doc.media.highlights.iter().map(|h| h.style.background).collect();
     assert_eq!(colors.len(), 2);
     assert_ne!(colors[0], colors[1]);
     step(&mut doc, |doc| doc.clear_page_selection(p2));

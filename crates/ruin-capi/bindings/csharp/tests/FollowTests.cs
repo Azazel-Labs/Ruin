@@ -231,15 +231,15 @@ static class FollowTests
         void Type(string id, string text)
         {
             Click(doc.Element(id));
-            doc.Key("End", "End", true);
+            doc.Key("End", "End", RuinPress.Down);
             doc.Text(text);
             Frame();
         }
 
         // The first Buy button, from the keyboard.
-        doc.Key("Tab", "Tab", true);
-        doc.Key("Enter", "Enter", true);
-        doc.Key("Enter", "Enter", false);
+        doc.Key("Tab", "Tab", RuinPress.Down);
+        doc.Key("Enter", "Enter", RuinPress.Down);
+        doc.Key("Enter", "Enter", RuinPress.Up);
         Frame();
         Click(doc.Element("close"));
         shop.Close.Can = false;

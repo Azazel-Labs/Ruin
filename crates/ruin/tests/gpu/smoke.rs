@@ -14,11 +14,13 @@
 #[path = "common/mod.rs"]
 mod common;
 
+use ruin::Toward;
 use std::path::Path;
 
 use ruin::document::{
     Button, CueKind, Document, Event, EventKind, FallbackFont, FocusFrom, Image, Input, Key, KeyEvent, KeyOutcome,
-    KeyboardLayout, KeyboardMode, LookChange, NodeId, PadAxis, PadButton, Pointer, Pointing, Rect, User, Viewport,
+    KeyboardLayout, KeyboardMode, LookChange, NodeId, PadAxis, PadButton, Pointer, Pointing, Rect, TextMark, User,
+    Viewport,
 };
 
 const USER: User = User::FIRST;
@@ -378,6 +380,7 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     // Typing into a text field.
     models(doc);
     voxels(doc);
+    gizmo(doc);
     let name = id(doc, "name");
     doc.focus(USER, Some(name), FocusFrom::Keyboard);
     doc.input(USER, Input::Text("smoke"));
@@ -543,6 +546,16 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
         }
     }
 
+    // Text that's found and highlighted, and text marked as misspelled: the tile's text is red until it is.
+    let found = doc.find_text("MMMM");
+    if !doc.set_highlight("smoke-found", &found).changed() {
+        fail(format!("#marked: {found:?} aren't highlighted"));
+    }
+    let misspelled = doc.find_text("iiiiiiiii");
+    if !doc.set_text_marks(TextMark::SpellingError, &misspelled).changed() {
+        fail(format!("#marked: {misspelled:?} aren't marked"));
+    }
+
     // Selected text in a field, and a placeholder, in the page's colors.
     let chooser = User::new(5).unwrap();
     let chosen = id(doc, "chosen-field");
@@ -668,10 +681,16 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     let (first, second) = (id(doc, "first"), id(doc, "second"));
     doc.focus(USER, Some(first), FocusFrom::Keyboard);
     tick(doc, t);
-    let next = doc.focus_next(USER, false);
+    let next = doc.focus_next(USER, Toward::Next);
     tick(doc, t);
     if next != Some(second) || doc.focused(USER) != Some(second) {
         fail(format!("#first: Tab went to {next:?}, not #second"));
+    }
+
+    // A popover, over the tile that would clip it. After every press and Escape: one outside it closes it.
+    let pop = id(doc, "pop");
+    if !doc.show_popover(User::new(8).unwrap(), pop, None).changed() {
+        fail("#pop: the popover didn't open".into());
     }
 
     // A box laid out elsewhere is drawn where it was as it sets off to glide there, and so is what a view transition
@@ -716,7 +735,7 @@ fn models(doc: &mut Document) {
     let model = Model3d::record(|d| {
         d.no_stroke().fill(Color::WHITE).mesh(&mesh);
     });
-    doc.set_camera(view, Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0));
+    doc.set_camera3d(view, Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0));
     doc.draw3d(view, |d| {
         d.model(&model).stretch([2.0, 2.0, 1.0]).turn([0.0, 0.0, 1.0], 180.0);
     });
@@ -725,7 +744,7 @@ fn models(doc: &mut Document) {
         .collect();
     for (n, rank) in names.into_iter().zip([1, 2]) {
         doc.pin3d(n, view, [0.0; 3], (0.5, 0.5));
-        doc.rank_pin(n, Some(rank), 0.0);
+        doc.rank_pin3d(n, Some(rank), 0.0);
     }
 }
 
@@ -736,7 +755,7 @@ fn voxels(doc: &mut Document) {
     let [green, blue, yellow] = [0x00aa00, 0x0000ff, 0xffcc00].map(Color::from_hex);
     let mut ground = Voxels::new([40, 40, 2], 0.5).at([-10.0, -10.0, -1.0]).walls(true);
     ground.fill(|p| Voxel::new(9.0, if p[1] > 0.0 { green } else { blue }));
-    doc.set_camera(view, Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0));
+    doc.set_camera3d(view, Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0));
     let r = doc.element_rect(view).unwrap();
     let [eye, way] = doc.ray3d(view, r.x + r.w / 2.0, r.y + r.h / 2.0).unwrap();
     if let Some(hit) = ground.hit(eye, way) {
@@ -747,6 +766,43 @@ fn voxels(doc: &mut Document) {
         d.no_stroke().fill(yellow).block([0.0, 0.0, -3.0], [30.0, 30.0, 1.0]);
         d.voxels(&ground);
     });
+}
+
+/// Draws a handle on top of the wall in front of it, and drags it 30 pixels right, a frame at a time.
+fn gizmo(doc: &mut Document) {
+    use ruin::document::view3d::gizmo::{GizmoInput, Gizmos, HandleStyle};
+    use ruin::document::view3d::{Camera, Color, Mesh};
+    let view = id(doc, "gizmo");
+    let camera = Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0);
+    doc.set_camera3d(view, camera);
+    let (mut gizmos, mut at) = (Gizmos::default(), [0.0; 3]);
+    let style = HandleStyle {
+        size: 24.0,
+        color: Color::from_hex(0x0000ff),
+        ..HandleStyle::default()
+    };
+    let input = GizmoInput::new(camera, [112.0, 96.0]);
+    // A mesh with no normals isn't lit: a light's highlight is where the two renderers differ.
+    let corners = vec![
+        [-15.0, -15.0, 2.0],
+        [15.0, -15.0, 2.0],
+        [15.0, 15.0, 2.0],
+        [-15.0, 15.0, 2.0],
+    ];
+    let wall = std::sync::Arc::new(Mesh::new(corners, vec![[0, 1, 2], [0, 2, 3]]));
+    for (x, down) in [
+        (56.0, false),
+        (56.0, true),
+        (86.0, true),
+        (86.0, false),
+        (0.0, false),
+        (0.0, false),
+    ] {
+        doc.draw3d(view, |d| {
+            d.no_stroke().fill(Color::from_hex(0x00aa00)).mesh(&wall);
+            let _ = (gizmos.frame(d, &input.at([x, 48.0]).down(down))).axis(1, &mut at, [1.0, 0.0, 0.0], &style);
+        });
+    }
 }
 
 /// The checks the page's elements carry.

@@ -14,8 +14,6 @@
 #![cfg_attr(abi, values(RuinAccessAction = RUIN_ACCESS_ACTION_*))]
 #![cfg_attr(abi, flags(RuinAccessStates = RUIN_ACCESS_STATE_*, RuinAccessCan = RUIN_ACCESS_CAN_*))]
 
-use std::ffi::c_char;
-
 use ruin::hash::FastMap;
 use ruin::{AccessAction, AccessNode, AccessRevision, AccessTree, Announcer, Live, NodeId, Role, TablePlace, Toggled};
 
@@ -717,6 +715,8 @@ fn live(l: Option<Live>) -> u32 {
         Some(Live::Off) => RUIN_LIVE_OFF,
         Some(Live::Polite) => RUIN_LIVE_POLITE,
         Some(Live::Assertive) => RUIN_LIVE_ASSERTIVE,
+        // None is left: a test has one of each.
+        Some(_) => RUIN_LIVE_NONE,
     }
 }
 
@@ -866,14 +866,14 @@ pub unsafe extern "C" fn ruin_document_access_announcements(
     }
 }
 
-/// Does what a screen reader asked `user`'s page for: `action`, a `RUIN_ACCESS_ACTION_*`, to `node`, with the `len`
-/// bytes at `value` for [`RUIN_ACCESS_ACTION_SET_VALUE`]. Returns what it did, a `RUIN_OUTCOME_*` as the same input
+/// Does what a screen reader asked `user`'s page for: `action`, a `RUIN_ACCESS_ACTION_*`, to `node`, with the
+/// new `value` for [`RUIN_ACCESS_ACTION_SET_VALUE`]. Returns what it did, a `RUIN_OUTCOME_*` as the same input
 /// from a user has, which the event log has too: a button clicked this way is acted on as any other. It's
 /// [`RUIN_OUTCOME_IGNORED`] for a node that doesn't take the action (its `actions` say) or that has gone.
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `value` points to `len` readable bytes (it may be null when `len` is 0).
+/// `doc` is null or a live document; `value` is readable.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, values(action = RuinAccessAction, returns = RuinOutcome))]
 pub unsafe extern "C" fn ruin_document_access_action(
@@ -881,8 +881,7 @@ pub unsafe extern "C" fn ruin_document_access_action(
     user: u32,
     node: RuinNode,
     action: u32,
-    value: *const c_char,
-    len: usize,
+    value: RuinStr,
 ) -> u32 {
     // SAFETY: the caller promises `doc` is null or live, and `value` readable.
     unsafe {
@@ -891,7 +890,7 @@ pub unsafe extern "C" fn ruin_document_access_action(
             let action = match action {
                 RUIN_ACCESS_ACTION_FOCUS => AccessAction::Focus,
                 RUIN_ACCESS_ACTION_CLICK => AccessAction::Click,
-                RUIN_ACCESS_ACTION_SET_VALUE => AccessAction::SetValue(utf8(value, len, "value")?),
+                RUIN_ACCESS_ACTION_SET_VALUE => AccessAction::SetValue(utf8(value, "value")?),
                 RUIN_ACCESS_ACTION_INCREMENT => AccessAction::Increment,
                 RUIN_ACCESS_ACTION_DECREMENT => AccessAction::Decrement,
                 RUIN_ACCESS_ACTION_SCROLL_INTO_VIEW => AccessAction::ScrollIntoView,
@@ -941,6 +940,15 @@ mod tests {
         codes.sort_unstable();
         codes.dedup();
         assert_eq!(codes.len(), Role::ALL.len());
+    }
+
+    #[test]
+    fn every_live_setting_has_a_number_of_its_own() {
+        let mut codes: Vec<u32> = Live::ALL.iter().map(|&l| live(Some(l))).collect();
+        assert!(!codes.contains(&RUIN_LIVE_NONE));
+        codes.sort_unstable();
+        codes.dedup();
+        assert_eq!(codes.len(), Live::ALL.len());
     }
 
     #[test]

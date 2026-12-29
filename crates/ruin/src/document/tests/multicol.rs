@@ -32,8 +32,8 @@ fn column_changes_draw_as_a_fresh_frame_does() {
     for name in [
         "three", "wide", "red", "dotted", "auto", "span", "keep", "orphans", "off",
     ] {
-        step(&mut doc, |d| assert!(d.set_class(body, name, true)));
-        step(&mut doc, |d| assert!(d.set_class(body, name, false)));
+        step(&mut doc, |d| assert!(d.set_class(body, name, true).changed()));
+        step(&mut doc, |d| assert!(d.set_class(body, name, false).changed()));
     }
     let s = doc.element_by_id("s").unwrap();
     let text = doc.tree().children(s).next().unwrap();

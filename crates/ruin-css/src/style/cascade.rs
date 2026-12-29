@@ -20,7 +20,7 @@ mod rollback;
 
 use cascader::*;
 pub(crate) use functions::check_light_dark;
-pub use highlight::{SelectionColors, selection_colors};
+pub use highlight::{HighlightKind, HighlightStyle, highlight_styles};
 pub(crate) use resolve::*;
 
 use crate::hash::{FastHasher, FastMap, FastSet};
@@ -80,13 +80,17 @@ pub struct RuleIndex {
     /// The rules in `@starting-style`, which an element that starts being rendered matches too, for what it was
     /// before.
     starting: Vec<Entry>,
-    /// The rules for `::selection`, matched for the elements that selected text is in ([`selection_colors`]).
-    selection: Vec<Entry>,
+    /// The rules for `::selection` and each other kind of highlight, matched for the elements that highlighted text is
+    /// in ([`highlight_styles`]).
+    highlights: Vec<(HighlightKind, Vec<Entry>)>,
     /// The user agent's rules for scroll buttons and markers, for every element: tried only for one that an
     /// author's rule gives such a box.
     parts: Vec<Entry>,
     /// Those in `@-ruin-exit-style`, matched only for one that's leaving.
     exiting: Vec<Entry>,
+    /// What the elements they're for have one of, and whether one of them says nothing of the kind.
+    exit_keys: Vec<SubjectKey>,
+    exits_any: bool,
     /// What selectors test in compounds other than their subject (`.dark p` tests `dark` there): a change to
     /// one of these on an element can change its descendants' styles.
     ancestor_classes: FastSet<Atom>,
@@ -152,9 +156,11 @@ impl Default for RuleIndex {
             by_attr: FastMap::default(),
             universal: Vec::new(),
             starting: Vec::new(),
-            selection: Vec::new(),
+            highlights: Vec::new(),
             parts: Vec::new(),
             exiting: Vec::new(),
+            exit_keys: Vec::new(),
+            exits_any: false,
             ancestor_classes: FastSet::default(),
             ancestor_ids: FastSet::default(),
             ancestor_attrs: FastSet::default(),
@@ -255,9 +261,16 @@ impl RuleIndex {
         self.scroll_queries
     }
 
-    /// Whether a rule in effect is in `@-ruin-exit-style`.
-    pub fn has_exits(&self) -> bool {
-        !self.exiting.is_empty()
+    /// Whether a rule in effect in `@-ruin-exit-style` may be for `element`, by its tag, id, classes and attributes:
+    /// told for each element that's taken out, which mostly have none.
+    pub fn may_exit(&self, element: &crate::dom::Element) -> bool {
+        self.exits_any
+            || self.exit_keys.iter().any(|key| match *key {
+                SubjectKey::Id(id) => element.id == Some(id),
+                SubjectKey::Class(c) => element.classes.contains(&c),
+                SubjectKey::Tag(t) => element.tag == t,
+                SubjectKey::Attr(a) => element.attr(a).is_some(),
+            })
     }
 
     /// Whether a rule in effect is in an `@container` group, so that a layout's container sizes are fed back to
@@ -369,10 +382,14 @@ impl RuleIndex {
                     }
                     if rule.moment == Moment::Exit {
                         index.exiting.push(e);
+                        index.exits_any |= !sel.subject().candidate_keys(&mut index.exit_keys);
                         continue;
                     }
-                    if sel.element == PseudoElement::Selection {
-                        index.selection.push(e);
+                    if let Some(kind) = HighlightKind::of(sel) {
+                        match index.highlights.iter_mut().find(|(k, _)| *k == kind) {
+                            Some((_, rules)) => rules.push(e),
+                            None => index.highlights.push((kind, vec![e])),
+                        }
                         continue;
                     }
                     let s = sel.subject();
@@ -399,7 +416,9 @@ impl RuleIndex {
             }
         }
         // Looked through as they are: the others are put in order with an element's other candidates.
-        index.selection.sort_by_key(|e| e.key);
+        for (_, rules) in &mut index.highlights {
+            rules.sort_by_key(|e| e.key);
+        }
         index
     }
 
@@ -1055,9 +1074,20 @@ pub fn restyle_into(
         if c.tree.get(r.node).is_none() {
             continue;
         }
-        // A root under `display: none` (or under an element not rendered) stays unstyled.
-        let parent = c.tree.node(r.node).parent();
-        if parent.is_some_and(|p| p != c.tree.root() && styles.get(p).is_none()) {
+        // A root right in an element that's `display: none`, or anywhere under one, is unstyled, as it would be from
+        // the start: one that was moved there loses the style it had.
+        let parent = c.tree.node(r.node).parent().filter(|&p| p != c.tree.root());
+        if parent.is_some_and(|p| styles.get(p).is_none_or(|s| s.display == Display::None)) {
+            for d in c.tree.descendants(r.node) {
+                if let Some(old) = styles.take(d) {
+                    styles.release(old);
+                    changes.push(StyleChange {
+                        node: d,
+                        layout: true,
+                        recolor: false,
+                    });
+                }
+            }
             continue;
         }
         c.run(styles, &[(r.node, r.deep)], diags, Some(&mut *changes));
@@ -1074,7 +1104,7 @@ pub fn exit_style(
     node: NodeId,
     diags: &mut Vec<Diagnostic>,
 ) -> Option<ComputedStyle> {
-    if input.index.exiting.is_empty() || styles.get(node).is_none() {
+    if !input.tree.element(node).is_some_and(|e| input.index.may_exit(e)) || styles.get(node).is_none() {
         return None;
     }
     let document = styles.document();

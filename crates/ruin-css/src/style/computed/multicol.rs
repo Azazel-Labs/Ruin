@@ -12,6 +12,7 @@ use crate::style::values::Length;
 /// The multi-column and break properties an element has; [`ComputedStyle::columns`] has them, initial where
 /// unset.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Columns {
     /// `column-count`: `None` for `auto`.
     pub count: Option<u32>,

@@ -15,5 +15,6 @@ pub mod grapheme;
 #[doc(hidden)]
 pub mod hash;
 pub mod style;
+mod when;
 
 pub use change::{Change, SetError};

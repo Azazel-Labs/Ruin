@@ -73,6 +73,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.marker_image != b.marker_image
         || a.position != b.position
         || a.z_index != b.z_index
+        || a.overlay != b.overlay
         || stacks(a) != stacks(b)
         || may_fade(a) != may_fade(b)
         || (a.has_transform() != b.has_transform())

@@ -48,6 +48,7 @@ impl Trials {
         }
         let old = page.attr(node, "style").map(str::to_owned);
         page.set_style(node, change.property, Some(change.value))
+            .result()
             .map_err(|e| e.to_string())?;
         self.list.push(Trial {
             change: change.clone(),

@@ -144,7 +144,9 @@ impl Session {
         let now = self.doc.current().unwrap().display_list.clone();
         let engine = self.doc.engine_mut();
         match damage {
-            Damage::None => self.core.set_time(now.time),
+            Damage::None => {
+                self.core.set_time(now.time);
+            }
             Damage::Paint(ranges) => {
                 self.list.patch_scaled(&now, &ranges, 1.0);
                 self.patched += usize::from(self.core.patch(&self.list, &ranges, engine));

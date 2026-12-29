@@ -75,7 +75,7 @@ fn passing_over_far_boxes_finds_what_looking_into_every_box_does() {
         ["scroll", "fades", "moves", "pushed"].map(|id| doc.element_by_id(id).unwrap());
     doc.set_class(fades, "on", true);
     frame(&mut doc, 0.1, "a color fades");
-    assert!(doc.scroll_to(scroll, (0.0, 30.0)));
+    assert!(doc.scroll_to(scroll, (0.0, 30.0)).changed());
     frame(&mut doc, 0.2, "scrolled");
     doc.set_class(moves, "on", true);
     frame(&mut doc, 0.3, "on its way");

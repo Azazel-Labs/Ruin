@@ -140,7 +140,7 @@ impl Walk<'_> {
         let style = self.styles.get(dom);
         let is_positioned = style.is_some_and(|s| s.position.positioned());
         let z = match style {
-            Some(s) if is_positioned || stack => s.z_index.or(s.will_change.z_index().then_some(0)),
+            Some(s) if is_positioned || stack => s.overlay.z(s.z_index.or(s.will_change.z_index().then_some(0))),
             _ => None,
         };
         let back = self.enter(dom);

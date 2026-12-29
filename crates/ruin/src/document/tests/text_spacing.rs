@@ -29,7 +29,7 @@ fn spacing_changes_draw_as_a_fresh_frame_does() {
     doc.update(viewport());
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
     let ids = ["a", "b", "c", "d", "e", "f"].map(|id| doc.element_by_id(id).unwrap());
-    let class = |doc: &mut Document, n, name: &str, on| step(doc, |d| assert!(d.set_class(n, name, on)));
+    let class = |doc: &mut Document, n, name: &str, on| step(doc, |d| assert!(d.set_class(n, name, on).changed()));
     for n in ids {
         class(&mut doc, n, "on", true);
         class(&mut doc, n, "narrow", true);
@@ -61,8 +61,8 @@ fn a_first_line_after_a_float_is_indented() {
     assert_eq!((at(&doc, "a"), at(&doc, "b"), at(&doc, "d")), (70.0, 40.0, 0.0));
     assert!(at(&doc, "c") > 45.0);
     let f = doc.element_by_id("f").unwrap();
-    step(&mut doc, |d| assert!(d.set_class(f, "off", true)));
+    step(&mut doc, |d| assert!(d.set_class(f, "off", true).changed()));
     assert_eq!(at(&doc, "a"), 40.0);
-    step(&mut doc, |d| assert!(d.set_class(f, "off", false)));
+    step(&mut doc, |d| assert!(d.set_class(f, "off", false).changed()));
     assert_eq!(at(&doc, "a"), 70.0);
 }

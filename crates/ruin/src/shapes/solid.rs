@@ -5,6 +5,7 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use super::{Contour, FillRule, Outline};
+use crate::fx::Polyline;
 use crate::paint::vector::{self, IDENTITY, PathBuilder, Polylines};
 use near::{Bands, Points};
 
@@ -221,7 +222,7 @@ fn stroked(contours: &[Contour], lines: &[Vec<P>], width: f32) -> Vec<Vec<P>> {
     let mut path = PathBuilder::new();
     for (contour, line) in contours.iter().zip(lines) {
         let points: Vec<_> = line.iter().map(|p| p.map(|v| v as f32)).collect();
-        path.polyline(&points, contour.closed);
+        path.polyline(&points, Polyline::when(contour.closed));
     }
     let (mut along, mut around) = (Polylines::default(), Polylines::default());
     vector::flatten(&path.finish(), &IDENTITY, &IDENTITY, &mut along);

@@ -119,10 +119,11 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
     })
 }
 
-/// `layout(<name>)`, a layout the app defines (see [`ComputedStyle::layout_name`]): `None` when the value is another
+/// `-ruin-layout(<name>)`, or `layout(<name>)` as it was before, a layout the app defines (see [`ComputedStyle::layout_name`]): `None` when the value is another
 /// display, which [`display`] reads.
 pub(super) fn layout(i: &mut Input<'_, '_>) -> Result<Option<Arc<str>>, Option<DeclError>> {
-    if !matches!(i.peek(), Some(Tok::Function(f)) if crate::style::token::name_eq(f, "layout")) {
+    if !matches!(i.peek(), Some(Tok::Function(f)) if ["-ruin-layout", "layout"].iter().any(|n| crate::style::token::name_eq(f, n)))
+    {
         return Ok(None);
     }
     i.pos += 1;
@@ -133,7 +134,7 @@ pub(super) fn layout(i: &mut Input<'_, '_>) -> Result<Option<Arc<str>>, Option<D
         }
         _ => {
             return Err(Some(DeclError::UnsupportedValue {
-                reason: "`layout()` takes the name a layout is defined with, such as `layout(radial)`",
+                reason: "`-ruin-layout()` takes the name a layout is defined with, such as `-ruin-layout(radial)`",
             }));
         }
     };

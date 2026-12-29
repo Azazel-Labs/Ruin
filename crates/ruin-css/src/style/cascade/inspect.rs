@@ -189,6 +189,7 @@ fn pseudo(kind: u32) -> PseudoElement {
         15 => PseudoElement::ScrollButtonInlineStart,
         16 => PseudoElement::ScrollButtonInlineEnd,
         17 => PseudoElement::ScrollButtonBlockEnd,
+        26 => PseudoElement::Backdrop,
         _ => PseudoElement::None,
     }
 }
@@ -210,7 +211,14 @@ fn target(tree: &Tree, node: NodeId) -> Option<(NodeId, PseudoElement)> {
         return Some((parent, PseudoElement::FirstLine));
     }
     if !tree.is_generated(parent) {
-        return Some((parent, pseudo(slot as u32 + 1)));
+        return Some((
+            parent,
+            if slot == 3 {
+                PseudoElement::Backdrop
+            } else {
+                pseudo(slot as u32 + 1)
+            },
+        ));
     }
     let owner = tree.node(parent).parent()?;
     let outer = tree.generated(owner).iter().position(|&n| n == Some(parent))?;
@@ -281,11 +289,18 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
     let style = styles.style(parent);
     let style = match pseudo {
         PseudoElement::None => style,
-        // Neither is a node: a placeholder's rules are its element's own.
-        PseudoElement::Selection | PseudoElement::Placeholder => return None,
+        // None of these is a node: a placeholder's rules are its element's own, as a control's part's are.
+        PseudoElement::Selection
+        | PseudoElement::TargetText
+        | PseudoElement::SpellingError
+        | PseudoElement::GrammarError
+        | PseudoElement::Highlight
+        | PseudoElement::Placeholder
+        | PseudoElement::ControlPart => return None,
         PseudoElement::Before => style.generated.as_ref()?.before.as_ref()?,
         PseudoElement::After => style.generated.as_ref()?.after.as_ref()?,
         PseudoElement::Marker => style.generated.as_ref()?.marker.as_ref()?,
+        PseudoElement::Backdrop => style.generated.as_ref()?.backdrop.as_ref()?,
         PseudoElement::FirstLetter => style.generated.as_ref()?.first_letter.as_deref()?,
         PseudoElement::FirstLine => style.generated.as_ref()?.first_line.as_deref()?,
         PseudoElement::BeforeMarker => style

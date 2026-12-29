@@ -2,6 +2,7 @@
 //! be explained after it happened (see [`Document::frame_history`]).
 
 use super::*;
+use crate::Change;
 use crate::style::Feature;
 
 /// How many updates [`Document::frame_history`] keeps.
@@ -112,7 +113,7 @@ pub struct FrameRecord {
 }
 
 /// Why an element was restyled, as [`Document::restyle_causes`] lists it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RestyleCause {
     /// A class or attribute changed (a class change is both).
     Class(Atom),
@@ -248,8 +249,8 @@ impl Document {
     /// Turns the frame history on or off; it's on until turned off. On, each update reads the clock a few times
     /// a pass (as [`Document::set_update_timing`] does), notes its paint path and counts, and writes one
     /// [`FrameRecord`] into a ring of [`HISTORY_CAPACITY`] allocated once: nothing is allocated per frame.
-    pub fn set_frame_history(&mut self, on: bool) {
-        self.history.on = on;
+    pub fn set_frame_history(&mut self, on: bool) -> Change {
+        Change::set(&mut self.history.on, on)
     }
 
     /// Whether updates are recorded: see [`Document::set_frame_history`].

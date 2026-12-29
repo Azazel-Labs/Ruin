@@ -41,6 +41,10 @@ pub fn parse(name: &str, toks: &[Token<'_>]) -> Result<Vec<Decl>, DeclError> {
 /// [`parse`], appending to `out`, which an error leaves as it was.
 pub fn parse_onto(name: &str, toks: &[Token<'_>], out: &mut Vec<Decl>) -> Result<(), DeclError> {
     let name = identity::canonical(name);
+    if let Some(d) = overlay::parse(name, toks) {
+        out.push(d);
+        return Ok(());
+    }
     let spec = lookup(name)?;
     if let Some(keyword) = CssWide::parse(toks) {
         wide::expand(spec.name, keyword, out);
@@ -708,20 +712,20 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::Effect(v));
         }
         "appearance" => push(out, Decl::Appearance(appearance::parse(i)?)),
-        "-ruin-bend" => {
+        "-ruin-host-bend" | "-ruin-bend" => {
             let v = if i.eat_ident("auto") {
                 None
             } else {
-                // The axis and the angle in either order, as in `rotate`. A page bends about its upright axis only.
-                let named = i.eat_ident("y");
-                // A panel that goes all the way around meets itself.
-                let angle = i.angle().filter(|a| a.abs() < 360.0).ok_or(None)?;
-                if !named && !i.eat_ident("y") {
+                // The way and the angle in either order, as in `rotate`.
+                let way = crate::style::Bend::named(i);
+                let angle = i.angle().ok_or(None)?;
+                let bend = way.or_else(|| crate::style::Bend::named(i)).ok_or(None)?(angle);
+                if angle.abs() > bend.most() {
                     return Err(None);
                 }
-                Some(angle)
+                Some(bend)
             };
-            push(out, Decl::Bend(v));
+            push(out, Decl::HostBend(v));
         }
         "color" => push(out, Decl::Color(i.color().ok_or(None)?)),
         "-webkit-text-stroke-color" => push(out, Decl::TextStrokeColor(i.color().ok_or(None)?)),
@@ -837,6 +841,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 },
             );
         }
+        "-ruin-spatial" => push(out, Decl::Spatial(kw!("none" => false, "page" => true))),
         "perspective" => {
             let v = if i.eat_ident("none") {
                 None
@@ -1449,6 +1454,10 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::ScrollbarGutter(v));
         }
+        "-ruin-spatial-navigation-contain" => push(
+            out,
+            Decl::SpatialNavigationContain(kw!("auto" => false, "contain" => true)),
+        ),
         "scrollbar-width" => push(
             out,
             Decl::ScrollbarWidth(

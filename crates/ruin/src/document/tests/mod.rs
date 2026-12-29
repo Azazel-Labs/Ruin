@@ -39,6 +39,7 @@ mod clip_path_animation;
 mod code_made;
 mod containers;
 mod containment;
+mod control_parts;
 mod cooked;
 mod corner_shapes;
 mod counters;
@@ -114,6 +115,7 @@ mod native;
 mod nav_cues;
 mod navigation;
 mod nesting;
+mod overlays;
 mod overscroll;
 mod page_defaults;
 mod page_scroll;
@@ -126,12 +128,14 @@ mod predefined_counters;
 mod preferences;
 mod preformatted;
 mod preserve3d;
+mod quiet_frames;
 mod quiet_removal;
 mod quotes;
 mod radio_tab;
 mod radius_content;
 mod random_changes;
 mod recolor;
+mod reconcile;
 mod redraw;
 mod registered;
 mod reloading;
@@ -208,7 +212,7 @@ const LIVE: &str = r#"<html><head><style>
 </body></html>"#;
 
 /// Applies a change, updates, and checks the live frame against one built from scratch.
-fn step(doc: &mut Document, change: impl FnOnce(&mut Document)) -> Damage {
+fn step<T>(doc: &mut Document, change: impl FnOnce(&mut Document) -> T) -> Damage {
     let before = doc.current().map(|f| f.display_list.clone());
     change(doc);
     let damage = doc.update(viewport());

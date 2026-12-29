@@ -1,1 +1,1 @@
-A debug build no longer stops at a text placed billions of pixels off the page.
+A debug build no longer stops at text placed billions of pixels off the page, in any direction.

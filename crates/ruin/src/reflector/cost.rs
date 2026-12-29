@@ -5,6 +5,7 @@
 //! frame history, which the host fills in with [`Document::note_render`]. Its recorder ([`record`]) keeps the
 //! reports of many frames, to step back through them and show each here as it was.
 
+use crate::Change;
 use crate::document::{Document, FrameRecord, NodeId, Rect, RenderNote};
 use crate::render::{FrameRecorder, FrameReport, Rebuild, Recording, ReportedElement, Saves, why_rebuilt};
 use crate::widgets::{Ui, Var, ui};
@@ -50,6 +51,8 @@ pub(crate) struct CostView {
     ticks: u32,
     counted: bool,
     due: bool,
+    /// A recorded frame was just gone to: its costs are counted if they weren't.
+    gone_to: bool,
     report: Option<FrameReport>,
     record: RecordView,
     /// A page on another device's last frames, as they came.
@@ -125,6 +128,7 @@ impl CostView {
             ticks: 0,
             counted: false,
             due: false,
+            gone_to: false,
             report: None,
             record,
             #[cfg(feature = "remote")]
@@ -153,14 +157,34 @@ impl CostView {
         self.due || self.record.wants(page)
     }
 
-    /// Whether the section is shown or records, so [`CostView::wanted`] may say yes to a frame soon.
-    pub(crate) fn may_want(&self) -> bool {
-        self.open.peek() || self.recorder().is_recording()
+    /// Records `page`'s live frame, if it's recording, with no costs: [`CostView::wanted`] then asks only for those
+    /// the section shows. A recorded frame has its own counted when it's looked at ([`CostView::uncounted`]).
+    pub(crate) fn record_frame(&mut self, page: &Document) {
+        self.record.record(page);
+    }
+
+    /// The recorded frame that was just gone to, the first time it's asked after that, when its costs weren't counted.
+    pub(crate) fn uncounted(&mut self) -> Option<u64> {
+        let report = std::mem::take(&mut self.gone_to)
+            .then(|| self.record.pinned())
+            .flatten()?;
+        (!report.counted()).then_some(report.frame)
+    }
+
+    /// Shows recorded frame `report` with the costs counted for it.
+    pub(crate) fn show_counted(&mut self, report: &FrameReport) {
+        self.record.count(report);
+        if let Some(shown) = self.record.pinned().cloned() {
+            self.show_rows(shown, true);
+        }
     }
 
     /// Takes the report of `page`'s live frame, counted when [`CostView::wanted`] said: the recorder keeps it if
     /// it wanted it, and the section shows it if it's due.
     pub(crate) fn take(&mut self, page: &Document, report: FrameReport) {
+        if self.record.recorder().is_recording() {
+            self.record.count(&report);
+        }
         match (self.record.wants(page), self.due) {
             (true, true) => {
                 self.record.push(Some(page), report.clone());
@@ -191,12 +215,12 @@ impl CostView {
         self.record.reads()
     }
 
-    pub(crate) fn set_recording(&mut self, on: bool) {
-        self.record.set_recording(on);
+    pub(crate) fn set_recording(&mut self, on: bool) -> Change {
+        self.record.set_recording(on)
     }
 
-    pub(crate) fn set_recorded_frames(&mut self, frames: usize) {
-        self.record.set_capacity(frames);
+    pub(crate) fn set_recorded_frames(&mut self, frames: usize) -> Change {
+        self.record.set_capacity(frames)
     }
 
     /// Holds `recording`'s frames, as if recorded, showing its first frame built again.
@@ -214,6 +238,16 @@ impl CostView {
         self.record.pinned()
     }
 
+    /// Whether the frames recorded are a file's: their element ids name another page's.
+    pub(crate) fn opened(&self) -> bool {
+        self.record.opened()
+    }
+
+    /// Saves the recording if its button was pressed: see [`record::Recorder::save`].
+    pub(crate) fn save_recording(&mut self, page: Option<&Document>) -> bool {
+        self.record.save(page)
+    }
+
     /// Takes in the recorder's controls: once a frame, after the panel took its input. Returns whether it changed
     /// what the section shows.
     pub(crate) fn step(&mut self) -> bool {
@@ -227,6 +261,7 @@ impl CostView {
                     ));
                     self.rebuilds.set(Vec::new());
                     self.show_rows(report, true);
+                    self.gone_to = true;
                 }
                 true
             }

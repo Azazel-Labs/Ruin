@@ -254,6 +254,7 @@ const PRESENTED: &[(u32, u32)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::style::computed::FontStyle;
 
     const EMOJI: &[u8] = include_bytes!("../../../ruin/fonts/emoji/Emoji.ttf");
     const FAMILY: &str = "\u{1f469}\u{200d}\u{1f680}";
@@ -287,7 +288,7 @@ mod tests {
 
     /// `text` laid out in one run of `family`, with inline edges.
     fn lay(e: &mut TextEngine, text: &str, family: &str) -> (Paragraph, FontId) {
-        let font = e.choose(&[Arc::from(family)], 400, false).font;
+        let font = e.choose(&[Arc::from(family)], 400, FontStyle::Normal).font;
         let mut runs = crate::text::tests::run(e, text, 10.0);
         (runs[0].font, runs[0].edges) = (font, [3.0, 4.0]);
         (e.layout(text, &runs, &crate::text::tests::unwrapped()), font)

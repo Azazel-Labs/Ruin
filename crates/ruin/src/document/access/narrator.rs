@@ -40,7 +40,7 @@ pub struct Spoken {
 /// user, so players at a split screen can each have a voice.
 ///
 /// ```
-/// use ruin::{Document, FocusFrom, Narrator, User, Viewport};
+/// use ruin::{Document, FocusFrom, Narrator, Toward, User, Viewport};
 ///
 /// let size = Viewport { width: 400.0, height: 300.0, auto_height: false };
 /// let mut doc = Document::from_html("page.html", r#"
@@ -50,7 +50,7 @@ pub struct Spoken {
 /// let mut narrator = Narrator::default();
 /// assert_eq!(narrator.update(&doc, User::FIRST)[0].text, "Settings");
 ///
-/// doc.focus_next(User::FIRST, false);
+/// doc.focus_next(User::FIRST, Toward::Next);
 /// doc.update(size);
 /// assert_eq!(narrator.update(&doc, User::FIRST)[0].text, "Sound, group, Music, slider, 70");
 /// ```

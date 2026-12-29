@@ -1,6 +1,7 @@
 //! What a page draws from outside its markup: the clock, scroll offsets, offsets set from code, and the tracks that animate commands.
 
 use super::*;
+use crate::style::HighlightStyle;
 use crate::style::transition::AnimatedValue;
 
 /// How far a host moves a box, as CSS's `translate` property with lengths and percentages: pixels, plus shares of
@@ -44,9 +45,21 @@ impl Translate {
     }
 }
 
+/// What a page is drawn into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DrawnIn {
+    /// A picture of the page, seen head-on.
+    Page,
+    /// A 3D scene, straight into it ([`Media::in_world`]).
+    World,
+}
+
+ruin_css::when!(DrawnIn: World else Page);
+
 /// What a page draws that isn't in its markup: loaded Lottie animations by their `src`, the time they're
 /// drawn at, how far its scroll containers are scrolled, and how far the host moved boxes.
 #[derive(Clone, Debug, Default)]
+#[non_exhaustive]
 pub struct Media {
     pub animations: FastMap<String, Arc<lottie::Animation>>,
     /// The `lottie` elements whose `src` is loaded, with what they play: what's drawn. Kept up to date with
@@ -102,8 +115,8 @@ pub struct Media {
     /// evaluate them, and paint keeps what they change drawn (a box fading in from `opacity: 0`, a background
     /// fading to transparent) while they run.
     pub tracks: Vec<Track>,
-    /// The selected text, drawn under its glyphs, in order of text. Kept up to date with the layout by whoever
-    /// keeps the selection.
+    /// The marked text (selected, found, misspelled), in order of text, and in each from the lowest to the topmost.
+    /// Kept up to date with the layout and the styles by whoever keeps what's marked.
     pub highlights: Vec<Highlight>,
     /// The effects elements can name with `effect`, registered by the host.
     pub effects: crate::fx::effect::Effects,
@@ -140,20 +153,15 @@ pub struct ParamRamp {
     pub ramp: crate::fx::effect::Ramp,
 }
 
-/// Text selected on the page: bytes of one of the layout's texts, drawn over a color. Only the glyphs of
-/// elements whose `user-select` is `text` are covered, but for a text field's.
+/// Text marked on the page (selected, found, misspelled): bytes of one of the layout's texts, and how they're drawn
+/// over how the text is. Where highlights overlap, the later is on top.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Highlight {
     /// The text, an index into the layout's texts.
     pub text: u32,
-    /// The bytes selected.
+    /// The bytes marked.
     pub range: Range<u32>,
-    /// What's behind the glyphs.
-    pub color: Color,
-    /// The glyphs' color, where `::selection` gives them one.
-    pub ink: Option<Color>,
-    /// Whether it's of a text field's value, selected whatever its `user-select`.
-    pub field: bool,
+    pub style: HighlightStyle,
 }
 
 /// An image, or the region of one that an address's `#xywh=` fragment names: a sprite on a sheet. Drawn, it's as
@@ -295,7 +303,7 @@ fn xywh(fragment: &str, w: u32, h: u32) -> Option<[u32; 4]> {
 #[derive(Clone, Debug)]
 pub struct Playing {
     pub animation: Arc<lottie::Animation>,
-    pub looping: bool,
+    pub repeat: lottie::Repeat,
     pub playback: lottie::Playback,
 }
 

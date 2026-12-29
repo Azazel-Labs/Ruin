@@ -64,26 +64,26 @@ fn a_first_line_keeps_up_with_changes() {
     doc.update(viewport());
     let [o, p, b, i] = ["o", "p", "b", "i"].map(|id| doc.element_by_id(id).unwrap());
     assert_eq!(lines(&doc)[0].1, 20.0);
-    step(&mut doc, |d| assert!(d.set_class(p, "on", true)));
+    step(&mut doc, |d| assert!(d.set_class(p, "on", true).changed()));
     assert_eq!(lines(&doc)[0].1, 30.0);
-    step(&mut doc, |d| assert!(d.set_class(p, "red", true)));
-    step(&mut doc, |d| assert!(d.set_class(p, "wide", true)));
-    step(&mut doc, |d| assert!(d.set_class(b, "wide", true)));
-    step(&mut doc, |d| assert!(d.set_class(i, "big", true)));
+    step(&mut doc, |d| assert!(d.set_class(p, "red", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(p, "wide", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(b, "wide", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(i, "big", true).changed()));
     assert_eq!(lines(&doc)[0].1, 30.0);
     let first = doc.tree().children(p).next().unwrap();
     step(&mut doc, |d| _ = d.set_text(first, "Quite another "));
     let last = doc.tree().children(p).last().unwrap();
     step(&mut doc, |d| _ = d.set_text(last, "short"));
     assert_eq!(lines(&doc)[0].0, "Quite another");
-    step(&mut doc, |d| assert!(d.set_class(p, "red", false)));
+    step(&mut doc, |d| assert!(d.set_class(p, "red", false).changed()));
     // An outer block's line is the inner one's, when that has none of its own.
-    step(&mut doc, |d| assert!(d.set_class(p, "on", false)));
+    step(&mut doc, |d| assert!(d.set_class(p, "on", false).changed()));
     assert_eq!(lines(&doc)[0].1, 20.0);
-    step(&mut doc, |d| assert!(d.set_class(o, "on", true)));
+    step(&mut doc, |d| assert!(d.set_class(o, "on", true).changed()));
     assert_eq!(lines(&doc)[0].1, 30.0);
     step(&mut doc, |d| _ = d.set_text(first, ""));
-    step(&mut doc, |d| assert!(d.set_class(o, "on", false)));
+    step(&mut doc, |d| assert!(d.set_class(o, "on", false).changed()));
     assert_eq!(lines(&doc)[0].1, 20.0);
 }
 
@@ -155,7 +155,7 @@ fn first_lines_are_fitted_to_their_width() {
             _ => assert!(l[0].1 == 40.0 && l[1..].iter().all(|l| l.1 == 20.0), "{l:?}"),
         }
         let p = doc.element_by_id("p").unwrap();
-        step(&mut doc, |d| assert!(d.set_class(p, "on", true)));
+        step(&mut doc, |d| assert!(d.set_class(p, "on", true).changed()));
         step(&mut doc, |d| _ = d.set_attr(p, "style", Some("text-fit: grow box")));
     }
 }
@@ -201,11 +201,11 @@ fn a_first_line_goes_into_an_inline_element_around_a_block() {
     ];
     assert_eq!(found, expected);
     let [d, s] = ["d", "s"].map(|id| doc.element_by_id(id).unwrap());
-    step(&mut doc, |doc| assert!(doc.set_class(d, "on", true)));
+    step(&mut doc, |doc| assert!(doc.set_class(d, "on", true).changed()));
     step(&mut doc, |doc| {
         _ = doc.set_attr(s, "style", Some("letter-spacing: 2px"))
     });
-    step(&mut doc, |doc| assert!(doc.set_class(d, "on", false)));
+    step(&mut doc, |doc| assert!(doc.set_class(d, "on", false).changed()));
 }
 
 /// The point in the first line is in the elements it's in, not in what styles the line.
@@ -238,7 +238,7 @@ fn first_lines_go_with_floats_letters_and_boxes() {
     let mut doc = page(css, &body);
     doc.update(viewport());
     let x = doc.element_by_id("x").unwrap();
-    step(&mut doc, |d| assert!(d.set_class(x, "wide", true)));
+    step(&mut doc, |d| assert!(d.set_class(x, "wide", true).changed()));
     for id in ["a", "b", "c", "d", "e"] {
         let n = doc.element_by_id(id).unwrap();
         for width in ["width: 180px", "width: 420px", "width: 261px; line-clamp: 2"] {

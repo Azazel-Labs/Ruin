@@ -70,20 +70,25 @@ pub use event_names::{EVENTS, event_name, is_event_name};
 pub use events::{
     AnimationEvent, AnimationEventKind, Event, EventCursor, EventKind, TransitionEvent, TransitionEventKind,
 };
-pub use field::{Capitalize, EnterKey, InputMode, KeyboardLayout, KeyboardMode, Selection, TextInputHints};
-pub use focus::{FocusFrom, Key, KeyOutcome, User};
+pub use field::{
+    Capitalize, EnterKey, InputMode, KeyboardFocus, KeyboardLayout, KeyboardMode, Selection, TextInputHints,
+};
+pub use focus::{FocusFrom, Key, KeyOutcome, Toward, User};
+pub use highlight::TextMark;
 pub use inline_style::StyleError;
 pub use input::{
     Button, Clipboard, Gesture, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Response, Stick,
-    TOUCH_STYLE, TapArea, TextInput, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace, WHEEL_LINE,
+    Submit, TOUCH_STYLE, TapArea, TextInput, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace,
+    WHEEL_LINE,
 };
 pub use pads::{PadKind, PlayingWith};
 pub use page_files::PageFiles;
 pub use players::PlayerInput;
-pub use property::PropertyError;
+pub use property::{Inherits, PropertyError};
 pub use scaled::{ListChange, ScaledList};
 pub use scene_input::SceneEvent;
 pub use small_text::{DECK_SCREEN, DECK_TEXT_HEIGHT};
+pub use text_range::{TextPosition, TextRange};
 pub use timing::UpdateTimings;
 pub use touch_select::ClipboardTap;
 pub use typeahead::TypeAhead;
@@ -102,8 +107,8 @@ mod anchoring;
 mod animate;
 mod bars;
 mod capture;
+pub(crate) use capture::{Assembly, RecordedFrame, read_record, write_record};
 pub use capture::{CapturedDeclaration, CapturedDetail, CapturedElement, NO_ELEMENT, PageCapture};
-pub(crate) use capture::{RecordedFrame, read_record, write_record};
 mod characters;
 mod classes;
 mod clock;
@@ -138,6 +143,7 @@ mod extent;
 mod field;
 mod films;
 pub(crate) mod focus;
+mod fragment;
 mod fresh;
 mod generated;
 mod glide;
@@ -152,6 +158,7 @@ pub use crate::style::cascade::inspect::{
     PropertyTrace,
 };
 mod geometry;
+mod highlight;
 mod hit;
 mod imports;
 mod inline_style;
@@ -168,12 +175,15 @@ pub use native::{NATIVE_STYLE, Platform};
 mod leaving;
 mod navigation;
 mod open;
+mod overlays;
 mod pads;
 mod page_files;
+mod pass;
 mod playback;
 mod players;
 mod preferences;
 mod property;
+pub mod reconcile;
 mod restyle;
 mod scaled;
 mod scene_input;
@@ -186,6 +196,7 @@ mod snap;
 mod stylesheet;
 mod svg;
 mod svg_image;
+mod text_range;
 mod timing;
 mod touch_select;
 mod trail;
@@ -322,7 +333,7 @@ pub struct Document {
     pins: FastMap<NodeId, views3d::Pin>,
     /// The labels among them that make room for each other.
     pin_ranks: FastMap<NodeId, views3d::PinRank>,
-    /// What 3D views' cameras keep in view ([`Document::fit_camera`]), by view.
+    /// What 3D views' cameras keep in view ([`Document::fit_camera3d`]), by view.
     fits: FastMap<NodeId, views3d::Fitted>,
     /// The scenes 3D views show ([`Document::scene3d_mut`]), by view.
     scenes: FastMap<NodeId, scenes3d::SceneSlot>,
@@ -388,6 +399,8 @@ pub struct Document {
     /// The elements the app defined ([`Document::define_element`]).
     definitions: define::Definitions,
     selects: dropdown::Selects,
+    /// The dialogs and popovers that are open.
+    overlays: overlays::Overlays,
     /// The target element (`:target`): see [`Document::set_target`].
     target: Option<NodeId>,
     /// Each user's pointers, gamepad and the rest of their input.
@@ -415,6 +428,8 @@ pub struct Document {
     registered: Arc<[Arc<crate::style::property::Registration>]>,
     /// Each user's selection on the page, outside text fields.
     selections: select::Selections,
+    /// The text the app marks: see [`Document::set_highlight`].
+    text_marks: highlight::TextMarks,
     /// The handles and menus of what users selected with a finger.
     touch_tools: touch_select::TouchTools,
     /// How far the host scrolled its view of the page: see [`Document::set_page_scroll`].
@@ -508,7 +523,7 @@ fn natural_size(styles: &Styles, node: NodeId, sprite: &crate::paint::Sprite) ->
 
 /// [`Document::scroll_range`] in a layout.
 fn scroll_range_in(styles: &Styles, layout: &LayoutResult, node: NodeId) -> Option<(f32, f32)> {
-    Extent::new(node).measure(styles, layout, false)
+    Extent::new(node).measure(styles, layout, extent::Keep::Nothing)
 }
 
 /// Measures how far every scroll container scrolls in a new layout, for its scrollbars (`media.scroll_range`),
@@ -562,7 +577,7 @@ fn clamp_scrolls(
         let node = e.node;
         let range = in_place
             .and_then(|(from, texts)| e.update(styles, layout, &moved[from..end], texts))
-            .or_else(|| e.measure(styles, layout, true));
+            .or_else(|| e.measure(styles, layout, extent::Keep::Parts));
         if let Some(r) = range {
             ranges.push((node, r));
         }

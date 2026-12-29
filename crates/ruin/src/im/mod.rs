@@ -63,6 +63,7 @@ mod classes;
 mod color;
 mod dock;
 mod dock_side;
+mod elements;
 mod fields;
 mod inspect;
 mod kinds;
@@ -70,7 +71,10 @@ mod layout;
 mod lists;
 mod log;
 mod menus;
+mod modal;
 mod prop_list;
+#[doc(hidden)]
+pub use prop_list::{ListEdit, prop_list_edits};
 mod props;
 mod spin;
 #[cfg(test)]
@@ -82,11 +86,15 @@ mod tests_dock;
 #[cfg(test)]
 mod tests_dock_hide;
 #[cfg(test)]
+mod tests_elements;
+#[cfg(test)]
 mod tests_keys;
 #[cfg(test)]
 mod tests_lists;
 #[cfg(test)]
 mod tests_menus;
+#[cfg(test)]
+mod tests_modal;
 #[cfg(test)]
 mod tests_props;
 #[cfg(test)]
@@ -102,10 +110,14 @@ pub use crate::components::{
 };
 use classes::ClassSets;
 pub use dock::DockApp;
+use elements::Styles;
+#[doc(hidden)]
+pub use elements::element_tag;
 pub use inspect::{Inspect, InspectList, InspectOptions};
 use kinds::{KINDS, Kind, component_of, kind_name};
 pub use props::{Prop, PropResponse};
 pub use ruin_macros::Inspect;
+pub use tree::TreeNode;
 
 /// The default theme: dark, with rounded corners and quick hover transitions. [`Context::mount`] adds it to the
 /// page as the style sheet named [`ruin::components::THEME_NAME`]; replace it with [`Document::set_stylesheet`]
@@ -246,6 +258,15 @@ impl Display for Problem {
     }
 }
 
+/// Whether a row, an option or a tool is the one chosen: `Selected::when(i == current)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Selected {
+    No,
+    Yes,
+}
+
+ruin_css::when!(Selected: Yes else No);
+
 /// What a widget did this frame.
 #[derive(Clone, Copy, Debug)]
 pub struct Response {
@@ -258,6 +279,20 @@ pub struct Response {
 }
 
 impl Response {
+    /// The response of the widget whose element is `node`, with no input but the pointer's: the C API keeps the node
+    /// alone.
+    #[doc(hidden)]
+    pub fn of_node(doc: &Document, node: NodeId) -> Self {
+        Self {
+            node,
+            clicked: false,
+            changed: false,
+            hovered: hovers(doc, node),
+            held: false,
+            submitted: false,
+        }
+    }
+
     /// The widget's element: style it, scroll to it, or read its place with
     /// [`Document::drawn_rect`].
     pub fn node(&self) -> NodeId {
@@ -290,6 +325,12 @@ impl Response {
     }
 }
 
+/// Whether element `node` is under a pointer.
+fn hovers(doc: &Document, node: NodeId) -> bool {
+    let node = doc.tree().get(node);
+    node.is_some_and(|n| n.state.contains(ElementState::HOVER))
+}
+
 /// The slot of the container the context is mounted on.
 const ROOT: u32 = 0;
 const ROOT_SEED: u64 = 0x5e1d_0f1a_17e5_3a11;
@@ -317,10 +358,17 @@ pub struct Context {
     state: FastMap<u64, Stored>,
     spin_controls: FastMap<NodeId, spin::State>,
     windows: u32,
+    /// The modal windows that are open, in the order they opened.
+    modals: Vec<NodeId>,
+    /// A popup is open in what's being built: Escape closes it, and not the modal window it's in.
+    popup_open: bool,
     problems: Vec<Problem>,
     scratch: String,
     class_sets: ClassSets,
     pending_classes: String,
+    styles: Styles,
+    /// The tag of the [`Kind::Element`] placed next.
+    pending_tag: String,
     pending_id: Option<u64>,
     pending_open: bool,
     pending_at: Option<(f32, f32)>,
@@ -446,12 +494,16 @@ impl Context {
             state: FastMap::default(),
             spin_controls: FastMap::default(),
             windows: 0,
+            modals: Vec::new(),
+            popup_open: false,
             problems: Vec::new(),
             scratch: String::new(),
             dock_stacks: Vec::new(),
             dock_tabs: Vec::new(),
             class_sets: ClassSets::default(),
             pending_classes: String::new(),
+            styles: Styles::default(),
+            pending_tag: String::new(),
             pending_id: None,
             pending_open: false,
             pending_at: None,
@@ -670,7 +722,9 @@ impl Context {
         slot.held = false;
         let classes = std::mem::replace(&mut slot.classes, NO_CLASSES);
         self.class_sets.release(classes);
+        self.styles.forget(s);
         if remove {
+            self.close_modals_in(doc, node);
             _ = doc.remove(node);
         }
         self.by_node.remove(&node);
@@ -760,9 +814,12 @@ impl Context {
                         t
                     }
                 };
-                let node = doc
-                    .insert_template(body, before, &template)
-                    .expect("ruin::im's elements stay in the page");
+                let node = if kind == Kind::Element {
+                    doc.create_element(body, before, &self.pending_tag, &[])
+                } else {
+                    doc.insert_template(body, before, &template)
+                }
+                .expect("ruin::im's elements stay in the page");
                 let part = |p: Option<&[u8]>| p.map(|p| child_at(doc, node, p));
                 let slot = Slot {
                     id,
@@ -857,6 +914,7 @@ impl Context {
             self.slots[s as usize].classes = new;
         }
         self.pending_classes.clear();
+        self.apply_style(doc, s);
         self.pending_at = None;
         self.pending_hints = None;
         // The icon from `Ui::icon`, shown with the class `with-icon`.
@@ -1073,7 +1131,7 @@ impl Ui<'_> {
     /// when `select`.
     fn focus_now(&mut self, node: NodeId, from: FocusFrom, select: bool) {
         let user = self.cx.user;
-        if self.doc.focus(user, Some(node), from) && select {
+        if self.doc.focus(user, Some(node), from).changed() && select {
             self.doc.select_all(user);
         }
     }
@@ -1098,10 +1156,7 @@ impl Ui<'_> {
 
     /// Whether element `node` is under a pointer.
     fn hovered(&self, node: NodeId) -> bool {
-        self.doc
-            .tree()
-            .get(node)
-            .is_some_and(|n| n.state.contains(ElementState::HOVER))
+        hovers(self.doc, node)
     }
 
     /// Places popup `popup` beside `anchor`, away from the popups placed before it this frame: see
@@ -1143,16 +1198,11 @@ impl Ui<'_> {
 
     fn response(&self, s: u32, clicked: bool, changed: bool) -> Response {
         let slot = self.slot(s);
-        let hovered = self
-            .doc
-            .tree()
-            .get(slot.node)
-            .is_some_and(|n| n.state.contains(ElementState::HOVER));
         Response {
             node: slot.node,
             clicked,
             changed,
-            hovered,
+            hovered: self.hovered(slot.node),
             held: slot.held,
             submitted: slot.input.submitted,
         }

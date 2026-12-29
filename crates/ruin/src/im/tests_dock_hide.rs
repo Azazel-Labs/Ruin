@@ -235,7 +235,7 @@ fn a_tabs_menu_closes_what_its_options_allow() {
     d.key(Key::Escape);
     let b = d.tab("B");
     d.doc.focus(User::FIRST, Some(b), FocusFrom::Keyboard);
-    let shift = Modifiers::new(true, false, false, false);
+    let shift = Modifiers::SHIFT;
     for k in [KeyEvent::down("F10", "F10"), KeyEvent::up("F10", "F10")] {
         d.doc
             .input(User::FIRST, crate::document::Input::Key(k.with_mods(shift)));

@@ -37,8 +37,11 @@ impl Host {
         let damage = self.page.update(viewport());
         let changed = damage != crate::document::Damage::None;
         self.page.give_back_damage(damage);
-        self.panel
-            .follow(&mut self.overlay, &mut self.page, PageFrame::new(changed, 1.0));
+        self.panel.follow(
+            &mut self.overlay,
+            &mut self.page,
+            PageFrame::new(1.0).with_changed(changed),
+        );
         let damage = self.overlay.update(viewport());
         self.overlay.give_back_damage(damage);
     }
@@ -131,6 +134,74 @@ fn a_recording_ends_at_its_slowest_frame_with_what_to_change() {
 }
 
 #[test]
+fn a_saved_recording_opens_beside_another_page() {
+    let mut host = Host::new();
+    host.panel.set_saves_to_host(true);
+    host.record();
+    host.fix().reel.ask.set(Some(Recorder::Save));
+    host.frame();
+    let saved = host.panel.take_save().expect("the button saves it").bytes;
+    let recording = crate::render::Recording::load(&saved).unwrap();
+    let n = recording.frames().len();
+    assert!((0..n).all(|i| recording.has_drawing(i)));
+    // Only the slowest frame, which recording ends at, had its costs counted.
+    let uncounted: Vec<usize> = (0..n).filter(|&i| !recording.frames()[i].counted()).collect();
+    assert_eq!(uncounted.len(), n - 1);
+    // Its elements say what styles them, as they do in the page it was recorded in.
+    let glow = |c: &crate::render::capture::FrameCapture| {
+        let glow = c.page.elements.iter().find(|e| e.label == "div#glow").unwrap();
+        glow.declarations.iter().any(|d| d.text.contains("radial-gradient"))
+    };
+    assert!(glow(&recording.capture(0, 1.0).unwrap()));
+
+    // Another program, showing another page.
+    let mut page = Document::from_html("other.html", "<p id=\"a\">Another</p><p>page</p>");
+    let (overlay, panel) = InspectorPanel::create(&mut page);
+    let mut other = Host { page, overlay, panel };
+    other.frame();
+    other.panel.show_recording(recording);
+    other.panel.show_section("Draw");
+    let first = other.panel.recorder().frames()[0].frame;
+    other.fix().reel.pinned.set(Some(first));
+    other.frame();
+    other.frame();
+    let fix = other.fix();
+    assert!(fix.drawn.peek(), "{}", fix.did.peek());
+    assert_eq!(fix.bars.peek().len(), n);
+    let cards = fix.cards.peek();
+    let i = cards
+        .iter()
+        .position(|r| r.card.why.contains("radial-gradient") || r.card.css.contains("radial-gradient"));
+    let i = i.expect("the gradient has a card");
+    // It's shown on the picture, and has nothing to do with the page there.
+    assert!(cards.iter().all(|r| r.card.change.is_none()));
+    let before = other.panel.selected();
+    other.ask(Ask::Show(i));
+    assert!(!other.fix().marks.peek().is_empty());
+    assert_eq!(other.panel.selected(), before);
+
+    // A frame's costs are counted from the file when it's gone to, and no other's.
+    let &[.., before, last] = &uncounted[..] else {
+        panic!("{uncounted:?}")
+    };
+    other.panel.show_section("Cost");
+    other.panel.reflector.show_recorded(Some(last));
+    other.frame();
+    let frames = other.panel.recorder().frames();
+    assert!(frames[last].counted() && !frames[before].counted());
+    let glow = frames[last].elements.iter().find(|e| {
+        let element = e.element.as_ref();
+        element.is_some_and(|e| e.label == "div#glow")
+    });
+    assert!(
+        glow.is_some_and(|g| g.cost.cost > 0.0 && g.rect.is_some()),
+        "{:?}",
+        frames[last]
+    );
+    assert_eq!(other.panel.cost_report(), Some(&frames[last]));
+}
+
+#[test]
 fn a_change_is_tried_on_the_page_weighed_and_undone() {
     let mut host = Host::new();
     host.record();
@@ -202,6 +273,8 @@ fn the_slow_moment_is_told_against_the_usual_frame() {
         "No frame was slow enough to see. The slowest was frame 7: 0.8 ms of the 16.7 ms a 60 Hz screen waits."
     );
     assert_eq!(headline(9.0, 0.0, None, 7), "The slowest moment was frame 7: 9.0 ms.");
+    let unknown = headline(0.0, 0.0, None, 7);
+    assert!(unknown.starts_with("No times are known here"), "{unknown}");
 }
 
 /// An icon is told by its button's words, and what has no words near it by an id or a class.

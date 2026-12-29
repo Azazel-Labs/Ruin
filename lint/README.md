@@ -25,14 +25,16 @@ match mixer.set_volume(60) {
 }
 ```
 
-A setter that can't tell whether anything changed, because what it takes can't be compared, says `Changed`. Setters
-from before this rule answer in other ways; `scripts/lint-old.txt` lists them until they change.
+A setter that can't tell whether anything changed, because what it takes can't be compared, says `Changed`. In C a setter
+returns `RuinChange`: `RUIN_CHANGED`, `RUIN_UNCHANGED`, or `RUIN_CHANGE_FAILED`, which is 0, with the reason in
+`ruin_last_error`.
 
 **A bool parameter can be read at the call.** `focus_next(user, true)` doesn't say what's true, and
 `focus_next(user, Toward::Previous)` does, so a parameter like that is an enum. A bool is fine where the function's name says
-what it turns on or off: as the last parameter and the only bool of a `set_`, `show_`, `enable_` or `open_` function, such
+what it turns on or off: as the last parameter and the only bool of a `set_`, `show_` or `enable_` function, such
 as `set_visible(true)` or `set_class(node, "open", true)`, or as the one parameter of a builder's method, such as
-`.closable(true)`.
+`.closable(true)`. For a caller that has a bool, `ruin_css::when!(Hex: Rgba else Rgb)` gives an enum of two
+`Hex::when(alpha)`.
 
 The rules look at public functions in `crates/` and `plugins/`, at `ruin.h`, and at the examples in C. C++ and C# aren't
 looked at for these two: engines have styles of their own there. Nor is what's inside the libraries, such as

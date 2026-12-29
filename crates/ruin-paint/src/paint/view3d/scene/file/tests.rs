@@ -88,6 +88,14 @@ fn a_file_is_the_scene_built_by_hand() {
 }
 
 #[test]
+fn a_camera_with_a_height_is_orthographic() {
+    let file = SceneFile::read("top.scene", r#"<scene><camera eye="0 50 0" height="12.5" /></scene>"#);
+    assert_eq!(file.diagnostics, []);
+    let camera = Camera::look_at([0.0, 50.0, 0.0], [0.0; 3]).orthographic(12.5);
+    assert_eq!(file.camera, Some(camera));
+}
+
+#[test]
 fn what_is_wrong_is_said_where_it_is_and_the_rest_is_read() {
     let text = r#"<scene>
   <spere center="0 0 0" radius="1" />
@@ -123,7 +131,10 @@ fn what_is_wrong_is_said_where_it_is_and_the_rest_is_read() {
             (
                 "invalid-camera",
                 7,
-                Some("its eye must be apart from its target, its `fov` between 0 and 180 and its `near` more than 0")
+                Some(
+                    "its eye must be apart from its target, its `fov` between 0 and 180, and its `near` and `height` \
+                     more than 0"
+                )
             ),
             ("planned-element", 8, None),
         ]

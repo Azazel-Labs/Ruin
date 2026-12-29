@@ -38,13 +38,13 @@ fn a_page_with_problems_answers_on_one_line() {
     let mut page = Page::new("typo.html", "<body style=\"justify-\n<p>one</p><p>two</p>");
     page.update(200.0, 100.0, 0.0);
     let canvas = Canvas::new(200.0, (200.0, 100.0), 100.0, 1.0, CPU_MAX_SIDE);
-    let json = drawn_json(&canvas, "wasm", true, 1.0, 2.0, None, &mut page, "null");
+    let json = drawn_json(&canvas, "wasm", PageUpdate::Changed, 1.0, 2.0, None, &mut page, "null");
     assert!(json.starts_with("{\"width\":200,\"height\":100,"), "{json}");
     assert!(!json.contains('\n'), "{json}");
     assert!(json.contains("\"severity\":\"error\""), "{json}");
     // The next drawing leaves them out, as they're the same.
     page.update(200.0, 100.0, 0.1);
-    let json = drawn_json(&canvas, "wasm", true, 1.0, 2.0, None, &mut page, "null");
+    let json = drawn_json(&canvas, "wasm", PageUpdate::Changed, 1.0, 2.0, None, &mut page, "null");
     assert!(
         json.ends_with("\"diagnostics\":null,\"render\":null,\"inspector\":null}"),
         "{json}"
@@ -68,12 +68,12 @@ fn a_drawing_says_why_the_renderer_built_it_again_and_for_which_element() {
         ..Default::default()
     });
     assert_eq!(
-        render_json(&page.doc, true),
+        render_json(&page.doc, PageUpdate::Changed),
         "{\"path\":\"rebuilt\",\"fallback\":\"transform-changed\",\"why\":\"a transform started or stopped \
          following a transition, or a 3D one turned into or out of view\",\"element\":\"div#map\"}"
     );
     // A frame that changed nothing says nothing of it.
-    assert_eq!(render_json(&page.doc, false), "null");
+    assert_eq!(render_json(&page.doc, PageUpdate::Unchanged), "null");
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn a_drawing_says_what_the_gpu_took_and_how_it_was_measured() {
     let busy = drawn_json(
         &canvas,
         "webgpu",
-        true,
+        PageUpdate::Changed,
         1.0,
         2.0,
         Some(GpuTime::Busy(0.5)),
@@ -95,7 +95,7 @@ fn a_drawing_says_what_the_gpu_took_and_how_it_was_measured() {
     let latency = drawn_json(
         &canvas,
         "webgpu",
-        true,
+        PageUpdate::Changed,
         1.0,
         2.0,
         Some(GpuTime::Latency(4.0)),
@@ -103,7 +103,7 @@ fn a_drawing_says_what_the_gpu_took_and_how_it_was_measured() {
         "null",
     );
     assert!(latency.contains("\"gpu_ms\":4.000,\"gpu\":\"latency\","), "{latency}");
-    let none = drawn_json(&canvas, "wasm", true, 1.0, 2.0, None, &mut page, "null");
+    let none = drawn_json(&canvas, "wasm", PageUpdate::Changed, 1.0, 2.0, None, &mut page, "null");
     assert!(none.contains("\"gpu_ms\":null,\"gpu\":null,"), "{none}");
 }
 
@@ -202,7 +202,7 @@ fn retained_cpu_scaling_survives_patches_clock_changes_splices_and_canvas_resize
     let mut storage = None;
     for step in 0..8 {
         match step {
-            2 => page.doc.set_hovered(User::FIRST, Some(a)),
+            2 => _ = page.doc.set_hovered(User::FIRST, Some(a)),
             3 => {
                 page.doc.insert_html(a, None, "<span>Added</span>").unwrap();
             }
@@ -411,7 +411,7 @@ fn input_answers_for_the_browser() {
         let r = page.doc.element_rect(page.doc.element_by_id(id).unwrap()).unwrap();
         (r.x + r.w / 2.0, r.y + r.h / 2.0)
     };
-    let mouse = |at: (f32, f32), t: f64| pointer("mouse", false, 1, at, 0.0, (0.0, 0.0), 0.0, (1.0, 1.0), t);
+    let mouse = |at: (f32, f32), t: f64| pointer("mouse", 0, 1, at, 0.0, (0.0, 0.0), 0.0, (1.0, 1.0), t);
     let save = center(&page, "save");
     let json = page.input(1, Input::PointerMove(mouse(save, 0.0)));
     assert!(
@@ -471,13 +471,10 @@ fn input_answers_for_the_browser() {
     let json = page.input(1, Input::Text("x"));
     assert!(json.contains("\"typing\":null"), "{json}");
     assert_eq!(
-        pointer("pen", true, 2, (0.0, 0.0), 0.5, (0.0, 0.0), 0.0, (0.0, 0.0), 0.0).kind,
+        pointer("pen", PEN_ERASER, 2, (0.0, 0.0), 0.5, (0.0, 0.0), 0.0, (0.0, 0.0), 0.0).kind,
         PointerKind::Eraser
     );
-    assert_eq!(
-        modifiers(16 | 1),
-        Modifiers::new(true, false, false, false).with_alt_graph(true)
-    );
+    assert_eq!(modifiers(16 | 1), Modifiers::SHIFT.with_alt_graph(true));
 }
 
 /// The animation stress page fades 4800 turning tiles: each multiplies its own alpha, with no layer (which,
@@ -529,17 +526,7 @@ fn long_presses_on_a_phone_leave_every_sample_working() {
                     let (x, y) = (size.0 * fx, (size.1.min(700.0)) * fy);
                     let user = 1;
                     let at = |dx: f32, dy: f32, t: f64| {
-                        pointer(
-                            "touch",
-                            false,
-                            7,
-                            (x + dx, y + dy),
-                            0.6,
-                            (0.0, 0.0),
-                            0.0,
-                            (38.0, 41.0),
-                            t,
-                        )
+                        pointer("touch", 0, 7, (x + dx, y + dy), 0.6, (0.0, 0.0), 0.0, (38.0, 41.0), t)
                     };
                     let base = 1234.5;
                     page.input(
@@ -613,7 +600,7 @@ fn click_button(page: &mut Page, label: &str, time: f64) {
         }
         n = page.doc.tree().node(node).parent();
     }
-    let mouse = |t: f64| pointer("mouse", false, 1, at, 0.0, (0.0, 0.0), 0.0, (1.0, 1.0), t);
+    let mouse = |t: f64| pointer("mouse", 0, 1, at, 0.0, (0.0, 0.0), 0.0, (1.0, 1.0), t);
     page.input(1, Input::PointerMove(mouse(time)));
     let button = ruin::Button::Primary;
     page.input(
@@ -645,7 +632,7 @@ fn click_node(page: &mut Page, node: ruin::NodeId, time: f64) -> String {
         }
         n = page.doc.tree().node(k).parent();
     }
-    let mouse = |t: f64| pointer("mouse", false, 1, at, 0.0, (0.0, 0.0), 0.0, (1.0, 1.0), t);
+    let mouse = |t: f64| pointer("mouse", 0, 1, at, 0.0, (0.0, 0.0), 0.0, (1.0, 1.0), t);
     // Frames run between the browser's events, as they do there.
     page.input(1, Input::PointerMove(mouse(time)));
     page.update(800.0, 600.0, time + 0.01);
@@ -846,7 +833,7 @@ fn the_drag_sample_takes_tasks_and_images() {
         let r = page.doc.element_rect(page.doc.element_by_id(id).unwrap()).unwrap();
         (r.x + r.w / 2.0, r.y + r.h / 2.0)
     };
-    let mouse = |at: (f32, f32), t: f64| pointer("mouse", false, 1, at, 0.0, (0.0, 0.0), 0.0, (1.0, 1.0), t);
+    let mouse = |at: (f32, f32), t: f64| pointer("mouse", 0, 1, at, 0.0, (0.0, 0.0), 0.0, (1.0, 1.0), t);
     // "Add tests" in Doing, to Done.
     let from = center(&page, "tests");
     let done = center(&page, "done");

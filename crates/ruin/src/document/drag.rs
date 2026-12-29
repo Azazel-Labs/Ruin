@@ -18,8 +18,8 @@
 //! it's dropped there, placed among the target's draggable children where it was let go: a board of cards or a
 //! list to reorder, with no code.
 //!
-//! CSS sees it all: `:dragging` is the element being dragged, `:drop` every target that takes the drag going on,
-//! and `:drop(active)` the one it would land on now. The event log has [`EventKind::DragStart`] and
+//! CSS sees it all: `:-ruin-drag` is the element being dragged, `:-ruin-drop` every target that takes the drag going on,
+//! and `:-ruin-drop(active)` the one it would land on now. The event log has [`EventKind::DragStart`] and
 //! [`EventKind::DragEnd`] on what's dragged, [`EventKind::DragEnter`] and [`EventKind::DragLeave`] on targets, and
 //! [`EventKind::Drop`] on the one it lands on; [`Document::dropped`] has what was dropped until the next update.
 //!
@@ -28,6 +28,7 @@
 //! cursor for a drop or for none.
 
 use crate::dom::{Diagnostic, ElementState, NodeId, USERS};
+use crate::{Change, SetError};
 
 use crate::document::events::{Event, EventKind};
 use crate::document::focus::{KeyOutcome, User};
@@ -296,7 +297,7 @@ pub struct Drag {
 #[derive(Debug)]
 pub(crate) struct DragState {
     drag: Drag,
-    /// The targets that take it, for `:drop`.
+    /// The targets that take it, for `:-ruin-drop`.
     targets: Vec<NodeId>,
     /// An element dragged on the page: where it was taken (the press) and the offset it had then, which it gets
     /// back; whether it follows the pointer.
@@ -334,18 +335,18 @@ impl Document {
     }
 
     /// Replaces what `user`'s drag carries (an element's, as it starts: a whole selection rather than the one
-    /// pressed), and finds again what takes it. Returns false when they aren't dragging.
-    pub fn set_drag_data(&mut self, user: User, data: DragData) -> bool {
+    /// pressed), and finds again what takes it. Fails when they aren't dragging.
+    pub fn set_drag_data(&mut self, user: User, data: DragData) -> Change {
         let Some(s) = self.drags.users[user.index()].as_mut() else {
-            return false;
+            return Change::Failed(SetError::Gone);
         };
-        s.drag.data = data;
+        let change = Change::set(&mut s.drag.data, data);
         self.find_targets(user);
         let at = self.drags.users[user.index()]
             .as_ref()
             .map_or((0.0, 0.0), |s| s.drag.at);
         self.move_drag(user, at);
-        true
+        change
     }
 
     /// Ends `user`'s drag without dropping it: an element dragged on the page goes back where it was.
@@ -575,7 +576,7 @@ impl Document {
         }
     }
 
-    /// Finds the targets that take `user`'s drag, for `:drop`: one walk of the page as the drag starts, or its
+    /// Finds the targets that take `user`'s drag, for `:-ruin-drop`: one walk of the page as the drag starts, or its
     /// data changes.
     fn find_targets(&mut self, user: User) {
         let Some(s) = self.drags.users[user.index()].as_ref() else {
@@ -622,7 +623,7 @@ impl Document {
         None
     }
 
-    /// Puts the drag states (`:dragging`, `:drop`, `:drop(active)`) on the elements every drag going on gives
+    /// Puts the drag states (`:-ruin-drag`, `:-ruin-drop`, `:-ruin-drop(active)`) on the elements every drag going on gives
     /// them, and takes them off the rest.
     fn mark_drags(&mut self) {
         let mut want: Vec<(NodeId, ElementState)> = Vec::new();
@@ -685,7 +686,7 @@ impl Document {
     /// Adds an event to the log, when it's on.
     fn log(&mut self, user: User, node: NodeId, kind: EventKind) {
         if self.events.enabled() {
-            self.emit_event(Event { user, node, kind });
+            self.emit_event(Event::new(user, node, kind));
         }
     }
 }
@@ -707,10 +708,10 @@ mod tests {
         body { margin: 0 }
         div { height: 40px }
         .card { width: 60px; background: #ccc }
-        .card:dragging { background: #888 }
+        .card:-ruin-drag { background: #888 }
         .zone { background: #eee }
-        .zone:drop { background: #cfc }
-        .zone:drop(active) { background: #0c0 }
+        .zone:-ruin-drop { background: #cfc }
+        .zone:-ruin-drop(active) { background: #0c0 }
     </style></head><body>
         <div class="card" id="card" draggable="true" drag-type="card" drag-value="7"></div>
         <div class="zone" id="cards" dropzone="card"></div>
@@ -902,9 +903,9 @@ mod tests {
             .collect();
         assert_eq!(drags, vec![(card, EventKind::DragStart), (cards, EventKind::DragEnter)]);
         step(&mut doc);
-        assert_ne!(background(&doc, "cards"), idle, ":drop(active) restyles");
+        assert_ne!(background(&doc, "cards"), idle, ":-ruin-drop(active) restyles");
         assert_eq!(background(&doc, "images"), idle);
-        assert_ne!(background(&doc, "card"), card_idle, ":dragging restyles");
+        assert_ne!(background(&doc, "card"), card_idle, ":-ruin-drag restyles");
         // It's drawn over the page it moves across, as the user agent's style sheet has it.
         let raised = doc.current().unwrap().styles.get(card).unwrap();
         assert_eq!(raised.z_index, Some(i32::MAX));

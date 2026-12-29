@@ -48,6 +48,37 @@ mod parts {
     }
 }
 
+/// Those listed are the app's own whatever widgets Ruin has, and the widgets are there where they aren't listed.
+#[test]
+fn a_listed_component_goes_before_a_widget_of_its_name() {
+    fn pane(ui: &mut Ui, doc: &mut Document, parent: NodeId) -> NodeId {
+        ui.element(doc, parent, "<section class=\"mine\"></section>")
+    }
+    fn tooltip(ui: &mut Ui, doc: &mut Document, parent: NodeId, text: &str) -> NodeId {
+        let text = text.to_owned();
+        ui! { ui, doc, parent; [text] tip @ i { text("{}", text) } }
+        tip
+    }
+    fn button(ui: &mut Ui, doc: &mut Document, parent: NodeId) -> NodeId {
+        ui.element(doc, parent, "<b></b>")
+    }
+    let (mut doc, mut ui) = mounted();
+    let root = ui.root();
+    ui! { &mut ui, &mut doc, root; [] use [pane, tooltip, button]
+        pane() { p { "in it" } }
+        tooltip("Writes the file")
+        div { button() }
+        button.plain { "an element" }
+    }
+    ui! { &mut ui, &mut doc, root; [] button("Save") }
+    let of = |n: NodeId| -> Vec<String> { doc.tree().children(n).map(|n| doc.selector(n)).collect() };
+    let made: Vec<NodeId> = doc.tree().children(root).collect();
+    assert_eq!(of(root)[..4], ["section.mine", "i", "div", "button.plain"]);
+    assert_eq!(of(made[0]), ["p"]);
+    assert_eq!(of(made[2]), ["b"]);
+    assert!(of(root)[4].starts_with("button.ru-"), "{:?}", of(root));
+}
+
 #[test]
 fn components_of_the_apps_own_take_arguments_children_and_handlers() {
     let (mut doc, mut ui) = mounted();
@@ -71,11 +102,7 @@ fn components_of_the_apps_own_take_arguments_children_and_handlers() {
     gold.set(7);
     ui.flush(&mut doc);
     assert_eq!(text(&doc, cards[1]), "Again7 gold");
-    let activated = Event {
-        user: User::FIRST,
-        node: c,
-        kind: EventKind::Activated,
-    };
+    let activated = Event::new(User::FIRST, c, EventKind::Activated);
     ui.dispatch(&mut doc, &activated);
     assert_eq!(opened.get(), 1);
 }
@@ -98,11 +125,7 @@ fn on_handlers_take_their_events_and_the_pointer_coming_and_going() {
     }
     ui.update(&mut doc);
     let inner = doc.tree().children(pad).next().unwrap();
-    let at = |node, kind| Event {
-        user: User::FIRST,
-        node,
-        kind,
-    };
+    let at = |node, kind| Event::new(User::FIRST, node, kind);
     // Events from inside come up to the handler; others go by it.
     assert!(ui.dispatch(&mut doc, &at(inner, EventKind::Press { x: 1.0, y: 1.0 })));
     assert!(!ui.dispatch(&mut doc, &at(pad, EventKind::Release)));
@@ -263,7 +286,7 @@ fn scene_nodes_take_handlers_their_clicks_and_presses_bubble_up_their_groups() {
     let root = doc.element_by_id("ui").unwrap();
     let view = doc.element_by_id("v").unwrap();
     let mut ui = Ui::mount(&mut doc, root).unwrap();
-    doc.set_camera(view, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
+    doc.set_camera3d(view, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
     let seen: Rc<RefCell<Vec<&str>>> = Rc::default();
     let over = Rc::new(Cell::new(false));
     let (s, s2, s3, o) = (seen.clone(), seen.clone(), seen.clone(), over.clone());

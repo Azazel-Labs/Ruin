@@ -1,6 +1,8 @@
 //! Big and scaled text, drawn from glyphs' distance fields.
 
 use super::*;
+use crate::fx::Polyline;
+use crate::style::computed::FontStyle;
 use crate::text::{
     FIELD_EM, FIELD_FROM, FIELD_RANGE, GlyphSource, OutlineSegment, TextFields, band_coverage, field_coverage,
     glyph_field, sized_field, stroke_field, stroke_from,
@@ -72,7 +74,7 @@ fn masks_of_letters_that_start_too_far_away_are_empty() {
             vec![(0..4).map(|i| OutlineSegment::Line([p[i], p[(i + 1) % 4]])).collect()].into()
         }
     }
-    let font = TextEngine::new().choose(&[], 400, false).font;
+    let font = TextEngine::new().choose(&[], 400, FontStyle::Normal).font;
     let most = cpu::MAX_PATH_MASK;
     for far in [1e7, 1e9, 1e12, 1e30] {
         for (bar, size) in [
@@ -286,7 +288,10 @@ fn a_clips_mask_has_an_end_however_far_apart_its_parts_are() {
     // More parts than are covered from their edges.
     let square = |x: f32, y: f32| {
         let mut b = PathBuilder::new();
-        b.polyline(&[[x, y], [x + 40.0, y], [x + 40.0, y + 40.0], [x, y + 40.0]], true);
+        b.polyline(
+            &[[x, y], [x + 40.0, y], [x + 40.0, y + 40.0], [x, y + 40.0]],
+            Polyline::Closed,
+        );
         ClipPart::new(Arc::new(b.finish()), FillRule::NonZero)
     };
     let mask = |at: &[[f32; 2]]| {

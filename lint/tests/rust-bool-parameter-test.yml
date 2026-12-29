@@ -7,6 +7,7 @@ valid:
   - "impl D { pub fn key_down(&mut self, user: User, key: Key, press: Press) {} }"
   - "impl D { pub(crate) fn walk(&self, back: bool) {} }"
   - "impl D { pub fn hidden(&self) -> bool {} }"
+  - "impl Hex { pub fn when(alpha: bool) -> Hex {} }"
 invalid:
   - "impl D { pub fn focus_next(&mut self, user: User, back: bool) {} }"
   - "impl D { pub fn set_loop(&mut self, on: bool, times: u32) -> Change {} }"

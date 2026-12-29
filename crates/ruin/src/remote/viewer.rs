@@ -23,6 +23,17 @@ const MOST_PIXELS: f32 = 134_217_728.0;
 /// The largest number a frame's shapes have, in its own pixels.
 const FURTHEST: f32 = 1e7;
 
+/// Which element [`Viewer::pick`] finds at a point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PickBy {
+    /// The one that takes the pointer there.
+    Pointer,
+    /// The one painted there, whether or not it takes the pointer.
+    Paint,
+}
+
+ruin_css::when!(PickBy: Paint else Pointer);
+
 /// The computer's end of a [`Link`]: it asks the app at the other end about its pages, and hears what it answers.
 ///
 /// Nothing waits here either: ask, and [`Viewer::poll`] gives the answers as they come. `ruin capture --from` is a
@@ -164,12 +175,12 @@ impl Viewer {
     }
 
     /// Asks which element of page `page` is at (`x`, `y`), in CSS pixels, as the page is now: the one that takes the
-    /// pointer there, or the one `painted` there.
-    pub fn pick(&mut self, page: u32, x: f32, y: f32, painted: bool) -> u32 {
+    /// pointer there, or the one painted there.
+    pub fn pick(&mut self, page: u32, x: f32, y: f32, by: PickBy) -> u32 {
         self.ask(&Ask::Pick {
             page,
             at: (x, y),
-            painted,
+            painted: by == PickBy::Paint,
         })
     }
 

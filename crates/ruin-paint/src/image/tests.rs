@@ -149,7 +149,7 @@ fn what_is_not_an_image_says_why() {
     malformed(&dds[..140], "DDS: ");
     assert_eq!(Image::from_rgba8(0, 4, Vec::new()).unwrap_err(), Error::Size(0, 4));
     assert!(Image::from_rgba8(2, 2, vec![0; 15]).is_err());
-    assert!(Image::from_blocks(8, 8, Format::Bc1, vec![vec![0; 31]], false).is_err());
+    assert!(Image::from_blocks(8, 8, Format::Bc1, vec![vec![0; 31]], Alpha::Straight).is_err());
     // Every cut of every fixture fails or decodes, never panics.
     for name in [
         "rgba.qoi",

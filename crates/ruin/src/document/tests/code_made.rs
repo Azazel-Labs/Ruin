@@ -38,11 +38,11 @@ fn what_code_makes_is_checked_as_markup_is() {
         ("style", "colr: red"),
     ];
     let dvi = doc.create_element(body, None, "dvi", &attrs).unwrap();
-    assert!(doc.set_site(dvi, at(12, 3)));
+    assert!(doc.set_site(dvi, at(12, 3)).changed());
     let input = doc
         .create_element(body, None, "input", &[("type", "txt"), ("inputmode", "number")])
         .unwrap();
-    assert!(doc.set_site(input, at(13, 5)));
+    assert!(doc.set_site(input, at(13, 5)).changed());
     // Custom elements have attributes of their own.
     doc.create_element(body, None, "my-dial", &[("angle", "3")]).unwrap();
     assert_eq!(
@@ -136,7 +136,7 @@ fn a_fieldset_that_code_disables_is_told() {
     let body = doc.body().unwrap();
     doc.create_element(body, None, "button", &[("disabled", "")]).unwrap();
     let fieldset = doc.create_element(body, None, "fieldset", &[("disabled", "")]).unwrap();
-    assert!(doc.set_site(fieldset, at(3, 1)));
+    assert!(doc.set_site(fieldset, at(3, 1)).changed());
     assert_eq!(
         told(&mut doc),
         ["menu.luax:3:1 unsupported-attribute: `disabled` on a `<fieldset>` doesn't disable what's in it"]

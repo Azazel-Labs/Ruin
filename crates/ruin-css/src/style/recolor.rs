@@ -81,7 +81,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         custom_layout,
         host_look,
         // The app's to read: nothing of the page is painted by it.
-        bend: _,
+        host_bend: _,
         transform,
         individual_transforms,
         motion,
@@ -169,7 +169,9 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         spacing,
         text_box,
         touch_action,
+        spatial,
         scrollbar_width,
+        overlay,
         overscroll,
         scrollbar_color,
         color_adjust: _,
@@ -337,7 +339,9 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *spacing == b.spacing
         && *text_box == b.text_box
         && *touch_action == b.touch_action
+        && *spatial == b.spatial
         && *scrollbar_width == b.scrollbar_width
+        && *overlay == b.overlay
         && *overscroll == b.overscroll
         && *scrollbar_color == b.scrollbar_color
         && *svg == b.svg

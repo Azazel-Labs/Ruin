@@ -1,5 +1,6 @@
 //! The `ruin` command.
 
+use crate::samples::PageFrom;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, OnceLock};
@@ -23,6 +24,8 @@ mod deck_tests;
 mod gpu_time;
 mod help;
 mod inspect;
+#[cfg(test)]
+mod level_editor_tests;
 #[cfg(test)]
 mod library_tests;
 #[cfg(test)]
@@ -50,6 +53,7 @@ mod samples3d_tests;
 mod scale_tests;
 #[cfg(test)]
 mod touch_tests;
+mod upgrade;
 #[cfg(test)]
 mod widgets_sample_tests;
 
@@ -74,7 +78,10 @@ struct Args {
     remote: Option<inspect::Who>,
     cast: bool,
     cast_code: Option<String>,
+    /// The device `capture` captures from, or the Ruin `upgrade` starts at.
     from: Option<String>,
+    /// `ruin upgrade --write`: changes the files, rather than only saying how.
+    write: bool,
     code: Option<String>,
     page_name: Option<String>,
     open: bool,
@@ -204,6 +211,7 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
         cast: false,
         cast_code: None,
         from: None,
+        write: false,
         code: None,
         page_name: None,
         open: true,
@@ -304,6 +312,11 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
                     .filter(|n: &u32| (1..=10_000).contains(n))
                     .ok_or_else(|| format!("bad --frames `{v}`: expected 1 to 10000"))?;
             }
+            "--frame" => {
+                let v = it.next().ok_or("--frame needs a recorded frame's number")?;
+                let n = v.parse().map_err(|_| format!("bad --frame `{v}`: expected a number"))?;
+                args.capture.frame = Some(n);
+            }
             "--top" => {
                 let v = it.next().ok_or("--top needs a number")?;
                 args.capture.top = v.parse().map_err(|_| format!("bad --top `{v}`: expected a number"))?;
@@ -364,6 +377,10 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             "--remote-network" => args.remote = Some(inspect::Who::Network),
             "--cast" => args.cast = true,
             "--cast-network" => args.cast_code = Some(it.next().ok_or("--cast-network needs a code")?),
+            "--from" if args.command == "upgrade" => {
+                args.from = Some(it.next().ok_or("--from needs a version, such as 0.220")?)
+            }
+            "--write" if args.command == "upgrade" => args.write = true,
             "--from" => args.from = Some(it.next().ok_or("--from needs a device's address")?),
             "--code" => args.code = Some(it.next().ok_or("--code needs the code the device shows")?),
             "--page" => args.page_name = Some(it.next().ok_or("--page needs a page's name")?),
@@ -498,7 +515,11 @@ fn run(args: Args) -> Result<ExitCode, String> {
             }
             match &args.export {
                 Some(dir) => playground::export(dir)?,
-                None => playground::serve(args.port.unwrap_or(8642), args.open)?,
+                None => playground::serve(args.port.unwrap_or(8642), |url| {
+                    if args.open {
+                        playground::open_in_browser(url);
+                    }
+                })?,
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -514,6 +535,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
         }
         "render" | "check" | "dump" => draw(&args),
         "cook" => cook(&args),
+        "upgrade" => upgrade::run(args.page.as_deref(), args.from.as_deref(), args.write),
         other => Err(help::unknown_command(other)),
     }
 }
@@ -580,7 +602,7 @@ fn view(args: Args) -> Result<ExitCode, String> {
     // A sample built from Rust, unless there's a file by that name, or one of Ruin's own examples a small
     // app drives (which isn't reloaded when its file changes).
     let built = samples::SAMPLES.iter().any(|(n, html)| *n == name && html.is_empty()) && !page.exists();
-    let app_name = samples::app_name(&page, built).filter(|n| samples::has_app(n));
+    let app_name = samples::app_name(&page, PageFrom::when(built)).filter(|n| samples::has_app(n));
     if let Some(name) = app_name {
         let doc = if built {
             samples::document(&name, "")
@@ -701,7 +723,7 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
     // popup's place, a log's lines in view) it reads back the next.
     let mut canvases = None;
     let app = (!args.browser)
-        .then(|| samples::app_name(&page, built))
+        .then(|| samples::app_name(&page, PageFrom::when(built)))
         .flatten()
         .and_then(|n| samples::app(&n, doc));
     if let Some(mut app) = app {
@@ -721,6 +743,7 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
     diagnostics.extend(frame.diagnostics.iter().cloned());
     if args.command == "check" {
         diagnostics.extend(doc.lints());
+        diagnostics.extend(upgrade::old_names(doc));
         diagnostics.extend(doc.mark_lints(args.viewport));
     }
     if args.access {

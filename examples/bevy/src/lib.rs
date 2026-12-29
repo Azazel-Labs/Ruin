@@ -70,7 +70,7 @@ pub use picture::PageImage;
 pub use render::{DrawPages, DrawPanels};
 pub use ruin::bind;
 pub use ruin::paint::Blend;
-pub use ruin::render::WorldPointer;
+pub use ruin::render::{Bend, WorldPointer};
 pub use ruin::{self, Document, EventKind, FocusFrom, NodeId, User};
 pub use voice::RuinSpoken;
 

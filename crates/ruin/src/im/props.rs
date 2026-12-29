@@ -9,7 +9,7 @@ use crate::components::{
 };
 use crate::document::{Event, EventKind, NodeId};
 
-use crate::im::{Kind, Response, Stored, Ui, mix, shown_part};
+use crate::im::{Kind, Response, Selected, Stored, Ui, mix, shown_part};
 
 /// Mixed into a grid's id to make its tooltip's.
 const TOOLTIP: u64 = 0x7001_9809;
@@ -264,7 +264,9 @@ impl Ui<'_> {
             let s = ui.widget(Kind::PropsBar, None);
             ui.inside(s, |ui| {
                 let mut r = ui.search("Search properties", &mut view.filter);
-                let m = ui.icon(icons::FILTER).tool("##modified", view.modified_only);
+                let m = ui
+                    .icon(icons::FILTER)
+                    .tool("##modified", Selected::when(view.modified_only));
                 if m.clicked() {
                     view.modified_only = !view.modified_only;
                     r.changed = true;
@@ -294,7 +296,7 @@ impl Ui<'_> {
             let mut buf = std::mem::take(&mut self.cx.scratch);
             buf.clear();
             write_props_style(view.split, &mut buf);
-            self.doc.set_attr(node, "style", Some(&*buf).filter(|b| !b.is_empty()));
+            self.cx.set_own_style(self.doc, s, &buf);
             self.cx.scratch = buf;
         }
         let props = &mut self.cx.props;

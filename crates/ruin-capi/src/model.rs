@@ -7,18 +7,19 @@
 
 use crate::document::{RuinDocument, RuinNode};
 use crate::ffi::{
-    Fail, Handle, RUIN_ERROR_FORMAT, RUIN_ERROR_PANIC, RUIN_ERROR_STATE, RUIN_OK, RuinStatus, RuinStr, free, keep,
-    last_failure, utf8, with, with_status,
+    Fail, Handle, RUIN_ERROR_FORMAT, RUIN_ERROR_PANIC, RUIN_ERROR_STATE, RUIN_OK, RuinChange, RuinStatus, RuinStr,
+    free, keep, last_failure, utf8, with, with_change, with_status,
 };
 use crate::model_calls::Held;
 use crate::model_uses::HeldUse;
+use ruin::Change;
 use ruin::bind::{Bindings, Data, Model, Value, Var};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-/// Boolean, number or string, selected by `kind`. Only the selected field is read. Input strings are copied;
-/// returned strings last until the next call on the model. All numbers use f64, as markup expressions do.
+/// A boolean, a number or text, as `kind` says. Only the field it names is read. Text given is copied;
+/// text returned lasts until the next call on the model. All numbers use f64, as markup expressions do.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct RuinModelValue {
@@ -31,7 +32,7 @@ pub struct RuinModelValue {
 
 pub const RUIN_VALUE_BOOL: u32 = 0;
 pub const RUIN_VALUE_NUMBER: u32 = 1;
-pub const RUIN_VALUE_STRING: u32 = 2;
+pub const RUIN_VALUE_TEXT: u32 = 2;
 /// A record, as an argument of a function or a handler alone: `text` is the name of its list and `number` its row there,
 /// or the record's own name and 0.
 pub const RUIN_VALUE_RECORD: u32 = 3;
@@ -41,17 +42,15 @@ impl RuinModelValue {
         match self.kind {
             RUIN_VALUE_BOOL => Ok(Value::Bool(self.boolean)),
             RUIN_VALUE_NUMBER => Ok(Value::Num(self.number)),
-            // SAFETY: the input contract supplies readable bytes for the string value.
-            RUIN_VALUE_STRING => Ok(Value::from(unsafe {
-                utf8(self.text.ptr, self.text.len, "model value")
-            }?)),
+            // SAFETY: the input contract supplies readable bytes for the text value.
+            RUIN_VALUE_TEXT => Ok(Value::from(unsafe { utf8(self.text, "model value") }?)),
             _ => Err(Fail::range("unknown model value kind")),
         }
     }
 
     pub(crate) fn from_value(value: &Value, text: RuinStr) -> Self {
         let mut result = Self {
-            kind: RUIN_VALUE_STRING,
+            kind: RUIN_VALUE_TEXT,
             boolean: false,
             number: 0.0,
             text,
@@ -149,17 +148,19 @@ pub unsafe extern "C" fn ruin_model_free(model: *mut RuinModel) {
 /// # Safety
 /// `model` is null or live and exclusively used on its owning thread. Input strings are readable for their lengths.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_model_set(model: *mut RuinModel, name: RuinStr, value: RuinModelValue) -> RuinStatus {
+pub unsafe extern "C" fn ruin_model_set(model: *mut RuinModel, name: RuinStr, value: RuinModelValue) -> RuinChange {
     // SAFETY: the caller provides an exclusive handle and readable input views.
     unsafe {
-        with_status(model, |m| {
+        with_change(model, |m| {
             let name = model_name(name)?;
             let value = value.read()?;
             if m.data.contains_key(name) {
                 return Err(Fail::new(RUIN_ERROR_STATE, format!("`{name}` is a list or a record")));
             }
             if let Some(var) = m.values.get(name) {
+                let changed = var.peek() != value;
                 var.set(value);
+                return Ok(Change::when(changed));
             } else {
                 if m.bound {
                     return Err(Fail::new(RUIN_ERROR_STATE, "register names before binding"));
@@ -168,7 +169,7 @@ pub unsafe extern "C" fn ruin_model_set(model: *mut RuinModel, name: RuinStr, va
                 m.model.value(name, &var);
                 m.values.insert(name.into(), var);
             }
-            Ok(())
+            Ok(Change::Changed)
         })
     }
 }
@@ -185,7 +186,7 @@ pub unsafe extern "C" fn ruin_model_get(model: *mut RuinModel, name: RuinStr, ou
             if out.is_null() {
                 return Err(Fail::null("model value output"));
             }
-            let name = utf8(name.ptr, name.len, "model name")?;
+            let name = utf8(name, "model name")?;
             let value = m
                 .values
                 .get(name)
@@ -291,7 +292,7 @@ pub unsafe extern "C" fn ruin_model_problems(model: *mut RuinModel) -> RuinStr {
 /// `name` is readable for its length, unchanged while the name is used.
 pub(crate) unsafe fn field_name<'a>(name: RuinStr) -> Result<&'a str, Fail> {
     // SAFETY: passed on from the caller.
-    let name = unsafe { utf8(name.ptr, name.len, "field name") }?;
+    let name = unsafe { utf8(name, "field name") }?;
     if name.split('.').all(Model::is_name) {
         Ok(name)
     } else {
@@ -308,7 +309,7 @@ pub(crate) unsafe fn field_name<'a>(name: RuinStr) -> Result<&'a str, Fail> {
 /// `name` is readable for its length, unchanged while the name is used.
 pub(crate) unsafe fn model_name<'a>(name: RuinStr) -> Result<&'a str, Fail> {
     // SAFETY: passed on from the caller.
-    let name = unsafe { utf8(name.ptr, name.len, "model name") }?;
+    let name = unsafe { utf8(name, "model name") }?;
     if Model::is_name(name) {
         Ok(name)
     } else {

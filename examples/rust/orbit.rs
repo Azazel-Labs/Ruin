@@ -10,6 +10,7 @@
 //! and sets its inputs with custom properties, `--orbit-color: gold; --orbit-comets: 3`, which cascade and
 //! transition like any other property.
 
+use ruin::fx::Polyline;
 use std::f32::consts::TAU;
 
 use ruin::fx::effect::{Effect, Frame, Inputs, Param};
@@ -65,7 +66,11 @@ impl Effect for Orbit {
 
         if track > 0.0 {
             let path: Vec<[f32; 2]> = (0..64).map(|k| at(k as f32 / 64.0)).collect();
-            fx.polyline(&path, true, &Stroke::new(1.0, color.with_alpha(color.a * track)));
+            fx.polyline(
+                &path,
+                Polyline::Closed,
+                &Stroke::new(1.0, color.with_alpha(color.a * track)),
+            );
         }
 
         // Each element starts its comets somewhere of its own, from its seed.
@@ -85,7 +90,7 @@ impl Effect for Orbit {
                 .gradient(color.with_alpha(0.0))
                 .glow(size * 2.0, 0.5)
                 .add();
-            fx.polyline_widths(&points, &widths, false, &stroke);
+            fx.polyline_widths(&points, &widths, Polyline::Open, &stroke);
             // The head: a hot white core in a glow of the comet's color.
             fx.disc(
                 at(head),

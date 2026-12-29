@@ -60,7 +60,7 @@ none of what it takes reaches the page or the game.
 | [macroquad](../examples/macroquad/README.md) | With the crate's `inspector` feature | `RuinPage::show_inspector` |
 | [Unity](../examples/unity/README.md) | In the editor and development builds, with the library `sync.py` builds | `RuinOverlay.InspectorShown` |
 | [Unreal](../examples/unreal/README.md) | In every build but Shipping | |
-| The C API | With `ruin-capi`'s `inspector` feature, once `ruin_document_enable_inspector` allows it | `ruin_document_open_inspector` |
+| The C API | With `ruin-capi`'s `inspector` feature, once `ruin_document_enable_inspector` allows it | `ruin_document_show_inspector` |
 
 An engine of your own, in Rust, keeps a `ruin::reflector::PageInspector` beside its page (feature `reflector`): offer it
 each input before the page (`input` says whether it took it), call `follow` after the page's update, then update and draw
@@ -198,6 +198,10 @@ The section shows, top down:
   opaque. Each has the CSS it comes from, with its line, and what to change it to. **Show me** marks it on the picture and
   selects its element. **Try it** makes the change on the page itself and says what painting the page costs now against
   before; press it again to take it back. Nothing is written to your files.
+  Recording takes little time from the page, as what a frame's drawing cost is counted only when you go to it.
+  A recording that you **Save** in the Cost section keeps what each frame drew. Opened later, on any machine and beside
+  any page, its frames open in all three views. **Try it** isn't offered there, as the page that was recorded isn't the
+  one open.
 - **Findings**, costliest first, each phrased as what to change: a clip that trims nothing, a draw hidden under a
   later opaque one, an offscreen layer drawn again every frame though nothing in it changed (for a 3D transform's
   projected layer, a question whether the perspective is needed), a mostly transparent gradient over much of the
@@ -242,7 +246,8 @@ From code, `FrameCapture::next_frame(&mut doc, viewport, scale)` runs the next u
 read it, and `save`/`load` keep it.
 A `FrameRecorder` that recorded the page opens any frame it kept the drawing of the same way:
 `recorder.capture(i, &mut doc, scale)`. An element's declarations are then the page's present ones, what the update
-touched isn't there, and neither is a host canvas's own drawing.
+touched isn't there, and neither is a host canvas's own drawing. `recorder.recording().save()` keeps all of it in a
+file, and `Recording::load(&bytes)?.capture(i, scale)` opens a frame of that with no page.
 Documents keep the last 240 frames' summaries whether the inspector is open or not (`Document::frame_history`;
 `set_frame_history(false)` turns it off): a fixed ring, filled in place, with no allocation per frame once full.
 C hosts call `ruin_document_capture_next_frame` before an update and `ruin_document_save_frame_capture` after it.

@@ -7,9 +7,12 @@ use crate::dom::{Atom, Atoms, ElementState, NodeId, NodeKind, Span, Tree, USERS}
 
 use crate::style::token::{Tok, Token, lowercase};
 
+mod control;
 mod sibling;
 pub(crate) use sibling::matches_indexed;
 mod attribute;
+#[cfg(test)]
+mod drag_tests;
 #[cfg(test)]
 mod sibling_tests;
 use attribute::attribute;
@@ -39,6 +42,7 @@ pub enum Combinator {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Pseudo {
     Hover,
     Active,
@@ -51,8 +55,11 @@ pub enum Pseudo {
     Enabled,
     /// A checkbox or radio button that's checked, or a select's chosen option.
     Checked,
-    /// A select whose options are open.
+    /// A select whose options are open, or a dialog or popover that's shown.
     Open,
+    /// A dialog over the page that keeps the user in it (`:modal`), and a popover that's shown (`:popover-open`).
+    Modal,
+    PopoverOpen,
     PlaceholderShown,
     /// Being dragged.
     Dragging,
@@ -131,7 +138,12 @@ const PSEUDOS: &[(&str, Pseudo)] = &[
     ("enabled", Pseudo::Enabled),
     ("checked", Pseudo::Checked),
     ("open", Pseudo::Open),
+    ("modal", Pseudo::Modal),
+    ("popover-open", Pseudo::PopoverOpen),
     ("placeholder-shown", Pseudo::PlaceholderShown),
+    ("-ruin-drag", Pseudo::Dragging),
+    ("-ruin-drop", Pseudo::Drop),
+    // What the two above were called before they followed the proposals for CSS.
     ("dragging", Pseudo::Dragging),
     ("drop", Pseudo::Drop),
     ("nav-blocked", Pseudo::NavBlocked(ElementState::NAV_BLOCKED)),
@@ -203,6 +215,7 @@ const PSEUDOS_BY: &[(&str, ElementState)] = &[
 /// The pseudo-classes Ruin supports, for the spec: the ones that take a user end in `()`.
 pub fn pseudo_classes() -> impl Iterator<Item = &'static str> {
     PSEUDOS.iter().map(|(n, _)| *n).chain([
+        "-ruin-drop()",
         "drop()",
         "nav-blocked()",
         "lang()",
@@ -261,6 +274,8 @@ impl Pseudo {
                 | Pseudo::Enabled
                 | Pseudo::Checked
                 | Pseudo::Open
+                | Pseudo::Modal
+                | Pseudo::PopoverOpen
                 | Pseudo::PlaceholderShown
                 | Pseudo::Dragging
                 | Pseudo::Drop
@@ -324,6 +339,7 @@ pub struct Compound {
 
 /// The box a selector styles: the element it matches, or one generated inside it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum PseudoElement {
     #[default]
     None = 0,
@@ -361,18 +377,39 @@ pub enum PseudoElement {
     FirstLetter = 18,
     /// `::first-line`: a block's first line of text, wherever it breaks.
     FirstLine = 19,
+    /// `::target-text`: the text a link's `#:~:text=` leads to.
+    TargetText = 20,
+    /// `::spelling-error`: text the app marks as misspelled.
+    SpellingError = 21,
+    /// `::grammar-error`: text it marks as ungrammatical.
+    GrammarError = 22,
+    /// `::highlight(name)`: text it highlights under a name, which the selector has in its [`PartTest::Named`].
+    Highlight = 23,
     /// `::scroll-button(*)`: the four of them.
-    ScrollButtons = 20,
+    ScrollButtons = 24,
+    /// A part of a form control (`::checkmark`, `::picker(select)`, `::-ruin-slider-thumb`): an element in the control,
+    /// which the selector ends in and styles as any other.
+    ControlPart = 25,
+    /// `::backdrop`, under an element over the page (a modal dialog, a popover) and over all the rest.
+    Backdrop = 26,
 }
 
 impl PseudoElement {
     /// What tells a matched rule for it from the element's own rules: 0 for those of an element, `::placeholder`'s
-    /// among them.
+    /// and a control's parts' among them.
     pub(crate) fn kind(self) -> u32 {
         match self {
-            PseudoElement::Placeholder => 0,
+            PseudoElement::Placeholder | PseudoElement::ControlPart => 0,
             other => other as u32,
         }
+    }
+
+    /// Whether it styles text where it is, without a box of its own: `::selection`, `::highlight()` and their like.
+    pub fn is_highlight(self) -> bool {
+        matches!(
+            self,
+            Self::Selection | Self::TargetText | Self::SpellingError | Self::GrammarError | Self::Highlight
+        )
     }
 }
 
@@ -385,7 +422,8 @@ pub struct Selector {
     pub specificity: u32,
     /// What it styles: the subject itself or one of its supported generated pseudo-elements.
     pub element: PseudoElement,
-    /// What it asks of the pseudo-element's own state: `:hover` in `::scroll-button(right):hover`.
+    /// What it asks of the pseudo-element itself: `:hover` in `::scroll-button(right):hover`, or the name in
+    /// `::highlight(found)`.
     pub part: Vec<PartTest>,
 }
 
@@ -412,6 +450,19 @@ impl Compound {
 impl Selector {
     pub fn subject(&self) -> &Compound {
         &self.parts[0].0
+    }
+
+    /// Whether it styles a pseudo-element, which the lists of `:is()` and its kin can't name.
+    pub fn is_pseudo_element(&self) -> bool {
+        self.element != PseudoElement::None
+    }
+
+    /// The name in its `::highlight(name)`.
+    pub fn highlight_name(&self) -> Option<Atom> {
+        self.part.iter().find_map(|t| match t {
+            PartTest::Named(name) => Some(*name),
+            _ => None,
+        })
     }
 }
 
@@ -444,7 +495,9 @@ pub fn parse_list_reported(
 ) -> Result<Vec<Selector>, SelectorError> {
     let mut list = Vec::with_capacity(logical::items(toks).count());
     for part in logical::items(toks) {
-        list.push(parse_one(part, atoms, 0, warnings)?);
+        let (one, another) = parse_any(part, atoms, 0, warnings)?;
+        list.push(one);
+        list.extend(another);
     }
     Ok(list)
 }
@@ -458,12 +511,23 @@ fn push<T>(list: &mut Vec<T>, item: T) {
     list.push(item);
 }
 
+/// Parses a selector in another's function, which takes no pseudo-elements: its caller refuses one that has any.
 fn parse_one(
     toks: &[Token<'_>],
     atoms: &mut Atoms,
     depth: u32,
     warnings: &mut Vec<SelectorError>,
 ) -> Result<Selector, SelectorError> {
+    Ok(parse_any(toks, atoms, depth, warnings)?.0)
+}
+
+/// Parses a selector, which may stand for two: the thumb of a slider and of a switch are different elements.
+fn parse_any(
+    toks: &[Token<'_>],
+    atoms: &mut Atoms,
+    depth: u32,
+    warnings: &mut Vec<SelectorError>,
+) -> Result<(Selector, Option<Selector>), SelectorError> {
     let toks = trim_ws(toks);
     let Some(first) = toks.first() else {
         return Err(err(Span::default(), "empty selector", Some("remove the extra comma")));
@@ -477,6 +541,7 @@ fn parse_one(
     let (mut ids, mut classes, mut types) = (0u32, 0u32, 0u32);
     let mut element = PseudoElement::None;
     let mut part_tests = Vec::new();
+    let mut control = None;
     while i < toks.len() {
         let t = toks[i];
         if element.has_state() && t.tok == Tok::Colon {
@@ -578,28 +643,15 @@ fn parse_one(
                 let double = toks.get(i + 1).map(|t| t.tok) == Some(Tok::Colon);
                 let at = i + 1 + double as usize;
                 let named = match toks.get(at).map(|t| t.tok) {
-                    Some(Tok::Ident(n)) if crate::style::token::name_eq(n, "before") => Some(PseudoElement::Before),
-                    Some(Tok::Ident(n)) if crate::style::token::name_eq(n, "after") => Some(PseudoElement::After),
-                    Some(Tok::Ident(n)) if crate::style::token::name_eq(n, "first-letter") => {
-                        Some(PseudoElement::FirstLetter)
-                    }
-                    Some(Tok::Ident(n)) if crate::style::token::name_eq(n, "first-line") => {
-                        Some(PseudoElement::FirstLine)
-                    }
-                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "marker") => {
-                        Some(PseudoElement::Marker)
-                    }
-                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "selection") => {
-                        Some(PseudoElement::Selection)
-                    }
-                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "placeholder") => {
-                        Some(PseudoElement::Placeholder)
-                    }
-                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "scroll-marker") => {
-                        Some(PseudoElement::ScrollMarker)
-                    }
-                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "scroll-marker-group") => {
-                        Some(PseudoElement::ScrollMarkerGroup)
+                    Some(Tok::Ident(n)) => part::named(n, double),
+                    Some(Tok::Function(n)) if double && crate::style::token::name_eq(n, "highlight") => {
+                        let (name, next) = part::highlight(toks, at, atoms)?;
+                        element = PseudoElement::Highlight;
+                        part_tests.push(PartTest::Named(name));
+                        types += 1;
+                        i = next;
+                        cur_empty = false;
+                        continue;
                     }
                     Some(Tok::Function(n)) if double && crate::style::token::name_eq(n, "scroll-button") => {
                         let (button, next) = part::button(toks, at)?;
@@ -633,7 +685,20 @@ fn parse_one(
                     cur_empty = false;
                     continue;
                 }
+                if double && let Some((p, len)) = control::named(&toks[at.min(toks.len())..]) {
+                    control = Some(p);
+                    element = PseudoElement::ControlPart;
+                    types += 1;
+                    i = at + len;
+                    cur_empty = false;
+                    continue;
+                }
                 if double {
+                    let meant = match toks.get(at).map(|t| t.tok) {
+                        Some(Tok::Ident(n) | Tok::Function(n)) => control::meant(&lowercase(n)),
+                        _ => None,
+                    };
+                    let meant = meant.map(|m| format!("write `{m}`"));
                     let name = match toks.get(at).map(|t| t.tok) {
                         Some(Tok::Ident(n) | Tok::Function(n)) => format!("`::{}`", lowercase(n)),
                         _ => "that pseudo-element".to_owned(),
@@ -641,9 +706,9 @@ fn parse_one(
                     return Err(err(
                         t.span,
                         format!("{name} isn't a pseudo-element Ruin supports"),
-                        Some(
-                            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::first-letter, ::first-line, ::placeholder, ::selection, ::scroll-button(), ::scroll-marker, ::scroll-marker-group and ::view-transition's; use a real element for anything else",
-                        ),
+                        Some(meant.as_deref().unwrap_or(
+                            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::first-letter, ::first-line, ::placeholder, ::selection, ::highlight(), ::target-text, ::spelling-error, ::grammar-error, ::backdrop, ::scroll-button(), ::scroll-marker, ::scroll-marker-group, ::view-transition's and the parts of controls: ::checkmark, ::picker-icon, ::picker(select), ::-ruin-slider-track, ::-ruin-slider-fill and ::-ruin-slider-thumb; use a real element for anything else",
+                        )),
                     ));
                 }
                 let (name, span) = match toks.get(i + 1) {
@@ -767,13 +832,13 @@ fn parse_one(
                             cur_empty = false;
                             continue;
                         }
-                        if n == "drop" {
-                            // `:drop(active)`, the target a drag would land on; `:drop(valid)`, any that takes it.
+                        if matches!(n, "-ruin-drop" | "drop") {
+                            // `:-ruin-drop(active)`, the target a drag would land on; `(valid)`, any that takes it.
                             let close = toks[i..]
                                 .iter()
                                 .position(|t| t.tok == Tok::RParen)
                                 .map(|p| i + p)
-                                .ok_or_else(|| err(*span, "`:drop(` is never closed", None))?;
+                                .ok_or_else(|| err(*span, format!("`:{n}(` is never closed"), None))?;
                             let mut args = toks[i + 2..close].iter().filter(|t| t.tok != Tok::Whitespace);
                             let pseudo = match (args.next().map(|t| t.tok), args.next()) {
                                 (Some(Tok::Ident(w)), None) if crate::style::token::name_eq(w, "active") => {
@@ -783,8 +848,8 @@ fn parse_one(
                                 _ => {
                                     return Err(err(
                                         *span,
-                                        "`:drop()` takes `active` or `valid`",
-                                        Some("`:drop(active)` is the target a drag would land on"),
+                                        format!("`:{n}()` takes `active` or `valid`"),
+                                        Some("`:-ruin-drop(active)` is the target a drag would land on"),
                                     ));
                                 }
                             };
@@ -916,16 +981,30 @@ fn parse_one(
         parts.push((field, pending.unwrap_or(Combinator::Descendant)));
         pending = Some(Combinator::Child);
     }
-    parts.reserve_exact(1);
-    parts.push((cur, pending.unwrap_or(Combinator::Descendant)));
-    // Right to left, in place: each compound's combinator then says how the next (leftward) compound relates to it.
-    parts.reverse();
-    Ok(Selector {
-        parts,
-        specificity: (ids.min(1023) << 20) | (classes.min(1023) << 10) | types.min(1023),
-        element,
-        part: part_tests,
-    })
+    let specificity = (ids.min(1023) << 20) | (classes.min(1023) << 10) | types.min(1023);
+    let finish = |mut parts: Vec<(Compound, Combinator)>, last: Compound, how: Combinator| {
+        parts.reserve_exact(1);
+        parts.push((last, how));
+        // Right to left, in place: each compound's combinator then says how the next (leftward) compound relates to it.
+        parts.reverse();
+        Selector {
+            parts,
+            specificity,
+            element,
+            part: part_tests.clone(),
+        }
+    };
+    let how = pending.unwrap_or(Combinator::Descendant);
+    let Some(part) = control else {
+        return Ok((finish(parts, cur, how), None));
+    };
+    let another = (part == control::Part::SliderThumb).then(|| {
+        let mut parts = parts.clone();
+        let last = control::descend(&mut parts, cur.clone(), how, part, true, atoms);
+        finish(parts, last, Combinator::Child)
+    });
+    let last = control::descend(&mut parts, cur, how, part, false, atoms);
+    Ok((finish(parts, last, Combinator::Child), another))
 }
 
 fn trim_ws<'t, 'a>(mut toks: &'t [Token<'a>]) -> &'t [Token<'a>] {
@@ -1133,7 +1212,9 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             Pseudo::Disabled => e.attr(ma.forms.disabled).is_some(),
             Pseudo::Enabled => e.attr(ma.forms.disabled).is_none(),
             Pseudo::Checked => n.state.contains(ElementState::CHECKED),
-            Pseudo::Open => n.state.contains(ElementState::OPEN),
+            Pseudo::Open => forms::open(n, e, &ma.forms),
+            Pseudo::Modal => n.state.contains(ElementState::MODAL),
+            Pseudo::PopoverOpen => n.state.contains(ElementState::POPOVER_OPEN),
             Pseudo::PlaceholderShown => n.state.contains(ElementState::PLACEHOLDER_SHOWN),
             Pseudo::Dragging => n.state.contains(ElementState::DRAGGING),
             Pseudo::Drop => n.state.contains(ElementState::DROP),
@@ -1168,293 +1249,4 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::dom::{SourceId, parse};
-    use crate::style::token::tokenize;
-
-    fn sel(s: &str, atoms: &mut Atoms) -> Result<Vec<Selector>, SelectorError> {
-        parse_list(&tokenize(s), atoms)
-    }
-
-    /// Selectors are kept as long as their sheet, so they take no more memory than they fill.
-    #[test]
-    fn selectors_keep_no_room_to_spare() {
-        let mut a = Atoms::default();
-        for text in ["p", "p, .a", ".a.b:hover", "ul > li a", "a b c d[x]:not(.e, .f)"] {
-            let list = sel(text, &mut a).unwrap();
-            assert_eq!(list.capacity(), list.len(), "{text}");
-            for s in &list {
-                assert_eq!(s.parts.capacity(), s.parts.len(), "{text}");
-                for (c, _) in &s.parts {
-                    let room = [
-                        (c.classes.capacity(), c.classes.len()),
-                        (c.attrs.capacity(), c.attrs.len()),
-                        (c.pseudos.capacity(), c.pseudos.len()),
-                        (c.logical.capacity(), c.logical.len()),
-                    ];
-                    assert!(room.iter().all(|(room, len)| room == len), "{text}: {room:?}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn specificity_orders_like_css() {
-        let mut a = Atoms::default();
-        let s = |src: &str, a: &mut Atoms| sel(src, a).unwrap()[0].specificity;
-        assert!(s("#x", &mut a) > s(".a.b.c", &mut a));
-        assert!(s(".a", &mut a) > s("div span", &mut a));
-        assert_eq!(s("div > p.x:hover[data-y]", &mut a), (3 << 10) | 2);
-    }
-
-    #[test]
-    fn pseudo_elements_end_a_selector_and_count_as_a_type() {
-        let mut a = Atoms::default();
-        let one = sel("a.x:hover::before", &mut a).unwrap();
-        assert_eq!(one[0].element, PseudoElement::Before);
-        assert_eq!(one[0].specificity, (2 << 10) | 2);
-        assert_eq!(sel("p:after", &mut a).unwrap()[0].element, PseudoElement::After);
-        let bare = sel("::AFTER", &mut a).unwrap();
-        assert_eq!(bare[0].element, PseudoElement::After);
-        assert_eq!(bare[0].subject(), &Compound::default());
-        for s in ["p::first-letter", "p:First-Letter"] {
-            assert_eq!(sel(s, &mut a).unwrap()[0].element, PseudoElement::FirstLetter);
-        }
-        for s in ["p::first-line", "p:First-Line"] {
-            assert_eq!(sel(s, &mut a).unwrap()[0].element, PseudoElement::FirstLine);
-        }
-        assert_eq!(sel("p", &mut a).unwrap()[0].element, PseudoElement::None);
-        assert_eq!(
-            sel("p::Selection", &mut a).unwrap()[0].element,
-            PseudoElement::Selection
-        );
-        // The old one-colon spelling is of the first pseudo-elements alone.
-        assert!(sel("p:selection", &mut a).is_err());
-        assert!(sel("p::selection:hover", &mut a).is_err());
-        assert!(sel(":not(p::selection)", &mut a).is_err());
-    }
-
-    /// `::placeholder` is the element a field shows its text in, while that's its placeholder.
-    #[test]
-    fn placeholders_are_the_text_of_a_field() {
-        let mut a = Atoms::default();
-        let one = &sel("form > input.x::placeholder", &mut a).unwrap()[0];
-        assert_eq!(one.element, PseudoElement::Placeholder);
-        assert_eq!(one.specificity, (1 << 10) | 3);
-        assert_eq!(one.subject().tag, a.get("ruin-text"));
-        assert_eq!(one.parts.len(), 3);
-        assert_eq!(one.parts[0].1, Combinator::Child);
-        assert_eq!(one.parts[1].0.pseudos, [Pseudo::PlaceholderShown]);
-        assert_eq!(one.parts[1].1, Combinator::Child);
-        assert!(sel(":not(input::placeholder)", &mut a).is_err());
-        assert!(sel("input::placeholder:hover", &mut a).is_err());
-    }
-
-    #[test]
-    fn refuses_with_reasons() {
-        let mut a = Atoms::default();
-        assert!(sel("a + > b", &mut a).is_err());
-        assert!(
-            sel("p::made-up", &mut a)
-                .unwrap_err()
-                .message
-                .contains("isn't a pseudo-element")
-        );
-        assert!(
-            sel("p::before:hover", &mut a)
-                .unwrap_err()
-                .message
-                .contains("must end its selector")
-        );
-        assert!(
-            sel("li:nth-of-type(2 of .x)", &mut a)
-                .unwrap_err()
-                .message
-                .contains("of selector list")
-        );
-        assert!(sel("li:nth-child(2n+)", &mut a).is_err());
-        assert!(sel("li:nth-child(1.5)", &mut a).is_err());
-        assert!(sel("li:nth-child()", &mut a).is_err());
-        assert_eq!(
-            sel(":hovr", &mut a).unwrap_err().help.as_deref(),
-            Some("did you mean `:hover`?")
-        );
-        assert!(sel("a,", &mut a).is_err());
-        assert!(sel("> a", &mut a).is_err());
-    }
-
-    /// `:hover-by(n)` and the others name one user, a whole number from 1 to 8, and count as a pseudo-class.
-    #[test]
-    fn user_pseudo_classes() {
-        let mut a = Atoms::default();
-        let one = sel("button:focus-within-by( 2 ).x", &mut a).unwrap();
-        assert_eq!(one[0].subject().pseudos, [Pseudo::By(ElementState::FOCUS_WITHIN, 0b10)]);
-        assert_eq!(one[0].specificity, (2 << 10) | 1);
-        assert_eq!(sel(":hover-by(8), :active-by(1)", &mut a).unwrap().len(), 2);
-        for bad in [
-            ":hover-by(0)",
-            ":hover-by(9)",
-            ":hover-by(1.5)",
-            ":hover-by(x)",
-            ":hover-by()",
-            ":hover-by(1 2)",
-        ] {
-            let e = sel(bad, &mut a).unwrap_err();
-            assert!(e.message.contains("takes a user"), "{bad}: {}", e.message);
-        }
-        assert!(sel(":hover-by(1", &mut a).is_err());
-    }
-
-    #[test]
-    fn matches_against_a_tree() {
-        let mut atoms = Atoms::default();
-        let html = r#"<main id="m"><ul class="list"><li class="a">1</li><li data-k="x y" disabled>2</li></ul></main>"#;
-        let m = parse(SourceId(0), html, &mut atoms);
-        let ma = MatchAtoms::new(&mut atoms);
-        let t = &m.tree;
-        let lis: Vec<_> = t
-            .descendants(t.root())
-            .filter(|&n| t.element(n).is_some_and(|e| atoms.name(e.tag) == "li"))
-            .collect();
-        let check = |s: &str, atoms: &mut Atoms| -> Vec<bool> {
-            let sel = &sel(s, atoms).unwrap()[0];
-            lis.iter().map(|&n| matches(sel, t, n, &ma)).collect()
-        };
-        assert_eq!(check("li", &mut atoms), [true, true]);
-        assert_eq!(check("#m li.a", &mut atoms), [true, false]);
-        assert_eq!(check("main > li", &mut atoms), [false, false]);
-        assert_eq!(check(".list > li:last-child", &mut atoms), [false, true]);
-        assert_eq!(check("[data-k~=y]", &mut atoms), [false, true]);
-        assert_eq!(check("li:disabled", &mut atoms), [false, true]);
-        assert_eq!(check(":root li:first-child", &mut atoms), [true, false]);
-    }
-
-    #[test]
-    fn reads_positions() {
-        let ab = |s: &str| an_plus_b(&tokenize(s));
-        for (src, want) in [
-            ("odd", (2, 1)),
-            ("EVEN", (2, 0)),
-            ("3", (0, 3)),
-            ("+3", (0, 3)),
-            ("-2", (0, -2)),
-            ("n", (1, 0)),
-            ("-n+3", (-1, 3)),
-            ("2n+1", (2, 1)),
-            ("2n + 1", (2, 1)),
-            ("2n-1", (2, -1)),
-            ("2n - 1", (2, -1)),
-            ("+n", (1, 0)),
-            ("-3n", (-3, 0)),
-            ("10n+0", (10, 0)),
-        ] {
-            assert_eq!(ab(src), Some(want), "{src}");
-        }
-        for bad in [
-            "", "2n+", "n2", "1.5", "2m+1", "odd 1", "2n+1n", "+ 3", "- n + 3", "3 2",
-        ] {
-            assert_eq!(ab(bad), None, "{bad}");
-        }
-    }
-
-    /// Positions remembered over a pass are the ones counted afresh, whatever order elements are asked about
-    /// in: siblings in turn (as the cascade goes), backwards, or jumping about, in lists nested in each other.
-    #[test]
-    fn remembered_positions_are_counted_ones() {
-        let mut atoms = Atoms::default();
-        let mut html = String::from("<div>");
-        let mut seed = 7u32;
-        let mut next = || {
-            seed ^= seed << 13;
-            seed ^= seed >> 17;
-            seed ^= seed << 5;
-            seed
-        };
-        for i in 0..60 {
-            html.push_str(match next() % 5 {
-                0 => "<p>x</p>",
-                1 => "text",
-                2 => "<ul><li>a</li><b>b</b><li>c</li></ul>",
-                _ => "<li>y</li>",
-            });
-            if i % 17 == 0 {
-                html.push_str("<section><li>1</li><li>2</li>t<p>3</p><li>4</li></section>");
-            }
-        }
-        html.push_str("</div>");
-        let m = parse(SourceId(0), &html, &mut atoms);
-        let t = &m.tree;
-        let els: Vec<_> = t.descendants(t.root()).filter(|&n| t.element(n).is_some()).collect();
-        let sels: Vec<Selector> = [
-            ":nth-child(odd)",
-            ":nth-child(3n+2)",
-            ":nth-last-child(-n+4)",
-            ":nth-of-type(2n)",
-            ":nth-last-of-type(3)",
-            ":first-of-type",
-            ":last-of-type",
-            ":only-of-type",
-        ]
-        .iter()
-        .map(|s| sel(s, &mut atoms).unwrap().remove(0))
-        .collect();
-        let fresh = |atoms: &mut Atoms, n| -> Vec<bool> {
-            sels.iter().map(|s| matches(s, t, n, &MatchAtoms::new(atoms))).collect()
-        };
-        let want: Vec<Vec<bool>> = els.iter().map(|&n| fresh(&mut atoms, n)).collect();
-        let mut orders: Vec<Vec<usize>> = vec![(0..els.len()).collect(), (0..els.len()).rev().collect()];
-        let mut jumpy: Vec<usize> = (0..els.len()).collect();
-        for i in (1..jumpy.len()).rev() {
-            jumpy.swap(i, next() as usize % (i + 1));
-        }
-        orders.push(jumpy);
-        for order in orders {
-            let ma = MatchAtoms::new(&mut atoms);
-            for &i in &order {
-                let got: Vec<bool> = sels.iter().map(|s| matches(s, t, els[i], &ma)).collect();
-                assert_eq!(got, want[i], "element {i}");
-            }
-        }
-    }
-
-    #[test]
-    fn counts_siblings() {
-        let mut atoms = Atoms::default();
-        let html = "<ul><li>1</li><p>a</p><li>2</li>text<li>3</li><p>b</p><li>4</li><li>5</li></ul>";
-        let m = parse(SourceId(0), html, &mut atoms);
-        let ma = MatchAtoms::new(&mut atoms);
-        let t = &m.tree;
-        let kids: Vec<_> = t
-            .descendants(t.root())
-            .filter(|&n| t.element(n).is_some_and(|e| matches!(atoms.name(e.tag), "li" | "p")))
-            .collect();
-        assert_eq!(kids.len(), 7);
-        let check = |s: &str, atoms: &mut Atoms| -> String {
-            let sel = &sel(s, atoms).unwrap()[0];
-            kids.iter()
-                .map(|&n| if matches(sel, t, n, &ma) { '1' } else { '.' })
-                .collect()
-        };
-        // In order: li p li li p li li; text between doesn't count.
-        assert_eq!(check(":nth-child(odd)", &mut atoms), "1.1.1.1");
-        assert_eq!(check(":nth-child(even)", &mut atoms), ".1.1.1.");
-        assert_eq!(check(":nth-child(3)", &mut atoms), "..1....");
-        assert_eq!(check(":nth-child(-n+3)", &mut atoms), "111....");
-        assert_eq!(check(":nth-child(3n+1)", &mut atoms), "1..1..1");
-        assert_eq!(check(":nth-child(n+5)", &mut atoms), "....111");
-        assert_eq!(check(":nth-child(0)", &mut atoms), ".......");
-        assert_eq!(check(":nth-last-child(2)", &mut atoms), ".....1.");
-        assert_eq!(check("li:nth-of-type(2)", &mut atoms), "..1....");
-        assert_eq!(check("li:nth-of-type(odd)", &mut atoms), "1..1..1");
-        assert_eq!(check(":nth-last-of-type(1)", &mut atoms), "....1.1");
-        assert_eq!(check(":first-of-type", &mut atoms), "11.....");
-        assert_eq!(check(":last-of-type", &mut atoms), "....1.1");
-        assert_eq!(check(":only-of-type", &mut atoms), ".......");
-        // Each is a class's worth of specificity.
-        assert_eq!(
-            sel("li:nth-child(2n)", &mut atoms).unwrap()[0].specificity,
-            (1 << 10) | 1
-        );
-    }
-}
+mod tests;

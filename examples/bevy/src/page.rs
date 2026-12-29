@@ -14,7 +14,10 @@ use bevy::window::{PrimaryWindow, RequestRedraw};
 use ruin::cook::Cooked;
 use ruin::document::RenderNote;
 use ruin::dom::NodeKind;
-use ruin::{Damage, Document, EventCursor, FrameDelta, MediaInput, MediaResolution, Narrator, NodeId, PointerAccuracy};
+use ruin::render::Bend;
+use ruin::{
+    Change, Damage, Document, EventCursor, FrameDelta, MediaInput, MediaResolution, Narrator, NodeId, PointerAccuracy,
+};
 use ruin::{Spoken, User, Viewport};
 
 use crate::asset::{RuinHtml, report};
@@ -61,8 +64,8 @@ pub(crate) struct Live {
     pub cursor: EventCursor,
     /// Where it was at the last update: what input positions are on.
     pub place: Option<Place>,
-    /// How it's bent, in degrees, when it's on a panel in the world and shown.
-    pub bent: Option<f32>,
+    /// How it's bent, when it's on a panel in the world and shown.
+    pub bent: Option<Bend>,
     /// Whether the mouse is on the page, and whether it's on one of its elements.
     pub pointed: bool,
     pub over: bool,
@@ -233,7 +236,7 @@ impl RuinPage {
     /// takes it away. Returns whether there is one. One that Ruin doesn't take is a warning in the log.
     pub fn set_style(&mut self, id: &str, property: &str, value: Option<&str>) -> bool {
         self.with_element(id, |doc, node| {
-            if let Err(e) = doc.set_style(node, property, value) {
+            if let Change::Failed(e) = doc.set_style(node, property, value) {
                 warn!("{e}");
             }
         })
@@ -460,10 +463,10 @@ pub(crate) fn update_pages(
             .flatten();
         let Some(live) = page.live.get() else { continue };
         live.doc.set_in_world(on.is_some());
-        let curve = on.map(|(panel, ..)| live.doc.curve().unwrap_or(panel.curve));
-        live.bent = curve.filter(|_| shown);
+        let bend = on.map(|(panel, ..)| live.doc.host_bend().unwrap_or(panel.bend));
+        live.bent = bend.filter(|_| shown);
         let mut layout = place.map(|p| (p.rect.size().as_vec2() / p.scale, p.scale));
-        if let (Some((panel, at, _)), Some(curve)) = (on, live.bent) {
+        if let (Some((panel, at, _)), Some(bend)) = (on, live.bent) {
             // Laid out whether a window's camera sees it or not: others may.
             layout = Some((panel.size, panel.resolution));
             if let Some((place, eye)) = place.as_mut().and_then(|p| {
@@ -473,7 +476,7 @@ pub(crate) fn update_pages(
                 place.scale = panel.resolution;
                 place.standing = Some(Standing {
                     clip_from_local: clip_from_local(eye.0, eye.1, at),
-                    shape: panel.shape(curve),
+                    shape: panel.shape(bend),
                     distance: eye.1.translation().distance(at.translation()),
                 });
             }

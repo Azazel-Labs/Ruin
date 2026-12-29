@@ -50,6 +50,7 @@ pub enum LineHeightValue {
 
 /// One longhand declaration, parsed.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Decl {
     /// A CSS-wide keyword, with shorthands expanded to supported longhand names.
     Wide(&'static str, CssWide),
@@ -73,12 +74,12 @@ pub enum Decl {
     Rotate(Arc<[TransformFn]>),
     Scale(Arc<[TransformFn]>),
     Display(Display),
-    /// `display: layout(<name>)`: [`Display::Layout`], with the layout's name.
+    /// `display: -ruin-layout(<name>)`: [`Display::Layout`], with the layout's name.
     DisplayLayout(Arc<str>),
     /// `appearance`: the look in its `host(<name>)`, `None` for `auto`.
     Appearance(Option<Arc<str>>),
-    /// `-ruin-bend` in degrees, `None` for `auto`.
-    Bend(Option<f32>),
+    /// `-ruin-host-bend`, `None` for `auto`.
+    HostBend(Option<crate::style::Bend>),
     Position(Position),
     /// `z-index`: `None` is `auto`.
     ZIndex(Option<i32>),
@@ -206,6 +207,8 @@ pub enum Decl {
     TransformOrigin(Length, Length),
     Perspective(Option<Length>),
     PerspectiveOrigin(Length, Length),
+    /// `-ruin-spatial`: whether it's `page`.
+    Spatial(bool),
     BackfaceVisibility(BackfaceVisibility),
     TransformStyle(TransformStyle),
     /// `transform-box`.
@@ -280,6 +283,8 @@ pub enum Decl {
     ImageTint(Option<ColorValue>),
     /// `color-scheme`, `accent-color`, `print-color-adjust` or `forced-color-adjust`.
     ColorAdjust(ColorAdjustDecl),
+    /// The user agent sheet's `overlay`: a page can't put an element over the page itself.
+    Overlay(bool),
     /// The user agent sheet's accent color for a control's part, or (`true`) the color that stands out on it.
     Accent(AccentTarget, bool),
     /// `None` for `none`.
@@ -317,6 +322,8 @@ pub enum Decl {
     TextBoxTrim(TextBoxTrim),
     TextBoxEdge(TextBoxEdge),
     TouchAction(TouchAction),
+    /// `-ruin-spatial-navigation-contain`: whether it's `contain`.
+    SpatialNavigationContain(bool),
     ScrollbarWidth(ScrollbarWidth),
     /// `overscroll-behavior-x` (0) or `-y` (1).
     Overscroll(usize, OverscrollBehavior),
@@ -396,6 +403,7 @@ pub enum Decl {
 
 /// A CSS-wide defaulting keyword. The cascade resolves origin and layer rollback before computing values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CssWide {
     Inherit,
     Initial,
