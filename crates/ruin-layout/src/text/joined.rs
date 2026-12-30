@@ -48,9 +48,10 @@ pub(super) fn restyle(runs: &[TextRun], glyphs: &mut [Glyph]) {
         let at = g.cluster as usize;
         if !runs[k].range.contains(&at) {
             // They follow the text, but for its right-to-left parts.
-            let Some(i) = runs.iter().position(|r| r.range.contains(&at)) else {
+            let i = runs.partition_point(|r| r.range.end <= at);
+            if !runs.get(i).is_some_and(|r| r.range.contains(&at)) {
                 continue;
-            };
+            }
             k = i;
         }
         g.style = runs[k].style;
