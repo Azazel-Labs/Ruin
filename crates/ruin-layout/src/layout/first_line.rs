@@ -350,7 +350,11 @@ impl Builder<'_> {
         };
         let font = self.engine.choose_for(style).font;
         let metrics = crate::text::LineMetrics {
-            strut: Some(self.strut(style, font)),
+            // One that's moved up or down is a box in the block's line, which is still there.
+            strut: match style.vertical_align {
+                VerticalAlign::Baseline => Some(self.strut(style, font)),
+                _ => c.metrics.strut,
+            },
             ..c.metrics
         };
         // Broken by the first line's styles, the text goes on in the others': each byte of one is that of the other.
@@ -378,6 +382,17 @@ impl Builder<'_> {
             )));
         }
         c
+    }
+
+    /// Where the first line's text is by its own `vertical-align`, in block `owner`.
+    pub(crate) fn line_align(&mut self, owner: NodeId) -> RunAlign {
+        let styles = self.styles;
+        match (styles.get(self.styling(owner)), styles.get(owner)) {
+            (Some(line), Some(block)) if line.vertical_align != VerticalAlign::Baseline => {
+                self.own_align(line, block, false)
+            }
+            _ => RunAlign::default(),
+        }
     }
 
     /// The element whose style the text in inline element (or block) `node` has: its own, or what stands for it in the

@@ -892,6 +892,9 @@ impl Builder<'_> {
         if let Some(e) = around {
             b.embed(e);
         }
+        if self.first_line.is_some() {
+            b.align = self.line_align(owner);
+        }
         if run.is_cut() {
             self.read_cut(owner, run, &mut b);
         } else {
