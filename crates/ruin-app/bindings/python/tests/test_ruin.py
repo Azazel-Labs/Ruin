@@ -49,6 +49,13 @@ def shop() -> ruin.Page:
     return page
 
 
+def run(program: str) -> subprocess.CompletedProcess:
+    """Runs a program of its own: each can open one window, and how it ends is its own too."""
+    path = os.path.dirname(os.path.dirname(ruin.__file__))
+    env = {**os.environ, "PYTHONPATH": path}
+    return subprocess.run([sys.executable, "-c", program], env=env, capture_output=True, text=True, timeout=60)
+
+
 class Pages(unittest.TestCase):
     def setUp(self):
         # What's wrong with a page fails its test.
@@ -248,14 +255,42 @@ class Pages(unittest.TestCase):
         with self.assertRaisesRegex(ruin.Error, "one window"):
             shop().run("Another")
 
+    def test_a_program_ends_well_with_a_page_still_there(self):
+        # As docs/python.md writes one: Python went first, and giving `a` back to it crashed on Windows.
+        shown = """import ruin
+page = ruin.Page("<p id='it'>{{a()}}</p>")
+@page.function
+def a(): return 1
+page.update(99, 99)
+"""
+        threaded = "import threading\ndef other():\n" + "".join(f"    {line}\n" for line in shown.splitlines())
+        for then, code in {
+            "": 0,
+            "it = page.element('it')\npage.me = page\n": 0,
+            "import atexit\natexit.register(lambda: globals().pop('page'))\n": 0,
+            "raise SystemExit(3)\n": 3,
+        }.items():
+            with self.subTest(then=then):
+                ran = run(shown + then)
+                self.assertEqual((ran.returncode, ran.stderr), (code, ""))
+        with self.subTest("a page of another thread's"):
+            ran = run(threaded + "thread = threading.Thread(target=other)\nthread.start()\nthread.join()\n")
+            self.assertEqual((ran.returncode, ran.stderr), (0, ""))
+
+    @unittest.skipUnless(os.environ.get("RUIN_TEST_WINDOW"), "opens a window")
+    def test_a_program_ends_well_after_its_window(self):
+        ran = run("""import ruin
+page = ruin.Page("<p>{{a()}}</p>")
+@page.function
+def a(): return 1
+page.after(0.05, page.close)
+page.run()
+""")
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+
     @unittest.skipUnless(os.environ.get("RUIN_TEST_WINDOW"), "opens a window")
     def test_an_exception_closes_the_window(self):
-        # In a program of its own, as each opens one window.
-        program = "import ruin; page = ruin.Page('<p>Hi</p>'); page.after(0.05, lambda: 1 / 0); page.run()"
-        path = os.path.dirname(os.path.dirname(ruin.__file__))
-        ran = subprocess.run(
-            [sys.executable, "-c", program], env={**os.environ, "PYTHONPATH": path}, capture_output=True, text=True
-        )
+        ran = run("import ruin; page = ruin.Page('<p>Hi</p>'); page.after(0.05, lambda: 1 / 0); page.run()")
         self.assertEqual(ran.returncode, 1, ran.stderr)
         self.assertIn("ZeroDivisionError", ran.stderr)
 

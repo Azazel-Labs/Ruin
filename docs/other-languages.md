@@ -17,6 +17,9 @@ cargo run -p ruin-app --features bindgen --bin ruin-app-bindgen -- \
   generate target/release/libruin_app.so --language swift --out-dir out
 ```
 
+A page can outlive your language as the program ends, with functions of yours that it then can't give back. Call `ending()` last
+thing, as Python's does from `atexit`, and it keeps them.
+
 The rest of this page is about the whole C API. To make a new way of *writing* pages over it, see
 [A way of your own to write Ruin](front-ends.md).
 

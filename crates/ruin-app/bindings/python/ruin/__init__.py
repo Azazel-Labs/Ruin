@@ -17,6 +17,7 @@ A page's values are ordinary ones: numbers, text, lists, dicts, dataclasses and 
 
 from __future__ import annotations
 
+import atexit
 import enum
 import heapq
 import inspect
@@ -39,6 +40,9 @@ except ImportError as e:
     raise ImportError(
         "Ruin's library isn't beside its Python package: run crates/ruin-app/bindings/python/build.py"
     ) from e
+
+# A page that's there to the end goes after Python itself, when there's nothing left to give its functions back to.
+atexit.register(_native.ending)
 
 __all__ = ["Element", "Error", "Image", "NoElement", "Page", "PageWarning", "Rect", "open", "version"]
 

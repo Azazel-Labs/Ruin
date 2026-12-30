@@ -310,6 +310,15 @@ jobs:
               test "$status" = 124
             done
           done
+      # A page is let go of after Python has gone, which crashed on Windows alone, and up to Python 3.12. CI has the
+      # tests on Linux, with their windows.
+      - name: Test the Python package
+        shell: bash
+        run: |
+          python=("$RUNNER_TOOL_CACHE"/Python/3.12.*/x64/python.exe)
+          "${python[0]}" --version
+          "${python[0]}" crates/ruin-app/bindings/python/build.py --debug
+          "${python[0]}" -m unittest discover -v crates/ruin-app/bindings/python/tests
 
   # The native window drawn by the CPU alone, built without the GPU, with the inspector and without it. Ruin compiles
   # again for each, so it's a job of its own beside the tests.

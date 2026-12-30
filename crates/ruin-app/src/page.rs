@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ruin::bind::{Bindings, Data, Model, Var};
@@ -71,6 +71,38 @@ impl From<MouseButton> for Button {
 #[uniffi::export(with_foreign)]
 pub trait Function: Send + Sync {
     fn call(&self, arguments: Vec<Value>) -> Result<Value, PageError>;
+}
+
+/// Whether the program is about to end: [`ending`].
+static ENDING: AtomicBool = AtomicBool::new(false);
+
+/// The program is about to end: from now on the pages keep the app's functions rather than give them back, as the
+/// language they're written in may be gone before the pages are. Pages work as before.
+///
+/// A language's own layer calls this where it still can at its end, as Python's does from `atexit`.
+#[uniffi::export]
+pub fn ending() {
+    ENDING.store(true, Ordering::Relaxed);
+}
+
+/// A function of the app's, given back to its language when it's dropped, unless the program is [`ending`].
+struct Held(Option<Arc<dyn Function>>);
+
+impl Held {
+    fn call(&self, arguments: Vec<Value>) -> Result<Value, PageError> {
+        match &self.0 {
+            Some(function) => function.call(arguments),
+            None => Ok(Value::Nothing),
+        }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        if ENDING.load(Ordering::Relaxed) {
+            std::mem::forget(self.0.take());
+        }
+    }
 }
 
 /// A value the app named, and its version when the app last had it.
@@ -341,6 +373,7 @@ impl Page {
     ) -> Result<(), PageError> {
         self.with(|p| {
             p.nameable(name)?;
+            let function = Held(Some(function));
             p.model.function_with(name, arguments.map(|n| n as usize), move |args| {
                 match function.call(args.iter().map(Value::from).collect()) {
                     Ok(Value::Bool { value }) => Ok(value.into()),
