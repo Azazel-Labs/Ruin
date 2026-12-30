@@ -234,8 +234,13 @@ input { width: 200px; }
             $"{activated.Count} activations");
         doc.Update(400, 300, 1.0f);
         Check(doc.Events().Length == 0, "the log empties at the update");
-        var outside = doc.PointerDown(390, 290);
-        Check(outside.taken == 0, "the body doesn't take a press");
+        Check(doc.PointerDown(390, 290).taken == 1, "a page with a background takes a press anywhere on it");
+
+        using var hud = Document.FromHtml(Page.Replace("background: #202830; ", ""));
+        hud.Update(400, 300, 1.0f);
+        (x, y) = Center(hud, hud.Element("go"));
+        Check(hud.PointerDown(x, y).taken == 1 && hud.PointerUp(x, y).taken == 1, "the button still takes one");
+        Check(hud.PointerDown(390, 290).taken == 0, "without a background, a press beside its elements goes through");
     }
 
     static void Touches()
