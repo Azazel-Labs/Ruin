@@ -10,8 +10,8 @@ use crate::flow::style::{
 use crate::flow::style::{CoreStyle, FlexDirection, FlexboxContainerStyle, FlexboxItemStyle};
 use crate::flow::style_helpers::{TaffyMaxContent, TaffyMinContent};
 use crate::flow::tree::{
-    AxisStaticAlign, AxisStaticEdge, AxisStaticPosition, LayoutFlexboxContainer, LayoutPartialTreeExt, NodeId,
-    OofPositioningArea,
+    AxisStaticAlign, AxisStaticEdge, AxisStaticPosition, LayoutFlexboxContainer, LayoutPartialTree,
+    LayoutPartialTreeExt, NodeId, OofPositioningArea,
 };
 use crate::flow::tree::{
     Baselines, Layout, LayoutInput, LayoutOutput, OofCandidate, OofCandidates, RunMode, SizingMode,
@@ -153,21 +153,33 @@ impl FlexItem {
         }
     }
 
+    /// How one side of it follows from the other. Nothing's compiled for it where no box of `_tree` has proportions.
+    #[inline(always)]
+    fn proportions<Tree: LayoutPartialTree>(&self, _tree: &Tree) -> Option<&Proportions> {
+        self.proportions.as_ref().filter(|_| Tree::HAS_PROPORTIONS)
+    }
+
+    /// Its width over its height, if it has proportions.
+    #[inline(always)]
+    fn ratio<Tree: LayoutPartialTree>(&self, _tree: &Tree) -> Option<f32> {
+        self.aspect_ratio.filter(|_| Tree::HAS_PROPORTIONS)
+    }
+
     /// Its minimum and maximum, each passed on through its proportions to a side it's given no size for.
-    fn transferred_limits(&self) -> [Size<Option<f32>>; 2] {
+    fn transferred_limits(&self, tree: &impl LayoutPartialTree) -> [Size<Option<f32>>; 2] {
         let given = || Size {
             width: self.size.width.filter(|_| !self.size_style.width.is_auto()),
             height: self.size.height.filter(|_| !self.size_style.height.is_auto()),
         };
-        match self.proportions {
+        match self.proportions(tree) {
             Some(proportions) => proportions.passed_on(self.min_size, self.max_size, given),
             None => [self.min_size, self.max_size],
         }
     }
 
     /// `content`, how long its content is along the line, as far as the limits on its other side let it be in proportion.
-    fn within_passed_on(&self, content: f32, dir: FlexDirection) -> f32 {
-        let Some(proportions) = self.proportions.filter(|proportions| !proportions.is_picture) else {
+    fn within_passed_on(&self, tree: &impl LayoutPartialTree, content: f32, dir: FlexDirection) -> f32 {
+        let Some(proportions) = self.proportions(tree).filter(|proportions| !proportions.is_picture) else {
             return content;
         };
         let passed = |across: f32| {

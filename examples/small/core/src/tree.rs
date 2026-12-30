@@ -612,6 +612,7 @@ impl<P: Compiled> TraversePartialTree for Page<P> {
 impl<P: Compiled> LayoutPartialTree for Page<P> {
     type CoreContainerStyle<'a> = S<P::Color>;
     type CustomIdent = String;
+    const HAS_PROPORTIONS: bool = false;
     fn get_core_container_style(&self, n: NodeId) -> S<P::Color> {
         S(self.style(at(n)))
     }
