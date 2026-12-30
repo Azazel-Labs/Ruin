@@ -864,7 +864,9 @@ impl Leaf {
             && let (Some(w), _) | (None, AvailableSpace::Definite(w)) = (known.width, avail.width)
         {
             // Most text fits as it is, unwrapped.
-            if let Some(p) = self.fitting(engine, Some(w)).filter(|p| p.content_width <= w) {
+            let outdented = known.width.is_none() && self.outdented();
+            let fits = |p: &&Arc<Paragraph>| p.content_width <= w && !outdented;
+            if let Some(p) = self.fitting(engine, Some(w)).filter(fits) {
                 return crate::flow::Size {
                     width: known.width.unwrap_or(p.content_width),
                     height: known.height.unwrap_or(p.height),
@@ -903,7 +905,7 @@ impl Leaf {
         };
         let (mut w, h) = self.measured(engine, limit);
         // Shrunk to fit room narrower than its longest word, it's as wide as that word, which overflows the room.
-        if known.width.is_none() && self.wrap && limit.is_some_and(|l| w >= l) {
+        if known.width.is_none() && self.wrap && (limit.is_some_and(|l| w >= l) || self.outdented()) {
             w = w.max(self.min_content(engine));
         }
         crate::flow::Size {
@@ -915,11 +917,20 @@ impl Leaf {
     /// How wide the text is where there's room for `width` (CSS fit-content): its max-content width, shrunk to the
     /// room but not past its min-content width.
     pub(crate) fn flex_width(&mut self, engine: &mut TextEngine, width: f32) -> f32 {
-        let max = self.measured(engine, None).0;
+        let mut max = self.measured(engine, None).0;
+        if self.outdented() {
+            max = max.max(self.min_content(engine));
+        }
         if max <= width {
             return max;
         }
         width.max(self.min_content(engine)).min(max)
+    }
+
+    /// Whether its first line starts before its box does, by a negative `text-indent` or margin: a later line can be wider
+    /// than all of the text on one.
+    fn outdented(&self) -> bool {
+        self.content.runs.first().is_some_and(|r| r.edges[0] < 0.0)
     }
 
     /// The size of the text wrapped at `limit` (or not wrapped), remembering the last few.
@@ -965,7 +976,8 @@ impl Leaf {
                 || r.inline_box.is_some()
         };
         let plain = !self.wrap
-            || !content.runs.iter().any(grows)
+            || !self.outdented()
+                && !content.runs.iter().any(grows)
                 && crate::text::breaks_as_one(&content.runs)
                 && (content.text.is_ascii() || !content.text.contains('\u{ad}'));
         if !plain || self.fit().is_some() {
@@ -987,6 +999,21 @@ impl Leaf {
             let p = self.first_lines(engine, &params, &[], false).unwrap_or_default();
             self.min_content = Some(p.content_width);
             return p.content_width;
+        }
+        // A line that starts before the box may hold more than one word in no room at all: each word is taken by itself,
+        // and the first is as much narrower.
+        if self.wrap && self.outdented() {
+            let mut runs = self.content.runs.clone();
+            let by = std::mem::take(&mut runs[0].edges[0]);
+            let mut params = self.params(Some(0.0), crate::text::TextAlign::Left);
+            if self.words.clusters {
+                params.break_words = crate::text::BreakWords::Anywhere;
+            }
+            let p = engine.layout_shared(&self.content.text, &runs, &params);
+            let wide = |(i, l): (usize, &Line)| if i == 0 { l.width + by } else { l.width };
+            let w = p.lines.iter().enumerate().map(wide).fold(0.0, f32::max);
+            self.min_content = Some(w);
+            return w;
         }
         // One box and nothing else is as wide as it is.
         if let [run] = &self.content.runs[..]
