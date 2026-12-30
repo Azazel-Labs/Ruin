@@ -1,5 +1,5 @@
 """Tests of scripts/menu.py: the menu on the site's pages, and the lists of release notes and films."""
-import contextlib, io, tempfile, unittest
+import base64, contextlib, io, tempfile, unittest
 from pathlib import Path
 
 import menu
@@ -63,6 +63,20 @@ class Menu(unittest.TestCase):
         self.run_it()
         self.assertIn('content="0; url=../0.1-0.98/"', self.read("notes/0.19-0.38/index.html"))
         self.assertNotIn("0.19", self.read("notes/index.html"))
+
+    def test_the_readmes_cards_are_the_newest_releases(self):
+        for version, day in [("0.220", 28), ("0.221", 29), ("0.218", 24)]:
+            self.note(f"notes/{version}", "Much.", after=f'<p class="when">Released December {day}, 2026</p>')
+        self.dated("notes/0.99-0.149", "2026-12-14", "2026-12-17")
+        self.write("notes/0.221/media/cover.jpg", "the newest")
+        self.run_it()
+        self.run_it()
+        for i, version in enumerate(["0.221", "0.220", "0.219"], 1):
+            self.assertIn(f'content="0; url=../../{version}/"', self.read(f"notes/newest/{i}/index.html"))
+            self.assertEqual(self.read(f"notes/newest/{i}.svg").count("<path"), len(version) + 1)
+        self.assertIn(base64.b64encode(b"the newest").decode(), self.read("notes/newest/1.svg"))
+        self.assertFalse((self.site / "notes/newest/4").exists())
+        self.assertNotIn("newest/", self.read("notes/index.html"))
 
     def test_every_page_has_the_menu_once(self):
         self.run_it("index.html")

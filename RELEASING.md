@@ -309,6 +309,10 @@ together, so push the reference before the page.
 - Clips are H.264 with a still for each, and small enough for a phone. Words in them can be read at 390 pixels wide.
 - "Before you upgrade" has the changes most likely to be noticed, each with what to do.
 
+The README and its translations show the newest three, right after its introduction. They ask the site for them, at
+`notes/newest/1/` to `3/`, and the site makes those from `notes/` each time it's built. So a new page shows up there by
+itself, once it's live, and nobody changes the READMEs for it.
+
 ## crates.io
 
 Six crates are published together, at the one version: `ruin`, the one to depend on; `ruin-css`, its markup and CSS
