@@ -21,6 +21,8 @@ READ_BY = [
     # The C API's test keeps a table in it.
     (r"docs/design\.md", QUICK),
     (r"(AGENTS|CHANGELOG|CLAUDE|CONTRIBUTING|RELEASING|SECURITY)\.md|llms\.txt|docs/[^/]+\.md|docs/i18n/README\.[\w-]+\.md|examples/[^/]+/README\.md", set()),
+    # The illustrated notes of releases, which only the site's menu reads: `words` tests that.
+    (r"notes/[^/]+/index\.html", set()),
 ]
 
 

@@ -27,6 +27,9 @@ class Look(unittest.TestCase):
         ]:
             self.assertEqual(look.spared(changed), everything - needed, changed)
 
+    def test_a_releases_illustrated_notes_are_words(self):
+        self.assertEqual(look.spared(["A\tnotes/0.221/index.html", "M\tnotes/0.99-0.149/index.html"]), look.QUICK)
+
     def test_the_workflow_goes_by_it(self):
         jobs = re.split(r"(?m)^  ([\w-]+):\n", read(".github", "workflows", "ci.yml").split("\njobs:\n")[1])[1:]
         jobs = dict(zip(jobs[::2], jobs[1::2]))
