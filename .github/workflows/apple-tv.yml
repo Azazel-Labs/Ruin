@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       film:
-        description: "Film the README's animation too"
+        description: "Film it too, as out/film.mp4 in the artifact"
         type: boolean
         default: false
 
@@ -44,6 +44,7 @@ jobs:
         run: bash examples/tv/apple/check.sh
       - name: Film it
         if: inputs.film
+        timeout-minutes: 30
         run: bash examples/tv/apple/check.sh film
       - if: always()
         uses: actions/upload-artifact@v7
@@ -52,5 +53,5 @@ jobs:
           path: |
             examples/tv/apple/out/pictures
             examples/tv/apple/out/*.log
-            examples/tv/apple/out/film.mov
+            examples/tv/apple/out/film.mp4
           if-no-files-found: ignore

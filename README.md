@@ -589,7 +589,7 @@ simulator, or for Meta's glasses and Cloud Phone in Chrome at their size:
 </table>
 <table>
 <tr><td width="54%"><a href="examples/tv/README.md"><img src="examples/tv/lamplight.webp" width="100%" alt="An app in Google's TV emulator: a remote goes along two rows of shows, with a large picture and the story of each above them, then plays one, winds it forward, pauses it and goes back"></a><br>
-<b>Android TV and Google TV</b></td>
+<b>Android TV and Google TV</b>, and the same app runs on Apple TV</td>
 <td width="46%"><a href="examples/ios/README.md#on-an-apple-vision-pro"><img src="examples/ios/vision.webp" width="100%" alt="The iPhone's settings in a window in a living room, in the simulator: each row lights up as it's looked at, pinches turn two of them on and off, and the volume is dragged"></a><br>
 <b>Apple Vision Pro</b>, where the iPhone's sample opens as it is</td>
 </tr>

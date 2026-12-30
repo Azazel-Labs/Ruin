@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Uses the sample in the newest Apple TV simulator of this Mac with a remote's buttons (Remote.swift), on a Mac with
-# Xcode and XcodeGen. A picture of each step goes to out/pictures. With `film`, it films the README's animation instead,
-# as out/film.mov: ../README.md says what to do with that.
+# Xcode and XcodeGen. A picture of each step goes to out/pictures. With `film`, it films a tour of it instead, as
+# out/film.mp4.
 set -euo pipefail
 cd "$(dirname "$0")"
 film=${1:-}
@@ -20,7 +20,8 @@ xcrun simctl boot "$tv" || true
 xcrun simctl bootstatus "$tv" -b
 if [ -n "$film" ]; then
   # `--run` opens it on the first TV that runs, which may be another.
-  xcrun simctl install "$tv" "$(cd ../../.. && cargo xtask ios examples/tv | tail -1)"
+  # The path it says is from the repository's root.
+  (cd ../../.. && app=$(cargo xtask ios examples/tv | tail -1) && xcrun simctl install "$tv" "$app")
 else
   (cd ../../.. && cargo xtask ios --run examples/tv)
   # Again, for what it says: whether the GPU draws it or the CPU.
@@ -30,20 +31,16 @@ else
 fi
 xcodegen generate
 if [ -n "$film" ]; then
-  test=(xcodebuild -project Remote.xcodeproj -scheme Remote -destination "id=$tv" -derivedDataPath out/build)
-  "${test[@]}" build-for-testing > out/film.log 2>&1 || { tail -60 out/film.log; exit 1; }
-  xcrun simctl io "$tv" recordVideo --codec h264 --force out/film.mov 2> out/camera.log &
-  camera=$!
-  until grep -q "Recording started" out/camera.log; do
-    kill -0 "$camera" || { cat out/camera.log; exit 1; }
-    sleep 0.05
-  done
+  # Xcode records the test (project.yml), as `simctl io recordVideo` never begins on a TV.
+  rm -rf out/film out/film.xcresult
   status=0
-  "${test[@]}" -only-testing:Remote/Film test-without-building >> out/film.log 2>&1 || status=$?
-  kill -INT "$camera"
-  wait "$camera" || true
-  grep -E "error:|Test Case|\*\* TEST" out/film.log || true
-  exit "$status"
+  xcodebuild test -project Remote.xcodeproj -scheme Film -destination "id=$tv" -derivedDataPath out/build \
+    -only-testing:Remote/Film -resultBundlePath out/film.xcresult > out/film.log 2>&1 || status=$?
+  grep -E "error:|Test Case|\*\* TEST" out/film.log || tail -60 out/film.log
+  [ "$status" = 0 ] || exit "$status"
+  xcrun xcresulttool export attachments --path out/film.xcresult --output-path out/film
+  mv out/film/*.mp4 out/film.mp4
+  exit
 fi
 status=0
 xcodebuild test -project Remote.xcodeproj -scheme Remote -destination "id=$tv" -derivedDataPath out/build \

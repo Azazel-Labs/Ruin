@@ -41,7 +41,8 @@ cargo xtask ios --run examples/tv
 and the finger on it. [`src/apple/screen.rs`](src/apple/screen.rs) draws with wgpu, on Metal,
 and on the CPU in the simulator, whose GPU wgpu can't use yet.
 [`apple/check.sh`](apple/check.sh) uses it in the simulator with a remote's buttons, which needs
-[XcodeGen](https://github.com/yonaskolb/XcodeGen). `apple/check.sh film` films it there, as `apple/out/film.mov`.
+[XcodeGen](https://github.com/yonaskolb/XcodeGen). `apple/check.sh film` films it there, as
+`apple/out/film.mp4`. The film isn't smooth while the CPU draws, so the animation above is Android's.
 
 ## What makes it a TV's
 

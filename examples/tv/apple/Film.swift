@@ -1,6 +1,6 @@
 import XCTest
 
-/// Uses the app for the README's animation, when `check.sh film` asks for it: down to a show in the second row, which plays,
+/// Uses the app to film it, when `check.sh film` asks for it: down to a show in the second row, which plays,
 /// goes on, is paused and goes on again, then Back to the shows and to the start of the row.
 final class Film: XCTestCase {
     func testFilm() {

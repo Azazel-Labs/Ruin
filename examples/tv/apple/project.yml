@@ -17,3 +17,11 @@ schemes:
   Remote:
     build: { targets: { Host: all, Remote: [test] } }
     test: { targets: [Remote] }
+  # Films what it does.
+  Film:
+    build: { targets: { Host: all, Remote: [test] } }
+    test:
+      targets: [Remote]
+      captureScreenshotsAutomatically: true
+      deleteScreenshotsWhenEachTestSucceeds: false
+      preferredScreenCaptureFormat: screenRecording
