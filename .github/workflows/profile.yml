@@ -92,6 +92,8 @@ jobs:
           VK_ICD_FILENAMES: /nonexistent
           __EGL_VENDOR_LIBRARY_FILENAMES: /nonexistent
         run: |
+          # A table that couldn't be made fails the step, though `tee` passes.
+          set -o pipefail
           sudo apt-get install -y valgrind
           mkdir -p "$RUNNER_TEMP/perf"
           echo "## Instructions a frame takes" >> "$GITHUB_STEP_SUMMARY"
