@@ -561,44 +561,6 @@ they're `ruin_pad_identify`, `ruin_document_set_pad`, `ruin_document_playing_wit
 `ruin_document_set_playing_with`. The window, the playground and the Bevy, Godot, Unity and Unreal integrations do all
 this for you.
 
-## Remotes
-
-A TV's remote is a keyboard with few keys, and some have a touch surface too, as an Apple TV's does. Send its buttons as
-keys, by the names the web has for them:
-
-| Button | Key |
-|---|---|
-| The arrows, or a ring that clicks four ways | `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight` |
-| The middle | `Enter` |
-| Back | `BrowserBack` |
-| Play/pause, rewind, fast forward | `MediaPlayPause`, `MediaRewind`, `MediaFastForward` |
-
-Say when one goes down and when it comes up. While an arrow is held, say it again every 0.12 s or so, after a pause of
-0.4 s: Android does that by itself, and Apple TV doesn't. When nothing on the page has a use for Back, leave it to the
-system, which goes out of the app.
-
-A finger on the touch surface is `Input::Swipe`, for each move and once more when it's lifted. Its place is from the
-surface's middle, right and down positive, with the edge at 1:
-
-```rust
-doc.input(user, Input::Swipe(Swipe::at(x, y)));
-doc.input(user, Input::Swipe(Swipe::lifted()));
-```
-
-From C it's `ruin_document_swipe(doc, x, y)` and `ruin_document_swipe_end(doc)`. The page has to know the time
-(`set_time`), which says how fast the finger was.
-
-- **It moves the focus as the arrows do,** a step at a time, so a page that works with a d-pad works with this:
-  `navkeys`, focus routes and an app's own arrows too. Past a large element the finger goes further than past a small one.
-- **Let go fast, it goes on** for a few steps, slowing down. A finger, a key or a wall stops it.
-- **It scrolls where the arrows would,** with the finger, and flings.
-- **On a slider it moves the value** in proportion to how far the finger went, whatever the slider's step. A finger that
-  comes down on the surface's edge and goes round turns the slider as a knob, a step at a time.
-- **What's focused can lean the way the finger goes,** before it has gone far enough for a step.
-  `Document::swipe_lean(user)` says how far it is toward the next one, from -1 to 1 each way.
-
-The same goes for a gamepad's touchpad. A laptop's moves the mouse, and is a pointer.
-
 ## Drag and drop
 
 One system for both kinds of drag: an element dragged on the page, and the system's drag (files from the desktop,

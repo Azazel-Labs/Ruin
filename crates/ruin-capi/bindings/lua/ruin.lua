@@ -1096,19 +1096,6 @@ function Page:pad_axis(index, value)
     return C.ruin_document_pad_axis(self.doc, index, value).taken
 end
 
---- A finger is at this place on a touch surface that isn't the screen, such as a TV remote's: from its middle, right and
---- down positive, 1 at half its shorter side. Tell each move, and then `swipe_end`.
----@return boolean taken
-function Page:swipe(x, y)
-    return C.ruin_document_swipe(self.doc, x, y).taken
-end
-
---- The finger is off the touch surface: a flick goes on by itself.
----@return boolean taken
-function Page:swipe_end()
-    return C.ruin_document_swipe_end(self.doc).taken
-end
-
 ---------------------------------------------------------------------------------------------------------- drawing
 
 ---@class ruin.Image

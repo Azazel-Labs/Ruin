@@ -605,15 +605,6 @@ namespace Ruin
         public RuinResponse PadAxis(uint index, float value) => Keep(RuinNative.ruin_document_pad_axis(Raw, index, value));
 
         /// <summary>
-        /// A finger is at this place on a touch surface that isn't the screen, such as an Apple TV's remote: from its middle,
-        /// right and down positive, 1 at half its shorter side. Tell each move, and then <see cref="SwipeEnd"/>.
-        /// </summary>
-        public RuinResponse Swipe(float x, float y) => Keep(RuinNative.ruin_document_swipe(Raw, x, y));
-
-        /// <summary>The finger is off the touch surface: a flick goes on by itself.</summary>
-        public RuinResponse SwipeEnd() => Keep(RuinNative.ruin_document_swipe_end(Raw));
-
-        /// <summary>
         /// Says which gamepad <paramref name="user"/> (1 to 8) has, a <c>RUIN_PAD_*</c>: when one is plugged in or picked
         /// up, and <c>RUIN_PAD_NONE</c> when it's unplugged. The pictures of its buttons
         /// (<c>&lt;img src="pad:south"&gt;</c>) are that gamepad's while they play with it.

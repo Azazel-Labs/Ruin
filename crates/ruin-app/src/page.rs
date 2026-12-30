@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use ruin::bind::{Bindings, Data, Model, Var};
 use ruin::document::{
-    Button, Damage, Document, EventCursor, Input, KeyEvent, Modifiers, NodeId, PadAxis, PadButton, Pointer, Swipe,
-    User, Viewport, WHEEL_LINE,
+    Button, Damage, Document, EventCursor, Input, KeyEvent, Modifiers, NodeId, PadAxis, PadButton, Pointer, User,
+    Viewport, WHEEL_LINE,
 };
 
 use crate::{PageError, Value};
@@ -571,16 +571,5 @@ impl Page {
             reason: format!("{index} isn't a standard gamepad axis"),
         })?;
         self.send(|_| Input::Axis { axis, value })
-    }
-
-    /// A finger is at this place on a touch surface that isn't the screen, such as an Apple TV's remote: from its middle,
-    /// right and down positive, 1 at half its shorter side. Tell each move, and then `swipe_end`.
-    pub fn swipe(&self, x: f32, y: f32) -> Result<bool, PageError> {
-        self.send(|_| Input::Swipe(Swipe::at(x, y)))
-    }
-
-    /// The finger is off the touch surface: a flick goes on by itself.
-    pub fn swipe_end(&self) -> Result<bool, PageError> {
-        self.send(|_| Input::Swipe(Swipe::lifted()))
     }
 }

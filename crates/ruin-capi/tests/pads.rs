@@ -118,32 +118,3 @@ fn a_stick_pushed_down_moves_the_focus_down() {
         ruin_document_free(doc);
     }
 }
-
-#[test]
-fn a_finger_on_a_remote_moves_the_focus() {
-    let page = "<body style='margin: 0'><button id=a>A</button><button id=b>B</button></body>";
-    // SAFETY: the HTML is `len` readable bytes, `doc` is live until freed once at the end, and the outputs are writable.
-    unsafe {
-        let doc = ruin_document_from_html(RuinStr::of(page));
-        ruin_document_update(doc, 300, 200, 2.0);
-        let find = |id: &str| ruin_document_element(doc, RuinStr::of(id));
-        let (a, b) = (find("a"), find("b"));
-        ruin_document_focus(doc, 1, a);
-        ruin_document_swipe(doc, 0.0, 0.0);
-        ruin_document_swipe(doc, 0.15, 0.0);
-        let (mut x, mut y) = (9.0, 9.0);
-        assert_eq!(ruin_document_swipe_lean(doc, &raw mut x, &raw mut y), RUIN_OK);
-        assert!((x - 0.5).abs() < 0.01 && y == 0.0, "{x} {y}");
-        assert_eq!(ruin_document_focused(doc, 1), a);
-        assert!(ruin_document_swipe(doc, 0.35, 0.0).taken);
-        assert_eq!(ruin_document_focused(doc, 1), b);
-        ruin_document_swipe_end(doc);
-        assert_eq!(ruin_document_swipe_lean(doc, &raw mut x, std::ptr::null_mut()), RUIN_OK);
-        assert_eq!(x, 0.0);
-        ruin_document_free(doc);
-        assert_ne!(
-            ruin_document_swipe_lean(std::ptr::null_mut(), &raw mut x, &raw mut y),
-            RUIN_OK
-        );
-    }
-}

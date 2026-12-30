@@ -77,7 +77,6 @@ from the same release: `require "ruin"` stops if the library's version is anothe
 | `page:mouse_moved(x, y)`, `mouse_pressed(x, y, button)`, `mouse_released(x, y, button)`, `mouse_left()`, `wheel(dx, dy)` | The mouse, in the target's pixels |
 | `page:key(key, press, options)`, `page:type(text)` | The keyboard, with a browser's names for keys: `"Enter"`, `"ArrowLeft"`. `press` is `"down"`, `"up"` or `"held"` |
 | `page:pad_button(index, press)`, `page:pad_axis(index, value)` | A gamepad |
-| `page:swipe(x, y)`, `page:swipe_end()` | A finger on a remote's or a gamepad's touch surface |
 | `page:element(id)`, `page:body()` | [An element](#elements), to read and change |
 | `page:click(id)`, `page:text(id)`, `page:rect(id)` | Short for what tests do most with an element |
 | `page:shapes()`, `page:outline(i)` | Each letter, box, border and path it drew, and [the curves around one](guide.md#a-pages-shapes) |

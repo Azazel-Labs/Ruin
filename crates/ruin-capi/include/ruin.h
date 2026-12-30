@@ -1951,30 +1951,6 @@ RuinResponse ruin_document_pad_button(RuinDocument *doc, uint32_t index, RuinPre
 // `doc` is null or a live document.
 RuinResponse ruin_document_pad_axis(RuinDocument *doc, uint32_t index, float value);
 
-// A finger is at (`x`, `y`) on a touch surface that isn't the screen, such as an Apple TV's remote or a gamepad's
-// touchpad: from the surface's middle, right and **down** positive, 1 at half its shorter side (the edge of a round one).
-// It moves the focus as arrows do and goes on when it's flicked, scrolls where they would, and moves a slider in
-// proportion, or by circling. Call it for each move, and `ruin_document_swipe_end` once the finger is off the surface.
-// The speed is told by the page's clock (`ruin_document_set_time`).
-//
-// Safety:
-// `doc` is null or a live document.
-RuinResponse ruin_document_swipe(RuinDocument *doc, float x, float y);
-
-// The finger is off the touch surface: see `ruin_document_swipe`.
-//
-// Safety:
-// `doc` is null or a live document.
-RuinResponse ruin_document_swipe_end(RuinDocument *doc);
-
-// How far the user's finger on a touch surface (`ruin_document_swipe`) is toward its next step, in `x` and `y`: from
-// -1 to 1, right and down positive, and 0 while it moves a slider or scrolls. Lean the focused element that way for
-// people to feel the surface before it does anything.
-//
-// Safety:
-// `doc` is null or a live document; `x` and `y` are null or writable.
-RuinStatus ruin_document_swipe_lean(RuinDocument *doc, float *x, float *y);
-
 // inspector -----------------------------------------------------------------------------------------------------------
 //
 // Optional development inspector. Build ruin-capi with feature `inspector`, opt a

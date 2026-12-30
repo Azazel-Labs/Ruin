@@ -9,10 +9,10 @@
 
 use ruin::Change;
 
-use ruin::{Button, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Swipe, User};
+use ruin::{Button, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, User};
 
 use crate::document::{FAILED, RuinDocument, RuinResponse};
-use crate::ffi::{Fail, RuinChange, RuinStatus, RuinStr, put, second, utf8, with, with_change, with_status};
+use crate::ffi::{Fail, RuinChange, RuinStr, second, utf8, with, with_change};
 
 /// A pointer's button: the main one (the left mouse button, a touch, a pen's tip).
 pub const RUIN_BUTTON_PRIMARY: u32 = 0;
@@ -448,53 +448,6 @@ pub unsafe extern "C" fn ruin_document_pad_axis(doc: *mut RuinDocument, index: u
             let axis = PadAxis::standard(index as usize)
                 .ok_or_else(|| Fail::range(format!("{index} isn't a standard gamepad axis")))?;
             Ok(d.send(Input::Axis { axis, value }))
-        })
-    }
-}
-
-/// A finger is at (`x`, `y`) on a touch surface that isn't the screen, such as an Apple TV's remote or a gamepad's
-/// touchpad: from the surface's middle, right and **down** positive, 1 at half its shorter side (the edge of a round one).
-/// It moves the focus as arrows do and goes on when it's flicked, scrolls where they would, and moves a slider in
-/// proportion, or by circling. Call it for each move, and [`ruin_document_swipe_end`] once the finger is off the surface.
-/// The speed is told by the page's clock ([`ruin_document_set_time`]).
-///
-/// # Safety
-///
-/// `doc` is null or a live document.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_swipe(doc: *mut RuinDocument, x: f32, y: f32) -> RuinResponse {
-    // SAFETY: the caller promises `doc` is null or live.
-    unsafe { with(doc, FAILED, |d| Ok(d.send(Input::Swipe(Swipe::at(x, y))))) }
-}
-
-/// The finger is off the touch surface: see [`ruin_document_swipe`].
-///
-/// # Safety
-///
-/// `doc` is null or a live document.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_swipe_end(doc: *mut RuinDocument) -> RuinResponse {
-    // SAFETY: the caller promises `doc` is null or live.
-    unsafe { with(doc, FAILED, |d| Ok(d.send(Input::Swipe(Swipe::lifted())))) }
-}
-
-/// How far the user's finger on a touch surface ([`ruin_document_swipe`]) is toward its next step, in `x` and `y`: from
-/// -1 to 1, right and down positive, and 0 while it moves a slider or scrolls. Lean the focused element that way for
-/// people to feel the surface before it does anything.
-///
-/// # Safety
-///
-/// `doc` is null or a live document; `x` and `y` are null or writable.
-#[unsafe(no_mangle)]
-#[cfg_attr(abi, out(x, y))]
-pub unsafe extern "C" fn ruin_document_swipe_lean(doc: *mut RuinDocument, x: *mut f32, y: *mut f32) -> RuinStatus {
-    // SAFETY: the caller promises `doc` is null or live, and `x` and `y` null or writable.
-    unsafe {
-        with_status(doc, |d| {
-            let (across, down) = d.doc.swipe_lean(d.user);
-            put(x, across);
-            put(y, down);
-            Ok(())
         })
     }
 }

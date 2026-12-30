@@ -19,8 +19,8 @@ use std::path::Path;
 
 use ruin::document::{
     Button, CueKind, Document, Event, EventKind, FallbackFont, FocusFrom, Image, Input, Key, KeyEvent, KeyOutcome,
-    KeyboardLayout, KeyboardMode, LookChange, NodeId, PadAxis, PadButton, Pointer, Pointing, Rect, Swipe, TextMark,
-    User, Viewport,
+    KeyboardLayout, KeyboardMode, LookChange, NodeId, PadAxis, PadButton, Pointer, Pointing, Rect, TextMark, User,
+    Viewport,
 };
 
 const USER: User = User::FIRST;
@@ -640,33 +640,6 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     let pad = doc.touch_pad(thumbs);
     if !pad.is_down(PadButton::South) || pad.axis(PadAxis::LeftX) != 1.0 {
         fail(format!("#touch-controls: two fingers made the gamepad {pad:?}"));
-    }
-
-    // A finger on a remote takes a slider from its middle to its end, then goes down from the first button to the last,
-    // where it stays for the drawing. A seventh user.
-    let couch = User::new(7).unwrap();
-    let range = id(doc, "swipe-range");
-    for (on, along) in [(range, true), (id(doc, "swipe-first"), false)] {
-        doc.focus(couch, Some(on), FocusFrom::Keyboard);
-        for k in 0..=20 {
-            let to = -0.9 + 0.09 * k as f32;
-            let at = if along { Swipe::at(to, 0.0) } else { Swipe::at(0.0, to) };
-            doc.input(couch, Input::Swipe(at.with_time(f64::from(k))));
-            if !along && doc.focused(couch) == Some(id(doc, "swipe-last")) {
-                break;
-            }
-        }
-        doc.input(couch, Input::Swipe(Swipe::lifted().with_time(30.0)));
-        tick(doc, t);
-    }
-    if doc.focused(couch) != Some(id(doc, "swipe-last"))
-        || doc.value(range).is_none_or(|v| v.parse::<f32>().unwrap() < 90.0)
-    {
-        fail(format!(
-            "#swiped: swipes focused {:?} and set the slider to {:?}",
-            doc.focused(couch),
-            doc.value(range)
-        ));
     }
 
     // Right from inside a navscope hits its wall: the focus stays, and :nav-blocked(right) shows it (checked on

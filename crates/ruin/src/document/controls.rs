@@ -570,30 +570,6 @@ impl Document {
             .filter(|&n| self.attr(n, "disabled").is_none())
     }
 
-    /// Moves slider `node` by `share` of its range, as many of its steps as fit in that. Returns how much of the range
-    /// that was (all of `share` at its end) and whether its value changed. `None` when each step is over `most` of its
-    /// range.
-    pub(crate) fn range_by(&mut self, node: NodeId, share: f32, most: f32) -> Option<(f32, bool)> {
-        let i = self.control_index(node)?;
-        let s = self.controls.list[i].span;
-        let range = s.max - s.min;
-        if range <= 0.0 || s.step > f64::from(most) * range {
-            return None;
-        }
-        let mut by = f64::from(share) * range;
-        if s.step > 0.0 {
-            // A hair over, for a share that came out just under a whole step.
-            by = (by / s.step * (1.0 + 1e-6)).trunc() * s.step;
-        }
-        if by == 0.0 {
-            return Some((0.0, false));
-        }
-        let v = s.fit(s.value + by);
-        let ended = (v - s.value).abs() < by.abs() * 0.999;
-        let went = if ended { share } else { (by / range) as f32 };
-        Some((went, self.set_range(i, v)))
-    }
-
     /// Moves slider `node` to where `user`'s pointer, at page point (`x`, `y`), is along its track. Returns whether
     /// it moved.
     pub(crate) fn range_to(&mut self, user: User, node: NodeId, x: f32, y: f32) -> bool {

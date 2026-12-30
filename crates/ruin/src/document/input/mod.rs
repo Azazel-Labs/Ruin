@@ -15,8 +15,6 @@
 //!   an input method's composition, shown in the field until it's committed.
 //! - Gamepads: buttons and sticks of the standard layout, navigating the focus (with repeat while held),
 //!   activating, going back, and scrolling with the right stick.
-//! - Swipes on a touch surface that isn't the screen, such as an Apple TV's remote: they move the focus, scroll, and
-//!   move sliders.
 //! - Gestures a host recognizes itself (a touchpad's pinch, rotate and two-finger pan).
 //!
 //! Typing comes in three ways, chosen per user with [`Document::set_keyboard_mode`]:
@@ -37,9 +35,6 @@ mod context;
 mod keys;
 mod pad;
 mod pointer;
-mod swipe;
-#[cfg(test)]
-mod swipe_tests;
 #[cfg(test)]
 mod tests;
 mod touch_controls;
@@ -47,7 +42,6 @@ mod trigger;
 
 use crate::Change;
 pub use adjust::TapArea;
-pub use swipe::Swipe;
 pub(crate) use touch_controls::{CHECKED as TOUCH_CHECKED, TOUCH_SHEET, TouchControls};
 pub use touch_controls::{TOUCH_STYLE, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace};
 
@@ -520,11 +514,6 @@ pub enum Input<'a> {
     Pad { button: PadButton, down: bool },
     /// A gamepad's stick moved, to `value` from -1 to 1.
     Axis { axis: PadAxis, value: f32 },
-    /// A finger moved on a touch surface that isn't the screen, came down on it or left it: an Apple TV's remote, a
-    /// gamepad's touchpad. It moves the focus as arrows do, a step at a time and on for a while when it's flicked,
-    /// scrolls where they would, and moves a slider in proportion, or by circling. What's pressed on the surface comes
-    /// as [`Input::Key`]s. A laptop's touchpad moves the mouse: that's a pointer.
-    Swipe(Swipe),
     /// The host lost the user's input (its window lost the focus): what they pressed is let go unclicked, held
     /// directions stop, and a composition is taken back.
     Blur,
@@ -653,7 +642,6 @@ pub(crate) struct InputState {
     /// What event triggers were last told of where users are.
     triggers: trigger::Seen,
     pads: [pad::Pad; USERS as usize],
-    swipes: [swipe::Swiper; USERS as usize],
     /// The text last copied or cut: see [`Document::copied`].
     pub(crate) copied: String,
     /// Each user's modifier keys: see [`Document::modifiers`].
@@ -677,7 +665,6 @@ impl InputState {
     pub(crate) fn moving(&self) -> bool {
         self.pointers.moving()
             || self.pads.iter().any(pad::Pad::moving)
-            || self.swipes.iter().any(swipe::Swiper::moving)
             || self.snapping.moving()
             || self.touch.moving()
     }
@@ -802,15 +789,6 @@ impl Document {
         if escape && (self.cancel_pointer_lists(user) || self.end_touch_selection(user)) {
             return Response::taken(KeyOutcome::Pressed);
         }
-        let presses = match input {
-            Input::Key(k) => k.down,
-            Input::Nav { down, .. } | Input::Pad { down, .. } => down,
-            Input::PointerDown { .. } => true,
-            _ => false,
-        };
-        if presses {
-            self.input.swipes[user.index()].interrupt();
-        }
         match input {
             Input::PointerMove(p) => self.pointer_move(user, p),
             Input::PointerDown { pointer, button } => self.pointer_down(user, pointer, button),
@@ -864,7 +842,6 @@ impl Document {
             Input::Compose { text, cursor } => Response::key(self.compose(user, text, cursor)),
             Input::Pad { button, down } => self.pad_button(user, button, down),
             Input::Axis { axis, value } => self.pad_axis(user, axis, value),
-            Input::Swipe(swipe) => self.swipe(user, swipe),
             Input::Blur => {
                 self.close_edit_menu(user);
                 self.blur(user);
@@ -971,7 +948,6 @@ impl Document {
         self.release_pointers(user);
         self.release_touch_controls(user);
         self.input.pads[user.index()] = pad::Pad::default();
-        self.input.swipes[user.index()] = swipe::Swiper::default();
         self.release_space(user);
         self.end_compose(user);
     }
@@ -1232,13 +1208,12 @@ impl Document {
     }
 
     /// Moves what goes on while no input comes in by `dt` seconds, to `now`: held directions repeat, flings
-    /// and swipes glide, the right stick scrolls. Called by [`Document::set_time`].
+    /// glide, the right stick scrolls. Called by [`Document::set_time`].
     pub(crate) fn advance_input(&mut self, now: f64, dt: f64) {
         if !self.input.moving() || dt <= 0.0 {
             return;
         }
         self.advance_pads(now, dt as f32);
-        self.advance_swipes(dt as f32);
         self.advance_flings(dt as f32);
         self.advance_list_drags(dt as f32);
         self.advance_holds(dt as f32);

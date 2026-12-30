@@ -761,16 +761,6 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="pad"><img src="pad:xbox/east" data-size="48 48" data-at="0 0" data-color="24 6 #24272d"><img src="pad:left-bumper" data-ink></div>
 <!-- gamepad buttons: end -->
-<!-- a remote's swipes: start (smoke.rs flicks from the first to the last and swipes the slider to its end) -->
-<style>
-#swiped { display: flex; flex-direction: column; background: #f00; }
-#swiped button { width: 112px; height: 16px; border-radius: 0; padding: 0; border: 0; background: #0000ff; outline: none; }
-#swiped i { flex: 1; background: #f00; }
-#swiped button:last-of-type:focus ~ i { background: #00aa00; }
-#swipe-range { position: absolute; width: 112px; height: 8px; margin: 0; opacity: 0; }
-</style>
-<div class="t" id="swiped"><button id="swipe-first"></button><button></button><button id="swipe-last"></button><input id="swipe-range" type="range" tabindex="-1"><i data-color="c #00aa00"></i></div>
-<!-- a remote's swipes: end -->
 <!-- effects on big letters: start (inside the stem of an I its shadow covers all; the tile's bottom half is under a wide stroke) -->
 <style>
 #big-effects { overflow: hidden; background: #f00; color: transparent; font: 800 4000px/4000px inter; }
