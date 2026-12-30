@@ -77,7 +77,11 @@ pub(crate) fn compute_constants(
         None
     };
 
-    let aspect_ratio = style.aspect_ratio();
+    let aspect_ratio = ratio_in_use(style.aspect_ratio(), || {
+        style
+            .size()
+            .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
+    });
     let padding = style
         .padding()
         .resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
@@ -240,7 +244,11 @@ pub(crate) fn generate_anonymous_flex_items(
         .filter(|(_, _, style)| !style.position().is_out_of_flow())
         .filter(|(_, _, style)| style.box_generation_mode() != BoxGenerationMode::None)
         .map(|(index, child, child_style)| {
-            let aspect_ratio = child_style.aspect_ratio();
+            let aspect_ratio = ratio_in_use(child_style.aspect_ratio(), || {
+                child_style
+                    .size()
+                    .maybe_resolve(percent_resolution_size, |val, basis| tree.calc(val, basis))
+            });
             let padding = child_style
                 .padding()
                 .resolve_or_zero(constants.node_inner_size.width, |val, basis| tree.calc(val, basis));
