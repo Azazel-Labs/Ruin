@@ -97,6 +97,17 @@ pub fn is_control(c: char) -> bool {
     matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
+/// Where in `text` an inline element of bytes `range` ends on the last line it has something on: one that ends with a line
+/// break ends on the line that it breaks, before the break and the controls that end with that line.
+#[doc(hidden)]
+pub fn ends_at(text: &str, range: &Range<usize>) -> usize {
+    let on_line = text[range.clone()]
+        .strip_suffix('\n')
+        .map(|line| line.trim_end_matches(is_control))
+        .filter(|line| !line.is_empty() && !line.ends_with('\n'));
+    on_line.map_or(range.end, |line| range.start + line.len())
+}
+
 /// Stands in the text for an inline element with nothing in it, whose edges or line height its line has all the same: a
 /// letter that isn't drawn and has no width, which a line may break before and after as if it wasn't there.
 pub const EMPTY: char = '\u{200c}';
@@ -453,17 +464,35 @@ impl InlineBuilder {
         self.edges.last().is_some_and(|e| e.0 >= start)
     }
 
-    /// An inline element's start (or `end`) edge, `width` wide, where the text is: a run starts (or ends) there.
-    pub(crate) fn edge(&mut self, end: bool, width: OfWidth) {
-        let mut at = self.text.len();
-        // One that ends with a line break ends on the line that it breaks, not on the next.
-        if end
-            && let Some(line) = self.text.strip_suffix('\n')
-            && !line.is_empty()
-            && !line.ends_with('\n')
-        {
-            at = line.len();
+    /// An inline element's start edge, `width` wide, where the text is: a run starts there.
+    pub(crate) fn start_edge(&mut self, width: OfWidth) {
+        self.edge(self.text.len(), false, width);
+    }
+
+    /// The end edge, `width` wide, of an inline element whose text starts at `from` and that ends where the text does: a
+    /// run ends there. One that ends with a line break ends on the line that it breaks, not on the next, before the
+    /// controls that end with that line. When it has nothing else on that line, its edge goes around something that
+    /// stands for that.
+    pub(crate) fn end_edge(&mut self, from: usize, width: OfWidth) {
+        let Some(line) = self.text.strip_suffix('\n') else {
+            return self.edge(self.text.len(), true, width);
+        };
+        let from = from.max(line.rfind('\n').map_or(0, |i| i + 1));
+        if line[from..].chars().all(is_control) {
+            self.text.insert(from, EMPTY);
+            self.shift(|i| if i > from { i + EMPTY.len_utf8() } else { i });
+            self.edged_empty = true;
+            return self.edge(from + EMPTY.len_utf8(), true, width);
         }
+        // The controls of the elements around it, the outermost's last, and its own.
+        let around = self.embeds.iter().try_fold(line, |line, (_, after)| {
+            line.strip_suffix(after).filter(|l| l.len() >= from).ok_or(line)
+        });
+        let at = around.unwrap_or_else(|line| line).len();
+        self.edge(at, true, width);
+    }
+
+    fn edge(&mut self, at: usize, end: bool, width: OfWidth) {
         self.edges.push((at, end, width));
         if let Some(&last) = self.starts.last()
             && last.0 < at

@@ -148,7 +148,6 @@ pub(crate) struct Open {
     parent: NodeId,
     /// Its place in the text's spans.
     pub(crate) span: usize,
-    start: usize,
     outer: RunAlign,
     embed: bool,
     before: OfWidth,
@@ -413,7 +412,7 @@ impl Builder<'_> {
         }
         let first_edge = b.edges.len();
         if before != OfWidth::ZERO {
-            b.edge(false, before);
+            b.start_edge(before);
         }
         let holds = style.position.positioned() || style.will_change.position();
         if holds {
@@ -423,7 +422,6 @@ impl Builder<'_> {
             node,
             parent,
             span,
-            start,
             outer,
             embed: embed.is_some(),
             before,
@@ -461,15 +459,14 @@ impl Builder<'_> {
             b.holders.pop();
         }
         let after = if ends { o.after } else { OfWidth::ZERO };
-        if b.spans[o.span].range.start.max(o.start) >= b.text.len() {
+        if b.spans[o.span].range.start >= b.text.len() {
             self.empty(&o, after, b);
         }
         if after != OfWidth::ZERO {
-            b.edge(true, after);
+            b.end_edge(b.spans[o.span].range.start, after);
         }
         b.align = o.outer;
-        let start = b.spans[o.span].range.start.max(o.start);
-        b.spans[o.span].range = start.min(b.text.len())..b.text.len();
+        b.spans[o.span].range.end = b.text.len();
         if o.before != OfWidth::ZERO || after != OfWidth::ZERO {
             b.sided.push(Sided {
                 span: o.span,

@@ -91,7 +91,7 @@ use first_line::FirstLine;
 pub use font_features::font_features;
 pub use frame::Frame;
 use held::{Holder, Holders};
-pub use inline_builder::{EMPTY, MAY_BREAK, is_control, is_unsaid};
+pub use inline_builder::{EMPTY, MAY_BREAK, ends_at, is_control, is_unsaid};
 use inline_builder::{InlineBuilder, Sided, block_embed, embed, reads_from_right};
 pub use layouter::*;
 use leaf::*;

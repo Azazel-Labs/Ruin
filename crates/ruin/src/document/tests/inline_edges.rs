@@ -1,6 +1,7 @@
 //! Paddings and margins of inline elements: percentages, which are of their block's width, and which line they end on.
 
 use super::*;
+use crate::paint::Cmd;
 
 const CSS: &str = "body { margin: 0; font: 16px/20px sans-serif } p, div { margin: 0; width: 200px } .wide { width: 320px } .first::first-line { font-size: 24px }
     span, b { background: #ccddff } b { border-right: 2px solid #ff0000 }";
@@ -106,4 +107,86 @@ fn one_that_ends_with_a_line_break_ends_on_the_line_it_breaks() {
     };
     let spaced = wide("<p><span>two<em style='font-style: normal' class='pre'>  \n</em></span></p>");
     assert_eq!(spaced, wide("<p><span>two\u{a0}\u{a0}</span></p>"));
+}
+
+/// The left and right of each box that's drawn, and the page's size.
+fn boxes(d: &Document) -> (Vec<[f32; 2]>, (f32, f32)) {
+    let frame = d.current().unwrap();
+    let fills = frame.display_list.cmds.iter().filter_map(|c| match c {
+        Cmd::Fill { shape, .. } => Some([shape.rect.x, shape.rect.x + shape.rect.w]),
+        _ => None,
+    });
+    (fills.collect(), frame.layout.size)
+}
+
+/// An element with nothing in it but a line break is on the line that it breaks, with its edges, whatever the direction of
+/// the elements around it: as if the break was after it. Taking a space away before it moves where it is in the text.
+#[test]
+fn one_with_a_line_break_alone_is_on_the_line_it_breaks() {
+    let css = "span, bdi, bdo, a { background: #ffff00 } .pad { padding: 0 4px } .edge { border: 1px solid } .end { padding-right: 9px }";
+    let page = |body: &str| {
+        let mut doc = open(css, body);
+        step(&mut doc, |_| {});
+        doc
+    };
+    let picture = |d: &mut Document| {
+        let frame = d.current().unwrap().clone();
+        d.render(&frame, 1.0).pixels
+    };
+    let around = [
+        ("<span dir='rtl' class='pad'>", "</span>"),
+        ("<bdi class='pad'>", "</bdi>"),
+        ("<bdi>", "</bdi>"),
+        ("<bdo dir='rtl' class='pad'>", "</bdo>"),
+        ("<span>", "</span>"),
+        ("<span class='end'><bdi dir='rtl'>", "</bdi></span>"),
+        ("", ""),
+    ];
+    for (start, end) in around {
+        for class in ["pad", "edge", "end"] {
+            for before in ["Name: ", "Name:", "", "one<br>", "\u{5d0} "] {
+                for (inside, after) in [("", ""), ("two", ""), ("", "y"), ("two ", " y")] {
+                    let broken = format!("<p>{before}{start}<a class='{class}'>{inside}<br></a>{end}{after}</p>");
+                    let apart = format!("<p>{before}{start}<a class='{class}'>{inside}</a>{end}<br>{after}</p>");
+                    let (mut a, mut b) = (page(&broken), page(&apart));
+                    assert_eq!(boxes(&a), boxes(&b), "{broken}");
+                    assert!(picture(&mut a) == picture(&mut b), "{broken}");
+                }
+            }
+        }
+    }
+}
+
+/// The same in a live page, whose text and boxes around it change.
+#[test]
+fn one_with_a_line_break_alone_follows_what_is_around_it() {
+    for (start, end) in [
+        ("<span id='o' dir='rtl' class='pad'>", "</span>"),
+        ("<bdi id='o' class='pad'>", "</bdi>"),
+        ("<bdo id='o' dir='rtl' class='pad'>", "</bdo>"),
+    ] {
+        let mut doc = open(
+            ".pad { padding: 0 4px } .none { padding: 0 }",
+            &format!("<p id='p'>Name: {start}<b id='b' class='pad'><br></b>{end}</p>"),
+        );
+        let [p, o, b] = ["p", "o", "b"].map(|id| doc.element_by_id(id).unwrap());
+        let text = doc.tree().children(p).next().unwrap();
+        for name in ["Name:", "Name:  ", " ", "\u{5d0} ", "Name: "] {
+            step(&mut doc, |d| _ = d.set_text(text, name));
+        }
+        for node in [o, b] {
+            for class in ["none", "wide"] {
+                step(&mut doc, |d| _ = d.set_class(node, class, true));
+                step(&mut doc, |d| _ = d.set_class(node, class, false));
+            }
+            for dir in [Some("ltr"), Some("rtl"), None] {
+                step(&mut doc, |d| _ = d.set_attr(node, "dir", dir));
+            }
+        }
+        let mut made = Vec::new();
+        step(&mut doc, |d| made = d.insert_html(b, None, "two").unwrap());
+        step(&mut doc, |d| made.iter().for_each(|&n| d.remove(n).unwrap()));
+        let br = doc.tree().children(b).next().unwrap();
+        step(&mut doc, |d| d.remove(br).unwrap());
+    }
 }

@@ -71,10 +71,11 @@ pub(crate) fn place(p: Arc<Paragraph>, text: &str, runs: &[TextRun], base_rtl: b
         gaps.resize(glyphs.len(), 0.0);
         let mut moved = false;
         for s in sides {
+            let last = ends_at(text, &s.range);
             for end in [false, true] {
                 let width = s.edges[usize::from(end)];
                 // Its first byte, or its last.
-                let own = if end { s.range.end - 1 } else { s.range.start };
+                let own = if end { last - 1 } else { s.range.start };
                 if width == 0.0 || !line.range.contains(&own) {
                     continue;
                 }
@@ -101,7 +102,7 @@ pub(crate) fn place(p: Arc<Paragraph>, text: &str, runs: &[TextRun], base_rtl: b
                     let at = glyphs.iter().position(|g| piece.contains(&(g.cluster as usize)))?;
                     Some(at + usize::from(!left))
                 });
-                let now = outermost(glyphs, &s.range, end == s.rtl);
+                let now = outermost(glyphs, &(s.range.start..last), end == s.rtl);
                 if let (Some(was), Some(now)) = (was, now)
                     && was != now
                 {

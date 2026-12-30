@@ -63,12 +63,7 @@ pub(crate) fn span_fragments<'a>(
     let [before, after] = t.content.cut(span);
     let span = &t.content.spans[span];
     let starts = !before && line.range.contains(&span.range.start);
-    // It ends on the line that a line break at its end breaks, which the break isn't on.
-    let said = &t.content.text[span.range.clone()];
-    let broken = said
-        .strip_suffix('\n')
-        .is_some_and(|s| !s.is_empty() && !s.ends_with('\n'));
-    let end = span.range.end - usize::from(broken);
+    let end = crate::layout::ends_at(&t.content.text, &span.range);
     let ends = !after && end > 0 && line.range.contains(&(end - 1));
     let (starts, ends) = if style.direction == crate::style::computed::TextDirection::Rtl {
         (ends, starts)
@@ -205,10 +200,11 @@ impl Builder<'_> {
             if starts != 0.0 && !before {
                 inner.push((span.range.start, side(starts, !rtl)));
             }
+            let end = crate::layout::ends_at(&t.content.text, &span.range);
             let last = glyphs
                 .iter()
                 .map(|g| g.cluster as usize)
-                .filter(|c| span.range.contains(c))
+                .filter(|c| (span.range.start..end).contains(c))
                 .max();
             if let Some(last) = last.filter(|_| ends != 0.0 && !after) {
                 inner.push((last, side(ends, rtl)));

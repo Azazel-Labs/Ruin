@@ -21,7 +21,7 @@ const CSS: &str = "body { margin: 6px; font-size: 14px; background: #eef }
     [title] > [data-k] { letter-spacing: 1px } [lang]::before { content: '>' }
     [class~='abs'] { outline: 1px solid #0a0 } [hidden] { display: none } :not([data-k])[lang] { color: #080 }
     .box { border: 1px solid #88a; margin: 3px; background: #fff } .pic { width: 20px; background: #c33 }
-    td, th { border: 1px solid #888 }";
+    td, th { border: 1px solid #888 } .down { writing-mode: vertical-rl }";
 const PAGE: &str =
     "<div class='box flex' id='e0'><div id='e1'>one</div><div id='e2'>word<b id='e3' class='abs'>q</b> on</div>
     <div id='e4'>two<br>lines</div></div>
@@ -36,15 +36,18 @@ const PAGE: &str =
       <div id='e27'>last</div></div>
     <div class='box' id='e28'>before <div id='e29'>a block</div> after</div>
     <div class='box flex' id='e30'><div id='e31'>one <b id='e32' class='ib h100'><span class='flex' id='e33'><span>two <i
-      id='e34' class='ib h100'>three <u id='e35'>in</u></i> on</span></span></b> end</div><div id='e36'>last</div></div>";
-const ELEMENTS: usize = 37;
-const CLASSES: [&str; 34] = [
+      id='e34' class='ib h100'>three <u id='e35'>in</u></i> on</span></span></b> end</div><div id='e36'>last</div></div>
+    <p class='box' id='e37'>Name: <span dir='rtl' class='pad' id='e38'><b class='box' id='e39'><br></b></span> <bdi class='pad'
+      id='e40'>bdi <i class='pad' id='e41'>two<br></i></bdi><bdo dir='rtl' id='e42'>bdo <u id='e43'>x<br></u></bdo></p>
+    <a id='e44'><strong id='e45'><div id='e46'>A block in two</div></strong></a>";
+const ELEMENTS: usize = 47;
+const CLASSES: [&str; 35] = [
     "abs", "rel", "fix", "fl", "fr", "blk", "ib", "none", "flex", "grid", "col", "wide", "big", "tall", "h100", "h60",
     "mh", "xh", "pad", "bb", "w60", "cen", "top5", "r5", "t10", "oh", "op", "tr", "z1", "up", "dn", "lf", "fade",
-    "box",
+    "box", "down",
 ];
 /// The elements that hold text alone, whose text can change.
-const TEXTS: [usize; 11] = [1, 8, 11, 18, 21, 22, 26, 27, 29, 35, 36];
+const TEXTS: [usize; 14] = [1, 8, 11, 18, 21, 22, 26, 27, 29, 35, 36, 41, 43, 46];
 const WORDS: [&str; 5] = [
     "Hi",
     "A longer text that wraps in a narrow box, surely",
@@ -52,7 +55,7 @@ const WORDS: [&str; 5] = [
     "12345",
     "two words",
 ];
-const ATTRS: [(&str, Option<&str>); 9] = [
+const ATTRS: [(&str, Option<&str>); 12] = [
     ("data-k", Some("1")),
     ("data-k", Some("2")),
     ("data-k", None),
@@ -62,6 +65,9 @@ const ATTRS: [(&str, Option<&str>); 9] = [
     ("lang", None),
     ("hidden", Some("")),
     ("hidden", None),
+    ("dir", Some("rtl")),
+    ("dir", Some("ltr")),
+    ("dir", None),
 ];
 
 #[derive(Clone, Debug)]
