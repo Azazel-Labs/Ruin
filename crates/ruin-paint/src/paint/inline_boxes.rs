@@ -178,7 +178,6 @@ impl Builder<'_> {
     fn inner_edges(&self, t: &TextLayout, k: usize) -> Vec<(usize, [f32; 2])> {
         let spans = &t.content.spans;
         let end = spans[k].range.end;
-        let glyphs = &t.paragraph.glyphs;
         let mut inner = Vec::new();
         // Those in it come right after it.
         for (j, span) in spans.iter().enumerate().skip(k + 1) {
@@ -196,18 +195,28 @@ impl Builder<'_> {
             let [before, after] = t.content.cut(j);
             let rtl = style.used_direction() == crate::style::computed::TextDirection::Rtl;
             let (starts, ends) = if rtl { (right, left) } else { (left, right) };
-            let side = |w: f32, on_left: bool| if on_left { [w, 0.0] } else { [0.0, w] };
-            if starts != 0.0 && !before {
-                inner.push((span.range.start, side(starts, !rtl)));
-            }
-            let end = crate::layout::ends_at(&t.content.text, &span.range);
-            let last = glyphs
-                .iter()
-                .map(|g| g.cluster as usize)
-                .filter(|c| (span.range.start..end).contains(c))
-                .max();
-            if let Some(last) = last.filter(|_| ends != 0.0 && !after) {
-                inner.push((last, side(ends, rtl)));
+            let said = span.range.start..crate::layout::ends_at(&t.content.text, &span.range);
+            // At an end of all it has on the line it starts on, or ends on, whichever way that's read.
+            for (at, w, none, on_left) in [(said.start, starts, before, !rtl), (said.end - 1, ends, after, rtl)] {
+                if w == 0.0 || none {
+                    continue;
+                }
+                let Some(line) = t.paragraph.lines.iter().find(|l| l.range.contains(&at)) else {
+                    continue;
+                };
+                let glyphs = &t.paragraph.glyphs[line.glyphs.clone()];
+                let mut pieces = crate::text::pieces(glyphs, &said);
+                let beside = if on_left {
+                    pieces.next().map(|p| p.start)
+                } else {
+                    pieces.last().map(|p| p.end - 1)
+                };
+                // One with nothing in it has something there that has no width.
+                let beside = beside.or_else(|| glyphs.iter().position(|g| said.contains(&(g.cluster as usize))));
+                if let Some(i) = beside {
+                    let side = if on_left { [w, 0.0] } else { [0.0, w] };
+                    inner.push((glyphs[i].cluster as usize, side));
+                }
             }
         }
         inner.sort_by_key(|(at, _)| *at);

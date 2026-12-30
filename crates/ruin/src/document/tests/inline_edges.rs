@@ -119,6 +119,19 @@ fn boxes(d: &Document) -> (Vec<[f32; 2]>, (f32, f32)) {
     (fills.collect(), frame.layout.size)
 }
 
+/// The box of an element that's read from the right goes around those in it, though their text is read from the left.
+#[test]
+fn one_read_from_the_right_goes_around_those_in_it() {
+    let doc = open(
+        "span { padding: 0 4px } b { padding: 0 6px 0 5px; border: 0 }",
+        "<p><span dir='rtl'><b>one two</b></span></p>",
+    );
+    let (fills, _) = boxes(&doc);
+    let (outer, inner) = (fills[0], fills[1]);
+    assert_eq!((outer[0], inner[0]), (0.0, 4.0), "{fills:?}");
+    assert!((outer[1] - inner[1] - 4.0).abs() < 0.01, "{fills:?}");
+}
+
 /// An element with nothing in it but a line break is on the line that it breaks, with its edges, whatever the direction of
 /// the elements around it: as if the break was after it. Taking a space away before it moves where it is in the text.
 #[test]
