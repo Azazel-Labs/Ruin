@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The car's bars over the page, where it lets an app have a say in them. Before Android 15 the page keeps out of a
+     cutout, which in a car may be a whole corner; from then on it draws there, and the safe area covers it. -->
+<resources>
+  <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:windowLayoutInDisplayCutoutMode">never</item>
+  </style>
+</resources>

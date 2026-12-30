@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>text-align and text-align-last with boxes in the line</title>
+<style>
+body { margin: 0; width: 800px; font: 20px/1 Ahem; }
+.p { display: inline-block; width: 10px; height: 10px; background: teal; }
+button, input, textarea, select { font: 20px/1 Ahem; }
+</style>
+</head>
+<body>
+<style>div{width:200px}.q{display:inline-block;width:50px;height:20px}</style>
+<div id="a" style="text-align:center"><i class="q" id="a1"></i> </div>
+<div id="b" style="text-align:right">XX <i class="q" id="b1"></i> </div>
+<div id="c" style="text-align:end" dir="rtl"><i class="q" id="c1"></i></div>
+<div id="d" style="text-align:start" dir="rtl"><i class="q" id="d1"></i></div>
+<div id="e" style="text-align:justify"><i class="q" id="e1"></i> <i class="q" id="e2"></i> <i class="q" id="e3"></i> <i class="q" id="e4"></i></div>
+<div id="f" style="text-align:justify"><i class="q" id="f1"></i> <i class="q" id="f2"></i><br><i class="q" id="f3"></i></div>
+<div id="g" style="text-align:justify;text-align-last:justify"><i class="q" id="g1"></i> <i class="q" id="g2"></i></div>
+<div id="h" style="text-align-last:right"><i class="q" id="h1"></i> <i class="q" id="h2"></i> <i class="q" id="h3"></i> <i class="q" id="h4"></i></div>
+<div id="l" style="text-align:center"><div id="l1" style="width:50px">X</div></div>
+</body>
+</html>

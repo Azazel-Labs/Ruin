@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="labs.azazel.ruin.tv"
+    android:versionCode="1" android:versionName="1.0">
+  <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36"/>
+  <!-- Google Play offers an app to TVs when it doesn't ask for a touch screen, which it does unless this says no. -->
+  <uses-feature android:name="android.software.leanback" android:required="true"/>
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+  <!-- banner: what the TV's home screen shows for the app. The rest is as in examples/android. -->
+  <application android:label="Lamplight" android:banner="@drawable/banner" android:icon="@drawable/banner"
+      android:theme="@style/App" android:hasCode="false" android:enableOnBackInvokedCallback="false">
+    <activity android:name="android.app.NativeActivity" android:exported="true"
+        android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|grammaticalGender|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+        android:launchMode="singleTask" android:screenOrientation="landscape">
+      <meta-data android:name="android.app.lib_name" android:value="ruin_tv"/>
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <!-- A TV's home screen lists the apps of this category. -->
+        <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

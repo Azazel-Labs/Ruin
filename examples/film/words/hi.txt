@@ -1,0 +1,1465 @@
+# player
+The secret life of a button => एक बटन की गुप्त ज़िंदगी
+{} minutes, drawn as you watch => {} मिनट, आपके देखते-देखते बने
+Play => Play
+Again => फिर से
+Loading the film => फ़िल्म लोड हो रही है
+Getting the film ready => फ़िल्म तैयार हो रही है
+Waiting for the connection => कनेक्शन का इंतज़ार है
+There’s a newer film. Load the page again. => नई फ़िल्म आ गई है। पेज फिर से लोड करें।
+The secret life of a button, a film. Space plays and pauses, the arrow keys go back and forward, M is sound, C is subtitles, L is the language, F fills the screen. => एक बटन की गुप्त ज़िंदगी, एक फ़िल्म। स्पेस चलाता और रोकता है, तीर वाली कुंजियाँ पीछे और आगे ले जाती हैं, M आवाज़, C सबटाइटल, L भाषा, F पूरी स्क्रीन।
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Show => दिखाना
+After that => उसके बाद
+Elsewhere => और कहीं
+the opening => शुरुआत
+hatching => अंडे से निकलना
+the family tree => वंश वृक्ष
+style => स्टाइल
+rules that disagree => आपस में असहमत नियम
+layout => लेआउट
+the box => बॉक्स
+who asks whom => कौन किससे पूछता है
+from text to letters => टेक्स्ट से अक्षरों तक
+letters that join => जुड़ने वाले अक्षर
+words => शब्द
+a row => एक क़तार
+a grid => एक ग्रिड
+out of line => क़तार से बाहर
+the memory => याददाश्त
+the queue => लाइन
+the press => छापाख़ाना
+the mirror => आईना
+what’s in the box => डिब्बे में क्या है
+edges => किनारे
+the pixels => पिक्सल
+the distance to the edge => किनारे की दूरी
+borders and shadows => बॉर्डर और छायाएँ
+gradients => ग्रेडिएंट
+the rectangles => आयत
+layers => परतें
+see-through color => पारदर्शी रंग
+clipping and glass => क्लिप और काँच
+pictures => तस्वीरें
+frames cut in nine => नौ टुकड़ों में कटे फ़्रेम
+pictures that move => चलने वाली तस्वीरें
+letters => अक्षर
+small text => छोटा टेक्स्ट
+big text => बड़ा टेक्स्ट
+emoji => इमोजी
+icons => आइकन
+who does the sums => हिसाब कौन करता है
+drawing without a GPU => बिना GPU के बनाना
+the same picture => वही तस्वीर
+from one to the other and back => एक से दूसरे तक, और वापस
+the last hop to the screen => स्क्रीन तक आख़िरी छलाँग
+the rest of its life => इसकी बाक़ी ज़िंदगी
+only what changed => सिर्फ़ जो बदला
+the way back => वापसी का रास्ता
+input => इनपुट
+the focus => फ़ोकस
+events => घटनाएँ
+data binding => डेटा बाइंडिंग
+something changes => कुछ बदलता है
+what the GPU keeps => GPU क्या सँभालता है
+a fade => धीमा बदलाव
+where a page lives => पेज कहाँ रहता है
+by post => डाक से
+something big => कुछ बड़ा
+the whole way => पूरा सफ़र
+in another universe, Impeller => दूसरे ब्रह्मांड में, Impeller
+in another universe, the system’s own => दूसरे ब्रह्मांड में, सिस्टम का बटन
+in another universe, the game engine’s => दूसरे ब्रह्मांड में, गेम इंजन का बटन
+in another universe, the browser => दूसरे ब्रह्मांड में, ब्राउज़र
+in another universe, asked for every frame => दूसरे ब्रह्मांड में, हर फ़्रेम में सवाल
+in another universe, painting it all again => दूसरे ब्रह्मांड में, सब फिर से पेंट
+in another universe, Vello => दूसरे ब्रह्मांड में, Vello
+why this way => ऐसा क्यों
+a page inside a world => दुनिया के अंदर एक पेज
+everywhere => हर जगह
+
+# 0-button
+NATURE FILM => प्रकृति फ़िल्म
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Show => दिखाना
+This is a button. => यह एक बटन है।
+To reach your screen, it takes seven steps. => आपकी स्क्रीन तक पहुँचने के लिए इसे सात क़दम चलने पड़ते हैं।
+Let’s take them one at a time. => आइए, इन्हें एक-एक करके देखें।
+<small>A <svg => <small><svg
+<h1><span>The</span> <span>secret</span> <span>life</span><br><span>of</span> <span>a</span> <span>button<i>.</i></span></h1> => <h1><span>एक</span> <span>बटन</span> <span>की</span><br><span>गुप्त</span> <span>ज़िंदगी<i>.</i></span></h1>
+
+# step-1
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Show => दिखाना
+what is on the page => पेज पर क्या-क्या है
+
+# 1-hatch
+One <i>document</i> => एक ही <i>दस्तावेज़</i>
+from HTML, immediate mode or widgets => HTML, इमीडिएट मोड या विजेट से
+Every button starts as a line of code. => हर बटन कोड की एक पंक्ति से शुरू होता है।
+Some hatch from HTML. => कुछ HTML से निकलते हैं।
+Others, from Rust. => कुछ Rust से।
+Either way, out comes the same button. => किसी भी तरह, निकलता वही बटन है।
+
+# 2-family
+Paused => रुका हुआ
+a heading => एक शीर्षक
+a button => एक बटन
+Settings => सेटिंग
+Quit => बाहर
+no idea where I stand, though => पर मैं कहाँ खड़ा हूँ, पता नहीं
+SCENE GRAPH? => सीन ग्राफ़?
+A document => दस्तावेज़
+says what each thing is => बताता है कि कौन क्या है
+A scene graph => सीन ग्राफ़
+says where each thing goes => बताता है कि कौन कहाँ है
+It joins a family: the rest of the page. => यह एक परिवार में शामिल होता है: बाक़ी के पेज में।
+Together, they make a tree. => सब मिलकर एक पेड़ बनाते हैं।
+It looks a lot like a scene graph. => यह काफ़ी हद तक सीन ग्राफ़ जैसा दिखता है।
+But a scene graph says where each thing goes. => पर सीन ग्राफ़ बताता है कि हर चीज़ कहाँ है।
+A document says only what each thing is. => दस्तावेज़ सिर्फ़ बताता है कि हर चीज़ क्या है।
+Where they go comes later. That is layout. => वे कहाँ जाएँगी, यह बाद में तय होता है। वही लेआउट है।
+
+# step-2
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Show => दिखाना
+how each thing looks => हर चीज़ कैसी दिखती है
+
+# 3-dress
+Style => स्टाइल
+Paused => रुका हुआ
+Settings => सेटिंग
+Quit => बाहर
+no match! => मेल नहीं!
+each rule finds its match => हर नियम अपना साथी ढूँढ़ता है
+They all arrive plain and gray. => सब सादे और धूसर आते हैं।
+A style sheet is a list of rules. => स्टाइल शीट नियमों की एक सूची है।
+This one fits every button. => यह वाला हर बटन पर जँचता है।
+This one, only Play. => यह वाला, सिर्फ़ Play पर।
+This one keeps trying, until it finds Quit. => यह वाला कोशिश करता रहता है, जब तक ‘बाहर’ न मिल जाए।
+And the heading has a rule of its own. => और शीर्षक का अपना अलग नियम है।
+
+# 3-rules
+Settings => सेटिंग
+Quit => बाहर
+by name => नाम से
+by class => क्लास से
+by kind => क़िस्म से
+any button => कोई भी बटन
+only this kind of button => सिर्फ़ इस क़िस्म का बटन
+line 12 => पंक्ति 12
+line 40 => पंक्ति 40
+font: heavy => फ़ॉन्ट: मोटा
+Style, really => स्टाइल, असल में
+each button finds its rules => हर बटन अपने नियम ढूँढ़ता है
+In truth, the rules do not go looking for buttons. => सच तो यह है कि नियम बटनों को ढूँढ़ने नहीं निकलते।
+Each button looks up its own. => हर बटन अपने नियम ख़ुद देखता है।
+They are filed by name, by class and by kind, => वे नाम, क्लास और क़िस्म के हिसाब से रखे होते हैं,
+so it opens only a few drawers. => इसलिए वह बस कुछ ही दराज़ें खोलता है।
+Sometimes two of them disagree. One says gray. One says red. => कभी-कभी दो नियम असहमत होते हैं। एक कहता है धूसर। एक कहता है लाल।
+The more exact one wins: a rule for Play beats a rule for every button. => ज़्यादा सटीक वाला जीतता है: Play का नियम हर बटन के नियम को हरा देता है।
+And if it is a tie, the later one wins. => और बराबरी हो, तो बाद वाला जीतता है।
+Some things nobody has to say. => कुछ बातें किसी को कहनी नहीं पड़तीं।
+The font can come down from the parent. => फ़ॉन्ट माता-पिता से मिल सकता है।
+
+# step-3
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Show => दिखाना
+where each thing goes => हर चीज़ कहाँ जाती है
+
+# 4-territory
+Layout => लेआउट
+Paused => रुका हुआ
+Settings => सेटिंग
+Quit => बाहर
+180 to spare => 180 बचा
+FWEEP! => पीं!
+Where the standard puts them => जहाँ मानक इन्हें रखता है
+BY THE RULES => नियम के मुताबिक़
+of the web’s own standard => वेब के अपने मानक के
+flex, grid, floats, text => फ़्लेक्स, ग्रिड, फ़्लोट, टेक्स्ट
+a scene graph that lays itself out => ख़ुद को सजाने वाला सीन ग्राफ़
+All dressed up, and nowhere to stand. => सब सज-धज गए, पर खड़े होने की जगह नहीं।
+First, each one is measured. => पहले, हर एक को नापा जाता है।
+That leaves some space over, => इसके बाद कुछ जगह बचती है,
+which is shared out evenly. => जो बराबर बाँट दी जाती है।
+And that is just where the web’s own standard puts them. => और ठीक वहीं वेब का अपना मानक इन्हें रखता है।
+If the window gets narrower, => अगर खिड़की सँकरी हो जाए,
+it all happens again. => तो सब फिर से होता है।
+
+# 4-box
+Settings => सेटिंग
+content: 236 by 92 => सामग्री: 236 × 92
+padding: 30 and 44 => पैडिंग: 30 और 44
+border: 14 => बॉर्डर: 14
+margin: 56 => मार्जिन: 56
+sorry! => माफ़ करना!
+not 120 => 120 नहीं
+Play’s margin => Play का मार्जिन
+Settings’ margin => सेटिंग का मार्जिन
+The box => बॉक्स
+four of them, one round the other => चार हैं, एक के चारों ओर दूसरा
+How big is a button? Start with the word inside it. => बटन कितना बड़ा होता है? अंदर के शब्द से शुरू कीजिए।
+Around the word goes padding. That is room to breathe. => शब्द के चारों ओर पैडिंग होती है। यह साँस लेने की जगह है।
+Around that, a border. => उसके चारों ओर, एक बॉर्डर।
+And outside it all, a margin, to keep the neighbors back. => और सबसे बाहर मार्जिन, ताकि पड़ोसी दूर रहें।
+But stack two, and their margins do not add up. => पर दो को ऊपर-नीचे रखिए, तो उनके मार्जिन जुड़ते नहीं।
+They overlap, and the bigger one wins. => वे एक-दूसरे पर चढ़ जाते हैं, और बड़ा वाला जीतता है।
+
+# 4-ask
+Settings => सेटिंग
+Quit => बाहर
+widths => चौड़ाई
+heights => ऊँचाई
+the page: 900 wide => पेज: चौड़ाई 900
+the menu: 560 wide => मेनू: चौड़ाई 560
+506 wide => चौड़ाई 506
+66 tall => ऊँचाई 66
+284 tall => ऊँचाई 284
+354 tall => ऊँचाई 354
+The questions => सवाल
+from parent to child, and back => माता-पिता से बच्चे तक, और वापस
+Nobody can be placed until everybody has a size. So they talk. => जब तक सबका आकार तय न हो, किसी को जगह नहीं मिलती। इसलिए वे बात करते हैं।
+The page tells its menu how wide to be. => पेज अपने मेनू को बताता है कि कितना चौड़ा होना है।
+The menu tells its buttons, and so on, down to the words. => मेनू अपने बटनों को बताता है, और इसी तरह, नीचे शब्दों तक।
+Then the answers come back: if I am that wide, I am this tall. => फिर जवाब लौटते हैं: अगर मैं इतना चौड़ा हूँ, तो इतना ऊँचा हूँ।
+And each parent grows, to hold its children. => और हर माता-पिता बढ़ते हैं, ताकि बच्चे समा जाएँ।
+Mostly, widths go down, and heights come back up. => आम तौर पर, चौड़ाई नीचे जाती है, और ऊँचाई वापस ऊपर आती है।
+
+# 4-letters
+Paused => रुका हुआ
+Settings => सेटिंग
+Quit => बाहर
+A b c 1 => A b c 1
+another font => दूसरा फ़ॉन्ट
+a little closer => थोड़ा और पास
+the order it is typed in => टाइप करने का क्रम
+Start => शुरू
+Map => नक़्शा
+From text to letters => टेक्स्ट से अक्षरों तक
+before a word is measured => शब्द नापने से पहले
+But before a word can be measured, its letters need a font. => पर शब्द नापने से पहले, उसके अक्षरों को एक फ़ॉन्ट चाहिए।
+If that font lacks one, another font lends it. => अगर उस फ़ॉन्ट में कोई अक्षर न हो, तो दूसरा फ़ॉन्ट उधार देता है।
+Some pairs look too far apart, so they move a little closer. => कुछ जोड़ियाँ बहुत दूर लगती हैं, इसलिए वे थोड़ा पास आ जाती हैं।
+Arabic runs from right to left. => अरबी दाएँ से बाएँ चलती है।
+Ruin puts it in order, even in the middle of an English line. => Ruin उसे सही क्रम में रखता है, अंग्रेज़ी पंक्ति के बीच में भी।
+That is a lot of work for a word, so it is done once, and kept. => एक शब्द के लिए यह काफ़ी काम है, इसलिए इसे एक बार करके रख लिया जाता है।
+The next time the word is needed, it is ready. => अगली बार जब शब्द चाहिए होगा, वह तैयार मिलेगा।
+
+# 14-join
+alone => अकेला
+first => शुरू में
+in the middle => बीच में
+last => अंत में
+its shapes => इसके रूप
+its rules => इसके नियम
+nobody beside it => बग़ल में कोई नहीं
+one after it => इसके बाद एक
+one on each side => दोनों ओर एक-एक
+one before it => इससे पहले एक
+peace => शांति
+Letters that join => जुड़ने वाले अक्षर
+a shape for each neighbor => हर पड़ोसी के लिए एक रूप
+So far, each letter has had one shape. => अब तक, हर अक्षर का एक ही रूप था।
+In Arabic, a letter has up to four: => अरबी में, एक अक्षर के चार तक रूप होते हैं:
+alone, first, in the middle, and last. => अकेला, शुरू में, बीच में, और अंत में।
+That is so they can join, like handwriting. => ताकि वे हाथ की लिखावट की तरह जुड़ सकें।
+The font holds every shape, and the rules for where each one goes. => फ़ॉन्ट में हर रूप होता है, और यह नियम भी कि कौन कहाँ जाए।
+Here are four letters, as they are typed. => ये रहे चार अक्षर, जैसे टाइप किए गए।
+Each one looks at its neighbors, and takes the shape that fits. => हर एक अपने पड़ोसियों को देखता है, और सही रूप ले लेता है।
+And these two, side by side, become one. => और ये दो, अग़ल-बग़ल आकर, एक हो जाते हैं।
+Salaam. It means peace. => सलाम। इसका मतलब है शांति।
+
+# 4-words
+no room! => जगह नहीं!
+Big => बड़े
+or => या
+small => छोटे
+the baseline => आधार रेखा
+Every button has a word to say, and every word needs a place to stand. They come in from the left and fill the line, one after another, until the line is full. Then the next line starts. => हर बटन के पास कहने को एक शब्द है, और हर शब्द को खड़े होने की जगह चाहिए। वे बाईं ओर से आते हैं और एक के बाद एक पंक्ति भरते जाते हैं, जब तक पंक्ति पूरी न भर जाए। फिर अगली पंक्ति शुरू होती है।
+Words => शब्द
+lines, a baseline, and floats => पंक्तियाँ, आधार रेखा और फ़्लोट
+Words fill a line, one by one, until the next will not fit. => शब्द एक-एक करके पंक्ति भरते हैं, जब तक अगला न समाए।
+Then they start another. => फिर वे नई पंक्ति शुरू करते हैं।
+Big or small, they all stand on the same line: the baseline. => बड़े हों या छोटे, सब एक ही रेखा पर खड़े होते हैं: आधार रेखा पर।
+Put a picture at the side, and the words go around it. => किनारे एक तस्वीर रखिए, और शब्द उसके बग़ल से घूमकर जाते हैं।
+Make the box narrower, and the lines break again. => बॉक्स सँकरा कीजिए, और पंक्तियाँ फिर से टूटती हैं।
+The paragraph gets taller, and pushes down whatever comes after. => अनुच्छेद लंबा हो जाता है, और बाद की हर चीज़ को नीचे धकेलता है।
+<p><span class="wd" style="--at: 1.00s">A</span> <span class="wd" style="--at: 1.38s">button</span> <span class="wd" style="--at: 1.76s">on</span> <span class="wd" style="--at: 2.14s">its</span> <span class="wd" style="--at: 2.52s">way</span> <span class="wd" style="--at: 2.90s">to</span> <span class="wd" style="--at: 3.28s">a</span> <span class="wd hop">screen</span> <span class="wd" style="--at: 6.70s">has</span> <span class="wd" style="--at: 7.08s">to</span> <span class="wd" style="--at: 7.46s">stop</span> <span class="wd" style="--at: 7.84s">and</span> <span class="wd" style="--at: 8.22s">find</span> <span class="wd" style="--at: 8.60s">its</span> <span class="wd" style="--at: 8.98s">place</span></p> => <p><span class="wd" style="--at: 1.00s">स्क्रीन</span> <span class="wd" style="--at: 1.46s">की</span> <span class="wd" style="--at: 1.91s">ओर</span> <span class="wd" style="--at: 2.37s">जाते</span> <span class="wd" style="--at: 2.82s">बटन</span> <span class="wd" style="--at: 3.28s">को</span> <span class="wd hop">रुककर</span> <span class="wd" style="--at: 6.70s">अपनी</span> <span class="wd" style="--at: 7.08s">जगह</span> <span class="wd" style="--at: 7.46s">ढूँढ़नी</span> <span class="wd" style="--at: 7.84s">पड़ती</span> <span class="wd" style="--at: 8.22s">है</span></p>
+
+# 4-flex
+Settings => सेटिंग
+Quit => बाहर
+2 shares => 2 हिस्से
+1 share => 1 हिस्सा
+no narrower! => और सँकरा नहीं!
+no, thank you => जी नहीं, शुक्रिया
+Load => लोड
+A row => एक क़तार
+flex: give and take => फ़्लेक्स: लेन-देन
+In a row, there is give and take. => क़तार में लेन-देन चलता है।
+If there is room to spare, some ask for more: => अगर जगह बची हो, तो कुछ और माँगते हैं:
+two shares, or one, or none. => दो हिस्से, या एक, या कुछ नहीं।
+If it is tight, they all give a little. => अगर तंगी हो, तो सब थोड़ा-थोड़ा छोड़ते हैं।
+But nobody gets narrower than their longest word. => पर कोई अपने सबसे लंबे शब्द से सँकरा नहीं होता।
+Or a row may wrap. Then nobody has to squeeze. => या क़तार मुड़ सकती है। तब किसी को सिकुड़ना नहीं पड़ता।
+Whoever does not fit starts a new line, just as words do. => जो न समाए, वह नई पंक्ति शुरू करता है, ठीक शब्दों की तरह।
+
+# 4-grid
+Settings => सेटिंग
+Quit => बाहर
+2 shares => 2 हिस्से
+1 share => 1 हिस्सा
+map => नक़्शा
+bag => थैला
+bar => पट्टी
+A grid => एक ग्रिड
+rows and columns at once => पंक्तियाँ और कॉलम एक साथ
+A row goes one way. A grid goes both ways at once. => क़तार एक दिशा में जाती है। ग्रिड दोनों दिशाओं में एक साथ।
+Some columns have a set size. The rest share what is left. => कुछ कॉलम का आकार तय होता है। बाक़ी बची जगह बाँट लेते हैं।
+One thing can take several squares, and the others fill in around it. => एक चीज़ कई ख़ाने ले सकती है, और बाक़ी उसके चारों ओर भर जाती हैं।
+Or give each piece a name, and draw a little plan. => या हर टुकड़े को नाम दीजिए, और एक छोटा नक़्शा बनाइए।
+If the box gets narrow, use another plan. => अगर बॉक्स सँकरा हो जाए, तो दूसरा नक़्शा लीजिए।
+The same pieces, now arranged for a phone. => वही टुकड़े, अब फ़ोन के हिसाब से सजे हुए।
+
+# 4-pin
+Settings => सेटिंग
+Quit => बाहर
+New! => नया!
+Maps => नक़्शे
+Friends => दोस्त
+Skills => हुनर
+Quests => मिशन
+Letters => चिट्ठियाँ
+Shop => दुकान
+Sound => आवाज़
+Credits => श्रेय
+New game! => नया खेल!
+Out of line => क़तार से बाहर
+pinned, or tied to another => पिन किया हुआ, या किसी से बँधा
+Not everyone stands in line. Some step out, and the rest close up. => हर कोई क़तार में खड़ा नहीं होता। कुछ बाहर आते हैं, और बाक़ी पास आ जाते हैं।
+A badge is pinned to a corner of its button. => बैज अपने बटन के एक कोने पर पिन होता है।
+A health bar is pinned to the window, and the page scrolls under it. => सेहत की पट्टी खिड़की पर पिन होती है, और पेज उसके नीचे सरकता है।
+And a tooltip is tied to its button. Where one goes, the other follows. => और टूलटिप अपने बटन से बँधा होता है। एक जहाँ जाए, दूसरा पीछे-पीछे।
+No room above? Then it tries below. => ऊपर जगह नहीं? तो वह नीचे कोशिश करता है।
+And nobody in line has to move for any of them. => और क़तार में किसी को इनके लिए हिलना नहीं पड़ता।
+
+# 4-keep
+Settings => सेटिंग
+Quit => बाहर
+Load => लोड
+Shop => दुकान
+Sound => आवाज़
+&nbsp;again => &nbsp;फिर
+Exit => अंत
+It fits! => समा गया!
+The memory => याददाश्त
+answers, written down => लिखे हुए जवाब
+That is a lot of questions. So Ruin writes down the answers. => इतने सारे सवाल। इसलिए Ruin जवाब लिख लेता है।
+Now one label changes. => अब एक लेबल बदलता है।
+Its button is asked again. Then the row, and the page. => उसके बटन से फिर पूछा जाता है। फिर क़तार से, और पेज से।
+Everyone else already has an answer, and nobody bothers them. => बाक़ी सबके पास पहले से जवाब है, और उन्हें कोई तंग नहीं करता।
+And if the new word fits where the old one was, => और अगर नया शब्द पुराने की जगह में समा जाए,
+not even the row is asked. => तो क़तार से भी नहीं पूछा जाता।
+So on a page of thousands, a small change stays small. => इसलिए हज़ारों चीज़ों वाले पेज पर भी छोटा बदलाव छोटा ही रहता है।
+
+# step-4
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Show => दिखाना
+what to draw, and in what order => क्या बनाना है, और किस क्रम में
+
+# 5-queue
+Paused => रुका हुआ
+Settings => सेटिंग
+Quit => बाहर
+New game! => नया खेल!
+PAINT => पेंट
+Paint, in order => पेंट, क्रम से
+not always the order of the tree => हमेशा पेड़ के क्रम में नहीं
+Paint works from back to front. => पेंट पीछे से आगे की ओर चलता है।
+Whoever is drawn last ends up on top. => जो सबसे आख़िर में बनता है, वही सबसे ऊपर होता है।
+In this order, the tooltip gets covered. => इस क्रम में टूलटिप ढक जाता है।
+So it asks to go last. => इसलिए वह आख़िर में जाने को कहता है।
+And now nothing covers it. => और अब उसे कुछ नहीं ढकता।
+
+# 6-press
+Paint => पेंट
+PAINT => पेंट
+SPLAT! => छपाक!
+DISPLAY LIST => डिस्प्ले लिस्ट
+shadow => छाया
+5 right, 5 down => 5 दाएँ, 5 नीचे
+rectangle => आयत
+corners of 16 => कोने 16 के
+border => बॉर्डर
+3 wide => चौड़ाई 3
+4 glyphs => 4 ग्लिफ़
+shaped and placed => आकार और जगह तय
+4 commands => 4 आदेश
+Ruin draws from the list, not the tree => Ruin सूची से बनाता है, पेड़ से नहीं
+Up close, a button is not one thing. => पास से देखें, तो बटन कोई एक चीज़ नहीं है।
+It is four simple shapes. => यह चार सरल आकृतियाँ हैं।
+A shadow. => एक छाया।
+A rectangle. => एक आयत।
+A border. => एक बॉर्डर।
+And a word. => और एक शब्द।
+That list is all Ruin draws from. => Ruin बस इसी सूची से सब कुछ बनाता है।
+
+# step-5
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Show => दिखाना
+a copy, kept up by its changes => एक नक़ल, जो बदलावों से ताज़ा रहती है
+
+# 7-mirror
+Mirror => आईना
+DISPLAY LIST => डिस्प्ले लिस्ट
+shadow => छाया
+rectangle => आयत
+border => बॉर्डर
+a copy, kept up by its changes => एक नक़ल, जो बदलावों से ताज़ा रहती है
+PAGE THREAD => पेज का थ्रेड
+RENDER THREAD => चित्रण थ्रेड
+glyphs => ग्लिफ़
+1 change => 1 बदलाव
+A computer can do several jobs at once, each on a thread. => कंप्यूटर एक साथ कई काम कर सकता है, हर एक अपने थ्रेड पर।
+The page works on one thread. => पेज एक थ्रेड पर काम करता है।
+Drawing has its own copy of the list, on another. => चित्रण के पास दूसरे थ्रेड पर सूची की अपनी नक़ल है।
+When something changes, => जब कुछ बदलता है,
+only the change makes the trip. => तो सिर्फ़ बदलाव ही सफ़र करता है।
+And they match again. => और दोनों फिर एक जैसे हो जाते हैं।
+
+# 7-parcel
+PAGE THREAD => पेज का थ्रेड
+RENDER THREAD => चित्रण थ्रेड
+What’s in the <i>box</i> => <i>डिब्बे</i> में क्या है
+no box, no frame => डिब्बा नहीं, तो फ़्रेम नहीं
+me first? => पहले मैं?
+1, then 2 => 1, फिर 2
+tomato => टमाटरी
+a shadow => एक छाया
+boxes opened => खुले डिब्बे
+times drawn => कितनी बार बना
+ITEM 2: RECTANGLE => चीज़ 2: आयत
+ITEM 4: LETTERS => चीज़ 4: अक्षर
+THE TIME => समय
+as Ruin’s own window sends it => जैसे Ruin की अपनी खिड़की भेजती है
+So what is in that little parcel? => तो उस छोटे से पार्सल में क्या है?
+Which items on the list changed, and what they are now. => सूची की कौन-सी चीज़ें बदलीं, और अब वे क्या हैं।
+If only the clock moved, the box is almost empty. => अगर सिर्फ़ घड़ी चली हो, तो डिब्बा लगभग ख़ाली होता है।
+Each one builds on the last, so they go in order, and none may be lost. => हर डिब्बा पिछले पर टिका है, इसलिए वे क्रम से जाते हैं, और एक भी खोना नहीं चाहिए।
+If drawing falls behind, it opens what is waiting, and draws once. => अगर चित्रण पिछड़ जाए, तो वह सारे रुके डिब्बे खोलता है, और एक ही बार बनाता है।
+There are only two boxes. Empty ones go back, to be filled again. => डिब्बे सिर्फ़ दो हैं। ख़ाली वाले लौट जाते हैं, फिर से भरे जाने के लिए।
+So the page can never get too far ahead. => इसलिए पेज कभी बहुत आगे नहीं निकल सकता।
+content: "changes" => content: "बदलाव"
+
+# step-6
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Show => दिखाना
+the color of every pixel => हर पिक्सल का रंग
+
+# 6-edges
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Show => दिखाना
+Edges => किनारे
+where a shape ends => जहाँ आकार ख़त्म होता है
+edges => किनारे
+layers => परतें
+pictures => तस्वीरें
+letters => अक्षर
+sums => हिसाब
+
+# 8-pixels
+Draw => चित्रण
+all => पूरा
+none => शून्य
+half => आधा
+each pixel works out its own edge => हर पिक्सल अपना किनारा ख़ुद निकालता है
+A screen is a grid of tiny squares. => स्क्रीन नन्हे चौकोरों का एक जाल है।
+Each one asks: how much of me does the button cover? => हर एक पूछता है: बटन मेरा कितना हिस्सा ढकता है?
+All of me? Then its color. => पूरा? तो उसका रंग।
+None of me? Then I stay as I am. => बिल्कुल नहीं? तो मैं जैसा हूँ, वैसा ही रहूँगा।
+Half of me? Then half its color. => आधा? तो उसका आधा रंग।
+And from far away, the edge is smooth. => और दूर से देखें, तो किनारा चिकना दिखता है।
+
+# 9-ruler
+Draw => चित्रण
+<b>6</b> of radius &minus; 4.6 = <i>1.4 pixels inside</i> => त्रिज्या <b>6</b> &minus; 4.6 = <i>1.4 पिक्सल अंदर</i>
+3.5 pixels => 3.5 पिक्सल
+4.6 pixels to the middle => बीच तक 4.6 पिक्सल
+the same sums for every box => हर बॉक्स के लिए वही हिसाब
+How does it know? It measures. => उसे कैसे पता? वह नापता है।
+By a side, that is the distance to the side. => भुजा के पास, यह उस भुजा तक की दूरी है।
+In a corner, it measures to the middle of the curve, => कोने में, वह मोड़ के केंद्र तक नापता है,
+and takes that from the radius. => और उसे त्रिज्या में से घटा देता है।
+There is no picture of a button in there. => उसमें बटन की कोई तस्वीर नहीं है।
+Only sums, so it is sharp at any size. => बस हिसाब है, इसलिए वह हर आकार में साफ़ दिखता है।
+
+# 11-shadow
+Draw => चित्रण
+borders and shadows => बॉर्डर और छायाएँ
+With that ruler, the rest comes easily. => उस फ़ीते के साथ, बाक़ी सब आसान है।
+A border is a big box, minus a smaller one, => बॉर्डर एक बड़ा बॉक्स है, जिसमें से छोटा घटा दिया गया,
+and nobody visits the empty middle. => और ख़ाली बीच में कोई नहीं जाता।
+A box’s soft shadow is that box, out of focus. => बॉक्स की नरम छाया वही बॉक्स है, बस फ़ोकस से बाहर।
+To blur a picture, every pixel reads hundreds of others. => तस्वीर धुंधली करने के लिए, हर पिक्सल सैकड़ों दूसरे पढ़ता है।
+But a box is simple, so there is a formula. => पर बॉक्स सरल है, इसलिए उसका एक सूत्र है।
+Four samples are enough for each pixel, => हर पिक्सल के लिए चार नमूने काफ़ी हैं,
+and the shadow comes out finished. => और छाया बनी-बनाई निकलती है।
+
+# 12-color
+Draw => चित्रण
+gradients => ग्रेडिएंट
+A gradient is a strip of colors. => ग्रेडिएंट रंगों की एक पट्टी है।
+Each pixel asks: how far along am I? => हर पिक्सल पूछता है: मैं कितनी दूर तक आया हूँ?
+Across, out from the middle, or around. One strip does for all. => आर-पार, बीच से बाहर, या गोल-गोल। एक ही पट्टी सबके लिए काफ़ी है।
+
+# 10-quads
+shadow => छाया
+border => बॉर्डर
+box => बॉक्स
+4 letters => 4 अक्षर
+where, and how big => कहाँ, और कितना बड़ा
+16 bytes => 16 बाइट
+what => क्या
+4 bytes => 4 बाइट
+clip => क्लिप
+moved => खिसका
+more => और
+color => रंग
+Draw, on the GPU => चित्रण, GPU पर
+a small program, run everywhere at once => एक छोटा प्रोग्राम, हर जगह एक साथ
+A full HD screen has two million pixels. => फ़ुल HD स्क्रीन में बीस लाख पिक्सल होते हैं।
+A GPU works on thousands of them at once. => GPU उनमें से हज़ारों पर एक साथ काम करता है।
+And only where there is something to draw. => और सिर्फ़ वहीं, जहाँ कुछ बनाना हो।
+So everything on the list gets a rectangle, => इसलिए सूची की हर चीज़ को एक आयत मिलता है,
+and every letter gets one, too. => और हर अक्षर को भी एक।
+Each one is a tiny record. => हर एक एक नन्हा रिकॉर्ड है।
+A letter takes just 36 bytes. => एक अक्षर बस 36 बाइट लेता है।
+
+# 6-layers
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Show => दिखाना
+edges => किनारे
+layers => परतें
+pictures => तस्वीरें
+letters => अक्षर
+sums => हिसाब
+Layers => परतें
+what shows through what => किसके पार क्या दिखता है
+
+# 12-through
+Draw => चित्रण
+Quit => बाहर
+half new => आधा नया
+half old => आधा पुराना
+red over blue => नीले पर लाल
+blue over red => लाल पर नीला
+each fades by itself => हर एक अलग धुंधलाता है
+drawn, then faded => पहले बना, फिर धुंधला
+see-through things => पारदर्शी चीज़ें
+Some things are see-through. Then it matters what is behind them. => कुछ चीज़ें पारदर्शी होती हैं। तब पीछे क्या है, यह मायने रखता है।
+Each pixel mixes the two: some of the new color, and some of the old. => हर पिक्सल दोनों को मिलाता है: कुछ नया रंग, कुछ पुराना।
+So the order matters, too. => इसलिए क्रम भी मायने रखता है।
+Red over blue is not the same as blue over red. => नीले पर लाल, लाल पर नीले जैसा नहीं होता।
+Fade two at once, and where they cross, one shows through the other. => दो को एक साथ फीका कीजिए, तो जहाँ वे मिलते हैं, एक दूसरे के पार दिखता है।
+If they should fade as one, => अगर उन्हें एक होकर फीका पड़ना हो,
+Ruin draws them together first, and fades the result. => तो Ruin पहले उन्हें साथ बनाता है, फिर नतीजे को फीका करता है।
+That takes a little more work, so you have to ask for it. => इसमें थोड़ा ज़्यादा काम लगता है, इसलिए आपको कहना पड़ता है।
+
+# 16-window
+Draw => चित्रण
+the row:<br>all of it => पंक्ति:<br>पूरी
+the window:<br>half => खिड़की:<br>आधी
+Honey => शहद
+Toast => टोस्ट
+Cherry => चेरी
+Mint => पुदीना
+Figs => अंजीर
+Rice => चावल
+Beans => राजमा
+Limes => नींबू
+Salt => नमक
+half its color => आधा रंग
+Next train: 9:04 => अगली ट्रेन: 9:04
+Board => चढ़िए
+windows and frosted glass => खिड़कियाँ और धुंधला काँच
+This list is longer than its window. => यह सूची अपनी खिड़की से लंबी है।
+So every row is told where its window is. => इसलिए हर पंक्ति को बताया जाता है कि उसकी खिड़की कहाँ है।
+A pixel works out the row, then the window, => पिक्सल पहले पंक्ति निकालता है, फिर खिड़की,
+and multiplies the two. => और दोनों को गुणा कर देता है।
+Frosted glass takes a copy of what is behind, => धुंधला काँच पीछे जो है, उसकी नक़ल लेता है,
+blurs it across, and then down, => उसे पहले आड़ा, फिर खड़ा धुंधला करता है,
+and lays the pane on top. => और ऊपर काँच रख देता है।
+
+# 6-pictures
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Show => दिखाना
+edges => किनारे
+layers => परतें
+pictures => तस्वीरें
+letters => अक्षर
+sums => हिसाब
+Pictures => तस्वीरें
+photos, art and frames => फ़ोटो, चित्र और फ़्रेम
+
+# 12-picture
+Draw => चित्रण
+16 bytes => 16 बाइट
+icons => आइकन
+photos => फ़ोटो
+packed => दबी हुई
+a game => एक खेल
+the GPU’s memory => GPU की मेमोरी
+plain => सादी
+16 pixels => 16 पिक्सल
+A GPU that can’t read BC7 gets it unpacked. => जो GPU BC7 नहीं पढ़ सकता, उसे यह खुली हुई मिलती है।
+the game’s own texture => खेल का अपना टेक्सचर
+light, from the game => रोशनी, खेल से
+color, for the page => रंग, पेज के लिए
+pictures, kind by kind => तस्वीरें, क़िस्म-क़िस्म की
+Pictures come in kinds, and each is kept its own way. => तस्वीरें कई क़िस्म की होती हैं, और हर एक अलग ढंग से रखी जाती है।
+Tiny plain ones share one sheet. => नन्ही, सादी तस्वीरें एक ही शीट साझा करती हैं।
+A photo gets a place of its own. => फ़ोटो को अपनी अलग जगह मिलती है।
+Ruin halves it, and halves it again, => Ruin उसे आधा करता है, फिर और आधा,
+and sends only the size it needs. => और सिर्फ़ वही आकार भेजता है जो चाहिए।
+Game art often comes packed, => खेल की तस्वीरें अक्सर दबी हुई आती हैं,
+with its smaller copies already made. => उनकी छोटी नक़लें भी पहले से बनी होती हैं।
+It goes over still packed, in a quarter of the room. => वह दबी हुई ही जाती है, और चौथाई जगह लेती है।
+The GPU unpacks each square as it is read. => GPU हर चौकोर को पढ़ते समय ही खोलता है।
+A game’s live picture is never copied. => खेल की चलती तस्वीर कभी नक़ल नहीं की जाती।
+Pixels read it in place, new every frame, => पिक्सल उसे वहीं पढ़ते हैं, हर फ़्रेम में नई,
+from the smaller copy that fits, if it has them. => छोटी नक़लें हों, तो उनमें से जो ठीक बैठे।
+And if it holds light, each pixel turns that into color. => और अगर उसमें रोशनी हो, तो हर पिक्सल उसे रंग में बदल देता है।
+Whatever the kind, a pixel mixes the four nearest colors. => क़िस्म कोई भी हो, पिक्सल चार सबसे पास के रंग मिलाता है।
+Once nothing draws a picture, its room is given back. => जब कोई तस्वीर को नहीं बनाता, तो उसकी जगह लौटा दी जाती है।
+A few wait a while, in case they return. => कुछ थोड़ी देर रुकती हैं, शायद वे लौट आएँ।
+
+# 12-nine
+Draw => चित्रण
+Sail => चलें
+corner => कोना
+side => किनारा
+middle => बीच
+one picture => एक तस्वीर
+still 9 => अब भी 9
+frames, cut in nine => फ़्रेम, नौ टुकड़ों में
+And some buttons are made of a picture. => और कुछ बटन तस्वीर से बने होते हैं।
+Brass, say, with a rivet in each corner. => मान लीजिए पीतल का, हर कोने में एक कील।
+Stretch it, and the rivets stretch too. => इसे खींचिए, तो कीलें भी खिंच जाती हैं।
+So the artist marks four cuts, and now it is nine pieces. => इसलिए कलाकार चार कट लगाता है, और अब ये नौ टुकड़े हैं।
+The corners keep their size. => कोने अपना आकार बनाए रखते हैं।
+The sides grow one way. The middle grows both. => किनारे एक दिशा में बढ़ते हैं। बीच दोनों में।
+Or a side can repeat, so a rope stays a rope. => या किनारा दोहराया जा सकता है, ताकि रस्सी रस्सी ही रहे।
+On the list, that is nine small records, at most, => सूची में ये ज़्यादा से ज़्यादा नौ छोटी प्रविष्टियाँ हैं,
+and all nine read the same picture. => और नौ की नौ एक ही तस्वीर पढ़ती हैं।
+Make the button as wide as a house, and it is still nine. => बटन को घर जितना चौड़ा कर दीजिए, तब भी नौ ही हैं।
+
+# 12-moving
+Draw => चित्रण
+Fly => उड़ो
+bird.gif => bird.gif
+next page in 0.1 s => अगला पन्ना: 0.1 से.
+out of sight => नज़र से बाहर
+pictures that move => चलने वाली तस्वीरें
+Not every picture sits still. => हर तस्वीर एक जगह टिकी नहीं रहती।
+A GIF is a flip book, in a single file. => GIF एक ही फ़ाइल में बंद फ़्लिपबुक है।
+Each page says how long it stays. => हर पन्ना बताता है कि वह कितनी देर रुकेगा।
+And a page can hold only what changed. => और किसी पन्ने में सिर्फ़ वही हो सकता है जो बदला है।
+Ruin does not open the whole book. One page at a time is enough. => Ruin पूरी किताब नहीं खोलता। एक बार में एक पन्ना काफ़ी है।
+Each becomes a picture, like any other. => हर पन्ना बाकी तस्वीरों जैसी ही एक तस्वीर बन जाता है।
+Then everybody rests, until the next page is due. => फिर अगले पन्ने की बारी आने तक सब आराम करते हैं।
+Out of sight, it stops, right where it was. => नज़र से बाहर होते ही वह ठीक वहीं रुक जाती है जहाँ थी।
+And back in sight, on it flies. => और नज़र में लौटते ही फिर उड़ने लगती है।
+
+# 6-letters
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Show => दिखाना
+Letters => चिट्ठियाँ
+edges => किनारे
+layers => परतें
+pictures => तस्वीरें
+letters => अक्षर
+sums => हिसाब
+text, emoji and icons => टेक्स्ट, इमोजी और आइकन
+
+# 13-letter
+Draw => चित्रण
+4 letters => 4 अक्षर
+3 pictures => 3 तस्वीरें
+small letters, from pictures => छोटे अक्षर, तस्वीरों से
+A letter is harder. It is all curves. => अक्षर ज़्यादा मुश्किल है। वह पूरा घुमावों से बना है।
+Working those out in every pixel, every time, is slow. => हर पिक्सल में, हर बार, उन्हें निकालना धीमा है।
+So Ruin does it once, for the size it needs, => इसलिए Ruin यह एक बार करता है, ज़रूरत के आकार में,
+and keeps the little picture on a sheet. => और छोटी तस्वीर को एक शीट पर रख लेता है।
+To write a word, each letter copies its picture, => शब्द लिखने के लिए, हर अक्षर अपनी तस्वीर उतारता है,
+in whatever color the word is. => शब्द का जो भी रंग हो, उसी में।
+A letter can also fall between two pixels, => अक्षर दो पिक्सल के बीच भी पड़ सकता है,
+so there are up to four of each, a quarter apart. => इसलिए हर एक की चार तक होती हैं, चौथाई-चौथाई दूरी पर।
+And if letters join, it keeps a picture of each shape, not of each letter. => और अगर अक्षर जुड़ते हैं, तो यह हर रूप की तस्वीर रखता है, हर अक्षर की नहीं।
+
+# 14-field
+Draw => चित्रण
+1.4 outside => 1.4 बाहर
+1.5 inside => 1.5 अंदर
+3.5 inside => 3.5 अंदर
+2.1 outside => 2.1 बाहर
+red => लाल
+green => हरा
+blue => नीला
+big letters, from distances => बड़े अक्षर, दूरियों से
+Now make that picture bigger. => अब उस तस्वीर को बड़ा कीजिए।
+It turns soft. It only knows one size. => वह धुंधली हो जाती है। उसे एक ही आकार आता है।
+So a letter that grows, or turns, is kept another way. => इसलिए जो अक्षर बढ़ता या घूमता है, उसे दूसरे ढंग से रखा जाता है।
+It is called a multi-channel signed distance field. => इसे मल्टी-चैनल साइन्ड डिस्टेंस फ़ील्ड कहते हैं।
+MSDF, for short. => संक्षेप में, MSDF।
+Every dot holds how far away the outline is, and on which side. => हर बिंदु बताता है कि रूपरेखा कितनी दूर है, और किस ओर।
+And it holds that three times, in red, green and blue, => और वह यह तीन बार बताता है, लाल, हरे और नीले में,
+to keep the corners sharp. => ताकि कोने तीखे रहें।
+So any pixel can find the edge, => इसलिए कोई भी पिक्सल किनारा ढूँढ़ सकता है,
+and one little picture is sharp at any size, => और एक छोटी तस्वीर हर आकार में साफ़ रहती है,
+turned, tilted, or right up close. => घुमाई हुई, झुकी हुई, या बिल्कुल पास से।
+
+# 14-emoji
+Draw => चित्रण
+the word’s font => शब्द का फ़ॉन्ट
+a font made for color => रंग के लिए बना फ़ॉन्ट
+a finished picture => बनी-बनाई तस्वीर
+a recipe => एक नुस्ख़ा
+painted at 160 => 160 पर पेंट किया
+text at 40 pixels, up close => 40 पिक्सल का टेक्स्ट, पास से
+emoji, from color fonts => इमोजी, रंगीन फ़ॉन्ट से
+And then, there are emoji. => और फिर, इमोजी हैं।
+The word can change its color. The face stays yellow. => शब्द का रंग बदल सकता है। चेहरा पीला ही रहता है।
+The word’s font has no faces in it, => शब्द के फ़ॉन्ट में कोई चेहरा नहीं है,
+so this one comes from another font, made for color. => इसलिए यह दूसरे फ़ॉन्ट से आता है, जो रंग के लिए बना है।
+Some of those hold a finished picture. This one holds a recipe: => कुछ में बनी-बनाई तस्वीर होती है। इसमें एक नुस्ख़ा है:
+ten shapes, one on top of another, each with its own paint. => दस आकृतियाँ, एक के ऊपर एक, हर एक का अपना रंग।
+Ruin paints the face once, => Ruin चेहरे को एक बार पेंट करता है,
+up to four times bigger than it needs to be, => ज़रूरत से चार गुना तक बड़ा,
+and shrinks that to fit. => और फिर उसे छोटा करके बैठा देता है।
+So there is room to grow, and next time, it is ready. => तो बढ़ने की गुंजाइश रहती है, और अगली बार वह तैयार मिलता है।
+
+# 15-curves
+Draw => चित्रण
+icons, charts and maps => आइकन, चार्ट और नक़्शे
+Icons and charts are curves, too. => आइकन और चार्ट भी घुमाव ही हैं।
+Small, an icon gets a picture, like a letter. => छोटा हो, तो आइकन को अक्षर की तरह एक तस्वीर मिलती है।
+Zoomed in, a picture would go soft again, => ज़ूम करने पर तस्वीर फिर धुंधली हो जाती,
+so big, zoomed or changing shapes use their curves. => इसलिए बड़ी, ज़ूम की हुई या बदलती आकृतियाँ अपने घुमाव ही लेती हैं।
+Sorted into squares, so each pixel checks only a few. => चौकोरों में बँटे हुए, ताकि हर पिक्सल बस कुछ ही जाँचे।
+You can zoom in all the way. => आप जितना चाहें, ज़ूम कर सकते हैं।
+
+# 6-sums
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Show => दिखाना
+edges => किनारे
+layers => परतें
+pictures => तस्वीरें
+letters => अक्षर
+sums => हिसाब
+Who does the sums? => हिसाब कौन करता है?
+many small workers, or a few quick ones => बहुत सारे छोटे कामगार, या कुछ तेज़ वाले
+
+# 17-bands
+Breakfast => नाश्ता
+Toast? => टोस्ट?
+Yes => हाँ
+Draw, on the CPU => चित्रण, CPU पर
+a few workers, and shortcuts => कुछ कामगार, और छोटे रास्ते
+No GPU? The processor can draw it all. => GPU नहीं है? प्रोसेसर सब कुछ बना सकता है।
+It has a few workers, not thousands, => उसके पास कुछ ही कामगार हैं, हज़ारों नहीं,
+so each one takes a band of the screen, => इसलिए हर एक स्क्रीन की एक पट्टी लेता है,
+small enough to fit its quick, nearby memory. => इतनी छोटी कि पास की तेज़ मेमोरी में समा जाए।
+They do the sums only where there is an edge, => वे हिसाब सिर्फ़ वहीं करते हैं, जहाँ किनारा हो,
+and fill the rest of the row in one go. => और बाक़ी पंक्ति एक ही बार में भर देते हैं।
+And what a solid box covers up => और ठोस बॉक्स जो कुछ ढक लेता है,
+is never drawn at all. The GPU skips it, too. => वह बनाया ही नहीं जाता। GPU भी उसे छोड़ देता है।
+
+# 18-match
+moved => खिसका
+Draw, on the CPU => चित्रण, CPU पर
+new => नया
+the same list => वही सूची
+the same edges => वही किनारे
+the same shadows => वही छायाएँ
+the same letters => वही अक्षर
+the same picture, either way => दोनों तरह से वही तस्वीर
+And when a page scrolls? => और जब पेज स्क्रॉल होता है?
+It slides over the pixels it already has, => वह अपने पास के पिक्सल को सरका देता है,
+and draws only the new strip. => और सिर्फ़ नई पट्टी बनाता है।
+Two ways to draw a button, => बटन बनाने के दो तरीक़े,
+but one list, and the same sums. => पर एक ही सूची, और वही हिसाब।
+So the two pictures match, => इसलिए दोनों तस्वीरें एक जैसी होती हैं,
+on a gaming PC, or a tiny board with no GPU. => गेमिंग PC पर, या बिना GPU वाले नन्हे बोर्ड पर।
+
+# 18-switch
+in a browser => ब्राउज़र में
+its programs => इसके प्रोग्राम
+the page => पेज
+a copy => एक नक़ल
+Are you back? => क्या आप लौट आए?
+after 1 s => 1 से. बाद
+after 2 s => 2 से. बाद
+after 4 s => 4 से. बाद
+Draw, by turns => चित्रण, बारी-बारी से
+from one to the other, and back => एक से दूसरे तक, और वापस
+Two that match can also take turns. => जो दो एक जैसा बनाते हैं, वे बारी भी ले सकते हैं।
+In a browser, the GPU’s programs have to be made first, => ब्राउज़र में GPU के प्रोग्राम पहले बनाने पड़ते हैं,
+and that takes a while. => और इसमें थोड़ा वक़्त लगता है।
+So the processor draws from the first moment, => इसलिए पहले पल से प्रोसेसर चित्र बनाता है,
+and hands over when they are ready. => और उनके तैयार होते ही काम सौंप देता है।
+And once in a while, a GPU just stops. => और कभी-कभार, GPU बस रुक जाता है।
+Its driver crashes, or is updated, and everything on it is gone. => उसका ड्राइवर क्रैश होता है, या अपडेट, और उस पर रखा सब कुछ चला जाता है।
+But the page never lived there. The GPU only had a copy. => पर पेज वहाँ कभी रहता ही नहीं था। GPU के पास सिर्फ़ नक़ल थी।
+So Ruin opens it again, and sends the whole list once more. => इसलिए Ruin उसे फिर से खोलता है, और पूरी सूची एक बार और भेजता है।
+If it stops again soon, the processor takes over. => अगर वह जल्द ही फिर रुक जाए, तो प्रोसेसर काम सँभाल लेता है।
+It asks after a second: are you back? Then two. Then four. => वह एक सेकंड बाद पूछता है: क्या आप लौट आए? फिर दो। फिर चार।
+And when it is, the page carries on, as if nothing had happened. => और जब वह लौटता है, पेज चलता रहता है, जैसे कुछ हुआ ही न हो।
+
+# step-7
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Show => दिखाना
+from a picture to the screen => तस्वीर से स्क्रीन तक
+
+# 18-wait
+Show => दिखाना
+slowed down here => यहाँ धीमा किया गया
+finished, but not seen yet => पूरी, पर अभी दिखी नहीं
+a click => एक क्लिक
+work it out => हिसाब
+draw => बनाना
+wait => इंतज़ार
+you see it => आपको दिखा
+the engine => इंजन
+a finished picture waits for its beat => तैयार तस्वीर अपनी ताल का इंतज़ार करती है
+The picture is finished. But it is not on the screen yet. => तस्वीर पूरी हो गई। पर वह अभी स्क्रीन पर नहीं है।
+Most screens change on a beat of their own: => ज़्यादातर स्क्रीन अपनी ही ताल पर बदलती हैं:
+sixty times a second, or more. => एक सेकंड में साठ बार, या उससे ज़्यादा।
+So a finished picture waits for the next beat. => इसलिए पूरी हुई तस्वीर अगली ताल का इंतज़ार करती है।
+And if another is ready early, it waits in line behind it. => और अगर दूसरी जल्दी तैयार हो जाए, तो वह उसके पीछे लाइन में लगती है।
+All that waiting is part of the time between a click, and seeing it. => यह सारा इंतज़ार क्लिक और उसे देखने के बीच के समय का हिस्सा है।
+So Ruin's window asks for a short line: two pictures, at most. => इसलिए Ruin की खिड़की छोटी लाइन माँगती है: ज़्यादा से ज़्यादा दो तस्वीरें।
+In a game, the engine keeps the beat. => खेल में, ताल इंजन सँभालता है।
+
+# 18-loop
+And after that? => और उसके बाद?
+the rest of its life goes round => इसकी बाक़ी ज़िंदगी गोल-गोल चलती है
+It rests => यह आराम करता है
+You touch it => आप इसे छूते हैं
+Something changes => कुछ बदलता है
+through the steps, again => फिर से क़दमों से होकर
+
+# 19-hush
+Settings => सेटिंग
+Quit => बाहर
+Only what <i>changed</i> => सिर्फ़ जो <i>बदला</i>
+Inventory => सामान
+Player one => खिलाड़ी एक
+THIS FRAME => यह फ़्रेम
+styled => स्टाइल
+laid out => लेआउट
+painted => पेंट
+an idle frame does next to nothing => ख़ाली फ़्रेम लगभग कुछ नहीं करता
+That was one frame. Now, the next. => वह एक फ़्रेम था। अब, अगला।
+Nothing has changed, so there is almost nothing to do. => कुछ नहीं बदला, इसलिए करने को लगभग कुछ नहीं है।
+Touch one button… => एक बटन छुइए…
+and Ruin works out that one again. => और Ruin सिर्फ़ उसी का हिसाब फिर से करता है।
+
+# 19-back
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Show => दिखाना
+The way back => वापसी का रास्ता
+what you do, and what the page does about it => आप क्या करते हैं, और पेज उसका क्या करता है
+
+# 19-door
+Settings => सेटिंग
+Quit => बाहर
+the page => पेज
+Enter => Enter
+INPUT => इनपुट
+400 across => 400 आड़ा
+210 down => 210 नीचे
+Press Enter => Enter दबाइए
+the tooltip => टूलटिप
+the button => बटन
+the menu => मेनू
+not on me => मुझ पर नहीं
+yes, me! => हाँ, मैं!
+about 4 mm around => चारों ओर क़रीब 4 mm
+mine, then => तो यह मेरा
+Input => इनपुट
+all of it by one door => सब कुछ एक ही दरवाज़े से
+A mouse, a finger, a key, a gamepad. => माउस, उँगली, कुंजी, गेमपैड।
+They all come in by the same door. => सब एक ही दरवाज़े से अंदर आते हैं।
+A pointer is just a spot: so far across, so far down. => पॉइंटर बस एक बिंदु है: इतना आड़ा, इतना नीचे।
+Ruin goes from the front to the back, and asks: is it on you? => Ruin आगे से पीछे जाता है, और पूछता है: क्या यह तुम पर है?
+The first to say yes has it. => जो सबसे पहले हाँ कहे, वह उसका।
+A finger is wide, so a near miss still finds the button. => उँगली चौड़ी होती है, इसलिए ज़रा-सा चूकने पर भी बटन मिल जाता है।
+And if nobody says yes, the game can have it. => और अगर कोई हाँ न कहे, तो खेल उसे ले सकता है।
+
+# 19-focus
+Map => नक़्शा
+Skills => हुनर
+Enter => Enter
+the focus => फ़ोकस
+for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => <i style="font-style: normal; color: var(--tomato)">कुंजियों</i> और <i style="font-style: normal; color: var(--tomato)">गेमपैड</i> के लिए
+Items => चीज़ें
+Back to the game => खेल में वापस
+back where it was => वापस अपनी जगह
+where to? => किधर?
+Focus => फ़ोकस
+A key has no spot, so it goes to whoever has the focus. => कुंजी की कोई जगह नहीं होती, इसलिए वह उसके पास जाती है जिसके पास फ़ोकस हो।
+Press an arrow, or push a stick, => तीर दबाइए, या स्टिक धकेलिए,
+and the focus hops to the nearest that way. => और फ़ोकस उस ओर के सबसे पास वाले पर कूद जाता है।
+Go back the other way, and it returns to where it came from. => उल्टी ओर जाइए, और वह वहीं लौटता है जहाँ से आया था।
+And up to eight can play at one screen, each with a focus of their own. => और एक स्क्रीन पर आठ लोग तक खेल सकते हैं, हर एक का अपना फ़ोकस।
+
+# 19-event
+Settings => सेटिंग
+Quit => बाहर
+the page => पेज
+the menu => मेनू
+down… => दबाया…
+…and up => …और छोड़ा
+a click! => एक क्लिक!
+…up here => …यहाँ छोड़ा
+not a click => क्लिक नहीं
+activated => सक्रिय
+I heard that => मैंने सुना
+Volume => आवाज़
+edited => बदला
+Name => नाम
+submitted => भेजा
+thank you! => शुक्रिया!
+Events => घटनाएँ
+what happened, and to whom => क्या हुआ, और किसके साथ
+Down on Play, and up on Play: that is a click. => Play पर दबाया, और Play पर छोड़ा: यह एक क्लिक है।
+Slide off before letting go, and it is not. => छोड़ने से पहले बाहर सरक जाएँ, तो नहीं है।
+By mouse, by key, or by gamepad, the news is the same: activated. => माउस हो, कुंजी हो या गेमपैड, ख़बर एक ही है: सक्रिय।
+The button is told first, then its parent, and on up the family. => पहले बटन को बताया जाता है, फिर उसके माता-पिता को, और यूँ ही परिवार में ऊपर तक।
+Anyone on the way can be listening. => रास्ते में कोई भी सुन रहा हो सकता है।
+And it waits on a list, until the game is ready to read it. => और वह एक सूची में रुकती है, जब तक खेल उसे पढ़ने को तैयार न हो।
+
+# 19-names
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Name => नाम
+10 changes, <b>1 visit</b> => 10 बदलाव, <b>1 मुलाक़ात</b>
+Gold <b>23</b>, for Ada => सोना <b>23</b>, Ada के लिए
+<i>Data</i> binding => <i>डेटा</i> बाइंडिंग
+THE GAME => खेल
+gold => सोना
+name => नाम
+The shop => दुकान
+Gold => सोना
+Lamp, 12 => लैंप, 12
+you can => ले सकते हैं
+Map, 40 => नक़्शा, 40
+too dear => बहुत महँगा
+noted, once => एक बार दर्ज
+same => वही
+a value, and who reads it => एक मान, और उसे कौन पढ़ता है
+The game knows how much gold you have. => खेल जानता है कि आपके पास कितना सोना है।
+The page only knows its name. => पेज सिर्फ़ उसका नाम जानता है।
+Once, at the start, Ruin notes who reads which name. => शुरू में एक बार, Ruin लिख लेता है कि कौन किस नाम को पढ़ता है।
+Buy a lamp, and the gold goes down. => लैंप ख़रीदिए, और सोना घट जाता है।
+Only the ones that read it get a visit. => सिर्फ़ उसे पढ़ने वालों से मुलाक़ात होती है।
+If the answer is the same as before, nothing on the page changes. => अगर जवाब पहले जैसा ही हो, तो पेज पर कुछ नहीं बदलता।
+Change it ten times in one frame, and it is still one visit. => एक फ़्रेम में उसे दस बार बदलिए, मुलाक़ात फिर भी एक ही होगी।
+It works backwards, too. Type a name, and the game has it. => यह उल्टा भी चलता है। नाम टाइप कीजिए, और वह खेल को मिल जाता है।
+And off go the changes, through the same steps again. => और चल पड़ते हैं बदलाव, फिर से उन्हीं क़दमों से होकर।
+
+# 19-change
+It rests => यह आराम करता है
+You touch it => आप इसे छूते हैं
+Something changes => कुछ बदलता है
+through the steps, again => फिर से क़दमों से होकर
+and only that is worked out again => और सिर्फ़ उसी का हिसाब फिर से होता है
+
+# 10-tables
+shadow => छाया
+border => बॉर्डर
+box => बॉक्स
+what => क्या
+4 bytes => 4 बाइट
+clip => क्लिप
+color => रंग
+the GPU’s memory => GPU की मेमोरी
+What the GPU <i>keeps</i> => GPU क्या <i>रखता</i> है
+processor => प्रोसेसर
+where => कहाँ
+move => खिसकाव
+letter P => अक्षर P
+… and a hundred more => … और सौ से ज़्यादा
+row => पंक्ति
+shine => चमक
+clips => क्लिप
+the window => खिड़की
+the list => सूची
+moves => खिसकाव
+stays put => टिका रहता है
+0 px up => 0 px ऊपर
+24 px up => 24 px ऊपर
+48 px up => 48 px ऊपर
+72 px up => 72 px ऊपर
+96 px up => 96 px ऊपर
+120 px up => 120 px ऊपर
+144 px up => 144 px ऊपर
+168 px up => 168 px ऊपर
+drawn in order: => इस क्रम में:
+the processor’s copy => प्रोसेसर की नक़ल
+1 color => 1 रंग
+1 move => 1 खिसकाव
+0 bytes => 0 बाइट
+the page, kept as tables => पेज, तालिकाओं में रखा हुआ
+You might think the GPU is sent the whole page again for every frame. => आप सोच सकते हैं कि हर फ़्रेम में GPU को पूरा पेज फिर से भेजा जाता है।
+It is not. => ऐसा नहीं है।
+It keeps the page, in a few long tables. => वह पेज को कुछ लंबी तालिकाओं में रखता है।
+This is the scene, as the GPU knows it. => यह है दृश्य, जैसा GPU उसे जानता है।
+No tree, this time. Just rows. => इस बार कोई पेड़ नहीं। बस पंक्तियाँ।
+One table says what there is, and where. => एक तालिका बताती है कि क्या है, और कहाँ।
+One holds the colors. Others hold the clips, and the moves. => एक में रंग हैं। बाक़ी में क्लिप और खिसकाव।
+Each thing just gives the numbers of the rows it needs. => हर चीज़ बस उन पंक्तियों के नंबर देती है, जो उसे चाहिए।
+So scroll a list, and one row says how far. => सूची स्क्रॉल कीजिए, तो बस एक पंक्ति बताती है कि कितना।
+A hundred things move with it. => सौ चीज़ें उसके साथ खिसकती हैं।
+Change a color, and four bytes go over. => एक रंग बदलिए, तो बस चार बाइट जाते हैं।
+Something new goes at the end, and is still drawn in its place. => नई चीज़ अंत में जुड़ती है, फिर भी अपनी जगह पर ही बनती है।
+The processor keeps a copy of every table, => प्रोसेसर हर तालिका की नक़ल रखता है,
+so it knows which rows to send. => इसलिए उसे पता है कि कौन-सी पंक्तियाँ भेजनी हैं।
+And if nothing has changed, it sends nothing at all. => और अगर कुछ नहीं बदला, तो वह कुछ भी नहीं भेजता।
+
+# 19-fade
+one note => एक पर्ची
+from => इससे
+to => इस तक
+starting => शुरू
+now => अभी
+for => अवधि
+along => वक्र
+four bytes => चार बाइट
+works out the shade => रंगत निकालता है
+A fade => धीमा बदलाव
+all the shades in between => बीच की सारी रंगतें
+Point at a button, and it can fade to a new color. => बटन की ओर इशारा कीजिए, और वह धीरे-धीरे नया रंग ले सकता है।
+Who works out all the shades in between? => बीच की सारी रंगतें कौन निकालता है?
+Not the page. It writes one note: from this color, to that one, => पेज नहीं। वह एक पर्ची लिखता है: इस रंग से, उस रंग तक,
+starting now, for this long, along this curve. => अभी से, इतनी देर, इस वक्र के साथ।
+The GPU keeps the note. After that, each frame tells it only the time. => GPU पर्ची रख लेता है। उसके बाद, हर फ़्रेम उसे सिर्फ़ समय बताता है।
+That is four bytes. The rest, it works out by itself. => वह बस चार बाइट है। बाक़ी वह ख़ुद निकालता है।
+Move away halfway, and it turns around, from the shade it has reached. => आधे रास्ते में हट जाइए, तो जिस रंगत तक पहुँचा था, वहीं से लौट पड़ता है।
+
+# 7-homes
+Where a page <i>lives</i> => पेज कहाँ <i>रहता</i> है
+your turn => तुम्हारी बारी
+listens => सुनता है
+keeps the page => पेज सँभालता है
+draws => बनाता है
+one key, so one thread at a time => एक चाबी, तो एक समय में एक थ्रेड
+on the game’s thread, or its own => खेल के थ्रेड पर, या अपने
+Remember threads? A page lives on one, and the game says which. => थ्रेड याद हैं? पेज एक थ्रेड पर रहता है, और कौन-सा, यह खेल बताता है।
+It can share the game’s own. That is simple, but they take turns. => वह खेल के थ्रेड में साझा कर सकता है। यह आसान है, पर बारी-बारी से।
+Or it can have a thread to itself, and then both work at once. => या उसका अपना थ्रेड हो सकता है, और तब दोनों एक साथ काम करते हैं।
+Ruin’s own window has three: => Ruin की अपनी खिड़की के पास तीन हैं:
+one listens, one keeps the page, one draws. => एक सुनता है, एक पेज सँभालता है, एक बनाता है।
+A page can even move house. => पेज घर भी बदल सकता है।
+But only one thread may touch it at a time. => पर एक समय में सिर्फ़ एक ही थ्रेड उसे छू सकता है।
+
+# 19-post
+PAGE THREAD => पेज का थ्रेड
+THE GAME => खेल
+gold => सोना
+By <i>post</i> => <i>डाक</i> से
+GAME THREAD => खेल का थ्रेड
+MY COPY => मेरी नक़ल
+Buy => ख़रीदें
+gold 23 => सोना 23
+gold 30 => सोना 30
+gold 18 => सोना 18
+gold 25 => सोना 25
+Buy: activated => ख़रीदें: सक्रिय
+Map: activated => नक़्शा: सक्रिय
+how does the gold get there? => सोना वहाँ कैसे पहुँचता है?
+sold! => बिक गया!
+a thread each, and copies between => दोनों का अपना थ्रेड, और बीच में नक़लें
+But what if the game and the page are on different threads? => पर अगर खेल और पेज अलग-अलग थ्रेड पर हों, तो?
+The game does not reach across. It sends a copy of its numbers. => खेल उस पार हाथ नहीं बढ़ाता। वह अपने अंकों की नक़ल भेजता है।
+The page keeps that copy, and follows it. => पेज वह नक़ल रखता है, और उसी पर चलता है।
+And the clicks come back the same way. => और क्लिक भी इसी तरह लौटते हैं।
+So neither has to stop and wait. => इसलिए किसी को रुककर इंतज़ार नहीं करना पड़ता।
+
+# 7-big
+Something <i>big</i> => कुछ <i>बड़ा</i>
+a look => रूप
+a size => आकार
+a place => जगह
+one thread => एक थ्रेड
+page: the inventory => पेज: सामान
+hello? => हैलो?
+game thread => खेल का थ्रेड
+page thread => पेज का थ्रेड
+game => खेल
+done => पूरा
+the inventory => सामान
+the health bar => सेहत की पट्टी
+its list => अपनी सूची
+its copy => अपनी नक़ल
+on threads of their own => अपने-अपने थ्रेड पर
+nearly there… => बस होने ही वाला है…
+the inventory opens => सामान खुलता है
+Now for something big. Somebody opens the inventory. => अब कुछ बड़ा। कोई अपना सामान खोलता है।
+Hundreds of new things need a look, a size, and a place. => सैकड़ों नई चीज़ों को रूप, आकार और जगह चाहिए।
+That can take longer than one frame. => इसमें एक फ़्रेम से ज़्यादा समय लग सकता है।
+If the page shares the game’s thread, the game has to wait. => अगर पेज खेल के थ्रेड पर रहता है, तो खेल को रुकना पड़ता है।
+On its own thread, the game plays on, and draws the copy it has. => अपना थ्रेड हो, तो खेल चलता रहता है, और अपने पास की नक़ल बनाता है।
+Then the whole change lands at once. Never half a page. => फिर पूरा बदलाव एक साथ पहुँचता है। कभी आधा पेज नहीं।
+And pages can be kept apart, each with its own list, and its own copy. => और पेज अलग-अलग रखे जा सकते हैं, हर एक की अपनी सूची और अपनी नक़ल।
+So while the big one is busy, the health bar keeps up. => तो जब बड़ा वाला व्यस्त हो, सेहत की पट्टी पीछे नहीं रहती।
+
+# 20-again
+Document => दस्तावेज़
+Style => स्टाइल
+Layout => लेआउट
+Paint => पेंट
+Mirror => आईना
+Draw => चित्रण
+Show => दिखाना
+shadow => छाया
+border => बॉर्डर
+box => बॉक्स
+the word Play => शब्द Play
+So, the whole way, once more. => तो, पूरा सफ़र, एक बार और।
+The document says what there is. => दस्तावेज़ बताता है कि क्या-क्या है।
+Style says how it looks. => स्टाइल बताता है कि वह कैसा दिखता है।
+Layout says where it goes. => लेआउट बताता है कि वह कहाँ जाता है।
+Paint says what to draw, and in what order. => पेंट बताता है कि क्या बनाना है, और किस क्रम में।
+The mirror takes only what changed. => आईना सिर्फ़ वही लेता है जो बदला।
+And every pixel does its own small sum. => और हर पिक्सल अपना छोटा-सा हिसाब करता है।
+Show puts it on the screen, right on the beat. => दिखाना इसे स्क्रीन पर लाता है, ठीक ताल पर।
+And there it is: a button. => और लीजिए, यह रहा: एक बटन।
+
+# 9-cut
+pictures => तस्वीरें
+letters => अक्षर
+<i>Meanwhile,</i> elsewhere => <i>इसी बीच,</i> कहीं और
+34 triangles => 34 त्रिभुज
+4 of 4 => 4 में से 4
+2 of 4 => 4 में से 2
+0 of 4 => 4 में से 0
+boxes => बॉक्स
+blurs => धुंधलापन
+the app => ऐप
+Impeller, on a desktop => Impeller, कंप्यूटर पर
+the same button, another way => वही बटन, दूसरे तरीक़े से
+This is not the only universe with a button in it. => बटन वाला ब्रह्मांड सिर्फ़ यही नहीं है।
+In another, it belongs to Impeller, => दूसरे ब्रह्मांड में, वह Impeller का है,
+which draws the apps made with Flutter. => जो Flutter से बने ऐप बनाता है।
+On a phone, Impeller cuts a shape into triangles. => फ़ोन पर, Impeller आकृति को त्रिभुजों में काटता है।
+GPUs were built for triangles. => GPU त्रिभुजों के लिए ही बने थे।
+Then every pixel is tested in four places, to smooth the edge. => फिर किनारा चिकना करने के लिए, हर पिक्सल चार जगह जाँचा जाता है।
+And its programs for the GPU are all made before the app ships, => और GPU के लिए उसके सारे प्रोग्राम ऐप आने से पहले ही बन जाते हैं,
+so none is still being made as you scroll. => तो आपके स्क्रॉल करते समय कोई बनना बाक़ी नहीं रहता।
+On a desktop, it measures distances too. => कंप्यूटर पर, वह भी दूरियाँ नापता है।
+Some ideas turn up in every universe. => कुछ विचार हर ब्रह्मांड में मिल जाते हैं।
+
+# 20-phone
+<i>Meanwhile,</i> elsewhere => <i>इसी बीच,</i> कहीं और
+the same button, another way => वही बटन, दूसरे तरीक़े से
+an app => एक ऐप
+a box => एक बॉक्स
+system => सिस्टम
+a phone => एक फ़ोन
+a game’s world => खेल की दुनिया
+a tiny board => एक नन्हा बोर्ड
+its pieces => इसके हिस्से
+In some universes, an app does not draw its own button. => कुछ ब्रह्मांडों में ऐप अपना बटन ख़ुद नहीं बनाता।
+This one belongs to React Native. => यह वाला React Native का है।
+It asks the phone for pieces: a box here, and some words in it. => यह फ़ोन से हिस्से माँगता है: यहाँ एक डिब्बा, और उसमें कुछ शब्द।
+On Android, they are Android’s. On an iPhone, the iPhone’s. => Android पर वे Android के होते हैं। iPhone पर, iPhone के।
+So the app can look and feel at home on each. => इसलिए ऐप दोनों पर अपने घर जैसा लगता है।
+But somebody has to be there to ask: a system, with pieces to lend. => पर माँगने के लिए कोई होना चाहिए: एक सिस्टम, जिसके पास उधार देने को हिस्से हों।
+Inside a game, or on a tiny board, there may be nobody. => किसी खेल के अंदर, या नन्हे बोर्ड पर, शायद कोई न हो।
+So Ruin brings its own. => इसलिए Ruin अपने हिस्से ख़ुद लाता है।
+
+# 20-engine
+Settings => सेटिंग
+the engine => इंजन
+<i>Meanwhile,</i> elsewhere => <i>इसी बीच,</i> कहीं और
+the same button, another way => वही बटन, दूसरे तरीक़े से
+a widget => एक विजेट
+a page => एक पेज
+box => बॉक्स
+border => बॉर्डर
+text => टेक्स्ट
+Quit => बाहर
+the window => खिड़की
+a font atlas => फ़ॉन्ट एटलस
+one batch => एक ही बैच
+only this one => सिर्फ़ यह
+Game engines have universes, too. This one is Unreal’s. => गेम इंजनों के भी अपने ब्रह्मांड हैं। यह Unreal का है।
+What draws its buttons is called Slate, and it keeps things simple. => इसके बटन जो बनाता है, उसका नाम Slate है, और वह बातें सरल रखता है।
+Each widget hands over what to draw: boxes, borders, text. => हर विजेट बता देता है कि क्या बनाना है: बॉक्स, बॉर्डर, टेक्स्ट।
+The letters come from a sheet, a font atlas, much like ours. => अक्षर एक शीट से आते हैं, यानी फ़ॉन्ट एटलस से, काफ़ी हमारी शीट जैसी।
+Things that are alike go to the GPU in one batch. => एक जैसी चीज़ें एक ही बैच में GPU के पास जाती हैं।
+And the whole window can remember, => और पूरी खिड़की याद रख सकती है,
+so only what changed is worked out again. => तो सिर्फ़ वही फिर से निकाला जाता है जो बदला।
+And it all lives in the engine, with the engine’s own tools. => और यह सब इंजन में रहता है, इंजन के अपने औज़ारों के साथ।
+A page from Ruin can live there, right beside it. => Ruin का पेज वहाँ रह सकता है, ठीक इसके बग़ल में।
+
+# 20-browser
+border => बॉर्डर
+box => बॉक्स
+a game => एक खेल
+<i>Meanwhile,</i> elsewhere => <i>इसी बीच,</i> कहीं और
+the same button, another way => वही बटन, दूसरे तरीक़े से
+the browser => ब्राउज़र
+The Daily Button => दैनिक बटन
+slides the tiles => टाइलें सरकाता है
+busy with the page => पेज में व्यस्त
+a bank => एक बैंक
+a stranger => एक अजनबी
+text => टेक्स्ट
+forms => फ़ॉर्म
+video => वीडियो
+scripts => स्क्रिप्ट
+printing => छपाई
+fonts => फ़ॉन्ट
+safety => सुरक्षा
+old pages => पुराने पेज
+maps => नक़्शे
+And this universe, you visit every day. => और इस ब्रह्मांड में आप रोज़ जाते हैं।
+It is the browser. => यह ब्राउज़र है।
+It draws a page onto tiles, and keeps them until they change. => यह पेज को टाइलों पर बनाता है, और बदलने तक उन्हें रखता है।
+In Chrome, a thread of its own slides them along when you scroll, => Chrome में, आपके स्क्रॉल करने पर एक अलग थ्रेड उन्हें सरकाता है,
+even while the page is busy. => तब भी जब पेज व्यस्त हो।
+And most sites get a process each, which keeps them apart. => और ज़्यादातर साइटों को अपनी-अपनी प्रोसेस मिलती है, जो उन्हें अलग रखती है।
+In Firefox, a page becomes a list, and the GPU draws it. Sound familiar? => Firefox में पेज एक सूची बन जाता है, और GPU उसे बनाता है। जाना-पहचाना लगा?
+But a browser has to carry the whole web, and that is a lot to pack. => पर ब्राउज़र को पूरा वेब ढोना पड़ता है, और यह बहुत सामान है।
+A game’s menu can travel lighter. => किसी खेल का मेन्यू हल्का सफ़र कर सकता है।
+
+# 20-asked
+<i>Meanwhile,</i> elsewhere => <i>इसी बीच,</i> कहीं और
+the same button, another way => वही बटन, दूसरे तरीक़े से
+the program => प्रोग्राम
+no => नहीं
+frame 1 => फ़्रेम 1
+frame 2 => फ़्रेम 2
+frame 3 => फ़्रेम 3
+frame 4 => फ़्रेम 4
+yes! => हाँ!
+frame 5 => फ़्रेम 5
+frame 6 => फ़्रेम 6
+two for the box, two for each letter => दो डिब्बे के लिए, दो हर अक्षर के लिए
+a tool => एक औज़ार
+Here, a button is not a thing at all. It is a question. => यहाँ बटन कोई चीज़ है ही नहीं। यह एक सवाल है।
+This is Dear ImGui. => यह Dear ImGui है।
+In every frame, the program says: a button here. Was it pressed? => हर फ़्रेम में प्रोग्राम कहता है: यहाँ एक बटन। क्या इसे दबाया गया?
+And the answer comes back at once. => और जवाब तुरंत लौट आता है।
+Out go triangles, for the game to draw. => नतीजे में त्रिभुज निकलते हैं, जिन्हें खेल बनाता है।
+That makes a tool quick to write, and it is never out of step. => इससे औज़ार जल्दी लिखा जाता है, और वह कभी पीछे नहीं छूटता।
+It is meant for those who build a game, its makers say, more than those who play it. => इसे बनाने वाले कहते हैं, यह खेल खेलने वालों से ज़्यादा उसे बनाने वालों के लिए है।
+And if you like to ask that way, Ruin answers, too. => और अगर आपको ऐसे पूछना पसंद है, तो Ruin भी जवाब देता है।
+
+# 19-paint
+<i>Meanwhile,</i> elsewhere => <i>इसी बीच,</i> कहीं और
+the same button, another way => वही बटन, दूसरे तरीक़े से
+<b>nothing</b>remembered => <b>कुछ</b>याद नहीं
+frame => फ़्रेम
+Ruin: already painted => Ruin: पहले से पेंट
+In the plainest universe of all, a program just paints. => सबसे सादे ब्रह्मांड में, प्रोग्राम बस पेंट करता है।
+The background, then the box, then the letters. => पहले पृष्ठभूमि, फिर बॉक्स, फिर अक्षर।
+And for the next frame, it wipes the screen, and paints it all again. => और अगले फ़्रेम के लिए, वह स्क्रीन पोंछता है, और सब फिर से पेंट करता है।
+It is simple. Nothing is remembered, so nothing can be out of date. => यह सरल है। कुछ याद नहीं रखा जाता, तो कुछ पुराना भी नहीं पड़ता।
+Many games live here. Their world moves in every frame anyway. => कई खेल यहाँ रहते हैं। उनकी दुनिया तो वैसे भी हर फ़्रेम में हिलती है।
+But when a page holds still, that is a lot of paint to change nothing. => पर जब पेज स्थिर हो, तो कुछ न बदलने के लिए यह बहुत सारा पेंट है।
+So Ruin remembers. => इसलिए Ruin याद रखता है।
+
+# 15-tiles
+a button => एक बटन
+Settings => सेटिंग
+Sound => आवाज़
+<i>Meanwhile,</i> elsewhere => <i>इसी बीच,</i> कहीं और
+the same button, another way => वही बटन, दूसरे तरीक़े से
+a box => एक बॉक्स
+a map => एक नक़्शा
+a tiger => एक बाघ
+one tile, 4 pixels by 4 => एक टाइल, 4 × 4 पिक्सल
+nothing to work out in here => यहाँ कुछ निकालने को नहीं
+Change how the game looks, sounds and plays. => खेल का रूप, आवाज़ और नियंत्रण बदलिए।
+Graphics => ग्राफ़िक्स
+Back => वापस
+measure the distance => दूरी नापो
+a word => एक शब्द
+copy letters off a sheet => शीट से अक्षर उतारो
+a curve => एक घुमाव
+only then, use the curves => तभी घुमाव इस्तेमाल करो
+One more universe. Here, everything can be a curve. => एक और ब्रह्मांड। यहाँ, सब कुछ घुमाव हो सकता है।
+This is Vello. It is made for shapes of every kind: => यह Vello है। यह हर तरह की आकृतियों के लिए बना है:
+a button, a map, a tiger. => एक बटन, एक नक़्शा, एक बाघ।
+It covers each outline in tiles, four pixels by four. => यह हर रूपरेखा को टाइलों से ढकता है, चार गुणा चार पिक्सल की।
+Only the tiles along an edge need careful sums. => सिर्फ़ किनारे की टाइलों को ध्यान से हिसाब चाहिए।
+Between them, it simply fills. => उनके बीच, वह बस भर देता है।
+For a grand drawing that never stops changing, => ऐसे भव्य चित्र के लिए जो कभी बदलना बंद न करे,
+that is a fine place to live. => वह रहने की बढ़िया जगह है।
+But most of a page is boxes and words. => पर पेज का ज़्यादातर हिस्सा बॉक्स और शब्द हैं।
+So Ruin keeps a short way for each. => इसलिए Ruin के पास दोनों के लिए छोटा रास्ता है।
+
+# 20-why
+Settings => सेटिंग
+Sound => आवाज़
+boxes => बॉक्स
+Change how the game looks, sounds and plays. => खेल का रूप, आवाज़ और नियंत्रण बदलिए।
+Graphics => ग्राफ़िक्स
+Back => वापस
+words => शब्द
+nothing has moved => कुछ नहीं हिला
+with a GPU => GPU के साथ
+without one => GPU के बिना
+Why this way? => ऐसा क्यों?
+every universe has its reasons => हर ब्रह्मांड के अपने कारण हैं
+So why does our button live the way it does? => तो हमारा बटन इस तरह क्यों जीता है?
+Because pages are mostly boxes and words, and mostly, they hold still. => क्योंकि पेज ज़्यादातर बॉक्स और शब्द होते हैं, और ज़्यादातर स्थिर रहते हैं।
+Because it should look the same with a GPU, or without one. => क्योंकि GPU हो या न हो, उसे एक जैसा दिखना चाहिए।
+And because so many people can already write one. => और क्योंकि इतने सारे लोग पहले से इसे लिखना जानते हैं।
+It is only HTML and CSS. => यह बस HTML और CSS है।
+In other universes, other choices are the right ones. => दूसरे ब्रह्मांडों में, दूसरे फ़ैसले सही हैं।
+But this universe is called Ruin. => पर इस ब्रह्मांड का नाम है Ruin।
+
+# 16-world
+Mint => पुदीना
+Buy => ख़रीदें
+In a game’s <i>world</i> => खेल की <i>दुनिया</i> में
+Tea shop => चाय की दुकान
+Ginger => अदरक
+the camera => कैमरा
+your screen => आपकी स्क्रीन
+the page, from the side => पेज, बग़ल से
+inside => अंदर
+outside => बाहर
+a picture of it => उसकी एक तस्वीर
+drawn for your pixels => आपके पिक्सल के लिए बना
+what you see => जो आप देखते हैं
+how far away it is => वह कितनी दूर है
+its boxes => उसके बॉक्स
+kept => रखा हुआ
+its letters => उसके अक्षर
+its pictures => उसकी तस्वीरें
+where the camera is => कैमरा कहाँ है
+sent => भेजा गया
+a page you can walk up to => एक पेज, जिसके पास आप चलकर जा सकते हैं
+In a game, a page can stand inside the world. => खेल में, पेज दुनिया के अंदर खड़ा हो सकता है।
+This shop is HTML and CSS, in a room made by Unreal Engine. => यह दुकान HTML और CSS है, Unreal Engine से बने कमरे में।
+The usual way is to take a picture of the page, => आम तरीक़ा है पेज की एक तस्वीर लेना,
+and hang that in the room. => और उसे कमरे में टाँग देना।
+But a picture has only so many dots. => पर तस्वीर में बिंदु गिने-चुने ही होते हैं।
+Walk up to it, and there they all are. => पास जाइए, और वे सब दिख जाते हैं।
+So Ruin takes no picture. => इसलिए Ruin तस्वीर नहीं लेता।
+It draws the page straight into the room. => वह पेज को सीधे कमरे में बनाता है।
+From the camera, a line goes out through every pixel of your screen. => कैमरे से, आपकी स्क्रीन के हर पिक्सल से होकर एक रेखा निकलती है।
+Where it meets the page, Ruin asks what it always asks: => जहाँ वह पेज से मिलती है, Ruin वही पूछता है जो हमेशा पूछता है:
+inside the shape, or outside? => आकृति के अंदर, या बाहर?
+So walk as close as you like. => तो जितना चाहें, पास जाइए।
+The edges are worked out again, for the pixels you have. => किनारे फिर से निकाले जाते हैं, आपके पास के पिक्सल के लिए।
+Each pixel also knows how far away the room is. => हर पिक्सल यह भी जानता है कि कमरा कितनी दूर है।
+If something stands in front, the page stays hidden behind it. => अगर सामने कुछ हो, तो पेज उसके पीछे छिपा रहता है।
+And here, a page can have depth of its own. => और यहाँ, पेज की अपनी गहराई हो सकती है।
+One line of CSS lifts a button off it, => CSS की एक पंक्ति बटन को उससे ऊपर उठा देती है,
+and another bends the whole page around you. => और दूसरी पूरे पेज को आपके चारों ओर मोड़ देती है।
+When you look around, nothing on the page is sent again. => जब आप इधर-उधर देखते हैं, पेज का कुछ भी फिर से नहीं भेजा जाता।
+All that changes is one small record: where the camera is. => बदलता है बस एक छोटा रिकॉर्ड: कैमरा कहाँ है।
+So that is not a picture of a button, on a wall. => तो वह दीवार पर टँगी बटन की तस्वीर नहीं है।
+That is the button. => वही बटन है।
+
+# 21-migrate
+Same page, <i>any screen</i> => वही पेज, <i>कोई भी स्क्रीन</i>
+desktop => कंप्यूटर
+browser => ब्राउज़र
+phone => फ़ोन
+the smallest get theirs compiled ahead => सबसे छोटों को पहले से कंपाइल किया हुआ मिलता है
+UI for games, apps and gadgets. => खेलों, ऐप और छोटे उपकरणों के लिए UI।
+Every frame of this film is a page drawn by Ruin. => इस फ़िल्म का हर फ़्रेम Ruin का बनाया एक पेज है।
+And the same page goes almost anywhere: => और वही पेज लगभग हर जगह जाता है:
+to desktops, browsers, phones, game engines… => कंप्यूटर, ब्राउज़र, फ़ोन, गेम इंजन…
+even a Game Boy Advance. => यहाँ तक कि Game Boy Advance पर भी।
+Hold on. => ज़रा रुकिए।
+This film… there is no video! => यह फ़िल्म… इसमें तो कोई वीडियो है ही नहीं!
+Ruin is drawing it, right now, as you watch! => इसे Ruin बना रहा है, ठीक अभी, आपके देखते-देखते!
+Extraordinary. => अद्भुत।

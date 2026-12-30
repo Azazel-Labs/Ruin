@@ -1,0 +1,1 @@
+A box's background no longer shows as a hairline around the outside of a border that hides it. Thin borders, borders of uneven or missing sides, double and ridged ones, and those over an image did this at rounded corners and at positions between pixels. An inner shadow no longer leaves such a line along the border's inner edge.

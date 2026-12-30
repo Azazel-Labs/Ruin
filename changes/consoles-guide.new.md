@@ -1,0 +1,1 @@
+A guide for studios that bring Ruin to a console, [docs/consoles.md](docs/consoles.md): what the library needs of a platform, and the smallest program to run there first, `examples/c/first.c`. No console has been tested.

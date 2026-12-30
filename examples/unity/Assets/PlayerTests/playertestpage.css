@@ -1,0 +1,4 @@
+body { font: 14px sans-serif; background: #ffffff; margin: 4px }
+p { margin: 0 }
+#stage { position: absolute; left: 500px; top: 40px; width: 400px; height: 300px }
+#bar { height: 8px; background: #22aa44 }

@@ -1,0 +1,19 @@
+; Puts a page on a screen, moved sideways by `shift` for the eye that sees it. The corners say where it goes already.
+
+.fvec shift
+
+.constf ones(1.0, 1.0, 1.0, 1.0)
+
+.out place position
+.out spot texcoord0
+
+.alias corner v0
+.alias texel v1
+
+.proc main
+	mov r0.xyz, corner
+	mov r0.w, ones
+	add place, shift, r0
+	mov spot, texel
+	end
+.end

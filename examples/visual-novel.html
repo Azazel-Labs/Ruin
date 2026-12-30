@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Visual novel</title>
+<!-- A scene from a visual novel, played by rust/novel_demo.rs. Everything a writer or an artist changes is here or
+     beside it: the story is the <novel-story> at the end of the page, and each picture is a file of its own in
+     novel/, named in the cast and the places below. The CSS says how a line types out, how a character moves and
+     what a word does. The code only reads the story and turns classes on and off. -->
+<style>
+:root { --paper: #f3e6c8; --ink: #2a1d16; --faded: #7d6750; --stamp: #c33f2b; --night: #101b2b; --lamp: #ffc85a }
+* { box-sizing: border-box }
+[hidden], novel-story { display: none !important }
+body { margin: 0; user-select: none; font-family: inter, sans-serif; color: var(--ink); background: var(--night) }
+button { font-family: inherit; color: inherit }
+.stage { position: relative; height: 100vh; min-height: 320px; overflow: hidden; container-type: size }
+.world { position: absolute; inset: 0 }
+
+/* Places: the new one fades in over the last. */
+.places { position: absolute; inset: 0; animation: drift 38s ease-in-out infinite alternate }
+.places img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: none }
+.places img.on { display: block; z-index: 1; animation: come 1100ms ease-out }
+.places img.was { display: block; animation: go 100ms 1100ms both }
+.dusk { position: absolute; inset: 0; background: linear-gradient(#101b2b33, #101b2b00 30%, #101b2b00 55%, #101b2bb0) }
+@keyframes drift { from { scale: 1.01 } to { scale: 1.07 } }
+@keyframes come { from { opacity: 0 } }
+@keyframes go { to { opacity: 0 } }
+
+/* The cast. An actor slides in, dims while someone else speaks (but not while reacting to it), and nests three
+   boxes, so that a reaction, the breathing and a change of face never fight over one transform. */
+.actor { position: absolute; bottom: 0; aspect-ratio: 2 / 3; transform-origin: 50% 100%; opacity: 0; translate: var(--from);
+  transition: translate 520ms cubic-bezier(.2, .9, .3, 1), opacity 260ms, scale 320ms cubic-bezier(.3, 1.5, .5, 1) }
+.actor.in { opacity: 1; translate: 0 0 }
+.actor.speaking { scale: 1.03; z-index: 1 }
+#wren { left: 5cqw; height: 88cqh; --from: -45% 0 }
+#ottoline { right: 4cqw; height: 104cqh; bottom: -6cqh; --from: 45% 0 }
+.pose, .body { position: absolute; inset: 0; transform-origin: 50% 100% }
+.body { filter: brightness(0.68) saturate(0.85); transition: filter 260ms; animation: breathe 2.3s ease-in-out infinite alternate }
+.actor.speaking .body, .pose[class*="move-"] .body { filter: none }
+.actor.talking .body { animation: talk 210ms ease-in-out infinite alternate }
+.body img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; display: none }
+.body img.on { display: block; z-index: 1; animation: come 130ms linear }
+.body img.was { display: block; animation: go 110ms 90ms both }
+@keyframes breathe { from { scale: 1 1 } to { scale: 1 1.009 } }
+@keyframes talk { from { translate: 0 0 } to { translate: 0 -0.7% } }
+
+/* Reactions: `move="hop"` in the story turns `move-hop` on until its animation ends. */
+.move-hop { animation: hop 460ms cubic-bezier(.3, .1, .4, 1) }
+.move-jolt { animation: jolt 520ms ease-out }
+.move-shiver { animation: shiver 640ms linear }
+.move-nod { animation: nod 620ms ease-in-out }
+.move-slump { animation: slump 1100ms ease-in-out }
+.move-lean { animation: lean 900ms ease-in-out }
+.move-cheer { animation: cheer 1200ms ease-in-out }
+@keyframes hop { 40% { translate: 0 -5% } 80% { translate: 0 0; scale: 1.02 0.98 } }
+@keyframes jolt { 12% { translate: 0 -4%; scale: 0.97 1.04 } 30% { translate: -1.6% 0; rotate: -1.4deg } 48% { translate: 1.4% 0; rotate: 1.1deg } 66% { translate: -0.8% 0; rotate: -0.5deg } }
+@keyframes shiver { 10%, 50%, 90% { translate: -1.2% 0 } 30%, 70% { translate: 1.2% 0 } }
+@keyframes nod { 35% { translate: 0 1.8%; rotate: 0.8deg } 70% { translate: 0 0.3% } }
+@keyframes slump { 30%, 75% { translate: 0 3.5%; scale: 1.015 0.975 } }
+@keyframes lean { 35%, 70% { rotate: var(--lean, 3deg) } }
+@keyframes cheer { 14%, 44%, 74% { translate: 0 -5%; rotate: -1.5deg } 29%, 59%, 89% { translate: 0 0; scale: 1.02 0.98; rotate: 1.5deg } }
+#ottoline { --lean: -3deg }
+
+/* What pops up over a head. */
+.emotes { position: absolute; top: 1%; left: 62%; width: 30% }
+.emotes svg { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1; opacity: 0; transform-origin: 20% 90% }
+.emotes svg.on { animation: pop 1700ms cubic-bezier(.3, 1.6, .5, 1) }
+#ottoline .emotes { left: 0; top: 7% }
+@keyframes pop { 0% { opacity: 0; scale: 0.2; rotate: -18deg } 12%, 80% { opacity: 1; scale: 1; rotate: 0deg } 18% { scale: 1.12 } 100% { opacity: 0; scale: 0.9; translate: 0 -14% } }
+
+/* The whole room: a crate that rattles, a sneeze that lights it up. */
+.world.fx-rattle { animation: quake 700ms linear }
+.world.fx-sneeze { animation: quake 420ms 60ms linear 2 }
+.flash { position: absolute; inset: 0; opacity: 0; pointer-events: none;
+  background: radial-gradient(circle at 46% 78%, #fff6cf 0, #ffb13c 22%, #f4702ab0 46%, #f4702a00 78%) }
+.world.fx-sneeze ~ .flash { animation: flash 880ms ease-out }
+@keyframes quake { 15% { translate: -7px 3px } 30% { translate: 6px -4px } 45% { translate: -5px -2px } 60% { translate: 5px 3px } 80% { translate: -2px 1px } }
+@keyframes flash { 8% { opacity: 1 } 30% { opacity: 0.55 } 45% { opacity: 0.75 } }
+
+/* The dialogue: a lost property tag, its string going off to whatever was lost. */
+.desk { position: absolute; left: max(14px, 7cqw); right: max(14px, 7cqw); bottom: max(12px, 3.4cqh); z-index: 5; --voice: #43607a }
+.desk[data-who="wren"] { --voice: #16706b }
+.desk[data-who="ottoline"] { --voice: #8c2a5f }
+.desk[data-who="biscuit"] { --voice: #3f7f2c }
+.tag { position: relative; min-height: 26cqh; display: flex; flex-direction: column }
+.back { position: absolute; inset: 0 }
+.tag[dir="rtl"] .back { scale: -1 1 }
+.shade { position: absolute; left: 14px; right: 0; top: 10px; bottom: 0; border-radius: 10px; box-shadow: 0 10px 34px #060b14cc }
+.sheet { position: absolute; inset: 0; clip-path: polygon(38px 0, 100% 0, 100% 100%, 38px 100%, 0 calc(100% - 38px), 0 38px);
+  mask-image: radial-gradient(circle at 38px 50%, transparent 10px, #000 10.7px);
+  background:
+    radial-gradient(circle at 38px 50%, var(--stamp) 17px, transparent 17.7px),
+    linear-gradient(90deg, #d8c497 0, transparent 26%),
+    linear-gradient(#f8eed6, #ecdcb6) }
+.string { position: absolute; right: calc(100% - 46px); top: 50%; width: 260px; height: 150px; translate: 0 -100% }
+.name { position: absolute; white-space: nowrap; left: 66px; top: -19px; z-index: 1; padding: 6px 18px 7px; border-radius: 3px; rotate: -1.4deg;
+  font-size: clamp(15px, min(1.7cqw, 3.2cqh), 26px); font-weight: 750; letter-spacing: -0.01em; line-height: 1.2; color: #fffaf0;
+  background: var(--voice); box-shadow: 0 3px 8px #06102055;
+  transition: left 380ms cubic-bezier(.2, .9, .3, 1), translate 380ms cubic-bezier(.2, .9, .3, 1), background-color 200ms }
+.desk.right .name { left: calc(100% - 48px); translate: -100% 0; rotate: 1.4deg }
+
+/* The line. Each letter types itself: it shows at its own delay, wet with its speaker's color, and dries to ink. */
+#line { position: relative; flex: 1; padding-block: 32px 24px; padding-inline: 78px 62px; font-size: clamp(18px, min(2.7cqw, 5.1cqh), 48px);
+  line-height: 1.42; font-weight: 500 }
+#line i { font-style: normal; animation: type 420ms linear both }
+#line.done i { animation: none }
+@keyframes type { 0% { opacity: 0; color: var(--voice) } 14% { opacity: 1; color: var(--voice) } }
+
+/* What a word can do: `<em class="wave">` in the story. Its letters are boxes, so each can move by itself, and its
+   words stay whole when a line breaks. */
+#line em { font-style: normal }
+.word { display: inline-block; white-space: nowrap; font-weight: inherit }
+#line .word i { display: inline-block }
+#line .wave { color: var(--voice); font-weight: 700 }
+#line .wave i { animation: type 420ms linear both, wave 1100ms ease-in-out infinite }
+#line .shake { color: var(--stamp); font-weight: 800 }
+#line .shake i { animation: type 420ms linear both, shake 300ms linear infinite }
+#line .glow { color: #cf4a10; font-weight: 800; text-shadow: 0 0 0.35em #ff9d3c }
+#line .glow i { animation: type 420ms linear both, ember 700ms ease-in-out infinite alternate }
+#line.done .wave i { animation: wave 1100ms ease-in-out infinite }
+#line.done .shake i { animation: shake 300ms linear infinite }
+#line.done .glow i { animation: ember 700ms ease-in-out infinite alternate }
+#line .big { font-size: 1.7em; font-weight: 900; line-height: 1; letter-spacing: -0.02em }
+#line .small { font-size: 0.74em; color: var(--faded) }
+#line .heavy { font-weight: 800 }
+#line .stamp { display: inline-block; padding: 0 0.32em; border: 0.09em solid var(--stamp); border-radius: 0.16em; color: var(--stamp); font-weight: 900;
+  letter-spacing: 0.03em; line-height: 1.25; rotate: -4deg; animation: stamped 240ms cubic-bezier(.6, 0, .9, .4) both }
+#line.done .stamp { animation: none }
+@keyframes wave { 50% { translate: 0 -0.2em } }
+@keyframes shake { 20% { translate: -0.03em 0.04em; rotate: -5deg } 45% { translate: 0.04em -0.03em; rotate: 4deg } 70% { translate: 0.02em 0.05em; rotate: -3deg } }
+@keyframes ember { to { text-shadow: 0 0 0.7em #ff6a1a } }
+@keyframes stamped { from { opacity: 0; scale: 2.4 } }
+
+/* On to the next line. It holds the focus, so Enter, Space and a gamepad's A press it; so does a click anywhere. */
+#next { position: absolute; right: 12px; bottom: 10px; width: 44px; height: 40px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--voice);
+  outline: none; opacity: 0; transition: opacity 160ms }
+.tag[dir="rtl"] #next { right: auto; left: 12px }
+#next.ready { opacity: 1 }
+#next.ready svg { animation: bob 620ms ease-in-out infinite alternate }
+#next svg { width: 24px; height: 24px; margin: auto }
+@keyframes bob { from { translate: 0 -3px } to { translate: 0 3px } }
+
+/* Biscuit climbs up behind the tag and sits on its edge. */
+#biscuit { left: 50%; bottom: calc(100% - 5px); height: 30cqh; margin-left: -15cqh; aspect-ratio: 1; z-index: -1; --from: 0 70% }
+
+/* Answers, as ticket stubs. */
+.choices { position: absolute; left: 50%; bottom: calc(100% + 5cqh); width: min(600px, 41cqw); translate: -50% 0; display: flex; flex-direction: column; gap: 10px; z-index: 6 }
+.choices button { width: 100%; min-height: 50px; padding: 12px 34px; border: 0; background: transparent; text-align: start; justify-content: flex-start; align-items: center;
+  font-size: clamp(17px, min(2cqw, 3.8cqh), 34px); font-weight: 650; line-height: 1.25;
+  background-image: radial-gradient(circle at 0 50%, transparent 10px, var(--paper) 10.7px), radial-gradient(circle at 100% 50%, transparent 10px, var(--paper) 10.7px);
+  background-size: 51% 100%; background-position: 0 0, 100% 0; background-repeat: no-repeat;
+  transition: translate 200ms cubic-bezier(.2, .9, .3, 1), color 120ms; animation: deal 380ms cubic-bezier(.2, 1.2, .4, 1) both; animation-delay: calc(sibling-index() * 80ms) }
+.choices button:hover, .choices button:focus-visible { translate: 0 -4px; color: var(--stamp) }
+.choices button:focus-visible { outline: 3px solid var(--lamp); outline-offset: 2px }
+@keyframes deal { from { opacity: 0; transform: translateY(26px) rotate(2deg) } }
+
+/* Auto, the log and the language, live: a switch in the middle of a line goes on from the same place in it. */
+.bar { position: absolute; right: 14px; top: 12px; z-index: 7; display: flex; gap: 6px }
+.bar button { height: 36px; padding: 0 13px; border: 0; border-radius: 6px; font-size: 14px; font-weight: 600; color: var(--paper); background: #101b2bb8;
+  transition: background-color 120ms, color 120ms }
+.bar button:hover { background: #2b4058 }
+.bar button[aria-pressed="true"] { background: var(--paper); color: var(--ink) }
+.bar button:focus-visible { outline: 3px solid var(--lamp); outline-offset: 1px }
+.bar .gap { width: 8px }
+
+/* Everything said so far. */
+.ledger { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(760px, 92cqw); height: 78cqh; z-index: 8; display: flex; flex-direction: column;
+  border-radius: 8px; background: linear-gradient(#f8eed6, #ecdcb6); box-shadow: 0 20px 70px #04080fdd; animation: open 240ms cubic-bezier(.2, .9, .3, 1) }
+.ledger header { display: flex; align-items: center; justify-content: space-between; padding: 16px 14px 14px 26px; border-bottom: 2px solid #2a1d16 }
+.ledger h2 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em }
+.ledger header button { height: 36px; padding: 0 14px; border: 0; border-radius: 6px; font-size: 14px; font-weight: 600; background: #2a1d1618 }
+.ledger header button:hover { background: #2a1d1630 }
+.ledger header button:focus-visible { outline: 3px solid var(--stamp) }
+#said { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 26px 20px; user-select: text }
+#said div { display: grid; grid-template-columns: 7.2em minmax(0, 1fr); gap: 14px; padding: 9px 0; border-bottom: 1px solid #2a1d1622; font-size: 16px; line-height: 1.45 }
+#said b { font-weight: 750 }
+#said p { margin: 0 }
+@keyframes open { from { opacity: 0; transform: translateY(18px) scale(0.98) } }
+
+/* With room for it, the answers leave Biscuit in sight. */
+@media (min-aspect-ratio: 1/1) { .desk:has(#biscuit.in) .choices { bottom: calc(100% + 31cqh) } }
+
+/* Tall and narrow, a phone: the cast stands closer, whoever speaks in front. */
+@media (max-aspect-ratio: 1/1) {
+  #wren { left: -16cqw; height: min(62cqh, 118cqw); bottom: 15cqh }
+  #ottoline { right: -23cqw; height: min(70cqh, 126cqw); bottom: 13cqh }
+  #wren .emotes { left: 40%; top: -17% }
+  #ottoline .emotes { left: 14%; top: -13% }
+  #biscuit { height: min(24cqh, 46cqw); margin-left: max(-12cqh, -23cqw) }
+  .desk { left: 10px; right: 10px }
+  .choices { width: min(600px, 88cqw) }
+  .tag { min-height: 30cqh }
+  #line { padding-inline: 64px 22px; padding-block: 30px 40px; font-size: clamp(18px, min(5.6cqw, 3.4cqh), 44px) }
+}
+@media (max-width: 560px) {
+  .bar { right: 8px; left: 8px; top: 8px; justify-content: flex-end; gap: 4px }
+  .bar button { padding: 0 9px; font-size: 13px }
+  .bar .gap { width: 0 }
+  #said div { grid-template-columns: minmax(0, 1fr); gap: 2px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .places, .body, .pose, .world, .flash, #next svg { animation: none !important }
+  #line .word i { animation: type 420ms linear both }
+  #line.done .word i { animation: none }
+}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="world" id="world">
+
+    <div class="places" id="places">
+      <img data-place="office" src="novel/place-office.webp" alt="" class="on">
+      <img data-place="platform" src="novel/place-platform.webp" alt="">
+    </div>
+    <div class="dusk"></div>
+
+    <div class="actor" id="wren" data-en="Wren" data-de="Wren" data-ar="رين">
+      <div class="pose"><div class="body">
+        <img data-face="neutral" src="novel/wren-neutral.webp" alt="">
+        <img data-face="smile" src="novel/wren-smile.webp" alt="">
+        <img data-face="surprised" src="novel/wren-surprised.webp" alt="">
+        <img data-face="stern" src="novel/wren-stern.webp" alt="">
+        <img data-face="worried" src="novel/wren-worried.webp" alt="">
+        <img data-face="delighted" src="novel/wren-delighted.webp" alt="">
+      </div></div>
+      <div class="emotes"></div>
+    </div>
+
+    <div class="actor" id="ottoline" data-side="right" data-en="Dame Ottoline" data-de="Dame Ottoline" data-ar="الفارسة أوتولين">
+      <div class="pose"><div class="body">
+        <img data-face="proud" src="novel/ottoline-proud.webp" alt="">
+        <img data-face="worried" src="novel/ottoline-worried.webp" alt="">
+        <img data-face="crying" src="novel/ottoline-crying.webp" alt="">
+        <img data-face="shocked" src="novel/ottoline-shocked.webp" alt="">
+        <img data-face="joyful" src="novel/ottoline-joyful.webp" alt="">
+        <img data-face="sheepish" src="novel/ottoline-sheepish.webp" alt="">
+      </div></div>
+      <div class="emotes"></div>
+    </div>
+  </div>
+  <div class="flash"></div>
+
+  <div class="desk" id="desk" data-who="wren">
+    <div class="actor" id="biscuit" data-en="Biscuit" data-de="Biscuit" data-ar="بسكويت">
+      <div class="pose"><div class="body">
+        <img data-face="sleepy" src="novel/biscuit-sleepy.webp" alt="">
+        <img data-face="happy" src="novel/biscuit-happy.webp" alt="">
+        <img data-face="sneeze" src="novel/biscuit-sneeze.webp" alt="">
+      </div></div>
+      <div class="emotes"></div>
+    </div>
+    <div class="choices" id="choices" hidden></div>
+    <div class="tag" id="tag" dir="ltr">
+      <div class="back">
+        <svg class="string" viewBox="0 0 260 150"><path d="M254 148C200 60 120 150 70 90S-10 40 -20 0" fill="none" stroke="#8d6f49" stroke-width="4" stroke-linecap="round"/></svg>
+        <div class="shade"></div>
+        <div class="sheet"></div>
+      </div>
+      <div class="name" id="name">Wren</div>
+      <div id="line" role="status">Lost Property. We close in five minutes.</div>
+      <button id="next" aria-label="Next line"><svg viewBox="0 0 24 24"><path d="M4 7H20L12 19Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+    </div>
+  </div>
+
+  <div class="bar">
+    <button id="auto" aria-pressed="false">Auto</button>
+    <button id="log" aria-pressed="false">Log</button>
+    <span class="gap"></span>
+    <button data-lang="en" aria-pressed="true">English</button>
+    <button data-lang="de" aria-pressed="false">Deutsch</button>
+    <button data-lang="ar" aria-pressed="false" lang="ar" dir="rtl">العربية</button>
+  </div>
+
+  <div class="ledger" id="ledger" hidden>
+    <header><h2>Said so far</h2><button id="shut">Close</button></header>
+    <div id="said"></div>
+  </div>
+
+  <!-- What can pop up over a head, copied over the actor it's for. -->
+  <div id="emotes" hidden>
+    <svg data-emote="alert" viewBox="0 0 100 100"><path d="M50 6L61 24L82 16L80 38L97 50L79 60L84 82L62 77L50 95L39 77L17 83L21 61L4 50L21 39L17 17L39 24Z" fill="#fffaf0" stroke="#221a2e" stroke-width="5" stroke-linejoin="round"/><path d="M50 30V54M50 67V68" fill="none" stroke="#c33f2b" stroke-width="11" stroke-linecap="round"/></svg>
+    <svg data-emote="ask" viewBox="0 0 100 100"><path d="M50 8C78 8 94 24 94 44S78 80 50 80C45 80 40 79 36 78L16 93L20 71C11 64 6 55 6 44C6 24 22 8 50 8Z" fill="#fffaf0" stroke="#221a2e" stroke-width="5" stroke-linejoin="round"/><path d="M38 34C38 20 62 20 62 34C62 44 50 42 50 53M50 66V67" fill="none" stroke="#2f6bb0" stroke-width="9" stroke-linecap="round"/></svg>
+    <svg data-emote="dots" viewBox="0 0 100 100"><path d="M50 8C78 8 94 24 94 44S78 80 50 80C45 80 40 79 36 78L16 93L20 71C11 64 6 55 6 44C6 24 22 8 50 8Z" fill="#fffaf0" stroke="#221a2e" stroke-width="5" stroke-linejoin="round"/><path d="M30 45V46M50 45V46M70 45V46" fill="none" stroke="#221a2e" stroke-width="12" stroke-linecap="round"/></svg>
+    <svg data-emote="heart" viewBox="0 0 100 100"><path d="M50 90C16 64 8 46 14 28C21 10 42 12 50 30C58 12 79 10 86 28C92 46 84 64 50 90Z" fill="#e0455a" stroke="#221a2e" stroke-width="5" stroke-linejoin="round"/><path d="M26 34C28 27 33 25 37 26" fill="none" stroke="#ffd3d6" stroke-width="7" stroke-linecap="round"/></svg>
+    <svg data-emote="sweat" viewBox="0 0 100 100"><path d="M50 8C62 34 76 48 76 65A26 26 0 0 1 24 65C24 48 38 34 50 8Z" fill="#8fd8f2" stroke="#221a2e" stroke-width="5" stroke-linejoin="round"/><path d="M37 64C38 72 42 76 47 78" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/></svg>
+    <svg data-emote="note" viewBox="0 0 100 100"><path d="M36 74V24L80 14V64" fill="none" stroke="#221a2e" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><path d="M36 74V24L80 14V64" fill="none" stroke="#ffc85a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="26" cy="76" rx="15" ry="12" fill="#ffc85a" stroke="#221a2e" stroke-width="5"/><ellipse cx="70" cy="66" rx="15" ry="12" fill="#ffc85a" stroke="#221a2e" stroke-width="5"/></svg>
+  </div>
+</div>
+
+<!-- The story, a step after another.
+     novel-place   name                           goes to a place
+     novel-line    who, and what they do as they start speaking: face, move, emote; enter="ottoline biscuit" and
+                   leave="..." bring others on and off; goto="id" goes there next rather than to the step after
+     novel-choice  its novel-options are the answers; each goes to its goto
+     Each has a <p> for every language. In a line, a <novel-cue> does something when the typing reaches it:
+     who with face, move or emote; wait="0.5" holds the typing; fx="sneeze" or "rattle" is the whole room's.
+     Words: <em class="wave | shake | glow | big | small | heavy | stamp">, and slow for one that drags. -->
+<novel-story id="story">
+  <novel-place name="office" id="start"></novel-place>
+  <novel-line who="wren" face="neutral" enter="wren">
+    <p lang="en">Lost Property. We close in <em class="slow">five</em> minutes.</p>
+    <p lang="de">Fundbüro. Wir schließen in <em class="slow">fünf</em> Minuten.</p>
+    <p lang="ar">مكتب المفقودات. نُغلق بعد <em class="slow">خمس</em> دقائق.</p>
+  </novel-line>
+  <novel-line who="ottoline" face="worried" enter="ottoline" move="jolt">
+    <p lang="en"><em class="shake big">WAIT!</em><novel-cue who="wren" face="surprised" move="jolt" emote="alert" wait="0.5"></novel-cue> Please. I have lost something <em class="wave">enormous</em>.</p>
+    <p lang="de"><em class="shake big">HALT!</em><novel-cue who="wren" face="surprised" move="jolt" emote="alert" wait="0.5"></novel-cue> Bitte. Ich habe etwas <em class="wave">Riesiges</em> verloren.</p>
+    <p lang="ar"><em class="shake big">انتظري!</em><novel-cue who="wren" face="surprised" move="jolt" emote="alert" wait="0.5"></novel-cue> أرجوكِ. لقد أضعتُ شيئًا <em class="wave">هائلًا</em>.</p>
+  </novel-line>
+  <novel-line who="wren" face="neutral" move="nod">
+    <p lang="en">Umbrella, hat, or other?</p>
+    <p lang="de">Regenschirm, Hut oder Sonstiges?</p>
+    <p lang="ar">مظلة، أم قبعة، أم شيء آخر؟</p>
+  </novel-line>
+  <novel-line who="ottoline" face="sheepish" emote="sweat">
+    <p lang="en"><em class="slow">…</em> Other.</p>
+    <p lang="de"><em class="slow">…</em> Sonstiges.</p>
+    <p lang="ar"><em class="slow">…</em> شيء آخر.</p>
+  </novel-line>
+  <novel-line who="wren" face="stern">
+    <p lang="en">Describe the item.</p>
+    <p lang="de">Beschreiben Sie den Gegenstand.</p>
+    <p lang="ar">صِفي الشيء المفقود.</p>
+  </novel-line>
+  <novel-line who="ottoline" face="proud">
+    <p lang="en">Green. <novel-cue wait="0.3"></novel-cue>Scaly. <novel-cue who="wren" face="neutral" emote="ask" wait="0.5"></novel-cue>Answers to <em class="heavy">Biscuit</em>.</p>
+    <p lang="de">Grün. <novel-cue wait="0.3"></novel-cue>Schuppig. <novel-cue who="wren" face="neutral" emote="ask" wait="0.5"></novel-cue>Hört auf den Namen <em class="heavy">Biscuit</em>.</p>
+    <p lang="ar">أخضر. <novel-cue wait="0.3"></novel-cue>له حراشف. <novel-cue who="wren" face="neutral" emote="ask" wait="0.5"></novel-cue>اسمه <em class="heavy">بسكويت</em>.</p>
+  </novel-line>
+  <novel-line who="wren" face="surprised" move="lean">
+    <p lang="en">Madam. Did you lose a <em class="glow big">dragon?</em><novel-cue who="ottoline" face="worried" move="slump"></novel-cue></p>
+    <p lang="de">Gnädige Frau. Haben Sie einen <em class="glow big">Drachen</em> verloren?<novel-cue who="ottoline" face="worried" move="slump"></novel-cue></p>
+    <p lang="ar">سيدتي. هل أضعتِ <em class="glow big">تنينًا؟</em><novel-cue who="ottoline" face="worried" move="slump"></novel-cue></p>
+  </novel-line>
+  <novel-line who="ottoline" face="crying" move="shiver">
+    <p lang="en">He was in my <em class="shake">bag!</em> I only turned round to buy a <em class="wave">pretzel!</em><novel-cue who="wren" face="worried"></novel-cue></p>
+    <p lang="de">Er war in meiner <em class="shake">Tasche!</em> Ich habe mich nur kurz umgedreht, für eine <em class="wave">Brezel!</em><novel-cue who="wren" face="worried"></novel-cue></p>
+    <p lang="ar">كان في <em class="shake">حقيبتي!</em> التفتُّ لحظةً فقط لأشتري <em class="wave">كعكة!</em><novel-cue who="wren" face="worried"></novel-cue></p>
+  </novel-line>
+  <novel-choice>
+    <novel-option goto="comfort"><p lang="en">Tell her to breathe</p><p lang="de">Sie erst mal durchatmen lassen</p><p lang="ar">اطلبي منها أن تتنفس</p></novel-option>
+    <novel-option goto="form"><p lang="en">Reach for the form</p><p lang="de">Zum Formular greifen</p><p lang="ar">أحضري الاستمارة</p></novel-option>
+    <novel-option goto="pretzel"><p lang="en">Ask about the pretzel</p><p lang="de">Nach der Brezel fragen</p><p lang="ar">اسألي عن الكعكة</p></novel-option>
+  </novel-choice>
+
+  <novel-line id="comfort" who="wren" face="smile" move="lean" goto="crate">
+    <p lang="en">Breathe. In <em class="slow">eleven</em> years I have never lost a lost thing.<novel-cue who="ottoline" face="sheepish" emote="heart"></novel-cue></p>
+    <p lang="de">Atmen. In <em class="slow">elf</em> Jahren habe ich noch nie etwas Verlorenes verloren.<novel-cue who="ottoline" face="sheepish" emote="heart"></novel-cue></p>
+    <p lang="ar">تنفّسي. منذ <em class="slow">أحد عشر</em> عامًا لم أُضِع شيئًا ضائعًا.<novel-cue who="ottoline" face="sheepish" emote="heart"></novel-cue></p>
+  </novel-line>
+
+  <novel-line id="form" who="wren" face="stern" move="nod">
+    <p lang="en">Form 12-B. Dragons, small to medium.</p>
+    <p lang="de">Formular 12-B. Drachen, klein bis mittel.</p>
+    <p lang="ar">الاستمارة ١٢-ب. تنانين، من الصغير إلى المتوسط.</p>
+  </novel-line>
+  <novel-line who="ottoline" face="shocked" move="jolt" emote="alert" goto="crate">
+    <p lang="en">There is a <em class="shake big">form?!</em></p>
+    <p lang="de">Dafür gibt es ein <em class="shake big">Formular?!</em></p>
+    <p lang="ar">هل توجد <em class="shake big">استمارة؟!</em></p>
+  </novel-line>
+
+  <novel-line id="pretzel" who="wren" face="neutral">
+    <p lang="en">And the pretzel? Is that missing too?</p>
+    <p lang="de">Und die Brezel? Fehlt die auch?</p>
+    <p lang="ar">والكعكة؟ هل ضاعت أيضًا؟</p>
+  </novel-line>
+  <novel-line who="ottoline" face="sheepish" emote="sweat" goto="crate">
+    <p lang="en">No. <novel-cue wait="0.5"></novel-cue>The pretzel was <em class="wave">excellent</em>.<novel-cue who="wren" face="smile" move="hop"></novel-cue></p>
+    <p lang="de">Nein. <novel-cue wait="0.5"></novel-cue>Die Brezel war <em class="wave">ausgezeichnet</em>.<novel-cue who="wren" face="smile" move="hop"></novel-cue></p>
+    <p lang="ar">لا. <novel-cue wait="0.5"></novel-cue>كانت الكعكة <em class="wave">رائعة</em>.<novel-cue who="wren" face="smile" move="hop"></novel-cue></p>
+  </novel-line>
+
+  <novel-line id="crate" who="wren" face="worried">
+    <p lang="en">Come to think of it, crate nine has been <novel-cue fx="rattle"></novel-cue><em class="shake">rattling</em> since noon.<novel-cue who="ottoline" face="shocked" move="hop"></novel-cue></p>
+    <p lang="de">Wenn ich so überlege: Kiste neun <novel-cue fx="rattle"></novel-cue><em class="shake">klappert</em> seit heute Mittag.<novel-cue who="ottoline" face="shocked" move="hop"></novel-cue></p>
+    <p lang="ar">بالمناسبة، الصندوق التاسع <novel-cue fx="rattle"></novel-cue><em class="shake">يهتزّ</em> منذ الظهر.<novel-cue who="ottoline" face="shocked" move="hop"></novel-cue></p>
+  </novel-line>
+  <novel-line who="ottoline" face="worried" move="lean">
+    <p lang="en">Rattling how? <em class="wave">Happy</em> rattling, or <em class="glow">hungry</em> rattling?</p>
+    <p lang="de">Wie klappert sie? <em class="wave">Fröhlich</em> oder <em class="glow">hungrig</em>?</p>
+    <p lang="ar">كيف يهتزّ؟ <em class="wave">بسعادة</em> أم <em class="glow">بجوع</em>؟</p>
+  </novel-line>
+  <novel-line who="biscuit" face="sleepy" enter="biscuit">
+    <p lang="en"><em class="small slow">… mrrp?</em><novel-cue who="wren" face="surprised" emote="dots"></novel-cue></p>
+    <p lang="de"><em class="small slow">… mrrp?</em><novel-cue who="wren" face="surprised" emote="dots"></novel-cue></p>
+    <p lang="ar"><em class="small slow">… مررب؟</em><novel-cue who="wren" face="surprised" emote="dots"></novel-cue></p>
+  </novel-line>
+  <novel-line who="ottoline" face="joyful" move="cheer" emote="heart">
+    <p lang="en"><em class="wave big">BISCUIT!</em><novel-cue who="biscuit" face="happy" move="hop" emote="heart"></novel-cue><novel-cue who="wren" face="smile"></novel-cue></p>
+    <p lang="de"><em class="wave big">BISCUIT!</em><novel-cue who="biscuit" face="happy" move="hop" emote="heart"></novel-cue><novel-cue who="wren" face="smile"></novel-cue></p>
+    <p lang="ar"><em class="wave big">بسكويت!</em><novel-cue who="biscuit" face="happy" move="hop" emote="heart"></novel-cue><novel-cue who="wren" face="smile"></novel-cue></p>
+  </novel-line>
+  <novel-line who="wren" face="worried" move="lean">
+    <p lang="en">Sir, kindly do not breathe on the <novel-cue who="biscuit" face="sleepy" move="shiver"></novel-cue>paperwo</p>
+    <p lang="de">Mein Herr, bitte atmen Sie nicht auf die <novel-cue who="biscuit" face="sleepy" move="shiver"></novel-cue>Formula</p>
+    <p lang="ar">سيدي، من فضلك لا تتنفس على <novel-cue who="biscuit" face="sleepy" move="shiver"></novel-cue>الأورا</p>
+  </novel-line>
+  <novel-line who="biscuit" face="sneeze" move="jolt">
+    <p lang="en"><novel-cue fx="sneeze"></novel-cue><novel-cue who="wren" face="surprised" move="jolt" emote="alert"></novel-cue><novel-cue who="ottoline" face="shocked" move="jolt"></novel-cue><em class="shake glow big">ACHOO!</em></p>
+    <p lang="de"><novel-cue fx="sneeze"></novel-cue><novel-cue who="wren" face="surprised" move="jolt" emote="alert"></novel-cue><novel-cue who="ottoline" face="shocked" move="jolt"></novel-cue><em class="shake glow big">HATSCHI!</em></p>
+    <p lang="ar"><novel-cue fx="sneeze"></novel-cue><novel-cue who="wren" face="surprised" move="jolt" emote="alert"></novel-cue><novel-cue who="ottoline" face="shocked" move="jolt"></novel-cue><em class="shake glow big">هاتشو!</em></p>
+  </novel-line>
+  <novel-line who="wren" face="stern">
+    <p lang="en">There go the umbrellas. <novel-cue who="biscuit" face="happy"></novel-cue><novel-cue wait="0.4"></novel-cue>All of <em class="heavy">A</em> through <em class="heavy">M</em>.<novel-cue who="ottoline" face="sheepish" emote="sweat"></novel-cue></p>
+    <p lang="de">Das waren die Regenschirme. <novel-cue who="biscuit" face="happy"></novel-cue><novel-cue wait="0.4"></novel-cue>Alle von <em class="heavy">A</em> bis <em class="heavy">M</em>.<novel-cue who="ottoline" face="sheepish" emote="sweat"></novel-cue></p>
+    <p lang="ar">راحت المظلات. <novel-cue who="biscuit" face="happy"></novel-cue><novel-cue wait="0.4"></novel-cue>كلها من <em class="heavy">الألف</em> إلى <em class="heavy">الميم</em>.<novel-cue who="ottoline" face="sheepish" emote="sweat"></novel-cue></p>
+  </novel-line>
+  <novel-choice>
+    <novel-option goto="returned"><p lang="en">Stamp him “returned”</p><p lang="de">Ihn als „zurückgegeben“ abstempeln</p><p lang="ar">اختميه: «أُعيد إلى صاحبته»</p></novel-option>
+    <novel-option goto="hired"><p lang="en">Offer him a job</p><p lang="de">Ihm eine Stelle anbieten</p><p lang="ar">اعرضي عليه وظيفة</p></novel-option>
+  </novel-choice>
+
+  <novel-place name="platform" id="returned"></novel-place>
+  <novel-line who="wren" face="smile">
+    <p lang="en">Item 4,417. One dragon, green. <novel-cue wait="0.5"></novel-cue><em class="stamp">RETURNED</em><novel-cue who="ottoline" face="joyful" move="hop"></novel-cue></p>
+    <p lang="de">Nummer 4417. Ein Drache, grün. <novel-cue wait="0.5"></novel-cue><em class="stamp">ZURÜCK</em><novel-cue who="ottoline" face="joyful" move="hop"></novel-cue></p>
+    <p lang="ar">الغرض ٤٤١٧. تنين أخضر واحد. <novel-cue wait="0.5"></novel-cue><em class="stamp">أُعيد</em><novel-cue who="ottoline" face="joyful" move="hop"></novel-cue></p>
+  </novel-line>
+  <novel-line who="ottoline" face="proud" move="nod">
+    <p lang="en">If you ever lose anything, send for us.</p>
+    <p lang="de">Sollten Sie je etwas verlieren, rufen Sie uns.</p>
+    <p lang="ar">إن أضعتِ شيئًا يومًا، فأرسلي في طلبنا.</p>
+  </novel-line>
+  <novel-line who="wren" face="neutral" goto="end">
+    <p lang="en">I never lose anything. <novel-cue who="biscuit" face="happy" emote="note" wait="1"></novel-cue><novel-cue who="wren" face="worried"></novel-cue><em class="slow">…</em> Where is my <em class="shake">stapler?</em><novel-cue who="biscuit" move="hop"></novel-cue></p>
+    <p lang="de">Ich verliere nie etwas. <novel-cue who="biscuit" face="happy" emote="note" wait="1"></novel-cue><novel-cue who="wren" face="worried"></novel-cue><em class="slow">…</em> Wo ist mein <em class="shake">Tacker?</em><novel-cue who="biscuit" move="hop"></novel-cue></p>
+    <p lang="ar">أنا لا أُضيع شيئًا أبدًا. <novel-cue who="biscuit" face="happy" emote="note" wait="1"></novel-cue><novel-cue who="wren" face="worried"></novel-cue><em class="slow">…</em> أين <em class="shake">دبّاستي؟</em><novel-cue who="biscuit" move="hop"></novel-cue></p>
+  </novel-line>
+
+  <novel-line id="hired" who="wren" face="delighted" move="hop">
+    <p lang="en">We do need someone for the <em class="glow">stove</em>. Nights, and every other Sunday.<novel-cue who="ottoline" face="shocked"></novel-cue></p>
+    <p lang="de">Für den <em class="glow">Ofen</em> suchen wir tatsächlich jemanden. Nachts und jeden zweiten Sonntag.<novel-cue who="ottoline" face="shocked"></novel-cue></p>
+    <p lang="ar">نحتاج فعلًا إلى من يتولى <em class="glow">الموقد</em>. ليلًا، وكل ثاني أحد.<novel-cue who="ottoline" face="shocked"></novel-cue></p>
+  </novel-line>
+  <novel-line who="biscuit" face="happy" move="cheer" emote="note">
+    <p lang="en"><em class="wave big">MRRP!</em></p>
+    <p lang="de"><em class="wave big">MRRP!</em></p>
+    <p lang="ar"><em class="wave big">مررب!</em></p>
+  </novel-line>
+  <novel-line who="ottoline" face="crying" move="shiver" emote="heart">
+    <p lang="en">His <em class="wave">first</em> job.<novel-cue who="wren" face="smile"></novel-cue></p>
+    <p lang="de">Seine <em class="wave">erste</em> Stelle.<novel-cue who="wren" face="smile"></novel-cue></p>
+    <p lang="ar">أول <em class="wave">وظيفة</em> له.<novel-cue who="wren" face="smile"></novel-cue></p>
+  </novel-line>
+
+  <novel-choice id="end">
+    <novel-option goto="start"><p lang="en">The end. Play it again?</p><p lang="de">Ende. Noch einmal?</p><p lang="ar">النهاية. مرة أخرى؟</p></novel-option>
+  </novel-choice>
+</novel-story>
+</body>
+</html>

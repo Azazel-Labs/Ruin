@@ -1,0 +1,48 @@
+body { width: 1280px; height: 960px; }
+#case { position: absolute; left: 60px; top: 40px; width: 1160px; height: 880px; border-radius: 56px; background: #d9cdb4; --depth: 110; --bevel: 16; --rough: .5; }
+header { position: absolute; left: 56px; top: 36px; display: flex; align-items: baseline; gap: 26px; }
+#name { font-size: 68px; line-height: 80px; letter-spacing: 2px; --raise: 7; --metal: 1; --rough: .22; color: #c9a063; }
+#under { font-size: 24px; letter-spacing: 3px; --raise: 2; }
+
+/* As big as a cassette and a little more. The cassette is a page of its own, which the game puts here. */
+#bay { position: absolute; left: 52px; top: 142px; width: 564px; height: 384px; border-radius: 26px; border: 14px solid #b9bcc0; background: #191714; display: grid; place-items: center;
+  --depth: 3; --bevel: 1; --metal: 1; --rough: .25; --rim: 22; }
+#ask { font-size: 30px; letter-spacing: 3px; color: #ffb347; --glow: 3; --raise: 2; transition: --glow .3s, opacity .2s; }
+#case:not(.empty) #ask { opacity: 0; }
+
+#side { position: absolute; left: 664px; top: 142px; width: 440px; height: 384px; }
+#dial { position: absolute; left: 0; top: 0; width: 440px; height: 128px; border-radius: 24px; border: 10px solid #b9bcc0; background: #191714; --depth: 3; --bevel: 1; --metal: 1; --rough: .25; --rim: 14; }
+#count { position: absolute; left: 34px; top: 14px; font-size: 66px; line-height: 80px; letter-spacing: 6px; color: #ffb347; --glow: 5; --raise: 3; transition: --glow .3s, color .3s; }
+#lamp { position: absolute; right: 34px; top: 38px; width: 32px; height: 32px; border-radius: 50%; background: #5b1a12; --depth: 9; --bevel: 8; --rough: .15; transition: --glow .15s, background-color .15s; }
+.saving #lamp { background: #ff3b1f; --glow: 8; }
+.empty #count { --glow: 0; color: #4a3a26; }
+#says { position: absolute; left: 4px; top: 146px; font-size: 25px; line-height: 34px; letter-spacing: 1px; --raise: 2; }
+
+/* The settings wait inside the case, and come up out of it when side B is in. */
+.row { position: absolute; left: 0; width: 440px; height: 60px; border-radius: 14px; background: #cbbd9f; --depth: 6; --bevel: 2; --rough: .5;
+  --lift: -60; visibility: hidden; transition: --lift .5s cubic-bezier(.5, 0, .7, 1), visibility 0s .5s; }
+.b .row { --lift: 0; visibility: visible; transition: --lift .6s cubic-bezier(.2, .9, .3, 1.15), visibility 0s; }
+.b #row2 { transition-delay: .12s; } .b #row3 { transition-delay: .24s; }
+#row1 { top: 188px; } #row2 { top: 256px; } #row3 { top: 324px; }
+.row label { position: absolute; left: 16px; top: 13px; font-size: 25px; line-height: 34px; letter-spacing: 1px; --raise: 2; }
+.row input { position: absolute; left: 140px; top: 2px; width: 284px; height: 56px; background: none; --depth: 3; --thumb: 30; --rough: .3; --metal: 1; }
+
+#keys { position: absolute; left: 52px; bottom: 92px; display: flex; gap: 14px; }
+#keys button { width: 200px; height: 158px; border-radius: 20px; display: grid; place-items: center; background: #efe6d2;
+  --depth: 62; --bevel: 11; --rough: .28; --raise: 4; --click: -16;
+  transition: --lift .11s ease-out .05s, --glow .25s, background-color .2s, --depth .3s cubic-bezier(.3, 1.5, .5, 1), --metal .3s, border-radius .3s; }
+#keys button:hover, #keys button:focus-visible { --lift: 7; }
+#keys button:focus-visible { --glow: .35; }
+#keys button.down { --lift: -32; }
+#keys button:active { --lift: -42; transition: --lift .07s ease-out, --glow .25s, background-color .2s; }
+#keys #play { border-radius: 20px 20px 60px 20px; }
+#keys #play.down { background: #f0a53a; --glow: 1.4; }
+#keys #rec { background: #c22d1c; color: #f4ead6; }
+svg { width: 64px; height: 64px; fill: currentColor; }
+.cap { position: absolute; bottom: 46px; width: 200px; text-align: center; font-size: 24px; line-height: 32px; letter-spacing: 2px; --raise: 2; }
+#c1 { left: 52px; } #c2 { left: 266px; } #c3 { left: 480px; } #c4 { left: 694px; } #c5 { left: 908px; }
+
+#service { position: absolute; right: 56px; top: 56px; width: 34px; height: 54px; border-radius: 8px; background: #c4c7cb; --metal: 1; --rough: .25; --depth: 20; --bevel: 4; --click: -5; transition: --lift .09s ease-out .05s; }
+#service:hover, #service:focus-visible { --lift: 3; }
+#service.down, #service:active { --lift: -12; }
+#service-name { position: absolute; right: 106px; top: 66px; font-size: 22px; line-height: 34px; letter-spacing: 2px; --raise: 1.5; }

@@ -1,0 +1,7 @@
+#cloud-config
+hostname: handheld
+users:
+  - name: root
+    ssh_authorized_keys: ["@KEY@"]
+disable_root: false
+ssh_pwauth: false

@@ -1,0 +1,6 @@
+[build]
+target = "thumbv6m-none-eabi"
+
+[target.thumbv6m-none-eabi]
+runner = "picotool load -u -v -x -t elf"
+rustflags = ["-Clink-arg=--nmagic", "-Clink-arg=-Tlink.x", "-Clink-arg=-Tlink-rp.x"]

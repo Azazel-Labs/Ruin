@@ -1,0 +1,8 @@
+{
+  "name": "tea-timer-emulator",
+  "description": "Runs the tea timer in rp2040js, an emulator of the Raspberry Pi Pico's chip",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": { "rp2040js": "1.4.4" }
+}

@@ -1,0 +1,16 @@
+# Development tasks: `cargo xtask` lists them.
+[alias]
+xtask = "run --quiet --package xtask --"
+# Ruin's C API as a shared library alone, for a game to ship. It's faster than what `cargo build` makes, as Cargo
+# doesn't optimize across crates for a package that it makes a Rust library of too. On Linux it's also 7% smaller, on Windows
+# as big. In target/release.
+library = ["rustc", "--release", "-p", "ruin-capi", "--lib", "--crate-type", "cdylib", "--config", "profile.release.lto='fat'"]
+
+# The playground's web build (ruin-web) uses WebAssembly's 128-bit SIMD, which every current browser has.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128"]
+
+# Where `python scripts/warp.py` puts the newer WARP, Direct3D's CPU standing in for a GPU on Windows. What cargo runs draws
+# with it once it's there, as the one in Windows crashes on Ruin's shaders. Without the file, nothing changes.
+[env]
+RUIN_WARP = { value = "target/warp/d3d10warp.dll", relative = true }

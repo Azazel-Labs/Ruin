@@ -1,0 +1,30 @@
+[package]
+name = "satchel"
+description = "A game's inventory in HTML and CSS on the Nintendo 3DS: one page to touch, two with depth above it"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, so Ruin's crates never depend on the 3DS's. The program for the console is apart (game/), as
+# only that needs its tools.
+[workspace]
+exclude = ["game"]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+# From crates.io, but for this repository's own when it's built here (.cargo/config.toml). Each release moves the version.
+ruin = { version = "0.221.0", default-features = false }
+
+[dev-dependencies]
+png = "0.18"
+
+[lints]
+workspace = true
+
+# Ruin draws on the CPU, so a build without optimizations is slow.
+[profile.dev.package."*"]
+opt-level = 2

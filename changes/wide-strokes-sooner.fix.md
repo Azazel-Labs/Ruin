@@ -1,0 +1,1 @@
+- Text with a very wide `-webkit-text-stroke` is ready to draw on the GPU sooner: each letter's outline is worked out once, and no more of them than there's room for.

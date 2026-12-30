@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Which baseline an inline block, flex or grid sits on</title>
+<style>
+body { margin: 0; width: 800px; font: 20px/1 Ahem; }
+.p { display: inline-block; width: 10px; height: 10px; background: teal; }
+button, input, textarea, select { font: 20px/1 Ahem; }
+</style>
+</head>
+<body>
+<style>.b{display:inline-block;width:40px;padding:5px;border:1px solid}</style>
+<div id="a">X<div class="b" id="a1">XX<br>XX</div><i class="p" id="a2"></i></div>
+<div id="b">X<div class="b" id="b1" style="overflow:hidden">XX</div><i class="p" id="b2"></i></div>
+<div id="c">X<div class="b" id="c1" style="height:30px"></div><i class="p" id="c2"></i></div>
+<div id="d">X<div class="b" id="d1" style="display:inline-flex;flex-direction:column"><div>X</div><div>X</div></div><i class="p" id="d2"></i></div>
+<div id="e">X<div class="b" id="e1" style="display:inline-grid"><div>X</div><div>X</div></div><i class="p" id="e2"></i></div>
+<div id="f">X<div class="b" id="f1" style="margin:7px 3px 9px"></div><i class="p" id="f2"></i></div>
+<div id="g">X<div class="b" id="g1"><div style="margin-bottom:8px">X</div></div><i class="p" id="g2"></i></div>
+<div id="h">X<div class="b" id="h1" style="height:50px">X</div><i class="p" id="h2"></i></div>
+</body>
+</html>

@@ -1,0 +1,1 @@
+`clip-path` takes the box its shape is in, or a box alone: `circle(50%) content-box`, `padding-box`. `margin-box`, `border-box`, `half-border-box`, `fill-box`, `stroke-box` and `view-box` work too, a box alone clips to its rounded corners, a circle or an ellipse can reach its `closest-corner` or `farthest-corner`, and `polygon(round 10px, ...)` rounds a polygon's corners.

@@ -1,0 +1,58 @@
+<style>
+  body { margin: 0; display: flex; flex-direction: column; box-sizing: border-box; width: 160px; height: 100px;
+    padding: 2px 8px 0 8px; background: #fff; color: #000; font: 600 11px/12px Inter;
+    font-feature-settings: "calt" 0, "liga" 0 }
+  .row { display: flex; flex-shrink: 0; gap: 1px; height: 8px }
+  .end { justify-content: flex-end }
+  .top { display: flex; flex-shrink: 0; justify-content: space-between; height: 24px }
+  .side { display: flex; flex-direction: column }
+  .hole { width: 7px; height: 7px }
+  .rare { display: flex; flex-direction: column; flex-shrink: 0; margin: 2px 0 0 16px; height: 16px }
+  /* A cell's shade says what kind of element it is. */
+  .a, .e, .t, .p, .m, .n, .h, .g, .l, .c { box-sizing: border-box; width: 7px; height: 7px; border: 1px solid #000;
+    background: #fff }
+  .a, .p { background: #ccc }
+  .m, .c { background: #999 }
+  .n, .h { background: #ccc }
+  .g { background: #777 }
+  .a:focus, .e:focus, .t:focus, .p:focus, .m:focus, .n:focus, .h:focus, .g:focus, .l:focus, .c:focus { background: #000 }
+  .middle { display: flex; justify-content: center; align-items: center; gap: 4px; width: 80px;
+    height: 24px }
+  .number { display: flex; justify-content: flex-end; flex-shrink: 0; width: 22px; height: 12px }
+  .symbol { display: flex; flex-shrink: 0; width: 40px; height: 24px; font: 800 20px/22px Inter }
+  .foot { display: flex; justify-content: space-between; flex-shrink: 0; height: 12px;
+    margin: 1px 0 0 0 }
+  .name { font-weight: 800 }
+  .kind { display: flex; flex-shrink: 0; height: 11px; font: 600 9px/10px Inter }
+</style>
+<body>
+  <div class="top">
+    <div class="side">
+      <div class="row"><div class="n" tabindex="0" id="e1"></div></div>
+      <div class="row"><div class="a" tabindex="0" id="e3"></div><div class="e" tabindex="0" id="e4"></div></div>
+      <div class="row"><div class="a" tabindex="0" id="e11"></div><div class="e" tabindex="0" id="e12"></div></div>
+    </div>
+    <div class="middle" id="middle">
+      <div class="number" id="number" data-also="0123456789">1</div>
+      <div class="symbol" id="symbol" data-also="ABCDEFGHIKLMNOPRSTUVWXYZabcdefghiklmnoprstuvy">H</div>
+    </div>
+    <div class="side">
+      <div class="row end"><div class="g" tabindex="0" id="e2"></div></div>
+      <div class="row"><div class="m" tabindex="0" id="e5"></div><div class="n" tabindex="0" id="e6"></div><div class="n" tabindex="0" id="e7"></div><div class="n" tabindex="0" id="e8"></div><div class="h" tabindex="0" id="e9"></div><div class="g" tabindex="0" id="e10"></div></div>
+      <div class="row"><div class="p" tabindex="0" id="e13"></div><div class="m" tabindex="0" id="e14"></div><div class="n" tabindex="0" id="e15"></div><div class="n" tabindex="0" id="e16"></div><div class="h" tabindex="0" id="e17"></div><div class="g" tabindex="0" id="e18"></div></div>
+    </div>
+  </div>
+  <div class="row"><div class="a" tabindex="0" id="e19"></div><div class="e" tabindex="0" id="e20"></div><div class="t" tabindex="0" id="e21"></div><div class="t" tabindex="0" id="e22"></div><div class="t" tabindex="0" id="e23"></div><div class="t" tabindex="0" id="e24"></div><div class="t" tabindex="0" id="e25"></div><div class="t" tabindex="0" id="e26"></div><div class="t" tabindex="0" id="e27"></div><div class="t" tabindex="0" id="e28"></div><div class="t" tabindex="0" id="e29"></div><div class="t" tabindex="0" id="e30"></div><div class="p" tabindex="0" id="e31"></div><div class="m" tabindex="0" id="e32"></div><div class="m" tabindex="0" id="e33"></div><div class="n" tabindex="0" id="e34"></div><div class="h" tabindex="0" id="e35"></div><div class="g" tabindex="0" id="e36"></div></div>
+  <div class="row"><div class="a" tabindex="0" id="e37"></div><div class="e" tabindex="0" id="e38"></div><div class="t" tabindex="0" id="e39"></div><div class="t" tabindex="0" id="e40"></div><div class="t" tabindex="0" id="e41"></div><div class="t" tabindex="0" id="e42"></div><div class="t" tabindex="0" id="e43"></div><div class="t" tabindex="0" id="e44"></div><div class="t" tabindex="0" id="e45"></div><div class="t" tabindex="0" id="e46"></div><div class="t" tabindex="0" id="e47"></div><div class="t" tabindex="0" id="e48"></div><div class="p" tabindex="0" id="e49"></div><div class="p" tabindex="0" id="e50"></div><div class="m" tabindex="0" id="e51"></div><div class="m" tabindex="0" id="e52"></div><div class="h" tabindex="0" id="e53"></div><div class="g" tabindex="0" id="e54"></div></div>
+  <div class="row"><div class="a" tabindex="0" id="e55"></div><div class="e" tabindex="0" id="e56"></div><div class="hole"></div><div class="t" tabindex="0" id="e72"></div><div class="t" tabindex="0" id="e73"></div><div class="t" tabindex="0" id="e74"></div><div class="t" tabindex="0" id="e75"></div><div class="t" tabindex="0" id="e76"></div><div class="t" tabindex="0" id="e77"></div><div class="t" tabindex="0" id="e78"></div><div class="t" tabindex="0" id="e79"></div><div class="t" tabindex="0" id="e80"></div><div class="p" tabindex="0" id="e81"></div><div class="p" tabindex="0" id="e82"></div><div class="p" tabindex="0" id="e83"></div><div class="p" tabindex="0" id="e84"></div><div class="h" tabindex="0" id="e85"></div><div class="g" tabindex="0" id="e86"></div></div>
+  <div class="row"><div class="a" tabindex="0" id="e87"></div><div class="e" tabindex="0" id="e88"></div><div class="hole"></div><div class="t" tabindex="0" id="e104"></div><div class="t" tabindex="0" id="e105"></div><div class="t" tabindex="0" id="e106"></div><div class="t" tabindex="0" id="e107"></div><div class="t" tabindex="0" id="e108"></div><div class="t" tabindex="0" id="e109"></div><div class="t" tabindex="0" id="e110"></div><div class="t" tabindex="0" id="e111"></div><div class="t" tabindex="0" id="e112"></div><div class="p" tabindex="0" id="e113"></div><div class="p" tabindex="0" id="e114"></div><div class="p" tabindex="0" id="e115"></div><div class="p" tabindex="0" id="e116"></div><div class="h" tabindex="0" id="e117"></div><div class="g" tabindex="0" id="e118"></div></div>
+  <div class="rare">
+    <div class="row"><div class="l" tabindex="0" id="e57"></div><div class="l" tabindex="0" id="e58"></div><div class="l" tabindex="0" id="e59"></div><div class="l" tabindex="0" id="e60"></div><div class="l" tabindex="0" id="e61"></div><div class="l" tabindex="0" id="e62"></div><div class="l" tabindex="0" id="e63"></div><div class="l" tabindex="0" id="e64"></div><div class="l" tabindex="0" id="e65"></div><div class="l" tabindex="0" id="e66"></div><div class="l" tabindex="0" id="e67"></div><div class="l" tabindex="0" id="e68"></div><div class="l" tabindex="0" id="e69"></div><div class="l" tabindex="0" id="e70"></div><div class="l" tabindex="0" id="e71"></div></div>
+    <div class="row"><div class="c" tabindex="0" id="e89"></div><div class="c" tabindex="0" id="e90"></div><div class="c" tabindex="0" id="e91"></div><div class="c" tabindex="0" id="e92"></div><div class="c" tabindex="0" id="e93"></div><div class="c" tabindex="0" id="e94"></div><div class="c" tabindex="0" id="e95"></div><div class="c" tabindex="0" id="e96"></div><div class="c" tabindex="0" id="e97"></div><div class="c" tabindex="0" id="e98"></div><div class="c" tabindex="0" id="e99"></div><div class="c" tabindex="0" id="e100"></div><div class="c" tabindex="0" id="e101"></div><div class="c" tabindex="0" id="e102"></div><div class="c" tabindex="0" id="e103"></div></div>
+  </div>
+  <div class="foot" id="foot">
+    <div class="name" id="name" data-also="ABCDEFGHIKLMNOPRSTUVXYZabcdefghiklmnoprstuvwxy">Hydrogen</div>
+    <div id="mass" data-also="0123456789.[]">1.008</div>
+  </div>
+  <div class="kind" id="kind" data-also=" AHLMNTabcdeghiklmnorst">Nonmetal</div>
+</body>

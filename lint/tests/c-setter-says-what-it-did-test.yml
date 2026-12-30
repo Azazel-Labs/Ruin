@@ -1,0 +1,8 @@
+id: c-setter-says-what-it-did
+valid:
+  - "RuinChange ruin_document_set_checked(RuinDocument* doc, RuinNode node, bool checked);"
+  - "RuinStatus ruin_document_update(RuinDocument* doc);"
+invalid:
+  - "bool ruin_document_set_checked(RuinDocument* doc, RuinNode node, bool checked);"
+  - "RuinStatus ruin_document_set_text(RuinDocument* doc, RuinNode node, RuinText text);"
+  - "RuinStatus ruin_model_set(RuinModel* model, RuinText path, RuinText value);"

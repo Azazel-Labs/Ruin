@@ -1,0 +1,31 @@
+[package]
+name = "handheld"
+description = "A sample game launcher for Linux retro handhelds, driven by their buttons"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, so that what it needs isn't needed to build the rest.
+[workspace]
+
+[features]
+default = ["window"]
+# A window where there's a desktop: a PC, or a handheld whose system runs a Wayland compositor. Without it the launcher
+# only draws straight on the screen, and is smaller.
+window = ["ruin/window-software"]
+
+[dependencies]
+ruin = { path = "../../crates/ruin", default-features = false, features = ["threads"] }
+
+[target.'cfg(any(windows, target_os = "macos", all(target_os = "linux", target_env = "gnu")))'.dependencies]
+# The buttons. Ruin's own window reads gamepads with it too, but there's no window on most handhelds.
+gilrs = "0.11.2"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -1,0 +1,79 @@
+@font-face { font-family: "Stix"; src: url("STIXTwoMath.woff2"); }
+
+:root {
+  --ember: #ffc24a;
+  --moss: #a3c25e;
+  --pale: #ffe7a1;
+}
+
+/* How far something comes out of the page, to whoever looks at it: the game reads it, and moves what the page is made of. */
+@property --lift { syntax: "<length>"; inherits: true; initial-value: 0px; }
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+/* Black is where no firefly goes. */
+body {
+  width: 1280px;
+  height: 720px;
+  background: #000;
+  color: var(--moss);
+  font: 52px/1 "Stix", serif;
+  overflow: hidden;
+}
+
+.stalks { position: absolute; inset: 0; width: 1280px; height: 720px; fill: none; stroke: #4d6b2c; stroke-width: 4px; stroke-linecap: round; }
+.stalks path { stroke-dasharray: 1; animation: grow 2.4s ease-out both; }
+.stalks .leaf { stroke-dasharray: none; stroke-width: 3px; stroke: #3f5a26; animation: none; }
+.stalks .seed { fill: #c9a24a; stroke: none; }
+@keyframes grow { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+main {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 78px;
+}
+
+h1, h2 { font-weight: 400; text-transform: uppercase; color: var(--pale); }
+h1 { font-size: 122px; letter-spacing: 9px; word-spacing: -10px; margin-right: -9px; padding-top: 8px; }
+h2 { font-size: 84px; letter-spacing: 12px; margin-right: -12px; }
+.under { font-size: 34px; letter-spacing: 3px; margin-top: 10px; color: #c4cf86; }
+
+nav { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 36px; }
+
+button {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  padding: 6px 20px;
+  border: 0;
+  background: none;
+  color: var(--moss);
+  font: inherit;
+  letter-spacing: 3px;
+  outline: none;
+  transition: color .25s, scale .35s cubic-bezier(.2, 1.6, .4, 1), --lift .35s cubic-bezier(.2, 1.6, .4, 1);
+}
+button i { width: 0; height: 4px; border-radius: 2px; background: var(--ember); transition: width .45s cubic-bezier(.2, .8, .2, 1); }
+button:hover, button:focus-visible { color: var(--ember); scale: 1.18; --lift: 70px; }
+button:hover i, button:focus-visible i { width: 120px; }
+button:active, button:focus-visible:active { color: #fff; scale: 1.08; --lift: 20px; }
+
+.settings { padding-top: 84px; }
+label { display: flex; align-items: center; width: 760px; height: 84px; font-size: 44px; letter-spacing: 2px; transition: color .25s; }
+h2 + label { margin-top: 42px; }
+label span { width: 280px; }
+label:focus-within, label:hover { color: var(--ember); }
+input[type="range"] { flex: 1; height: 44px; padding: 0 20px; background: none; outline: none; }
+::-ruin-slider-track { height: 4px; border-radius: 2px; background: #4d6b2c; }
+::-ruin-slider-fill { background: #b99240; }
+::-ruin-slider-thumb { width: 26px; height: 26px; border-radius: 50%; background: #000; border: 5px solid var(--moss); transition: width .25s, height .25s, background-color .25s; }
+input:hover::-ruin-slider-thumb, input:focus::-ruin-slider-thumb { width: 40px; height: 40px; background: var(--ember); border-color: var(--ember); }
+.settings nav { margin-top: 30px; }
+
+.chapter { justify-content: center; padding: 0 0 40px; gap: 26px; }
+.chapter p { font-size: 54px; letter-spacing: 14px; margin-right: -14px; color: #b9a052; }
+.chapter h2 { font-size: 82px; }

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "author": "Azazel Labs",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-c3-devkitm-1", "id": "esp", "top": 0, "left": 0, "attrs": { "cpuFrequency": "160" } },
+    { "type": "board-ili9341-cap-touch", "id": "lcd", "top": -60, "left": 220, "rotate": 90, "attrs": {} }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "esp:3V3.1", "lcd:VCC", "red", [] ],
+    [ "esp:GND.1", "lcd:GND", "black", [] ],
+    [ "esp:10", "lcd:CS", "green", [] ],
+    [ "esp:3V3.1", "lcd:RST", "red", [] ],
+    [ "esp:3", "lcd:D/C", "purple", [] ],
+    [ "esp:7", "lcd:MOSI", "blue", [] ],
+    [ "esp:6", "lcd:SCK", "orange", [] ],
+    [ "esp:3V3.1", "lcd:LED", "red", [] ],
+    [ "esp:4", "lcd:SDA", "white", [] ],
+    [ "esp:5", "lcd:SCL", "yellow", [] ]
+  ]
+}

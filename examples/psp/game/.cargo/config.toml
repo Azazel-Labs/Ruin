@@ -1,0 +1,4 @@
+# Rust's standard library is built with the program, and this has it take less room: its fast sort, copied out for each list
+# that Ruin sorts, was 0.9 MB of the program.
+[unstable]
+build-std-features = ["optimize_for_size"]

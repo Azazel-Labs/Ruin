@@ -1,0 +1,6 @@
+# The rules for how Ruin's functions read where they're called, checked on the code's own syntax tree by ast-grep, which
+# reads it with tree-sitter. `python scripts/lint.py` runs them, as CI does; docs: lint/README.md.
+ruleDirs:
+  - lint/rules
+testConfigs:
+  - testDir: lint/tests

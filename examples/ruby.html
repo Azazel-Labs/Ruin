@@ -1,0 +1,28 @@
+<style>
+body { margin:0; padding:28px; background:#17202b; color:#e4eaf2; font-family:inter; font-size:18px }
+h1 { font-size:28px; margin:0 0 12px }
+p { margin:0 0 18px; max-width:560px }
+.row { padding:16px 20px; margin-bottom:10px; max-width:520px; background:#26384c; border-radius:8px; line-height:1.4 }
+.row:hover { background:#3d5875 }
+.label { display:block; font-size:12px; color:#91cfbd; margin-bottom:8px }
+rt { color:#f2c76e }
+.under ruby { ruby-position:under }
+.start ruby { ruby-align:start }
+.between ruby { ruby-align:space-between }
+.merge ruby { ruby-merge:merge }
+@media (max-width:480px) { body { padding:18px } h1 { font-size:24px } }
+</style>
+<body lang="en">
+<h1>Ruby annotations</h1>
+<p>Each annotation is set over the word before it, at half its size. Hover a row to highlight it.</p>
+<div class="row"><span class="label">Over each word</span>
+  Say <ruby>hola<rt>hello</rt></ruby> to the <ruby>gato<rt>cat</rt></ruby> in the <ruby>jardín<rt>garden</rt></ruby>.</div>
+<div class="row under"><span class="label">Under, with ruby-position</span>
+  The <ruby>Ember Blade<rt>+12 fire damage</rt></ruby> burns every <ruby>foe<rt>within 3 m</rt></ruby> it meets.</div>
+<div class="row start"><span class="label">At the start of each column, with ruby-align</span>
+  <ruby>XP<rt>experience points</rt></ruby> and <ruby>HP<rt>health points</rt></ruby> are shown on the map.</div>
+<div class="row between"><span class="label">Spread to the edges</span>
+  <ruby>A B C<rt>three short letters spread out</rt></ruby> fill their column.</div>
+<div class="row merge"><span class="label">Merged over two bases, with ruby-merge</span>
+  The <ruby>north<rt>where the river starts</rt>gate<rt>at dawn</rt></ruby> opens <ruby>soon<rp>(</rp><rt>in a minute</rt><rp>)</rp></ruby>.</div>
+</body>

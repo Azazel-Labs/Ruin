@@ -1,0 +1,26 @@
+{
+  "name": "Ruin.HighDefinition",
+  "rootNamespace": "Ruin.Unity",
+  "references": [
+    "Ruin.Runtime",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.HighDefinition.Runtime"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "RUIN_HIGH_DEFINITION"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.render-pipelines.high-definition",
+      "expression": "17.0.0",
+      "define": "RUIN_HIGH_DEFINITION"
+    }
+  ],
+  "noEngineReferences": false
+}

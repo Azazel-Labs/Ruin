@@ -1,0 +1,42 @@
+[package]
+name = "ruin-unreal"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+description = "Ruin in Unreal: URuinView, a UCLASS written in Rust with Ferreal, built into the RuinUnreal plugin's module"
+
+[lib]
+# The Unreal module links the static library; the rlib is for `cargo test`.
+crate-type = ["staticlib", "rlib"]
+
+[features]
+default = ["emoji", "inspector"]
+# Google's Noto Color Emoji in every page: 5 MB, under the SIL Open Font License (crates/ruin-emoji/OFL.txt).
+emoji = ["dep:ruin-emoji"]
+inspector = ["ruin/reflector"]
+
+[dependencies]
+# From crates.io, but for this repository's own when it's built here (examples/unreal/.cargo/config.toml). Each release
+# moves the version.
+ruin = { version = "0.221.0", features = ["bind", "settings"] }
+# What `URuinViewBase::Bind` finds a page's values with, from C++ (crates/ruin-capi/include/ruin_by_name.hpp).
+ruin-capi = { path = "../../../../../crates/ruin-capi", default-features = false, features = ["bind"] }
+ruin-emoji = { path = "../../../../../crates/ruin-emoji", optional = true }
+serde_json = "1"
+# Ferreal isn't on crates.io. Cargo gets it, and needs no git for that.
+ferreal = { git = "https://github.com/Azazel-Labs/Ferreal", tag = "v0.1.1" }
+
+[build-dependencies]
+ferreal-build = { git = "https://github.com/Azazel-Labs/Ferreal", tag = "v0.1.1" }
+
+# A workspace of its own, as bench/ is: Ruin's workspace never builds it, and it builds against the engine it's
+# built in.
+[workspace]
+
+# The profile the module's Build.cs passes: optimized, with unwinding, so a panic in Rust is caught at the FFI
+# boundary and logged instead of taking the game down.
+[profile.unreal]
+inherits = "release"
+panic = "unwind"
+debug = "line-tables-only"

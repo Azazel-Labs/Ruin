@@ -1,0 +1,23 @@
+id: c-setter-says-what-it-did
+language: C
+severity: error
+message: "`$NAME` has to say what it did: return `RuinChange` (changed, unchanged or failed)."
+note: |
+  Every setter answers alike, so a caller needs to learn it once: `RUIN_CHANGED`, `RUIN_UNCHANGED` when it was so already,
+  or `RUIN_CHANGE_FAILED`, which is 0, with the reason in `ruin_last_error`.
+files:
+  - "crates/ruin-capi/include/*.h"
+rule:
+  kind: declaration
+  all:
+    - has:
+        stopBy: end
+        kind: function_declarator
+        has:
+          field: declarator
+          pattern: $NAME
+          regex: _set(_|$)
+    - not:
+        has:
+          field: type
+          regex: ^RuinChange$

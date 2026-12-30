@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ruin 0.218 release notes</title>
+<meta name="description" content="What's new in Ruin 0.218, in pictures: HTML and CSS on the Playdate, Game Boy Advance, ESP32, Pebble and iPhone, and a faster first start.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Ruin 0.218 release notes">
+<meta property="og:description" content="What's new in Ruin 0.218, in pictures: HTML and CSS on the Playdate, Game Boy Advance, ESP32, Pebble and iPhone, and a faster first start.">
+<meta property="og:url" content="https://azazel-labs.github.io/Ruin/notes/0.218/">
+<meta property="og:image" content="https://azazel-labs.github.io/Ruin/notes/0.218/media/devices.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../../press/icon/favicon.ico">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* A poster on top, then one feature after another, each led by a moving picture of it: the picture says what, the words
+   say how to turn it on. Same cream, ink and tomato as Ruin's press kit. */
+:root {
+  color-scheme: light;
+  --ground: #f3ede2; --sheet: #fffaf2; --ink: #141414; --quiet: #5f584d; --tomato: #ff4f2b; --deep: #c4310f; --line: #d9cfbc;
+  --face: Inter, system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 500 17px/1.55 var(--face); }
+h1, h2, h3, p, ul, figure, pre { margin: 0; }
+a { color: inherit; text-decoration-color: var(--tomato); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+a:hover { background: #ffc531; }
+:focus-visible { outline: 3px solid #2348ff; outline-offset: 3px; }
+code { font: 500 .88em/1.5 var(--mono); }
+p code, li code { background: #e6ddcc; padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+
+.poster { background: #0c0f12; color: #f3ede2; }
+.poster .clip { border-radius: 0; max-width: 1600px; margin: 0 auto; }
+.poster video { max-height: 72vh; object-fit: cover; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+.top { padding-top: 34px; padding-bottom: 8px; display: grid; gap: 18px; }
+.top .when { color: var(--quiet); font-weight: 600; }
+h1 { font-size: clamp(52px, 13vw, 128px); line-height: .92; font-weight: 900; letter-spacing: -.055em; }
+h1 i { font-style: normal; color: var(--tomato); }
+.lede { font-size: clamp(19px, 2.4vw, 23px); line-height: 1.45; max-width: 36em; }
+.in { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.in a { display: block; padding: 9px 14px; border: 2px solid var(--ink); border-radius: 12px; text-decoration: none; font-weight: 700; font-size: 15px; background: var(--sheet); }
+
+.feature { padding-top: 72px; display: grid; gap: 20px; }
+.feature > * { min-width: 0; }
+h2 { font-size: clamp(30px, 5.4vw, 48px); line-height: 1.06; font-weight: 900; letter-spacing: -.035em; text-wrap: balance; max-width: 20em; }
+h2 b { color: var(--deep); font-weight: inherit; }
+h3 { font-size: 19px; line-height: 1.3; font-weight: 800; letter-spacing: -.01em; }
+.feature > p, .say p { max-width: 62ch; }
+.say { display: grid; gap: 16px; align-content: start; }
+.not { color: var(--quiet); font-size: 15.5px; }
+.go { display: flex; flex-wrap: wrap; gap: 6px 22px; font-weight: 700; }
+
+.clip { position: relative; border-radius: 16px; overflow: hidden; background: #0c0f12; }
+.clip video, .clip img { display: block; width: 100%; height: auto; }
+.clip button { position: absolute; right: 8px; bottom: 8px; width: 40px; height: 40px; border: 0; border-radius: 50%; padding: 0;
+  background: #0009; color: #fff; display: grid; place-items: center; cursor: pointer; }
+.clip button svg { width: 16px; height: 16px; fill: currentColor; }
+.clip button .play, .clip.still button .pause { display: none; }
+.clip.still button .play { display: block; }
+figcaption { font-size: 15.5px; color: var(--quiet); padding-top: 10px; }
+figcaption a { color: var(--ink); font-weight: 700; }
+
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 20px; }
+.beside { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; align-items: center; }
+.shelf { display: grid; grid-template-columns: 454fr 270fr 880fr; gap: 20px; align-items: end; }
+.shelf .round .clip { border-radius: 50%; }
+.shelf .round button { right: 50%; margin-right: -20px; }
+
+pre { background: #141414; color: #f3ede2; padding: 18px 20px; border-radius: 16px; overflow-x: auto; font: 500 14.5px/1.6 var(--mono); }
+pre em { font-style: normal; color: #ff8a6d; }
+pre s { text-decoration: none; color: #a29a8c; }
+
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 14px 14px 14px 0; border-top: 1px solid var(--line); vertical-align: top; }
+thead th { border-top: 0; color: var(--quiet); font-size: 14px; font-weight: 600; padding-bottom: 8px; }
+tbody th { font-weight: 600; width: 46%; }
+td:last-child { font-weight: 800; padding-right: 0; }
+
+.short { padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 36px; }
+.short p { font-size: 16px; }
+.care { margin-top: 80px; background: var(--ink); color: var(--ground); padding: 56px 0 64px; }
+.care h2 { margin-bottom: 14px; }
+.care .short { margin-top: 32px; }
+.care code { background: #333; padding: 1px 5px; border-radius: 5px; }
+.care a:hover { color: var(--ink); }
+.care h3 { color: #ff8a6d; margin-bottom: 4px; }
+footer { padding: 40px 0 64px; }
+footer .wrap { display: grid; gap: 16px; }
+footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
+
+@media (max-width: 760px) {
+  .feature { padding-top: 60px; gap: 16px; }
+  .two, .short { grid-template-columns: minmax(0, 1fr); }
+  .beside { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .shelf { grid-template-columns: 454fr 270fr; align-items: center; }
+  .shelf .wide { grid-column: 1 / -1; }
+  pre { font-size: 13px; padding: 16px; }
+  th, td { padding-right: 10px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<div class="poster">
+  <div class="clip"><video src="media/devices.mp4" poster="media/devices.jpg" width="1280" height="720" muted loop playsinline preload="metadata" aria-label="Five screens at once: a black and white menu on a Playdate, a color menu on a Game Boy Advance, a thermostat, a Pebble watch and an iPhone's settings"></video></div>
+</div>
+
+<header class="wrap top">
+  <p class="when">Released December 24, 2026</p>
+  <h1>Ruin 0.218<i>.</i></h1>
+  <p class="lede">A Playdate, a Game Boy Advance, a thermostat's chip, a Pebble and an iPhone. Every one of those screens is a page
+    of HTML and CSS. With this release Ruin runs on devices with a few hundred kilobytes of memory, and in iPhone apps.</p>
+  <ul class="in" aria-label="In this release">
+    <li><a href="#small">How it fits</a></li>
+    <li><a href="#playdate">Playdate</a></li>
+    <li><a href="#gba">Game Boy Advance</a></li>
+    <li><a href="#esp32">ESP32</a></li>
+    <li><a href="#pebble">Pebble</a></li>
+    <li><a href="#iphone">iPhone</a></li>
+    <li><a href="#start">Faster first start</a></li>
+    <li><a href="#also">Also new</a></li>
+    <li><a href="#upgrade">Before you upgrade</a></li>
+  </ul>
+</header>
+
+<main class="wrap">
+
+<section class="feature" id="small">
+  <h2><b>New:</b> pages on devices with no room for Ruin</h2>
+  <p>The whole of Ruin doesn't fit on a watch. So your computer reads the page as it builds the program, and the device gets only
+    what's left to do: Ruin's own flexbox layout and a small painter. You still write HTML and CSS.</p>
+  <table>
+    <thead><tr><th scope="col">Device</th><th scope="col">Screen</th><th scope="col">Size of the program</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Pebble Time 2</th><td>200 × 228, 64 colors</td><td>53 KB</td></tr>
+      <tr><th scope="row">Playdate</th><td>400 × 240, black and white</td><td>62 KB</td></tr>
+      <tr><th scope="row">Game Boy Advance</th><td>240 × 160</td><td>100 KB</td></tr>
+      <tr><th scope="row">ESP32-C3</th><td>320 × 240, touch</td><td>114 KB</td></tr>
+    </tbody>
+  </table>
+  <p class="not">All four run in the device's simulator or emulator, and the recordings here are from those. None has been on the
+    real thing yet. If you have one, please try it and tell us.</p>
+  <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.218.1/examples/small/README.md">Ruin on small devices</a></p>
+</section>
+
+<section class="feature" id="playdate">
+  <h2><b>New:</b> turn the crank, scroll the page</h2>
+  <figure><div class="clip"><video src="media/playdate.mp4" poster="media/playdate.jpg" width="1200" height="720" muted loop playsinline preload="none" aria-label="A game's menu in black and white. The list scrolls smoothly to its end and back, and White on black turns the screen's colors around"></video></div>
+    <figcaption>In Panic's Playdate simulator.</figcaption></figure>
+  <p>A game's menu on Panic's Playdate. The crank scrolls the list, the D-pad moves the focus and A picks. Grays are drawn as
+    dots, and only what changed is drawn again.</p>
+  <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.218.1/examples/playdate/README.md">Ruin on the Playdate</a></p>
+</section>
+
+<section class="feature" id="gba">
+  <h2><b>New:</b> 60 frames a second on a Game Boy Advance</h2>
+  <figure><div class="clip"><video src="media/gba.mp4" poster="media/gba.jpg" width="960" height="640" muted loop playsinline preload="none" aria-label="A game's menu in navy and gold with a lighthouse on its first card. The focus moves down the list, the difficulty changes and the list scrolls"></video></div>
+    <figcaption>In the mGBA emulator, enlarged four times.</figcaption></figure>
+  <p>The same menu in color, on a 16.8 MHz chip from 2001. Every frame is on time, and it starts in a tenth of a second. There's no
+    <code>unsafe</code> in the sample.</p>
+  <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.218.1/examples/gba/README.md">Ruin on the Game Boy Advance</a></p>
+</section>
+
+<section class="feature" id="esp32">
+  <h2><b>New:</b> a touchscreen on a chip with no operating system</h2>
+  <figure><div class="clip"><video src="media/thermostat.mp4" poster="media/thermostat.jpg" width="960" height="720" muted loop playsinline preload="none" aria-label="A thermostat. A finger taps and holds plus, the temperature climbs, and then Away, Night and Home are picked"></video></div>
+    <figcaption>In the Wokwi simulator. The dot is the finger.</figcaption></figure>
+  <p>A thermostat on Espressif's ESP32-C3, which has 400 KB of memory. Hold the plus and it keeps counting. Only what changed is
+    laid out, drawn and sent to the display. The sample has the wiring for a common screen and touch panel.</p>
+  <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.218.1/examples/esp32/README.md">Ruin on the ESP32-C3</a></p>
+</section>
+
+<section class="feature beside" id="pebble">
+  <figure><div class="clip"><video src="media/pebble.mp4" poster="media/pebble.jpg" width="800" height="912" muted loop playsinline preload="none" aria-label="A watch with the time and bright cards for steps, heart rate, water and tea. A finger flicks through them, adds water and starts the tea"></video></div>
+    <figcaption>In Pebble's emulator, enlarged four times.</figcaption></figure>
+  <div class="say">
+    <h2><b>New:</b> an app for the Pebble</h2>
+    <p>Steps, heart rate, water and a timer for your tea on the Pebble Time 2, by touch or by its buttons.</p>
+    <p>Nothing runs while nothing moves, so the watch can sleep.</p>
+    <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.218.1/examples/pebble/README.md">Ruin on the Pebble</a></p>
+  </div>
+</section>
+
+<section class="feature beside" id="iphone">
+  <figure><div class="clip"><video src="media/iphone.mp4" poster="media/iphone.jpg" width="602" height="1312" muted loop playsinline preload="none" aria-label="A settings page on an iPhone. Switches turn, a slider moves, and the whole page goes dark and light with the phone"></video></div>
+    <figcaption>In Apple's iPhone simulator, recorded shortly after the release.</figcaption></figure>
+  <div class="say">
+    <h2><b>New:</b> Ruin in an iPhone app</h2>
+    <p>Your page keeps clear of the phone's bars and keyboard. It follows dark mode and the text size its owner likes, and uses the
+      phone's own fonts and clipboard. While the app is hidden, it stops drawing.</p>
+<pre>cargo xtask ios <em>--run</em></pre>
+    <p>On a Mac, that opens the sample in the simulator.</p>
+    <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.218.1/examples/ios/src/main.rs">The sample</a></p>
+  </div>
+</section>
+
+<section class="feature" id="start">
+  <h2><b>Faster:</b> the first start on Direct3D 12</h2>
+  <p>The first time a program with Ruin's window ran on Direct3D 12, Windows had to compile Ruin's shaders. The page showed at once,
+    but the GPU took over much later. Now they can be compiled as you build:</p>
+<pre>cargo add ruin --features window,<em>precompiled</em></pre>
+  <table>
+    <thead><tr><th scope="col">First start on Direct3D 12</th><th scope="col">Before</th><th scope="col">Precompiled</th></tr></thead>
+    <tbody><tr><th scope="row">Until the GPU draws the page</th><td>46 s</td><td>1.5 to 2.6 s</td></tr></tbody>
+  </table>
+  <p class="not">Measured on one PC with an Intel Arc GPU. Before is with the compiler that comes with Windows. Nothing changes on Vulkan,
+    Metal or the web. For Bevy, turn on <code>precompiled</code> in Ruin's Bevy crate.</p>
+</section>
+
+<section class="feature" id="also">
+  <h2>Also new</h2>
+  <ul class="short">
+    <li><h3>The playground survives your phone</h3><p>It works again after the phone has put its tab away.</p></li>
+    <li><h3>Samples that fit a phone</h3><p>The server list, HUD, city map, widget demos and editor samples do now.</p></li>
+    <li><h3>Installed fonts look right in text</h3><p>One with optical sizes is drawn for text, where it was drawn for headings.</p></li>
+    <li><h3>0.218.1: unclosed tags</h3><p><code>ruin check</code> and <code>ruin view</code> tell of a tag that isn't closed before a dash or an accent, where they crashed.</p></li>
+    <li><h3>0.218.1: Bevy with no input</h3><p>The Bevy example runs again in an app without Bevy's input plugin, such as a test or a server.</p></li>
+  </ul>
+</section>
+</main>
+
+<section class="care" id="upgrade">
+  <div class="wrap">
+    <h2>Before you upgrade</h2>
+    <p>Nothing to do. This release has no breaking changes. Take 0.218.1, which has the two fixes above.</p>
+    <p style="margin-top:32px"><a href="https://github.com/Azazel-Labs/Ruin/releases/tag/v0.218.0">The full changelog</a> has the rest.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p class="go" style="font-size:17px;color:var(--ink)"><a href="https://github.com/Azazel-Labs/Ruin/releases/tag/v0.218.0">Full changelog</a>
+      <a href="https://azazel-labs.github.io/Ruin/">Try Ruin in your browser</a>
+      <a href="https://github.com/Azazel-Labs/Ruin">Ruin on GitHub</a>
+      <a href="../0.220/">Ruin 0.220's notes</a>
+      <a href="../0.219/">Ruin 0.219's notes</a></p>
+    <p>Everything here is a recording of Ruin in a simulator or an emulator. The samples aren't made or endorsed by Panic, Nintendo, Espressif,
+      Wokwi, Core Devices or Apple.</p>
+  </div>
+</footer>
+
+<script>
+// Clips play while they're on the screen, and each has a button to stop it. With reduced motion they wait for the button.
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const seen = new IntersectionObserver(list => {
+  for (const { target: v, isIntersecting } of list) {
+    v.near = isIntersecting;
+    if (isIntersecting && !v.held) v.play().catch(() => {}); else v.pause();
+  }
+}, { rootMargin: '80px' });
+for (const v of document.querySelectorAll('.clip video')) {
+  const clip = v.parentElement, b = document.createElement('button');
+  b.type = 'button';
+  b.innerHTML = '<svg class="pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h4v12H3zM9 2h4v12H9z"/></svg><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z"/></svg>';
+  const show = () => { clip.classList.toggle('still', v.paused); b.setAttribute('aria-label', v.paused ? 'Play the clip' : 'Pause the clip'); };
+  const turn = () => { v.held = !v.paused; v.paused ? v.play().catch(() => {}) : v.pause(); };
+  b.onclick = turn; v.onclick = turn;
+  v.onplay = v.onpause = show;
+  v.held = calm;
+  clip.append(b); show(); seen.observe(v);
+}
+</script>
+</body>
+</html>
