@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 97% of the 432 every major browser ships are supported, 95% of the 460 most of them ship, 92% of the 552 at least half of them ship, and 68% of all 774.
+Properties: 97% of the 432 every major browser ships are supported, 95% of the 460 most of them ship, 92% of the 552 at least half of them ship, and 69% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -713,10 +713,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 ### Gaps (1, 0 everywhere, 0 most, 0 half)
 
 - `repeat()`: function
-
-### Grid (1, 0 everywhere, 0 most, 0 half)
-
-- `fit-tolerance`: property
 
 ### Lists (1, 0 everywhere, 0 most, 0 half)
 
