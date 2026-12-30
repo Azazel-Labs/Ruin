@@ -233,7 +233,7 @@ wrong, such as a canvas it can't copy or a font it lacks (name samples to check 
 molecule, then the HUD again) and counts the WebGPU textures and buffers the page made and hasn't destroyed: a
 browser frees one that's only dropped when its garbage collector runs, so a sample that holds more the second time
 fails (`--labels` lists what's held). `node scripts/web-draws.mjs` opens a few samples there and fails when one's
-canvas shows nothing or a file it names doesn't load, with `--webgl` drawing with WebGL 2: CI runs it both ways on every push, and Pages before it publishes the playground. The playground
+canvas shows nothing or a file it names doesn't load, with `--webgl` drawing with WebGL 2: CI runs it both ways on every push, and Pages opens one sample before it publishes the playground. The playground
 runs Ruin as a game or an app would: one page kept between frames and brought up to date with what changed,
 drawn by the GPU renderer with WebGPU where the browser has it, else with WebGL 2, else on the CPU, in a worker that
 owns the canvas (see below). It takes WebGL 2 only where that's the quicker one: with a graphics card behind it, and not
