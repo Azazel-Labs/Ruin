@@ -188,6 +188,10 @@ fn bold_is_made_for_a_font_that_has_none() {
         let (thin, thick) = (ink(&mut e, regular, c), ink(&mut e, bold, c));
         assert!(thick > 1.15 * thin && thick < 2.0 * thin, "{c}: {thin} to {thick}");
     }
+    // A space, and a glyph the font has no shape for, have nothing to thicken.
+    let space = e.fonts[bold.0 as usize].glyph(' ').unwrap();
+    assert!(e.outline(bold, space).iter().all(Vec::is_empty));
+    assert!(e.outline(bold, 60_000).is_empty());
     // The letters keep the room they had, so nothing around them moves.
     let width = |e: &mut TextEngine, font: FontId| e.shaper.shape_line(&e.fonts[font.0 as usize], "Hog").width;
     assert_eq!(width(&mut e, bold), width(&mut e, regular));

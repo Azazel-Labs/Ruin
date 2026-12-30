@@ -147,7 +147,8 @@ impl GlyphFont {
                     .collect()
             })
             .unwrap_or_default();
-        if self.bold {
+        // One the font has no shape for stays empty, which every such glyph shares.
+        if self.bold && !contours.is_empty() {
             let contours = Arc::get_mut(&mut contours).expect("an outline nobody else has yet");
             super::tuned::embolden(contours, self.scale);
         }

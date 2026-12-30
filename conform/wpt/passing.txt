@@ -8880,6 +8880,7 @@ css/css-fonts/variations/font-slant-2a.html
 css/css-fonts/variations/font-slant-2b.html
 css/css-fonts/variations/font-slant-2c.html
 css/css-fonts/variations/font-slant-3.html
+css/css-fonts/variations/font-weight-3.html
 css/css-fonts/variations/ital-variable.html
 css/css-fonts/variations/slnt-backslant-variable.html
 css/css-fonts/variations/slnt-variable.html
