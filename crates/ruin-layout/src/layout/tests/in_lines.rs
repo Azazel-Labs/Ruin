@@ -156,7 +156,7 @@ fn positioned_boxes_in_a_line_are_drawn_in_tree_order() {
 <div id="d" class="w">X <b id="d1" class="r ib">B</b><i id="d2"></i></div>
 <div id="e" class="w"><i id="e1"></i>X <b id="e2" class="ib">B</b></div>
 <div id="f" class="w">X <i id="f1"></i><b id="f2" class="r ib">B</b> Y <b id="f3" class="r ib">B</b><i id="f4"></i></div>
-<div id="g" class="w">X <i id="g1" class="z"></i><b id="g2" class="r ib z">B</b> Y</div>"#,
+<div id="g" class="w" style="z-index: 0">X <i id="g1" class="z"></i><b id="g2" class="r ib z">B</b> Y</div>"#,
         ".z { z-index: 1 } .w { position: absolute; width: 240px; height: 40px } i { position: absolute; inset: 0 }
          .r { position: relative } .ib { display: inline-block } p { margin: 0 }",
     );
@@ -169,7 +169,7 @@ fn positioned_boxes_in_a_line_are_drawn_in_tree_order() {
     assert_eq!(drawn("b"), ["text", "b1", "b2", "text"]);
     assert_eq!(drawn("c"), ["text", "c3", "text", "c1", "c2", "text"]);
     assert_eq!(drawn("d"), ["text", "d1", "text", "d2"]);
-    // After other text too, and with a `z-index`.
+    // After other text too, and with a `z-index`, in a stacking context.
     assert_eq!(drawn("f"), ["text", "f1", "f2", "text", "f3", "text", "f4"]);
     assert_eq!(drawn("g"), ["text", "g1", "g2", "text"]);
     // One that isn't positioned is drawn in flow, under them.
