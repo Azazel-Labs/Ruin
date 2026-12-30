@@ -282,6 +282,10 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="backdrop" data-color="c #00ffff"><i></i></div>
 <div class="t" id="blend"><i><i data-color="c #000000"></i></i></div>
 <div class="t" id="opacity" data-color="c #7474f4~4"></div>
+<!-- Red for half a second, then green, once. It plays while it's in view, so it's near the top. -->
+<div class="t" id="film" style="background: url(film.gif) 0 0 / 112px 20px no-repeat" data-color="50 10 #00aa00">
+  <img src="film.gif" style="display: block; width: 60px; height: 30px; margin-top: 30px" data-color="c #00aa00">
+</div>
 
 <div class="t" id="mask"><i class="hidden"></i><i class="half g" data-color="20 48 #00aa00; 92 48 #ffffff"></i></div>
 <div class="t" id="borders" data-color="56 1 #00aa00; 56 3 #ffffff; 56 5 #00aa00; 109 48 #00aa00; c #ffffff"></div>
@@ -327,10 +331,6 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="pictures">
   <img src="../../../../../examples/moba-icons.png" style="display: block; width: 112px; height: 40px; object-fit: cover; background: #f00" data-color="1 1 #071831; 111 39 #231c04">
   <img src="../../../../ruin-paint/tests/image/fixtures/bc7.dds" style="display: block; width: 112px; height: 56px; image-tint: #00ffff" data-color="5 5 #006d61; c #82b8c6; 107 51 #bbe6de">
-</div>
-<!-- Red for half a second, then green, once. It plays while it's in view, so a new tile goes after it. -->
-<div class="t" id="film" style="background: url(film.gif) 0 0 / 112px 20px no-repeat" data-color="50 10 #00aa00">
-  <img src="film.gif" style="display: block; width: 60px; height: 30px; margin-top: 30px" data-color="c #00aa00">
 </div>
 <div class="t" id="shrunk"><img src="pair.png" width="50" height="50" style="display: block; max-width: 40px; height: auto" data-size="40 20">
   <svg viewBox="0 0 2 1" style="display: block; max-height: 10px" data-size="20 10"><rect width="2" height="1" fill="#0a0"/></svg></div>
