@@ -148,7 +148,8 @@ impl Builder<'_> {
     /// line is in it.
     #[inline]
     pub(crate) fn indents(&self, block: NodeId, run: &Run, style: &ComputedStyle) -> bool {
-        style.text_spacing().indent != 0.0 && self.run_leads(block, run, false)
+        let spacing = style.text_spacing();
+        (spacing.indent != 0.0 || spacing.indent_fraction != 0.0) && self.run_leads(block, run, false)
     }
 
     /// Whether `child` comes first (or with `end`, last) of `block`'s rendered children that hold a line or are

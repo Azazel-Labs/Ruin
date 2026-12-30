@@ -123,19 +123,17 @@ pub(crate) fn standing(style: &ComputedStyle, mode: WritingMode) -> crate::text:
     }
 }
 
-/// Indents the first line of `runs` (a leaf's, of `text`, owned by a block with `style`) by its `text-indent`, if
-/// it's the block's `first` line, and with `each-line` each line after a forced break too: as a start edge of
-/// the run there, which lines break around as they do an inline element's padding.
-pub(crate) fn indent(runs: &mut Few<TextRun>, text: &str, style: &ComputedStyle, first: bool) {
-    let spacing = style.text_spacing();
-    let by = spacing.indent;
+/// Indents the first line of `runs` (a leaf's, of `text`) `by` its block's `text-indent`, if it's the block's `first`
+/// line, and with `each` (`each-line`) each line after a forced break too: as a start edge of the run there, which lines
+/// break around as they do an inline element's padding.
+pub(crate) fn indent(runs: &mut Few<TextRun>, text: &str, by: f32, first: bool, each: bool) {
     if by == 0.0 {
         return;
     }
     if first && let Some(r) = runs.first_mut() {
         r.edges[0] += by;
     }
-    if !spacing.indent_each_line || !text.contains('\n') {
+    if !each || !text.contains('\n') {
         return;
     }
     let mut split: Vec<TextRun> = Vec::with_capacity(runs.len() + 1);

@@ -70,6 +70,40 @@ fn an_indent_counts_toward_the_min_and_max_content_width() {
     }
 }
 
+/// A percentage is of the block's own width, beside a length or not, and nothing where the text decides that width.
+#[test]
+fn a_percentage_indents_by_the_blocks_width() {
+    let first = |css: &str, html: &str| {
+        let p = page(
+            html,
+            &format!("{CSS} div {{ width: 200px; {css} }}"),
+            fixed(400.0, 300.0),
+        );
+        let t = p.result.texts.last().unwrap();
+        (starts(t), t.rect.w)
+    };
+    let one = "<div>aa bb</div>";
+    assert!(close(first("text-indent: 25%", one).0[0], 50.0));
+    assert!(close(first("text-indent: calc(25% + 10px)", one).0[0], 60.0));
+    assert!(close(first("text-indent: -10%", one).0[0], -20.0));
+    let lines = first("text-indent: 25% each-line; white-space: pre-line", "<div>aa\nbb</div>").0;
+    assert!(close(lines[0], 50.0) && close(lines[1], 50.0), "{lines:?}");
+    let wrapped = first("text-indent: 50%", "<div>aaaaaaaa bbbbbbbb cccccccc dddddddd</div>").0;
+    assert!(
+        wrapped.len() > 1 && close(wrapped[0], 100.0) && close(wrapped[1], 0.0),
+        "{wrapped:?}"
+    );
+    // From the right in a right-to-left paragraph.
+    let plain = first("direction: rtl", one).0[0];
+    assert!(close(first("direction: rtl; text-indent: 25%", one).0[0], plain - 50.0));
+    // With the first line in a style of its own.
+    let css = "text-indent: 25% } div::first-line { font-size: 20px";
+    assert!(close(first(css, one).0[0], 50.0));
+    // The width comes from the text without it.
+    let plain = first("width: auto; float: left", one).1;
+    assert!(close(first("width: auto; float: left; text-indent: 25%", one).1, plain));
+}
+
 /// A line pulled out of its box leaves it as wide as the others need: in all the room there is, in none and in some.
 #[test]
 fn a_box_is_no_narrower_than_the_lines_after_one_pulled_out() {

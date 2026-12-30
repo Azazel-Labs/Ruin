@@ -640,9 +640,9 @@ impl Builder<'_> {
     ) -> crate::flow::NodeId {
         let leaf = self.built.leaves.len();
         let (nodes, how) = run.parts();
-        if let Some(first) = &c.first {
+        if let Some(line) = c.first.as_ref().and_then(|f| f.node) {
             // The line's style, and what the text itself has of it.
-            self.mark(first.node, leaf as u32);
+            self.mark(line, leaf as u32);
             if let Some(own) = self.tree.generated(owner)[crate::dom::LINE] {
                 self.mark(own, leaf as u32);
             }
@@ -892,7 +892,8 @@ impl Builder<'_> {
             math_letter(&mut b, &mut c.runs[0], italic);
         }
         let first = self.indents(owner, run, style);
-        spacing::indent(&mut c.runs, &b.text, style, first);
+        let spacing = style.text_spacing();
+        spacing::indent(&mut c.runs, &b.text, spacing.indent, first, spacing.indent_each_line);
         // DEBT(until a line can have a direction of its own): the lines after a break go as the first do.
         let rtl = if style.unicode_bidi == UnicodeBidi::Plaintext {
             reads_from_right(&b.text)

@@ -370,8 +370,8 @@ pub(crate) struct LeafContent {
     pub(crate) sides: Option<Arc<[Side]>>,
     /// Its inline elements that `position: relative` moves, if any (see [`moves`]).
     pub(crate) moves: Option<Arc<[Move]>>,
-    /// Its text in its block's `::first-line`, if it starts one: then it's laid out in that and its own (see
-    /// [`FirstLine`]).
+    /// Its text in its block's `::first-line`, if it starts one: then it's laid out in that and its own. Or how much of its
+    /// width its first line is indented (see [`FirstLine`]).
     pub(crate) first: Option<Box<FirstLine>>,
 }
 
@@ -933,7 +933,8 @@ impl Leaf {
     /// Whether its first line starts before its box does, by a negative `text-indent` or margin: a later line can be wider
     /// than all of the text on one.
     fn outdented(&self) -> bool {
-        self.content.runs.first().is_some_and(|r| r.edges[0] < 0.0)
+        let content = self.first().map_or(&self.content, |f| &f.rest);
+        content.runs.first().is_some_and(|r| r.edges[0] < 0.0)
     }
 
     /// The size of the text wrapped at `limit` (or not wrapped), remembering the last few.
