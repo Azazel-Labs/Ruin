@@ -184,6 +184,8 @@ pub(crate) struct UserInput {
     /// What the user's primary button went down on, while it's down: a click when it comes up there too.
     pub(crate) press_target: Option<NodeId>,
     pub(crate) button_down: bool,
+    /// The key that's down pressed an element by its `accesskey`, so the text it types is for nobody.
+    pub(crate) access_key_down: bool,
     /// Where their primary button last went down, and on what, and where it last came up: see
     /// [`Document::gizmo_input`].
     pub(crate) went_down: Option<ButtonTurn>,

@@ -731,9 +731,9 @@ namespace Ruin
     public unsafe partial struct RuinResponse
     {
         /// <summary>
-        /// Whether the page took it: the pointer is over one of its elements (not the root or the body), a button
-        /// went down on one, a key or text did something. A host that shares input with a game passes on what
-        /// wasn't taken.
+        /// Whether the page took it: the pointer is over one of its elements (the root and the body count when they have
+        /// a background), a button went down on one, a key or text did something. A host that shares input with a game
+        /// passes on what wasn't taken. `ruin_document_set_takes` has a page take the pointer all over, or nothing.
         /// </summary>
         public byte taken;
 
@@ -903,6 +903,29 @@ namespace Ruin
         /// It's a key still held, sent again by the system's key repeat.
         /// </summary>
         Held = 2,
+    }
+
+    /// <summary>
+    /// What a page keeps of the input that comes to it, when there's a game or another page behind it.
+    /// </summary>
+    public enum RuinTakes : uint
+    {
+        /// <summary>
+        /// The pointer where the page shows something, and what it used of the rest: on its elements, and all over it when its
+        /// `html` or `body` has a background. The default, and what a HUD wants.
+        /// </summary>
+        Shown = 0,
+
+        /// <summary>
+        /// The pointer all over the page, see-through or not, as a window does: a menu, or a dialog. Keys and gamepad buttons that
+        /// the page had no use for are still the host's.
+        /// </summary>
+        Everywhere = 1,
+
+        /// <summary>
+        /// Nothing: the page gets its input and does what it does with it, and the game gets the same.
+        /// </summary>
+        Nothing = 2,
     }
 
     // drag --------------------------------------------------------------------------------------------------------
@@ -6772,6 +6795,69 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinResponse ruin_document_pad_button(RuinDocument* doc, uint index, RuinPress press);
+
+        /// <summary>
+        /// Presses the element whose `accesskey` this key is, wherever the focus is, as a click on it would: a page's
+        /// `&lt;button accesskey="m pad:select"&gt;Map&lt;/button&gt;` is pressed with M and a gamepad's Select.
+        ///
+        /// `ruin_document_key` does this with a key that nothing else on the page had a use for. A host with several pages on the
+        /// screen, a HUD made of three say, sends a key to the one that has the keyboard, and what that one doesn't take here, to
+        /// each of the others until one takes it: so they hear their keys as one page would. A HUD that leaves the keyboard to the
+        /// game has its keys this way too. `key`, `code` and `mods` are `ruin_document_key`'s, for a key that went down.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `key` and `code` are readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinResponse ruin_document_access_key(RuinDocument* doc, RuinStr key, RuinStr code, uint mods);
+
+        /// <summary>
+        /// `ruin_document_access_key` for a gamepad's button that went down: `index` is `RUIN_PAD_BUTTON_SOUTH` and the rest.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinResponse ruin_document_access_pad_button(RuinDocument* doc, uint index);
+
+        /// <summary>
+        /// The pointer where the page shows something, and what it used of the rest: on its elements, and all over it when its
+        /// `html` or `body` has a background. The default, and what a HUD wants.
+        /// </summary>
+        public const RuinTakes RUIN_TAKES_SHOWN = RuinTakes.Shown;
+
+        /// <summary>
+        /// The pointer all over the page, see-through or not, as a window does: a menu, or a dialog. Keys and gamepad buttons that
+        /// the page had no use for are still the host's.
+        /// </summary>
+        public const RuinTakes RUIN_TAKES_EVERYWHERE = RuinTakes.Everywhere;
+
+        /// <summary>
+        /// Nothing: the page gets its input and does what it does with it, and the game gets the same.
+        /// </summary>
+        public const RuinTakes RUIN_TAKES_NOTHING = RuinTakes.Nothing;
+
+        /// <summary>
+        /// Sets what the page keeps of its input from what's behind it, which is what `RuinResponse`'s `taken` says.
+        /// Fails with RUIN_ERROR_RANGE for one that isn't a `RuinTakes`.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_set_takes(RuinDocument* doc, RuinTakes takes);
+
+        /// <summary>
+        /// Whether the page has the pointer at (`x`, `y`), in target pixels, or lets it by to what's behind it, as
+        /// `ruin_document_set_takes` says: for an engine that looks for the topmost control under the mouse before it sends it
+        /// anything. Before the page's first frame it's there as a whole.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_covers(RuinDocument* doc, float x, float y);
 
         /// <summary>
         /// A gamepad's stick moved: `index` is `RUIN_PAD_AXIS_LEFT_X` and the rest, and `value` goes from -1 to 1, right and

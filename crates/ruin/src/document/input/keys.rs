@@ -72,7 +72,7 @@ fn meant(key: &str) -> Option<&'static str> {
 
 /// The letter of a key for a shortcut: `key`'s, lowercased, while it's a Latin letter; else the letter of its
 /// physical place (`code` `"KeyC"`), for layouts that type other scripts.
-fn shortcut_letter(key: &str, code: &str) -> Option<char> {
+pub(super) fn shortcut_letter(key: &str, code: &str) -> Option<char> {
     let mut chars = key.chars();
     if let (Some(c), None) = (chars.next(), chars.next())
         && c.is_ascii_alphabetic()

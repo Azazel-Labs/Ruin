@@ -9,7 +9,7 @@
 
 use ruin::Change;
 
-use ruin::{Button, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Swipe, User};
+use ruin::{Button, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Swipe, Takes, User};
 
 use crate::document::{FAILED, RuinDocument, RuinResponse};
 use crate::ffi::{Fail, RuinChange, RuinStatus, RuinStr, put, second, utf8, with, with_change, with_status};
@@ -329,6 +329,16 @@ pub(crate) fn mod_bits(m: Modifiers) -> u32 {
     .fold(0, |bits, (held, bit)| if held { bits | bit } else { bits })
 }
 
+/// The modifiers in `mods`, [`RUIN_MOD_SHIFT`] and the rest.
+fn modifiers(mods: u32) -> Modifiers {
+    Modifiers::NONE
+        .with_shift(mods & RUIN_MOD_SHIFT != 0)
+        .with_ctrl(mods & RUIN_MOD_CTRL != 0)
+        .with_alt(mods & RUIN_MOD_ALT != 0)
+        .with_meta(mods & RUIN_MOD_META != 0)
+        .with_alt_graph(mods & RUIN_MOD_ALT_GRAPH != 0)
+}
+
 /// What a key or a button did.
 pub type RuinPress = u32;
 /// It was let go.
@@ -364,19 +374,13 @@ pub unsafe extern "C" fn ruin_document_key(
         with(doc, FAILED, |d| {
             let key = utf8(key, "key")?;
             let code = utf8(code, "code")?;
-            let m = Modifiers::NONE
-                .with_shift(mods & RUIN_MOD_SHIFT != 0)
-                .with_ctrl(mods & RUIN_MOD_CTRL != 0)
-                .with_alt(mods & RUIN_MOD_ALT != 0)
-                .with_meta(mods & RUIN_MOD_META != 0)
-                .with_alt_graph(mods & RUIN_MOD_ALT_GRAPH != 0);
             let event = match press {
                 RUIN_PRESS_UP => KeyEvent::up(key, code),
                 RUIN_PRESS_DOWN => KeyEvent::down(key, code),
                 RUIN_PRESS_HELD => KeyEvent::down(key, code).repeated(true),
                 _ => return Err(Fail::range(format!("{press} isn't a RuinPress"))),
             };
-            Ok(d.send(Input::Key(event.with_mods(m))))
+            Ok(d.send(Input::Key(event.with_mods(modifiers(mods)))))
         })
     }
 }
@@ -428,6 +432,108 @@ pub unsafe extern "C" fn ruin_document_pad_button(
                 .ok_or_else(|| Fail::range(format!("{index} isn't a standard gamepad button")))?;
             let down = second(press, "button's press")?;
             Ok(d.send(Input::Pad { button, down }))
+        })
+    }
+}
+
+/// Presses the element whose `accesskey` this key is, wherever the focus is, as a click on it would: a page's
+/// `<button accesskey="m pad:select">Map</button>` is pressed with M and a gamepad's Select.
+///
+/// [`ruin_document_key`] does this with a key that nothing else on the page had a use for. A host with several pages on the
+/// screen, a HUD made of three say, sends a key to the one that has the keyboard, and what that one doesn't take here, to
+/// each of the others until one takes it: so they hear their keys as one page would. A HUD that leaves the keyboard to the
+/// game has its keys this way too. `key`, `code` and `mods` are [`ruin_document_key`]'s, for a key that went down.
+///
+/// # Safety
+///
+/// `doc` is null or a live document; `key` and `code` are readable.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, values(mods = RuinMods))]
+pub unsafe extern "C" fn ruin_document_access_key(
+    doc: *mut RuinDocument,
+    key: RuinStr,
+    code: RuinStr,
+    mods: u32,
+) -> RuinResponse {
+    // SAFETY: the caller promises `doc` is null or live, and the strings readable.
+    unsafe {
+        with(doc, FAILED, |d| {
+            let event = KeyEvent::down(utf8(key, "key")?, utf8(code, "code")?).with_mods(modifiers(mods));
+            let r = d.doc.access_key(d.user, Input::Key(event));
+            Ok(d.response(r))
+        })
+    }
+}
+
+/// [`ruin_document_access_key`] for a gamepad's button that went down: `index` is [`RUIN_PAD_BUTTON_SOUTH`] and the rest.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, values(index = RuinPadButton))]
+pub unsafe extern "C" fn ruin_document_access_pad_button(doc: *mut RuinDocument, index: u32) -> RuinResponse {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with(doc, FAILED, |d| {
+            let button = PadButton::standard(index as usize)
+                .ok_or_else(|| Fail::range(format!("{index} isn't a standard gamepad button")))?;
+            let r = d.doc.access_key(d.user, Input::Pad { button, down: true });
+            Ok(d.response(r))
+        })
+    }
+}
+
+/// What a page keeps of the input that comes to it, when there's a game or another page behind it.
+pub type RuinTakes = u32;
+/// The pointer where the page shows something, and what it used of the rest: on its elements, and all over it when its
+/// `html` or `body` has a background. The default, and what a HUD wants.
+pub const RUIN_TAKES_SHOWN: RuinTakes = 0;
+/// The pointer all over the page, see-through or not, as a window does: a menu, or a dialog. Keys and gamepad buttons that
+/// the page had no use for are still the host's.
+pub const RUIN_TAKES_EVERYWHERE: RuinTakes = 1;
+/// Nothing: the page gets its input and does what it does with it, and the game gets the same.
+pub const RUIN_TAKES_NOTHING: RuinTakes = 2;
+
+const TAKES: [Takes; 3] = [Takes::Shown, Takes::Everywhere, Takes::Nothing];
+
+/// Sets what the page keeps of its input from what's behind it, which is what [`RuinResponse`]'s `taken` says.
+/// Fails with RUIN_ERROR_RANGE for one that isn't a `RuinTakes`.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_set_takes(doc: *mut RuinDocument, takes: RuinTakes) -> RuinChange {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with_change(doc, |d| {
+            let takes = (TAKES.get(takes as usize).copied())
+                .ok_or_else(|| Fail::range(format!("{takes} isn't a RuinTakes")))?;
+            Ok(d.doc.set_takes(takes))
+        })
+    }
+}
+
+/// Whether the page has the pointer at (`x`, `y`), in target pixels, or lets it by to what's behind it, as
+/// [`ruin_document_set_takes`] says: for an engine that looks for the topmost control under the mouse before it sends it
+/// anything. Before the page's first frame it's there as a whole.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_covers(doc: *mut RuinDocument, x: f32, y: f32) -> bool {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with(doc, false, |d| {
+            // The open inspector has all of it.
+            #[cfg(feature = "inspector")]
+            if d.inspector.as_ref().is_some_and(|i| i.overlay.is_some()) {
+                return Ok(true);
+            }
+            let (x, y) = d.css(x, y);
+            Ok(d.doc.covers(x, y))
         })
     }
 }

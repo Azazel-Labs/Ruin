@@ -192,6 +192,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "`move` moves a page element dropped on this `dropzone` into it, placed where it was let go among the draggable children",
     ),
     (
+        "accesskey",
+        "The keys and gamepad buttons that press the element wherever the focus is, separated by spaces: a character (`m`), `pad:key/Tab` for a key that types nothing, `pad:select` for a gamepad's button",
+    ),
+    (
         "navkeys",
         "`app` keeps arrows, Home/End and PageUp/PageDown inside the element for the app: they don't move focus or scroll, and come as key events; native fields and controls handle their own keys first; `dpad` leaves a slider, closed select, radio button or one-line field Left and Right, turns a checkbox off and on with Left and Right, moves the focus on Up and Down, and toggles checks on Enter",
     ),
