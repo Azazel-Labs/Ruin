@@ -869,7 +869,7 @@ stage by stage, and [`bench/`](bench/README.md) explains how each scene is measu
 
 Browser makers share one set of tests for the web's standards, [web-platform-tests](https://github.com/web-platform-tests/wpt).
 Ruin runs its CSS tests that need no JavaScript: each is a page that must come out the same, pixel for pixel, as a second
-page written with simpler CSS. On December 30, 2026 Ruin passed **15,727 of 21,317**, or 74%. That's 815 of 933 for
+page written with simpler CSS. On December 30, 2026 Ruin passed **15,734 of 21,317**, or 74%. That's 815 of 933 for
 flexbox, 394 of 487 for backgrounds and 1,350 of 1,678 for grid. The tests cover all of CSS, and so also what Ruin lacks,
 such as page breaks.
 
