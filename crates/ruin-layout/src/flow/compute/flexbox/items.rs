@@ -419,7 +419,7 @@ pub(crate) fn determine_flex_base_size(
         // Available space for child sizing (excluding the child's margins)
         // Min/max sizes transferred through the aspect ratio are taken into account here
         // https://github.com/w3c/csswg-drafts/issues/10997
-        let [transferred_min_size, transferred_max_size] = child.transferred_limits();
+        let [transferred_min_size, transferred_max_size] = child.transferred_limits(tree);
         let child_min_cross = transferred_min_size.cross(dir);
         let child_max_cross = transferred_max_size.cross(dir);
 
@@ -464,7 +464,7 @@ pub(crate) fn determine_flex_base_size(
                     !constants.is_wrap && constants.has_definite_cross_size && cross_axis_parent_size.is_some();
                 // A form control's own width gives way to the line's, where that is known. One with proportions is as big
                 // as its content until then: they'd make it as long as the room across.
-                if child.aspect_ratio.is_none() || child_cross_size_is_definite {
+                if child.ratio(tree).is_none() || child_cross_size_is_definite {
                     ckd.set_cross(dir, cross_axis_available_space.into_option().or(ckd.cross(dir)));
                 }
             }
@@ -572,10 +572,10 @@ pub(crate) fn determine_flex_base_size(
             // is calculated by transferring that cross size through the aspect ratio (case B
             // above), and is therefore definite.
             if child_cross_size_is_definite
-                && let (Some(ratio), Some(cross)) = (child.aspect_ratio, child_known_dimensions.cross(dir))
+                && let (Some(ratio), Some(cross)) = (child.ratio(tree), child_known_dimensions.cross(dir))
             {
                 child.flex_basis_is_definite = true;
-                break 'flex_basis match child.proportions {
+                break 'flex_basis match child.proportions(tree) {
                     Some(proportions) if dir.is_row() => proportions.width(cross),
                     Some(proportions) => proportions.height(cross),
                     None if dir.is_row() => cross * ratio,
@@ -605,7 +605,10 @@ pub(crate) fn determine_flex_base_size(
                 .with_cross(dir, cross_axis_available_space);
 
             // One in a column is as wide as fits its content, then as tall as that makes it.
-            if let Some(proportions) = child.proportions.filter(|proportions| !proportions.is_picture)
+            if let Some(proportions) = child
+                .proportions(tree)
+                .copied()
+                .filter(|proportions| !proportions.is_picture)
                 && dir.is_column()
                 && child_known_dimensions.width.is_none()
             {
@@ -635,7 +638,7 @@ pub(crate) fn determine_flex_base_size(
                 dir.main_axis(),
                 Line::FALSE,
             );
-            break 'flex_basis child.within_passed_on(content, dir);
+            break 'flex_basis child.within_passed_on(tree, content, dir);
         };
 
         // Floor flex-basis by the padding_border_sum (floors inner_flex_basis at zero)
@@ -680,19 +683,21 @@ pub(crate) fn determine_flex_base_size(
                     dir.main_axis(),
                     Line::FALSE,
                 );
-                child.within_passed_on(content, dir)
+                child.within_passed_on(tree, content, dir)
             };
 
             // 4.5. Automatic Minimum Size of Flex Items
             // https://www.w3.org/TR/css-flexbox-1/#min-size-auto
             // One its proportions give it isn't a size it was given: only a picture's holds its content.
-            let grows = child.proportions.is_some_and(|proportions| proportions.grows.main(dir));
+            let grows = child
+                .proportions(tree)
+                .is_some_and(|proportions| proportions.grows.main(dir));
             let given = child.size.main(dir).filter(|_| !(grows && child.is_unsized(true, dir)));
             // And its content is as long as they make it, where it's known how wide it is across.
             let across = child_known_dimensions
                 .cross(dir)
                 .filter(|_| child_cross_size_is_definite);
-            let by_ratio = match (child.proportions, across) {
+            let by_ratio = match (child.proportions(tree), across) {
                 (Some(proportions), Some(across)) if !proportions.is_picture => Some(if dir.is_row() {
                     proportions.width(across)
                 } else {

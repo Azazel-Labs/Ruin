@@ -42,7 +42,7 @@ pub(crate) fn determine_hypothetical_cross_size(
         // Sizes transferred through the aspect ratio clamp the hypothetical cross size
         // https://github.com/w3c/csswg-drafts/issues/10997
         let [transferred_min_cross, transferred_max_cross] =
-            child.transferred_limits().map(|limit| limit.cross(constants.dir));
+            child.transferred_limits(tree).map(|limit| limit.cross(constants.dir));
 
         let child_cross = child
             .size
@@ -83,7 +83,8 @@ pub(crate) fn determine_hypothetical_cross_size(
         let will_stretch =
             constants.is_column && constants.node_inner_size.width.is_none() && child.is_stretched(constants.dir);
         let in_proportion = child
-            .proportions
+            .proportions(tree)
+            .copied()
             .filter(|_| child.is_unsized(false, constants.dir) && !will_stretch)
             .map(|proportions| {
                 let main = child.target_size.main(constants.dir);

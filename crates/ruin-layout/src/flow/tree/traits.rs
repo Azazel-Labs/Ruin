@@ -79,6 +79,10 @@ pub trait LayoutPartialTree: TraversePartialTree {
     /// If you are unsure what to use here then consider `Arc<str>`.
     type CustomIdent: CheapCloneStr;
 
+    /// Whether any of its boxes can have proportions ([`CoreStyle::aspect_ratio`]). Where none can, a program without their
+    /// code is smaller.
+    const HAS_PROPORTIONS: bool = true;
+
     /// Get core style
     ///
     /// Only called for the node being laid out, never for its children (those go through the

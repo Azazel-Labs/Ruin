@@ -487,7 +487,7 @@ fn intrinsic_main_size(
                         // Clamp the definite cross size by the cross min/max sizes, as
                         // `determine_flex_base_size` does: an item measured wider than its
                         // max-width wraps onto fewer lines and under-reports its height.
-                        let [transferred_min_size, transferred_max_size] = item.transferred_limits();
+                        let [transferred_min_size, transferred_max_size] = item.transferred_limits(tree);
                         ckd.set_cross(
                             dir,
                             ckd.cross(dir)
@@ -496,7 +496,7 @@ fn intrinsic_main_size(
                         let definite = !constants.is_wrap && constants.has_definite_cross_size;
                         if item.align_self == AlignSelf::STRETCH
                             && ckd.cross(dir).is_none()
-                            && (item.aspect_ratio.is_none() || definite)
+                            && (item.ratio(tree).is_none() || definite)
                         {
                             ckd.set_cross(dir, cross_axis_available_space.into_option());
                         }
@@ -519,7 +519,7 @@ fn intrinsic_main_size(
                     // A known cross size is transferred through the item's aspect-ratio
                     // and floors the measured content size
                     let transferred_main_size =
-                        item.proportions
+                        item.proportions(tree)
                             .zip(child_known_dimensions.cross(dir))
                             .map(|(proportions, cross)| {
                                 if constants.is_row {
@@ -530,7 +530,7 @@ fn intrinsic_main_size(
                             });
 
                     let inner_main_size = item
-                        .within_passed_on(measured_main_size, dir)
+                        .within_passed_on(tree, measured_main_size, dir)
                         .maybe_max(transferred_main_size);
 
                     // This is somewhat bizarre in that it's asymmetrical depending whether the flex container is a column or a row.
