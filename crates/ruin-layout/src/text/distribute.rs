@@ -140,13 +140,15 @@ pub fn align_paragraph(p: &Paragraph, text: &str, width: Option<f32>, align: Tex
 /// a word separator; by characters: any). Trailing spaces (at or past the line's last character, `end`) have none.
 fn gaps<'a>(glyphs: &'a [Glyph], text: &'a str, end: usize, by: JustifyBy) -> impl Iterator<Item = usize> + 'a {
     let char_at = move |g: &Glyph| text.get(g.cluster as usize..).and_then(|s| s.chars().next());
-    // The last glyph that isn't a trailing space: no opportunity is after it.
-    let last = glyphs
-        .iter()
-        .rposition(|g| (g.cluster as usize) < end && !char_at(g).is_some_and(char::is_whitespace));
+    // Where the last character that isn't a trailing space is: no opportunity is after it. In right-to-left text the
+    // spaces after it are the first glyphs.
+    let last = (glyphs.iter())
+        .filter(|g| (g.cluster as usize) < end && !char_at(g).is_some_and(char::is_whitespace))
+        .map(|g| g.cluster)
+        .max();
     glyphs.windows(2).enumerate().filter_map(move |(i, w)| {
         let (a, b) = (&w[0], &w[1]);
-        if a.cluster == b.cluster || last.is_none_or(|l| i + 1 > l) {
+        if a.cluster == b.cluster || last.is_none_or(|l| a.cluster.max(b.cluster) > l) {
             return None;
         }
         let (ca, cb) = (char_at(a), char_at(b));
