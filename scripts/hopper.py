@@ -3,6 +3,7 @@
 
     python scripts/hopper.py            # check in what this branch has, and wait until it's on main or was taken off
     python scripts/hopper.py --no-wait  # only check it in
+    python scripts/hopper.py --wait     # wait for what this branch has checked in already
 
 It's open whatever state it's in. CI's quick checks run on its newest commit whenever the last run is done, so on whatever
 came in meanwhile, together. When they pass, main moves up to that commit. When they fail, the checks that failed run
@@ -18,6 +19,8 @@ import changes
 
 # The trailers of the commit that undoes some, and of the one that brings them back, which names them or what undid them.
 OFF, BACK_ON = "Taken-off", "Back-on"
+# The Gauntlet's status on a commit that waits for someone to look (scripts/gauntlet.py).
+ALARM = "Careful review is late"
 # How many commits are tried at once, besides the ends.
 TRIED = 8
 # How many later commits may go with one that doesn't go by itself.
@@ -431,10 +434,20 @@ def came_to(root, mine):
     return None
 
 
+def stands_still(root):
+    """Why main waits for someone to mend something, when nobody's change can be blamed or undone for it, or None."""
+    tip = changes.git("rev-parse", "origin/hopper", root=root).strip()
+    done = subprocess.run(["gh", "api", f"repos/{{owner}}/{{repo}}/commits/{tip}/status?per_page=100"], cwd=root, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, encoding="utf-8")
+    # Not being able to look says nothing.
+    said = json.loads(done.stdout)["statuses"] if not done.returncode else []
+    return next((s["description"] for s in said if s["context"] == ALARM and s["state"] == "error"), None)
+
+
 def wait(root, mine):
     """Waits for what becomes of the commits `mine`, three hours at most: (whether all is well, what to say)."""
     missed = 0
-    for _ in range(180):
+    for minute in range(180):
         time.sleep(60)
         # Not being able to look says nothing about them.
         if why := fetch(root):
@@ -445,16 +458,25 @@ def wait(root, mine):
         missed = 0
         if came := came_to(root, mine):
             return came
+        if minute % 5 == 4 and (why := stands_still(root)):
+            return False, (f"The hopper stands still until someone mends it, and it isn't your change that did it: {why}\n"
+                           "Yours is checked in and goes on after that. Wait for it with: python scripts/hopper.py --wait")
     return False, "Three hours, and it's neither on main nor taken off: python scripts/gauntlet.py says where everything stands"
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--no-wait", action="store_true", help="don't wait for what becomes of it")
+    ap.add_argument("--wait", action="store_true", help="check nothing in, and wait for what this branch has checked in already")
     ap.add_argument("--back", metavar="COMMIT", action="append", default=[], help="bring back this one too, which was undone")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
-    mine = check_in(changes.ROOT, args.back)
+    if args.wait:
+        fetch(changes.ROOT)
+        with open(own(changes.ROOT), encoding="utf-8") as f:
+            mine = f.read().split()[-1:]
+    else:
+        mine = check_in(changes.ROOT, args.back)
     if args.no_wait:
         return
     well, what = wait(changes.ROOT, mine)

@@ -141,6 +141,9 @@ jobs:
         run: python3 -B -m unittest discover -s scripts/ratings
       - name: Check the notes in changes/, and what makes releases of them
         run: |
+          # Those of the last release stay until the next. Its tag says which they are; a release's own commit has none yet.
+          tag="refs/tags/v$(sed -n '/^\[workspace.package\]/,/^\[/ s/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -1)"
+          git fetch --quiet --depth=1 origin "$tag:$tag" || true
           python3 -B scripts/changes.py --check
           python3 -B -m unittest discover -s scripts
 

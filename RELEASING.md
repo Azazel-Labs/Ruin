@@ -69,7 +69,8 @@ it fails:
 3. The quick checks run on what's left, and main moves on.
 
 Nobody is blamed when the commit passes on a second try, which means that the check is flaky, or when main fails too, such
-as when a security notice comes out for a dependency. The Gauntlet then fails once, so that someone looks.
+as when a security notice comes out for a dependency. The Gauntlet then fails once, so that someone looks, and everyone whose
+`hopper.py` waits is told that the hopper stands still, and why. `python scripts/hopper.py --wait` waits again.
 
 The quick jobs are the ones whose `if` in [ci.yml](.github/workflows/ci.yml) lets them run in the hopper. They ought to
 take about ten minutes and no more than a third of the 60 machines GitHub gives us at once, as a release under way needs

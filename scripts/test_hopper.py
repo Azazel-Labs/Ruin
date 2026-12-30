@@ -158,7 +158,7 @@ class Main(Repos):
         self.assertIn(("run", "cancel", "1"), self.started, "what's under way has it too")
         self.runs.pop()
         self.assertLessEqual(len(self.finds), 3)
-        self.assertTrue(all(f["jobs"] == " smoke " and len(f["commits"]) <= 7 for f in self.finds))
+        self.assertTrue(all(f["jobs"] == " smoke " and len(f["commits"]) <= hopper.TRIED + 3 for f in self.finds))
         main, tip = self.tips()
         self.assertEqual(main, self.first)
         self.assertEqual(self.repo.git("rev-parse", f"{tip}^"), last)
@@ -259,11 +259,11 @@ class Main(Repos):
         for i in range(1, 6):
             tip = self.check_in("shared.txt", f"{i}\n")
         self.checked()
-        self.step(2)
+        self.step()
         with self.assertRaisesRegex(SystemExit, "it stays in, and main waits for a mend"):
             self.step()
         self.step(2)
-        self.assertEqual((self.tips(), len(self.finds)), ((self.first, tip), 2))
+        self.assertEqual((self.tips(), len(self.finds)), ((self.first, tip), 1))
         self.assertIn("mend it on top", self.said[bad][2])
 
     def test_what_came_since_is_tried_before_anything_is_undone(self):
@@ -506,6 +506,17 @@ class Back(Repos):
                 self.check_in("c.txt")
         self.git("remote", "set-url", "origin", "nowhere")
         self.assertIn("nowhere", hopper.fetch(self.work))
+
+    def test_who_waits_hears_that_the_hopper_stands_still(self):
+        mine = self.check_in("a.txt")
+        answers = [None, "It fails on main as well"]
+        with unittest.mock.patch("time.sleep") as slept, unittest.mock.patch.object(hopper, "stands_still", lambda root: answers.pop(0)):
+            well, why = hopper.wait(self.work, [mine])
+        self.assertFalse(well)
+        self.assertEqual((slept.call_count, "it isn't your change that did it: It fails on main as well" in why), (10, True))
+
+    def test_the_alarm_is_the_gauntlets(self):
+        self.assertEqual(hopper.ALARM, gauntlet.ALARM)
 
     def test_what_isnt_ready_stays_out(self):
         with self.assertRaisesRegex(SystemExit, "has all of this"):

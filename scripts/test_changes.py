@@ -169,6 +169,16 @@ class Releases(unittest.TestCase):
         self.assertIn('"ruin-css 0.5.1"', lock)
         self.assertIn('name = "ruin-css"\nversion = "0.0.0"', lock)
 
+    def test_a_shallow_checkout_tells_released_notes_by_the_versions_tag(self):
+        self.note("a.fix.md", "Fixed.")
+        self.release()
+        self.note("b.fix.md", "Also fixed.")
+        copy = os.path.join(self.root, "copy")
+        self.git("clone", "--quiet", "--config", "core.autocrlf=false", "--depth=1", "--no-tags", f"file://{self.root}", copy)
+        self.assertEqual(set(Repo(copy).waiting()), {"a.fix.md", "b.fix.md"})
+        self.git("-C", copy, "fetch", "--quiet", "--depth=1", "origin", "refs/tags/v0.5.1:refs/tags/v0.5.1")
+        self.assertEqual(set(Repo(copy).waiting()), {"b.fix.md"})
+
     def test_cutting_again_changes_nothing(self):
         self.note("a.fix.md", "Fixed.")
         self.release(tag=False)

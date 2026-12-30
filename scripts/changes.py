@@ -291,6 +291,9 @@ class Repo:
     def released_notes(self):
         """The notes, as {(name, text)}, of the newest release this commit has behind it and of every later one."""
         behind = self.tags("--merged", "HEAD")
+        if git("rev-parse", "--is-shallow-repository", root=self.root).strip() == "true":
+            # What's behind it isn't here, so CI fetches the tag of the version it has.
+            behind = self.tags()
         out = set()
         for tag in [t for t in self.tags() if behind and key(t) >= key(behind[-1])]:
             for line in git("ls-tree", "-r", tag, "changes/", root=self.root).splitlines():
@@ -410,7 +413,7 @@ def main():
         print(f"{RULES} has the notes' rules")
         return
     if "--check" in args:
-        # Without the tags, as in a shallow checkout, a released note counts as well: it stays only until the next release.
+        # A note tells of its own release, and what it names may be called something else since.
         wrong += untrue(repo.waiting() if repo.tags() else repo.notes(), repo.sources())
     if repo.rules() != repo.next_rules():
         wrong.append(f"{RULES} isn't what the notes say: run `python scripts/changes.py --rules` and commit it")
