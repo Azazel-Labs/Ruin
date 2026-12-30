@@ -71,7 +71,8 @@ impl From<Breaking> for LineBreaking {
 /// How far apart tab stops are.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TabSize {
-    /// That many spaces of the run's font, with its letter and word spacing.
+    /// That many spaces of the run's font, with its letter and word spacing. A block's text says it in pixels, as
+    /// its stops go by the block's own spaces.
     Spaces(f32),
     Px(f32),
 }
@@ -170,7 +171,7 @@ impl TextEngine {
     }
 
     /// The advance of a space in `font` at `size` pixels per em.
-    fn space_advance(&mut self, font: FontId, size: f32) -> f32 {
+    pub(crate) fn space_advance(&mut self, font: FontId, size: f32) -> f32 {
         match self.fonts.get(font.0 as usize) {
             Some(f) => self.shaper.shape_line(f, " ").width * size,
             None => 0.25 * size,
