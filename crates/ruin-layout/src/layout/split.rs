@@ -389,7 +389,7 @@ impl Builder<'_> {
         let own = self.styles.get(self.styling(node)).unwrap_or(style);
         if own.vertical_align != VerticalAlign::Baseline {
             let parent_style = self.styles.get(self.styling(parent)).expect("parent style");
-            b.align = outer.within(self.own_align(own, parent_style, false));
+            b.align = outer.within(self.own_align(own, parent_style, AlignOf::Text));
         }
         let [before, after] = self.inline_edges(node, style);
         let before = if starts { before } else { OfWidth::ZERO };

@@ -410,7 +410,7 @@ impl Builder<'_> {
         let styles = self.styles;
         match (styles.get(self.styling(owner)), styles.get(owner)) {
             (Some(line), Some(block)) if line.vertical_align != VerticalAlign::Baseline => {
-                self.own_align(line, block, false)
+                self.own_align(line, block, AlignOf::Text)
             }
             _ => RunAlign::default(),
         }

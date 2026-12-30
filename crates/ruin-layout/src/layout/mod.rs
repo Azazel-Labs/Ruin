@@ -83,7 +83,7 @@ pub(crate) use boxes::MathSpec;
 use again::Steps;
 use alike::Alike;
 #[doc(hidden)]
-pub use alike::own_align;
+pub use alike::{AlignOf, own_align};
 pub use boxes::Anchored;
 use builder::*;
 use convert::*;

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::dom::LINE;
-use crate::layout::{Edge, own_align};
+use crate::layout::{AlignOf, Edge, own_align};
 use crate::style::computed::VerticalAlign;
 
 /// How far an inline element's baseline is above its line's.
@@ -80,7 +80,7 @@ impl Builder<'_> {
             };
             let Some(outer) = outer else { break };
             if style.vertical_align != VerticalAlign::Baseline {
-                let own = own_align(self.engine, style, outer, false);
+                let own = own_align(self.engine, style, outer, AlignOf::Text);
                 if own.edge != Edge::None {
                     return (by, Some(node));
                 }

@@ -95,7 +95,7 @@ pub enum Tok<'a> {
     RParen,
     LBracket,
     RBracket,
-    /// Any other character, or [`COMMENT_MARK`].
+    /// Any other character, or `<!--` or `-->`, which are a NUL.
     Delim(char),
     /// A string with a line end before its closing quote.
     BadString,

@@ -100,8 +100,8 @@ impl Builder<'_> {
     }
 
     /// [`own_align`], with the fonts being laid out with.
-    pub(crate) fn own_align(&mut self, style: &ComputedStyle, parent: &ComputedStyle, boxed: bool) -> RunAlign {
-        own_align(self.engine, style, parent, boxed)
+    pub(crate) fn own_align(&mut self, style: &ComputedStyle, parent: &ComputedStyle, what: AlignOf) -> RunAlign {
+        own_align(self.engine, style, parent, what)
     }
 
     /// Notes what the box `n` just built for element `node` is, beside its layout style. `ordinary` when it's styled as
@@ -166,11 +166,21 @@ impl Builder<'_> {
     }
 }
 
+/// What a `vertical-align` moves.
+#[doc(hidden)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AlignOf {
+    /// An inline box, whose height isn't known yet.
+    Box,
+    /// An element of text.
+    Text,
+}
+
 /// An element's own `vertical-align` (`style`), against its parent's baseline and font (`parent`): for an
-/// inline box (`boxed`), with the shares of its height left to when it's sized; for an element of text, worked
+/// inline box, with the shares of its height left to when it's sized; for an element of text, worked
 /// out in its own font.
 #[doc(hidden)]
-pub fn own_align(engine: &mut TextEngine, style: &ComputedStyle, parent: &ComputedStyle, boxed: bool) -> RunAlign {
+pub fn own_align(engine: &mut TextEngine, style: &ComputedStyle, parent: &ComputedStyle, what: AlignOf) -> RunAlign {
     let size = parent.font_size;
     let mut a = RunAlign::default();
     match style.vertical_align {
@@ -197,7 +207,7 @@ pub fn own_align(engine: &mut TextEngine, style: &ComputedStyle, parent: &Comput
         VerticalAlign::Top => a.edge = Edge::Top,
         VerticalAlign::Bottom => a.edge = Edge::Bottom,
     }
-    if !boxed && (a.ascent != 0.0 || a.descent != 0.0) {
+    if what == AlignOf::Text && (a.ascent != 0.0 || a.descent != 0.0) {
         // Its box is as tall as its lines, not its letters.
         let (ascent, descent, height) = line_metrics(engine, style);
         let own = crate::text::LineStrut::new(ascent, descent, height);

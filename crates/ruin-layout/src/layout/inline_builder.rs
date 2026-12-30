@@ -92,7 +92,7 @@ pub(crate) fn embed(how: UnicodeBidi, rtl: bool) -> Option<Embed> {
     })
 }
 
-/// Whether `c` is one of the controls [`embed`] writes.
+/// Whether `c` is one of the controls that `unicode-bidi` puts around text.
 pub fn is_control(c: char) -> bool {
     matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
