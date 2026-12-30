@@ -281,3 +281,23 @@ fn a_menu_is_a_list_as_ul_is() {
     }
     assert_eq!(["a", "c", "e", "j"].map(|n| mark(&menu, n)), ["• ", "◦ ", "▪ ", "2. "]);
 }
+
+/// Only the outermost list has margins over and under it, says HTML: one in another, however deep, starts where the item's
+/// text ends. A page's own margins win.
+#[test]
+fn a_list_in_a_list_has_no_margins_of_its_own() {
+    let mut d = Document::from_html(
+        "margins.html",
+        "<style>.page { font-size: 10px; line-height: 20px } .far { margin-block: 5px }</style><div class='page'>\
+         <ul id='a'><li>One<ol id='b'><li>Two<menu id='c'><li>Three</li></menu></li></ol></li>\
+         <li><dl id='d'><dt>Term</dt><dd>Text<ul id='e' class='far'><li>Four</li></ul></dd></dl></li></ul>\
+         <dl id='f'><dt>Five</dt></dl></div>",
+    );
+    step(&mut d, |_| {});
+    assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
+    let y = |n: &str| d.element_rect(id(&d, n)).unwrap().y;
+    assert_eq!(
+        ["a", "b", "c", "d", "e", "f"].map(y),
+        [10.0, 30.0, 50.0, 70.0, 115.0, 145.0]
+    );
+}

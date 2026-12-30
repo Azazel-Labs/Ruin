@@ -108,7 +108,8 @@ dialog::backdrop { background-color: rgba(0, 0, 0, 0.1) }
 [popover]:popover-open { overlay: auto }
 [popover]:popover-open::backdrop { pointer-events: none; background-color: transparent }
 p, pre, h1, h2, h3, h4, h5, h6, li, label { user-select: text }
-p, pre, ul, ol, menu { margin-block: 1em }
+p, pre, ul, ol, menu, dl { margin-block: 1em }
+:is(ul,ol,menu,dl) :is(ul,ol,menu,dl) { margin-block: 0 }
 pre { white-space: pre }
 ul, ol, menu { padding-inline-start: 40px; counter-reset: list-item }
 li { display: list-item }
@@ -138,7 +139,6 @@ ruby { display: ruby }
 rt { display: ruby-text; font-size: 50%; line-height: normal }
 rp { display: none }
 blockquote, figure { margin-block: 1em; margin-inline: 40px }
-dl { margin-block: 1em }
 dd { margin-inline-start: 40px }
 table {
   display: table; box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: 0;
