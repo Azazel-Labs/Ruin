@@ -101,6 +101,7 @@ mod live_lines;
 mod live_sizes;
 mod logical;
 mod looks;
+mod margins;
 mod markers;
 mod mask_hits;
 mod mask_layers;
