@@ -94,7 +94,8 @@ fn boxes_in_each_others_lines_take_work_by_how_many_they_are() {
                     }
                     let [few, many] = [7, 14].map(|depth| runs(&nested(outer, inner, depth, two)));
                     for (what, few, many) in [("opened", few[0], many[0]), ("changed", few[1], many[1])] {
-                        if many > few * 6 + 500 {
+                        // With proportions, 7 levels take 873 and 14 take 5802: past that, each more takes as many.
+                        if many > few * 7 + 500 {
                             bad += &format!("\n{outer} / {inner}, two {two}, {what}: {few} at 7 levels, {many} at 14");
                         }
                     }

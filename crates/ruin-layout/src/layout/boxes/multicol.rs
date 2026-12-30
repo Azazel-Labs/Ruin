@@ -350,6 +350,10 @@ impl<M: Measure> View<'_, M> {
         (dom, spec): (crate::dom::NodeId, Spec),
     ) -> LayoutOutput {
         let style = self.boxes.style_at(n).clone();
+        let inputs = match style.aspect_ratio {
+            Some(_) => crate::flow::compute::in_proportion(self, n, inputs),
+            None => inputs,
+        };
         let parent = inputs.parent_size;
         let (padding, border, min, max, styled, gap) = {
             let calc = |v, b| self.boxes.resolve_calc(v, b);

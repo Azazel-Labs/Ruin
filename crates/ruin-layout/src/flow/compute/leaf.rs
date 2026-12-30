@@ -1,6 +1,6 @@
 //! Computes size using styles and measure functions
 
-use crate::flow::compute::common::proportion::limits_ratio;
+use super::proportions::{Proportions, limits};
 use crate::flow::geometry::Size;
 use crate::flow::style::AvailableSpace;
 use crate::flow::style::CalcHandle;
@@ -8,7 +8,6 @@ use crate::flow::tree::{Baselines, CollapsibleMarginSet, RunMode};
 use crate::flow::tree::{LayoutInput, LayoutOutput, SizingMode};
 use crate::flow::util::MaybeMath;
 use crate::flow::util::debug::debug_log;
-use crate::flow::util::sys::f32_max;
 use crate::flow::util::{MaybeResolve, ResolveOrZero};
 use crate::flow::{BoxSizing, CoreStyle};
 use core::unreachable;
@@ -49,7 +48,7 @@ where
 
     // Resolve node's preferred/min/max sizes (width/heights) against the available space (percentages resolve to pixel values)
     // For ContentSize mode, we pretend that the node has no size styles as these should be ignored.
-    let (node_size, node_min_size, node_max_size, aspect_ratio) = match sizing_mode {
+    let (node_size, node_min_size, node_max_size, proportions) = match sizing_mode {
         SizingMode::ContentSize => {
             let node_size = known_dimensions;
             let node_min_size = Size::NONE;
@@ -57,23 +56,19 @@ where
             (node_size, node_min_size, node_max_size, None)
         }
         SizingMode::InherentSize => {
-            let aspect_ratio = style.aspect_ratio();
-            let given = style.size().maybe_resolve(parent_size, &resolve_calc_value);
-            let style_size = style.proportion(pb_sum).size(given, || {
-                [style.min_size(), style.max_size()].map(|s| s.maybe_resolve(parent_size, &resolve_calc_value))
-            });
-            let style_min_size = style
-                .min_size()
-                .maybe_resolve(parent_size, &resolve_calc_value)
-                .maybe_apply_aspect_ratio(limits_ratio(aspect_ratio, given))
-                .maybe_add(box_sizing_adjustment);
-            let style_max_size = style
-                .max_size()
+            let style_size = style
+                .size()
                 .maybe_resolve(parent_size, &resolve_calc_value)
                 .maybe_add(box_sizing_adjustment);
+            let [style_min_size, style_max_size] =
+                limits(style, box_sizing_adjustment, parent_size, &resolve_calc_value);
 
-            let node_size = known_dimensions.or(style_size);
-            (node_size, style_min_size, style_max_size, aspect_ratio)
+            let proportions = Proportions::of(style, box_sizing_adjustment, parent_size, &resolve_calc_value);
+            let mut node_size = known_dimensions.or(style_size);
+            if let (Some(proportions), None, Some(height)) = (proportions, node_size.width, node_size.height) {
+                node_size.width = Some(proportions.width(height));
+            }
+            (node_size, style_min_size, style_max_size, proportions)
         }
     };
 
@@ -88,6 +83,7 @@ where
         || padding.bottom > 0.0
         || border.top > 0.0
         || border.bottom > 0.0
+        || proportions.is_some()
         || matches!(node_size.height, Some(h) if h > 0.0)
         || matches!(node_min_size.height, Some(h) if h > 0.0);
 
@@ -159,16 +155,23 @@ where
         },
         available_space,
     );
-    let given = known_dimensions.or(node_size);
-    let mut size = given.unwrap_or(measured_size + content_box_inset.sum_axes());
-    size.width = size.width.maybe_clamp(node_min_size.width, node_max_size.width);
-    // A height that's left out follows the width, and is no less than its content's.
-    if given.height.is_none()
-        && let Some(ratio) = aspect_ratio
-    {
-        size.height = f32_max(size.height, size.width / ratio);
-    }
-    size.height = size.height.maybe_clamp(node_min_size.height, node_max_size.height);
+    let clamped_size = known_dimensions
+        .or(node_size)
+        .unwrap_or(measured_size + content_box_inset.sum_axes())
+        .maybe_clamp(node_min_size, node_max_size);
+    let size = Size {
+        width: clamped_size.width,
+        height: match proportions {
+            // As tall as its proportions make it, and its limits let it be, or its content where that's taller.
+            Some(proportions) if node_size.height.is_none() => {
+                let height = proportions
+                    .height(clamped_size.width)
+                    .maybe_clamp(node_min_size.height, node_max_size.height);
+                proportions.stretched_height(height, measured_size.height + content_box_inset.sum_axes().height)
+            }
+            _ => clamped_size.height,
+        },
+    };
     let size = size.maybe_max(padding_border.sum_axes().map(Some));
 
     // A scroll container's own padding at the end of the content is part of its scrollable

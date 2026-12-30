@@ -1,6 +1,6 @@
 //! This module is a partial implementation of the CSS Grid Level 1 specification
 //! <https://www.w3.org/TR/css-grid-1>
-use crate::flow::compute::common::proportion::ratio_in_use;
+use crate::flow::compute::proportions::limits_in;
 use crate::flow::geometry::{AbsoluteAxis, AbstractAxis, InBothAbsAxis};
 use crate::flow::geometry::{Line, Point, Rect, Size};
 use crate::flow::style::{AlignContent, AlignItems, AvailableSpace, Contain, ContainingBlockClaims};
@@ -111,11 +111,6 @@ fn compute_container_constants<Tree: LayoutGridContainer>(
 
     // 1. Compute "available grid space"
     // https://www.w3.org/TR/css-grid-1/#available-grid-space
-    let aspect_ratio = ratio_in_use(style.aspect_ratio(), || {
-        style
-            .size()
-            .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-    });
     let padding = style
         .padding()
         .resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
@@ -130,29 +125,19 @@ fn compute_container_constants<Tree: LayoutGridContainer>(
         Size::ZERO
     };
 
-    let min_size = style
-        .min_size()
-        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .transferred(aspect_ratio, || {
-            style
-                .size()
-                .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        })
-        .maybe_add(box_sizing_adjustment);
-    let max_size = style
-        .max_size()
-        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .transferred(aspect_ratio, || {
-            style
-                .size()
-                .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        })
-        .maybe_add(box_sizing_adjustment);
+    let [min_size, max_size] = limits_in(
+        inputs.sizing_mode,
+        known_dimensions,
+        &style,
+        box_sizing_adjustment,
+        parent_size,
+        |val, basis| tree.calc(val, basis),
+    );
     let preferred_size = if inputs.sizing_mode == SizingMode::InherentSize {
         style
             .size()
             .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-            .maybe_apply_aspect_ratio(aspect_ratio)
+            .maybe_apply_aspect_ratio(style.aspect_ratio())
             .maybe_add(box_sizing_adjustment)
     } else {
         Size::NONE
@@ -235,6 +220,11 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
     node: NodeId,
     inputs: LayoutInput,
 ) -> LayoutOutput {
+    let inputs = if tree.get_grid_container_style(node).aspect_ratio().is_some() {
+        crate::flow::compute::in_proportion(tree, node, inputs)
+    } else {
+        inputs
+    };
     let LayoutInput {
         known_dimensions,
         run_mode,

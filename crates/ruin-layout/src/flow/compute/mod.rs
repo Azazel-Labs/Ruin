@@ -23,6 +23,7 @@
 pub(crate) mod common;
 pub(crate) mod leaf;
 pub(crate) mod oof;
+pub(crate) mod proportions;
 
 pub(crate) mod block;
 pub(crate) mod clamp;
@@ -37,6 +38,7 @@ mod containment;
 mod replaced;
 pub use containment::size_contained;
 pub use oof::{OofLayoutResult, compute_oof_layout, compute_oof_layout_for_area, resolve_static_offset};
+pub(crate) use proportions::in_proportion;
 pub(crate) use replaced::compute_replaced_layout;
 
 pub use self::block::{
@@ -54,6 +56,7 @@ pub use self::flexbox::{FlexLineItems, FlexLines, compute_flexbox_layout};
 
 pub use self::grid::compute_grid_layout;
 
+use self::proportions::limits;
 use crate::flow::geometry::{Line, Point, Size};
 use crate::flow::style::{AvailableSpace, ContainingBlockClaims, CoreStyle, Overflow, Position};
 use crate::flow::tree::{
@@ -221,7 +224,6 @@ fn compute_in_flow_root_layout(
     };
 
     {
-        use self::common::proportion::ratio_in_use;
         use crate::flow::BoxSizing;
 
         let parent_size = available_space.into_options();
@@ -229,11 +231,7 @@ fn compute_in_flow_root_layout(
 
         if style.is_block() {
             // Pull these out earlier to avoid borrowing issues
-            let aspect_ratio = ratio_in_use(style.aspect_ratio(), || {
-                style
-                    .size()
-                    .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-            });
+            let aspect_ratio = style.aspect_ratio();
             let padding = style
                 .padding()
                 .resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
@@ -247,24 +245,9 @@ fn compute_in_flow_root_layout(
                 Size::ZERO
             };
 
-            let min_size = style
-                .min_size()
-                .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-                .transferred(aspect_ratio, || {
-                    style
-                        .size()
-                        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-                })
-                .maybe_add(box_sizing_adjustment);
-            let max_size = style
-                .max_size()
-                .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-                .transferred(aspect_ratio, || {
-                    style
-                        .size()
-                        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-                })
-                .maybe_add(box_sizing_adjustment);
+            let [min_size, max_size] = limits(&style, box_sizing_adjustment, parent_size, |val, basis| {
+                tree.calc(val, basis)
+            });
             let clamped_style_size = style
                 .size()
                 .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))

@@ -100,6 +100,16 @@ impl Lengths<'_> {
         }
     }
 
+    /// A minimum. The narrowest content of a box with proportions is as wide as they make it, so a keyword there is no
+    /// minimum at all, where `auto` lets its content stretch it.
+    pub(crate) fn least(&mut self, s: Size, in_proportion: bool) -> crate::flow::LengthPercentageAuto {
+        match s {
+            Size::Length(_) | Size::Auto => self.limit(s),
+            _ if in_proportion => crate::flow::LengthPercentageAuto::length(0.0),
+            _ => self.limit(s),
+        }
+    }
+
     /// A sampled length's: pixels, a fraction of the basis, or the linear math function of both.
     fn sampled(&self, px: f32, fraction: f32) -> Lp {
         match (px, fraction) {
@@ -408,7 +418,6 @@ pub(crate) fn to_flow(
     if !samples.is_empty() {
         let mut l = Lengths { ctx, owner, out };
         l.animate(&mut t, samples, s.is_multicol());
-        t.aspect_ratio = s.aspect_ratio.filter(|_| ratio_matters(t.size));
     }
     if s.aspect_ratio_auto && t.aspect_ratio.is_some() {
         size_content_box(&mut t);
@@ -571,14 +580,15 @@ pub(crate) fn style_to_flow(
         inset: sides(p.inset, |v| l.lpa(v)),
         size,
         min_size: crate::flow::Size {
-            width: l.limit(p.sizes[2]),
-            height: l.limit(p.sizes[3]),
+            width: l.least(p.sizes[2], s.aspect_ratio.is_some()),
+            height: l.least(p.sizes[3], s.aspect_ratio.is_some()),
         },
         max_size: crate::flow::Size {
             width: l.limit(p.sizes[4]),
             height: l.limit(p.sizes[5]),
         },
-        aspect_ratio: s.aspect_ratio.filter(|_| ratio_matters(size)),
+        // Even with both sizes given: a flex item's `flex-basis: content` and its smallest size still go by it.
+        aspect_ratio: s.aspect_ratio,
         margin: sides(p.margin, |v| l.lpa(v)),
         padding: sides(s.padding, |v| l.lp(v)),
         border: sides([0, 1, 2, 3], |side| {

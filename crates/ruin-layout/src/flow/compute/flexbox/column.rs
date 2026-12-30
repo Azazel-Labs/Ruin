@@ -79,7 +79,7 @@ pub(super) fn compute_plain_column(
                         },
                     },
                     SizingMode::ContentSize,
-                    crate::flow::AbsoluteAxis::Vertical,
+                    AbsoluteAxis::Vertical,
                     Line::FALSE,
                 )
             }

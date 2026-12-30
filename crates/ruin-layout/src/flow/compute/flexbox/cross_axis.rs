@@ -78,46 +78,79 @@ pub(crate) fn determine_hypothetical_cross_size(
             _ => child_available_cross,
         };
 
+        // In proportion to the length it came to along the line, whatever its style asked for there. One in a column that
+        // fits its items, and that will be stretched to it, is as wide as its content till then.
+        let will_stretch =
+            constants.is_column && constants.node_inner_size.width.is_none() && child.is_stretched(constants.dir);
+        let in_proportion = child
+            .proportions
+            .filter(|_| child.is_unsized(false, constants.dir) && !will_stretch)
+            .map(|proportions| {
+                let main = child.target_size.main(constants.dir);
+                let cross = if constants.is_row {
+                    proportions.height(main)
+                } else {
+                    proportions.width(main)
+                };
+                let cross = cross.maybe_clamp(transferred_min_cross, transferred_max_cross);
+                (cross.max(padding_border_sum), proportions)
+            });
+        let (child_cross, least) = match in_proportion {
+            Some((cross, proportions)) if !proportions.grows.cross(constants.dir) => (Some(cross), None),
+            least => (child_cross.filter(|_| least.is_none()), least),
+        };
+        // Its content stretches it across no further than the least it goes.
+        let child_available_cross = match least {
+            Some(_) => AvailableSpace::MinContent,
+            None => child_available_cross,
+        };
+
         let child_inner_cross = child_cross.unwrap_or_else(|| {
-            tree.compute_child_layout(
-                child.node,
-                LayoutInput {
-                    run_mode: RunMode::ComputeSize,
-                    sizing_mode: SizingMode::ContentSize,
-                    axis: constants.dir.cross_axis().into(),
-                    known_dimensions: Size {
-                        width: if constants.is_row {
-                            child.target_size.width.into()
-                        } else {
-                            child_cross
+            let content = tree
+                .compute_child_layout(
+                    child.node,
+                    LayoutInput {
+                        run_mode: RunMode::ComputeSize,
+                        sizing_mode: SizingMode::ContentSize,
+                        axis: constants.dir.cross_axis().into(),
+                        known_dimensions: Size {
+                            width: if constants.is_row {
+                                child.target_size.width.into()
+                            } else {
+                                child_cross
+                            },
+                            height: if constants.is_row {
+                                child_cross
+                            } else {
+                                child.target_size.height.into()
+                            },
                         },
-                        height: if constants.is_row {
-                            child_cross
-                        } else {
-                            child.target_size.height.into()
+                        known_dimensions_are_definite: item_known_dimension_definiteness(constants, child),
+                        parent_size: constants.node_inner_size,
+                        available_space: Size {
+                            width: if constants.is_row {
+                                child_available_main
+                            } else {
+                                child_available_cross
+                            },
+                            height: if constants.is_row {
+                                child_available_cross
+                            } else {
+                                child_available_main
+                            },
                         },
+                        vertical_margins_are_collapsible: Line::FALSE,
                     },
-                    known_dimensions_are_definite: item_known_dimension_definiteness(constants, child),
-                    parent_size: constants.node_inner_size,
-                    available_space: Size {
-                        width: if constants.is_row {
-                            child_available_main
-                        } else {
-                            child_available_cross
-                        },
-                        height: if constants.is_row {
-                            child_available_cross
-                        } else {
-                            child_available_main
-                        },
-                    },
-                    vertical_margins_are_collapsible: Line::FALSE,
-                },
-            )
-            .size
-            .get_abs(constants.dir.cross_axis())
-            .maybe_clamp(transferred_min_cross, transferred_max_cross)
-            .max(padding_border_sum)
+                )
+                .size
+                .get_abs(constants.dir.cross_axis());
+            match least {
+                Some((least, proportions)) if constants.is_row => proportions.stretched_height(least, content),
+                Some((least, proportions)) => proportions.stretched_width(least, content),
+                None => content
+                    .maybe_clamp(transferred_min_cross, transferred_max_cross)
+                    .max(padding_border_sum),
+            }
         });
         let child_outer_cross = child_inner_cross + child.margin.cross_axis_sum(constants.dir);
 

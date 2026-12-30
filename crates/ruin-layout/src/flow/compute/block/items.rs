@@ -1,7 +1,6 @@
 //! The block's items: generating them, and the sizes they're known to have.
 
 use super::*;
-use crate::flow::compute::common::proportion::limits_ratio;
 
 /// Create a `Vec` of `BlockItem` structs where each item in the `Vec` represents a child of the current node
 #[inline]
@@ -41,7 +40,6 @@ pub(crate) fn generate_item_list(
         }
         like = Some((child_node_id, items.len()));
         items.push({
-            let aspect_ratio = child_style.aspect_ratio();
             let padding = child_style
                 .padding()
                 .resolve_or_zero(node_inner_size.width, |val, basis| tree.calc(val, basis));
@@ -85,11 +83,9 @@ pub(crate) fn generate_item_list(
                 && !contain.establishes_independent_formatting_context()
                 && child_style.align_content().keyword == AlignContentKeyword::Normal;
 
-            let style_size = child_style
-                .size()
-                .maybe_resolve(node_inner_size, |val, basis| tree.calc(val, basis));
-            let limits_ratio = limits_ratio(aspect_ratio, style_size);
-
+            let [min_size, max_size] = limits(&child_style, box_sizing_adjustment, node_inner_size, |val, basis| {
+                tree.calc(val, basis)
+            });
             BlockItem {
                 node_id: child_node_id,
                 order,
@@ -100,20 +96,15 @@ pub(crate) fn generate_item_list(
                 float,
                 clear: child_style.clear(),
                 size_style: child_style.size(),
-                size: child_style.proportion(pb_sum).size(style_size, || {
-                    [child_style.min_size(), child_style.max_size()]
-                        .map(|s| s.maybe_resolve(node_inner_size, |val, basis| tree.calc(val, basis)))
+                size: child_style
+                    .size()
+                    .maybe_resolve(node_inner_size, |val, basis| tree.calc(val, basis))
+                    .maybe_add(box_sizing_adjustment),
+                proportions: Proportions::of(&child_style, box_sizing_adjustment, node_inner_size, |val, basis| {
+                    tree.calc(val, basis)
                 }),
-                min_size: child_style
-                    .min_size()
-                    .maybe_resolve(node_inner_size, |val, basis| tree.calc(val, basis))
-                    .maybe_apply_aspect_ratio(limits_ratio)
-                    .maybe_add(box_sizing_adjustment),
-                max_size: child_style
-                    .max_size()
-                    .maybe_resolve(node_inner_size, |val, basis| tree.calc(val, basis))
-                    .maybe_apply_aspect_ratio(limits_ratio)
-                    .maybe_add(box_sizing_adjustment),
+                min_size,
+                max_size,
                 overflow,
                 scrollbar_size: child_style.scrollbar_gutter().sum_axes(),
                 position,
@@ -216,7 +207,7 @@ pub(crate) fn determine_content_based_container_width(
     let mut max_child_width = 0.0;
     let mut float_contribution = FloatIntrinsicWidthCalculator::new(available_width);
     for item in items.iter().filter(|item| !item.position.is_out_of_flow()) {
-        let known_dimensions = item.size.maybe_clamp(item.min_size, item.max_size);
+        let mut known_dimensions = item.size.maybe_clamp(item.min_size, item.max_size);
 
         // Percentage margins resolve against the width being found, so they count as zero toward it (the
         // percentages in a `calc()` do, its lengths still count): https://drafts.csswg.org/css-sizing-3/#min-percentage-contribution
@@ -229,6 +220,14 @@ pub(crate) fn determine_content_based_container_width(
         let known_dimensions = if item.is_table || item.is_compressible_replaced {
             Size::NONE
         } else {
+            if let Some(proportions) = item.proportions.filter(|_| known_dimensions.width.is_none()) {
+                let parent_size = Size {
+                    width: None,
+                    height: container_percentage_resolution_height,
+                };
+                let limits = [item.min_size, item.max_size];
+                known_dimensions = proportions.complete(tree, item.node_id, known_dimensions, limits, parent_size);
+            }
             known_dimensions
         };
         let width = known_dimensions.width.unwrap_or_else(|| {
@@ -341,16 +340,22 @@ pub(crate) fn block_item_known_dimensions(
             children_margins_adjoin_own_edges,
         );
 
-        item.size
-            .map_width(|width| {
-                Some(
-                    width
-                        .or(keyword_width)
-                        .unwrap_or(stretch_width)
-                        .maybe_clamp(item.min_size.width, item.max_size.width),
-                )
-            })
-            .map_height(|height| height.or(keyword_height))
-            .maybe_clamp(item.min_size, item.max_size)
+        let (mut size, mut max_size) = (item.size, item.max_size);
+        if let Some(proportions) = item.proportions.filter(|_| size.width.is_none()) {
+            if size.height.is_some() {
+                max_size = proportions.settled(max_size);
+            }
+            size = proportions.complete(tree, item.node_id, size, [item.min_size, item.max_size], parent_size);
+        }
+        size.map_width(|width| {
+            Some(
+                width
+                    .or(keyword_width)
+                    .unwrap_or(stretch_width)
+                    .maybe_clamp(item.min_size.width, max_size.width),
+            )
+        })
+        .map_height(|height| height.or(keyword_height))
+        .maybe_clamp(item.min_size, max_size)
     }
 }

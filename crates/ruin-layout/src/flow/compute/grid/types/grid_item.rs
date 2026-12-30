@@ -1,9 +1,9 @@
 //! Contains GridItem used to represent a single grid item during layout
 use super::GridTrack;
 use crate::flow::compute::common::alignment::child_first_baseline;
-use crate::flow::compute::common::proportion::{Proportion, limits_ratio};
 use crate::flow::compute::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
 use crate::flow::compute::grid::OriginZeroLine;
+use crate::flow::compute::proportions::{Proportions, passed_on};
 use crate::flow::geometry::AbstractAxis;
 use crate::flow::geometry::{Line, Point, Rect, Size};
 use crate::flow::style::CalcHandle;
@@ -59,6 +59,8 @@ pub(in super::super) struct GridItem {
     pub max_size: Size<LengthPercentageAuto>,
     /// The item's aspect_ratio style
     pub aspect_ratio: Option<f32>,
+    /// The sides its content makes longer than its proportions would
+    grows: Size<bool>,
     /// The item's padding style
     pub padding: Rect<LengthPercentage>,
     /// The item's border style
@@ -143,6 +145,7 @@ impl GridItem {
             min_size: style.min_size(),
             max_size: style.max_size(),
             aspect_ratio: style.aspect_ratio(),
+            grows: style.grows_past_proportions(),
             padding: style.padding(),
             border: style.border(),
             margin: style.margin(),
@@ -378,33 +381,61 @@ impl GridItem {
         } else {
             Size::ZERO
         };
-        let given = self
+        let inherent_size = self
+            .size
+            .maybe_resolve(grid_area_size, |val, basis| tree.calc(val, basis))
+            .maybe_add(box_sizing_adjustment);
+        let own_size = self
             .size
             .maybe_resolve(grid_area_size, |val, basis| tree.calc(val, basis));
-        let limits_ratio = limits_ratio(aspect_ratio, given);
-        let inherent_size = Proportion {
-            ratio: aspect_ratio,
-            box_sizing: self.box_sizing,
-            padding_border: padding_border_size,
-        }
-        .size(given, || {
-            [self.min_size, self.max_size].map(|s| s.maybe_resolve(grid_area_size, |val, basis| tree.calc(val, basis)))
-        });
-        let min_size = self
-            .min_size
-            .maybe_resolve(grid_area_size, |val, basis| tree.calc(val, basis))
-            .maybe_apply_aspect_ratio(limits_ratio)
-            .maybe_add(box_sizing_adjustment)
-            // The size of the item is floored by its padding and border
+        let own_max = self
+            .max_size
+            .maybe_resolve(grid_area_size, |val, basis| tree.calc(val, basis));
+        let [min_size, max_size] = passed_on(
+            self.min_size
+                .maybe_resolve(grid_area_size, |val, basis| tree.calc(val, basis)),
+            own_max,
+            aspect_ratio,
+            || own_size,
+        )
+        .map(|limit| limit.maybe_add(box_sizing_adjustment));
+        // The size of the item is floored by its padding and border
+        let min_size = min_size
             .or(padding_border_size.map(Some))
             .maybe_max(padding_border_size);
-        let max_size = self
-            .max_size
-            .maybe_resolve(grid_area_size, |val, basis| tree.calc(val, basis))
-            .maybe_apply_aspect_ratio(limits_ratio)
-            .maybe_add(box_sizing_adjustment);
 
+        let proportions = aspect_ratio.map(|ratio| {
+            Proportions::new(
+                ratio,
+                box_sizing_adjustment,
+                self.grows,
+                own_max.maybe_add(box_sizing_adjustment),
+            )
+        });
+        let in_proportion = |tree: &mut _, size: Size<Option<f32>>| match proportions {
+            Some(proportions) => proportions.complete(tree, self.node, size, [min_size, max_size], grid_area_size),
+            None => size,
+        };
         let grid_area_minus_item_margins_size = grid_area_size.maybe_sub(margins).maybe_max(Size::ZERO);
+        let mut inherent_size = inherent_size;
+        if proportions.is_some() {
+            // Asked in so many words to fill its area, it does, whatever its proportions.
+            if self.justify_self.keyword == AlignItemsKeyword::Stretch
+                && self.size.width.is_auto()
+                && !self.margin.left.is_auto()
+                && !self.margin.right.is_auto()
+            {
+                inherent_size.width = grid_area_minus_item_margins_size.width;
+            }
+            if self.align_self.keyword == AlignItemsKeyword::Stretch
+                && self.size.height.is_auto()
+                && !self.margin.top.is_auto()
+                && !self.margin.bottom.is_auto()
+            {
+                inherent_size.height = grid_area_minus_item_margins_size.height;
+            }
+            inherent_size = in_proportion(tree, inherent_size);
+        }
 
         // A form control's own width gives way to its grid area's, where that is known, as an `auto` one would.
         let control_stretch = (self.stretches_auto_width
@@ -446,11 +477,8 @@ impl GridItem {
             None
         });
         // Reapply aspect ratio after stretch and absolute position width adjustments
-        let Size { width, height } = Size {
-            width,
-            height: inherent_size.height,
-        }
-        .maybe_apply_aspect_ratio(aspect_ratio);
+        let height = inherent_size.height;
+        let Size { width, height } = in_proportion(tree, Size { width, height });
 
         let height = height.or_else(|| {
             // A height that is a sizing keyword is not auto, so it does not stretch. The stretch
@@ -478,9 +506,10 @@ impl GridItem {
             None
         });
         // Reapply aspect ratio after stretch and absolute position height adjustments
-        let Size { width, height } = Size { width, height }.maybe_apply_aspect_ratio(aspect_ratio);
+        let Size { width, height } = in_proportion(tree, Size { width, height });
 
         // Clamp size by min and max width/height
+        let max_size = proportions.map_or(max_size, |proportions| proportions.settled(max_size));
         let Size { width, height } = Size { width, height }.maybe_clamp(min_size, max_size);
 
         Size { width, height }
@@ -843,7 +872,6 @@ impl GridItem {
         };
         self.size
             .maybe_resolve(grid_area_size, |val, basis| tree.calc(val, basis))
-            .maybe_apply_aspect_ratio(self.aspect_ratio)
             .maybe_add(box_sizing_adjustment)
             .get(axis)
             .map(|size| {

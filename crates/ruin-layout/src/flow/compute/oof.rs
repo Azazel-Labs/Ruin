@@ -4,6 +4,7 @@
 //! child's containing block). Instead they emit [`OofCandidate`] records which bubble up the tree
 //! via [`LayoutOutput::oof_candidates`](crate::flow::LayoutOutput) until they reach the box's containing
 //! block, which lays the box out using the routine in this module.
+use crate::flow::compute::proportions::{Proportions, limits};
 use crate::flow::geometry::{Line, Point, Rect, Size};
 use crate::flow::style::{
     AlignItemsKeyword, AlignSelf, AlignmentSafety, AvailableSpace, ContainingBlockClaims, CoreStyle, OofItemStyle,
@@ -18,7 +19,6 @@ use crate::flow::util::sys::{Vec, f32_max};
 use crate::flow::util::{MaybeMath, MaybeResolve, ResolveOrZero};
 use crate::flow::{AxisStaticEdge, BoxSizing, Direction};
 
-use super::common::proportion::limits_ratio;
 use super::common::sizing_keyword::resolve_absolute_sizing_keywords;
 
 /// Resolve the final static offset of an out-of-flow box from its static position, given the
@@ -693,7 +693,6 @@ fn place_oof_box<Tree: LayoutContainingBlock>(
     let area_width = area_size.width;
     let area_height = area_size.height;
 
-    let aspect_ratio = child_style.aspect_ratio();
     let margin = child_style
         .margin()
         .map(|margin| margin.resolve_to_option(area_width, |val, basis| tree.calc(val, basis)));
@@ -738,25 +737,22 @@ fn place_oof_box<Tree: LayoutContainingBlock>(
 
     // Compute known dimensions from min/max/inherent size styles
     let size_style = child_style.size();
-    let given = size_style.maybe_resolve(area_size, |val, basis| tree.calc(val, basis));
-    // A picture works out what one side's limit makes of the other itself.
-    let limits_ratio = limits_ratio(aspect_ratio.filter(|_| !child_style.is_replaced()), given);
-    let style_size = child_style.proportion(padding_border_sum).size(given, || {
-        [child_style.min_size(), child_style.max_size()]
-            .map(|s| s.maybe_resolve(area_size, |val, basis| tree.calc(val, basis)))
-    });
-    let mut min_size = child_style
-        .min_size()
+    let style_size = size_style
         .maybe_resolve(area_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(limits_ratio)
-        .maybe_add(box_sizing_adjustment)
-        .or(padding_border_sum.map(Some))
-        .maybe_max(padding_border_sum);
-    let max_size = child_style
-        .max_size()
-        .maybe_resolve(area_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(limits_ratio)
         .maybe_add(box_sizing_adjustment);
+    let proportions = Proportions::of(
+        &child_style,
+        box_sizing_adjustment,
+        area_size.map(Some),
+        |val, basis| tree.calc(val, basis),
+    );
+    let [min_size, max_size] = limits(
+        &child_style,
+        box_sizing_adjustment,
+        area_size.map(Some),
+        |val, basis| tree.calc(val, basis),
+    );
+    let mut min_size = min_size.or(padding_border_sum.map(Some)).maybe_max(padding_border_sum);
     let mut known_dimensions = style_size.maybe_clamp(min_size, max_size);
 
     let is_replaced = child_style.is_replaced();
@@ -776,6 +772,12 @@ fn place_oof_box<Tree: LayoutContainingBlock>(
     let scrollbar_size = child_style.scrollbar_gutter().sum_axes();
 
     drop(child_style);
+    let in_proportion =
+        |tree: &mut Tree, known: Size<Option<f32>>, limits, proportions: Option<Proportions>| match proportions {
+            Some(proportions) => proportions.complete(tree, candidate.node, known, limits, area_size.map(Some)),
+            None => known.maybe_clamp(limits[0], limits[1]),
+        };
+    known_dimensions = in_proportion(tree, known_dimensions, [min_size, max_size], proportions);
 
     // Static positions are relative to the containing block's border box: make them relative to
     // the inset-resolution area
@@ -874,9 +876,7 @@ fn place_oof_box<Tree: LayoutContainingBlock>(
             margin,
             SizingMode::ContentSize,
         );
-        known_dimensions = known_dimensions
-            .maybe_apply_aspect_ratio(aspect_ratio)
-            .maybe_clamp(min_size, max_size);
+        known_dimensions = in_proportion(tree, known_dimensions, [min_size, max_size], proportions);
     }
 
     // Resolve automatic sizes <https://www.w3.org/TR/css-position-3/#abspos-auto-size>
@@ -892,10 +892,10 @@ fn place_oof_box<Tree: LayoutContainingBlock>(
     let stretch_height = known_dimensions.height.is_none() && vertical.is_stretch_sized(is_replaced, is_table);
     let both_explicit_stretch =
         horizontal.alignment == OofAlignment::Stretch && vertical.alignment == OofAlignment::Stretch;
-    let stretch_aspect_ratio = if stretch_width && stretch_height && both_explicit_stretch {
+    let stretch_proportions = if stretch_width && stretch_height && both_explicit_stretch {
         None
     } else {
-        aspect_ratio
+        proportions
     };
     if stretch_width {
         if is_table {
@@ -903,9 +903,7 @@ fn place_oof_box<Tree: LayoutContainingBlock>(
             min_size.width = Some(f32_max(min_size.width.unwrap_or(0.0), stretch_fit_size.width));
         } else {
             known_dimensions.width = Some(stretch_fit_size.width);
-            known_dimensions = known_dimensions
-                .maybe_apply_aspect_ratio(stretch_aspect_ratio)
-                .maybe_clamp(min_size, max_size);
+            known_dimensions = in_proportion(tree, known_dimensions, [min_size, max_size], stretch_proportions);
         }
     }
     if known_dimensions.height.is_none() && stretch_height {
@@ -913,10 +911,25 @@ fn place_oof_box<Tree: LayoutContainingBlock>(
             min_size.height = Some(f32_max(min_size.height.unwrap_or(0.0), stretch_fit_size.height));
         } else {
             known_dimensions.height = Some(stretch_fit_size.height);
-            known_dimensions = known_dimensions
-                .maybe_apply_aspect_ratio(stretch_aspect_ratio)
-                .maybe_clamp(min_size, max_size);
+            known_dimensions = in_proportion(tree, known_dimensions, [min_size, max_size], stretch_proportions);
         }
+    }
+
+    if let Some(proportions) = proportions.filter(|proportions| !proportions.is_picture)
+        && known_dimensions.width.is_none()
+        && known_dimensions.height.is_none()
+    {
+        // As wide as fits its content, then as tall as that.
+        known_dimensions.width = Some(tree.measure_child_size(
+            candidate.node,
+            known_dimensions,
+            area_size.map(Some),
+            available_space,
+            SizingMode::ContentSize,
+            crate::flow::AbsoluteAxis::Horizontal,
+            Line::FALSE,
+        ));
+        known_dimensions = in_proportion(tree, known_dimensions, [min_size, max_size], Some(proportions));
     }
 
     // A height that is measured from the box's content (rather than coming from its styles, its
@@ -943,7 +956,10 @@ fn place_oof_box<Tree: LayoutContainingBlock>(
             known_dimensions.unwrap_or(measured_size)
         }
     }
-    .maybe_clamp(min_size, max_size);
+    .maybe_clamp(
+        min_size,
+        proportions.map_or(max_size, |proportions| proportions.settled(max_size)),
+    );
 
     let layout_input = LayoutInput {
         known_dimensions: final_size.map(Some),
