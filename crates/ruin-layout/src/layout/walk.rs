@@ -1183,6 +1183,9 @@ pub(crate) fn beside_lines(s: &ComputedStyle) -> bool {
 /// [`Measure::floats`]: crate::layout::boxes::Measure::floats
 pub(crate) const BLOCK_LEVEL: u32 = 1 << 31;
 
+/// Marks one of those with an inline element's edge before it on its line: it goes under that line even with no text there.
+pub(crate) const EDGED: u32 = 1 << 30;
+
 /// Adds `a` and `b`, each in tree order, to `out` in tree order. Where the next of `b` goes in `a` is looked for from
 /// where the last went, further each time, so a few among thousands compare with few of them.
 fn merge(boxes: &Boxes, leaves: &[Leaf], a: &[Lift], b: &[Lift], out: &mut Vec<Item>) {
@@ -1254,7 +1257,7 @@ fn in_tree_order(
         && let Some(beside) = leaf.floats()
     {
         let first = kids.len() - beside.len();
-        let at = |i: usize| (beside[i - first] & !BLOCK_LEVEL) as usize;
+        let at = |i: usize| (beside[i - first] & !(BLOCK_LEVEL | EDGED)) as usize;
         let boxes_before = |at: usize| {
             let boxes = leaf.content.runs.iter().filter(|r| r.inline_box.is_some());
             boxes.take_while(|r| r.range.start < at).count()

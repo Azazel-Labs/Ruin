@@ -1164,7 +1164,11 @@ impl Builder<'_> {
                 if positioned(style) {
                     // Where a block would go, if it was one: under the line (see `View::inline_layout`).
                     let block = !(style.display.is_inline() || style.display.is_inline_box());
-                    let flag = if block { BLOCK_LEVEL } else { 0 };
+                    let flag = match block {
+                        true if b.edged_line() => BLOCK_LEVEL | EDGED,
+                        true => BLOCK_LEVEL,
+                        false => 0,
+                    };
                     // A fixed box's containing block is the viewport's, or a transformed box's, never an inline's.
                     let holder = b
                         .holders
