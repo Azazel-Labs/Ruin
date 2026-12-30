@@ -811,6 +811,8 @@ def fixed(repo, commits, newest=False, made=None, untested=None):
     for sha in commits:
         if not repo.follows(sha, main):
             sys.exit(f"{sha[:8]} isn't on main: a fix goes there first")
+        if sha in hopper.undone(repo.root, main):
+            sys.exit(f"{sha[:8]} was undone on main: name the one that brought it back")
         if not untested and not repo.tests(sha):
             sys.exit(f"{sha[:8]} has no test that would have caught it. Land one and name it too, or say why there can't be one: --untested \"why\"")
     if old and not newest:

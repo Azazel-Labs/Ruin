@@ -500,6 +500,11 @@ class Fixes(unittest.TestCase):
             self.fixed([self.write("tests/b.rs", "1")])
         with self.assertRaisesRegex(SystemExit, "no test"):
             self.fixed([self.land("b.rs", "1")])
+        gone = self.land("tests/gone.rs", "1")
+        self.repo.git("-c", "user.name=a", "-c", "user.email=a@invalid", "commit", "--quiet", "--allow-empty", "-m", f"Taken off\n\nTaken-off: {gone}")
+        self.repo.git("push", "--quiet", "origin", "HEAD:refs/heads/main")
+        with self.assertRaisesRegex(SystemExit, "was undone on main"):
+            self.fixed([gone])
         self.fixed([self.land("c.rs", "1")], untested="It's only seen on a watch")
         self.fixed([self.land("d.rs", "1\n#[test]")])
         self.fixed([], newest=True)

@@ -390,6 +390,25 @@ class Branches(Repos):
         left = self.repo.git("ls-remote", "origin", "refs/heads/dev/*")
         self.assertEqual(re.findall(r"dev/\w+", left), ["dev/new", "dev/quiet"])
 
+    def test_what_was_undone_keeps_its_branch(self):
+        """Main's history has those commits, and the branch may be all that has the change."""
+        for rebased in (False, True):
+            with self.subTest(rebased=rebased):
+                name = f"dev/lost{rebased:d}"
+                sha = self.branch(name, 2)
+                if rebased:
+                    self.git("checkout", "--quiet", "-B", "main-too", "origin/main")
+                    self.git("commit", "--quiet", "--allow-empty", "-m", "Something else")
+                    self.git("cherry-pick", sha)
+                    sha = self.git("rev-parse", "HEAD")
+                self.git("revert", "--no-commit", sha)
+                self.git("commit", "--quiet", "-m", f"Taken off the hopper: it\n\nTaken-off: {sha}")
+                self.git("push", "--quiet", "origin", "HEAD:refs/heads/main", "HEAD:refs/heads/hopper")
+                self.git("fetch", "--quiet")
+                with unittest.mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": "schedule"}):
+                    self.assertEqual(self.step(), [])
+                self.assertIn(name, self.repo.git("ls-remote", "origin", "refs/heads/dev/*"))
+
 
 class First(Repos):
     def test_what_fails_already_keeps_nobody_out(self):
@@ -455,6 +474,30 @@ class Back(Repos):
                 self.lands()
                 self.checked()
                 self.step()
+
+    def test_each_that_was_undone_is_named(self):
+        """The last one checked in stays, and gets to main."""
+        self.write("bad.txt", "1\n")
+        bad = self.commit("A feature")
+        self.write("other.txt", "1\n")
+        other = self.commit("Something else")
+        self.lands()
+        self.checked()
+        self.step(3)
+        self.checked()
+        self.step()
+        self.assertEqual(hopper.checked_in(self.work), [bad, other])
+        well, why = self.came_to([bad, other])
+        self.assertTrue(hopper.follows(self.work, other, "origin/main") and hopper.follows(self.work, bad, "origin/main"))
+        self.assertFalse(well)
+        self.assertRegex(why, rf"^1 of the commits you checked in was undone in the hopper:\n  {bad[:7]}\w* A feature\n\nTaken off the hopper: ")
+        self.assertNotRegex(why, "Something else|Taken-off")
+        said = io.StringIO()
+        with (contextlib.redirect_stdout(said), unittest.mock.patch.object(changes, "ROOT", self.work),
+              unittest.mock.patch("time.sleep"), unittest.mock.patch("sys.argv", ["hopper.py", "--wait"]),
+              unittest.mock.patch.object(said, "reconfigure", create=True), self.assertRaises(SystemExit) as end):
+            hopper.main()
+        self.assertEqual((end.exception.code, said.getvalue().strip()), (1, why))
 
     def test_what_someone_else_lost_stays_undone(self):
         self.taken_off()

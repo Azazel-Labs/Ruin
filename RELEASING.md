@@ -34,7 +34,8 @@ the background, or say `--no-wait`. There's no need to run CI on your branch fir
 pieces as they're finished: there's no bundle to wait for. From a fork, open a pull request.
 
 - **It's on main**: done. The branch is deleted for you a day later.
-- **It was taken off**: it says which check failed, with a link. Fix it on the same branch with a commit on top, and run the
+- **It was taken off**, or some of its commits were: it says which, and which check failed, with a link. Main's history keeps
+  a commit that was undone, so finding yours there says nothing. Fix it on the same branch with a commit on top, and run the
   script again. It brings back what was undone of what you checked in from the same checkout, with your fix. From another
   one, name each commit: `--back COMMIT`.
 

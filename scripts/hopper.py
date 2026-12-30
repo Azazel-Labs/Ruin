@@ -284,13 +284,18 @@ def tidy(repo, say, main):
     """Deletes the branches in dev/ whose work is all on main, a day after it was made, and lists those gone quiet."""
     now, quiet = time.time(), []
     prefix = "refs/remotes/origin/dev/"
+    subject = lambda c: repo.git("log", "-1", "--format=%s", c)
+    off = {c: (by, subject(c)) for c, by in undone(repo.root).items()}
     for line in repo.git("for-each-ref", "--format=%(refname) %(objectname) %(committerdate:unix)", prefix).splitlines():
         ref, sha, made = line.split()
         name, age = ref.removeprefix("refs/remotes/origin/"), (now - int(made)) / 86400
         if age < 1 or name.startswith("dev/rehearsal/"):
             continue
+        # A branch may be all that has what was undone: main's history has those commits, and main doesn't have the change.
+        subjects = repo.git("log", "--format=%s", sha, f"^{main}").splitlines()
+        lost = any(s in subjects or repo.follows(c, sha) and not repo.follows(by, sha) for c, (by, s) in off.items())
         # What was rebased on its way has another name on main, and the same change.
-        if repo.follows(sha, main) or not re.search(r"(?m)^\+", repo.git("cherry", main, sha)):
+        if not lost and (repo.follows(sha, main) or not re.search(r"(?m)^\+", repo.git("cherry", main, sha))):
             say(f"{name} is all on main: " + ("it can go" if repo.look else "deleted"))
             if not repo.look:
                 repo.git("push", "--quiet", f"--force-with-lease=refs/heads/{name}:{sha}", "origin", f":refs/heads/{name}")
@@ -336,14 +341,19 @@ def own(root):
     return os.path.join(root, changes.git("rev-parse", "--git-path", "ruin-checked-in", root=root).strip())
 
 
+def checked_in(root):
+    """What was checked in from this worktree, the oldest first."""
+    if not os.path.exists(own(root)):
+        return []
+    with open(own(root), encoding="utf-8") as f:
+        return f.read().split()
+
+
 def back(root):
     """What was undone of what was checked in from here, the oldest first. A branch has what others lost too, once it has
     been rebased onto the hopper."""
     here = [c for c in undone(root) if follows(root, c, "HEAD")]
-    known = []
-    if os.path.exists(own(root)):
-        with open(own(root), encoding="utf-8") as f:
-            known = f.read().split()
+    known = checked_in(root)
     mine = [c for c in here if c in known]
     if others := [c for c in here if c not in known]:
         print("Undone, and not brought back, as they weren't checked in from here. If one is yours, name it with --back:")
@@ -425,10 +435,16 @@ def check_in(root, also=()):
 
 
 def came_to(root, mine):
-    """What became of the commits `mine`, as of the last `fetch`: (whether all is well, what to say), or None while it's open."""
+    """What became of the commits `mine`, as of the last `fetch`: (whether all is well, what to say), or None while it's open.
+    The commits that were undone stay in main's history, so being there says nothing about them."""
     off = undone(root)
-    if by := next((off[c] for c in mine if c in off), None):
-        return False, changes.git("log", "-1", "--format=%B", by, root=root).strip()
+    if gone := [c for c in mine if c in off]:
+        out = [f"{len(gone)} of the commits you checked in {'was' if len(gone) == 1 else 'were'} undone in the hopper:"]
+        out += [f"  {changes.git('log', '-1', '--format=%h %s', c, root=root).strip()}" for c in gone]
+        for by in dict.fromkeys(off[c] for c in gone):
+            message = changes.git("log", "-1", "--format=%B", by, root=root)
+            out += ["", re.sub(rf"(?m)^{OFF}: .*\n?", "", message).strip()]
+        return False, "\n".join(out)
     if follows(root, mine[-1], "origin/main"):
         return True, f"It's on main: {mine[-1][:8]}"
     return None
@@ -473,8 +489,8 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     if args.wait:
         fetch(changes.ROOT)
-        with open(own(changes.ROOT), encoding="utf-8") as f:
-            mine = f.read().split()[-1:]
+        if not (mine := checked_in(changes.ROOT)):
+            sys.exit("Nothing was checked in from here")
     else:
         mine = check_in(changes.ROOT, args.back)
     if args.no_wait:
