@@ -30,6 +30,8 @@ struct Game {
     /// The mouse buttons macroquad has down.
     held: Vec<MouseButton>,
     clicks: usize,
+    /// Which of the game's pages it is.
+    id: u64,
 }
 
 impl Game {
@@ -48,6 +50,7 @@ impl Game {
             queue: Vec::new(),
             held: Vec::new(),
             clicks: 0,
+            id: 0,
         };
         game.lay_out();
         game
@@ -92,7 +95,10 @@ impl Game {
         let held = std::mem::take(&mut self.held);
         let takes = (self.takes, self.inspector.begin());
         let page = (&mut self.doc, self.place, &mut self.inspector);
-        self.router.route(page, takes, 0.0, &self.queue, |b| held.contains(&b));
+        let mut left = Left::begin(self.id, page.0, self.queue.len());
+        let events = (self.queue.as_slice(), &mut left);
+        self.router.route(page, takes, 0.0, events, |b| held.contains(&b));
+        left.end(self.id, &self.doc, true, &self.queue);
         self.inspector.end();
         self.held = held;
         self.queue.clear();
@@ -427,4 +433,109 @@ mod inspector {
         both(&mut a, &mut b);
         assert!(!a.inspector.over.is_open() && b.inspector.over.is_open());
     }
+}
+
+/// Two pages over each other, `front` updated first, as the game does.
+struct Pages {
+    front: Game,
+    back: Game,
+}
+
+impl Pages {
+    fn new() -> Pages {
+        let mut pages = Pages {
+            front: Game::new(1.0, 1.0, None),
+            back: Game::new(1.0, 1.0, Some(Rect::new(50.0, 0.0, 700.0, 600.0))),
+        };
+        pages.back.id = 1;
+        // Both hear Go's key: the one in front has it. The one behind has another for its field.
+        for (page, keys) in [(&mut pages.front, "g"), (&mut pages.back, "g h")] {
+            let go = page.doc.element_by_id("go").expect("the button");
+            page.doc.set_attr(go, "accesskey", Some(keys));
+            page.takes = PageInput::POINTER;
+        }
+        pages.frame();
+        pages
+    }
+
+    fn both(&mut self, does: impl Fn(&mut Game)) {
+        does(&mut self.front);
+        does(&mut self.back);
+    }
+
+    /// The clicks of each, so far.
+    fn frame(&mut self) -> (usize, usize) {
+        self.front.frame();
+        self.back.frame();
+        (self.front.clicks, self.back.clicks)
+    }
+}
+
+#[test]
+fn a_page_has_what_those_over_it_left() {
+    let mut p = Pages::new();
+    p.both(|g| {
+        g.down(75.0, 20.0);
+        g.up(75.0, 20.0);
+    });
+    assert_eq!(p.frame(), (1, 0), "on both buttons");
+    assert!(p.front.router.has_pointer() && !p.back.router.has_pointer());
+    p.both(|g| {
+        g.down(125.0, 20.0);
+        g.up(125.0, 20.0);
+    });
+    assert_eq!(p.frame(), (1, 1), "beside the one in front");
+    assert!(!p.front.router.has_pointer() && p.back.router.has_pointer());
+
+    let press = |key: KeyCode| move |g: &mut Game| g.mq().key_down_event(key, NONE, false);
+    p.both(press(KeyCode::G));
+    assert_eq!(p.frame(), (2, 1));
+    p.both(press(KeyCode::H));
+    assert_eq!(p.frame(), (2, 2), "what the one in front has no use for");
+    p.both(press(KeyCode::X));
+    p.both(|g| g.mq().key_up_event(KeyCode::G, NONE));
+    p.both(|g| g.mq().key_up_event(KeyCode::H, NONE));
+    p.frame();
+    p.both(press(KeyCode::X));
+    p.frame();
+    assert!(!p.front.has_keyboard() && !p.back.has_keyboard(), "the game's");
+}
+
+#[test]
+fn what_is_typed_in_a_page_is_no_others_key() {
+    let mut p = Pages::new();
+    p.both(|g| {
+        g.down(125.0, 60.0);
+        g.up(125.0, 60.0);
+    });
+    p.frame();
+    p.both(|g| {
+        g.mq().key_down_event(KeyCode::G, NONE, false);
+        g.mq().char_event('g', NONE, false);
+    });
+    assert_eq!(p.frame(), (0, 0));
+    assert_eq!(p.back.value(), "g");
+}
+
+#[test]
+fn a_page_that_is_a_window_leaves_nothing_to_those_behind() {
+    let mut p = Pages::new();
+    p.front.doc.set_takes(ruin::Takes::Everywhere);
+    let play = |g: &mut Game| {
+        g.down(125.0, 20.0);
+        g.up(125.0, 20.0);
+        g.mq().key_down_event(KeyCode::H, NONE, false);
+        g.mq().key_up_event(KeyCode::H, NONE);
+    };
+    p.both(play);
+    assert_eq!(p.frame(), (0, 0));
+    assert!(p.front.router.has_pointer(), "nor to the game");
+    p.front.doc.set_takes(ruin::Takes::Nothing);
+    p.both(play);
+    p.both(|g| {
+        g.down(75.0, 20.0);
+        g.up(75.0, 20.0);
+    });
+    assert_eq!(p.frame(), (1, 3), "one that watches leaves it all");
+    assert!(!p.front.router.has_pointer());
 }

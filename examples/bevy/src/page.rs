@@ -17,6 +17,7 @@ use ruin::dom::NodeKind;
 use ruin::render::Bend;
 use ruin::{
     Change, Damage, Document, EventCursor, FrameDelta, MediaInput, MediaResolution, Narrator, NodeId, PointerAccuracy,
+    Takes,
 };
 use ruin::{Spoken, User, Viewport};
 
@@ -39,8 +40,12 @@ pub struct RuinPage {
     pub order: i32,
     /// Whether it's drawn and takes input. A hidden page keeps its state, and its clock stands still.
     pub visible: bool,
-    /// Which input it takes.
+    /// Which input it's given.
     pub input: PageInput,
+    /// What it keeps of that from what's behind it, the game and the pages under it: what's on something it shows
+    /// ([`Takes::Shown`], the default), all of it, as a window does ([`Takes::Everywhere`]), or nothing, for a page that only
+    /// watches ([`Takes::Nothing`]).
+    pub takes: Takes,
     /// Whether it's told what the player set in their system: less motion (`prefers-reduced-motion`), more contrast, the
     /// text size and the accent color. It is unless you turn it off, for a game that has settings of its own for them.
     pub follow_user_settings: bool,
@@ -164,6 +169,7 @@ impl RuinPage {
             order: 0,
             visible: true,
             input: PageInput::default(),
+            takes: Takes::default(),
             follow_user_settings: true,
             read_aloud: false,
             narrator: Narrator::default(),
@@ -205,6 +211,12 @@ impl RuinPage {
 
     pub fn with_zoom(mut self, zoom: f32) -> RuinPage {
         self.zoom = zoom;
+        self
+    }
+
+    /// Keeps `takes` of its input from what's behind it.
+    pub fn with_takes(mut self, takes: Takes) -> RuinPage {
+        self.takes = takes;
         self
     }
 

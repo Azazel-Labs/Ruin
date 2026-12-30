@@ -6,6 +6,10 @@ On Windows, double-click `setup.bat` and give it your game's folder, the one wit
 Linux, run `./setup.sh path/to/your-game`. It copies the crate `bevy_ruin` to `crates/bevy_ruin` in your game and adds
 it to your `Cargo.toml`. By hand it's the same: copy the folder `bevy_ruin`, and `cargo add bevy_ruin --path` it.
 
+The first time, it adds a page to start from: `cargo run --example first_page --features bevy/file_watcher` in your game's
+folder. It's `examples/first_page.rs`, which shows `assets/first_page.html`: press its button, and change the HTML while it runs.
+The first build takes some minutes, for Bevy most of all.
+
 Emoji are drawn in Google's Noto Color Emoji, which is built in and takes 5 MB: `default-features = false`, with the other features you want named,
 leaves it out. Ship the font's license with your game: it's `crates/bevy_ruin/ruin-emoji/OFL.txt`.
 

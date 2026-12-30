@@ -74,7 +74,7 @@ pub use render::{DrawPages, DrawPanels};
 pub use ruin::bind;
 pub use ruin::paint::Blend;
 pub use ruin::render::{Bend, WorldPointer};
-pub use ruin::{self, Document, EventKind, FocusFrom, NodeId, User};
+pub use ruin::{self, Document, EventKind, FocusFrom, NodeId, Takes, User};
 pub use voice::RuinSpoken;
 
 /// Adds Ruin pages to an app. Add it after `DefaultPlugins`.

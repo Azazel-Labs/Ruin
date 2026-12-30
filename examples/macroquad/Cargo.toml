@@ -11,7 +11,9 @@ publish = false
 [workspace]
 
 [features]
-default = ["emoji"]
+default = ["derive", "emoji"]
+# A struct of the game's as what a page shows and calls: `macroquad_ruin::bind`.
+derive = ["ruin/derive"]
 # Google's Noto Color Emoji in every page: 5 MB, under the SIL Open Font License (crates/ruin-emoji/OFL.txt).
 emoji = ["dep:ruin-emoji"]
 # Ruin's inspector, over the page under the mouse on Ctrl+Shift+W (Alt+Shift+W on the web): for development, not for a

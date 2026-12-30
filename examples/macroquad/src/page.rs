@@ -1,5 +1,7 @@
 //! Pages: a document over the screen, or a part of it.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use macroquad::Error;
 use macroquad::camera::{pop_camera_state, push_camera_state, set_default_camera};
 use macroquad::color::WHITE;
@@ -9,10 +11,10 @@ use macroquad::math::{Rect, Vec2, vec2};
 use macroquad::miniquad::window::{dpi_scale, screen_size};
 use macroquad::texture::{DrawTextureParams, Texture2D, draw_texture_ex};
 use macroquad::time::get_time;
-use ruin::{Change, Document, EventCursor, MediaInput, MediaResolution, NodeId, User, Viewport};
+use ruin::{Change, Document, EventCursor, MediaInput, MediaResolution, NodeId, Takes, User, Viewport};
 
 use crate::event::{self, RuinEvent};
-use crate::input::{self, Feed, PageInput, Router};
+use crate::input::{self, Feed, Left, PageInput, Router};
 use crate::inspect::Inspector;
 use crate::load::{self, Watch};
 use crate::paint::{self, Gpu, Painter};
@@ -28,7 +30,7 @@ pub struct RuinPage {
     pub zoom: f32,
     /// Whether it's drawn and takes input. A hidden page keeps its state, and its clock stands still.
     pub visible: bool,
-    /// Which input it takes.
+    /// Which input it's given.
     pub input: PageInput,
     /// The part of the screen it covers, in macroquad's logical pixels: all of it, for `None`.
     pub area: Option<Rect>,
@@ -40,6 +42,8 @@ pub struct RuinPage {
     router: Router,
     painter: Painter<Gpu>,
     inspector: Inspector,
+    /// Which of the game's pages it is.
+    id: PageId,
     asked: Asked,
     /// Where it was drawn last: what input positions are on.
     place: Option<Place>,
@@ -48,6 +52,22 @@ pub struct RuinPage {
     seen: Option<f64>,
     watch: Option<Watch>,
     reloaded: bool,
+}
+
+/// The number of a page, different for each.
+struct PageId(u64);
+
+impl Default for PageId {
+    fn default() -> PageId {
+        static MADE: AtomicU64 = AtomicU64::new(0);
+        PageId(MADE.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
+impl Drop for PageId {
+    fn drop(&mut self) {
+        input::forget(self.0);
+    }
 }
 
 /// Where a page is, in the window's physical pixels.
@@ -132,6 +152,7 @@ impl RuinPage {
             router: Router::new(),
             painter: Painter::new(Gpu::default()),
             inspector: Inspector::default(),
+            id: PageId::default(),
             asked: Asked::default(),
             place: None,
             time: 0.0,
@@ -151,6 +172,14 @@ impl RuinPage {
         self
     }
 
+    /// Keeps `takes` of its input from what's behind it, the game and the pages updated after it: what's on something it shows
+    /// ([`Takes::Shown`], the default), all of it, as a window does ([`Takes::Everywhere`]), or nothing, for a page that only
+    /// watches ([`Takes::Nothing`]).
+    pub fn with_takes(mut self, takes: Takes) -> RuinPage {
+        self.doc.set_takes(takes);
+        self
+    }
+
     /// Covers `area` of the screen, in logical pixels, rather than all of it.
     pub fn with_area(mut self, area: Rect) -> RuinPage {
         self.area = Some(area);
@@ -159,18 +188,22 @@ impl RuinPage {
 
     /// Gives the page the player's input since the last call, and returns what they did to it. Call it every frame,
     /// before the game looks at its own input, for hidden pages too: macroquad keeps each page's input until then.
+    ///
+    /// With several pages, update the one in front first, and draw it last: each has what those before it left.
     pub fn update(&mut self) -> Vec<RuinEvent> {
         let now = get_time();
         let passed = self.seen.replace(now).map_or(0.0, |seen| now - seen);
         self.reload(now);
         let elsewhere = self.inspector.begin();
         let events = self.feed.read();
+        let mut left = Left::begin(self.id.0, &mut self.doc, events.len());
         match self.place.filter(|_| self.visible) {
             Some(place) => {
                 self.time += passed.max(0.0);
                 let page = (&mut self.doc, place, &mut self.inspector);
                 let takes = (self.input, elsewhere);
-                self.router.route(page, takes, self.time, events, is_mouse_button_down);
+                self.router
+                    .route(page, takes, self.time, (events, &mut left), is_mouse_button_down);
                 let over = self.router.over().then(|| self.doc.cursor(User::FIRST));
                 let typed_in = self.inspector.document().filter(|_| self.inspector.has_keyboard());
                 self.asked
@@ -182,6 +215,7 @@ impl RuinPage {
                 self.asked.put_back();
             }
         }
+        left.end(self.id.0, &self.doc, self.visible, events);
         self.inspector.end();
         event::read(&self.doc, &mut self.cursor, &mut self.events);
         std::mem::take(&mut self.events)
@@ -343,6 +377,7 @@ impl RuinPage {
             // What the old one has yet to tell, before it goes.
             event::read(&self.doc, &mut self.cursor, &mut self.events);
             doc.keep_state_from(&self.doc);
+            doc.set_takes(self.doc.takes());
             self.router.blur(&mut self.doc);
             let mut doc = prepare(doc);
             self.inspector.replace_page(&self.doc, &mut doc);

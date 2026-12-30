@@ -575,3 +575,101 @@ mod inspector {
         assert!(g.ui().keyboard);
     }
 }
+
+/// A HUD of three pages, each a corner of the screen, over the game: `front` is on top.
+fn hud(front: RuinPage) -> (Game, [Entity; 3]) {
+    let corner = |x: u32, id: &str, keys: &str| {
+        let html = format!(
+            "<style>body {{ margin: 0 }} button {{ position: absolute; left: {x}px; top: 0; width: 100px; height: 40px }}\
+             </style><button id='{id}' accesskey='{keys}'>Go</button>"
+        );
+        RuinPage::from_html(id, &html).with_input(PageInput::POINTER)
+    };
+    let mut g = game(1.0, RuinPlugin::default(), front);
+    let mut map = corner(200, "map", "m pad:select");
+    let mut bag = corner(400, "bag", "i pad:north");
+    (map.order, bag.order) = (-1, -2);
+    let world = g.app.world_mut();
+    let pages = [g.page, world.spawn(map).id(), world.spawn(bag).id()];
+    g.app.update();
+    g.app.update();
+    (g, pages)
+}
+
+fn activated(g: &Game, page: Entity) -> usize {
+    let messages = g.app.world().resource::<Messages<RuinEvent>>();
+    let mut cursor = messages.get_cursor();
+    (cursor.read(messages))
+        .filter(|e| e.kind == EventKind::Activated && e.page == page)
+        .count()
+}
+
+#[test]
+fn a_hud_of_several_pages_hears_its_keys_as_one() {
+    let (mut g, [_, map, bag]) = hud(RuinPage::from_html("page", PAGE));
+    g.key(
+        Key::Character("m".into()),
+        KeyCode::KeyM,
+        Some("m"),
+        ButtonState::Pressed,
+    );
+    g.key(
+        Key::Character("i".into()),
+        KeyCode::KeyI,
+        Some("i"),
+        ButtonState::Pressed,
+    );
+    g.app.update();
+    assert_eq!((activated(&g, map), activated(&g, bag)), (1, 1));
+    assert!(g.ui().keyboard);
+    g.key(Key::Character("m".into()), KeyCode::KeyM, None, ButtonState::Released);
+    g.key(Key::Character("i".into()), KeyCode::KeyI, None, ButtonState::Released);
+    g.app.update();
+    g.key(
+        Key::Character("x".into()),
+        KeyCode::KeyX,
+        Some("x"),
+        ButtonState::Pressed,
+    );
+    g.app.update();
+    assert!(!g.ui().keyboard, "what no page has is the game's");
+}
+
+#[test]
+fn what_is_typed_in_a_field_is_no_ones_key() {
+    let (mut g, [_, map, _]) = hud(RuinPage::from_html("page", PAGE));
+    g.click(50.0, 60.0);
+    g.key(
+        Key::Character("m".into()),
+        KeyCode::KeyM,
+        Some("m"),
+        ButtonState::Pressed,
+    );
+    g.app.update();
+    assert_eq!((g.value().as_str(), activated(&g, map)), ("m", 0));
+}
+
+#[test]
+fn a_page_that_is_a_window_keeps_everything_from_the_pages_behind() {
+    let (mut g, [front, map, _]) = hud(RuinPage::from_html("page", PAGE).with_takes(Takes::Everywhere));
+    g.click(250.0, 20.0);
+    g.key(
+        Key::Character("m".into()),
+        KeyCode::KeyM,
+        Some("m"),
+        ButtonState::Pressed,
+    );
+    g.app.update();
+    assert_eq!(activated(&g, map), 0);
+    assert!(g.ui().pointer, "the game doesn't have the click either");
+    g.app.world_mut().get_mut::<RuinPage>(front).expect("the page").takes = Takes::Nothing;
+    g.app.update();
+    g.app.update();
+    g.click(250.0, 20.0);
+    g.click(50.0, 20.0);
+    g.app.update();
+    assert_eq!((activated(&g, map), g.activated()), (1, 1), "each saw its own");
+    g.click(50.0, 20.0);
+    g.app.update();
+    assert!(!g.ui().pointer, "and a page that watches leaves its click to the game");
+}

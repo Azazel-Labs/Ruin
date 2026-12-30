@@ -7,6 +7,9 @@ Linux, run `./setup.sh path/to/your-game`. It copies the crate `macroquad_ruin` 
 and adds it to your `Cargo.toml`. By hand it's the same: copy the folder `macroquad_ruin`, and `cargo add macroquad_ruin
 --path` it.
 
+The first time, it adds a page to start from: `cargo run --example first_page` in your game's folder. It's
+`examples/first_page.rs`, which shows `assets/first_page.html`: press its button, and change the HTML while it runs.
+
 Emoji are drawn in Google's Noto Color Emoji, which is built in and takes 5 MB: `default-features = false`
 leaves it out. Ship the font's license with your game: it's `crates/macroquad_ruin/ruin-emoji/OFL.txt`.
 

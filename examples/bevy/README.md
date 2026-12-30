@@ -77,7 +77,9 @@ than Ruin does. Here it builds with the Ruin of this repository.
 To use it in your game, download `ruin-bevy-X.Y.Z.zip` from [the newest
 release](https://github.com/Azazel-Labs/Ruin/releases/latest), unpack it, and run its `setup.bat` (`setup.sh` on a Mac or
 Linux) with your game's folder. It copies the crate to `crates/bevy_ruin` there and adds it to your `Cargo.toml`, and Ruin
-comes from crates.io. The crate itself isn't there yet.
+comes from crates.io. The crate itself isn't there yet. The setup puts a first page in your game too, [`examples/first_page.rs`](examples/first_page.rs)
+with `assets/first_page.html`: `cargo run --example first_page --features bevy/file_watcher` runs it, and it changes as you save
+the HTML.
 
 ## Pages
 
@@ -103,7 +105,8 @@ adds 5 MB, and leaves with the crate's feature `emoji`. The font is under the SI
 | `order` | Which of a camera's pages is on top, and gets input first. |
 | `zoom` | CSS pixels to logical pixels. The window's scale factor is applied by itself. |
 | `visible` | Off, it isn't drawn or updated and takes no input, and keeps its state. |
-| `input` | Which of the pointer, keyboard and gamepads it takes: `PageInput::ALL`, `POINTER` for a HUD, `NONE`. |
+| `input` | Which of the pointer, keyboard and gamepads it's given: `PageInput::ALL`, `POINTER` for a HUD, `NONE`. |
+| `takes` | What it keeps of that from the game and the pages behind it: what's on something it shows (`Takes::Shown`, the default), all of it, as a window does (`Takes::Everywhere`), or nothing, for one that only watches (`Takes::Nothing`). |
 | `follow_user_settings` | Whether the page is told [what the player set in their system](../../docs/engines.md#what-the-player-set-in-their-system): less motion, more contrast, the text size and the accent color. On, unless your game has settings of its own for them. |
 
 `set_text`, `set_class`, `set_style` and `set_attr` change an element by its `id`, and `doc_mut()` gives the whole
@@ -229,7 +232,8 @@ commands.spawn(RuinPage::load(page)).observe(|event: On<RuinEvent>| {
 
 Pages get the mouse, touches, touchpad gestures, keys, input methods and gamepads, the top page first, until one takes
 the event. A press belongs to whoever took it until it's let go: a drag that starts in the game stays the game's when
-it crosses a panel. See-through parts of a page take nothing, and neither do elements with `pointer-events: none`.
+it crosses a panel. See-through parts of a page take nothing, unless it's a window (`takes`), and neither do elements with
+`pointer-events: none`.
 
 The game asks before acting on its own:
 
@@ -243,6 +247,11 @@ app.add_systems(Update, (
 `UiInput` has the same as fields. `RuinPlugin { absorb_input: true, ..default() }` instead takes the presses pages took
 out of `ButtonInput`, for systems you can't change. A page over a game played with the keyboard should have
 `PageInput::POINTER`, or Tab and the arrow keys move its focus; its text fields still get what's typed in them.
+
+`<button accesskey="m pad:select">Map</button>` is pressed with M and with Select, with `PageInput::POINTER` too, unless the
+player is typing. So a HUD made of several pages hears its keys as one page would. The page being typed in has a key first, then
+each from the top, until one that's a window. [docs/input.md](../../docs/input.md#a-key-for-a-button-accesskey) has the names of
+the keys.
 
 A gamepad's d-pad and left stick move the focus from the element that has it, so give a menu's first button the focus
 when the menu opens (a bumper, which is Tab, does it too):
