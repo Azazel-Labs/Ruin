@@ -559,3 +559,27 @@ fn form_controls_stretch_as_auto_widths_do() {
         w("bb")
     );
 }
+
+/// A box given both its sides doesn't use its `aspect-ratio` for the limits on them either: one as wide as its container
+/// lets it be, up to 380px, is as tall as it says.
+#[test]
+fn a_box_with_both_sides_given_keeps_them_whatever_its_ratio() {
+    let boxes = ["block", "flex", "grid"].map(|d| format!(r#"<div id="{d}" class="x" style="display: {d}">a</div>"#));
+    for around in [
+        "display: block",
+        "display: flex",
+        "display: flex; flex-direction: column",
+        "display: grid; justify-items: start",
+        "position: absolute",
+        "float: left",
+    ] {
+        for b in &boxes {
+            let html = format!(r#"<div style="width: 600px; {around}">{b}</div>"#);
+            let css = ".x { aspect-ratio: 2; width: 100%; max-width: 380px; height: 300px }";
+            let p = page(&html, css, fixed(800.0, 600.0));
+            let id = &b[9..b.find("\" class").unwrap()];
+            let r = p.by_id(id).rect;
+            assert_eq!((r.w, r.h), (380.0, 300.0), "{id} in {around}");
+        }
+    }
+}

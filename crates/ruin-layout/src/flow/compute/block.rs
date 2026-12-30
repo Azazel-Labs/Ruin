@@ -337,6 +337,7 @@ impl BlockContext<'_> {
 }
 
 use super::common::alignment::{apply_alignment_fallback, child_first_baseline, compute_alignment_offset};
+use super::common::proportion::ratio_in_use;
 use super::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
 
 thread_local! {
@@ -457,7 +458,11 @@ pub fn compute_block_layout(
     let establishes_new_bfc = is_scroll_container
         || style.align_content().keyword != AlignContentKeyword::Normal
         || contain.establishes_independent_formatting_context();
-    let aspect_ratio = style.aspect_ratio();
+    let aspect_ratio = ratio_in_use(style.aspect_ratio(), || {
+        style
+            .size()
+            .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
+    });
     let padding = style
         .padding()
         .resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
@@ -604,7 +609,11 @@ fn compute_inner(
     let raw_padding = style.padding();
     let raw_border = style.border();
     let raw_margin = style.margin();
-    let aspect_ratio = style.aspect_ratio();
+    let aspect_ratio = ratio_in_use(style.aspect_ratio(), || {
+        style
+            .size()
+            .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
+    });
     let padding = raw_padding.resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
     let border = raw_border.resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
     let direction = style.direction();

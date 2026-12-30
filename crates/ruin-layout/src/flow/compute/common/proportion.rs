@@ -28,6 +28,16 @@ pub(crate) fn limits_ratio(ratio: Option<f32>, size: Size<Option<f32>>) -> Optio
     ratio.filter(|_| size.width.is_none() && size.height.is_none())
 }
 
+/// The aspect ratio of a box whose style says `size`: none where it says both sides, which leaves it nothing to do. A
+/// share of a side that isn't known says nothing.
+#[inline]
+pub(crate) fn ratio_in_use(ratio: Option<f32>, size: impl FnOnce() -> Size<Option<f32>>) -> Option<f32> {
+    ratio.filter(|_| {
+        let size = size();
+        size.width.is_none() || size.height.is_none()
+    })
+}
+
 impl Proportion {
     /// The size of the border box that `size` asks for, a side left out taken from the other. `limits` are the least
     /// and most it may be, as its style says them: the side that's given is held to them before the other is made of it.

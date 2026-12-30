@@ -217,6 +217,7 @@ fn compute_in_flow_root_layout(
     };
 
     {
+        use self::common::proportion::ratio_in_use;
         use crate::flow::BoxSizing;
 
         let parent_size = available_space.into_options();
@@ -224,7 +225,11 @@ fn compute_in_flow_root_layout(
 
         if style.is_block() {
             // Pull these out earlier to avoid borrowing issues
-            let aspect_ratio = style.aspect_ratio();
+            let aspect_ratio = ratio_in_use(style.aspect_ratio(), || {
+                style
+                    .size()
+                    .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
+            });
             let padding = style
                 .padding()
                 .resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
