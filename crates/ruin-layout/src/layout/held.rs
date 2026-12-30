@@ -27,7 +27,7 @@ pub(crate) struct Area {
     /// Its bytes in the text.
     range: Range<usize>,
     /// Its padding: top, right, bottom, left.
-    padding: [f32; 4],
+    padding: [OfWidth; 4],
     /// How far above and below its line's baseline its font reaches: `None` for its line's own top and bottom.
     reach: Option<[f32; 2]>,
 }
@@ -73,10 +73,7 @@ impl Builder<'_> {
         let level = !style.writing_mode.is_vertical();
         let ctx = style.length_ctx(self.styles.root, (self.viewport.width, self.viewport.height));
         let samples = &self.styles.layout_samples;
-        let padding = [0, 1, 2, 3].map(|i| {
-            let own = style.padding[i].resolve(0.0, &ctx);
-            samples.px(node, PADDINGS[i], Some(own), 0.0, &ctx).unwrap_or(0.0)
-        });
+        let padding = [0, 1, 2, 3].map(|i| inline_padding(node, style, i, &ctx, samples));
         let font = self.engine.choose_for(style).font;
         let (ascent, descent, _) = self.engine.metrics(font);
         let raise = holder.align.raise;
@@ -84,7 +81,7 @@ impl Builder<'_> {
         Some(Area {
             node: holder.node,
             range: span.range.clone(),
-            padding: if level { padding } else { [0.0; 4] },
+            padding: if level { padding } else { [OfWidth::ZERO; 4] },
             reach: (level && holder.align.edge == Edge::None).then_some(reach),
         })
     }
@@ -133,12 +130,13 @@ impl Leaf {
             Some([up, down]) => (first.baseline - up, last.baseline + down),
             None => (first.top, last.top + last.height),
         };
-        let (left, down) = (left - held.padding[3], by.1 * self.down());
+        let padding = held.padding.map(|p| p.at(width + 1e-3));
+        let (left, down) = (left - padding[3], by.1 * self.down());
         Some(flow::Rect {
             left,
-            right: (right + held.padding[1]).max(left),
-            top: top + down - held.padding[0],
-            bottom: bottom + down + held.padding[2],
+            right: (right + padding[1]).max(left),
+            top: top + down - padding[0],
+            bottom: bottom + down + padding[2],
         })
     }
 }

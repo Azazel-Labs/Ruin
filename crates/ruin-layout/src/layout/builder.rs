@@ -856,11 +856,15 @@ impl Builder<'_> {
             moves: read.moves,
             first: None,
         };
-        if let Some((key, _)) = alike.filter(|_| c.sides.is_none() && c.moves.is_none()) {
+        if let Some((key, _)) = alike.filter(|_| c.sides.is_none() && c.moves.is_none() && read.wide.is_empty()) {
             self.keep_alike(key, c.clone());
             return Some(c);
         }
-        Some(if token { c } else { self.with_first_line(owner, run, c) })
+        Some(if token {
+            c
+        } else {
+            self.with_first_line(owner, run, c, read.wide)
+        })
     }
 
     /// The strut of lines in a block styled `style`, whose font is `font`.
@@ -959,7 +963,11 @@ impl Builder<'_> {
             && !self.replaced.is_field_text(self.tree, owner)
             && let Some(last) = c.runs.last_mut()
         {
-            last.spacing.ends_at_break = last.edges[1] == 0.0;
+            let wide = b
+                .edges
+                .iter()
+                .any(|&(at, end, w)| end && w.of != 0.0 && at >= b.text.len());
+            last.spacing.ends_at_break = last.edges[1] == 0.0 && !wide;
         }
         let blank = b.is_blank();
         c.text.clear();
@@ -969,6 +977,7 @@ impl Builder<'_> {
         c.set_spans(&mut b);
         let floats = (!b.floats.is_empty()).then(|| b.floats.iter().map(|f| f.1).collect());
         let held = self.held(&b, &c.spans);
+        let wide = b.wide_edges();
         self.scratch = b;
         if blank {
             self.built.spare.push_front(content);
@@ -981,6 +990,7 @@ impl Builder<'_> {
             held,
             sides,
             moves,
+            wide,
             rtl,
         })
     }
@@ -1248,21 +1258,10 @@ impl Builder<'_> {
     }
 
     /// What an inline element (`style`) puts before and after its text, in logical order: its margin, border and
-    /// padding at its inline start and end. Percentages are of nothing, as the text is built before its width is
-    /// known.
-    pub(crate) fn inline_edges(&self, node: NodeId, style: &ComputedStyle) -> [f32; 2] {
+    /// padding at its inline start and end.
+    pub(crate) fn inline_edges(&self, node: NodeId, style: &ComputedStyle) -> [OfWidth; 2] {
         let ctx = style.length_ctx(self.styles.root, (self.viewport.width, self.viewport.height));
-        let samples = &self.styles.layout_samples;
-        let side = |i: usize| {
-            let margin = match style.margin[i] {
-                LengthAuto::Length(l) => l.resolve(0.0, &ctx),
-                LengthAuto::Auto => 0.0,
-            };
-            let margin = samples.px(node, MARGINS[i], Some(margin), 0.0, &ctx).unwrap_or(0.0);
-            let padding = style.padding[i].resolve(0.0, &ctx);
-            let padding = samples.px(node, PADDINGS[i], Some(padding), 0.0, &ctx).unwrap_or(0.0);
-            margin + style.border_px(i, &ctx) + padding
-        };
+        let side = |i: usize| inline_side(node, style, i, &ctx, &self.styles.layout_samples);
         let (left, right) = (side(3), side(1));
         if style.used_direction() == TextDirection::Rtl {
             [right, left]
@@ -1322,6 +1321,8 @@ pub(crate) struct Read {
     pub(crate) sides: Option<Arc<[Side]>>,
     /// See [`LeafContent::moves`].
     pub(crate) moves: Option<Arc<[Move]>>,
+    /// The edges in it that are a part of its block's width.
+    pub(crate) wide: Vec<WideEdge>,
     /// Whether its lines start at the right.
     pub(crate) rtl: bool,
 }

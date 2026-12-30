@@ -151,8 +151,8 @@ pub(crate) struct Open {
     start: usize,
     outer: RunAlign,
     embed: bool,
-    before: f32,
-    after: f32,
+    before: OfWidth,
+    after: OfWidth,
     first_edge: usize,
     holds: bool,
     /// How many floats and positioned boxes came before it.
@@ -392,7 +392,7 @@ impl Builder<'_> {
             b.align = outer.within(self.own_align(own, parent_style, false));
         }
         let [before, after] = self.inline_edges(node, style);
-        let before = if starts { before } else { 0.0 };
+        let before = if starts { before } else { OfWidth::ZERO };
         // Before those of the elements in it, whose backgrounds go over its own.
         let span = b.spans.len();
         b.spans.push(InlineSpan {
@@ -404,7 +404,7 @@ impl Builder<'_> {
         if let Some(e) = embed {
             b.embed(e);
             // The element's edges go with its text.
-            if before != 0.0 || after != 0.0 {
+            if before != OfWidth::ZERO || after != OfWidth::ZERO {
                 let mut s = self.run_style(self.styling(node), own);
                 s.0.align = b.align;
                 b.begin(s);
@@ -412,7 +412,7 @@ impl Builder<'_> {
             }
         }
         let first_edge = b.edges.len();
-        if before != 0.0 {
+        if before != OfWidth::ZERO {
             b.edge(false, before);
         }
         let holds = style.position.positioned() || style.will_change.position();
@@ -438,12 +438,12 @@ impl Builder<'_> {
 
     /// Has inline element `o`, with nothing in it and its end edge `after` wide, on its line where that shows: by its
     /// edges, or by a line height, font or `vertical-align` that isn't its parent's (CSS 2.2 10.8.1).
-    fn empty(&mut self, o: &Open, after: f32, b: &mut InlineBuilder) {
+    fn empty(&mut self, o: &Open, after: OfWidth, b: &mut InlineBuilder) {
         let from = self.styling(o.node);
         let Some(own) = self.styles.get(from) else { return };
         let mut s = self.run_style(from, own);
         s.0.align = b.align;
-        let edged = o.before != 0.0 || after != 0.0;
+        let edged = o.before != OfWidth::ZERO || after != OfWidth::ZERO;
         if !edged {
             let from = self.styling(o.parent);
             let Some(parent) = self.styles.get(from) else { return };
@@ -460,21 +460,21 @@ impl Builder<'_> {
         if o.holds {
             b.holders.pop();
         }
-        let after = if ends { o.after } else { 0.0 };
+        let after = if ends { o.after } else { OfWidth::ZERO };
         if b.spans[o.span].range.start.max(o.start) >= b.text.len() {
             self.empty(&o, after, b);
         }
-        if after != 0.0 {
+        if after != OfWidth::ZERO {
             b.edge(true, after);
         }
         b.align = o.outer;
         let start = b.spans[o.span].range.start.max(o.start);
         b.spans[o.span].range = start.min(b.text.len())..b.text.len();
-        if o.before != 0.0 || after != 0.0 {
+        if o.before != OfWidth::ZERO || after != OfWidth::ZERO {
             b.sided.push(Sided {
                 span: o.span,
-                first: (o.before != 0.0).then_some(o.first_edge),
-                last: (after != 0.0).then(|| b.edges.len() - 1),
+                first: (o.before != OfWidth::ZERO).then_some(o.first_edge),
+                last: (after != OfWidth::ZERO).then(|| b.edges.len() - 1),
                 rtl: o.rtl,
             });
         }

@@ -28,7 +28,7 @@ use crate::style::computed::{
     stacks,
 };
 use crate::style::corner;
-use crate::style::transition::layout::{MARGINS, PADDINGS, non_negative};
+use crate::style::transition::layout::{LayoutSamples, MARGINS, PADDINGS, non_negative};
 use crate::style::transition::{Animatable, LayoutSample, LayoutValue};
 use crate::style::values::{
     Breadth, Calc, GridAreas, GridLine, Length, LengthAuto, LengthCtx, Repeat, Root, Size, Track, TrackSize,
@@ -57,6 +57,7 @@ mod layouter;
 mod leaf;
 mod markers;
 mod moves;
+mod of_width;
 mod sizing;
 mod skipping;
 mod spacing;
@@ -96,6 +97,9 @@ pub use layouter::*;
 use leaf::*;
 use moves::Move;
 pub use moves::Moved;
+use of_width::{OfWidth, WideEdge, in_64ths, widen};
+#[doc(hidden)]
+pub use of_width::{inline_padding, inline_side};
 use sizing::*;
 use split::{At, How, Run};
 use visual::Side;

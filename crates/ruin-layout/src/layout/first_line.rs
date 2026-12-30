@@ -1,6 +1,7 @@
 //! `::first-line`: a text's first line in the styles it has there, over the rest in its own. Which text that is
 //! depends on where the line breaks, so both are kept: the text is laid out in the first line's styles for its first
-//! line, and what's after it in its own. And `text-indent` that's a part of the block's width, known only then.
+//! line, and what's after it in its own. And `text-indent`, and paddings and margins of inline elements, that are a part of
+//! the block's width, known only then.
 
 use super::*;
 use crate::text::{Band, LineTrim, TextAlign, paragraph_id};
@@ -21,6 +22,8 @@ pub(crate) struct FirstLine {
     /// `line` is `rest`.
     pub(crate) node: Option<NodeId>,
     pub(crate) indent: Indent,
+    /// The edges in it that are a part of the block's width.
+    wide: Vec<WideEdge>,
     laid: Vec<Laid>,
 }
 
@@ -36,14 +39,14 @@ pub(crate) struct Indent {
 }
 
 impl Indent {
-    /// The indent in a text as wide as `params` says: 0 where its width isn't known yet, as CSS has it. Layout asks for a
-    /// little more than the width, which isn't counted.
+    /// The indent in a text as wide as `params` says: 0 where its width isn't known yet, as CSS has it.
     fn px(self, params: &ParagraphParams) -> f32 {
-        (self.of_width * params.width.unwrap_or(0.0) * 64.0).round() / 64.0
+        in_64ths(self.of_width * params.width.unwrap_or(0.0))
     }
 
-    fn within(self, content: &Arc<InlineText>, by: f32) -> Arc<InlineText> {
+    fn within(self, content: &Arc<InlineText>, by: f32, wide: &[WideEdge], width: f32) -> Arc<InlineText> {
         let mut c = InlineText::clone(content);
+        widen(&mut c.runs, wide, width);
         spacing::indent(&mut c.runs, &c.text, by, self.first, self.each);
         Arc::new(c)
     }
@@ -67,6 +70,7 @@ impl FirstLine {
         metrics: crate::text::LineMetrics,
         node: Option<NodeId>,
         indent: Indent,
+        wide: Vec<WideEdge>,
     ) -> FirstLine {
         FirstLine {
             line,
@@ -74,6 +78,7 @@ impl FirstLine {
             metrics,
             node,
             indent,
+            wide,
             laid: Vec::new(),
         }
     }
@@ -108,15 +113,17 @@ impl FirstLine {
             return (l.paragraph.clone(), l.content.clone());
         }
         let by = self.indent.px(params);
-        let (p, content) = if by == 0.0 {
+        let width = params.width.unwrap_or(0.0);
+        let (p, content) = if by == 0.0 && (self.wide.is_empty() || width == 0.0) {
             self.fresh(engine, params, bands)
         } else {
-            let line = self.indent.within(&self.line, by);
+            let line = self.indent.within(&self.line, by, &self.wide, width);
             let rest = match self.node {
-                Some(_) => self.indent.within(&self.rest, by),
+                Some(_) => self.indent.within(&self.rest, by, &self.wide, width),
                 None => line.clone(),
             };
-            FirstLine::new(line, rest, self.metrics, self.node, Indent::default()).fresh(engine, params, bands)
+            let laid = FirstLine::new(line, rest, self.metrics, self.node, Indent::default(), Vec::new());
+            laid.fresh(engine, params, bands)
         };
         if self.laid.len() == KEPT {
             self.laid.remove(0);
@@ -300,8 +307,14 @@ impl Leaf {
         let (indent, by) = (first.indent, first.indent.px(params));
         let sides = self.sides();
         let turns = || sides.is_some() || self.base_rtl || visual::may_turn(&content.text);
-        if by != 0.0 && params.fit.is_none() && turns() {
+        let widened = |s: &Side| s.of_width != [0.0; 2];
+        if (by != 0.0 || sides.is_some_and(|s| s.iter().any(widened))) && params.fit.is_none() && turns() {
             let mut sides = sides.map_or_else(Vec::new, |s| s.to_vec());
+            for s in &mut sides {
+                for (px, of) in s.edges.iter_mut().zip(s.of_width) {
+                    *px += in_64ths(of * params.width.unwrap_or(0.0));
+                }
+            }
             visual::indents(&content.text, by, indent.first, indent.each, self.base_rtl, &mut sides);
             p = visual::place(p, &content.text, &content.runs, self.base_rtl, &sides);
         } else if let Some(sides) = sides {
@@ -319,8 +332,14 @@ impl Leaf {
 
 impl Builder<'_> {
     /// Leaf content `c`, made of `run` in `owner`, with the first line `owner`'s `::first-line` styles, if it has one
-    /// and this text starts it, and with the lines `owner` indents by a part of its width.
-    pub(crate) fn with_first_line(&mut self, owner: NodeId, run: &Run, mut c: LeafContent) -> LeafContent {
+    /// and this text starts it, and with the lines `owner` indents by a part of its width and the edges `wide` that are one.
+    pub(crate) fn with_first_line(
+        &mut self,
+        owner: NodeId,
+        run: &Run,
+        mut c: LeafContent,
+        wide: Vec<WideEdge>,
+    ) -> LeafContent {
         let mut indent = Indent::default();
         if let Some(style) = self.styles.get(owner)
             && style.text_spacing().indent_fraction != 0.0
@@ -330,16 +349,17 @@ impl Builder<'_> {
                 first: self.indents(owner, run, style),
                 each: style.text_spacing().indent_each_line,
             };
-            if indent.first || indent.each && c.content.text.contains('\n') {
-                let content = c.content.clone();
-                c.first = Some(Box::new(FirstLine::new(
-                    content.clone(),
-                    content,
-                    c.metrics,
-                    None,
-                    indent,
-                )));
-            }
+        }
+        if !wide.is_empty() || indent.first || indent.each && c.content.text.contains('\n') {
+            let content = c.content.clone();
+            c.first = Some(Box::new(FirstLine::new(
+                content.clone(),
+                content,
+                c.metrics,
+                None,
+                indent,
+                wide.clone(),
+            )));
         }
         let Some(node) = self.tree.generated(owner)[crate::dom::LINE] else {
             return c;
@@ -379,6 +399,7 @@ impl Builder<'_> {
                 metrics,
                 Some(node),
                 indent,
+                wide,
             )));
         }
         c

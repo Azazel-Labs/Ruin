@@ -40,7 +40,7 @@ pub(crate) struct InlineBuilder {
     /// Where the inline elements it's in put its text up and down (`vertical-align`), added up.
     pub(crate) align: RunAlign,
     /// The inline elements' edges ([`TextRun::edges`]): at which byte, whether it's an end edge, and how wide.
-    pub(crate) edges: Vec<(usize, bool, f32)>,
+    pub(crate) edges: Vec<(usize, bool, OfWidth)>,
     /// The inline elements that have edges.
     pub(crate) sided: Vec<Sided>,
     /// The inline elements that don't both start and end in it.
@@ -422,7 +422,7 @@ impl InlineBuilder {
     }
 
     /// An inline element's start (or `end`) edge, `width` wide, where the text is: a run starts (or ends) there.
-    pub(crate) fn edge(&mut self, end: bool, width: f32) {
+    pub(crate) fn edge(&mut self, end: bool, width: OfWidth) {
         let at = self.text.len();
         self.edges.push((at, end, width));
         if let Some(&last) = self.starts.last()
@@ -451,12 +451,17 @@ impl InlineBuilder {
             if range.is_empty() {
                 continue;
             }
-            let edge = |k: Option<usize>| k.map_or((usize::MAX, 0.0), |k| (self.edges[k].0.min(len), self.edges[k].2));
+            let edge = |k: Option<usize>| {
+                k.map_or((usize::MAX, OfWidth::ZERO), |k| {
+                    (self.edges[k].0.min(len), self.edges[k].2)
+                })
+            };
             let (start, end) = (edge(s.first), edge(s.last));
             sides.push(Side {
                 range,
                 at: [start.0, end.0],
-                edges: [start.1, end.1],
+                edges: [start.1.px, end.1.px],
+                of_width: [start.1.of, end.1.of],
                 rtl: s.rtl,
             });
         }
@@ -471,6 +476,18 @@ impl InlineBuilder {
             );
         }
         (!sides.is_empty()).then(|| sides.into())
+    }
+
+    /// The edges in its text, now that it's ended, that are a part of its block's width.
+    pub(crate) fn wide_edges(&self) -> Vec<WideEdge> {
+        let len = self.text.len();
+        let wide = self.edges.iter().filter(|e| e.2.of != 0.0);
+        wide.map(|&(at, end, width)| WideEdge {
+            at: at.min(len),
+            end,
+            of: width.of,
+        })
+        .collect()
     }
 
     /// Ends the text (only collapsible trailing spaces are removed) and writes its runs into `runs`.
@@ -496,7 +513,7 @@ impl InlineBuilder {
             let mut e = [0.0; 2];
             for &(at, end, width) in edges {
                 if (!end && at == range.start) || (end && at.min(len) == range.end) {
-                    e[end as usize] += width;
+                    e[end as usize] += width.px;
                 }
             }
             e

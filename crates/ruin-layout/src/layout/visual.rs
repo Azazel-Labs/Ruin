@@ -20,6 +20,8 @@ pub(crate) struct Side {
     pub(crate) at: [usize; 2],
     /// How wide its start and end edges are.
     pub(crate) edges: [f32; 2],
+    /// How much of the block's width they are beside that: a fraction.
+    pub(crate) of_width: [f32; 2],
     /// Whether it starts at the right.
     pub(crate) rtl: bool,
 }
@@ -44,6 +46,7 @@ pub(crate) fn indents(text: &str, by: f32, first: bool, each: bool, rtl: bool, o
                 at: [range.start, usize::MAX],
                 range: range.clone(),
                 edges: [by, 0.0],
+                of_width: [0.0; 2],
                 rtl,
             });
         }
