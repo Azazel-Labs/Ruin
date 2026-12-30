@@ -1192,7 +1192,7 @@ pub fn decl_error(
             name_span,
             format!("`{name}` isn't supported yet and is ignored"),
         )
-        .with_help(props::instead(name)),
+        .with_help(props::INSTEAD),
         DeclError::Unknown { suggestion } => Diagnostic::error(
             "unknown-property",
             source,

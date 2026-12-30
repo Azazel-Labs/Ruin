@@ -49,7 +49,7 @@ pub(crate) use color_adjust::user_agent;
 pub use color_adjust::{AccentTarget, ColorAdjustDecl};
 pub use decl::*;
 pub use font_details::FontDetailDecl;
-pub(crate) use gaps::instead;
+pub(crate) use gaps::INSTEAD;
 pub use gaps::{NOT_YET, not_yet};
 pub(crate) use image_set::{take_image, uses_density};
 pub use math::MathDepth;

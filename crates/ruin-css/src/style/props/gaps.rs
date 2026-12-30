@@ -65,9 +65,5 @@ pub fn not_yet(name: &str) -> bool {
     NOT_YET.binary_search(&name).is_ok()
 }
 
-/// What to do in place of the `name`d property, one of [`NOT_YET`].
-pub(crate) fn instead(name: &str) -> &'static str {
-    match name {
-        _ => "a browser reads it; `ruin spec` lists the properties Ruin supports",
-    }
-}
+/// What to do in place of a property that is one of [`NOT_YET`].
+pub(crate) const INSTEAD: &str = "a browser reads it; `ruin spec` lists the properties Ruin supports";
