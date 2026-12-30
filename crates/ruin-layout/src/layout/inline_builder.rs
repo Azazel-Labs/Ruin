@@ -101,9 +101,13 @@ pub fn is_control(c: char) -> bool {
 /// letter that isn't drawn and has no width, which a line may break before and after as if it wasn't there.
 pub const EMPTY: char = '\u{200c}';
 
-/// Whether `c` is in the text for the elements in it, not for what they say.
+/// Stands in the text between an inline box and a character that Unicode keeps on its line, where a line may break all the
+/// same: it has no width.
+pub const MAY_BREAK: char = '\u{200b}';
+
+/// Whether `c` is in the text for the elements in it, not for what they say, or may be.
 pub fn is_unsaid(c: char) -> bool {
-    is_control(c) || c == EMPTY
+    is_control(c) || c == EMPTY || c == MAY_BREAK
 }
 
 /// The controls around the text of a block, which are its own lines': only what says every letter's direction.
@@ -128,6 +132,16 @@ pub(crate) fn reads_from_right(text: &str) -> bool {
         }
     }
     false
+}
+
+/// Whether Unicode keeps `c` on the line of an inline box beside it, where CSS lets the line break (CSS Text 3, 5.1). It may
+/// say so of a character that a line breaks beside anyway.
+fn sticks_to_boxes(c: char) -> bool {
+    c.is_ascii_punctuation()
+        || matches!(c, '\u{a0}' | '\u{a1}' | '\u{ab}' | '\u{bb}' | '\u{bf}')
+        || matches!(c, '\u{2012}'..='\u{2027}' | '\u{2030}'..='\u{205e}')
+        || matches!(c, '\u{3001}'..='\u{301f}' | '\u{ff01}'..='\u{ff0f}' | '\u{ff1a}'..='\u{ff20}')
+        || matches!(c, '\u{ff3b}'..='\u{ff3d}' | '\u{ff5b}'..='\u{ff65}')
 }
 
 impl InlineBuilder {
@@ -165,7 +179,10 @@ impl InlineBuilder {
     /// Whether nothing is on the text's last line yet, but for controls.
     fn starts_line(&self) -> bool {
         matches!(
-            self.text.trim_end_matches(is_unsaid).as_bytes().last(),
+            self.text
+                .trim_end_matches(|c| is_control(c) || c == EMPTY)
+                .as_bytes()
+                .last(),
             None | Some(b'\n')
         )
     }
@@ -228,6 +245,10 @@ impl InlineBuilder {
             c => case.push(c, &mut b.in_word, &mut b.text),
         };
         self.begin(style.clone());
+        if ws.wrap && self.text.ends_with(OBJECT) && t.starts_with(sticks_to_boxes) {
+            self.open();
+            self.text.push(MAY_BREAK);
+        }
         match ws.collapse {
             WhiteSpaceCollapse::Collapse | WhiteSpaceCollapse::PreserveBreaks | WhiteSpaceCollapse::Discard => {
                 for c in t.chars() {
@@ -293,6 +314,9 @@ impl InlineBuilder {
     /// An inline box, in the font and size of the text it's in (its line is at least as tall as that text's): a
     /// U+FFFC that is a run of its own.
     pub(crate) fn inline_box(&mut self, node: NodeId, style: (InlineStyle, f32)) {
+        if !style.0.spacing.nowrap && self.text.ends_with(sticks_to_boxes) {
+            self.text.push(MAY_BREAK);
+        }
         self.begin(style);
         self.open();
         self.objects.push(node);
