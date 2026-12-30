@@ -67,7 +67,7 @@ use kept::*;
 #[cfg(feature = "math")]
 pub(crate) use math::{MathConstants, MathShape};
 pub use standing::Standing;
-pub(crate) use standing::{Form, joins};
+pub(crate) use standing::{Form, takes_share};
 pub use system::describe_font;
 pub use trim::{FontEdges, LineTrim, TrimEdge};
 pub use woff2::font_file;
