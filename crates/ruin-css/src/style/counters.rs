@@ -115,6 +115,16 @@ impl Style {
             _ => "",
         }
     }
+    /// Whether it's the same mark whatever the number, as a list's bullet is. No `@counter-style` can have these names.
+    pub(crate) fn is_mark(&self) -> bool {
+        let name = self.name();
+        name.is_some_and(|n| {
+            matches!(
+                n,
+                "disc" | "circle" | "square" | "disclosure-open" | "disclosure-closed"
+            )
+        })
+    }
     pub fn name(&self) -> Option<&str> {
         Some(match self {
             Self::Decimal => "decimal",

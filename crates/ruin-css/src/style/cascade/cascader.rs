@@ -1023,7 +1023,15 @@ impl<'a> Cascader<'a> {
                         c => c.clone(),
                     };
                     // Marker boxes apply text properties, not arbitrary box layout/paint or counter operations.
+                    let mark = matches!(pseudo.content, Content::Normal) && parent.list_style_type.is_mark();
                     pseudo = crate::style::lists::marker_style(pseudo);
+                    if mark {
+                        // A picture of a bullet, not text to be spaced out.
+                        pseudo.letter_spacing = 0.0;
+                        if pseudo.text_spacing().word_spacing != 0.0 {
+                            pseudo.set_text_spacing(|s| s.word_spacing = 0.0);
+                        }
+                    }
                     pseudo.content = content;
                     pseudo.marker_image = image;
                     pseudo.marker = Some(if parent.display.is_inline() {
