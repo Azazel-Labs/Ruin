@@ -439,6 +439,7 @@ pub(crate) fn patch_with(
     let (mut in_moved, mut in_recolored) = (Sorted::default(), Sorted::default());
     // Whether any mask or decoration's image on the page animates.
     let images_move = b.running.kinds & const { kinds(&MASK) | kinds(&DECOR_IMAGES) } != 0;
+    let tables = layout.has_tables();
     for &node in nodes {
         let only_moved = in_moved.contains(moved, node);
         if last.is_some_and(|l| node < l) {
@@ -479,16 +480,17 @@ pub(crate) fn patch_with(
         }
         // Restyled in its colors alone, it may take them in place, below.
         let colors_alone = in_recolored.contains(recolored, node);
-        // A table whose parts clip what's in them for it, or did, is drawn again whole, with them.
-        if layout.has_tables() && !colors_alone && !only_moved && tables::clips_by_parts(layout, styles, index, i) {
-            redraw::queue(redraws, index, layout, i)?;
-            continue;
-        }
         // Most of the boxes a theme or a resize changes: a card, with its background and border.
         let plainly = if colors_alone {
             b.plainly_recolored(list, &index.boxes[i], &layout.boxes[i], decor_colors)
+        } else if only_moved {
+            false
+        } else if tables && tables::clips_by_parts(layout, styles, index, i) {
+            // A table whose parts clip what's in them for it, or did, is drawn again whole, with them.
+            redraw::queue(redraws, index, layout, i)?;
+            continue;
         } else {
-            !only_moved && b.plainly_patched(list, index, &mut origins, i, edits)
+            b.plainly_patched(list, index, &mut origins, i, edits)
         };
         if plainly {
             continue;
