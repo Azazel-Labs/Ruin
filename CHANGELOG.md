@@ -341,6 +341,10 @@ game's `Cargo.toml`, the macro looked for a dependency that the game doesn't hav
   went a step further down than it had to, and so did a box with `clear` that keeps beside floats.
 - Godot: in a window that the project stretches, a page is drawn with the window's own pixels. Its text lost rows of
   pixels before, or was blurred.
+- An image named through a custom property loads with the page's others: `--art: url(card.png)` shown by
+  `background-image: var(--art)`, in a style sheet or a `style` attribute, was never read from its file, so nothing
+  was drawn and nothing said why. One that an `@function` or an `@property` rule names loads too. So do pictures in
+  `mask` and `content`, which are new: an icon with `mask: var(--icon)` is drawn.
 - An image that `max-width`, `max-height`, `min-width` or `min-height` limits keeps its shape, in a line, a block, a
   flexbox, a grid or placed by its insets: a 200 by 100 image with `max-width: 100px` is 50 pixels high. One with a
   `width` of its own keeps that when only its height is limited, and so does any box with an `aspect-ratio`.
@@ -445,6 +449,7 @@ game's `Cargo.toml`, the macro looked for a dependency that the game doesn't hav
   being drawn under them.
 - An underline goes on under letters that a negative margin puts past the end of their line. It stopped at the line's
   end.
+- A box shadow with an enormous spread or offset is drawn on the CPU too.
 - `z-index`, `order`, `line-clamp`, `steps()` and grid lines take whole numbers only as CSS writes them: `2`, and not
   `2.0` or `1e1`, which browsers drop as well.
 - A window where most of the page changes every frame, such as while it's resized, a list scrolls or many numbers
