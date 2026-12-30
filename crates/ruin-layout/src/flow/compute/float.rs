@@ -668,6 +668,20 @@ impl FloatContext {
             }
         };
 
+        // A float whose margin box has no width takes no room from what's beside it, so it has no segment: only
+        // rule 5 and `clear` go by it.
+        if floated_box.width <= 0.0 {
+            return PlacedFloatedBox {
+                id,
+                width: floated_box.width,
+                height: floated_box.height,
+                y: start_y,
+                x_inset: placed_inset,
+                area: None,
+                so_far: (0.0, 0),
+            };
+        }
+
         // Handle case where floated box is placed after all existing segments
         if start.is_none() {
             // Before the first float, the context is float-free all the way up: the first float
@@ -1144,6 +1158,10 @@ impl FloatContext {
         clear: Clear,
         after: Option<usize>,
     ) -> BfcSlot {
+        // Clearance clears past the bottom of floats on the relevant side, including
+        // those that occupy no segment
+        let min_y = min_y.max(self.cleared_threshold(clear).unwrap_or(f32::NEG_INFINITY));
+
         let margin_insets = containing_block_insets + margins;
         let no_float_width = self.available_width - margin_insets.left - margin_insets.right;
         let no_float_slot = BfcSlot {
@@ -1158,10 +1176,6 @@ impl FloatContext {
         if !self.has_active_floats(min_y) {
             return no_float_slot;
         }
-
-        // Clearance clears past the bottom of floats on the relevant side, including
-        // zero-sized floats which occupy no segment
-        let min_y = min_y.max(self.cleared_threshold(clear).unwrap_or(f32::NEG_INFINITY));
 
         // The min starting segment index
         let at_least = after.map(|idx| idx + 1).unwrap_or(0);

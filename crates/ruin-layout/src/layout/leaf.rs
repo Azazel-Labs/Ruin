@@ -782,11 +782,14 @@ impl Leaf {
             // What comes after the float is on its line too.
             line.width
         } else {
+            // So is what comes after it in an element whose text doesn't wrap.
+            let runs = self.content.runs.iter().skip_while(|r| r.range.end <= at);
+            let end = runs
+                .take_while(|r| r.spacing.nowrap)
+                .last()
+                .map_or(before.len(), |r| r.range.end);
             let glyphs = p.glyphs[line.glyphs.clone()].iter();
-            glyphs
-                .filter(|g| (g.cluster as usize) < before.len())
-                .map(|g| g.advance)
-                .sum()
+            glyphs.filter(|g| (g.cluster as usize) < end).map(|g| g.advance).sum()
         };
         LineAt {
             top: line.top,

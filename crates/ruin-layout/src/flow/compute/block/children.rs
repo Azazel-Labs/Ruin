@@ -257,8 +257,12 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
 
                     // In addition to the running flag, check the float context directly:
                     // floats placed by the subtree of a preceding in-flow sibling (in the same
-                    // BFC) are not reflected in the flag
-                    if has_active_floats || block_ctx.has_active_floats(min_y) {
+                    // BFC) are not reflected in the flag. A float with no width is beside nothing, and may
+                    // still be one to clear.
+                    let clears = block_ctx
+                        .cleared_threshold(item.clear)
+                        .is_some_and(|bottom| bottom > min_y);
+                    if has_active_floats || clears || block_ctx.has_active_floats(min_y) {
                         let x_margins = FloatInsets::new(item_non_auto_margin.left, item_non_auto_margin.right);
                         // An auto width resolves to at least the negation of the margin sum
                         // (so that the margin box width is non-negative, per CSS2 §10.3.3)
@@ -275,7 +279,15 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
                             .or(item.min_size.height)
                             .unwrap_or(0.0)
                             .max(item.padding_border_sum.height);
-                        let fits_in_slot = |slot: &BfcSlot| {
+                        // A table and a replaced element are as wide as they make themselves in the slot, which
+                        // laying them out in it says (with the inputs of their final layout again).
+                        let sizes_itself = item.is_table || item.is_compressible_replaced;
+                        let fits_in_slot = |tree: &mut Tree, slot: &BfcSlot| {
+                            if sizes_itself {
+                                let inputs = item_inputs(tree, slot.stretch_width.max(min_auto_width).max(0.0));
+                                let width = tree.compute_child_layout(item.node_id, inputs).size.width;
+                                return width <= slot.border_width + FIT_TOLERANCE;
+                            }
                             let width = item
                                 .size
                                 .width
@@ -312,7 +324,7 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
                                     item.clear,
                                     after,
                                 );
-                                if !fits_in_slot(&slot) {
+                                if !fits_in_slot(tree, &slot) {
                                     return None;
                                 }
                                 let narrower_stretch_width = slot.stretch_width.max(min_auto_width).max(0.0);
@@ -336,7 +348,7 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
                             let Some(segment_id) = slot.segment_id else {
                                 break slot;
                             };
-                            if fits_in_slot(&slot)
+                            if fits_in_slot(tree, &slot)
                                 && let Some(slot) = fit_to_height(tree, slot, slot_segment)
                             {
                                 break slot;

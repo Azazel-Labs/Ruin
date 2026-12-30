@@ -111,3 +111,58 @@ fn text_after_a_block_goes_on_beside_a_float_in_the_text_before_it() {
     assert_eq!(p.result.texts.len(), 2);
     assert_eq!(p.result.texts[1].paragraph.lines[0].inset, [50.0, 0.0]);
 }
+
+#[test]
+fn a_float_in_text_that_does_not_wrap_goes_under_all_of_it() {
+    let css = "#p { margin: 0; width: 120px } i { float: right } b { white-space: nowrap; font-weight: 400 }";
+    let html = r#"<p id="p">one <b>two <i id="f"></i> three four five</b></p>"#;
+    let p = laid(html, css);
+    assert_eq!(p.by_id("f").rect.y, 40.0);
+    assert_eq!(
+        lines(&p),
+        [
+            ("one".to_string(), [0.0; 2]),
+            ("two three four five".to_string(), [0.0; 2])
+        ]
+    );
+    // One that has room for the float beside it keeps it there.
+    let p = laid(html, "#p { margin: 0 } i { float: right } b { white-space: nowrap }");
+    assert_eq!(p.by_id("f").rect.y, 0.0);
+}
+
+#[test]
+fn boxes_that_size_themselves_go_under_a_float_they_do_not_fit_beside() {
+    let css = "#p { width: 200px } i { float: left; width: 120px; height: 30px } td { padding: 0 }
+               table { border-spacing: 0 } canvas { display: block }";
+    // A table is as wide as its cells, whatever it asks for.
+    let table = |w: f32| {
+        format!(
+            r#"<div id="p"><i></i><table id="t" style="width: 10px"><tr><td><div style="width: {w}px; height: 5px"></div></td></tr></table></div>"#
+        )
+    };
+    assert_eq!(
+        laid(&table(70.0), css).by_id("t").rect,
+        Rect::new(120.0, 0.0, 70.0, 5.0)
+    );
+    assert_eq!(laid(&table(90.0), css).by_id("t").rect, Rect::new(0.0, 30.0, 90.0, 5.0));
+    // A picture has no lines to shorten, so it's beside a float or under it.
+    let picture = |w: u32| format!(r#"<div id="p"><i></i><canvas id="t" width="{w}" height="5"></canvas></div>"#);
+    assert_eq!(
+        laid(&picture(70), css).by_id("t").rect,
+        Rect::new(120.0, 0.0, 70.0, 5.0)
+    );
+    assert_eq!(laid(&picture(90), css).by_id("t").rect, Rect::new(0.0, 30.0, 90.0, 5.0));
+}
+
+#[test]
+fn a_float_with_no_width_takes_no_room() {
+    let css = "#p { width: 200px } i { float: left; width: 0; height: 30px } #t { overflow: hidden; height: 5px }";
+    let p = laid(r#"<div id="p"><i></i><div id="t"></div></div>"#, css);
+    assert_eq!(p.by_id("t").rect, Rect::new(0.0, 0.0, 200.0, 5.0));
+    // What clears it still goes under it.
+    let p = laid(
+        r#"<div id="p"><i></i><div id="t" style="clear: left"></div></div>"#,
+        css,
+    );
+    assert_eq!(p.by_id("t").rect.y, 30.0);
+}

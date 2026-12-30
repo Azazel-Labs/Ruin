@@ -272,6 +272,7 @@ impl Replaced {
             skipping::skipped_size(styles, node, style, &mut t);
         }
         if self.is_img(tree, node) {
+            t.contain |= crate::flow::Contain::REPLACED;
             self.img_size(tree, node, styles.natural_sizes.get(&node).copied(), &mut t);
             return t;
         }
@@ -292,12 +293,14 @@ impl Replaced {
             .element(node)
             .filter(|e| self.canvas.is_some() && Some(e.tag) == self.canvas)
         {
+            t.contain |= crate::flow::Contain::REPLACED;
             self.canvas_size(e, &mut t);
             return t;
         }
         let Some(e) = tree.element(node).filter(|_| self.sized_by_attributes(tree, node)) else {
             return t;
         };
+        t.contain |= crate::flow::Contain::REPLACED;
         let attr = |a: Option<Atom>| a.and_then(|a| e.attr(a)).map(|a| a.value.as_str());
         let ratio = attr(self.viewbox).filter(|_| Some(e.tag) == self.svg).and_then(|v| {
             let n: Vec<f32> = v
