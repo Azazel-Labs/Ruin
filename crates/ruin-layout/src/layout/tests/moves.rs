@@ -107,3 +107,34 @@ fn it_holds_what_is_placed_in_it_where_it_is() {
     let still = at("");
     assert_eq!(at("left: 7px; top: 3px"), (still.0 + 7.0, still.1 + 3.0));
 }
+
+/// CSS 2.2, 10.1: an inline element is the containing block of what's absolutely positioned in it, in a float or an inline
+/// block in it too, and its box is as tall as its font, out to its padding, whatever the line's height.
+#[test]
+fn an_inline_element_holds_what_is_positioned_in_its_floats_and_inline_blocks() {
+    let html = r#"<div id="d">one <span id="s">two <b class="ib"><i id="ib"></i></b><b class="float"><i id="f"></i></b><i id="a"></i>
+        <b class="ib"><i id="fixed"></i></b></span> four <b class="ib"><i id="after"></i></b></div>"#;
+    let css = "i { position: absolute; inset: 0 } #d { position: relative } #fixed { position: fixed }
+        #s { position: relative; padding: 1px 6px 3px 9px; border: 2px solid }";
+    let p = page(html, &format!("{CSS} {css}"), fixed(400.0, 300.0));
+    let (all, held) = (p.by_id("d").rect, p.by_id("a").rect);
+    // Three words, a space on each side of the boxes, two boxes, and the padding.
+    let t = letters(&p);
+    let at = |c: char| t.iter().find(|l| l.0 == c).unwrap().1;
+    assert!(near(held.x, at('t') - 9.0), "{held:?}");
+    // The font's ascent and descent, not the 20 px of the line.
+    assert!(held.h > 4.0 + 16.0 && !near(held.h, 24.0), "{held:?}");
+    for id in ["ib", "f"] {
+        assert_eq!(p.by_id(id).rect, held, "{id}");
+    }
+    assert_eq!(p.by_id("fixed").rect, Rect::new(0.0, 0.0, 400.0, 300.0));
+    assert_eq!(p.by_id("after").rect, all);
+    // Raised, it takes what's in it with it.
+    let raised = page(
+        html,
+        &format!("{CSS} {css} #s {{ vertical-align: 5px }}"),
+        fixed(400.0, 300.0),
+    );
+    let now = raised.by_id("f").rect;
+    assert!(near(now.h, held.h) && near(now.y, held.y), "{now:?} {held:?}");
+}

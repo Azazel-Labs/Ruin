@@ -17,12 +17,14 @@ pub(crate) struct InlineBuilder {
     /// Its inline boxes' elements, in order, for the builder to make their boxes.
     pub(crate) objects: Vec<NodeId>,
     /// The floats and positioned boxes in it, in order, and the byte offset of each in the text, with
-    /// [`BLOCK_LEVEL`] set for a positioned box that was a block, and the inline element in it that is a positioned
-    /// box's containing block, if one is.
-    pub(crate) floats: Vec<(NodeId, u32, Option<NodeId>)>,
+    /// [`BLOCK_LEVEL`] set for a positioned box that was a block, and the inline element in it that is the containing
+    /// block of a positioned box, or of those in a float, if one is.
+    pub(crate) floats: Vec<(NodeId, u32, Option<Holder>)>,
     /// The positioned inline elements being read, innermost last: the containing blocks of absolutely positioned
     /// boxes in them.
-    pub(crate) holders: Vec<NodeId>,
+    pub(crate) holders: Vec<Holder>,
+    /// Which of `objects` are in one of those, and which it is.
+    pub(crate) boxes_held: Vec<(usize, Holder)>,
     /// Where its preserved tabs are: the byte offset of the space standing for each, in order.
     pub(crate) tabs: Vec<usize>,
     /// Whether a letter or digit came since the last whitespace, for `text-transform: capitalize`.
@@ -385,6 +387,7 @@ impl InlineBuilder {
         self.objects.clear();
         self.floats.clear();
         self.holders.clear();
+        self.boxes_held.clear();
         self.tabs.clear();
         self.edges.clear();
         self.sided.clear();
