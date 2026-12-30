@@ -460,6 +460,24 @@ pub enum TextDirection {
     Rtl,
 }
 
+/// `unicode-bidi`: how the text in an inline element is put in order with the text around it, where some of it reads
+/// from the right. Not inherited.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UnicodeBidi {
+    #[default]
+    Normal,
+    /// In the element's `direction`, as part of the text around it.
+    Embed,
+    /// In the element's `direction`, apart from the text around it, which goes around it as around an image.
+    Isolate,
+    /// Every letter in the element's `direction`, whichever way it's usually read.
+    BidiOverride,
+    /// `isolate` and `bidi-override`.
+    IsolateOverride,
+    /// Apart from the text around it, in the direction of its first letter that has one.
+    Plaintext,
+}
+
 /// `vertical-align`: where an inline element, inline box or image sits up and down in its line, against its
 /// parent's baseline and font. Not inherited, but what's in the element moves with it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -899,6 +917,8 @@ pub struct ComputedStyle {
     pub line_height: LineHeight,
     pub text_align: TextAlign,
     pub direction: TextDirection,
+    /// `unicode-bidi` (not inherited).
+    pub unicode_bidi: UnicodeBidi,
     /// `writing-mode` (inherited): applied before the declarations that resolve against it, as `direction` is.
     pub writing_mode: WritingMode,
     pub text_orientation: TextOrientation,
@@ -1249,6 +1269,7 @@ impl ComputedStyle {
             line_height: LineHeight::Normal,
             text_align: TextAlign::Start,
             direction: TextDirection::Ltr,
+            unicode_bidi: UnicodeBidi::Normal,
             writing_mode: WritingMode::HorizontalTb,
             text_orientation: TextOrientation::Mixed,
             text_combine: TextCombine::None,

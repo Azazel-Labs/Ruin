@@ -24,7 +24,8 @@ use crate::style::Styles;
 use crate::style::computed::{
     AlignSafety, Aligned, BoxSizing, Clear, ComputedStyle, ContentAlign, Display, FlexDirection, FlexWrap, Float,
     GridAutoFlow, ItemAlign, Language, LineBreak, Overflow, OverflowWrap, Position, TextAlign, TextDirection,
-    TextTransform, VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, holds_fixed, may_fade, stacks,
+    TextTransform, UnicodeBidi, VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, holds_fixed, may_fade,
+    stacks,
 };
 use crate::style::corner;
 use crate::style::transition::layout::{MARGINS, PADDINGS, non_negative};
@@ -82,7 +83,8 @@ use convert::*;
 use first_line::FirstLine;
 pub use font_features::font_features;
 pub use frame::Frame;
-use inline_builder::InlineBuilder;
+pub use inline_builder::is_control;
+use inline_builder::{InlineBuilder, block_embed, embed, reads_from_right};
 pub use layouter::*;
 use leaf::*;
 use sizing::*;

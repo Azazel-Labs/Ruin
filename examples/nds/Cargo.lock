@@ -394,6 +394,7 @@ dependencies = [
  "profiling",
  "ruin-css",
  "smallvec",
+ "unicode-bidi",
 ]
 
 [[package]]

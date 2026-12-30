@@ -150,6 +150,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.line_height != b.line_height
         || a.text_align != b.text_align
         || a.direction != b.direction
+        || a.unicode_bidi != b.unicode_bidi
         || a.writing_mode != b.writing_mode
         || a.text_orientation != b.text_orientation
         || a.text_combine != b.text_combine

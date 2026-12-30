@@ -55,7 +55,6 @@ pub const NOT_YET: &[&str] = &[
     "text-rendering",
     "text-size-adjust",
     "text-spacing-trim",
-    "unicode-bidi",
     "view-transition-scope",
     "zoom",
 ];

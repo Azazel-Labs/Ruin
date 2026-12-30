@@ -606,6 +606,7 @@ pub(super) fn apply(
         "line-height" => copy!(line_height),
         "text-align" => copy!(text_align),
         "direction" => copy!(direction),
+        "unicode-bidi" => copy!(unicode_bidi),
         "writing-mode" => copy!(writing_mode),
         "text-orientation" => copy!(text_orientation),
         "text-combine-upright" => copy!(text_combine),

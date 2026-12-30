@@ -1183,6 +1183,14 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             out,
             Decl::Direction(kw!("ltr" => TextDirection::Ltr, "rtl" => TextDirection::Rtl)),
         ),
+        "unicode-bidi" => push(
+            out,
+            Decl::UnicodeBidi(kw!("normal" => UnicodeBidi::Normal, "embed" => UnicodeBidi::Embed,
+            "isolate" => UnicodeBidi::Isolate,
+            "bidi-override" => UnicodeBidi::BidiOverride,
+            "isolate-override" => UnicodeBidi::IsolateOverride,
+            "plaintext" => UnicodeBidi::Plaintext)),
+        ),
         "writing-mode" => push(
             out,
             Decl::WritingMode(kw!("horizontal-tb" => WritingMode::HorizontalTb,
