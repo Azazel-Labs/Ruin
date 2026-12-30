@@ -144,6 +144,17 @@ fn sticks_to_boxes(c: char) -> bool {
         || matches!(c, '\u{ff3b}'..='\u{ff3d}' | '\u{ff5b}'..='\u{ff65}')
 }
 
+/// Whether Unicode keeps `c` on the line of what's after it even with spaces between them: what opens brackets and quotes.
+fn sticks_past_spaces(c: char) -> bool {
+    matches!(
+        c,
+        '(' | '[' | '{' | '\u{a1}' | '\u{ab}' | '\u{bf}' | '\u{2018}' | '\u{201a}'..='\u{201c}'
+    ) || matches!(
+        c,
+        '\u{201e}' | '\u{201f}' | '\u{2039}' | '\u{3008}' | '\u{300a}' | '\u{300c}' | '\u{300e}' | '\u{3010}'
+    ) || matches!(c, '\u{ff08}' | '\u{ff3b}' | '\u{ff5b}' | '\u{ff5f}' | '\u{ff62}')
+}
+
 impl InlineBuilder {
     /// Starts an element whose text is put in order by `embed`.
     pub(crate) fn embed(&mut self, embed: Embed) {
@@ -314,8 +325,14 @@ impl InlineBuilder {
     /// An inline box, in the font and size of the text it's in (its line is at least as tall as that text's): a
     /// U+FFFC that is a run of its own.
     pub(crate) fn inline_box(&mut self, node: NodeId, style: (InlineStyle, f32)) {
-        if !style.0.spacing.nowrap && self.text.ends_with(sticks_to_boxes) {
-            self.text.push(MAY_BREAK);
+        if !style.0.spacing.nowrap {
+            if self.text.ends_with(sticks_to_boxes) {
+                self.text.push(MAY_BREAK);
+            } else if let Some(at) = self.tail.filter(|&at| self.text[..at].ends_with(sticks_past_spaces)) {
+                // Before the space, which still ends its line and so has no width there.
+                self.text.insert(at, MAY_BREAK);
+                self.shift(|i| if i > at { i + MAY_BREAK.len_utf8() } else { i });
+            }
         }
         self.begin(style);
         self.open();
@@ -375,7 +392,11 @@ impl InlineBuilder {
         debug_assert_eq!(self.text.as_bytes()[at], b' ');
         // It's the last byte, but for controls after it.
         self.text.remove(at);
-        let moved = |i: usize| if i > at { i - 1 } else { i };
+        self.shift(|i| if i > at { i - 1 } else { i });
+    }
+
+    /// Has all it knows by its place in the text where `moved` says that place is now.
+    fn shift(&mut self, moved: impl Fn(usize) -> usize) {
         for start in &mut self.starts {
             start.0 = moved(start.0);
         }

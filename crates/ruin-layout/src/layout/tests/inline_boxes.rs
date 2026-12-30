@@ -131,6 +131,19 @@ fn lines_break_between_inline_boxes() {
     assert!(r("b").x >= r("a").right());
 }
 
+/// Unicode keeps a bracket that opens on the line of what's after it, spaces and all. CSS lets a line break at a box.
+#[test]
+fn a_line_breaks_between_a_bracket_and_a_box_after_its_space() {
+    let p = page(
+        r#"<div id="p"><i id="a"></i>( <i id="b"></i></div>"#,
+        &format!("{CSS} #p {{ width: 60px }} i {{ display: inline-block; width: 45px; height: 10px }}"),
+        fixed(400.0, 300.0),
+    );
+    let r = |id| p.by_id(id).rect;
+    assert!(r("b").y > r("a").y);
+    assert_eq!(r("b").x, r("a").x);
+}
+
 #[test]
 fn a_tall_inline_box_makes_its_line_tall() {
     let p = page(
