@@ -537,12 +537,14 @@ jobs:
           cargo clippy --all-targets --locked -- -D warnings
           cargo clippy --no-default-features --all-targets --locked -- -D warnings
           cargo test --no-default-features --locked
-      # The nightly uses it in Google's TV emulator, with a remote's keys.
+      # The nightly uses it in Google's TV emulator, with a remote's keys, and in Apple's simulator.
       - name: Check the sample for TVs
         working-directory: examples/tv
         run: |
+          rustup target add aarch64-apple-tvos-sim
           cargo fmt --all --check
           cargo clippy --all-targets --locked -- -D warnings
+          cargo clippy --bin lamplight --target aarch64-apple-tvos-sim --locked -- -D warnings
           cargo test --locked
       # The nightly uses it in real terminals.
       - name: Check the sample for terminals
@@ -602,8 +604,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: macOS and iOS
-            targets: aarch64-apple-darwin aarch64-apple-ios
+          - name: macOS, iOS and tvOS
+            targets: aarch64-apple-darwin aarch64-apple-ios aarch64-apple-tvos
           - name: Android and HarmonyOS
             targets: aarch64-linux-android armv7-linux-androideabi aarch64-unknown-linux-ohos
           - name: musl and RISC-V Linux
@@ -660,6 +662,12 @@ jobs:
               # DEBT(until winit 0.31 is out): this checks no window for HarmonyOS. The sample has its own (examples/harmony),
               # which the nightly builds.
               *ohos*)
+                echo "-- $target without a window"
+                cargo check "${crates[@]}" --no-default-features --features "$ui,ruin/bind,ruin/wgpu" --target "$target" --locked
+                continue
+                ;;
+              # DEBT(until winit has windows for tvOS): this checks no window for it. The sample has its own (examples/tv).
+              *tvos*)
                 echo "-- $target without a window"
                 cargo check "${crates[@]}" --no-default-features --features "$ui,ruin/bind,ruin/wgpu" --target "$target" --locked
                 continue

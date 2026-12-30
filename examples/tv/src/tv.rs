@@ -1,7 +1,7 @@
 //! The app, which knows the page and the remote's keys, and nothing of the TV.
 
 use ruin::document::FocusFrom;
-use ruin::{Document, EventKind, NodeId, User};
+use ruin::{Document, EventKind, Input, Key, NodeId, Swipe, User};
 
 use crate::shows::{ROWS, SHOWS};
 
@@ -19,6 +19,8 @@ struct Playing {
     controls: f64,
     /// The seconds shown.
     said: Option<u64>,
+    /// Where the bar is, which goes by tens: a show keeps its own seconds.
+    bar: f64,
 }
 
 pub struct Tv {
@@ -31,6 +33,10 @@ pub struct Tv {
     /// How far each show has been watched, in seconds.
     watched: [f64; SHOWS.len()],
     playing: Option<Playing>,
+    /// Where the finger was on the remote.
+    finger: Option<(f32, f32)>,
+    /// How far the show with the focus leans toward where the finger goes.
+    lean: (f32, f32),
 }
 
 impl Tv {
@@ -68,6 +74,8 @@ impl Tv {
             at: None,
             watched,
             playing: None,
+            finger: None,
+            lean: (0.0, 0.0),
         };
         for show in 0..SHOWS.len() {
             tv.show_watched(doc, show);
@@ -76,8 +84,8 @@ impl Tv {
         tv
     }
 
-    /// Takes a key of the remote's going down. The page leaves it the arrows (`navkeys`), and has Enter by itself while
-    /// nothing plays. Returns `false` when it closes the app.
+    /// Takes a key of the remote's going down, before the page. The page has the arrows, and Enter while nothing plays:
+    /// [`Tv::frame`] hears what they did. Returns `false` when it closes the app.
     pub fn key(&mut self, doc: &mut Document, key: &str) -> bool {
         let Some(playing) = &mut self.playing else {
             let Some((row, at)) = self.at else {
@@ -91,10 +99,6 @@ impl Tv {
                     }
                     self.focus(doc, if at == 0 { 0 } else { row }, 0);
                 }
-                "ArrowLeft" if at > 0 => self.focus(doc, row, at - 1),
-                "ArrowRight" if at + 1 < self.rows[row].len() => self.focus(doc, row, at + 1),
-                "ArrowUp" if row > 0 => self.focus(doc, row - 1, self.left[row - 1]),
-                "ArrowDown" if row + 1 < self.rows.len() => self.focus(doc, row + 1, self.left[row + 1]),
                 "MediaPlayPause" | "MediaPlay" => self.play(doc, self.rows[row][at].1),
                 _ => {}
             }
@@ -107,8 +111,6 @@ impl Tv {
             "Enter" | "MediaPlayPause" => playing.paused = !playing.paused,
             "MediaPlay" => playing.paused = false,
             "MediaPause" => playing.paused = true,
-            "ArrowLeft" => self.watched[show] -= 10.0,
-            "ArrowRight" => self.watched[show] += 10.0,
             "MediaRewind" => self.watched[show] -= 60.0,
             "MediaFastForward" => self.watched[show] += 60.0,
             _ => {}
@@ -117,8 +119,51 @@ impl Tv {
         true
     }
 
-    /// A frame, `seconds` after the last: takes what was pressed on the page, and goes on playing.
+    /// Takes a finger on the remote's touch surface, for a remote with one. It goes along the shows as the arrows do, and
+    /// moves the bar while the show is paused. While it plays, a finger that moves shows the controls alone. It can come
+    /// each frame, with no finger too.
+    pub fn swipe(&mut self, doc: &mut Document, swipe: Swipe) {
+        let moved = swipe.at.is_some() && swipe.at != self.finger;
+        self.finger = swipe.at;
+        let playing = self.playing.as_mut().filter(|p| !p.paused);
+        let swipe = playing.map_or(swipe, |playing| {
+            if moved {
+                playing.controls = CONTROLS;
+            }
+            Swipe::lifted()
+        });
+        doc.input(User::FIRST, Input::Swipe(swipe));
+    }
+
+    /// An arrow in the rows, from a key or a finger: `navkeys` leaves them to the app, for each row to stay where it was
+    /// left.
+    fn arrow(&mut self, doc: &mut Document, key: Key) {
+        let Some((row, at)) = self.at else { return };
+        match key {
+            Key::Left if at > 0 => self.focus(doc, row, at - 1),
+            Key::Right if at + 1 < self.rows[row].len() => self.focus(doc, row, at + 1),
+            Key::Up if row > 0 => self.focus(doc, row - 1, self.left[row - 1]),
+            Key::Down if row + 1 < self.rows.len() => self.focus(doc, row + 1, self.left[row + 1]),
+            _ => {}
+        }
+    }
+
+    /// A frame, `seconds` after the last: takes what was done on the page, and goes on playing.
     pub fn frame(&mut self, doc: &mut Document, seconds: f64) {
+        if self.playing.is_none() {
+            let arrows: Vec<Key> = doc
+                .events()
+                .iter()
+                .filter_map(|e| match e.kind {
+                    EventKind::Key { key, .. } => Some(key),
+                    _ => None,
+                })
+                .collect();
+            for key in arrows {
+                self.arrow(doc, key);
+            }
+        }
+        self.lean(doc);
         let pressed = doc
             .events()
             .iter()
@@ -131,6 +176,16 @@ impl Tv {
         }
         let Some(playing) = &mut self.playing else { return };
         let (show, paused) = (playing.show, playing.paused);
+        let bar = doc.element_by_id("bar");
+        let moved = doc
+            .events()
+            .iter()
+            .any(|e| Some(e.node) == bar && matches!(e.kind, EventKind::Edited));
+        if moved && let Some(to) = bar.and_then(|bar| doc.value(bar)?.parse::<f64>().ok()) {
+            self.watched[show] = (self.watched[show] + to - playing.bar).clamp(0.0, SHOWS[show].length);
+            playing.bar = to;
+            playing.controls = CONTROLS;
+        }
         if !paused {
             playing.controls -= seconds;
             self.watched[show] = (self.watched[show] + seconds).min(SHOWS[show].length);
@@ -144,9 +199,9 @@ impl Tv {
         if !quiet && playing.said != Some(now) {
             playing.said = Some(now);
             say(doc, "time", &clock(now));
-            let part = 100.0 * self.watched[show] / SHOWS[show].length;
-            if let Some(bar) = doc.element_by_id("bar").and_then(|bar| doc.tree().children(bar).next()) {
-                doc.set_attr(bar, "style", Some(&format!("width: {part:.2}%")));
+            if let Some(bar) = bar {
+                doc.set_value(bar, &now.to_string());
+                playing.bar = doc.value(bar).and_then(|v| v.parse().ok()).unwrap_or_default();
             }
         }
         if self.watched[show] >= SHOWS[show].length {
@@ -173,10 +228,14 @@ impl Tv {
         let Some((node, show)) = self.rows.get(row).and_then(|r| r.get(at)).copied() else {
             return;
         };
-        let before = self
-            .at
-            .and_then(|(row, at)| self.rows.get(row)?.get(at))
-            .map(|(_, show)| *show);
+        let before = self.at.and_then(|(row, at)| self.rows.get(row)?.get(at)).copied();
+        if let Some((old, _)) = before
+            && old != node
+            && self.lean != (0.0, 0.0)
+        {
+            doc.set_attr(old, "style", None);
+            self.lean = (0.0, 0.0);
+        }
         self.at = Some((row, at));
         self.left[row] = at;
         doc.focus(User::FIRST, Some(node), FocusFrom::Keyboard);
@@ -187,7 +246,7 @@ impl Tv {
         if let Some(shelf) = doc.tree().get(node).and_then(|n| n.parent()) {
             doc.scroll_to(shelf, (at as f32 * 210.0, 0.0));
         }
-        if before == Some(show) {
+        if before.is_some_and(|(_, old)| old == show) {
             return;
         }
         let show = &SHOWS[show];
@@ -197,17 +256,35 @@ impl Tv {
         put(doc, "behind", show.art);
     }
 
+    /// Leans the show with the focus toward where the finger goes: the remote answers before it does anything.
+    fn lean(&mut self, doc: &mut Document) {
+        let lean = doc.swipe_lean(User::FIRST);
+        if lean == self.lean {
+            return;
+        }
+        self.lean = lean;
+        if let Some((row, at)) = self.at {
+            let style = format!("translate: {:.1}px {:.1}px", lean.0 * 5.0, lean.1 * 5.0);
+            doc.set_attr(self.rows[row][at].0, "style", Some(&style));
+        }
+    }
+
     fn play(&mut self, doc: &mut Document, show: usize) {
         self.playing = Some(Playing {
             show,
             paused: false,
             controls: CONTROLS,
             said: None,
+            bar: 0.0,
         });
         put(doc, "picture", SHOWS[show].art);
         say(doc, "playing", SHOWS[show].name);
         say(doc, "length", &clock(SHOWS[show].length as u64));
         self.open(doc, true);
+        if let Some(bar) = doc.element_by_id("bar") {
+            doc.set_attr(bar, "max", Some(&SHOWS[show].length.to_string()));
+            doc.focus(User::FIRST, Some(bar), FocusFrom::Keyboard);
+        }
     }
 
     fn stop(&mut self, doc: &mut Document) {
@@ -216,6 +293,9 @@ impl Tv {
         }
         self.open(doc, false);
         put(doc, "picture", "");
+        if let Some((row, at)) = self.at {
+            self.focus(doc, row, at);
+        }
     }
 
     fn open(&self, doc: &mut Document, open: bool) {

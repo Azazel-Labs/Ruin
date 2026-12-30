@@ -31,7 +31,7 @@ const IOS_LOWERED: f64 = 0.15;
 
 /// How far down, in em, the pictures of a font are drawn: the platform's own emoji go where the platform puts them.
 pub(super) fn lowered(family: &str, system: bool) -> f64 {
-    let ios = cfg!(target_os = "ios") && system && family == "apple color emoji";
+    let ios = IOS && system && family == "apple color emoji";
     if ios { IOS_LOWERED } else { 0.0 }
 }
 
@@ -318,7 +318,7 @@ mod tests {
     #[test]
     fn only_the_phones_own_emoji_are_lowered() {
         let own = lowered("apple color emoji", true);
-        assert_eq!(own, if cfg!(target_os = "ios") { IOS_LOWERED } else { 0.0 });
+        assert_eq!(own, if IOS { IOS_LOWERED } else { 0.0 });
         assert_eq!(lowered("apple color emoji", false), 0.0, "one the page brought");
         assert_eq!(lowered("noto color emoji", true), 0.0);
     }

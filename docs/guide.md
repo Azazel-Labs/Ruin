@@ -2033,6 +2033,15 @@ emulator only, not on a real TV yet.
 - The TV sleeps in the middle of a film unless the app asks it not to: the sample does while a show plays, and stops
   asking when it's paused.
 
+**On Apple TV** the same sample opens its own window, as winit has none there yet: `cargo xtask ios --run examples/tv`,
+on a Mac, opens it in the Apple TV simulator that's running. Its `src/apple.rs` is the part to copy. It hasn't run on a
+real Apple TV yet.
+
+- **The remote has a touch surface.** [`Input::Swipe`](input.md#remotes) takes the finger on it: a swipe goes along the
+  rows and on when it's flicked, and a slider follows it.
+- **Its Back button** comes to the app first, which passes it on to the system when there's nowhere to go back to.
+- **An app has no files that stay.** The sample keeps where each show was left in the system's settings for the app.
+
 ### Electronic paper
 
 An e-paper panel shows black and white, or a few grays or inks, and keeps its picture without power. A new picture takes

@@ -1,5 +1,5 @@
-//! `cargo xtask ios`: builds an app of Ruin's for the iOS simulator with Rust and Xcode's command line tools, no Xcode
-//! project, and opens it in the simulator that's running.
+//! `cargo xtask ios`: builds an app of Ruin's for the iPhone, iPad or Apple TV simulator with Rust and Xcode's command
+//! line tools, no Xcode project, and opens it in the simulator that's running.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -8,6 +8,52 @@ use crate::ran;
 
 /// The sample app, built when no other is named.
 const SAMPLE: &str = "examples/ios";
+
+/// What the app is for, as its Info.plist says.
+struct System {
+    /// As `simctl` calls it.
+    name: &'static str,
+    /// Rust's target for the simulator on a Mac with Apple's chip, and on one with Intel's where Rust has one ready.
+    targets: (&'static str, Option<&'static str>),
+    /// What Rust reads the oldest version the app runs on from.
+    oldest: &'static str,
+}
+
+const IOS: System = System {
+    name: "iOS",
+    targets: ("aarch64-apple-ios-sim", Some("x86_64-apple-ios")),
+    oldest: "IPHONEOS_DEPLOYMENT_TARGET",
+};
+const TVOS: System = System {
+    name: "tvOS",
+    targets: ("aarch64-apple-tvos-sim", None),
+    oldest: "TVOS_DEPLOYMENT_TARGET",
+};
+
+impl System {
+    fn of(xml: &str) -> System {
+        let families = xml
+            .split_once("<key>UIDeviceFamily</key>")
+            .and_then(|(_, after)| after.split("</array>").next());
+        // 1 and 2 are the iPhone and the iPad.
+        if families.is_some_and(|f| f.contains("<integer>3</integer>")) {
+            TVOS
+        } else {
+            IOS
+        }
+    }
+}
+
+/// The simulator of `system` that's running, in what `simctl list devices booted` says.
+fn booted<'a>(list: &'a str, system: &str) -> Option<&'a str> {
+    let ours = format!("-- {system} ");
+    let mut lines = list.lines().skip_while(|line| !line.starts_with(&ours)).skip(1);
+    // Every version of the system has a heading, and one with nothing under it can come first.
+    let device =
+        lines.find(|line| line.contains("(Booted)") || (line.starts_with("--") && !line.starts_with(&ours)))?;
+    let id = device.trim_end().strip_suffix("(Booted)")?.trim_end();
+    id.rsplit('(').next()?.strip_suffix(')')
+}
 
 #[derive(Debug, Default, PartialEq)]
 struct Args {
@@ -34,12 +80,12 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
 pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
     let args = parse(args)?;
     if std::env::consts::OS != "macos" {
-        return Err("iOS apps build on a Mac with Xcode only".into());
+        return Err("apps for iOS and tvOS build on a Mac with Xcode only".into());
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .ok_or("xtask isn't in a workspace")?;
-    let (bundle, id) = build(&args.app.unwrap_or_else(|| root.join(SAMPLE)), args.inspect)?;
+    let (bundle, id, system) = build(&args.app.unwrap_or_else(|| root.join(SAMPLE)), args.inspect)?;
     println!("{}", bundle.display());
     if args.run {
         let simctl = || {
@@ -47,9 +93,19 @@ pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
             xcrun.arg("simctl");
             xcrun
         };
-        ran(simctl().args(["install", "booted"]).arg(&bundle))
-            .map_err(|e| format!("{e}: is a simulator running? Open the Simulator app first"))?;
-        ran(simctl().args(["launch", "--terminate-running-process", "booted", &id]))?;
+        let list = simctl()
+            .args(["list", "devices", "booted"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        let list = String::from_utf8_lossy(&list.stdout);
+        let device = booted(&list, system.name).ok_or_else(|| {
+            format!(
+                "no {} simulator is running: open one in the Simulator app first",
+                system.name
+            )
+        })?;
+        ran(simctl().args(["install", device]).arg(&bundle))?;
+        ran(simctl().args(["launch", "--terminate-running-process", device, &id]))?;
         if args.inspect {
             println!("look into it with `ruin inspect 127.0.0.1:7878`");
         }
@@ -57,22 +113,26 @@ pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
     Ok(())
 }
 
-/// Builds the app in `app` for the simulator on this Mac, with its feature `inspect` or not, and returns its bundle and the bundle's identifier.
-fn build(app: &Path, inspect: bool) -> Result<(PathBuf, String), String> {
+/// Builds the app in `app` for the simulator on this Mac, with its feature `inspect` or not, and returns its bundle, the
+/// bundle's identifier and what it's for.
+fn build(app: &Path, inspect: bool) -> Result<(PathBuf, String, System), String> {
     let plist = app.join("Info.plist");
     let xml = std::fs::read_to_string(&plist).map_err(|e| format!("can't read {}: {e}", plist.display()))?;
     let named = |key: &str| string(&xml, key).ok_or_else(|| format!("{} has no {key}", plist.display()));
     let (id, program) = (named("CFBundleIdentifier")?, named("CFBundleExecutable")?);
-    let triple = match std::env::consts::ARCH {
-        "aarch64" => "aarch64-apple-ios-sim",
-        _ => "x86_64-apple-ios",
+    let system = System::of(&xml);
+    let triple = match (std::env::consts::ARCH, system.targets) {
+        ("aarch64", (target, _)) | (_, (_, Some(target))) => target,
+        _ => return Err(format!("a {} app builds on a Mac with Apple's chip only", system.name)),
     };
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut build = Command::new(cargo);
-    build.current_dir(app).args(["build", "--release", "--target", triple]);
+    build
+        .current_dir(app)
+        .args(["build", "--release", "--target", triple, "--bin", program]);
     build.args(inspect.then_some("--features=inspect"));
     if let Some(oldest) = string(&xml, "MinimumOSVersion") {
-        build.env("IPHONEOS_DEPLOYMENT_TARGET", oldest);
+        build.env(system.oldest, oldest);
     }
     ran(&mut build)?;
     let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| app.join("target"), PathBuf::from);
@@ -86,7 +146,7 @@ fn build(app: &Path, inspect: bool) -> Result<(PathBuf, String), String> {
     std::fs::copy(&plist, bundle.join("Info.plist")).map_err(failed)?;
     // For this Mac only: a phone wants a developer's signature.
     ran(Command::new("codesign").args(["--force", "--sign", "-"]).arg(&bundle))?;
-    Ok((bundle, id.to_owned()))
+    Ok((bundle, id.to_owned(), system))
 }
 
 /// The string `key` has in a property list.
@@ -117,5 +177,28 @@ mod tests {
         let program = string(&xml, "CFBundleExecutable").unwrap();
         assert!(cargo.contains(&format!("name = \"{program}\"")));
         assert_eq!(string(&xml, "UILaunchScreen"), None, "it's not a string");
+        assert_eq!(System::of(&xml).name, "iOS");
+    }
+
+    #[test]
+    fn a_tvs_app_goes_to_the_tv_that_runs() {
+        let app = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/tv");
+        let xml = std::fs::read_to_string(app.join("Info.plist")).unwrap();
+        assert_eq!(System::of(&xml).name, "tvOS");
+        let list = "== Devices ==\n-- iOS 26.2 --\n    iPhone 17 (0A-1) (Booted) \n-- tvOS 26.1 --\n-- tvOS 26.2 --\n    \
+                    Apple TV 4K (3rd generation) (0B-2) (Booted) \n";
+        assert_eq!(
+            (booted(list, "iOS"), booted(list, "tvOS")),
+            (Some("0A-1"), Some("0B-2"))
+        );
+        let phone = &list[..list.find("-- tvOS").unwrap()];
+        assert_eq!(booted(phone, "tvOS"), None);
+        assert_eq!(
+            booted(
+                "== Devices ==\n-- iOS 26.2 --\n-- tvOS 26.2 --\n    TV (0B-2) (Booted)\n",
+                "iOS"
+            ),
+            None
+        );
     }
 }

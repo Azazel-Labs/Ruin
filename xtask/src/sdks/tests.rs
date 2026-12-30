@@ -162,6 +162,7 @@ fn every_target_the_samples_name_is_in_the_list() {
         ("examples/wear/README.md", "armv7-linux-androideabi"),
         ("examples/ios/README.md", "aarch64-apple-ios-sim"),
         ("examples/harmony/README.md", "aarch64-unknown-linux-ohos"),
+        ("examples/tv/README.md", "aarch64-apple-tvos-sim"),
     ] {
         assert!(read(sample).contains(target), "{sample}");
         assert!(matches!(tool(target).unwrap().how, How::Rust(RustPart::Target)));

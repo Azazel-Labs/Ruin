@@ -7,9 +7,10 @@ name: Nightly
 # tests that need no GPU, iOS, Android and RISC-V Linux a build of the C library, the sample installer a run on Linux
 # with no desktop in a virtual machine, the launcher for handhelds one with their processor and buttons, the Game Boy
 # Advance, Nintendo DS, Pebble, Flipper Zero, TI-89 and NumWorks examples a run in an emulator, the ESP32, e-paper and
-# PaperS3 examples a run in Espressif's emulator of their chips, the watch, car and TV samples a run in Google's emulators, and
-# the terminal's a run in Kitty and xterm. The samples for Godot, Bevy, macroquad and Rhai are built and tested in
-# their engines. The CSS tests that browser makers share run too.
+# PaperS3 examples a run in Espressif's emulator of their chips, the watch, car and TV samples a run in Google's
+# emulators, the TV sample one in Apple's simulator too, and the terminal's a run in Kitty and xterm. The samples for
+# Godot, Bevy, macroquad and Rhai are built and tested in their engines. The CSS tests that browser makers share run
+# too.
 #
 # Every release passes it on the `stabilize` branch first, where the Gauntlet workflow starts it (RELEASING.md). At night
 # it runs on main when it hasn't on main's newest commit. Run it by hand (Actions → Nightly → Run workflow) to check a
@@ -1514,7 +1515,7 @@ jobs:
     needs: changed
     if: needs.changed.outputs.run == 'true'
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
         with:
@@ -1535,6 +1536,23 @@ jobs:
         with:
           name: ios-pictures
           path: examples/ios/target/check
+          if-no-files-found: ignore
+      # The TV sample (examples/tv) with a remote's buttons. The iPhone's check speaks to whichever simulator runs, so this
+      # comes after it, with the iPhone's off.
+      - name: Use the TV sample in the Apple TV simulator
+        if: ${{ !cancelled() }}
+        run: |
+          xcrun simctl shutdown all
+          rustup target add aarch64-apple-tvos-sim
+          command -v xcodegen || brew install xcodegen
+          bash examples/tv/apple/check.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: apple-tv
+          path: |
+            examples/tv/apple/out/pictures
+            examples/tv/apple/out/*.log
           if-no-files-found: ignore
 
   # The watch sample (examples/wear) in Google's Wear OS emulator: the crown, a finger, the round and the dimmed screen, and

@@ -157,6 +157,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     target("x86_64-unknown-linux-ohos", "Rust for the HarmonyOS emulator on a PC"),
     target("aarch64-apple-ios", "Rust for iPhone"),
     target("aarch64-apple-ios-sim", "Rust for the iPhone simulator"),
+    target("aarch64-apple-tvos-sim", "Rust for the Apple TV simulator"),
     target("aarch64-apple-watchos", "Rust for Apple Watch"),
     target("aarch64-apple-watchos-sim", "Rust for the Apple Watch simulator"),
     target("riscv32imc-unknown-none-elf", "Rust for the ESP32-C3"),
@@ -458,8 +459,8 @@ pub(crate) const TOOLS: &[Tool] = &[
         version: Version::Is("26"),
         by_hand: &[(
             MAC,
-            "Install it from the App Store, which wants an Apple account, open it once to read its license, and add iOS \
-             and watchOS in Settings > Components",
+            "Install it from the App Store, which wants an Apple account, open it once to read its license, and add iOS, \
+             tvOS and watchOS in Settings > Components",
         )],
         elsewhere: "Apple has its SDKs for a Mac only",
         ..TOOL

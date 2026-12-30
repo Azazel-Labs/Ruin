@@ -73,6 +73,7 @@ GROUPS = {
     },
     "📺 TVs": {
         "tv": "Android TV or Google TV",
+        "apple-tv": "Apple TV",
     },
     "📖 E-readers": {
         "ereader": "reMarkable or Kobo",
@@ -118,9 +119,9 @@ OLD_OPTIONS = {"Web browser on a computer": "web", "Web browser on a phone or ta
 OPTIONS = {option: place for place, option in PLACES.items()} | OLD_OPTIONS
 # Where nobody has used Ruin on the real thing, as far as we know. The first rating of a place shows instead of this, so
 # nothing here has to change for it. Take a place out once one of us has tried it.
-UNTRIED = {"linux-console", "steam-deck", "stream-deck", "android", "ios", "linux-phone", "harmony", "tv", "ereader",
-           "wear", "apple-watch", "car", "vr", "vision-pro", "ray-ban-display", "even-g2", "nds", "3ds", "vita", "psp",
-           "handheld", "cloud-phone", "embedded", "playdate", "gba", "analogue-pocket", "pico",
+UNTRIED = {"linux-console", "steam-deck", "stream-deck", "android", "ios", "linux-phone", "harmony", "tv", "apple-tv",
+           "ereader", "wear", "apple-watch", "car", "vr", "vision-pro", "ray-ban-display", "even-g2", "nds", "3ds",
+           "vita", "psp", "handheld", "cloud-phone", "embedded", "playdate", "gba", "analogue-pocket", "pico",
            "flipper", "ti89", "numworks", "pebble", "epaper"}
 STARS = {
     "5 stars: great": 5,

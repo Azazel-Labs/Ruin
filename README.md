@@ -101,7 +101,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 📱 **Phones and tablets** | [Android](docs/guide.md#an-android-app) and [iOS](docs/guide.md#an-ios-app), with the system's own keyboard, clipboard, fonts and text size, [HarmonyOS](examples/harmony/README.md), with all but the clipboard so far, and [phones that run Linux itself](examples/linux-phone/README.md), with Phosh or Plasma Mobile |
 | 🌐 **The web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), on WebGPU or WebGL 2, or the CPU without them, and [phones with buttons](examples/cloud-phone/README.md) that get their apps from Cloud Phone's servers |
 | 🎮 **Game engines** | [Unreal](examples/unreal/README.md), [Unity](examples/unity/README.md), [Godot](examples/godot/README.md), [Bevy](examples/bevy/README.md), [Lumina](examples/lumina/README.md), [macroquad](examples/macroquad/README.md), or [your own](docs/engines.md), from Rust or C |
-| 📺 **TVs** | [Android TV and Google TV](examples/tv/README.md), from the couch, with a remote |
+| 📺 **TVs** | [Android TV, Google TV](examples/tv/README.md) and [Apple TV](examples/tv/README.md#on-an-apple-tv), from the couch, with a remote |
 | 📖 **E-readers** | [reMarkable and Kobo](examples/ereader/README.md), by touch, in the 16 grays of their ink |
 | ⌚ **Watches and cars** | [Wear OS](examples/wear/README.md), [Apple Watch](examples/apple-watch/README.md) and [Android Automotive](examples/car/README.md), by touch, crown or the car's own knob |
 | 🥽 **Headsets** | [VR in the browser](docs/guide.md#in-a-headset), by controller, hand or a turn of the head, and an iPad app in a window on [Apple Vision Pro](examples/ios/README.md#on-an-apple-vision-pro), by eyes and a pinch |
@@ -419,13 +419,16 @@ need it, builds from source, and puts the plugin where the engine looks.
   crown. It has run in Apple's simulator, but not on a watch yet ([example](examples/apple-watch/README.md)).
 - **Android TV and Google TV:** an app that shows what's on and plays it, with a remote. It runs in Google's TV emulator
   every night, and hasn't run on a real TV yet ([example](examples/tv/README.md), [how](docs/guide.md#a-tv)).
+- **Apple TV:** the same app, with the remote's buttons, and with swipes, flicks and circles on its touch surface. Its
+  buttons are pressed in Apple's simulator every night, where the CPU draws it. Drawing with an Apple TV's GPU and
+  swiping on a real remote are still to be tried ([example](examples/tv/README.md#on-an-apple-tv)).
 - **Platforms:** CI tests Ruin on Windows (x86-64 and ARM), macOS (Apple silicon and Intel), Linux (x86-64, 64-bit and
-  32-bit ARM, glibc and musl) and the web. Every night it also runs apps in the iPhone simulator and in Android's watch,
-  car and TV emulators. For RISC-V Linux and FreeBSD it checks only that Ruin compiles. Ruin can draw a whole
-  app on [Android](examples/android/README.md) and [the iPhone](examples/ios/README.md),
-  in the phone's own look, on [a Wear OS watch](examples/wear/README.md) and on [a car's own
-  screen](examples/car/README.md). The iPhone's app opens on the iPad and in a window on [Apple Vision
-  Pro](docs/guide.md#an-ios-app) too. It has run there in Apple's simulator, but not on a real Vision Pro yet.
+  32-bit ARM, glibc and musl) and the web. Every night it also runs apps in the iPhone and Apple TV simulators and in
+  Android's watch, car and TV emulators. For RISC-V Linux and FreeBSD it checks only that Ruin compiles. Ruin can draw
+  a whole app on [Android](examples/android/README.md) and [the iPhone](examples/ios/README.md), in the phone's own
+  look, on [a Wear OS watch](examples/wear/README.md) and on [a car's own screen](examples/car/README.md). The
+  iPhone's app opens on the iPad and in a window on [Apple Vision Pro](docs/guide.md#an-ios-app) too. It has run there
+  in Apple's simulator, but not on a real Vision Pro yet.
 - **HarmonyOS:** an app of the system's own kind, with no Android in it: the page takes touch, the phone's keyboard, its
   font and emoji and its dark mode. It runs in an emulator of OpenHarmony, the open-source system under HarmonyOS, and
   hasn't run on a Huawei phone yet ([example](examples/harmony/README.md)).
@@ -741,7 +744,8 @@ places? Click the blue words under it and say how it went. A place's stars open 
 <td rowspan="1"><b>📺 TVs</b></td>
 <td nowrap>Android TV or Google TV<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues?q=is%3Aissue%20label%3Arating%20label%3A%22tried%3A%20Android%20TV%20or%20Google%20TV%22"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/tv-stars-dark.svg"><img alt="Rating for Android TV or Google TV" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/tv-stars.svg"></picture></a><a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20TV%20or%20Google%20TV&amp;place=Android%20TV%20or%20Google%20TV"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/tv-rate-dark.svg"><img alt="Rate it" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/tv-rate.svg"></picture></a></td>
-<td></td>
+<td nowrap>Apple TV<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues?q=is%3Aissue%20label%3Arating%20label%3A%22tried%3A%20Apple%20TV%22"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/apple-tv-stars-dark.svg"><img alt="Rating for Apple TV" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/apple-tv-stars.svg"></picture></a><a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Apple%20TV&amp;place=Apple%20TV"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/apple-tv-rate-dark.svg"><img alt="Rate it" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/apple-tv-rate.svg"></picture></a></td>
 <td></td>
 </tr>
 <tr>

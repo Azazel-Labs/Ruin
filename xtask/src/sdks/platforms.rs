@@ -91,6 +91,7 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &[&["xcode", "aarch64-apple-ios", "aarch64-apple-ios-sim"]],
         NONE,
     ),
+    platform("apple-tv", "Apple TV", &[&["xcode", "aarch64-apple-tvos-sim"]], NONE),
     platform(
         "apple-watch",
         "Apple Watch",

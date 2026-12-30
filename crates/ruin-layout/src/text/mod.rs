@@ -1064,11 +1064,14 @@ struct Chosen {
 /// How many [`TextEngine::choose`] calls are remembered.
 const CHOSEN_KEPT: usize = 8;
 
+/// An iPhone, an iPad or an Apple TV, which have the same fonts under the same names.
+const IOS: bool = cfg!(any(target_os = "ios", target_os = "tvos"));
+
 /// The installed families a generic family stands for on this platform, in order, as browsers choose them; `None`
 /// for any other name.
 fn platform_families(family: &str) -> Option<&'static [&'static str]> {
     let (windows, mac) = (cfg!(windows), cfg!(target_os = "macos"));
-    let (android, ios) = (cfg!(target_os = "android"), cfg!(target_os = "ios"));
+    let (android, ios) = (cfg!(target_os = "android"), IOS);
     let harmony = cfg!(target_env = "ohos");
     Some(match family {
         "sans-serif" | "ui-sans-serif" if windows => &["arial"],
@@ -1150,7 +1153,7 @@ fn fallback_families() -> &'static [&'static str] {
             "arial unicode ms",
             "apple color emoji",
         ]
-    } else if cfg!(target_os = "ios") {
+    } else if IOS {
         // Chinese has only what Japanese shares with it: PingFang's outlines are in a table of Apple's own.
         &[
             ".sf ui",

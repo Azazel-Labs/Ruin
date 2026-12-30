@@ -1,7 +1,11 @@
 //! An app for a TV, drawn by Ruin and used from the couch with a remote: what's on, in rows, and a player. It runs on
-//! Android TV and Google TV. `cargo xtask android --run examples/tv` builds it and opens it on the TV or the TV emulator
-//! that's connected.
+//! Android TV and Google TV, and on Apple TV. `cargo xtask android --run examples/tv` builds it and opens it on the TV or
+//! the TV emulator that's connected, and `cargo xtask ios --run examples/tv` does with Apple TV's simulator, on a Mac.
 
+#[cfg(target_os = "tvos")]
+pub mod apple;
+#[cfg(any(test, target_os = "tvos"))]
+mod buttons;
 mod shows;
 pub mod tv;
 

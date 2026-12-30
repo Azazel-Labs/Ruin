@@ -200,7 +200,7 @@ fn build(sdk: &Sdk, app: &Path, abi: &Abi, inspect: bool) -> Result<(PathBuf, St
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     ran(Command::new(cargo)
         .current_dir(app)
-        .args(["build", "--release", "--target", abi.target])
+        .args(["build", "--lib", "--release", "--target", abi.target])
         .args(inspect.then_some("--features=inspect"))
         .env(format!("CARGO_TARGET_{variable}_LINKER"), &sdk.clang)
         .env(

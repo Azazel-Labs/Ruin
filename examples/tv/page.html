@@ -32,7 +32,7 @@
     opacity: .72; outline: 3px solid #fff0; outline-offset: 3px; transition: scale .2s, opacity .2s }
   .show:focus { scale: 1.06; opacity: 1; outline-color: #fff }
   .seen { position: absolute; left: 10px; right: 10px; bottom: 8px; height: 4px; border-radius: 2px; background: #0009 }
-  .seen i, #bar i { display: block; height: 100%; border-radius: inherit; background: #ffcf7a }
+  .seen i { display: block; height: 100%; border-radius: inherit; background: #ffcf7a }
 
   #player { position: fixed; inset: 0; display: none; background: #000 }
   #player.open { display: block; animation: arrive .4s }
@@ -42,7 +42,12 @@
   .quiet #controls { opacity: 0; translate: 0 20px }
   #controls b { display: block; font-size: 26px; font-weight: 700 }
   #line { display: flex; align-items: center; gap: 16px; margin-top: 10px; font-size: 16px; font-variant-numeric: tabular-nums }
-  #bar { flex: 1; height: 6px; border-radius: 3px; background: #fff4 }
+  #bar { flex: 1; height: 22px; margin: 0; outline: 0 }
+  #bar::-ruin-slider-track { height: 6px; border-radius: 3px; background: #fff4 }
+  #bar::-ruin-slider-fill { background: #ffcf7a }
+  #bar::-ruin-slider-thumb { width: 6px; height: 6px; margin: 0 -3px; border: 0; border-radius: 50%; background: #ffcf7a; transition: scale .2s }
+  /* Paused, a finger on the remote moves it. */
+  .paused #bar::-ruin-slider-thumb { scale: 3 }
   #state { width: 20px; height: 20px; fill: #fff }
   #state .pause, .paused #state .play { display: none }
   .paused #state .pause { display: inline }
@@ -78,13 +83,14 @@
     <p id="story"></p>
   </div>
   <div id="rows" navkeys="app"></div>
-  <div id="player">
+  <!-- The arrows move the bar and nothing else: the scope keeps them out of the rows behind. -->
+  <div id="player" navscope navkeys="dpad">
     <div id="picture" class="on"></div>
     <div id="controls">
       <b id="playing"></b>
       <div id="line">
         <svg id="state" viewBox="0 0 20 20"><path class="play" d="M4 2L18 10L4 18Z"/><path class="pause" d="M4 2H8V18H4ZM12 2H16V18H12Z"/></svg>
-        <span id="time"></span><div id="bar"><i></i></div><span id="length"></span>
+        <span id="time"></span><input id="bar" type="range" min="0" step="10" aria-label="Position"><span id="length"></span>
       </div>
     </div>
   </div>
