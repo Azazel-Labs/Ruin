@@ -118,28 +118,7 @@ impl Picture {
     /// else as big as fits keeping its shape, or without a shape, the room's for each side it doesn't give. `None`, to
     /// fill the room, when it gives nothing.
     pub fn size_in(&self, room: (f32, f32)) -> Option<(f32, f32)> {
-        match self.natural {
-            NaturalSize {
-                width: None,
-                height: None,
-                ratio: None,
-            } => None,
-            NaturalSize {
-                width: None,
-                height: None,
-                ratio: Some(_),
-            } => {
-                let (w, h) = (self.size.0.max(f32::MIN_POSITIVE), self.size.1.max(f32::MIN_POSITIVE));
-                let s = (room.0 / w).min(room.1 / h);
-                Some((w * s, h * s))
-            }
-            NaturalSize {
-                width,
-                height,
-                ratio: None,
-            } => Some((width.unwrap_or(room.0), height.unwrap_or(room.1))),
-            _ => Some(self.size),
-        }
+        (self.natural != NaturalSize::default()).then(|| self.natural.sized(None, None, room))
     }
 
     /// The transform that draws it in `dest`: stretched to fill it, or for a uniform one, as big as fits,

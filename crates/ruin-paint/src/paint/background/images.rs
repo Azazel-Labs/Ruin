@@ -145,7 +145,7 @@ impl Builder<'_> {
     }
 
     /// The natural size of what's between `images`: the average of the sizes of those that have one.
-    fn natural_between(&self, place: &Place<'_>, images: &[LayerImage]) -> Option<(f32, f32)> {
+    fn natural_between(&self, place: &Place<'_>, images: &[LayerImage]) -> Option<NaturalSize> {
         let (mut w, mut h, mut total) = (0.0, 0.0, 0.0);
         for i in images {
             if let ImageValue::Url(src, density) = &i.image
@@ -156,11 +156,11 @@ impl Builder<'_> {
                 total += i.weight;
             }
         }
-        (total > 0.0).then(|| (w / total, h / total))
+        (total > 0.0).then(|| NaturalSize::of(w / total, h / total))
     }
 
     /// `image` in its layer's tile, `opacity` as opaque.
-    fn bg_image(&mut self, place: &Place<'_>, image: &ImageValue, opacity: f32, natural: Option<(f32, f32)>) {
+    fn bg_image(&mut self, place: &Place<'_>, image: &ImageValue, opacity: f32, natural: Option<NaturalSize>) {
         match image {
             // Its colors are as see-through as it is, so it's one fill however faint.
             ImageValue::Gradient(g) => {
@@ -180,7 +180,7 @@ impl Builder<'_> {
     fn bg_gradient<'g>(
         &mut self,
         place: &Place<'_>,
-        natural: Option<(f32, f32)>,
+        natural: Option<NaturalSize>,
         of: impl FnOnce(Rect) -> Cow<'g, Gradient>,
     ) {
         let &Place {
@@ -194,7 +194,7 @@ impl Builder<'_> {
             plain,
             elsewhere,
         } = place;
-        let Some((rect, tile)) = tiling.place(area, ctx, natural) else {
+        let Some((rect, tile)) = tiling.place(area, ctx, natural.unwrap_or_default()) else {
             return;
         };
         // Under a border that hides what's under it, the fill stops inside it ([`Builder::hidden_insets`]). A double
@@ -218,12 +218,12 @@ impl Builder<'_> {
 
     /// The image `src` names, with `density` of its own pixels for each CSS pixel, if it's loaded; `natural` is the size
     /// it's drawn at instead of its own while another takes its place.
-    fn bg_url(&mut self, place: &Place<'_>, (src, density): (&str, f32), natural: Option<(f32, f32)>) {
+    fn bg_url(&mut self, place: &Place<'_>, (src, density): (&str, f32), natural: Option<NaturalSize>) {
         let &Place { style, ctx, area, .. } = place;
         let Some(sprite) = self.media.sprite(src, style.image_orientation) else {
             return;
         };
-        let natural = natural.or_else(|| sprite.size_at(density, (area.w, area.h)));
+        let natural = natural.unwrap_or_else(|| sprite.natural().at(density));
         let Some((_, tile)) = place.tiling.place(area, ctx, natural) else {
             return;
         };
