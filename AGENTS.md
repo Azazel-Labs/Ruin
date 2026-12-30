@@ -68,8 +68,8 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   ARM, where a pointer is 4 bytes: a test of a type's size holds for 64-bit alone.
 - **The web build draws.** CI's `web` job opens the playground in headless Chrome (`scripts/web-draws.mjs`) and fails
   when a sample's canvas shows nothing.
-- **The web build takes input.** The same job, and Pages before it publishes, use the playground by touch, mouse and
-  keyboard (`scripts/web-input.mjs`; `--switch` as the GPU takes over from the CPU). What a browser's event does there
+- **The web build takes input.** The same job uses the playground by touch, mouse and keyboard
+  (`scripts/web-input.mjs`; `--switch` as the GPU takes over from the CPU). What a browser's event does there
   gets a check in it: Ruin's own tests start after the page's JavaScript. An iPhone opens its keyboard only for a text
   box focused in the tap's own event.
 - **Screen readers read the web build.** `scripts/web-access.mjs`, in the same job, looks for the page Ruin draws in Chrome's

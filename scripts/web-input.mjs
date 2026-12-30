@@ -4,8 +4,7 @@
 // a worker, and twice in a window with a mouse and a keyboard, the second time with nothing for screen readers. Then it puts the tab away, takes from Ruin what a phone's
 // browser may take meanwhile (the GPU, the network, the frames, the worker), and brings it back. Ruin's own tests can't see what goes wrong between the
 // browser's events and Ruin's: an iPhone's touches, numbered below zero, that never got through; a fling of a page at its
-// end that ate the next tap; a text box focused too late for an iPhone to show its keyboard. CI runs it, and Pages before
-// it publishes the site.
+// end that ate the next tap; a text box focused too late for an iPhone to show its keyboard. CI runs it.
 //
 //   node scripts/web-input.mjs --site site       checks a site already exported (web-draws.mjs exports one)
 //   node scripts/web-input.mjs --url https://azazel-labs.github.io/Ruin/      checks a published one

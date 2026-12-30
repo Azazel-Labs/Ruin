@@ -6,6 +6,7 @@
 // unpacks neither.
 import fs from "node:fs";
 import path from "node:path";
+import { promisify } from "node:util";
 import zlib from "node:zlib";
 
 const site = process.argv[2];
@@ -17,19 +18,22 @@ const files = fs.readdirSync(site).filter((name) => /^ruin_\w+_bg\.wasm$/.test(n
 if (!files.length) throw new Error(`no ruin_web_bg.wasm in ${site}`);
 const { BROTLI_PARAM_QUALITY, BROTLI_PARAM_LGWIN, BROTLI_PARAM_SIZE_HINT } = zlib.constants;
 const sizes = {};
-for (const name of files) {
+// All at once: each is one thread's work, of half a minute and more.
+await Promise.all(files.map(async (name) => {
   const wasm = fs.readFileSync(path.join(site, name));
-  const br = zlib.brotliCompressSync(wasm, {
-    params: { [BROTLI_PARAM_QUALITY]: 11, [BROTLI_PARAM_LGWIN]: 24, [BROTLI_PARAM_SIZE_HINT]: wasm.length },
-  });
-  const gz = zlib.gzipSync(wasm, { level: 9 });
+  const [br, gz] = await Promise.all([
+    promisify(zlib.brotliCompress)(wasm, {
+      params: { [BROTLI_PARAM_QUALITY]: 11, [BROTLI_PARAM_LGWIN]: 24, [BROTLI_PARAM_SIZE_HINT]: wasm.length },
+    }),
+    promisify(zlib.gzip)(wasm, { level: 9 }),
+  ]);
   fs.writeFileSync(path.join(site, name + ".br"), br);
   fs.writeFileSync(path.join(site, name + ".gz"), gz);
   sizes[name + ".br"] = br.length;
   sizes[name + ".gz"] = gz.length;
   const mb = (bytes) => (bytes / 1048576).toFixed(2) + " MB";
   console.log(`${name}: ${mb(wasm.length)}, ${mb(gz.length)} as .gz, ${mb(br.length)} as .br`);
-}
+}));
 const host = path.join(site, "ruin_host.js");
 const script = fs.readFileSync(host, "utf8"), line = /^const PACKED = .*;$/m;
 if (!line.test(script)) throw new Error(`${host} doesn't say which files are packed`);
