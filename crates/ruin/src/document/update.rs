@@ -522,7 +522,7 @@ impl Document {
         skip::turn(&self.tree, frame, &self.layouter, moved, &mut turned);
         // The scroll containers in them come or go.
         self.extents_stale |= !turned.is_empty();
-        let relayout = resized || spliced || !moved.is_empty() || !turned.is_empty();
+        let relayout = resized || spliced || !moved.is_empty() || !turned.is_empty() || self.layouter.reads_anew();
         if !relayout {
             frame.styles.transition_from.clear();
         }

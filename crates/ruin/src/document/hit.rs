@@ -417,6 +417,14 @@ impl Document {
         if was.is_some() != offset.is_some() && self.page_scroll != (0.0, 0.0) {
             self.follow_page();
         }
+        // What's in it is drawn with it from now on.
+        if let Some(n) = self.tree.get_mut(node)
+            && offset.is_some()
+            && !n.placed
+        {
+            n.placed = true;
+            self.layouter.read_anew();
+        }
         self.tree.touch(node, crate::dom::Touch::Changed);
         // Each node once: the list is sorted and deduplicated as the update takes it.
         self.translated.push(node);

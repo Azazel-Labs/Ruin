@@ -364,6 +364,19 @@ impl Layouter {
         Change::Changed
     }
 
+    /// Has the next update read the page out whole, if what's in a box may be drawn apart from it: the host moves one now
+    /// ([`crate::dom::Node::placed`]), which what's in it goes with.
+    #[doc(hidden)]
+    pub fn read_anew(&mut self) {
+        self.spliced |= (self.built.as_ref()).is_some_and(|b| b.boxes.has_floats() || b.boxes.has_pulls());
+    }
+
+    /// Whether [`Layouter::read_anew`] asks for an update.
+    #[doc(hidden)]
+    pub fn reads_anew(&self) -> bool {
+        self.spliced
+    }
+
     /// The custom layouts it lays out with.
     pub fn layouts(&self) -> &custom::Layouts {
         &self.layouts
@@ -628,6 +641,9 @@ impl Layouter {
             from: again::FROM_PAGE,
             steps: None,
             plain: b.boxes.read_plainly(),
+            tree: None,
+            phased: None,
+            climbs: false,
         };
         ok = ok
             && tops.iter().all(|top| {

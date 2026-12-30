@@ -35,7 +35,7 @@ mod window_drag;
 mod writing;
 pub use background::{BackgroundLayers, BgAttachment, BgBox, BgClip};
 pub use blend::BlendMode;
-pub use changes::{affects_layout, holds_absolute, holds_fixed, may_fade, stacks};
+pub use changes::{affects_layout, drawn_whole, holds_absolute, holds_fixed, may_fade, stacks};
 pub use color_adjust::{ColorAdjust, ColorSchemes, DEFAULT_ACCENT, ForcedColorAdjust};
 pub use custom_layout::CustomLayoutUse;
 pub use decor::*;

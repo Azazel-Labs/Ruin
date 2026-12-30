@@ -3222,7 +3222,12 @@ differences, not a claim of complete browser compatibility. The
   as clipping the anchor (not `clip-path` or the viewport). While a page has anchors, a changed text lays its page out
   through the boxes holding it rather than in place, so the boxes placed against it move with it.
 - **Paint order:** boxes with a `z-index` are drawn as CSS 2.2's appendix E says, one of 0 in tree order among the
-  positioned boxes around it. Where boxes without one overlap, these differ, so that a row or a card keeps what's in
+  positioned boxes around it. Floats go over the backgrounds of all the blocks around them. And where a negative margin (of
+  more than a pixel, up or down, or any way in a page with floats) has blocks overlap, all of what's in them is drawn in
+  CSS's order: the blocks' backgrounds, then floats, then text and what's in its lines, then what's positioned. The one thing
+  that isn't is a block's outline, which browsers draw over the text of the others. A block that scrolls, clips, fades or has a
+  transition of its transform, or that the host moves, is drawn whole. Where boxes with no `z-index` overlap for another reason
+  (`position: relative` with an offset, a height less than what's in it), these differ, so that a row or a card keeps what's in
   it and can be drawn, scrolled and updated by itself. A positioned box with no `z-index` is drawn over what's in flow
   in the box it's in, but under a later box after that one. When it comes after a box that's placed against one further
   out (a light behind a bar, say, both in `body`), it's drawn over that box, as in CSS, unless it's in a box of its own
@@ -3234,8 +3239,8 @@ differences, not a claim of complete browser compatibility. The
   It draws that box, faded and cut as it is itself, but not when it, or a box between it and the containing block,
   clips or scrolls what's in it, or in columns: the box is then drawn outside it, and fades with it, but its
   `clip-path`, mask, filter and `mix-blend-mode` don't reach it, where a browser's do. Nor does a flex or grid item that
-  only a `z-index` makes a stacking context draw a box in it that's placed against one further out. A float, or a flex or grid item, is drawn with the block it's in. In each case browsers draw the box over all
-  that's in flow in the stacking context (a float, or an item, over the backgrounds alone); `position: relative; z-index: 0` does that here.
+  only a `z-index` makes a stacking context draw a box in it that's placed against one further out. A flex or grid item is drawn with the block it's in. In each case browsers draw the box over all
+  that's in flow in the stacking context (an item over the backgrounds alone); `position: relative; z-index: 0` does that here.
   A positioned inline box in a line (an inline block, a button) is drawn among the positioned boxes of the block the
   line is in. The text of an inline element with `position: relative` isn't: it's drawn with its line, in flow, so a
   positioned box before it that overlaps it covers it, where browsers draw the text over that box.
