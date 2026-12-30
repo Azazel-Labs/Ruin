@@ -223,8 +223,8 @@ rustix = { workspace = true, optional = true }
 # Every feature but linux-console-kms: docs.rs doesn't have libseat, and its build fails without it, as in 0.219.0 and
 # 0.220.0. scripts/docs_rs.py checks that none is missing here, and builds the docs with only what docs.rs has.
 [package.metadata.docs.rs]
-features = ["math", "threads", "wgpu", "webgl", "wgpu-30", "precompiled", "precompiled-linear", "window", "winit",
-    "gamepads", "window-software", "system-clipboard", "terminal", "android-native-activity",
+features = ["math", "jpeg", "lottie", "threads", "wgpu", "webgl", "wgpu-30", "precompiled", "precompiled-linear",
+    "window", "winit", "gamepads", "window-software", "system-clipboard", "terminal", "android-native-activity",
     "android-game-activity", "surface", "screen", "settings", "access", "im", "bind", "derive", "script", "components",
     "browser", "web", "widgets", "event-trace", "inspect", "reflector", "inspector", "remote", "cast", "tracy",
     "tracy-lan", "cli"]
