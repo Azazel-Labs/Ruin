@@ -676,7 +676,7 @@ impl TextEngine {
         let ranges = &self.ranges;
         let pair = |f: FontId| [&fonts[f.0 as usize], &fonts[fallback.0 as usize]];
         let list = |k: usize, p: &[&ShapingFont; 2]| -> usize { if ids[k] == fallback { 1 } else { p.len() } };
-        let has = |f: &ShapingFont, c| f.has_glyph(c) && in_ranges(&ranges[f.id as usize], c);
+        let has = |f: &ShapingFont, c| sets(f, c) && in_ranges(&ranges[f.id as usize], c);
         if let Some(chains) = &chains {
             let lists: Vec<Vec<&ShapingFont>> = chains
                 .iter()
@@ -754,7 +754,7 @@ impl TextEngine {
         if !extra.is_empty() {
             let fonts = &self.fonts;
             let ranges = &self.ranges;
-            let has = |f: &ShapingFont, c| f.has_glyph(c) && in_ranges(&ranges[f.id as usize], c);
+            let has = |f: &ShapingFont, c| sets(f, c) && in_ranges(&ranges[f.id as usize], c);
             let lists: Vec<Vec<&ShapingFont>> = (0..ids.len())
                 .zip(&extra)
                 .map(|(k, extra)| chain(k).iter().chain(extra).map(|e| &fonts[e.0 as usize]).collect())
