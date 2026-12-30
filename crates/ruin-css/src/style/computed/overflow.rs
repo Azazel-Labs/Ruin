@@ -146,8 +146,15 @@ impl ComputedStyle {
     /// alone.
     #[inline]
     pub fn clip_axes(&self) -> [bool; 2] {
-        let skips = || self.content_visibility() != ContentVisibility::Visible;
-        let contained = self.contain.paint || (self.skipping.is_some() && skips());
+        let contained = self.contains_paint();
         [self.overflow_x, self.overflow_y].map(|o| o != Overflow::Visible || contained)
+    }
+
+    /// Whether the box has paint containment, by `contain` or `content-visibility`.
+    #[doc(hidden)]
+    #[inline]
+    pub fn contains_paint(&self) -> bool {
+        let skips = || self.content_visibility() != ContentVisibility::Visible;
+        self.contain.paint || (self.skipping.is_some() && skips())
     }
 }
