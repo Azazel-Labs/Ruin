@@ -10,7 +10,7 @@ use crate::flow::tree::{
 };
 use crate::flow::util::MaybeMath;
 use crate::flow::util::debug::debug_log;
-use crate::flow::util::sys::{GridTrackVec, Vec, f32_max, f32_min};
+use crate::flow::util::sys::{Box, GridTrackVec, Vec, f32_max, f32_min};
 use crate::flow::util::{MaybeResolve, ResolveOrZero};
 use crate::flow::{
     BoxGenerationMode, BoxSizing, CoreStyle, Direction, GridContainerStyle, GridItemStyle, LayoutGridContainer,
@@ -39,12 +39,14 @@ mod alignment;
 mod detailed;
 mod explicit_grid;
 mod implicit_grid;
+mod lanes;
 mod placement;
 mod track_sizing;
 mod types;
 mod util;
 
 pub use detailed::*;
+pub use lanes::compute_grid_lanes_layout;
 
 /// The grid container's resolved box, size constraints, alignment styles and available space,
 /// computed once from the container's style and the layout inputs before the grid is laid out
@@ -236,7 +238,6 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
     let GridContainerConstants {
         direction,
         contain,
-        containing_block_claims,
         padding,
         border,
         padding_border_size,
@@ -253,6 +254,7 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
         outer_node_size,
         inner_min_size,
         inner_max_size,
+        containing_block_claims: _,
         mut inner_node_size,
     } = constants;
 
@@ -348,43 +350,17 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
     // Absolutely positioned children do not take part in grid placement and do not create implicit tracks,
     // so they are excluded here. Each child's style is read and its named lines resolved exactly once; the
     // results drive both the grid size estimate and item placement below.
-    let child_count = tree.child_count(node);
-    let mut items: Vec<GridItem> = Vec::with_capacity(child_count);
-    let mut placements: Vec<ItemPlacement> = Vec::with_capacity(child_count);
-    for (index, child_node) in tree.child_ids(node).enumerate() {
-        let child_style = tree.get_grid_child_style(child_node);
-        if child_style.box_generation_mode() == BoxGenerationMode::None || child_style.position().is_out_of_flow() {
-            continue;
-        }
-        placements.push(InBothAbsAxis {
-            horizontal: name_resolver
-                .resolve_column_names(&child_style.grid_column())
-                .into_origin_zero(explicit_col_count),
-            vertical: name_resolver
-                .resolve_row_names(&child_style.grid_row())
-                .into_origin_zero(explicit_row_count),
-        });
-        items.push(GridItem::new_with_style_and_order(
-            child_node,
-            child_style,
-            align_items,
-            justify_items,
-            index as u16,
-        ));
-    }
-
-    // `order` moves items among their siblings for placement; the sort is stable, so equals keep document order.
-    if items
-        .iter()
-        .any(|item| tree.get_grid_child_style(item.node).order() != 0)
-    {
-        let mut paired: Vec<_> = items.drain(..).zip(placements.drain(..)).collect();
-        paired.sort_by_key(|(item, _)| tree.get_grid_child_style(item.node).order());
-        for (item, placement) in paired {
-            items.push(item);
-            placements.push(placement);
-        }
-    }
+    let (mut items, placements) = gather_items(
+        tree,
+        node,
+        &name_resolver,
+        Size {
+            width: explicit_col_count,
+            height: explicit_row_count,
+        },
+        align_items,
+        justify_items,
+    );
 
     // 4. Implicit Grid: Estimate Track Counts
     // Estimate the number of rows and columns in the implicit grid (= the entire grid)
@@ -771,11 +747,6 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
 
     // 9. Size, Align, and Position Grid Items
 
-    // Out-of-flow candidates in document order: direct out-of-flow children of the grid
-    // interleaved with candidates bubbled from in-flow children's subtrees. These are laid out
-    // by the out-of-flow positioning pass (`compute_oof_layout`), which runs after this algorithm.
-    let mut oof_candidates = OofCandidates::new();
-
     let container_alignment_styles = InBothAbsAxis {
         horizontal: justify_items,
         vertical: align_items,
@@ -802,24 +773,181 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
                 columns[item.column_indexes.end as usize].offset
             },
         };
-        let (y_position, height, baseline) = align_and_position_item(
+        let aligned = align_and_position_item(
             tree,
             item.node,
             index as u32,
             grid_area,
             Size {
-                width: grid_area.right - grid_area.left,
-                height: grid_area.bottom - grid_area.top,
+                width: Some(grid_area.right - grid_area.left),
+                height: Some(grid_area.bottom - grid_area.top),
             },
+            None,
             container_alignment_styles,
             item.baseline_shim,
             direction,
             &mut item.oof_candidates,
         );
-        item.y_position = y_position;
-        item.height = height;
-        item.baseline = baseline;
+        item.y_position = aligned.y;
+        item.height = aligned.height;
+        item.baseline = aligned.baseline;
     }
+
+    let oof_candidates = position_other_children(
+        tree,
+        node,
+        &constants,
+        &name_resolver,
+        &mut items,
+        [(final_col_counts, &columns), (final_row_counts, &rows)],
+        container_border_box,
+    );
+
+    let absolute_position_area = container_border_box - padding_box_inset.sum_axes();
+    let absolute_position_offset = Point {
+        x: padding_box_inset.left,
+        y: padding_box_inset.top,
+    };
+    // Store the detailed grid info before the out-of-flow positioning pass so that the pass can
+    // resolve the grid areas of out-of-flow boxes whose containing block is this grid
+    let areas =
+        name_resolver.populate_detailed_line_resolvers(&mut detailed_row_line_names, &mut detailed_column_line_names);
+    tree.set_detailed_grid_info(
+        node,
+        DetailedGridInfo {
+            rows: DetailedGridTracksInfo::from_grid_tracks_and_track_count(
+                final_row_counts,
+                rows,
+                detailed_row_line_names,
+            ),
+            columns: DetailedGridTracksInfo::from_grid_tracks_and_track_count(
+                final_col_counts,
+                columns,
+                detailed_column_line_names,
+            ),
+            items: items.iter().map(DetailedGridItemsInfo::from_grid_item).collect(),
+            stacks: None,
+            areas,
+        },
+    );
+
+    let oof_positioning_area = Some(OofPositioningArea {
+        size: absolute_position_area,
+        offset: absolute_position_offset,
+    });
+
+    // If there are no in-flow items then return the container size (no baseline)
+    if items.is_empty() {
+        let mut output = LayoutOutput::from_outer_size(container_border_box);
+        output.oof_candidates = oof_candidates;
+        output.oof_positioning_area = oof_positioning_area;
+        return output;
+    }
+
+    // Determine the grid container baseline(s) (currently we only compute the first baseline)
+    // Layout containment suppresses the box's baseline for baseline-alignment purposes
+    let grid_container_baseline: Option<f32> = if contain.suppresses_baseline() {
+        None
+    } else {
+        // Get the row index of the first row containing items
+        let first_row = items.iter().map(|item| item.row_indexes.start).min().unwrap();
+
+        // Check if any items in *this row* participate in baseline alignment
+        // (items with an auto block-axis margin do not participate: https://www.w3.org/TR/css-align-3/#baseline-align-self)
+        let mut first_row_items = items.iter().filter(|item| item.row_indexes.start == first_row);
+        let first_item = first_row_items.next().unwrap();
+        let item = if first_item.participates_in_baseline_alignment() {
+            first_item
+        } else {
+            first_row_items
+                .find(|item| item.participates_in_baseline_alignment())
+                .unwrap_or(first_item)
+        };
+
+        Some(item.y_position + item.baseline.unwrap_or(item.height))
+    };
+
+    let mut output =
+        LayoutOutput::from_sizes_and_baselines(container_border_box, Baselines::from_first(grid_container_baseline));
+    output.oof_candidates = oof_candidates;
+    output.oof_positioning_area = oof_positioning_area;
+    output
+}
+
+/// The container's items in the order they're placed, and where each asks to be: its lines by number, with names
+/// resolved.
+fn gather_items<Tree: LayoutGridContainer>(
+    tree: &Tree,
+    node: NodeId,
+    name_resolver: &NamedLineResolver<Tree::CustomIdent>,
+    explicit: Size<u16>,
+    align_items: AlignItems,
+    justify_items: AlignItems,
+) -> (Vec<GridItem>, Vec<ItemPlacement>) {
+    let child_count = tree.child_count(node);
+    let mut items: Vec<GridItem> = Vec::with_capacity(child_count);
+    let mut placements: Vec<ItemPlacement> = Vec::with_capacity(child_count);
+    for (index, child_node) in tree.child_ids(node).enumerate() {
+        let child_style = tree.get_grid_child_style(child_node);
+        if child_style.box_generation_mode() == BoxGenerationMode::None || child_style.position().is_out_of_flow() {
+            continue;
+        }
+        placements.push(InBothAbsAxis {
+            horizontal: name_resolver
+                .resolve_column_names(&child_style.grid_column())
+                .into_origin_zero(explicit.width),
+            vertical: name_resolver
+                .resolve_row_names(&child_style.grid_row())
+                .into_origin_zero(explicit.height),
+        });
+        items.push(GridItem::new_with_style_and_order(
+            child_node,
+            child_style,
+            align_items,
+            justify_items,
+            index as u16,
+        ));
+    }
+
+    // `order` moves items among their siblings for placement; the sort is stable, so equals keep document order.
+    if items
+        .iter()
+        .any(|item| tree.get_grid_child_style(item.node).order() != 0)
+    {
+        let mut paired: Vec<_> = items.drain(..).zip(placements.drain(..)).collect();
+        paired.sort_by_key(|(item, _)| tree.get_grid_child_style(item.node).order());
+        for (item, placement) in paired {
+            items.push(item);
+            placements.push(placement);
+        }
+    }
+    (items, placements)
+}
+
+/// Lays out a grid container's hidden children, and gives those out of flow, its own and its items', in document order.
+fn position_other_children<Tree: LayoutGridContainer>(
+    tree: &mut Tree,
+    node: NodeId,
+    constants: &GridContainerConstants,
+    name_resolver: &NamedLineResolver<Tree::CustomIdent>,
+    items: &mut [GridItem],
+    [(final_col_counts, columns), (final_row_counts, rows)]: [(TrackCounts, &[GridTrack]); 2],
+    container_border_box: Size<f32>,
+) -> OofCandidates {
+    let GridContainerConstants {
+        direction,
+        containing_block_claims,
+        padding,
+        border,
+        scrollbar_gutter,
+        align_items,
+        justify_items,
+        ..
+    } = *constants;
+    // Out-of-flow candidates in document order: direct out-of-flow children of the grid
+    // interleaved with candidates bubbled from in-flow children's subtrees. These are laid out
+    // by the out-of-flow positioning pass (`compute_oof_layout`), which runs after this algorithm.
+    let mut oof_candidates = OofCandidates::new();
 
     // Position hidden and absolutely positioned children, merging in the candidates bubbled out
     // of in-flow children's subtrees (`items` is sorted by `source_order`, i.e. child index)
@@ -877,11 +1005,11 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
             let area = if containing_block_claims.for_position(position) && !top_layer {
                 resolve_static_position_grid_area(
                     &child_style,
-                    &name_resolver,
+                    name_resolver,
                     final_row_counts,
                     final_col_counts,
-                    &rows,
-                    &columns,
+                    rows,
+                    columns,
                     direction,
                     border,
                     scrollbar_gutter,
@@ -925,75 +1053,7 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
             order += 1;
         }
     });
-
-    let absolute_position_area = container_border_box - padding_box_inset.sum_axes();
-    let absolute_position_offset = Point {
-        x: padding_box_inset.left,
-        y: padding_box_inset.top,
-    };
-    // Store the detailed grid info before the out-of-flow positioning pass so that the pass can
-    // resolve the grid areas of out-of-flow boxes whose containing block is this grid
-    let areas =
-        name_resolver.populate_detailed_line_resolvers(&mut detailed_row_line_names, &mut detailed_column_line_names);
-    tree.set_detailed_grid_info(
-        node,
-        DetailedGridInfo {
-            rows: DetailedGridTracksInfo::from_grid_tracks_and_track_count(
-                final_row_counts,
-                rows,
-                detailed_row_line_names,
-            ),
-            columns: DetailedGridTracksInfo::from_grid_tracks_and_track_count(
-                final_col_counts,
-                columns,
-                detailed_column_line_names,
-            ),
-            items: items.iter().map(DetailedGridItemsInfo::from_grid_item).collect(),
-            areas,
-        },
-    );
-
-    let oof_positioning_area = Some(OofPositioningArea {
-        size: absolute_position_area,
-        offset: absolute_position_offset,
-    });
-
-    // If there are no in-flow items then return the container size (no baseline)
-    if items.is_empty() {
-        let mut output = LayoutOutput::from_outer_size(container_border_box);
-        output.oof_candidates = oof_candidates;
-        output.oof_positioning_area = oof_positioning_area;
-        return output;
-    }
-
-    // Determine the grid container baseline(s) (currently we only compute the first baseline)
-    // Layout containment suppresses the box's baseline for baseline-alignment purposes
-    let grid_container_baseline: Option<f32> = if contain.suppresses_baseline() {
-        None
-    } else {
-        // Get the row index of the first row containing items
-        let first_row = items.iter().map(|item| item.row_indexes.start).min().unwrap();
-
-        // Check if any items in *this row* participate in baseline alignment
-        // (items with an auto block-axis margin do not participate: https://www.w3.org/TR/css-align-3/#baseline-align-self)
-        let mut first_row_items = items.iter().filter(|item| item.row_indexes.start == first_row);
-        let first_item = first_row_items.next().unwrap();
-        let item = if first_item.participates_in_baseline_alignment() {
-            first_item
-        } else {
-            first_row_items
-                .find(|item| item.participates_in_baseline_alignment())
-                .unwrap_or(first_item)
-        };
-
-        Some(item.y_position + item.baseline.unwrap_or(item.height))
-    };
-
-    let mut output =
-        LayoutOutput::from_sizes_and_baselines(container_border_box, Baselines::from_first(grid_container_baseline));
-    output.oof_candidates = oof_candidates;
-    output.oof_positioning_area = oof_positioning_area;
-    output
+    oof_candidates
 }
 
 /// Resolve the static-position rectangle (the grid area determined by the grid-placement

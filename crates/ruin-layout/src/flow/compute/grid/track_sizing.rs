@@ -371,6 +371,36 @@ pub(super) fn track_sizing_algorithm<Tree: LayoutPartialTree>(
     }
 }
 
+/// The first half of [`track_sizing_algorithm`]: the tracks as big as their items need them, with none of the
+/// container's room given out to them.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn size_tracks_to_items<Tree: LayoutPartialTree>(
+    tree: &mut Tree,
+    axis: AbstractAxis,
+    percentage_basis: Option<f32>,
+    available_grid_space: AvailableSpace,
+    inner_node_size: Size<Option<f32>>,
+    axis_tracks: &mut [GridTrack],
+    other_axis_tracks: &mut [GridTrack],
+    items: &mut [GridItem],
+    get_track_size_estimate: fn(&GridTrack, Option<f32>, &Tree) -> Option<f32>,
+) {
+    initialize_track_sizes(tree, axis_tracks, percentage_basis);
+    for track in axis_tracks.iter_mut() {
+        track.resolve_fit_content_limit(inner_node_size.get(axis), |val, basis| tree.calc(val, basis));
+    }
+    resolve_intrinsic_track_sizes(
+        tree,
+        axis,
+        axis_tracks,
+        other_axis_tracks,
+        items,
+        available_grid_space,
+        inner_node_size,
+        get_track_size_estimate,
+    );
+}
+
 /// Whether it is a minimum or maximum size's space being distributed
 /// This controls behaviour of the space distribution algorithm when distributing beyond limits
 /// See "distributing space beyond limits" at <https://www.w3.org/TR/css-grid-1/#extra-space>

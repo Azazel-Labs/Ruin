@@ -488,9 +488,11 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `table-layout: auto | fixed` and `visibility: collapse`. Columns are as wide as what's in them needs. A table's
   `overflow` cuts what's in its cells, not its captions, and never scrolls it: put it in a box that does. See
   [tables](tables.md).
-- **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | ruby | ruby-text | math | none` and `display: -ruin-layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
+- **Layout:** `display: block | flow-root | flex | grid | grid-lanes | inline-block | inline-flex | inline-grid | inline-grid-lanes | ruby | ruby-text | math | none` and `display: -ruin-layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
   flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), `order` for flex and grid items, grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`, `grid`,
-  `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
+  `grid-area`), implicit track sizes, line placement and spans, masonry (`display: grid-lanes` stacks cards of any height in
+  the columns of `grid-template-columns`, each in the one with the most room, or in rows when only `grid-template-rows` is set;
+  `fit-tolerance` says how much longer a column may be and still take the next card in turn), `direction: ltr | rtl` (and the `dir` attribute: rows,
   grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering), `unicode-bidi`,
   logical properties (`margin-inline`, `padding-block`, `inset-inline-start`, `border-inline-end`, `inline-size`,
   `border-start-end-radius` and the rest), whose sides follow `writing-mode` and `direction`, `writing-mode`

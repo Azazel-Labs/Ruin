@@ -67,6 +67,7 @@ impl Decl {
             Self::GridRowStart(..) => "grid-row-start",
             Self::GridRowEnd(..) => "grid-row-end",
             Self::GridAutoFlow(..) => "grid-auto-flow",
+            Self::FitTolerance(..) => "fit-tolerance",
             Self::BackgroundColor(..) => "background-color",
             Self::BackgroundImage(..) => "background-image",
             Self::BackgroundPosition(..) => "background-position",

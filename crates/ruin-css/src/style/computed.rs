@@ -108,6 +108,11 @@ pub enum Display {
     InlineFlex,
     /// An inline box that lays out its children as `grid` does.
     InlineGrid,
+    /// `grid-lanes`: a grid with tracks in one axis, columns or rows, in each of which its children stack one after
+    /// another, each going to the shortest.
+    GridLanes,
+    /// An inline box that lays out its children as `grid-lanes` does.
+    InlineGridLanes,
     /// A block flow box with a native marker and implicit list-item counter.
     ListItem,
     ListItemFlowRoot,
@@ -173,6 +178,7 @@ impl Display {
             Display::InlineBlock
                 | Display::InlineFlex
                 | Display::InlineGrid
+                | Display::InlineGridLanes
                 | Display::InlineListItemFlowRoot
                 | Display::Ruby
                 | Display::InlineMath
@@ -201,6 +207,7 @@ impl Display {
             Display::InlineBlock => Display::FlowRoot,
             Display::InlineFlex => Display::Flex,
             Display::InlineGrid => Display::Grid,
+            Display::InlineGridLanes => Display::GridLanes,
             Display::ListItem => Display::Block,
             Display::ListItemFlowRoot | Display::InlineListItemFlowRoot => Display::FlowRoot,
             Display::InlineListItem => Display::Inline,

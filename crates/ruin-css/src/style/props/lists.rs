@@ -24,6 +24,8 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
             "inline-block" => Some(Display::InlineBlock),
             "inline-flex" => Some(Display::InlineFlex),
             "inline-grid" => Some(Display::InlineGrid),
+            "grid-lanes" => Some(Display::GridLanes),
+            "inline-grid-lanes" => Some(Display::InlineGridLanes),
             "list-item" => Some(Display::ListItem),
             "ruby" => Some(Display::Ruby),
             "ruby-text" => Some(Display::RubyText),
@@ -54,6 +56,27 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
                      children: Ruin has no base or container boxes of their own",
         }));
     }
+    // `inline grid` is `inline-grid`, and `block grid` is `grid`, in either order.
+    let at = i.pos;
+    if let Some(second) = i.ident().map(lowercase)
+        && i.at_end()
+    {
+        let (outer, inner) = match first.as_ref() {
+            "block" | "inline" => (first.as_ref(), second.as_ref()),
+            _ => (second.as_ref(), first.as_ref()),
+        };
+        let both = match inner {
+            "flex" => Some([Display::Flex, Display::InlineFlex]),
+            "grid" => Some([Display::Grid, Display::InlineGrid]),
+            "grid-lanes" => Some([Display::GridLanes, Display::InlineGridLanes]),
+            _ => None,
+        };
+        match (outer, both) {
+            ("block", Some([d, _])) | ("inline", Some([_, d])) => return Ok(d),
+            _ => {}
+        }
+    }
+    i.pos = at;
     let mut outer = None;
     let mut inner = None;
     let (mut list, mut math, mut table) = (false, false, false);

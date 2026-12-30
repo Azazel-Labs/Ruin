@@ -174,7 +174,7 @@ fn runs_of(kind: GapKind, rule: &GapRule, k: usize, gap: &Gap, out: &mut Vec<Run
     let mut open = false;
     for (i, s) in gap.segments.iter().enumerate() {
         let shows = match items {
-            RuleItems::Around => s.beside[0] || s.beside[1],
+            RuleItems::Around => s.near,
             RuleItems::Between => s.beside[0] && s.beside[1],
             RuleItems::All | RuleItems::Normal => true,
         };

@@ -11,6 +11,8 @@ pub struct DetailedGridInfo<S: CheapCloneStr = DefaultCheapStr> {
     pub columns: DetailedGridTracksInfo<S>,
     /// <https://drafts.csswg.org/css-grid-1/#grid-items>
     pub items: Vec<DetailedGridItemsInfo>,
+    /// How its items are stacked in its tracks, in lanes
+    pub stacks: Option<Box<DetailedStacks>>,
     /// Grid area edge lookup used to resolve the grid placements of absolutely positioned children
     pub(super) areas: GridAreasMap<S>,
 }
@@ -362,6 +364,31 @@ impl<S: CheapCloneStr> DetailedGridTracksInfo<S> {
             .expect("writing to a String cannot fail");
         out
     }
+}
+
+/// How the items of a container laid out in lanes are stacked in its tracks. What's where is in the axis they stack in,
+/// relative to the container's border box
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct DetailedStacks {
+    /// The axis they stack in
+    pub axis: AbstractAxis,
+    /// The room between an item and the one before it
+    pub gap: f32,
+    /// From where the first ones start to where the longest track ends
+    pub extent: Line<f32>,
+    /// Item by item as in [`DetailedGridInfo::items`]
+    pub items: Vec<DetailedStackedItem>,
+}
+
+/// Where an item is in its tracks, in lanes
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct DetailedStackedItem {
+    /// Its margin box as it was placed, after the item before it
+    pub placed: Line<f32>,
+    /// Its margin box as it's aligned in its tracks, and in the room up to the next item
+    pub aligned: Rect<f32>,
 }
 
 /// Grid area information from the placement algorithm

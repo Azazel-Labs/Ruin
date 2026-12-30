@@ -81,6 +81,7 @@ mod gap_rules;
 mod generated;
 mod geometry;
 mod glide;
+mod grid_lanes;
 mod has;
 mod hits;
 mod image_orientation;

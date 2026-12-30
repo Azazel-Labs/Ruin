@@ -579,16 +579,16 @@ impl<M: Measure> View<'_, M> {
             .unwrap_or_else(|| (y + pb.height).maybe_clamp(min.height, max.height))
             .max(pb.height);
         let size = Size { width, height };
+        let mut first = flow.baselines.first;
         if perform {
+            if plan.columns.len() > 1 {
+                first = self
+                    .columns_baseline(n, inset.top, &plan.columns, false, inline::DEPTH)
+                    .or(first);
+            }
             self.boxes.keep_plan(plan);
         }
-        let mut output = LayoutOutput::from_sizes_and_baselines(
-            size,
-            Baselines {
-                first: flow.baselines.first,
-                last: None,
-            },
-        );
+        let mut output = LayoutOutput::from_sizes_and_baselines(size, Baselines { first, last: None });
         output.oof_candidates = flow.oof_candidates;
         output.oof_positioning_area = flow.oof_positioning_area.map(|mut area| {
             area.size = Size {
@@ -598,6 +598,42 @@ impl<M: Measure> View<'_, M> {
             area
         });
         output
+    }
+
+    /// The baseline of multi-column box `n`, its content from `top` on in `columns`, from the top of its border box: the highest of its
+    /// columns' first lines', or the lowest of their `last` ones', and of those of what spans them (CSS Box Alignment
+    /// 9.1). A column that starts inside a box, with the rest of it, isn't looked in.
+    pub(super) fn columns_baseline(
+        &mut self,
+        n: NodeId,
+        top: f32,
+        columns: &[Col],
+        last: bool,
+        depth: u8,
+    ) -> Option<f32> {
+        let count = self.boxes.kids_of(n).len();
+        let mut found: Option<f32> = None;
+        let mut seen = vec![false; columns.len()];
+        for i in 0..count {
+            let kid = self.boxes.kids_of(n)[if last { count - 1 - i } else { i }];
+            let y = self.boxes.layout(kid).location.y - top;
+            let inside = |c: &Col| c.start - EPSILON <= y && y < c.end;
+            // What spans the columns is where it's laid out already.
+            let at = match columns.iter().position(inside) {
+                _ if self.spans(kid) => None,
+                Some(at) if !seen[at] => Some(at),
+                _ => continue,
+            };
+            let Some(mut b) = self.kid_baseline(kid, last, false, depth) else {
+                continue;
+            };
+            if let Some(at) = at {
+                seen[at] = true;
+                b += columns[at].dy;
+            }
+            found = Some(found.map_or(b, |f| if last { f.max(b) } else { f.min(b) }));
+        }
+        found
     }
 
     /// Whether in-flow child `k` of a multi-column box spans its columns: `column-span: all` on a block.
@@ -667,6 +703,8 @@ impl<M: Measure> View<'_, M> {
             || style.overflow.y != crate::flow::Overflow::Visible
             || style.float != crate::flow::Float::None
             || self.boxes.ruby(k).is_some()
+            // Lines that run down the page would be cut across.
+            || self.boxes.turned(k)
             // A table's cells are side by side, and its borders and its rows' backgrounds are drawn as one.
             || self.boxes.is_table(k)
             || self.boxes.multicol(k).is_some();
@@ -678,9 +716,13 @@ impl<M: Measure> View<'_, M> {
                 Kind::Text(_) => self.boxes.parent(k).map_or_else(Frag::default, |p| self.boxes.frag(p)),
                 _ => frag,
             };
-            let width = (l.size.width - l.border.left - l.border.right - l.padding.left - l.padding.right).max(0.0);
+            let room = Size {
+                width: (l.size.width - l.border.left - l.border.right - l.padding.left - l.padding.right).max(0.0),
+                height: (l.size.height - inner_top - inner_bottom).max(0.0),
+            };
             let mut lines = std::mem::take(&mut out.lines);
-            self.measure.lines(kind, width, &mut lines);
+            self.measure.lines(kind, room.width, &mut lines);
+            let inner_top = inner_top + self.measure.lowered(kind, room);
             let count = lines.len();
             if count == 0 {
                 out.push(top, bottom, avoid_from);
@@ -690,12 +732,14 @@ impl<M: Measure> View<'_, M> {
                     out.pending = out.pending.max(Class::Avoid);
                 }
                 let a = if i == 0 { top } else { top + inner_top + a };
-                let b = if i + 1 == count {
-                    (top + inner_top + b + inner_bottom).min(bottom.max(top + inner_top + b))
-                } else {
-                    top + inner_top + b
-                };
-                out.push(a, b, avoid_from);
+                let b = top + inner_top + b;
+                let last = i + 1 == count;
+                // What's left of a box taller than its lines comes after them.
+                let left = last && b + inner_bottom + EPSILON < bottom;
+                out.push(a, if last && !left { bottom.max(b) } else { b }, avoid_from);
+                if left {
+                    out.push(b, bottom, avoid_from);
+                }
             }
             out.lines = lines;
         } else {

@@ -1081,7 +1081,10 @@ impl Boxes {
                 return false;
             }
             let style = self.style(up);
-            if matches!(style.display, crate::flow::Display::Flex | crate::flow::Display::Grid) {
+            if matches!(
+                style.display,
+                crate::flow::Display::Flex | crate::flow::Display::Grid | crate::flow::Display::GridLanes
+            ) {
                 return true;
             }
             if style.size.width.into_raw().tag() == CompactLength::LENGTH_TAG {

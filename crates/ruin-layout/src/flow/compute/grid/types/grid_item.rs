@@ -170,6 +170,27 @@ impl GridItem {
         }
     }
 
+    /// An item in this one's place that stands for others too: with no margins and none of its contributions known,
+    /// for whoever makes it to say, margins and all. `area` is what they're measured in.
+    pub fn standing_for_others(&self, area: Size<Option<f32>>) -> Self {
+        GridItem {
+            margin: Rect {
+                left: LengthPercentageAuto::length(0.0),
+                right: LengthPercentageAuto::length(0.0),
+                top: LengthPercentageAuto::length(0.0),
+                bottom: LengthPercentageAuto::length(0.0),
+            },
+            baseline_shim: 0.0,
+            grid_area_size_cache: Some(area),
+            known_dimensions_cache: None,
+            min_content_contribution_cache: Size::NONE,
+            max_content_contribution_cache: Size::NONE,
+            minimum_contribution_cache: Size::NONE,
+            oof_candidates: OofCandidates::NONE,
+            ..*self
+        }
+    }
+
     /// Whether the item has an auto margin in the block axis
     #[inline(always)]
     pub fn has_auto_block_margin(&self) -> bool {

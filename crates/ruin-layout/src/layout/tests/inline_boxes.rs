@@ -598,3 +598,32 @@ fn a_z_index_does_not_lift_an_inline_box_that_is_not_positioned() {
     assert_eq!(order("#x { z-index: 2 }"), ["x", "y", "p"]);
     assert_eq!(order("#x { position: relative }"), ["y", "p", "x"]);
 }
+
+/// `min-content` and `max-content` are the box's narrowest and widest, whatever room its line has.
+#[test]
+fn an_inline_block_can_be_as_narrow_as_its_longest_word() {
+    let width = |css: &str| {
+        let p = page(
+            r#"<div id="p">x <span id="b">some words of text</span></div>"#,
+            &format!("{CSS} #b {{ display: inline-block; {css} }}"),
+            fixed(400.0, 300.0),
+        );
+        p.by_id("b").rect.w
+    };
+    let (least, most) = (width("width: min-content"), width("width: max-content"));
+    assert!(least < most / 2.0, "{least} of {most}");
+    assert!(close(width("width: auto"), most));
+    assert!(close(width("width: max-content; margin-right: 280px"), most));
+}
+
+/// Lines that run down the page have no baseline along a line that runs across it: the box stands on its margin's end.
+#[test]
+fn a_box_of_vertical_text_stands_on_the_line() {
+    let p = page(
+        r#"<div id="p">ab <span id="b">word</span> cd</div>"#,
+        &format!("{CSS} #b {{ display: inline-block; writing-mode: vertical-rl; margin-bottom: 4px }}"),
+        fixed(400.0, 300.0),
+    );
+    let (_, places) = p.box_places();
+    assert!(close(p.by_id("b").rect.bottom() + 4.0, places[0].1));
+}

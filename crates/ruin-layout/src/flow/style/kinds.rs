@@ -15,6 +15,8 @@ pub enum Display {
     Flex,
     /// The children will follow the CSS Grid layout algorithm
     Grid,
+    /// The children will follow the grid lanes layout algorithm: tracks in one axis, stacks in the other
+    GridLanes,
     /// The node is hidden, and it's children will also be hidden
     None,
 }
@@ -38,6 +40,7 @@ impl core::fmt::Display for Display {
             Display::FlowRoot => write!(f, "FLOW-ROOT"),
             Display::Flex => write!(f, "FLEX"),
             Display::Grid => write!(f, "GRID"),
+            Display::GridLanes => write!(f, "GRID-LANES"),
         }
     }
 }

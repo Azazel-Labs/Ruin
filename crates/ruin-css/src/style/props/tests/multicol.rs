@@ -130,3 +130,29 @@ fn the_group_is_kept_only_while_something_is_set() {
         child.multicol.as_ref().unwrap()
     ));
 }
+
+#[test]
+fn fit_tolerance_is_kept_with_the_columns() {
+    let tolerance = |v: &str| match parse_str("fit-tolerance", v).ok()?.as_slice() {
+        [Decl::FitTolerance(t)] => Some(*t),
+        d => panic!("{v}: {d:?}"),
+    };
+    assert_eq!(tolerance("normal"), Some(None));
+    assert_eq!(tolerance("infinite"), Some(Some(Length::Px(f32::INFINITY))));
+    assert_eq!(tolerance("2em"), Some(Some(Length::Em(2.0))));
+    assert_eq!(tolerance("10%"), Some(Some(Length::Percent(10.0))));
+    for v in ["-1px", "auto", "3", "1px 2px"] {
+        assert_eq!(tolerance(v), None, "{v}");
+    }
+    let parent = ComputedStyle::initial();
+    let mut s = ComputedStyle::inherit(&parent);
+    let set = |s: &mut ComputedStyle, v: Option<Length>| {
+        apply(s, &Decl::FitTolerance(v), &parent, Root::default(), (800.0, 600.0));
+    };
+    set(&mut s, Some(Length::Px(4.0)));
+    assert_eq!(s.columns().fit_tolerance, Some(Length::Px(4.0)));
+    // A child starts from `normal`, and a style with nothing else set there has no group.
+    assert!(ComputedStyle::inherit(&s).multicol.is_none());
+    set(&mut s, None);
+    assert!(s.multicol.is_none());
+}

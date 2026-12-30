@@ -138,6 +138,9 @@ pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
     pub grid_auto_columns: GridTrackVec<TrackSizingFunction>,
     /// Controls how items get placed into the grid for auto-placed items
     pub grid_auto_flow: GridAutoFlow,
+    /// How much further along than the emptiest a lane can be and still take the next item in turn, in
+    /// [`Display::GridLanes`]
+    pub fit_tolerance: LengthPercentage,
 
     // Grid container named properties
     /// Defines the rectangular grid areas
@@ -210,6 +213,7 @@ impl<S: CheapCloneStr> Style<S> {
         grid_auto_rows: GridTrackVec::new(),
         grid_auto_columns: GridTrackVec::new(),
         grid_auto_flow: GridAutoFlow::Row,
+        fit_tolerance: LengthPercentage::length(0.0),
         grid_row: Line {
             start: GridPlacement::<S>::Auto,
             end: GridPlacement::<S>::Auto,
@@ -737,6 +741,10 @@ impl<S: CheapCloneStr> GridContainerStyle for Style<S> {
         self.grid_auto_flow
     }
     #[inline(always)]
+    fn fit_tolerance(&self) -> LengthPercentage {
+        self.fit_tolerance
+    }
+    #[inline(always)]
     fn gap(&self) -> Size<LengthPercentage> {
         self.gap
     }
@@ -854,6 +862,10 @@ impl<T: GridContainerStyle> GridContainerStyle for &'_ T {
     #[inline(always)]
     fn grid_auto_flow(&self) -> GridAutoFlow {
         (*self).grid_auto_flow()
+    }
+    #[inline(always)]
+    fn fit_tolerance(&self) -> LengthPercentage {
+        (*self).fit_tolerance()
     }
     #[inline(always)]
     fn gap(&self) -> Size<LengthPercentage> {

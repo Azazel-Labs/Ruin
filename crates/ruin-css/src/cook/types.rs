@@ -149,7 +149,7 @@ mod computed {
 
     wire! {
         enum Display {
-            None, Block, FlowRoot, Flex, Grid, Inline, InlineBlock, InlineFlex, InlineGrid, ListItem,
+            None, Block, FlowRoot, Flex, Grid, Inline, InlineBlock, InlineFlex, InlineGrid, GridLanes, InlineGridLanes, ListItem,
             ListItemFlowRoot, InlineListItem, InlineListItemFlowRoot, Ruby, RubyText, Math, InlineMath, Layout,
             Table, InlineTable, TableRow, TableCell, TableRowGroup, TableHeaderGroup, TableFooterGroup, TableColumn,
             TableColumnGroup, TableCaption,
@@ -702,7 +702,7 @@ mod props_decl {
             FlexDirection(a), FlexWrap(a), FlexLineCount(a), FlexGrow(a), FlexShrink(a), FlexBasis(a), Order(a),
             JustifyContent(a), AlignContent(a), AlignItems(a), AlignSelf(a), JustifyItems(a), JustifySelf(a),
             GridTemplateColumns(a), GridTemplateRows(a), GridTemplateAreas(a), GridAutoColumns(a), GridAutoRows(a),
-            GridColumnStart(a), GridColumnEnd(a), GridRowStart(a), GridRowEnd(a), GridAutoFlow(a),
+            GridColumnStart(a), GridColumnEnd(a), GridRowStart(a), GridRowEnd(a), GridAutoFlow(a), FitTolerance(a),
             BackgroundColor(a), BackgroundImage(a), BackgroundPosition(a), BackgroundSize(a), BackgroundRepeat(a),
             BackgroundPositionX(a), BackgroundPositionY(a), BackgroundClip(a), BackgroundOrigin(a),
             BackgroundAttachment(a), BackgroundBlendMode(a), BorderWidth(a, b), BorderStyle(a, b), BorderColor(a, b),

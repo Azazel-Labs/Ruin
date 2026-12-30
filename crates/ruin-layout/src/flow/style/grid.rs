@@ -224,6 +224,12 @@ pub trait GridContainerStyle: CoreStyle {
         Style::<Self::CustomIdent>::DEFAULT.grid_auto_flow
     }
 
+    /// How much further along than the emptiest a lane can be and still take the next item in turn
+    #[inline(always)]
+    fn fit_tolerance(&self) -> LengthPercentage {
+        Style::<Self::CustomIdent>::DEFAULT.fit_tolerance
+    }
+
     /// How large should the gaps between items in a grid or flex container be?
     #[inline(always)]
     fn gap(&self) -> Size<LengthPercentage> {
