@@ -83,3 +83,33 @@ fn a_background_is_over_the_text_before_it() {
     step(&mut doc, |doc| _ = doc.set_class(s, "tall", true));
     assert_eq!(order(&doc), open);
 }
+
+/// Spaces a line ends with have no background, but preserved ones do.
+#[test]
+fn spaces_at_a_lines_end_have_no_background() {
+    let width = |style: &str| {
+        let mut doc = Document::from_html(
+            "spaces.html",
+            &format!(
+                "<html><head><style>body {{ margin: 0; font-size: 20px }} p {{ margin: 0; width: 100px; {style} }}
+                 i {{ background: #00ff00 }}</style></head><body><p>MM<i> </i><q>MMMMM</q></p></body></html>"
+            ),
+        );
+        step(&mut doc, |_| {});
+        let green = crate::style::values::Color::from_hex(0x00ff00);
+        let cmds = &doc.current().unwrap().display_list.cmds;
+        let fills = cmds.iter().filter_map(|c| match c {
+            Cmd::Fill {
+                shape,
+                paint: crate::paint::Paint::Solid(c),
+                ..
+            } if *c == green => Some(shape.rect.w),
+            _ => None,
+        });
+        fills.sum::<f32>()
+    };
+    assert_eq!(width(""), 0.0);
+    assert!(width("white-space: pre-wrap") > 1.0);
+    // In the middle of a line it's drawn.
+    assert!(width("white-space: nowrap") > 1.0);
+}

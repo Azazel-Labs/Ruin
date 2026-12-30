@@ -345,6 +345,17 @@ pub(crate) fn span_fragments<'a>(
     };
     let mut pieces = crate::text::pieces(glyphs, &span.range).peekable();
     let mut first = true;
+    // Spaces a line ends with aren't there, unless they're preserved.
+    let written = match style.white_space.collapse {
+        WhiteSpaceCollapse::Collapse | WhiteSpaceCollapse::PreserveBreaks => {
+            let text = &t.content.text[line.range.clone()];
+            line.range.start
+                + text
+                    .trim_end_matches(|c| c == ' ' || crate::layout::is_control(c))
+                    .len()
+        }
+        _ => line.range.end,
+    };
     std::iter::from_fn(move || {
         loop {
             let piece = pieces.next()?;
@@ -353,7 +364,7 @@ pub(crate) fn span_fragments<'a>(
             let mut x0 = f32::INFINITY;
             let mut x1 = f32::NEG_INFINITY;
             for g in &glyphs[piece.clone()] {
-                if span.range.contains(&(g.cluster as usize)) {
+                if (g.cluster as usize) < written && span.range.contains(&(g.cluster as usize)) {
                     let x = g.x + shift - t.moved(g.cluster as usize).0 + dx;
                     x0 = x0.min(x);
                     x1 = x1.max(x + g.advance);
