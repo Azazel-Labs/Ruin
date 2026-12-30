@@ -85,7 +85,6 @@ use crate::style::Styles;
 use crate::style::computed::{
     BlendMode, BorderStyle, ClipPathValue, ComputedStyle, Decoration, DecorationStyle, ImageOrientation,
     ImageRendering, Isolation, MaskValue, ObjectFit, Overflow, ScrollbarWidth, TextOverflow, Visibility,
-    WhiteSpaceCollapse,
 };
 use crate::style::corner;
 use crate::style::transition::{Animatable, Track};

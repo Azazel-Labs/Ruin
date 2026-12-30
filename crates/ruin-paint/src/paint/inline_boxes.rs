@@ -63,7 +63,13 @@ pub(crate) fn span_fragments<'a>(
     let [before, after] = t.content.cut(span);
     let span = &t.content.spans[span];
     let starts = !before && line.range.contains(&span.range.start);
-    let ends = !after && span.range.end > 0 && line.range.contains(&(span.range.end - 1));
+    // It ends on the line that a line break at its end breaks, which the break isn't on.
+    let said = &t.content.text[span.range.clone()];
+    let broken = said
+        .strip_suffix('\n')
+        .is_some_and(|s| !s.is_empty() && !s.ends_with('\n'));
+    let end = span.range.end - usize::from(broken);
+    let ends = !after && end > 0 && line.range.contains(&(end - 1));
     let (starts, ends) = if style.direction == crate::style::computed::TextDirection::Rtl {
         (ends, starts)
     } else {
@@ -77,16 +83,17 @@ pub(crate) fn span_fragments<'a>(
         .flatten();
     let mut first = true;
     // Spaces a line ends with aren't there, unless they're preserved.
-    let written = match style.white_space.collapse {
-        WhiteSpaceCollapse::Collapse | WhiteSpaceCollapse::PreserveBreaks => {
-            let text = &t.content.text[line.range.clone()];
-            line.range.start
-                + text
-                    .trim_end_matches(|c| c == ' ' || crate::layout::is_control(c))
-                    .len()
-        }
-        _ => line.range.end,
+    let text = &t.content.text[line.range.clone()];
+    let collapses = |at: usize| {
+        let runs = &t.content.runs;
+        let run = runs.get(runs.partition_point(|r| r.range.end <= at));
+        run.is_none_or(|r| r.spaces == crate::text::SpaceHandling::Hang)
     };
+    let gone = text
+        .char_indices()
+        .rev()
+        .take_while(|&(at, c)| crate::layout::is_control(c) || c == ' ' && collapses(line.range.start + at));
+    let written = gone.last().map_or(line.range.end, |(at, _)| line.range.start + at);
     std::iter::from_fn(move || {
         loop {
             let (piece, alone) = match pieces.next() {
