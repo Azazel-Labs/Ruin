@@ -40,7 +40,7 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   # The files that the parts are made of: all but words, and the other workflows. A part is made again when one of them changes.
-  PARTS: . :!notes :!changes :!CHANGELOG.md :!README.md :!RELEASING.md :!docs/i18n :!.github
+  PARTS: . :!notes :!changes :!CHANGELOG.md :!README.md :!RELEASING.md :!docs/i18n :!docs/hover :!.github
 
 jobs:
   playground:
@@ -323,6 +323,9 @@ jobs:
       # Getting started and the list of all the docs, at docs/, as the newest release on crates.io has them.
       - name: Add the docs
         run: python3 scripts/site_docs.py site
+      # How a hovered button is drawn, at docs/hover/: a page of its own, whose words open into the details behind them.
+      - name: Add the page about a hover
+        run: mkdir -p site/docs/hover && cp docs/hover/index.html site/docs/hover/index.html
       # The lists of the release notes and of the films, and the menu on every page. It fails when one of the menu's links
       # leads nowhere, so a page gets its link there once it's on the site.
       - name: List the notes and films, and put the menu on every page
