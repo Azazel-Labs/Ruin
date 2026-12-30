@@ -45,9 +45,8 @@ external texture without CPU reference pixels, is an error rather than a blank.
 
 ## What a response says
 
-- `taken`: the UI kept it. A pointer over an element, or anywhere on a page whose `html` or `body` has a background, a
-  button down there, a key that did something, text going into a field. What isn't taken is the game's.
-  [You can say otherwise](#what-a-page-keeps-from-whats-behind-it).
+- `taken`: the UI kept it. A pointer over an element (not just the page's background), a button down on one, a
+  key that did something, text going into a field. What isn't taken is the game's.
 - `outcome`: what happened that's yours to act on: `Activated` (a button or link), `Edited` and `Submitted`
   (a field), `Focused`, `Copied`, `Cut`, `Paste`, `Scrolled`, `Caret`, `Pressed`, and `Blocked` (an arrow
   with nowhere to go; see [Hitting a wall](#hitting-a-wall-blocked-navigation-and-ui-cues)). The enum is
@@ -99,51 +98,6 @@ owner thread; the handle does not permit changing a document concurrently. Befor
 after shutdown they return `false`. One handle attaches to one running window. Both threading models use
 the existing window event loop's timer, with no extra timer thread. `run_app` has no file polling timer;
 live-reloaded markup still checks files every 100 ms.
-
-## What a page keeps from what's behind it
-
-A page over a game, or over another page, keeps the pointer from what's behind it where it shows something. That's usually
-right for a HUD and for a menu alike, as you can't click through what you can see. `Document::set_takes` is for the rest:
-
-| | A click on it | For |
-|---|---|---|
-| `Takes::Shown` | Stops at its elements, and all over it when its `html` or `body` has a background or a modal dialog is open. Goes through elsewhere. | A HUD, and most pages. It's so until you say otherwise. |
-| `Takes::Everywhere` | Stops anywhere on it, see-through or not. | A window: a dialog, a pause menu with the game showing around it. |
-| `Takes::Nothing` | Does what it does on the page, and goes through too. | A panel over the whole screen that only watches: a cursor's trail, a tutorial's hint that goes away on any key. |
-
-It's what `taken` says, so nothing else changes for the host. `Document::covers(x, y)` tells ahead whether the page would
-keep a pointer there, for an engine that looks for the topmost control under the mouse before it sends anything. With
-`Everywhere`, keys and gamepad buttons that the page had no use for are still yours, so Escape can close the window.
-
-**A row of text takes clicks beside its words too,** as in a browser: a heading is a block, as wide as what it's in. In a HUD,
-put `pointer-events: none` on what's only looked at, or on `body`, and `pointer-events: auto` on the panels.
-
-From C they're `ruin_document_set_takes(doc, RUIN_TAKES_EVERYWHERE)` and `ruin_document_covers`.
-
-## A key for a button: accesskey
-
-A button can have a key, a gamepad's button, or several of them, which press it wherever the focus is:
-
-```html
-<button accesskey="m pad:select"><img src="pad:select?key=M" alt=""> Map</button>
-<button accesskey="i pad:key/Tab pad:north">Bag</button>
-```
-
-They're separated by spaces. `m` is the key that types an m, with Shift or without. `pad:key/Tab` is a key that types
-nothing (`Escape`, `F1`, `Space`, `ArrowUp`), and `pad:select` a gamepad's button, both by the names
-[their pictures](#pictures-of-the-buttons) have. Pressing one is a click on the element: the same event, the same handler,
-and no focus, but for a text field, which gets it. What the page has another use for comes first: a letter goes into the
-field that's being typed in, and South presses what's focused. An element that's hidden, disabled or behind a modal dialog hears
-nothing, and the key goes to the next one with it, or to the game. One that's no key is an error with its fix (`access-key`).
-
-`accesskey` is HTML's own. A browser asks for Alt or Control with it, so as not to clash with its own keys, and leaves out
-the names longer than a letter.
-
-**A HUD made of several pages hears its keys as one.** Send what the player presses to the page that has the keyboard, if one
-does, and what that one doesn't take to each of the others with `Document::access_key(user, input)`, until one takes it. That's all
-a page without the keyboard hears, so a HUD can leave the arrow keys and the sticks to the game and have its keys still. A page
-that takes everything (`Takes::Everywhere`) is in front of the others for these too: don't ask those below it. The engine
-integrations do this. From C they're `ruin_document_access_key` and `ruin_document_access_pad_button`.
 
 ## Pointers: mouse, touch, pen
 

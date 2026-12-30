@@ -545,7 +545,7 @@ impl Document {
             Drag::None => {
                 let (dx, dy) = (p.x - t.start.0, p.y - t.start.1);
                 if dx.hypot(dy) < self.density.slop_px {
-                    return Response::over(self.shows_at(t.target));
+                    return Response::over(t.target.is_some_and(|n| !self.fills_page(n)));
                 }
                 // A touch moving along a slider moves it; one moving across it scrolls.
                 if dx.abs() > dy.abs()
@@ -771,7 +771,7 @@ impl Document {
             // But a field's, with the native style: not one the app draws, whose place isn't the page's to put a menu.
             let opens = button == Button::Secondary && !self.aims(user);
             let menu = !touch && self.press_edit_menu(user, over, at, opens);
-            return Response::over(menu || self.shows_at(over));
+            return Response::over(menu || over.is_some_and(|n| !self.fills_page(n)));
         }
         let origin = self.under(user, p.x, p.y);
         // One aimed at an element is on nothing else drawn there: no scrollbar, handle or text.
@@ -941,7 +941,7 @@ impl Document {
         self.input.pointers.tracks[i].pointer = p;
         if button != Button::Primary {
             let over = self.under(user, p.x, p.y);
-            return Response::over(self.shows_at(over));
+            return Response::over(over.is_some_and(|n| !self.fills_page(n)));
         }
         if !self.input.pointers.tracks[i].down {
             return Response::IGNORED;
@@ -1285,7 +1285,7 @@ impl Document {
                 _ => KeyOutcome::Ignored,
             };
             return Response {
-                taken: focused.is_some() || self.shows_at(hovered),
+                taken: focused.is_some() || hovered.is_some_and(|n| !self.fills_page(n)),
                 outcome,
                 ..Response::IGNORED
             };
@@ -1297,12 +1297,12 @@ impl Document {
             Some(n) => {
                 let outcome = self.activate(user, n);
                 Response {
-                    taken: outcome != KeyOutcome::Ignored || self.shows_at(Some(n)),
+                    taken: outcome != KeyOutcome::Ignored || !self.fills_page(n),
                     outcome,
                     ..Response::IGNORED
                 }
             }
-            None => Response::over(self.is_backed()),
+            None => Response::IGNORED,
         }
     }
 

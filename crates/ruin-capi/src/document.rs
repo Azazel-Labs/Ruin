@@ -331,9 +331,9 @@ pub(crate) fn outcome(o: KeyOutcome) -> (u32, Option<NodeId>) {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinResponse {
-    /// Whether the page took it: the pointer is over one of its elements (the root and the body count when they have
-    /// a background), a button went down on one, a key or text did something. A host that shares input with a game
-    /// passes on what wasn't taken. `ruin_document_set_takes` has a page take the pointer all over, or nothing.
+    /// Whether the page took it: the pointer is over one of its elements (not the root or the body), a button
+    /// went down on one, a key or text did something. A host that shares input with a game passes on what
+    /// wasn't taken.
     pub taken: bool,
     /// What it did that's the host's to act on: [`RUIN_OUTCOME_IGNORED`] and the rest.
     #[cfg_attr(abi, values(RuinOutcome))]

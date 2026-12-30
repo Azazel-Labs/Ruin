@@ -849,8 +849,7 @@ and SVG geometry/presentation. `data-*` supports selectors, bindings and host da
 its own directional keys and committed text after native controls; `navkeys="dpad"` leaves controls Left and
 Right (a checkbox turns off and on) and moves the focus on Up and Down, for menus driven by a pad. `navscope`
 keeps directional focus inside an element (Tab still leaves), and `-ruin-spatial-navigation-contain: contain` looks
-inside it before beyond it. `accesskey` presses its element with a key or a gamepad's button wherever the focus is
-([how](input.md#a-key-for-a-button-accesskey)). A finger on a remote's or a gamepad's touch surface (`Input::Swipe`) takes the same steps through
+inside it before beyond it. A finger on a remote's or a gamepad's touch surface (`Input::Swipe`) takes the same steps through
 the same code, and winds sliders ([how](input.md#remotes)). See [input.md](input.md) for routing and [engines.md](engines.md) for host drawing and
 textures. An `on<event>` name does not install an embedded script runtime; the host implements behavior.
 SVG presentation attributes enter the author cascade below author stylesheet rules. Unknown or unsupported

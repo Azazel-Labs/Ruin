@@ -13,7 +13,7 @@ pub(crate) const ATTRIBUTE: &str = "touch-control";
 pub(super) const SLIDE: &str = "touch-slide";
 
 /// The gamepad's buttons by the names their pictures have (`pad:south`).
-pub(crate) const BUTTONS: [(&str, PadButton); 17] = [
+const BUTTONS: [(&str, PadButton); 17] = [
     ("south", PadButton::South),
     ("east", PadButton::East),
     ("west", PadButton::West),

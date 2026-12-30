@@ -1215,9 +1215,9 @@ typedef uint32_t RuinDamage;
 
 // What an input did.
 typedef struct RuinResponse {
-    // Whether the page took it: the pointer is over one of its elements (the root and the body count when they have
-    // a background), a button went down on one, a key or text did something. A host that shares input with a game
-    // passes on what wasn't taken. `ruin_document_set_takes` has a page take the pointer all over, or nothing.
+    // Whether the page took it: the pointer is over one of its elements (not the root or the body), a button
+    // went down on one, a key or text did something. A host that shares input with a game passes on what
+    // wasn't taken.
     bool taken;
     // What it did that's the host's to act on: `RUIN_OUTCOME_IGNORED` and the rest.
     uint32_t outcome;
@@ -1943,53 +1943,6 @@ RuinResponse ruin_document_blur(RuinDocument *doc);
 // Safety:
 // `doc` is null or a live document.
 RuinResponse ruin_document_pad_button(RuinDocument *doc, uint32_t index, RuinPress press);
-
-// Presses the element whose `accesskey` this key is, wherever the focus is, as a click on it would: a page's
-// `<button accesskey="m pad:select">Map</button>` is pressed with M and a gamepad's Select.
-//
-// `ruin_document_key` does this with a key that nothing else on the page had a use for. A host with several pages on the
-// screen, a HUD made of three say, sends a key to the one that has the keyboard, and what that one doesn't take here, to
-// each of the others until one takes it: so they hear their keys as one page would. A HUD that leaves the keyboard to the
-// game has its keys this way too. `key`, `code` and `mods` are `ruin_document_key`'s, for a key that went down.
-//
-// Safety:
-// `doc` is null or a live document; `key` and `code` are readable.
-RuinResponse ruin_document_access_key(RuinDocument *doc, RuinText key, RuinText code, uint32_t mods);
-
-// `ruin_document_access_key` for a gamepad's button that went down: `index` is `RUIN_PAD_BUTTON_SOUTH` and the rest.
-//
-// Safety:
-// `doc` is null or a live document.
-RuinResponse ruin_document_access_pad_button(RuinDocument *doc, uint32_t index);
-
-// What a page keeps of the input that comes to it, when there's a game or another page behind it.
-typedef uint32_t RuinTakes;
-
-// The pointer where the page shows something, and what it used of the rest: on its elements, and all over it when its
-// `html` or `body` has a background. The default, and what a HUD wants.
-#define RUIN_TAKES_SHOWN 0u
-
-// The pointer all over the page, see-through or not, as a window does: a menu, or a dialog. Keys and gamepad buttons that
-// the page had no use for are still the host's.
-#define RUIN_TAKES_EVERYWHERE 1u
-
-// Nothing: the page gets its input and does what it does with it, and the game gets the same.
-#define RUIN_TAKES_NOTHING 2u
-
-// Sets what the page keeps of its input from what's behind it, which is what `RuinResponse`'s `taken` says.
-// Fails with RUIN_ERROR_RANGE for one that isn't a `RuinTakes`.
-//
-// Safety:
-// `doc` is null or a live document.
-RuinChange ruin_document_set_takes(RuinDocument *doc, RuinTakes takes);
-
-// Whether the page has the pointer at (`x`, `y`), in target pixels, or lets it by to what's behind it, as
-// `ruin_document_set_takes` says: for an engine that looks for the topmost control under the mouse before it sends it
-// anything. Before the page's first frame it's there as a whole.
-//
-// Safety:
-// `doc` is null or a live document.
-bool ruin_document_covers(RuinDocument *doc, float x, float y);
 
 // A gamepad's stick moved: `index` is `RUIN_PAD_AXIS_LEFT_X` and the rest, and `value` goes from -1 to 1, right and
 // **down** positive, as in browsers and SDL. Unity, Unreal, Bevy and XInput have up positive: send the negation of

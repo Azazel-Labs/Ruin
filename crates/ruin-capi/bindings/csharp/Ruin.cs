@@ -602,39 +602,6 @@ namespace Ruin
         public RuinResponse PadButton(uint index, RuinPress press) =>
             Keep(RuinNative.ruin_document_pad_button(Raw, index, press));
 
-        /// <summary>
-        /// Presses the element whose <c>accesskey</c> this key is, wherever the focus is: a page's
-        /// <c>&lt;button accesskey="m pad:select"&gt;</c> is pressed with M. <see cref="Key"/> does this with a key nothing
-        /// else on the page had a use for. When several pages are on the screen, send a key to the one that has the
-        /// keyboard, and what that one doesn't take here, to each of the others until one takes it.
-        /// </summary>
-        public RuinResponse AccessKey(string key, string code = "", uint mods = 0)
-        {
-            var k = Utf8.Bytes(key);
-            var c = Utf8.Bytes(code);
-            fixed (byte* kp = k)
-            fixed (byte* cp = c)
-            {
-                return Keep(RuinNative.ruin_document_access_key(Raw, Utf8.View(kp, k), Utf8.View(cp, c), mods));
-            }
-        }
-
-        /// <summary><see cref="AccessKey"/> for a gamepad's button that went down: a <c>RUIN_PAD_BUTTON_*</c>.</summary>
-        public RuinResponse AccessPadButton(uint index) =>
-            Keep(RuinNative.ruin_document_access_pad_button(Raw, index));
-
-        /// <summary>
-        /// Sets what the page keeps of its input from what's behind it, which is what <c>taken</c> says: the pointer where
-        /// the page shows something, everywhere on it, or nothing.
-        /// </summary>
-        public void SetTakes(RuinTakes takes) =>
-            RuinException.Check(Keep(RuinNative.ruin_document_set_takes(Raw, takes)), "ruin_document_set_takes");
-
-        /// <summary>
-        /// Whether the page has the pointer at this place, or lets it by to what's behind it, as <see cref="SetTakes"/> says.
-        /// </summary>
-        public bool Covers(float x, float y) => Keep(RuinNative.ruin_document_covers(Raw, x, y));
-
         public RuinResponse PadAxis(uint index, float value) => Keep(RuinNative.ruin_document_pad_axis(Raw, index, value));
 
         /// <summary>

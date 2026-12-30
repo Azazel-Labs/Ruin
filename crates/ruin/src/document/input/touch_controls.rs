@@ -28,7 +28,7 @@ use crate::hash::FastMap;
 use crate::style::property::Sample;
 
 pub use places::TouchPlace;
-pub(crate) use spec::{ATTRIBUTE, BUTTONS as PAD_BUTTONS, CHECKED};
+pub(crate) use spec::{ATTRIBUTE, CHECKED};
 use spec::{Motion, Origin, Spec, bit};
 
 /// The style sheet with the controls' look, by the name a page links to it with.

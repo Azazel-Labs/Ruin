@@ -1090,40 +1090,6 @@ function Page:pad_button(index, press)
     return C.ruin_document_pad_button(self.doc, index, pressed(press)).taken
 end
 
---- Presses the element whose `accesskey` this key is, wherever the focus is: `<button accesskey="m pad:select">` is
---- pressed with M. `key` does this with a key nothing else on the page had a use for. When several pages are on the screen,
---- send a key to the one that has the keyboard, and what that one doesn't take here, to each of the others.
----@param key string
----@param options? { code?: string, mods?: integer }
----@return boolean taken
-function Page:access_key(key, options)
-    options = options or {}
-    return C.ruin_document_access_key(self.doc, view(key), view(options.code or key), options.mods or 0).taken
-end
-
---- `access_key` for a gamepad's button that went down.
----@param index integer
----@return boolean taken
-function Page:access_pad_button(index)
-    return C.ruin_document_access_pad_button(self.doc, index).taken
-end
-
-local TAKES = { shown = 0, everywhere = 1, nothing = 2 }
-
---- Sets what the page keeps of its input from what's behind it: the pointer where the page shows something (as it is
---- until you say), everywhere on it as a window does, or nothing, for a page that only watches.
----@param takes "shown" | "everywhere" | "nothing"
-function Page:set_takes(takes)
-    local n = TAKES[takes] or error("a page takes `shown`, `everywhere` or `nothing`, not `" .. tostring(takes) .. "`", 2)
-    check(C.ruin_document_set_takes(self.doc, n) ~= 0)
-end
-
---- Whether the page has the pointer at this place, or lets it by to what's behind it.
----@return boolean
-function Page:covers(x, y)
-    return C.ruin_document_covers(self.doc, x, y)
-end
-
 --- A gamepad's stick moved, -1 to 1: axes 0 and 1 are the left stick's.
 ---@return boolean taken
 function Page:pad_axis(index, value)

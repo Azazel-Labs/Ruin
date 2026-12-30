@@ -257,7 +257,7 @@ fn parse(src: &str) -> Result<Address, Wrong> {
 }
 
 /// The place of a button that a maker's label, not its place, names.
-pub(crate) fn by_label(label: &str) -> Option<&'static str> {
+fn by_label(label: &str) -> Option<&'static str> {
     Some(match label.to_ascii_lowercase().as_str() {
         "a" | "cross" | "bottom" => "south",
         "b" | "circle" => "east",

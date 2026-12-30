@@ -385,7 +385,7 @@ impl Document {
 
     /// The dialog that keeps the user in it: the topmost modal one, or the last of the page that's shown with
     /// `aria-modal="true"`.
-    pub(super) fn modal(&self) -> Option<NodeId> {
+    fn modal(&self) -> Option<NodeId> {
         if let Some(modal) = self.overlays.modal() {
             return Some(modal);
         }

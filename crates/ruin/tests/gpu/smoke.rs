@@ -492,18 +492,6 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     t += 0.05;
     tick(doc, t);
 
-    // A key and a gamepad's button that press an element wherever the focus is (accesskey).
-    doc.input(USER, Input::Key(KeyEvent::down("j", "KeyJ")));
-    doc.access_key(
-        USER,
-        Input::Pad {
-            button: PadButton::Select,
-            down: true,
-        },
-    );
-    t += 0.05;
-    tick(doc, t);
-
     // A wheel over a scroller whose background scrolls with its content (background-attachment: local).
     let local = id(doc, "bg-local");
     let (x, y) = center(doc, local);

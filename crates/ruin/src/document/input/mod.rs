@@ -32,7 +32,6 @@
 //! What goes on while nothing comes in (a held direction's repeat, a fling, the right stick's scroll) moves
 //! with [`Document::set_time`], and [`Document::is_animating`] is true meanwhile.
 
-mod access_key;
 mod adjust;
 mod context;
 mod keys;
@@ -41,17 +40,14 @@ mod pointer;
 mod swipe;
 #[cfg(test)]
 mod swipe_tests;
-mod takes;
 #[cfg(test)]
 mod tests;
 mod touch_controls;
 mod trigger;
 
 use crate::Change;
-pub(crate) use access_key::ATTRIBUTE as ACCESS_KEY;
 pub use adjust::TapArea;
 pub use swipe::Swipe;
-pub use takes::Takes;
 pub(crate) use touch_controls::{CHECKED as TOUCH_CHECKED, TOUCH_SHEET, TouchControls};
 pub use touch_controls::{TOUCH_STYLE, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace};
 
@@ -558,10 +554,9 @@ pub enum Input<'a> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Response {
-    /// Whether the page took it: the pointer is over one of its elements (the root element and the body, which
-    /// only fill the page, count when they have a background), a button went down on one, a key or text did
-    /// something. A host that shares input with a game passes on what wasn't taken. [`Document::set_takes`] has a
-    /// page take the pointer all over, or nothing.
+    /// Whether the page took it: the pointer is over one of its elements (not the root element or the body,
+    /// which only fill the page), a button went down on one, a key or text did something. A host that shares
+    /// input with a game passes on what wasn't taken.
     pub taken: bool,
     /// What it did that's the host's to act on: a button or link activated, a field edited or submitted, the
     /// focus moved, text copied.
@@ -675,8 +670,6 @@ pub(crate) struct InputState {
     pub(crate) playing: [crate::document::pads::PlayingWith; USERS as usize],
     /// The touch game controls: see [`Document::touch_pad`].
     pub(crate) touch: TouchControls,
-    /// What the page keeps from what's behind it: see [`Document::set_takes`].
-    takes: Takes,
 }
 
 impl InputState {
@@ -694,20 +687,6 @@ impl Document {
     /// Takes an input event of `user`'s: see [`Input`] for each. The live frame (from the last
     /// [`Document::update`]) is what's hit; update again to see what changed.
     pub fn input(&mut self, user: User, input: Input<'_>) -> Response {
-        if self.types_access_key(user, &input) {
-            return self.as_taken(&input, Response::taken(KeyOutcome::Ignored));
-        }
-        let mut r = self.take_input(user, input);
-        if !r.taken
-            && r.outcome == KeyOutcome::Ignored
-            && let Some(pressed) = self.press_access_key(user, &input)
-        {
-            r = pressed;
-        }
-        self.as_taken(&input, r)
-    }
-
-    fn take_input(&mut self, user: User, input: Input<'_>) -> Response {
         self.sync_focus_domain();
         // A finger on a game's control is the control's alone.
         if let Some(r) = self.touch_control_input(user, &input) {
@@ -1007,7 +986,7 @@ impl Document {
                 self.set_pressed(user, target);
             }
         }
-        Response::over(self.shows_at(target))
+        Response::over(target.is_some_and(|n| !self.fills_page(n)))
     }
 
     /// Whether `node` is the root element or the body, which fill the page rather than sit on it.
