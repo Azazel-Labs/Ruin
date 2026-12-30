@@ -435,6 +435,10 @@ fn html_of_xhtml(xml: &str) -> String {
             out.push_str(&text_of_xml(&rest[..end]));
             rest = &rest[end..];
         }
+        // HTML's parser drops a line break these start with, and XML's doesn't.
+        if matches!(name, "pre" | "listing" | "textarea") && rest.starts_with(['\r', '\n']) {
+            out.push('\n');
+        }
     }
     out.push_str(rest);
     out
@@ -1239,6 +1243,10 @@ mod tests {
         assert_eq!(
             html_of_xhtml("<p lang=\"a\" xml:lang=\"b\">"),
             "<p data-lang=\"a\" lang=\"b\">"
+        );
+        assert_eq!(
+            html_of_xhtml("<pre>\nx</pre><pre>x</pre>"),
+            "<pre>\n\nx</pre><pre>x</pre>"
         );
     }
 
