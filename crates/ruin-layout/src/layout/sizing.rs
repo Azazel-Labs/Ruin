@@ -15,9 +15,18 @@ pub(crate) fn measure_box(
 ) -> crate::flow::LayoutOutput {
     let width_only =
         inputs.run_mode == crate::flow::RunMode::ComputeSize && inputs.axis == crate::flow::RequestedAxis::Horizontal;
-    let measure = |known, avail| match kind {
+    let measure = |known, avail: crate::flow::Size<AvailableSpace>| match kind {
         Kind::Text(leaf) | Kind::TextBox(_, leaf) => {
             leaves[leaf as usize].measure(engine, known, avail, width_only, bands)
+        }
+        // An image whose size is a share of one that isn't known (see `may_be_auto`). One as wide as a share of its box
+        // doesn't keep the box from getting narrow.
+        _ if style.contain.contains(crate::flow::Contain::REPLACED) => {
+            let narrow = matches!(avail.width, AvailableSpace::MinContent) && !style.size.width.is_auto();
+            crate::flow::Size {
+                width: if narrow { 0.0 } else { style.contain_intrinsic.width },
+                height: style.contain_intrinsic.height,
+            }
         }
         _ => crate::flow::Size::ZERO,
     };
@@ -297,6 +306,20 @@ pub(crate) fn shared_column(boxes: &Boxes, grid: crate::flow::NodeId) -> Option<
     (given && widest - narrowest <= COLUMN_SLACK && (end - start - content).abs() <= COLUMN_SLACK).then_some(narrowest)
 }
 
+/// Keeps how big a replaced element's content is by itself in its style `t`, if CSS gives it a share of a size that may
+/// not be known (`height: 100%` in a box as tall as what's in it), which is `auto` there. One with a shape (`ratio`)
+/// needs its width alone: its height follows. The style of a box that isn't size-contained has no other use for
+/// `contain_intrinsic`.
+fn may_be_auto(t: &mut crate::flow::Style, [width, height]: [Option<f32>; 2], ratio: bool) {
+    let share = |d: crate::flow::Dimension| !d.is_auto() && !fixed(d);
+    if (share(t.size.width) || share(t.size.height)) && !t.contain.contains(crate::flow::Contain::INLINE_SIZE) {
+        t.contain_intrinsic = crate::flow::Size {
+            width: width.unwrap_or(0.0),
+            height: height.filter(|_| !ratio).unwrap_or(0.0),
+        };
+    }
+}
+
 /// How big CSS has a replaced element whose content says nothing of it.
 const DEFAULT_SIZE: (f32, f32) = (300.0, 150.0);
 
@@ -360,7 +383,10 @@ impl Replaced {
             }
             _ => {}
         }
-        if t.aspect_ratio.is_none() && !(definite(t.size.width) && definite(t.size.height)) {
+        if let Some(n) = natural {
+            may_be_auto(t, [n.width, n.height], n.ratio.is_some());
+        }
+        if t.aspect_ratio.is_none() && !(fixed(t.size.width) && fixed(t.size.height)) {
             t.aspect_ratio = ratio;
         }
     }
@@ -379,9 +405,9 @@ impl Replaced {
             t.size.width = crate::flow::Dimension::length(w);
             t.size.height = crate::flow::Dimension::length(h);
             t.item_is_natural_size = true;
-        } else if t.aspect_ratio.is_none() && w > 0.0 && h > 0.0 && (t.size.width.is_auto() || t.size.height.is_auto())
-        {
-            t.aspect_ratio = Some(w / h);
+        } else if w > 0.0 && h > 0.0 && !(fixed(t.size.width) && fixed(t.size.height)) {
+            may_be_auto(t, [Some(w), Some(h)], true);
+            t.aspect_ratio.get_or_insert(w / h);
         }
     }
 }

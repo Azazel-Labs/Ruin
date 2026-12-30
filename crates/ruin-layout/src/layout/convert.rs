@@ -408,10 +408,7 @@ pub(crate) fn to_flow(
     if !samples.is_empty() {
         let mut l = Lengths { ctx, owner, out };
         l.animate(&mut t, samples, s.is_multicol());
-        // CSS ignores the ratio when both sizes are given, as they are now.
-        t.aspect_ratio = s
-            .aspect_ratio
-            .filter(|_| !(definite(t.size.width) && definite(t.size.height)));
+        t.aspect_ratio = s.aspect_ratio.filter(|_| ratio_matters(t.size));
     }
     t
 }
@@ -468,6 +465,12 @@ impl Placement {
 /// `column-gap: normal`: `1em` between columns, nothing between flex or grid tracks.
 fn gap_normal(ctx: &LengthCtx, multicol: bool) -> crate::flow::LengthPercentage {
     crate::flow::LengthPercentage::length(if multicol { ctx.font_size } else { 0.0 })
+}
+
+/// Whether a box of `size` has a use for its `aspect-ratio`: CSS ignores it when both sides are given. One that's a
+/// share of a size that isn't known is `auto`, and so left out after all.
+fn ratio_matters(size: crate::flow::Size<crate::flow::Dimension>) -> bool {
+    !(fixed(size.width) && fixed(size.height))
 }
 
 pub(crate) fn style_to_flow(
@@ -569,10 +572,7 @@ pub(crate) fn style_to_flow(
             width: l.limit(p.sizes[4]),
             height: l.limit(p.sizes[5]),
         },
-        // CSS ignores the ratio when both sizes are given; `ruin::flow` would stretch the height to it.
-        aspect_ratio: s
-            .aspect_ratio
-            .filter(|_| !(definite(size.width) && definite(size.height))),
+        aspect_ratio: s.aspect_ratio.filter(|_| ratio_matters(size)),
         margin: sides(p.margin, |v| l.lpa(v)),
         padding: sides(s.padding, |v| l.lp(v)),
         border: sides([0, 1, 2, 3], |side| {
