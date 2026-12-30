@@ -68,6 +68,10 @@ impl Walk<'_> {
             return beside;
         }
         let boxes = self.boxes;
+        // One that floats itself, or that keeps floats out, has none beside its text.
+        if !lets_floats_in(boxes.style(node)) {
+            return beside;
+        }
         let (mut at, mut x, mut y) = (node, rect.x, rect.y);
         while let Some(parent) = boxes.parent(at) {
             // Where the box around it is.

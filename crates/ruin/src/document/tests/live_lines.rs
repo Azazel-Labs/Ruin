@@ -533,6 +533,10 @@ fn a_marker_beside_a_float_draws_as_a_fresh_frame() {
         marks.map(|t| t.rect.right()).collect()
     };
     assert_eq!(marks(&doc), [38.0, 38.0, 28.0, 28.0]);
+    // An item that floats itself, or that floats don't go into, has its own at its edge.
+    step(&mut doc, |doc| _ = doc.set_class(a, "f", true));
+    assert_eq!(marks(&doc)[0], 58.0);
+    step(&mut doc, |doc| _ = doc.set_class(a, "f", false));
     for (node, name) in [
         (f, "wide"),
         (f, "tall"),
