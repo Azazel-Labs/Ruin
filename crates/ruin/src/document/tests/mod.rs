@@ -174,6 +174,7 @@ mod stacked_out_of_flow;
 mod standard;
 mod starting_style;
 mod stylesheet_media;
+mod subgrid;
 mod supports;
 mod svg_animation;
 mod svg_hit;
@@ -227,6 +228,7 @@ const LIVE: &str = r#"<html><head><style>
 </body></html>"#;
 
 /// Applies a change, updates, and checks the live frame against one built from scratch.
+#[track_caller]
 fn step<T>(doc: &mut Document, change: impl FnOnce(&mut Document) -> T) -> Damage {
     let before = doc.current().map(|f| f.display_list.clone());
     change(doc);

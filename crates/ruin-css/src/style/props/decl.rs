@@ -106,7 +106,8 @@ pub enum Decl {
     OverflowY(Overflow),
     Margin(usize, LengthAuto),
     Padding(usize, Length),
-    RowGap(Length),
+    /// `None` for `normal`.
+    RowGap(Option<Length>),
     /// `None` is `normal`.
     ColumnGap(Option<Length>),
     FlexDirection(FlexDirection),

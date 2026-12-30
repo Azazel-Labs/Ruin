@@ -93,7 +93,7 @@ fn line_names(tracks: &[Track], out: &mut Vec<Arc<str>>) {
         match t {
             Track::Names(names) => out.extend(names.iter().cloned()),
             Track::Repeat(_, inner) => line_names(inner, out),
-            Track::Single(_) => {}
+            Track::Single(_) | Track::Subgrid => {}
         }
     }
 }

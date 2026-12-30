@@ -215,7 +215,7 @@ impl Baked {
             s.flex_shrink,
             [size(s.width), size(s.height)],
             s.padding.map(len),
-            [s.column_gap.map_or(0, len), len(s.row_gap)],
+            [s.column_gap.map_or(0, len), s.row_gap.map_or(0, len)],
             color(s.background_color.resolve(s.color)),
             edge.map_or("CLEAR".into(), |i| color(s.border_color[i].resolve(s.color))),
         );

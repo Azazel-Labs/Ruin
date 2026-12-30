@@ -9,7 +9,7 @@ use core::{borrow::Borrow, cmp::Ordering, fmt::Debug};
 use super::{GridLine, MAX_GRID_TRACKS, OriginZeroLine};
 use crate::flow::geometry::AbsoluteAxis;
 use crate::flow::sys::DefaultCheapStr;
-use crate::flow::sys::{Map, Vec};
+use crate::flow::sys::{Map, String, Vec};
 use smallvec::{SmallVec, smallvec};
 
 /// Wrap an `AsRef<str>` type with a type which implements Hash by first
@@ -518,6 +518,92 @@ impl<S: CheapCloneStr> NamedLineResolver<S> {
             areas,
             column_line_name_pairs,
             row_line_name_pairs,
+        }
+    }
+
+    /// The names that a subgrid takes for its lines from this grid's: a set for each, of the names the line has here and
+    /// those of the edges of the areas it's in, as far as they reach into it. Its first line is this grid's line `start`
+    /// (counting from 1), and it spans `count` tracks from there. Its lines count the other way if it's `reversed`.
+    ///
+    /// <https://drafts.csswg.org/css-grid-2/#subgrid-line-name-inheritance>
+    pub(crate) fn shared_names(&self, axis: GridAreaAxis, start: i32, count: u16, reversed: bool) -> Vec<Vec<S>> {
+        let count = count as usize;
+        let end = start + count as i32;
+        let at = |line: i32| {
+            let index = (line - start) as usize;
+            if reversed { count - index } else { index }
+        };
+        let mut names: Vec<Vec<S>> = Vec::new();
+        names.resize_with(count + 1, Vec::new);
+        let lines = match axis {
+            GridAreaAxis::Row => &self.row_lines,
+            GridAreaAxis::Column => &self.column_lines,
+        };
+        for (name, lines) in lines {
+            for line in lines.iter().map(|line| *line as i32) {
+                if (start..=end).contains(&line) {
+                    names[at(line)].push(name.0.clone());
+                }
+            }
+        }
+        for (name, area) in &self.areas {
+            let line = |edge| area.line(axis, edge).map(|line| *line as i32);
+            let (Some(from), Some(to)) = (line(GridAreaEnd::Start), line(GridAreaEnd::End)) else {
+                continue;
+            };
+            let (from, to) = (from.max(start), to.min(end));
+            if from >= to {
+                continue;
+            }
+            let (first, last) = if reversed { (to, from) } else { (from, to) };
+            for (line, edge) in [(first, "-start"), (last, "-end")] {
+                let mut edge_name = String::from(name.0.as_ref());
+                edge_name.push_str(edge);
+                names[at(line)].push(S::from(edge_name));
+            }
+        }
+        // The maps are in no order: the same names have to be the same list each time.
+        for names in &mut names {
+            names.sort_unstable_by(|a, b| a.as_ref().cmp(b.as_ref()));
+            names.dedup();
+        }
+        names
+    }
+
+    /// Names a subgrid's lines in an axis: by its `own` names for them, from the first on, and by those it has from the
+    /// grid it's in (see [`NamedLineResolver::shared_names`]).
+    pub(crate) fn name_subgrid<'a>(
+        &mut self,
+        axis: GridAreaAxis,
+        own: impl Iterator<Item = &'a [S]>,
+        shared: &[Vec<S>],
+    ) {
+        // Its own areas reach as far as it does.
+        let last = shared.len() as u32;
+        for area in self.areas.values_mut() {
+            for end in [GridAreaEnd::Start, GridAreaEnd::End] {
+                let line = area.line_mut(axis, end);
+                *line = (*line).min(last);
+            }
+        }
+        let (pairs, lines) = match axis {
+            GridAreaAxis::Row => (&mut self.row_line_name_pairs, &mut self.row_lines),
+            GridAreaAxis::Column => (&mut self.column_line_name_pairs, &mut self.column_lines),
+        };
+        for (line, names) in (1..).zip(own) {
+            for name in names {
+                pairs.push((line, name.clone()));
+                upsert_line_name_map(lines, &mut self.areas, axis, name.clone(), line);
+            }
+        }
+        for (line, names) in (1..).zip(shared) {
+            for name in names {
+                upsert_line_name_map(lines, &mut self.areas, axis, name.clone(), line);
+            }
+        }
+        for lines in lines.values_mut() {
+            lines.sort_unstable();
+            lines.dedup();
         }
     }
 

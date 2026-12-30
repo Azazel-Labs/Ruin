@@ -217,6 +217,9 @@ pub struct DetailedGridTracksInfo<S: CheapCloneStr = DefaultCheapStr> {
     /// Number of trailing implicit grid tracks
     pub positive_implicit_tracks: u16,
 
+    /// Whether the tracks are those of the grid this one is an item of (`subgrid`)
+    pub subgrid: bool,
+
     /// The start and end position of each track relative to the grid container's border box.
     /// These positions account for the container's border and padding, the `gap` property,
     /// content alignment (`align-content`/`justify-content`), and collapsed tracks.
@@ -279,6 +282,7 @@ impl<S: CheapCloneStr> DetailedGridTracksInfo<S> {
             negative_implicit_tracks: track_count.negative_implicit,
             explicit_tracks: track_count.explicit,
             positive_implicit_tracks: track_count.positive_implicit,
+            subgrid: false,
             positions,
             collapsed_tracks,
             empty_axis_line,
@@ -324,6 +328,16 @@ impl<S: CheapCloneStr> DetailedGridTracksInfo<S> {
                 out.write_str(name.as_ref())?;
             }
             out.write_char(']')
+        }
+
+        if self.subgrid {
+            // https://drafts.csswg.org/css-grid-2/#resolved-track-list-subgrid
+            out.write_str("subgrid")?;
+            for line in 0..=self.positions.len() {
+                out.write_char(' ')?;
+                write_line_names(out, self.names_for_line(line))?;
+            }
+            return Ok(());
         }
 
         if self.positions.is_empty() {

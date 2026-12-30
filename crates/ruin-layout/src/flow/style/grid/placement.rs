@@ -117,6 +117,28 @@ impl<S: CheapCloneStr> TaffyGridSpan for Line<GridPlacement<S>> {
     }
 }
 
+impl Line<OriginZeroGridPlacement> {
+    /// The same, but `span` tracks long where it doesn't say how long it is
+    pub(crate) fn spanning(self, span: u16) -> Self {
+        use GenericGridPlacement::{Auto, Line as At, Span};
+        match (self.start, self.end) {
+            (Auto, Auto) => Line {
+                start: Span(span),
+                end: Auto,
+            },
+            (At(_), Auto) => Line {
+                start: self.start,
+                end: Span(span),
+            },
+            (Auto, At(_)) => Line {
+                start: Span(span),
+                end: self.end,
+            },
+            _ => self,
+        }
+    }
+}
+
 impl<S: CheapCloneStr> GridPlacement<S> {
     /// Apply a mapping function if the [`GridPlacement`] is a `Line`. Otherwise return `self` unmodified.
     pub fn into_origin_zero_placement_ignoring_named(&self, explicit_track_count: u16) -> OriginZeroGridPlacement {

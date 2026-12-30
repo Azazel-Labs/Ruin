@@ -123,7 +123,12 @@ where
     /// to zero if the container size is indefinite as otherwise this would introduce a cyclic dependency.
     #[inline(always)]
     fn margins_axis_sums_with_baseline_shims(&self, item: &GridItem, percentage_basis: Option<f32>) -> Size<f32> {
-        item.margins_axis_sums_with_baseline_shims(percentage_basis, self.tree)
+        let sums = item.margins_axis_sums_with_baseline_shims(percentage_basis, self.tree);
+        // What a subgrid has around its items is in the tracks with them.
+        match item.apart {
+            None => sums,
+            Some(_) => sums + item.extra,
+        }
     }
 
     /// Simple pass-through function to `LayoutPartialTreeExt::calc`
@@ -136,20 +141,22 @@ where
     #[inline(always)]
     fn min_content_contribution(&mut self, item: &mut GridItem, axis_tracks: &[GridTrack]) -> f32 {
         let grid_area_size = self.grid_area_size(item, axis_tracks);
-        let available_space = grid_area_size.with(self.axis, None);
+        let axis = item.own_axis(self.axis);
+        let available_space = grid_area_size.with(axis, None);
         let margin_axis_sums = self.margins_axis_sums_with_baseline_shims(item, available_space.width);
-        let contribution = item.min_content_contribution_cached(self.axis, self.tree, grid_area_size, available_space);
-        contribution + margin_axis_sums.get(self.axis)
+        let contribution = item.min_content_contribution_cached(axis, self.tree, grid_area_size, available_space);
+        contribution + margin_axis_sums.get(axis)
     }
 
     /// Retrieve the item's max content contribution from the cache or compute it using the provided parameters
     #[inline(always)]
     fn max_content_contribution(&mut self, item: &mut GridItem, axis_tracks: &[GridTrack]) -> f32 {
         let grid_area_size = self.grid_area_size(item, axis_tracks);
-        let available_space = grid_area_size.with(self.axis, None);
+        let axis = item.own_axis(self.axis);
+        let available_space = grid_area_size.with(axis, None);
         let margin_axis_sums = self.margins_axis_sums_with_baseline_shims(item, available_space.width);
-        let contribution = item.max_content_contribution_cached(self.axis, self.tree, grid_area_size, available_space);
-        contribution + margin_axis_sums.get(self.axis)
+        let contribution = item.max_content_contribution_cached(axis, self.tree, grid_area_size, available_space);
+        contribution + margin_axis_sums.get(axis)
     }
 
     /// The minimum contribution of an item is the smallest outer size it can have.
@@ -162,11 +169,12 @@ where
     #[inline(always)]
     fn minimum_contribution(&mut self, item: &mut GridItem, axis_tracks: &[GridTrack]) -> f32 {
         let grid_area_size = self.grid_area_size(item, axis_tracks);
-        let available_space = grid_area_size.with(self.axis, None);
+        let axis = item.own_axis(self.axis);
+        let available_space = grid_area_size.with(axis, None);
         let margin_axis_sums = self.margins_axis_sums_with_baseline_shims(item, available_space.width);
         let contribution =
-            item.minimum_contribution_cached(self.tree, self.axis, axis_tracks, grid_area_size, self.inner_node_size);
-        contribution + margin_axis_sums.get(self.axis)
+            item.minimum_contribution_cached(self.tree, axis, axis_tracks, grid_area_size, self.inner_node_size);
+        contribution + margin_axis_sums.get(axis)
     }
 }
 
@@ -246,7 +254,7 @@ pub(super) fn resolve_item_track_indexes(items: &mut [GridItem], column_counts: 
 /// Determine (in each axis) whether the item crosses any flexible tracks
 #[inline(always)]
 pub(super) fn determine_if_item_crosses_flexible_or_intrinsic_tracks(
-    items: &mut Vec<GridItem>,
+    items: &mut [GridItem],
     columns: &[GridTrack],
     rows: &[GridTrack],
 ) {
@@ -285,7 +293,7 @@ pub(super) fn track_sizing_algorithm<Tree: LayoutPartialTree>(
 ) {
     // 11.4 Initialise Track sizes
     // Initialize each track’s base size and growth limit.
-    let percentage_basis = inner_node_size.get(axis).or(axis_min_size);
+    let percentage_basis = inner_node_size.get(axis);
     initialize_track_sizes(tree, axis_tracks, percentage_basis);
 
     // Resolve fit-content() limits against the container's inner size (these are fixed for the rest of this pass)
@@ -518,7 +526,10 @@ pub(super) fn resolve_item_baselines(
     let mut changed = false;
 
     // Sort items by the row they start in so that we can iterate items in groups which are in the same row
-    let mut items: Vec<&mut GridItem> = items.iter_mut().collect();
+    let mut items: Vec<&mut GridItem> = items
+        .iter_mut()
+        .filter(|item| item.takes_part(AbstractAxis::Block))
+        .collect();
     items.sort_by_key(|item| item.placement(AbstractAxis::Block).start);
 
     // Iterate over grid rows
@@ -570,6 +581,7 @@ pub(super) fn resolve_item_baselines(
         // Items are aligned by the distance from the top of their margin box to their baseline
         let margin_box_baseline = |item: &GridItem| {
             item.baseline.unwrap_or(0.0)
+                + item.extra_top
                 + item
                     .margin
                     .top

@@ -31,6 +31,7 @@ mod ratio;
 mod rows;
 mod ruby;
 mod spacing;
+mod subgrid;
 mod tables;
 mod text_box;
 mod updates;

@@ -2,7 +2,7 @@
 #![no_std]
 extern crate alloc as heap;
 pub use core::*;
-pub use heap::{boxed, string, vec};
+pub use heap::{boxed, rc, string, vec};
 
 pub mod collections {
     pub use hashbrown::HashMap;

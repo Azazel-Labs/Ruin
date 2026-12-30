@@ -561,6 +561,13 @@ where
         if inputs.run_mode == RunMode::PerformLayout {
             self.boxes.forget_shift(n);
         }
+        // What was a subgrid in it is a grid of its own once it's no grid itself.
+        if !self.boxes.inherited_tracks.is_empty() && !is_grid(self.boxes.style_at(n)) {
+            for i in 0..self.node(n).len as usize {
+                let kid = self.boxes.kids_of(n)[i];
+                self.take_inherited_tracks(kid);
+            }
+        }
         let ruby = self.boxes.ruby(n);
         let custom = self.boxes.custom(n);
         let mut output = match (self.boxes.style_at(n).display, self.node(n).len > 0, ruby, custom) {
@@ -1253,6 +1260,42 @@ where
         self.boxes.style_at(n)
     }
 
+    fn subgrid_turn(&self, n: NodeId) -> Option<SubgridTurn> {
+        (is_grid(self.boxes.style(n)) && matches!(self.boxes.kind(n), Kind::Element(_)) && !self.boxes.is_table(n))
+            .then(|| self.boxes.turn_of(n))
+    }
+
+    fn enter_subgrid(&mut self, n: NodeId) {
+        if self.boxes.nodes[index(n)].inner != NONE {
+            self.boxes.inside.push(n);
+        }
+    }
+
+    fn leave_subgrid(&mut self, n: NodeId) {
+        if self.boxes.nodes[index(n)].inner != NONE {
+            self.boxes.inside.pop();
+        }
+    }
+
+    fn set_inherited_tracks(&mut self, n: NodeId, tracks: InheritedTracks) {
+        self.boxes.give_tracks(n, tracks);
+    }
+
+    fn take_inherited_tracks(&mut self, n: NodeId) {
+        if self.boxes.take_tracks(n) {
+            self.cache_clear(n);
+        }
+    }
+
+    fn inherited_tracks(&self, n: NodeId) -> Option<std::sync::Arc<InheritedTracks>> {
+        let holder = self.boxes.parent(n)?;
+        let given = self.boxes.given_tracks(n)?;
+        let shares = is_grid(self.boxes.style_at(holder))
+            && self.boxes.style_at(n).is_subgrid()
+            && self.subgrid_turn(n).is_some();
+        shares.then(|| given.clone())
+    }
+
     fn set_detailed_grid_info(&mut self, n: NodeId, info: DetailedGridInfo) {
         self.boxes.nodes[index(n)].uniform = Uniform::No;
         // The gaps may have moved in a box that's where it was.
@@ -1268,4 +1311,10 @@ where
             d => *d = DetailedLayoutInfo::Grid(Box::new(info)),
         }
     }
+}
+
+/// Whether a box is a grid, or one of lanes.
+fn is_grid(style: &Style) -> bool {
+    use crate::flow::Display::{Grid, GridLanes};
+    matches!(style.display, Grid | GridLanes)
 }

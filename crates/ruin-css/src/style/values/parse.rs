@@ -451,16 +451,59 @@ pub(crate) fn track_size(input: &mut Input<'_, '_>) -> Option<TrackSize> {
     breadth(input).map(TrackSize::single)
 }
 
-/// A `grid-template-columns` or `-rows` track list (`none` is an empty list).
+/// A `grid-template-columns` or `-rows` track list (`none` is an empty list), or `subgrid` and its lines' names.
 pub fn track_list(input: &mut Input<'_, '_>) -> Option<Vec<Track>> {
     if input.eat_ident("none") {
         return input.at_end().then(Vec::new);
+    }
+    if input.eat_ident("subgrid") {
+        return subgrid_lines(input);
     }
     let mut out = Vec::new();
     while !input.at_end() {
         track_list_entry(input, &mut out, true)?;
     }
     out.iter().any(|t| !matches!(t, Track::Names(_))).then_some(out)
+}
+
+/// What follows `subgrid`: `[names]` for each line, and `repeat()` of those, by a number or (once) `auto-fill`.
+fn subgrid_lines(input: &mut Input<'_, '_>) -> Option<Vec<Track>> {
+    let mut out = vec![Track::Subgrid];
+    let mut filled = false;
+    while !input.at_end() {
+        if input.peek() == Some(Tok::LBracket) {
+            out.push(Track::Names(line_names(input)?));
+            continue;
+        }
+        let (rep, mut a) = repeat_count(input)?;
+        if rep == Repeat::AutoFit || (rep == Repeat::AutoFill && std::mem::replace(&mut filled, true)) {
+            return None;
+        }
+        let mut inner = Vec::new();
+        while !a.at_end() {
+            inner.push(Track::Names(line_names(&mut a)?));
+        }
+        (!inner.is_empty()).then(|| out.push(Track::Repeat(rep, inner)))?;
+    }
+    Some(out)
+}
+
+/// `repeat(`, its count and the comma after it: the count, and what's repeated.
+fn repeat_count<'a, 'b>(input: &mut Input<'a, 'b>) -> Option<(Repeat, Input<'a, 'b>)> {
+    match input.next()? {
+        Tok::Function(f) if crate::style::token::name_eq(f, "repeat") => {}
+        _ => return None,
+    }
+    let mut a = input.args()?;
+    let mut count = a.until_comma();
+    let rep = match count.integer() {
+        Some(n) if n >= 1 => Repeat::Count(n.min(i32::from(u16::MAX)) as u16),
+        Some(_) => return None,
+        None if count.eat_ident("auto-fill") => Repeat::AutoFill,
+        None if count.eat_ident("auto-fit") => Repeat::AutoFit,
+        None => return None,
+    };
+    count.at_end().then_some((rep, a))
 }
 
 /// The next entry of a track list onto `out`: a track, `[names]` (never two in a row), or with `repeat`,
@@ -474,19 +517,7 @@ pub(crate) fn track_list_entry(input: &mut Input<'_, '_>, out: &mut Vec<Track>, 
             out.push(Track::Names(line_names(input)?));
         }
         Tok::Function(f) if repeat && crate::style::token::name_eq(f, "repeat") => {
-            input.next();
-            let mut a = input.args()?;
-            let mut count = a.until_comma();
-            let rep = match count.integer() {
-                Some(n) if n >= 1 => Repeat::Count(n.min(i32::from(u16::MAX)) as u16),
-                Some(_) => return None,
-                None if count.eat_ident("auto-fill") => Repeat::AutoFill,
-                None if count.eat_ident("auto-fit") => Repeat::AutoFit,
-                None => return None,
-            };
-            if !count.at_end() {
-                return None;
-            }
+            let (rep, mut a) = repeat_count(input)?;
             let mut inner = Vec::new();
             while !a.at_end() {
                 track_list_entry(&mut a, &mut inner, false)?;
@@ -545,7 +576,7 @@ pub fn grid_areas(input: &mut Input<'_, '_>) -> Option<Option<Arc<GridAreas>>> {
 }
 
 /// The `grid-template` shorthand: `none`, `<rows> / <columns>`, or the rows as area strings, each with its line
-/// names and height (`auto` if left out), then `/ <columns>` (no `auto-fill` or `auto-fit` there). Gives the rows,
+/// names and height (`auto` if left out), then `/ <columns>` (no `auto-fill`, `auto-fit` or `subgrid` there). Gives the rows,
 /// the columns and the areas.
 pub fn grid_template(input: &mut Input<'_, '_>) -> Option<GridTemplate> {
     if input.eat_ident("none") {
@@ -595,7 +626,7 @@ pub fn grid_template(input: &mut Input<'_, '_>) -> Option<GridTemplate> {
         return None;
     } else {
         let columns = track_list(input)?;
-        let auto = |t: &Track| matches!(t, Track::Repeat(Repeat::AutoFill | Repeat::AutoFit, _));
+        let auto = |t: &Track| matches!(t, Track::Repeat(Repeat::AutoFill | Repeat::AutoFit, _) | Track::Subgrid);
         (!columns.iter().any(auto)).then_some(columns)?
     };
     Some(GridTemplate {

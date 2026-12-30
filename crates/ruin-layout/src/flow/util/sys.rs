@@ -17,6 +17,12 @@ mod std {
     pub(crate) type Vec<A> = std::vec::Vec<A>;
     /// An allocation-backend agnostic boxed pointer type
     pub(crate) type Box<A> = std::boxed::Box<A>;
+    /// What's shared by several owners. A device with no operating system has one thread, and may have no atomics.
+    #[cfg(not(target_os = "none"))]
+    pub type Shared<A> = std::sync::Arc<A>;
+    /// What's shared by several owners. A device with no operating system has one thread, and may have no atomics.
+    #[cfg(target_os = "none")]
+    pub type Shared<A> = std::rc::Rc<A>;
     /// A vector of grid tracks
     pub(crate) type GridTrackVec<A> = std::vec::Vec<A>;
 

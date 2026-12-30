@@ -36,7 +36,8 @@ use crate::flow::style::{GridContainerStyle, GridItemStyle};
 use crate::flow::{BlockContainerStyle, BlockContext, BlockItemStyle};
 
 use crate::flow::compute::flexbox::FlexLines;
-use crate::flow::compute::grid::DetailedGridInfo;
+use crate::flow::compute::grid::{DetailedGridInfo, InheritedTracks, SubgridTurn};
+use crate::flow::util::sys::Shared;
 
 /// the abstraction for downward tree traversal.
 ///
@@ -287,6 +288,36 @@ pub trait LayoutGridContainer: LayoutPartialTree {
     ///
     /// Interpreted in the container's axes (see [`LayoutPartialTree::get_core_container_style`]).
     fn get_grid_child_style(&self, child_node_id: NodeId) -> Self::GridItemStyle<'_>;
+
+    /// How the axes of the child lie to the grid's, if it's a grid that can have the grid's tracks for its own when it asks
+    /// for them (`subgrid`)
+    fn subgrid_turn(&self, _child_node_id: NodeId) -> Option<SubgridTurn> {
+        Some(SubgridTurn::default())
+    }
+
+    /// Called before the grid looks at what's in the subgrid, whose own axes the subgrid's style has to be in until
+    /// [`LayoutGridContainer::leave_subgrid`]
+    fn enter_subgrid(&mut self, _child_node_id: NodeId) {}
+
+    /// Called once the grid has looked at what's in the subgrid
+    fn leave_subgrid(&mut self, _child_node_id: NodeId) {}
+
+    /// Set what a grid has from the one it's an item of: where the tracks it shares with it are, and what their lines are
+    /// called
+    ///
+    /// Called for each item that's a subgrid, whenever that's known better. The node's cache has to be cleared when it's
+    /// other than what [`LayoutGridContainer::inherited_tracks`] had. A grid that's told nothing lays out as one that
+    /// shares no tracks.
+    fn set_inherited_tracks(&mut self, _node_id: NodeId, _tracks: InheritedTracks<Self::CustomIdent>) {}
+
+    /// Take back what the grid was given by [`LayoutGridContainer::set_inherited_tracks`], if anything, and clear its cache
+    /// then: the one it's an item of has no tracks for it any more
+    fn take_inherited_tracks(&mut self, _node_id: NodeId) {}
+
+    /// What the grid was last given by [`LayoutGridContainer::set_inherited_tracks`], if the node it's in is still a grid
+    fn inherited_tracks(&self, _node_id: NodeId) -> Option<Shared<InheritedTracks<Self::CustomIdent>>> {
+        None
+    }
 
     /// Set the node's detailed grid information
     ///

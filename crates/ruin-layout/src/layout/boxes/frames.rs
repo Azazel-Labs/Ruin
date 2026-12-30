@@ -22,6 +22,15 @@ impl Boxes {
         node.frame.vertical() != node.outer.vertical()
     }
 
+    /// How box `n`'s axes lie to those of the box holding it.
+    pub(crate) fn turn_of(&self, n: NodeId) -> SubgridTurn {
+        let node = &self.nodes[index(n)];
+        SubgridTurn {
+            across: self.turned(n),
+            flipped: node.frame.flipped_in(node.outer),
+        }
+    }
+
     /// How far a step down in the frame box `n` is laid out in is across its own, and down it.
     pub(crate) fn down_in(&self, n: NodeId) -> (f32, f32) {
         let node = &self.nodes[index(n)];
@@ -180,9 +189,16 @@ where
         if across {
             own = own.transpose();
             // Its lines are as long as its holder is in their axis, or the initial containing block is, unless it's asked
-            // for how short its content can make them.
-            let shortest = own.sizing_mode == crate::flow::SizingMode::ContentSize
-                && own.available_space.width == AvailableSpace::MinContent;
+            // for how short its content can make them, as a grid does for its rows.
+            let in_grid = own.axis == crate::flow::RequestedAxis::Horizontal
+                && node.parent.is_some_and(|p| {
+                    matches!(
+                        self.boxes.style(p).display,
+                        crate::flow::Display::Grid | crate::flow::Display::GridLanes
+                    )
+                });
+            let shortest = own.available_space.width == AvailableSpace::MinContent
+                && (in_grid || own.sizing_mode == crate::flow::SizingMode::ContentSize);
             if !shortest && !matches!(own.available_space.width, AvailableSpace::Definite(_)) {
                 let icb = if node.outer.vertical() {
                     self.boxes.icb.width

@@ -302,14 +302,10 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "gap" => {
             let row = multicol::gap(i).ok_or(None)?;
             let col = if i.at_end() { row } else { multicol::gap(i).ok_or(None)? };
-            push(out, Decl::RowGap(row.unwrap_or(Length::Px(0.0))));
+            push(out, Decl::RowGap(row));
             push(out, Decl::ColumnGap(col));
         }
-        // `normal` is no gap between rows: only columns of text have one (`1em`).
-        "row-gap" => push(
-            out,
-            Decl::RowGap(multicol::gap(i).ok_or(None)?.unwrap_or(Length::Px(0.0))),
-        ),
+        "row-gap" => push(out, Decl::RowGap(multicol::gap(i).ok_or(None)?)),
         "column-gap" => push(out, Decl::ColumnGap(multicol::gap(i).ok_or(None)?)),
         "columns" | "column-count" | "column-width" | "column-fill" | "column-span" | "break-before"
         | "break-after" | "break-inside" | "page-break-before" | "page-break-after" | "page-break-inside"

@@ -57,7 +57,7 @@ pub(crate) const BORDER: &str = "[thin | medium | thick | <length>] || <border-s
 pub(crate) const BORDER_STYLE: &str =
     "none | hidden | solid | dashed | dotted | double | groove | ridge | inset | outset";
 pub(crate) const AUTO_TRACKS: &str = "<track-size>+ where <track-size> = <length> | <percentage> | <flex> | auto | min-content | max-content | minmax(<min>, <max>) | fit-content(<length>)";
-pub(crate) const TRACKS: &str = "none | [<line-names>? <track>]+ <line-names>? where <track> = <length> | <percentage> | <flex> | auto | min-content | max-content | minmax(<min>, <max>) | fit-content(<length>) | repeat(<count> | auto-fill | auto-fit, [<line-names>? <track>]+ <line-names>?), and <line-names> = [<custom-ident>*]";
+pub(crate) const TRACKS: &str = "none | [<line-names>? <track>]+ <line-names>? where <track> = <length> | <percentage> | <flex> | auto | min-content | max-content | minmax(<min>, <max>) | fit-content(<length>) | repeat(<count> | auto-fill | auto-fit, [<line-names>? <track>]+ <line-names>?), and <line-names> = [<custom-ident>*]; or subgrid [<line-names> | repeat(<count> | auto-fill, <line-names>+)]*";
 pub(crate) const LINE: &str = "auto | <integer> <custom-ident>? | <custom-ident> | span [<integer> || <custom-ident>]";
 
 /// A list of values for the gaps of an axis, one after another.

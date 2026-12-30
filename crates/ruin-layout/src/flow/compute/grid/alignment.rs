@@ -139,6 +139,8 @@ pub(super) fn align_and_position_item(
     // have the container's content box as their containing block in the stacking axis.
     containing_block_size: Size<Option<f32>>,
     stacked: Option<Stacked>,
+    // The axes in which it's a subgrid: it fills its area there, whatever its size, limits and alignment say.
+    subgridded: Size<bool>,
     container_alignment_styles: InBothAbsAxis<AlignItems>,
     baseline_shim: f32,
     direction: Direction,
@@ -153,7 +155,13 @@ pub(super) fn align_and_position_item(
 
     let overflow = style.overflow();
     let scrollbar_size = style.scrollbar_gutter().sum_axes();
-    let aspect_ratio = style.aspect_ratio();
+    let aspect_ratio = match subgridded {
+        Size {
+            width: true,
+            height: true,
+        } => None,
+        _ => style.aspect_ratio(),
+    };
     let is_replaced = style.is_replaced();
     // Fall back to the container's justify-items/align-items if unset (`None`), and then resolve
     // writing-mode-relative self-start/self-end keywords against the item's own direction.
@@ -181,10 +189,29 @@ pub(super) fn align_and_position_item(
                 _ => alignment,
             };
             match stacked.axis {
+                // With nothing else to say how big it is, it's as tall as its tracks, whatever its proportions.
+                AbstractAxis::Inline
+                    if align_self.keyword == AlignItemsKeyword::Normal
+                        && !is_replaced
+                        && style.size().width.is_auto() =>
+                {
+                    [alignment, AlignSelf::STRETCH]
+                }
                 AbstractAxis::Inline => [alignment, align_self],
                 AbstractAxis::Block => [justify_self, alignment],
             }
         }
+    };
+
+    let justify_self = if subgridded.width {
+        AlignSelf::STRETCH
+    } else {
+        justify_self
+    };
+    let align_self = if subgridded.height {
+        AlignSelf::STRETCH
+    } else {
+        align_self
     };
 
     let position = style.position();
@@ -211,6 +238,15 @@ pub(super) fn align_and_position_item(
     };
 
     let mut size_style = style.size();
+    if subgridded.width {
+        size_style.width = Dimension::auto();
+    }
+    if subgridded.height {
+        size_style.height = Dimension::auto();
+    }
+    let own_size = size_style
+        .maybe_resolve(containing_block_size, |val, basis| tree.calc(val, basis))
+        .maybe_add(box_sizing_adjustment);
     let mut inherent_size = size_style
         .maybe_resolve(containing_block_size, |val, basis| tree.calc(val, basis))
         .maybe_apply_aspect_ratio(aspect_ratio)
@@ -228,9 +264,14 @@ pub(super) fn align_and_position_item(
         inherent_size.width = None;
         size_style.width = Dimension::auto();
     }
+    let unlimited = |limit: Size<Option<f32>>| Size {
+        width: limit.width.filter(|_| !subgridded.width),
+        height: limit.height.filter(|_| !subgridded.height),
+    };
     let [min_size, max_size] = limits(&style, box_sizing_adjustment, containing_block_size, |val, basis| {
         tree.calc(val, basis)
-    });
+    })
+    .map(unlimited);
     let min_size = min_size
         .or(padding_border_size.map(Some))
         .maybe_max(padding_border_size);
@@ -283,19 +324,24 @@ pub(super) fn align_and_position_item(
 
     // Note: This is not a bug. It is part of the CSS spec that both horizontal and vertical margins
     // resolve against the WIDTH of the grid area.
-    let margin = style.margin().map(|margin| {
+    let mut margin = style.margin().map(|margin| {
         margin.resolve_to_option(containing_block_size.width.unwrap_or(0.0), |val, basis| {
             tree.calc(val, basis)
         })
     });
+    if subgridded.width {
+        margin.left = margin.left.or(Some(0.0));
+        margin.right = margin.right.or(Some(0.0));
+    }
+    if subgridded.height {
+        margin.top = margin.top.or(Some(0.0));
+        margin.bottom = margin.bottom.or(Some(0.0));
+    }
 
     let proportions = Proportions::of(&style, box_sizing_adjustment, containing_block_size, |val, basis| {
         tree.calc(val, basis)
-    });
-    let own_size = style
-        .size()
-        .maybe_resolve(containing_block_size, |val, basis| tree.calc(val, basis))
-        .maybe_add(box_sizing_adjustment);
+    })
+    .filter(|_| aspect_ratio.is_some());
     drop(style);
     let in_proportion = |tree: &mut _, size: Size<Option<f32>>| match proportions {
         Some(proportions) => proportions.complete(tree, node, size, [min_size, max_size], containing_block_size),

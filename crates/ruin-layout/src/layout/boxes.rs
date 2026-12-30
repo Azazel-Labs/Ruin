@@ -20,6 +20,7 @@ mod inline;
 mod math;
 mod multicol;
 mod ruby;
+mod subgrids;
 pub(crate) use custom::CustomBox;
 use float_shapes::FloatShapes;
 pub(crate) use float_shapes::ShapeSpec;
@@ -42,9 +43,10 @@ pub(crate) use view::Measure;
 
 use crate::flow::{
     AlignContentKeyword, AlignItemsKeyword, AvailableSpace, Baselines, BlockContext, Cache, CacheSpill, CacheTree,
-    CollapsibleMarginSet, CompactLength, DetailedGridInfo, DetailedLayoutInfo, FlexLines, Layout, LayoutBlockContainer,
-    LayoutContainingBlock, LayoutFlexboxContainer, LayoutGridContainer, LayoutInput, LayoutOutput, LayoutPartialTree,
-    NodeId, Point, RunMode, Size, Style, TraversePartialTree, TraverseTree,
+    CollapsibleMarginSet, CompactLength, DetailedGridInfo, DetailedLayoutInfo, FlexLines, InheritedTracks, Layout,
+    LayoutBlockContainer, LayoutContainingBlock, LayoutFlexboxContainer, LayoutGridContainer, LayoutInput,
+    LayoutOutput, LayoutPartialTree, NodeId, Point, RunMode, Size, Style, SubgridTurn, TraversePartialTree,
+    TraverseTree,
 };
 
 use crate::style::values::{Calc, LengthCtx};
@@ -170,6 +172,7 @@ fn uniform_columns(style: &Style) -> Option<(Columns, usize)> {
                 }
                 count += n as usize * r.tracks.len();
             }
+            crate::flow::GridTemplateComponent::Subgrid(_) => return None,
         }
     }
     let t = first?;
@@ -240,6 +243,7 @@ fn uniform_item(style: &Style) -> bool {
     let i = style.inset;
     style.display != crate::flow::Display::None
         && !style.position.is_out_of_flow()
+        && !style.is_subgrid()
         && placed(&style.grid_row)
         && placed(&style.grid_column)
         && [m.left, m.right, m.top, m.bottom].iter().all(|&m| m == zero)
@@ -484,6 +488,8 @@ pub(crate) struct Boxes {
     plans: Vec<Plan>,
     /// Where the lines and items of each flex box with lines in its gaps went.
     flex_lines: FastMap<NodeId, FlexLines>,
+    /// What each subgrid has from the grid it's an item of.
+    inherited_tracks: FastMap<NodeId, subgrids::Given>,
     /// Boxes of a fixed size that something inside changed in, to lay out again on their own.
     relayout: Vec<NodeId>,
     /// While `track` is set, the boxes [`Boxes::compute`] laid out somewhere else or at another size.
@@ -585,6 +591,7 @@ impl Default for Boxes {
             float_shapes: FloatShapes::default(),
             plans: Vec::new(),
             flex_lines: FastMap::default(),
+            inherited_tracks: FastMap::default(),
             relayout: Vec::new(),
             track: false,
             changed: Vec::new(),
@@ -748,6 +755,7 @@ impl Boxes {
         self.float_shapes.clear();
         self.plans.clear();
         self.flex_lines.clear();
+        self.inherited_tracks.clear();
     }
 
     /// How many boxes there are, the document's included.
@@ -1249,6 +1257,9 @@ impl Boxes {
     #[inline]
     pub(crate) fn clear_cache(&mut self, i: usize) -> crate::flow::ClearState {
         let measured = !self.measured.is_empty() && self.measured.remove(&i).is_some();
+        if !self.inherited_tracks.is_empty() {
+            self.forget_before(i);
+        }
         match self.nodes[i].cache {
             NONE if measured => crate::flow::ClearState::Cleared,
             NONE => crate::flow::ClearState::AlreadyEmpty,

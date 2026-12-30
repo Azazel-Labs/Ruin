@@ -113,3 +113,50 @@ fn boxes_in_each_others_lines_take_work_by_how_many_they_are() {
             .unwrap();
     });
 }
+
+/// So it is with subgrids in subgrids, of every kind and of two kinds in turn: the grid around one tells it two things each
+/// time it's measured, and it keeps what it measured with either.
+#[test]
+fn subgrids_in_each_other_take_work_by_how_many_they_are() {
+    const KINDS: &[&str] = &[
+        "display: grid; grid-template-columns: subgrid",
+        "display: grid; grid-template-rows: subgrid",
+        "display: grid; grid-template: subgrid / subgrid",
+        "display: grid; grid-template-rows: subgrid; writing-mode: vertical-rl",
+        "display: grid; grid-template-columns: auto auto",
+        "display: grid-lanes; grid-template-columns: subgrid",
+        "display: grid-lanes; grid-template-rows: subgrid",
+        "display: grid-lanes; grid-template-columns: auto auto",
+        "display: grid-lanes; grid-template-rows: auto auto",
+    ];
+    let all = || {
+        let mut bad = String::new();
+        for (i, a) in KINDS.iter().enumerate() {
+            for b in &KINDS[i..] {
+                let [few, many] = [6, 12].map(|depth| {
+                    let open = |kind| format!("<div style='grid-area: span 2 / span 2; padding: 1px; {kind}'>");
+                    let open = (open(a) + &open(b)).repeat(depth / 2);
+                    let close = "<b>one two</b></div>".repeat(depth);
+                    runs(&format!(
+                        "<div style='display: grid'>{open}<span id='x'>x</span>{close}</div>"
+                    ))
+                });
+                for (what, few, many) in [("opened", few[0], many[0]), ("changed", few[1], many[1])] {
+                    // Lanes in lanes take the most: 577 at 6 levels, 3361 at 12.
+                    if many > few * 7 {
+                        bad += &format!("\n{a} / {b}, {what}: {few} at 6 levels, {many} at 12");
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad}");
+    };
+    std::thread::scope(|s| {
+        std::thread::Builder::new()
+            .stack_size(64 << 20)
+            .spawn_scoped(s, all)
+            .unwrap()
+            .join()
+            .unwrap();
+    });
+}

@@ -490,7 +490,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   [tables](tables.md).
 - **Layout:** `display: block | flow-root | flex | grid | grid-lanes | inline-block | inline-flex | inline-grid | inline-grid-lanes | ruby | ruby-text | math | none` and `display: -ruin-layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
   flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), `order` for flex and grid items, grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`, `grid`,
-  `grid-area`), implicit track sizes, line placement and spans, masonry (`display: grid-lanes` stacks cards of any height in
+  `grid-area`), implicit track sizes, line placement and spans, `subgrid` (a grid in a grid that shares its
+  tracks: with `display: grid; grid-row: span 3; grid-template-rows: subgrid`, the titles, texts and buttons of cards side by side
+  line up), masonry (`display: grid-lanes` stacks cards of any height in
   the columns of `grid-template-columns`, each in the one with the most room, or in rows when only `grid-template-rows` is set;
   `fit-tolerance` says how much longer a column may be and still take the next card in turn), `direction: ltr | rtl` (and the `dir` attribute: rows,
   grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering), `unicode-bidi`,

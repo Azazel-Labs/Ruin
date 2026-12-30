@@ -60,7 +60,7 @@ pub(in super::super) struct GridItem {
     /// The item's aspect_ratio style
     pub aspect_ratio: Option<f32>,
     /// The sides its content makes longer than its proportions would
-    grows: Size<bool>,
+    pub grows: Size<bool>,
     /// The item's padding style
     pub padding: Rect<LengthPercentage>,
     /// The item's border style
@@ -106,6 +106,28 @@ pub(in super::super) struct GridItem {
     pub minimum_contribution_cache: Size<Option<f32>>,
     /// Cache for the max-content size
     pub max_content_contribution_cache: Size<Option<f32>>,
+
+    /// What it needs in an axis in which it's a subgrid: the tracks are sized to its items instead, but for its own padding,
+    /// border and scroll bar, which this is. `None` in an axis in which it isn't one.
+    pub subgridded: Size<Option<f32>>,
+    /// If it's no item of this grid's own but one of a subgrid in it, the axis in which it has nothing to do with this
+    /// grid's tracks
+    pub apart: Option<AbstractAxis>,
+    /// Whether its lines run across this grid's, as an item's of a subgrid may: its columns are this grid's rows then, and
+    /// its sizes are the other way round
+    pub across: bool,
+    /// If it has nothing to do with this grid's tracks in an axis, how big its area is in its own, if that's known
+    pub area: Option<f32>,
+    /// What lies between it and the edges of the tracks it's in, if it's an item of a subgrid: the subgrid's margin, border
+    /// and padding, and what its gaps are wider by
+    pub extra: Size<f32>,
+    /// How much of that is above it
+    pub extra_top: f32,
+    /// What there is more of it in lanes that the subgrid could be in any of
+    pub extra_in_lanes: Size<f32>,
+    /// If it's an item of a subgrid of lanes that hasn't put it in one yet, and this is one of the places it could go: which of
+    /// the subgrid's edges it could get to, its first and its last
+    pub could_reach: Option<Line<bool>>,
 
     /// Final y position, excluding any relative offset (which does not affect the container's baseline).
     /// Used to compute baseline alignment for the container.
@@ -164,6 +186,14 @@ impl GridItem {
             max_content_contribution_cache: Size::NONE,
             known_dimensions_cache: None,
             minimum_contribution_cache: Size::NONE,
+            subgridded: Size::NONE,
+            apart: None,
+            across: false,
+            area: None,
+            extra: Size::ZERO,
+            extra_top: 0.0,
+            extra_in_lanes: Size::ZERO,
+            could_reach: None,
             y_position: 0.0,
             height: 0.0,
             oof_candidates: OofCandidates::NONE,
@@ -182,6 +212,70 @@ impl GridItem {
             },
             baseline_shim: 0.0,
             grid_area_size_cache: Some(area),
+            known_dimensions_cache: None,
+            min_content_contribution_cache: Size::NONE,
+            max_content_contribution_cache: Size::NONE,
+            minimum_contribution_cache: Size::NONE,
+            oof_candidates: OofCandidates::NONE,
+            ..*self
+        }
+    }
+
+    /// Makes it a subgrid in the axis: its tracks there are this grid's, whatever its size, limits and alignment say. It
+    /// fills its area.
+    /// <https://drafts.csswg.org/css-grid-2/#subgrid-box-alignment>
+    pub fn subgrid(&mut self, axis: AbstractAxis) {
+        let zero = |margin: &mut LengthPercentageAuto| {
+            if margin.is_auto() {
+                *margin = LengthPercentageAuto::length(0.0);
+            }
+        };
+        self.subgridded.set(axis, Some(0.0));
+        self.size.set(axis, Dimension::auto());
+        self.min_size.set(axis, LengthPercentageAuto::auto());
+        self.max_size.set(axis, LengthPercentageAuto::auto());
+        self.stretches_auto_width = false;
+        match axis {
+            AbstractAxis::Inline => {
+                zero(&mut self.margin.left);
+                zero(&mut self.margin.right);
+                self.justify_self = AlignSelf::STRETCH;
+            }
+            AbstractAxis::Block => {
+                zero(&mut self.margin.top);
+                zero(&mut self.margin.bottom);
+                self.align_self = AlignSelf::STRETCH;
+            }
+        }
+        if self.subgridded.width.is_some() && self.subgridded.height.is_some() {
+            self.aspect_ratio = None;
+        }
+    }
+
+    /// Whether it's a subgrid in either axis
+    #[inline(always)]
+    pub fn is_subgrid(&self) -> bool {
+        self.subgridded.width.is_some() || self.subgridded.height.is_some()
+    }
+
+    /// Whether the tracks of the axis have it to hold
+    #[inline(always)]
+    pub fn takes_part(&self, axis: AbstractAxis) -> bool {
+        self.apart != Some(axis)
+    }
+
+    /// What the grid's `axis` is to the item
+    #[inline(always)]
+    pub fn own_axis(&self, axis: AbstractAxis) -> AbstractAxis {
+        if self.across { axis.other() } else { axis }
+    }
+
+    /// The same item once more, with none of its contributions known.
+    pub fn again(&self) -> Self {
+        GridItem {
+            baseline: None,
+            baseline_shim: 0.0,
+            grid_area_size_cache: None,
             known_dimensions_cache: None,
             min_content_contribution_cache: Size::NONE,
             max_content_contribution_cache: Size::NONE,
@@ -212,6 +306,7 @@ impl GridItem {
     #[inline(always)]
     pub fn participates_in_baseline_alignment(&self) -> bool {
         self.align_self.keyword == AlignItemsKeyword::Baseline
+            && !self.across
             && !self.has_auto_block_margin()
             && !self.has_cyclic_block_size_dependency()
     }
@@ -376,7 +471,7 @@ impl GridItem {
     /// Compute the known_dimensions to be passed to the child sizing functions
     /// The key thing that is being done here is applying stretch alignment, which is necessary to
     /// allow percentage sizes further down the tree to resolve properly in some cases
-    fn known_dimensions(
+    pub fn known_dimensions(
         &self,
         tree: &mut impl LayoutPartialTree,
         grid_area_size: Size<Option<f32>>,
@@ -592,6 +687,18 @@ impl GridItem {
                 .sum::<Option<f32>>(),
         );
 
+        match self.apart {
+            None => size,
+            Some(apart) => self.area_in_subgrid(size, apart),
+        }
+    }
+
+    /// The area of an item of a subgrid, whose tracks here are `size` in all: less what the subgrid has around it, and as
+    /// its own tracks have it in the axis it's apart in.
+    pub fn area_in_subgrid(&self, size: Size<Option<f32>>, apart: AbstractAxis) -> Size<Option<f32>> {
+        let mut size = if self.across { size.transpose() } else { size };
+        size = size.maybe_sub(self.extra).maybe_max(Size::ZERO);
+        size.set(self.own_axis(apart), self.area);
         size
     }
 
@@ -649,6 +756,14 @@ impl GridItem {
         .sum_axes()
     }
 
+    /// How much of its left and right margins there is in an area.
+    pub fn margin_across(&self, tree: &impl LayoutPartialTree, area: Size<Option<f32>>) -> f32 {
+        let margin = self
+            .margin
+            .resolve_or_zero(area.width, |val, basis| tree.calc(val, basis));
+        margin.horizontal_axis_sum()
+    }
+
     /// Compute the item's min content contribution from the provided parameters
     pub fn min_content_contribution(
         &mut self,
@@ -657,6 +772,9 @@ impl GridItem {
         grid_area_size: Size<Option<f32>>,
         available_space: Size<Option<f32>>,
     ) -> f32 {
+        if let Some(size) = self.subgridded.get(axis) {
+            return size;
+        }
         let known_dimensions = self.known_dimensions_cached(tree, grid_area_size);
         // If the item's size in the axis being measured is already known then that size is its contribution,
         // and we can avoid calling into the child entirely.
@@ -687,6 +805,32 @@ impl GridItem {
         )
     }
 
+    /// Forgets its contributions to the tracks of the grid's `axis`.
+    pub fn forget_contributions(&mut self, axis: AbstractAxis) {
+        let axis = self.own_axis(axis);
+        self.min_content_contribution_cache.set(axis, None);
+        self.max_content_contribution_cache.set(axis, None);
+        self.minimum_contribution_cache.set(axis, None);
+    }
+
+    /// Measures the item again in the grid's `axis`, in an area that may be another than before. Returns whether its min
+    /// content contribution is.
+    pub fn contributes_anew(
+        &mut self,
+        axis: AbstractAxis,
+        tree: &mut impl LayoutPartialTree,
+        grid_area_size: Size<Option<f32>>,
+    ) -> bool {
+        let own_axis = self.own_axis(axis);
+        let available_space = grid_area_size.with(own_axis, None);
+        let new = self.min_content_contribution(own_axis, tree, grid_area_size, available_space);
+        let has_changed = Some(new) != self.min_content_contribution_cache.get(own_axis);
+        self.forget_contributions(axis);
+        self.grid_area_size_cache = Some(grid_area_size);
+        self.min_content_contribution_cache.set(own_axis, Some(new));
+        has_changed
+    }
+
     /// Retrieve the item's min content contribution from the cache or compute it using the provided parameters
     #[inline(always)]
     pub fn min_content_contribution_cached(
@@ -711,6 +855,9 @@ impl GridItem {
         grid_area_size: Size<Option<f32>>,
         available_space: Size<Option<f32>>,
     ) -> f32 {
+        if let Some(size) = self.subgridded.get(axis) {
+            return size;
+        }
         let known_dimensions = self.known_dimensions_cached(tree, grid_area_size);
         // If the item's size in the axis being measured is already known then that size is its contribution,
         // and we can avoid calling into the child entirely.
@@ -824,10 +971,13 @@ impl GridItem {
                 (least == most).then_some(least)
             })
             .sum::<Option<f32>>();
-        let area = Size {
+        let mut area = Size {
             width: Some(width),
             height,
         };
+        if let Some(apart) = self.apart {
+            area = self.area_in_subgrid(area, apart);
+        }
         let known_dimensions = self.known_dimensions(tree, area);
         let room = self
             .available_space_minus_margins(area, area, tree)
@@ -879,6 +1029,9 @@ impl GridItem {
         grid_area_size: Size<Option<f32>>,
         inner_node_size: Size<Option<f32>>,
     ) -> f32 {
+        if let Some(size) = self.subgridded.get(axis) {
+            return size;
+        }
         let padding = self
             .padding
             .resolve_or_zero(grid_area_size.width, |val, basis| tree.calc(val, basis));
@@ -934,7 +1087,8 @@ impl GridItem {
 
                 // To provide a more reasonable default minimum size for grid items, the used value of its automatic minimum size
                 // in a given axis is the content-based minimum size if all of the following are true:
-                let item_axis_tracks = &axis_tracks[self.track_range_excluding_lines(axis)];
+                let grid_axis = self.own_axis(axis);
+                let item_axis_tracks = &axis_tracks[self.track_range_excluding_lines(grid_axis)];
 
                 // it is not a scroll container (handled above)
 
@@ -942,7 +1096,7 @@ impl GridItem {
                 let spans_auto_min_track = item_axis_tracks.iter().any(|track| {
                     track
                         .min_track_sizing_function
-                        .behaves_as_auto(inner_node_size.get(axis))
+                        .behaves_as_auto(inner_node_size.get(grid_axis))
                 });
 
                 // if it spans more than one track in that axis, none of those tracks are flexible
@@ -979,11 +1133,14 @@ impl GridItem {
                     // minimum size in the same way as a fixed max track sizing function. The clamp is a stretch fit of
                     // the item's margin box (including its baseline shim) into the limit, so it does not shrink the
                     // item below its padding + border.
-                    let limit =
-                        self.spanned_fixed_track_limit(axis, axis_tracks, inner_node_size.get(axis), &|val, basis| {
-                            tree.resolve_calc_value(val, basis)
-                        });
-                    let margins = self.margins_axis_sums_with_baseline_shims(grid_area_size.width, tree);
+                    let basis = inner_node_size.get(grid_axis);
+                    let limit = self.spanned_fixed_track_limit(grid_axis, axis_tracks, basis, &|val, basis| {
+                        tree.resolve_calc_value(val, basis)
+                    });
+                    let mut margins = self.margins_axis_sums_with_baseline_shims(grid_area_size.width, tree);
+                    if self.apart.is_some() {
+                        margins = margins + self.extra;
+                    }
                     minimum_contribution
                         .maybe_min(limit.map(|limit| f32_max(limit - margins.get(axis), padding_border_size.get(axis))))
                 } else {
