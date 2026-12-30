@@ -383,7 +383,8 @@ class Branches(Repos):
         self.git("commit", "--quiet", "--allow-empty", "-m", "Something else")
         self.git("cherry-pick", done, new)
         self.git("push", "--quiet", "origin", "HEAD:refs/heads/main", "HEAD:refs/heads/hopper")
-        self.assertEqual(self.step(), [])
+        with unittest.mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": "push"}):
+            self.assertEqual(self.step(), [])
         with unittest.mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": "schedule"}):
             said = self.step()
         self.assertEqual(said, ["dev/done is all on main: deleted", "Nothing has happened for two weeks on dev/quiet (20 days)"])

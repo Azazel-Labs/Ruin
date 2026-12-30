@@ -16,6 +16,7 @@ pub struct Proportion {
     pub ratio: Option<f32>,
     /// Whether both sides are the image's own ([`crate::flow::CoreStyle::is_natural_size`]).
     pub natural: bool,
+    /// What its sizes include.
     pub box_sizing: BoxSizing,
     /// Its padding and border.
     pub padding_border: Size<f32>,
