@@ -155,6 +155,15 @@ fn a_tables_parts_close_each_other() {
         ["thead", "tbody"]
     );
     assert_eq!(m.tree.children(groups[1]).count(), 2);
+    for (html, parts) in [
+        ("<table><colgroup><td>a</table>", ["colgroup", "td"]),
+        ("<table><caption>c<td>a</table>", ["caption", "td"]),
+    ] {
+        let (m, atoms) = parse_str(html);
+        let table = m.tree.children(m.tree.root()).next().unwrap();
+        let tag = |n| atoms.name(m.tree.element(n).unwrap().tag).to_string();
+        assert_eq!(m.tree.children(table).map(tag).collect::<Vec<_>>(), parts, "{html}");
+    }
 }
 
 /// HTML's own form attributes that Ruin leaves to the app say so: they aren't the page's own data.
