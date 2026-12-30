@@ -82,6 +82,17 @@ jobs:
             /^## / { if (found) exit; if (index($0, "## " v " ") == 1 || $0 == "## " v) { found = 1; next } }
             found { print }
           ' CHANGELOG.md > notes.md
+          # GitHub takes 125,000 characters at most. Of a longer section the release has what fits, up to the end of an item,
+          # and says where the rest is. Its headlines come first.
+          python3 - "$GITHUB_SERVER_URL/$GH_REPO/blob/$TAG/CHANGELOG.md" <<'EOF'
+          import sys
+          with open("notes.md", encoding="utf-8") as f:
+              text = f.read()
+          if len(text) > 124_000:
+              text = text[:text.rindex("\n- ", 0, 124_000)] + f"\n\nThere's more than fits here: [the changelog]({sys.argv[1]}) has all of it.\n"
+              with open("notes.md", "w", encoding="utf-8") as f:
+                  f.write(text)
+          EOF
           if gh release view "$TAG" > /dev/null 2>&1; then
             echo "$TAG is already released on GitHub"; exit 0
           fi
