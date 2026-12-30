@@ -317,6 +317,9 @@ pub struct Origin {
     /// For a list, its row.
     pub row: usize,
     pub part: Part,
+    /// For a handler in a list with a `data-key`, the fields of an item that the key reads, and an empty one for the item
+    /// itself.
+    pub key: Vec<Rc<str>>,
 }
 
 #[doc(hidden)]

@@ -394,7 +394,8 @@ structs the struct: your own object in C# and Python, a clone in Rust, and in C 
 that, `data-for="item, row in items"`: `buy(row)` gives the number.
 
 **A press reaches what was drawn.** Your program may have changed the list since. In Rust, C#, Unity, Godot, Unreal, Lumina, Lua
-and Python, the row a handler is given is the one the item is in now, and nothing is called for an item that's gone. An object in C#,
+and Python, the row a handler is given is the one the item is in now, and nothing is called for an item that's gone. In Rust and
+Python, a `data-key` alone says which item that is, whatever else has changed. Without one, an object in C#,
 GDScript or Python, a Dictionary, or a table in Lua is itself whatever changes in it. A struct, in any of these languages, has
 nothing but its fields to be known by: when fewer than half are as they were drawn, it counts as gone. So hear what was
 pressed first in each frame, before the program changes its items, and then show them: `take_events`, your own changes,

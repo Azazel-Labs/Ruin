@@ -62,6 +62,7 @@ fn a_page_shows_values_and_says_what_was_pressed() {
     let origin = Origin::Row {
         list: "shop".into(),
         row: 1,
+        key: vec![],
     };
     let pressed = Argument {
         value: number(1.0),
@@ -80,7 +81,9 @@ fn a_page_shows_values_and_says_what_was_pressed() {
 fn a_call_says_where_its_arguments_are_from() {
     let page = Page::from_html(
         r#"<button id="all" data-on-activated="tell(hero, hero.name, 1 + 1)">All</button>
-        <button data-for="it in shop" id="one" data-on-activated="tell(it, it.maker.name)">One</button>"#,
+        <button data-for="it in shop" id="one" data-on-activated="tell(it, it.maker.name)">One</button>
+        <button data-for="it, i in shop" data-key="it.name + '/' + it.maker.name" id="two" data-on-activated="tell(i)">Two</button>
+        <button data-for="it, i in shop" data-key="it" id="three" data-on-activated="tell(i)">Three</button>"#,
     );
     let named = |name: &str, more: Option<Value>| Value::Record {
         fields: HashMap::from_iter(
@@ -96,6 +99,8 @@ fn a_call_says_where_its_arguments_are_from() {
     page.update(300, 200, 1.0).unwrap();
     page.click("all").unwrap();
     page.click("one").unwrap();
+    page.click("two").unwrap();
+    page.click("three").unwrap();
     let calls = page.take().unwrap().calls;
     let origins = |i: usize| -> Vec<_> { calls[i].arguments.iter().map(|a| a.origin.clone()).collect() };
     let value = |field: Option<&str>| Origin::Value {
@@ -107,8 +112,17 @@ fn a_call_says_where_its_arguments_are_from() {
         list: "shop".into(),
         row: 0,
         field: field.map(str::to_owned),
+        key: vec![],
     };
     assert_eq!(origins(1), [Some(item(None)), Some(item(Some("maker.name")))]);
+    // What tells the items apart.
+    let row = |key: &[&str]| Origin::Row {
+        list: "shop".into(),
+        row: 0,
+        key: key.iter().map(|k| k.to_string()).collect(),
+    };
+    assert_eq!(origins(2), [Some(row(&["name", "maker.name"]))]);
+    assert_eq!(origins(3), [Some(row(&[""]))]);
 }
 
 #[test]

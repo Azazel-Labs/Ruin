@@ -301,9 +301,44 @@ fn a_handler_gets_the_row_that_was_pressed() {
 fn an_item_that_holds_nan_is_itself() {
     let spot = |x: f64| Data::map([("x", Data::Num(x))]);
     let drawn = [spot(f64::NAN), spot(1.0)];
-    assert_eq!(find_row(&drawn, &drawn, 0), Some(0));
-    assert_eq!(find_row(&drawn, &[spot(1.0), spot(f64::NAN)], 0), Some(1));
-    assert_eq!(find_row(&drawn, &[spot(1.0)], 0), None);
+    for key in [&[][..], &["x"], &[""]] {
+        assert_eq!(find_row(&drawn, &drawn, 0, key), Some(0));
+        assert_eq!(find_row(&drawn, &[spot(1.0), spot(f64::NAN)], 0, key), Some(1));
+        assert_eq!(find_row(&drawn, &[spot(1.0)], 0, key), None);
+    }
+}
+
+/// With a `data-key`, an item is the one with its key, however like it another is and whatever else changed.
+#[test]
+fn a_press_goes_by_the_key_of_a_list_that_has_one() {
+    let html = |key: &str| {
+        format!(
+            r#"<div data-for="item, row in items" {key}><button data-attr-id="item.name" data-on-activated="buy(row)">{{{{item.price}}}}
+            </button></div>"#
+        )
+    };
+    let bought = |key: &str, items: Vec<Item>| {
+        let mut page = Page::new(&html(key));
+        page.game.items = items;
+        let had = page.game.items.len();
+        page.press("Rope");
+        assert_eq!(page.bound.take_problems(), Vec::<String>::new());
+        let left: Vec<_> = page.game.items.iter().map(|i| i.name.clone()).collect();
+        (left.len() < had, left.join(" "))
+    };
+    let price = Page::new(&html("")).game.items[1].price;
+    let poison = || vec![item("Lamp", 1), item("Poison", price), item("Map", 1)];
+    let key = r#"data-key="item.name""#;
+    // Half of its fields are the Rope's, so without a key it's taken for the Rope.
+    assert_eq!(bought("", poison()), (true, "Lamp Map".into()));
+    assert_eq!(bought(key, poison()), (false, "Lamp Poison Map".into()));
+    // The Rope moved, and costs something else.
+    let moved = || vec![item("Rope", 2), item("Bell", 1)];
+    assert_eq!(bought(key, moved()), (true, "Bell".into()));
+    assert_eq!(bought("", moved()), (false, "Rope Bell".into()));
+    // A key of more than one field.
+    let both = r#"data-key="item.name + item.price""#;
+    assert_eq!(bought(both, moved()), (false, "Rope Bell".into()));
 }
 
 /// Lists and maps of all kinds, and methods that take what's in them.

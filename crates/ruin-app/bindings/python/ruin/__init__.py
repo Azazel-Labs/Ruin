@@ -187,7 +187,7 @@ def _is_plain(value: _Value) -> bool:
 
 def _field(value: _Value, path: str | None) -> _Value:
     """The field `maker`, or `maker.name`, of a record. Without a path it's the value itself."""
-    if path is None:
+    if not path:
         return value
     fields = value.fields if value.is_record() else {}
     if path in fields:
@@ -196,22 +196,20 @@ def _field(value: _Value, path: str | None) -> _Value:
     return _field(fields[first], rest) if dot and first in fields else _Value.NOTHING()
 
 
-# Like no item there is: `_row_now` puts it where a row is some other item's for sure.
-_OTHER = _Value.RECORD({"": _Value.NOTHING()})
-
-
-def _row_now(drawn: list[_Value], now: list[_Value], row: int) -> int | None:
-    """Where what was drawn as this row is in the list now, or None when it's gone. An object is itself, whatever changed in
-    it. A plain value, or an object of a list that was made anew, is found by what it shows."""
+def _row_now(drawn: list[_Value], now: list[_Value], row: int, key: list[str]) -> int | None:
+    """Where what was drawn as this row is in the list now, or None when it's gone. `key` has the fields that the list's
+    `data-key` reads, which alone say which item is which. Without one, an object is itself, whatever changed in it. A plain
+    value, or an object of a list that was made anew, is found by what it shows."""
     own = getattr(drawn[row], "own", None)
-    if own is not None:
+    if own is not None and not key:
         # The nearest, when it's there twice.
         here = [i for i, item in enumerate(now) if getattr(item, "own", None) is own]
         if here:
             return min(here, key=lambda i: abs(i - row))
-    others = {id(item.own) for item in drawn if hasattr(item, "own")}
-    now = [_OTHER if hasattr(item, "own") and id(item.own) in others else item for item in now]
-    return _native.find_row(drawn, now, row)
+        others = {id(item.own) for item in drawn if hasattr(item, "own")}
+        if any(id(item.own) in others for item in now if hasattr(item, "own")):
+            return None  # The list still has its own objects, so one that looks like it is another.
+    return _native.find_row(drawn, now, row, key)
 
 
 class _Gone(Exception):
@@ -514,7 +512,7 @@ class Page:
             return _from_page(value)
         now = _to_page(self._values[origin.list])
         items = now.items if now.is_list() else []
-        row = _row_now(drawn, items, origin.row)
+        row = _row_now(drawn, items, origin.row, origin.key)
         if row is None:
             raise _Gone
         return row if origin.is_row() else _from_page(_field(items[row], origin.field))

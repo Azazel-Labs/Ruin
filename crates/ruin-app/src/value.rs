@@ -65,12 +65,13 @@ impl From<&Data> for Value {
 }
 
 /// Where what was drawn as row `row` of the list `drawn` is in the list as it is `now`, or none when it's gone: for a
-/// language that can't tell by its own objects. An item is found by what its fields say, and one that changed where it is
-/// counts as the same while at least half of them are as they were.
+/// language that can't tell by its own objects. `key` is the origin's: with one, an item is the one with the same key,
+/// whatever else changed. Without, it's found by what its fields say, and one that changed where it is counts as the same
+/// while at least half of them are as they were.
 #[uniffi::export]
-pub fn find_row(drawn: Vec<Value>, now: Vec<Value>, row: u32) -> Option<u32> {
+pub fn find_row(drawn: Vec<Value>, now: Vec<Value>, row: u32, key: Vec<String>) -> Option<u32> {
     let data = |values: Vec<Value>| values.into_iter().map(Data::from).collect::<Vec<_>>();
-    ruin::bind::find_row(&data(drawn), &data(now), row as usize).map(|row| row as u32)
+    ruin::bind::find_row(&data(drawn), &data(now), row as usize, &key).map(|row| row as u32)
 }
 
 /// What went wrong with a page.

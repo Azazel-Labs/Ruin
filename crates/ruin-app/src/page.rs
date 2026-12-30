@@ -54,30 +54,35 @@ pub enum Origin {
     /// The value `name`, or its field: `gold`, `hero.weapon`.
     Value { name: String, field: Option<String> },
     /// An item of a list, or its field: `item`, `item.maker` or `item.maker.name`. The row is the one it was drawn in, and
-    /// [`find_row`](crate::find_row) says where it is now.
+    /// [`find_row`](crate::find_row) says where it is now. The key is for a handler in a list with a `data-key`: the fields of
+    /// an item that it reads, `["id"]` for `data-key="item.id"`, and an empty one for the item itself.
     Item {
         list: String,
         row: u32,
         field: Option<String>,
+        key: Vec<String>,
     },
-    /// The number of a row, as it was drawn: `i` in `item, i in shop`.
-    Row { list: String, row: u32 },
+    /// The number of a row, as it was drawn: `i` in `item, i in shop`. The key is as an item's.
+    Row { list: String, row: u32, key: Vec<String> },
 }
 
 impl From<&ruin::bind::Origin> for Origin {
     fn from(o: &ruin::bind::Origin) -> Origin {
         let (name, row) = (o.name.to_string(), o.row as u32);
+        let key = o.key.iter().map(|k| k.to_string()).collect();
         match &o.part {
-            Part::Row => Origin::Row { list: name, row },
+            Part::Row => Origin::Row { list: name, row, key },
             Part::Item => Origin::Item {
                 list: name,
                 row,
                 field: None,
+                key,
             },
             Part::Field(f) => Origin::Item {
                 list: name,
                 row,
                 field: Some(f.to_string()),
+                key,
             },
             Part::Value(f) => Origin::Value {
                 name,

@@ -86,8 +86,12 @@ def finish(book):
 - **The same goes for a whole value and a field:** `clear(shop)` gets your list, and `call(book.writer)` the writer. Numbers and
   text are plain, a whole number is an `int`, and an `Enum` member is its value.
 - **A press is for what was drawn,** also when the list has changed since. A row's number, `buy(i)`, is the one the item has by
-  now, and nothing is called for an item that's gone. An object is found by which one it is, so two that are equal stay
-  two. In a list that you make anew each time, it's found by what it shows, and the handler gets the new object.
+  now, and nothing is called for an item that's gone. In a list with a `data-key`, the item is the one with the same key,
+  whatever else has changed.
+- **Without a `data-key`, an object is found by which one it is,** so two that are equal stay two, and another in its place
+  isn't it. In a list that you make anew each time, all of whose objects are new, it's found by what it shows, and the handler
+  gets the new object. An item that's like the one that was pressed can then get its press, so give such a list a
+  `data-key`, and one whose items you replace (a frozen dataclass, a named tuple).
 - **A function is asked again when what the page can read of an object changes:** its public attributes and properties. So one
   that goes by a private attribute, a method or anything else needs that as an argument too.
 

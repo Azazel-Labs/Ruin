@@ -212,11 +212,68 @@ class Pages(unittest.TestCase):
         page["books"].pop()
         page.update(600, 400)
         self.assertIs(given[2], again[0])
-        # One that can't change is replaced, and is still that book.
-        page.click("b0")
-        page["books"][0] = dataclasses.replace(again[0], status="read")
-        page.update(600, 400)
-        self.assertEqual(given[3].status, "read")
+        # It isn't made anew while it has some of its own books, so what looks like one that's gone is another.
+        for anew in [Book("Dune"), again[1]], [again[1], Book("Dune")]:
+            page["books"] = again
+            page.update(600, 400)
+            page.click("b0")
+            page.click("n0")
+            page["books"] = anew
+            page.update(600, 400)
+        self.assertEqual(len(given), 3)
+
+    def test_a_key_says_which_item_was_pressed(self):
+        @dataclasses.dataclass
+        class Item:
+            id: int
+            name: str
+            price: int
+            kind: str = "tool"
+
+        def got(key, change, shown, kind):
+            """What the handlers get for the item drawn last, when the list changes after the press."""
+            page, given = ruin.Page(
+                f"""<p data-for="item, i in shop" {key}><button data-attr-id="'b' + i" data-on-activated="buy(item)">B</button>
+                <button data-attr-id="'n' + i" data-on-activated="number(i)">N</button></p>"""
+            ), []
+            page["shop"] = [kind(item) for item in (Item(1, "Lamp", 12), Item(2, "Rope", 5))[-shown:]]
+            page.handler("buy")(given.append)
+            page.handler("number")(given.append)
+            page.update(400, 300)
+            page.click(f"b{shown - 1}")
+            page.click(f"n{shown - 1}")
+            page["shop"] = change(page["shop"], lambda *of: kind(Item(*of)))
+            page.update(400, 300)
+            if not given:
+                return None
+            item, i = given
+            self.assertIs(item, page["shop"][i])
+            return item["name"] if isinstance(item, dict) else item.name
+
+        def reused(shop, item):
+            of = shop[-1] if isinstance(shop[-1], dict) else vars(shop[-1])
+            of.update(id=9, name="Poison")
+            return shop
+
+        changes = [
+            # What changes, of how many items, and what the handlers get with a key and without.
+            (lambda shop, item: [*shop[:-1], item(9, "Poison", 5)], 2, None, None),
+            (lambda shop, item: [*shop[:-1], item(2, "Rope", 4)], 2, "Rope", None),
+            (lambda shop, item: [item(2, "Cord", 9, "gift"), *shop[:-1]], 2, "Cord", None),
+            (lambda shop, item: [item(1, "Lamp", 11), item(2, "Rope", 4)], 2, "Rope", "Rope"),
+            (lambda shop, item: shop[:-1], 2, None, None),
+            # All of it is new, so without a key one that's like it can only be taken for it.
+            (lambda shop, item: [item(9, "Poison", 5)], 1, None, "Poison"),
+            (lambda shop, item: [item(2, "Rope", 4)], 1, "Rope", "Rope"),
+            (lambda shop, item: [item(2, "Cord", 9, "gift")], 1, "Cord", None),
+            # An object that's used again for another item.
+            (reused, 2, None, "Poison"),
+        ]
+        for i, (change, shown, keyed, bare) in enumerate(changes):
+            for kind in (lambda item: item), (lambda item: dict(vars(item))):
+                for key, expected in ('data-key="item.id"', keyed), ("", bare):
+                    with self.subTest(change=i, key=key, kind=type(kind(Item(1, "", 0))).__name__):
+                        self.assertEqual(got(key, change, shown, kind), expected)
 
     def test_whole_values_and_plain_ones(self):
         class Color(enum.Enum):

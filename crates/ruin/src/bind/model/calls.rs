@@ -475,7 +475,7 @@ impl Shared {
             }
         }
         if self.function_origins.get() {
-            let item = env.item.as_ref().map(|i| (i.name, i.index));
+            let item = env.item.as_ref().map(|i| (i.name, i.index, None));
             self.origins.replace(origins(from, item));
         }
         let (answer, reads) = rt.capture(|| {
@@ -538,13 +538,17 @@ impl Calls {
     }
 
     /// Where each argument is from, in the list and the row that the call is in.
-    pub fn origins(&self, item: Option<(&Rc<str>, usize)>) -> Vec<Option<Origin>> {
+    pub fn origins(&self, item: Option<InRow<'_>>) -> Vec<Option<Origin>> {
         origins(&self.args, item)
     }
 }
 
+/// A list's name, the row of it that a call is in, and the list's `data-key`.
+type InRow<'a> = (&'a Rc<str>, usize, Option<&'a Expr>);
+
 /// Where each of `args` is from, for a call in row `item` of a list.
-fn origins(args: &[Expr], item: Option<(&Rc<str>, usize)>) -> Vec<Option<Origin>> {
+fn origins(args: &[Expr], item: Option<InRow<'_>>) -> Vec<Option<Origin>> {
+    let key = item.and_then(|(.., key)| key).map(item_fields).unwrap_or_default();
     let origin = |a: &Expr| {
         let Expr::Name(name, field) = a else { return None };
         let field = field.as_deref();
@@ -554,15 +558,34 @@ fn origins(args: &[Expr], item: Option<(&Rc<str>, usize)>) -> Vec<Option<Origin>
             (Place::Item, Some(f)) => Part::Field(f.into()),
             (Place::Model(_), f) => {
                 let (name, part) = ((**name).into(), Part::Value(f.unwrap_or_default().into()));
-                return Some(Origin { name, row: 0, part });
+                return Some(Origin {
+                    name,
+                    row: 0,
+                    part,
+                    key: Vec::new(),
+                });
             }
         };
-        let (list, row) = item?;
+        let (list, row, _) = item?;
         Some(Origin {
             name: list.clone(),
             row,
             part,
+            key: key.clone(),
         })
     };
     args.iter().map(origin).collect()
+}
+
+/// The fields of the list's item that an expression reads: `id` for `item.id`, and an empty one for `item`.
+fn item_fields(e: &Expr) -> Vec<Rc<str>> {
+    let mut fields = Vec::new();
+    super::expr::walk(e, &mut |e| {
+        if let Expr::Name(name, field) = e
+            && name.place.get() == Place::Item
+        {
+            fields.push(field.as_deref().unwrap_or_default().into());
+        }
+    });
+    fields
 }

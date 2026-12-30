@@ -307,12 +307,13 @@ impl Given {
             if !same_things {
                 // A list that's made anew each time: by what its rows say.
                 let now: Vec<Data> = now.iter().map(|v| self.wanted.row(v)).collect();
-                return find_row(drawn, &now, row);
+                return find_row::<&str>(drawn, &now, row, &[]);
             }
             // It's gone, unless the game put another Dictionary in its place that says nearly the same.
             let there = now.get(row)?;
             let another = self.rows.iter().any(|r| is_same(r, there));
-            (!another && find_row(&drawn[row..=row], &[self.wanted.row(there)], 0).is_some()).then_some(row)
+            (!another && find_row::<&str>(&drawn[row..=row], &[self.wanted.row(there)], 0, &[]).is_some())
+                .then_some(row)
         })
     }
 

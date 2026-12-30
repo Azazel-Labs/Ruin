@@ -599,7 +599,7 @@ impl<T: Game> PageOf<T> {
     fn given(&self, data: Data, from: Option<Origin>, game: &T) -> Option<Given> {
         let as_drawn = |data| Some(Given { data, own: None });
         let shown = from.and_then(|f| Some((self.shown.iter().find(|s| s.name == *f.name)?, f)));
-        let Some((shown, Origin { row, part, .. })) = shown else {
+        let Some((shown, Origin { row, part, key, .. })) = shown else {
             return as_drawn(data);
         };
         let path = match &part {
@@ -615,7 +615,7 @@ impl<T: Game> PageOf<T> {
         } else {
             let Data::List(mut rows) = now else { return None };
             let row = shown.var.with(|drawn| match drawn {
-                Data::List(drawn) => find_row(drawn, &rows, row),
+                Data::List(drawn) => find_row(drawn, &rows, row, &key),
                 _ => None,
             })?;
             now = rows.swap_remove(row);

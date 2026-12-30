@@ -51,6 +51,11 @@ impl Data {
         })
     }
 
+    /// What's at `path`, and the value itself for an empty one.
+    fn part(&self, path: &str) -> Option<&Data> {
+        if path.is_empty() { Some(self) } else { self.at(path) }
+    }
+
     /// Sets field `name` of a record, or of [`Data::Null`], which becomes one. False for anything else.
     pub fn set(&mut self, name: &str, value: Data) -> bool {
         if *self == Data::Null {
@@ -179,18 +184,25 @@ impl From<Vec<Data>> for Data {
     }
 }
 
-/// Where what was row `row` of the list `drawn` is in the list as it is `now`. `None` when it's gone.
+/// Where what was row `row` of the list `drawn` is in the list as it is `now`. `None` when it's gone. `key` has the fields
+/// that the list's `data-key` reads ([`Origin::key`](super::Origin::key)): with some, they alone say which item is which.
 #[doc(hidden)]
-pub fn find_row(drawn: &[Data], now: &[Data], row: usize) -> Option<usize> {
+pub fn find_row<K: AsRef<str>>(drawn: &[Data], now: &[Data], row: usize, key: &[K]) -> Option<usize> {
     let was = drawn.get(row)?;
-    let is_it = |i: &usize| now.get(*i).is_some_and(|d| same(d, was));
-    if is_it(&row) {
-        return Some(row);
-    }
+    let is_it = |d: &Data| {
+        if key.is_empty() {
+            return same(d, was);
+        }
+        key.iter().all(|k| match (d.part(k.as_ref()), was.part(k.as_ref())) {
+            (Some(a), Some(b)) => same(a, b),
+            (a, b) => a.is_none() && b.is_none(),
+        })
+    };
     // The nearest, when several are alike.
-    let beside = |by| [row.checked_sub(by), Some(row + by)];
-    if let Some(moved) = (1..=row.max(now.len())).find_map(|by| beside(by).into_iter().flatten().find(is_it)) {
-        return Some(moved);
+    let beside = |by| [row.checked_sub(by), Some(row + by)].into_iter().flatten();
+    let found = (0..=row.max(now.len())).find_map(|by| beside(by).find(|&i| now.get(i).is_some_and(is_it)));
+    if found.is_some() || !key.is_empty() {
+        return found;
     }
     // It changed where it is, unless what's there now is another.
     let there = now.get(row)?;

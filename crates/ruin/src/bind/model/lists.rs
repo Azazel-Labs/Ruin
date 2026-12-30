@@ -248,7 +248,7 @@ impl ListCopies {
             memos: &Memos::default(),
             game,
         });
-        Some((args, calls.origins(Some((&self.scope.list, index)))))
+        Some((args, calls.origins(Some((&self.scope.list, index, self.key.as_ref())))))
     }
 }
 
