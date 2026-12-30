@@ -18,6 +18,14 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// Whether a box, styled `style`, draws what's under it in coordinates of its own, moved to its place by a
+    /// translation (see [`group_origin`]): one that holds more than a single item, opening no transform, layer,
+    /// clip or mask, and not scrolled. When the box moves, its group's transform is all that changes in what it
+    /// holds: a resize that moves every card in a grid rewrites each card's transform and border, not its text.
+    pub(crate) fn groups(&self, b: &BoxLayout, style: &ComputedStyle) -> bool {
+        self.layout.children(b).len() >= 2 && !self.clips(b, style) && !scrolls(style)
+    }
+
     /// Where text `t` starts in the coordinates being drawn in.
     #[inline]
     pub(crate) fn text_at(&self, t: &TextLayout) -> (f32, f32) {
@@ -106,7 +114,7 @@ impl<'a> Builder<'a> {
         self.cmds.extend(filter);
         // A group draws itself and what it holds in its own coordinates.
         let group =
-            transform.is_none() && !plane && !layer && !clipped && !masked && !filtered && groups(layout, b, style);
+            transform.is_none() && !plane && !layer && !clipped && !masked && !filtered && self.groups(b, style);
         let (origin, space) = (self.origin, self.space);
         let group_at = self.cmds.len();
         let inner;
@@ -163,7 +171,7 @@ impl<'a> Builder<'a> {
             );
             index.boxes[i] = bc;
         }
-        let clip = tables::clips(self.layout, b, style);
+        let clip = self.clips(b, style);
         if clip {
             if let Some(index) = &mut self.index {
                 let bc = &mut index.boxes[i];
@@ -503,26 +511,6 @@ impl<'a> Builder<'a> {
         Some((anim, frame, to_page, frame_rect))
     }
 
-    /// What a box's overflow clips its contents to: its padding box.
-    pub(crate) fn overflow_clip(&self, b: &BoxLayout, style: &ComputedStyle) -> Cmd {
-        let axes = style.clip_axes();
-        if axes == [false; 2] {
-            // A cell of a table that's cut (see [`clips`]).
-            return Cmd::PushClip(RRect::new(b.padding_box(), [0.0; 4]));
-        }
-        if axes != [true; 2] {
-            // Cut one way alone, the other goes on past anything drawn, and the corners aren't rounded.
-            return Cmd::PushClip(RRect::new(clip_window(b.padding_box(), axes), [0.0; 4]));
-        }
-        let ctx = self.ctx(style);
-        let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
-        let inner = shape.inset(b.border);
-        match Shaped::of(style, shape) {
-            Some(s) if inner.rect.w > 0.0 && inner.rect.h > 0.0 => s.clip(inner.rect),
-            _ => Cmd::PushClip(inner),
-        }
-    }
-
     /// A box's shadows, background and border, if it's visible, and a canvas's host slot. Returns whether its
     /// border lays its color under the edges of children that touch it ([`Builder::seam_underlays`]), and how
     /// many leading commands follow the box's corner radii (excluding border images and seam underlays).
@@ -736,7 +724,7 @@ impl<'a> Builder<'a> {
                 {
                     return None;
                 }
-                let clips = style.clip_axes() == [true; 2];
+                let clips = style.clip_axes() == [true; 2] && self.clips(b, style);
                 if !clips && self.draws_by_kind(b.node) {
                     return None;
                 }

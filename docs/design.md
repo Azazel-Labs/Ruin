@@ -3461,7 +3461,7 @@ differences, not a claim of complete browser compatibility. The
 - **Tables:** laid out as CSS Tables 3 says, and as browsers do where it leaves things open; see
   [Tables](tables.md) for how, and [how they're built](tables-plan.md). Borders that cells share are drawn over what's in the cells, not under it, and a
   transition of one's color jumps to its end. A table with no element of its own (cells put straight in a block) never
-  shares borders. A caption is clipped with its table's `overflow`, and corners aren't rounded on a table whose borders
+  shares borders. Corners aren't rounded on a table whose borders
   collapse. A table in a multi-column box is moved whole into a column, like a grid, and not broken between its rows.
   HTML's `rules` and `frame` attributes aren't taken.
 - **Images in variables:** an image that only a variable names (`background: var(--picture)`) isn't loaded by itself; name
