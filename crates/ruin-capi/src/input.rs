@@ -456,7 +456,7 @@ pub unsafe extern "C" fn ruin_document_pad_axis(doc: *mut RuinDocument, index: u
 /// touchpad: from the surface's middle, right and **down** positive, 1 at half its shorter side (the edge of a round one).
 /// It moves the focus as arrows do and goes on when it's flicked, scrolls where they would, and moves a slider in
 /// proportion, or by circling. Call it for each move, and [`ruin_document_swipe_end`] once the finger is off the surface.
-/// The speed is told by the page's clock ([`ruin_document_set_time`]).
+/// The speed is told by the page's clock ([`ruin_document_set_time`](crate::document::ruin_document_set_time)).
 ///
 /// # Safety
 ///
