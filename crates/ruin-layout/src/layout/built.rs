@@ -408,6 +408,27 @@ impl Built {
         ok
     }
 
+    /// Whether inline element `n`, whose box is `t`, goes in a line now. One with nothing in it but floats and positioned
+    /// boxes has a box only while it has no margin, border or padding of its own, which show in a line (see
+    /// [`Builder::flush`]).
+    fn lines_up(&self, tree: &Tree, styles: &Styles, replaced: Replaced, n: NodeId, t: crate::flow::NodeId) -> bool {
+        let Some(style) = styles.get(n).filter(|s| s.display.is_inline()) else {
+            return false;
+        };
+        let around = tree.node(n).parent().and_then(|p| styles.get(p));
+        if !joins_runs(style)
+            || !matches!(self.boxes.kind(t), Kind::Element(_))
+            || replaced.is(tree, n)
+            || !around.is_some_and(|p| p.display.lays_out_text())
+        {
+            return false;
+        }
+        let ctx = style.length_ctx(styles.root, (self.viewport.width, self.viewport.height));
+        [1, 3]
+            .into_iter()
+            .any(|i| inline_side(n, style, i, &ctx, &styles.layout_samples) != OfWidth::ZERO)
+    }
+
     /// Whether text is all that's in box `n` of an element's: it's the element's own leaf, or the only one in it.
     fn text_alone(&self, n: crate::flow::NodeId) -> bool {
         match self.boxes.kind(n) {
@@ -496,7 +517,7 @@ impl Built {
                 let (Some(style), Some(t)) = (styles.get(n), self.info.get(n.index()).and_then(|i| i.flow)) else {
                     return false;
                 };
-                if self.boxes.split(t) {
+                if self.boxes.split(t) || self.lines_up(tree, styles, replaced, n, t) {
                     return false;
                 }
                 let ctx = style.length_ctx(styles.root, (viewport.width, viewport.height));
@@ -573,7 +594,7 @@ impl Built {
                         || (info.clips != clips(style) && info.flow.is_some_and(|t| self.text_alone(t)))
                         || info.skipped != styles.skips.skips(n, style)
                         // It's in the text before its blocks and after them, too.
-                        || info.flow.is_some_and(|t| self.boxes.split(t))
+                        || info.flow.is_some_and(|t| self.boxes.split(t) || self.lines_up(tree, styles, replaced, n, t))
                         || info.flow.is_some_and(|t| {
                             !self.boxes.anchor_names_are(t, style.anchor_names())
                                 || !self.boxes.anchor_scope_is(t, style.anchor_scope())

@@ -255,3 +255,31 @@ fn a_block_the_host_starts_to_move_takes_what_is_in_it() {
         }
     }
 }
+
+/// An inline element with nothing in it but a float or a positioned box has a line of its own once it has an edge that
+/// shows, and none without.
+#[test]
+fn an_inline_element_around_a_float_gets_and_loses_its_edges() {
+    let mut wrong = Vec::new();
+    for out in ["fix", "abs", "fr", "fl"] {
+        for class in CLASSES {
+            for of in [44, 45] {
+                let ops = [
+                    Op::Class(46, out, true),
+                    Op::Update,
+                    Op::Class(of, class, true),
+                    Op::Update,
+                    Op::Class(of, class, false),
+                    Op::Update,
+                ];
+                if let Some((at, pixels)) = differs(&ops) {
+                    wrong.push(format!(
+                        "{pixels} pixels unlike a fresh frame's after {:?}",
+                        &ops[..=at]
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
