@@ -2,11 +2,12 @@
 //! ([`ElementRef`]).
 
 use std::fmt;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 use super::{
     Document, EditError, ElementState, FocusFrom, NodeId, Rect, StyleError, Template, TextInputHints, Translate, User,
 };
+use crate::atomic::AtomicU64;
 use crate::dom::NodeKind;
 use crate::{Change, SetError};
 
