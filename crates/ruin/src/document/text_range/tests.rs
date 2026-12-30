@@ -169,3 +169,19 @@ fn empty_elements_arent_in_what_text_says() {
     assert_eq!(found.len(), 1);
     assert_eq!(doc.range_text(&found[0]), "mi\u{200c}ravad");
 }
+
+/// What lets a line break between a picture and a comma isn't text.
+#[test]
+fn text_beside_an_inline_box_is_what_the_page_says() {
+    let doc = open("<p>red (<i style='display: inline-block; width: 9px'></i>), blue</p>");
+    let found = doc.find_text("), blue");
+    assert_eq!(found.len(), 1);
+    assert_eq!(doc.range_text(&found[0]), "), blue");
+    let all = doc.find_text("red")[0].start.node;
+    let whole = TextRange {
+        start: TextPosition { node: all, at: 0 },
+        end: found[0].end,
+    };
+    let text = doc.range_text(&whole);
+    assert!(!text.contains('\u{200b}'), "{text:?}");
+}

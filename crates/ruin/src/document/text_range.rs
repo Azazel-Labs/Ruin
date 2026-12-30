@@ -7,7 +7,7 @@ use std::ops::Range;
 use crate::SetError;
 use crate::dom::{NodeId, NodeKind, Tree};
 use crate::hash::FastMap;
-use crate::layout::{EMPTY, LayoutResult, Rect, TextLayout, is_control, is_unsaid};
+use crate::layout::{EMPTY, LayoutResult, MAY_BREAK, Rect, TextLayout, is_control, is_unsaid};
 use crate::style::Styles;
 use crate::style::computed::{Display, UnicodeBidi, Visibility};
 use crate::style::lists::Position as ListPosition;
@@ -21,7 +21,7 @@ mod tests;
 const OBJECT: char = '\u{fffc}';
 
 /// Bytes `range` of what `t` says, without what's in it for its elements: the controls that `unicode-bidi` lays out around
-/// their text, and what stands for those that are empty.
+/// their text, and what stands for those that are empty or lets a line break beside a box.
 pub(crate) fn said<'a>(t: &'a TextLayout, styles: &Styles, range: Range<usize>) -> Cow<'a, str> {
     let text = &t.content.text[range.clone()];
     if !text.contains(is_unsaid) {
@@ -35,6 +35,10 @@ pub(crate) fn said<'a>(t: &'a TextLayout, styles: &Styles, range: Range<usize>) 
     let own = |(i, c): (usize, char)| {
         let unsaid = if c == EMPTY {
             empty(range.start + i)
+        } else if c == MAY_BREAK {
+            // One beside an inline box is there for it.
+            let (before, after) = t.content.text.split_at(range.start + i);
+            before.ends_with(OBJECT) || after[c.len_utf8()..].starts_with(OBJECT)
         } else {
             ordered && is_control(c)
         };
@@ -233,7 +237,7 @@ impl Cursor<'_> {
                         self.at = 0;
                     }
                     Some(OBJECT) if c != OBJECT => self.at += OBJECT.len_utf8(),
-                    // One `unicode-bidi` put there, or that stands for an empty element.
+                    // One `unicode-bidi` put there, or that stands for an empty element or beside a box.
                     Some(l) if is_unsaid(l) && c != l => self.at += l.len_utf8(),
                     Some(l) if space => break if l.is_whitespace() { l.len_utf8() } else { 0 },
                     // A line break's, or a space the document doesn't have.

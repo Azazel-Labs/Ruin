@@ -780,3 +780,33 @@ fn text_after_an_inline_block_moves_when_its_text_changes() {
         _ = d.set_text(text, "a far wider inline block than before")
     });
 }
+
+#[test]
+fn a_line_breaks_beside_an_inline_box_whatever_is_next_to_it() {
+    let tall = |inner: &str| {
+        let html = format!(
+            "<style>body {{ margin: 0; font-size: 16px; line-height: 20px }} div {{ width: 0 }}
+             i {{ display: inline-block; width: 30px; height: 10px }}</style><body><div id=d>{inner}</div>"
+        );
+        let mut doc = Document::from_html("beside.html", &html);
+        doc.update(viewport());
+        let div = doc.element_by_id("d").unwrap();
+        (doc.element_rect(div).unwrap().h / 20.0).round()
+    };
+    for next in [":", ".", ")", "\"", "\u{a0}", "\u{3002}"] {
+        assert_eq!(tall(&format!("<i></i>{next}")), 2.0, "after {next:?}");
+        assert_eq!(tall(&format!("<i></i><b>{next}</b>")), 2.0, "after {next:?} of its own");
+        assert_eq!(
+            tall(&format!("<b style='white-space: nowrap'><i></i>{next}</b>")),
+            1.0,
+            "after {next:?} kept on it"
+        );
+    }
+    for last in ["(", "\"", "\u{a0}"] {
+        assert_eq!(tall(&format!("{last}<i></i>")), 2.0, "before {last:?}");
+    }
+    // But what's there to join two things joins them.
+    for joined in ["\u{202f}", "\u{2060}", "\u{200d}"] {
+        assert_eq!(tall(&format!("<i></i>{joined}<i></i>")), 1.0, "{joined:?}");
+    }
+}
