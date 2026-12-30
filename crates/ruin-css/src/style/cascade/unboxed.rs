@@ -158,8 +158,19 @@ pub struct LaidIn<'a> {
 impl Iterator for LaidIn<'_> {
     type Item = NodeId;
 
-    #[inline]
+    #[inline(always)]
     fn next(&mut self) -> Option<NodeId> {
+        // Few pages have an element with no box, and this runs for every child of every element.
+        match self.styles.contents {
+            false => self.children.next(),
+            true => self.next_with_box(),
+        }
+    }
+}
+
+impl LaidIn<'_> {
+    #[inline(never)]
+    fn next_with_box(&mut self) -> Option<NodeId> {
         loop {
             let n = match self.within.last_mut() {
                 None => self.children.next()?,

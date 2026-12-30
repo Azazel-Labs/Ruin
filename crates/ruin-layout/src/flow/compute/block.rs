@@ -621,6 +621,8 @@ pub fn compute_block_layout(
 
 /// Finds where `clamp` cuts the content of `node_id`, which may be `room` tall, for `bfc` to be laid out by. Its size, when
 /// that's all `inputs` asks for and nothing is cut.
+#[cold]
+#[inline(never)]
 fn find_clamp(
     tree: &mut impl LayoutBlockContainer,
     node_id: NodeId,

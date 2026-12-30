@@ -587,7 +587,7 @@ impl<'a> Builder<'a> {
 
     /// Whether a visible box draws no decor at all: [`plain`], with no transition that may draw it, and not a
     /// canvas (whose host slot is in its decor).
-    #[inline]
+    #[inline(always)]
     pub(crate) fn bare(&self, b: &BoxLayout, style: &ComputedStyle) -> bool {
         plain(style, b.border)
             && !self.has_tracks(b.node)

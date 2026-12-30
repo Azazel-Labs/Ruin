@@ -399,11 +399,21 @@ pub fn compute_flexbox_layout(
             return output;
         }
     }
-    let inputs = if tree.get_flexbox_container_style(node).aspect_ratio().is_some() {
-        in_proportion(tree, node, inputs)
-    } else {
-        inputs
-    };
+    if tree.get_flexbox_container_style(node).aspect_ratio().is_some() {
+        return compute_flexbox_in_proportion(tree, node, inputs);
+    }
+    compute_any_flexbox_layout(tree, node, inputs)
+}
+
+/// [`compute_flexbox_layout`], of one whose sides follow from each other: apart, as few do.
+#[cold]
+#[inline(never)]
+fn compute_flexbox_in_proportion(
+    tree: &mut impl LayoutFlexboxContainer,
+    node: NodeId,
+    inputs: LayoutInput,
+) -> LayoutOutput {
+    let inputs = in_proportion(tree, node, inputs);
     compute_any_flexbox_layout(tree, node, inputs)
 }
 

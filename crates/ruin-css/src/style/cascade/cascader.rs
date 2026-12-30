@@ -686,7 +686,8 @@ impl<'a> Cascader<'a> {
             // `display: contents` isn't the same for every element.
             let names = self.names;
             let unlike = |id: &StyleId| {
-                styles.style(*id).display == Display::Contents
+                styles.contents
+                    && styles.style(*id).display == Display::Contents
                     && unboxed::computed(tree, names, node, false) != Display::Contents
             };
             if let Some(e) = found.filter(|e| !e.style.as_ref().is_some_and(|id| leaves(id) || unlike(id))) {

@@ -54,6 +54,7 @@ impl ComputedStyle {
     /// containment, and size containment in the axes it answers), and what its `content-visibility` does (layout,
     /// style and paint containment, and size containment while its content is left out: always when `hidden`, and
     /// when `auto` as [`Skips`](crate::style::computed::Skips) says).
+    #[inline]
     pub fn containment(&self) -> Contain {
         let mut contain = self.contain;
         // What has no box contains no layout or paint, and isn't sized.

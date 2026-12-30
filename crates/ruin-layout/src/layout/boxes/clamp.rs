@@ -8,6 +8,8 @@ use crate::flow::{BlockContext, Rect, ResolveOrZero};
 impl<M: Measure> View<'_, M> {
     /// Lays out leaf `n` from `inputs` with those of its lines that are kept: which they are may be a matter of `ctx`, the
     /// formatting context it's in.
+    #[cold]
+    #[inline(never)]
     pub(super) fn clamped_leaf(
         &mut self,
         n: NodeId,

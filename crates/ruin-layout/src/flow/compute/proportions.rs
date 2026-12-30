@@ -59,6 +59,7 @@ pub(crate) fn limits_in(
 /// A box's minimum and maximum, each passed on through its proportions to a side it's not `given` a size for: a minimum
 /// up to that side's own maximum, and a maximum down to its minimum
 /// (<https://drafts.csswg.org/css-sizing-4/#aspect-ratio-size-transfers>).
+#[inline(never)]
 pub(crate) fn passed_on(
     min: Size<Option<f32>>,
     max: Size<Option<f32>>,
@@ -171,6 +172,7 @@ impl Proportions {
 
     /// `size`, a border box within `min` and `max`, with the side that's missing worked out from the other and from the
     /// content of `node`. With both sides known, or neither, it's as it was.
+    #[inline(never)]
     pub(crate) fn complete(
         &self,
         tree: &mut impl LayoutPartialTree,

@@ -111,6 +111,7 @@ impl Replaced {
     }
 
     /// Whether `node` is an `svg` or a `lottie`, whose size its attributes give when its style doesn't.
+    #[inline]
     pub(crate) fn sized_by_attributes(&self, tree: &Tree, node: NodeId) -> bool {
         tree.element(node).is_some_and(|e| {
             (self.svg.is_some() && Some(e.tag) == self.svg) || (self.lottie.is_some() && Some(e.tag) == self.lottie)
@@ -118,6 +119,7 @@ impl Replaced {
     }
 
     /// Whether `node` is the page's root element.
+    #[inline]
     fn is_html(&self, tree: &Tree, node: NodeId) -> bool {
         self.html.is_some()
             && tree.element(node).is_some_and(|e| Some(e.tag) == self.html)
@@ -244,17 +246,19 @@ impl Replaced {
                 .is_some_and(|e| self.canvas.is_some() && Some(e.tag) == self.canvas)
             || self.is_input(tree, node)
             || self.is_img(tree, node)
-            || (styles.get(node)).is_some_and(|s| s.content.replacement().is_some())
+            || styles.shows_image(node)
             || (self.control_width(tree, node, false).is_some() && !self.fits_content(tree, node))
     }
 
     /// What part of a table `node` is, if it's one: not a replaced element or a field, whatever its display.
+    #[inline]
     pub(crate) fn table_part(&self, tree: &Tree, styles: &Styles, node: NodeId) -> Option<Part> {
         part_of(tree, styles, node).filter(|_| !self.is(tree, styles, node) && !self.is_input(tree, node))
     }
 
+    #[inline]
     pub(crate) fn is(&self, tree: &Tree, styles: &Styles, node: NodeId) -> bool {
-        (styles.get(node)).is_some_and(|s| s.content.replacement().is_some()) || self.is_kind(tree, node)
+        styles.shows_image(node) || self.is_kind(tree, node)
     }
 
     /// Whether `node` is an element that's replaced whatever its style.

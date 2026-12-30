@@ -1423,6 +1423,7 @@ impl ComputedStyle {
     }
 
     /// The relative-length context of this element.
+    #[inline]
     pub fn length_ctx(&self, root: Root, viewport: (f32, f32)) -> LengthCtx {
         LengthCtx {
             font_size: self.font_size,

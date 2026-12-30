@@ -117,6 +117,7 @@ impl ComputedStyle {
     }
 
     /// What the box is clamped to, if anything: only a box of lines and blocks is, not one of columns, flex items or a grid.
+    #[inline]
     pub fn clamped_to(&self) -> Option<ClampTo> {
         let to = self.line_clamp.to()?;
         let holds_blocks = !matches!(
