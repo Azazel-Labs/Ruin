@@ -332,4 +332,7 @@ fn an_underline_a_raised_element_gives_itself_is_raised_with_it() {
     assert_eq!(text, raised);
     let (text, raised) = last("text-decoration: underline #0000ff");
     assert!(raised < text - 2.0, "{raised} {text}");
+    // Another line of its own leaves the paragraph's where it is.
+    let (text, raised) = last("text-decoration: overline #ff0000");
+    assert_eq!(text, raised);
 }
