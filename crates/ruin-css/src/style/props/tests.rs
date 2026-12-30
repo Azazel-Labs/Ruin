@@ -1051,6 +1051,16 @@ fn explains_what_it_refuses() {
     assert!(parse_str("z-index", "1.5").is_err());
     assert_eq!(parse_str("order", "-2").unwrap(), [Decl::Order(-2)]);
     assert!(parse_str("order", "1.5").is_err());
+    // An integer is written without a point or an exponent.
+    for (property, value) in [
+        ("z-index", "2.0"),
+        ("order", "1e1"),
+        ("line-clamp", "2.0"),
+        ("grid-row", "1.0"),
+    ] {
+        assert!(parse_str(property, value).is_err(), "{property}: {value}");
+    }
+    assert_eq!(parse_str("order", "calc(3 / 2)").unwrap(), [Decl::Order(2)]);
     assert!(parse_str("order", "auto").is_err());
     assert_eq!(
         parse_str("position", "fixed").unwrap(),
