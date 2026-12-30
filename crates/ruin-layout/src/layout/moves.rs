@@ -142,6 +142,14 @@ impl TextLayout {
 }
 
 impl Leaf {
+    /// What a [`TextLayout`] has of it, laid out across the page in lines with `room`: which of its text is moved.
+    pub(crate) fn uprights(&self, room: f32) -> Uprights {
+        match &self.rare {
+            None => Uprights::default(),
+            Some(_) => Uprights::of(Vec::new(), self.moved(room)),
+        }
+    }
+
     /// Its inline elements' text that `position: relative` moves, laid out in lines with `room`.
     pub(crate) fn moved(&self, room: f32) -> Vec<Moved> {
         self.moves()

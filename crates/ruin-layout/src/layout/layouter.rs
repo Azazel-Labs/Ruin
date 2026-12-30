@@ -764,7 +764,9 @@ impl Layouter {
         if fits {
             for (l, index, paragraph, align) in redo.drain(..) {
                 let t = &mut last.texts[index as usize];
-                t.content = b.leaves[l as usize].content.clone().into();
+                let leaf = &b.leaves[l as usize];
+                t.content = leaf.content.clone().into();
+                t.upright = leaf.uprights(t.rect.w);
                 t.paragraph = paragraph.into();
                 t.align = align;
                 texts.push(index as usize);

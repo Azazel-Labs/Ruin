@@ -97,3 +97,19 @@ fn backgrounds_go_with_what_they_are_of() {
     assert_eq!(b.y, i.y + 30.0);
     assert!(b.x > i.x + 8.0 && b.right() < i.right(), "{i:?} {b:?}");
 }
+
+/// When its text is longer or shorter, and nothing else is laid out again, its line goes with all of it.
+#[test]
+fn all_of_a_new_text_is_moved() {
+    let html =
+        "<style>b { position: relative; top: 6px; text-decoration: underline }</style><p>one <b id='b'>x</b> two</p>";
+    let mut doc = Document::from_html("relative_text.html", html);
+    step(&mut doc, |_| {});
+    let b = doc.element_by_id("b").unwrap();
+    for text in ["a longer one", "x", "two words", "three"] {
+        step(&mut doc, |doc| _ = doc.set_text(b, text));
+        let layout = &doc.current().unwrap().layout;
+        assert_eq!(layout.texts[0].moved(4 + text.len() - 1), (0.0, 6.0));
+        assert_eq!(layout.texts[0].moved(4 + text.len()), (0.0, 0.0));
+    }
+}
