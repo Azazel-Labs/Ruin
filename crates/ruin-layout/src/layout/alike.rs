@@ -126,8 +126,10 @@ impl Builder<'_> {
             VerticalAlign::Bottom => a.edge = Edge::Bottom,
         }
         if !boxed && (a.ascent != 0.0 || a.descent != 0.0) {
-            let (ascent, descent, _) = self.line_metrics(style);
-            a.raise += a.ascent * ascent + a.descent * descent;
+            // Its box is as tall as its lines, not its letters.
+            let (ascent, descent, height) = self.line_metrics(style);
+            let own = crate::text::LineStrut::new(ascent, descent, height);
+            a.raise += a.ascent * own.above + a.descent * own.below;
             (a.ascent, a.descent) = (0.0, 0.0);
         }
         a
