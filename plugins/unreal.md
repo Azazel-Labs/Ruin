@@ -49,6 +49,9 @@ class AFirstPage : public AActor
 *Kind* says what the page takes from the game. A **Hud**, the default, leaves it the mouse, the keyboard and the gamepad, but for a
 button's own key. A **Menu** shows the cursor and has them all until it closes. **Watch** keeps nothing.
 
+Leave `html` and `body` without a background in a HUD, as this one does: with one, even a see-through one, the page keeps every click
+on the screen from the game. Give the background to the panels instead.
+
 Before you package the game, add `Pages` to "Additional Non-Asset Directories to Package" in the project's packaging settings.
 
 ## What goes where

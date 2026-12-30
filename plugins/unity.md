@@ -11,6 +11,9 @@ That's your first page: `first_page.html`, and beside it the script whose fields
 button, and change the HTML while the game runs. To have it over your game, add the script `FirstPage` to any GameObject of your
 scene. It fills the screen, and clicks go through to the game wherever it shows nothing.
 
+If your page goes over the game, leave `html` and `body` without a background, as this one does: with one, even a see-through one,
+the page keeps every click on the screen from the game. Give the background to the panels instead.
+
 For a page of your own, write `Hud.html` with a script `Hud.cs` beside it, whose class inherits `RuinPage`, and add that to a
 GameObject.
 

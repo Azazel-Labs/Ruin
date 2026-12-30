@@ -12,6 +12,9 @@ That's your first page: `first_page.html`, and beside it the script whose variab
 Press its button, and change the HTML while the game runs. To have it over your game, drag the scene into yours. It fills the
 screen, and clicks go through to the game wherever it shows nothing.
 
+If your page goes over the game, leave `html` and `body` without a background, as this one does: with one, even a see-through one,
+the page keeps every click on the screen from the game. Give the background to the panels instead.
+
 For a page of your own, write `hud.html`, with a script `hud.gd` beside it that extends `RuinView` (in C#, `Hud.cs` with a class
 that inherits `RuinPage`), and add that to your scene.
 

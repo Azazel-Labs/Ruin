@@ -28,6 +28,9 @@ A page is opened with `Page.Open(this, "Source/hud.html")`, from any object with
 and the keyboard, but for a button's own key. With `RuinLumina::ERuinPage::Menu` after the path it shows the cursor and has the input
 until it closes.
 
+If your page goes over the game, leave `html` and `body` without a background, as this one does: with one, even a see-through one,
+the page keeps every click on the screen from the game. Give the background to the panels instead.
+
 Emoji are drawn in Google's Noto Color Emoji, which is built in and takes 5 MB: `--no-emoji` leaves it out. Ship the font's
 license with your game: the setup puts it in the demo's folder, as `NotoColorEmoji-OFL.txt`.
 
