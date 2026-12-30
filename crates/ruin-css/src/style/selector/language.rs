@@ -84,7 +84,13 @@ impl Language {
         };
         let mut cache = ma.languages.borrow_mut();
         let Some(owner) = cache.owner(tree, node, self.attribute, |_| true) else {
-            return ranges.iter().any(String::is_empty);
+            return match tree.language() {
+                Some(tag) => {
+                    let tag = canonical::extlang(tag);
+                    ranges.iter().any(|range| extended(range, &tag))
+                }
+                None => ranges.iter().any(String::is_empty),
+            };
         };
         let tag = cache.tags.entry(owner).or_insert_with(|| {
             canonical::extlang(

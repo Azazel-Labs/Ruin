@@ -253,6 +253,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     ("charset", "Encoding of a meta element (always UTF-8)"),
     ("content", "Value of a meta element"),
+    (
+        "http-equiv",
+        "What a meta element's `content` is: `content-language`, the language of a page without a `lang`, is used",
+    ),
     ("xmlns", "XML namespace of an svg or math; ignored"),
     ("version", "SVG version; ignored"),
     (

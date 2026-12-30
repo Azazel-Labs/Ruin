@@ -30,7 +30,10 @@ pub const ELEMENTS: &[ElementSpec] = &[
     el("head", "Metadata; not rendered"),
     el("body", "The page's content"),
     el("title", "Document title; not rendered"),
-    el("meta", "Metadata; ignored"),
+    el(
+        "meta",
+        "Metadata; ignored but for the page's language, `http-equiv=\"content-language\"`",
+    ),
     el("link", "`rel=\"stylesheet\" href=\"...\"` loads a style sheet"),
     el("style", "An embedded style sheet"),
     el("div", "Block container"),
