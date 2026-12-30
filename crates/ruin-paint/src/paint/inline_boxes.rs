@@ -2,7 +2,6 @@
 
 use super::raised::Raised;
 use super::*;
-use crate::style::values::LengthAuto;
 
 /// The font metrics (as fractions of the font size) and edges an inline element's line fragments are measured
 /// with.
@@ -158,11 +157,9 @@ impl Builder<'_> {
             (a, d)
         });
         // Its running padding transitions, as its text was laid out with them.
-        use crate::style::transition::layout::PADDINGS;
-        let samples = &self.styles.layout_samples;
+        let (samples, width) = (&self.styles.layout_samples, laid_width(t));
         let padding = map4([0, 1, 2, 3], |i| {
-            let p = style.padding[i].resolve(0.0, ctx);
-            samples.px(span.node, PADDINGS[i], Some(p), 0.0, ctx).unwrap_or(0.0)
+            crate::layout::inline_padding(span.node, style, i, ctx, samples).at(width)
         });
         let border = map4([0, 1, 2, 3], |i| style.border_px(i, ctx));
         SpanEdges {
@@ -189,7 +186,7 @@ impl Builder<'_> {
             let Some(style) = self.styles.get(span.node).filter(|_| !span.range.is_empty()) else {
                 continue;
             };
-            let [left, right] = self.inline_sides(span.node, style);
+            let [left, right] = self.inline_sides(span.node, style, laid_width(t));
             if (left, right) == (0.0, 0.0) {
                 continue;
             }
@@ -214,20 +211,16 @@ impl Builder<'_> {
         inner
     }
 
-    /// The margin, border and padding of inline element `node` on its left and right.
-    fn inline_sides(&self, node: NodeId, style: &ComputedStyle) -> [f32; 2] {
-        use crate::style::transition::layout::{MARGINS, PADDINGS};
+    /// The margin, border and padding of inline element `node` on its left and right, in a block `width` wide.
+    fn inline_sides(&self, node: NodeId, style: &ComputedStyle, width: f32) -> [f32; 2] {
         let ctx = self.ctx(style);
         let samples = &self.styles.layout_samples;
-        [3, 1].map(|i| {
-            let margin = match style.margin[i] {
-                LengthAuto::Length(l) => l.resolve(0.0, &ctx),
-                LengthAuto::Auto => 0.0,
-            };
-            let margin = samples.px(node, MARGINS[i], Some(margin), 0.0, &ctx).unwrap_or(0.0);
-            let padding = style.padding[i].resolve(0.0, &ctx);
-            let padding = samples.px(node, PADDINGS[i], Some(padding), 0.0, &ctx).unwrap_or(0.0);
-            margin + style.border_px(i, &ctx) + padding
-        })
+        [3, 1].map(|i| crate::layout::inline_side(node, style, i, &ctx, samples).at(width))
     }
+}
+
+/// The width of the block that text `t` is in, which percentages in its inline elements are of.
+fn laid_width(t: &TextLayout) -> f32 {
+    // That and a little, as it was laid out.
+    t.align_width
 }

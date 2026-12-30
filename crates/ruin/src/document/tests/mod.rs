@@ -88,6 +88,7 @@ mod important;
 mod imports;
 mod individual_transforms;
 mod inline_opacity;
+mod inline_percent;
 mod inline_style;
 mod keyframe_easing;
 mod language;
