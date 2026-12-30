@@ -115,7 +115,15 @@ fn channels_function(form: &Form, args: &mut Input<'_, '_>) -> Option<Color> {
             return None;
         }
     }
-    Some(finish(form.space, values.map(|v| v.map(|v| v / scale)), alpha))
+    let color = finish(form.space, values.map(|v| v.map(|v| v / scale)), alpha);
+    Some(match form.space {
+        // sRGB's older forms are 8 bits a channel, whatever they're written in: `rgb(0% 50% 0%)` is `green`.
+        Space::Srgb | Space::Hsl | Space::Hwb if origin.is_none() => {
+            let whole = |v: f32| (v * 255.0).round() / 255.0;
+            Color::rgba(whole(color.r), whole(color.g), whole(color.b), color.a)
+        }
+        _ => color,
+    })
 }
 
 /// `color(<space> c1 c2 c3 [/ alpha])`, or its relative form.
