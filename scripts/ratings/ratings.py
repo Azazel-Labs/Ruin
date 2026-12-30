@@ -120,7 +120,7 @@ OPTIONS = {option: place for place, option in PLACES.items()} | OLD_OPTIONS
 # nothing here has to change for it. Take a place out once one of us has tried it.
 UNTRIED = {"linux-console", "steam-deck", "stream-deck", "android", "ios", "linux-phone", "harmony", "tv", "ereader",
            "wear", "apple-watch", "car", "vr", "vision-pro", "ray-ban-display", "even-g2", "nds", "3ds", "vita", "psp",
-           "handheld", "cloud-phone", "embedded", "playdate", "gba", "analogue-pocket", "esp32", "pico",
+           "handheld", "cloud-phone", "embedded", "playdate", "gba", "analogue-pocket", "pico",
            "flipper", "ti89", "numworks", "pebble", "epaper"}
 STARS = {
     "5 stars: great": 5,
