@@ -44,7 +44,7 @@ fn buttons(bars: &WebBars, vertical: bool, lane: Rect) -> [f32; 2] {
     let [start, end] = ends(lane, vertical);
     let (room, both) = ((end - start).max(0.0), long[0] + long[1]);
     if both > room {
-        long.map(|l| l * room / both)
+        long.map(|l| l * (room / both))
     } else {
         long
     }

@@ -623,8 +623,9 @@ pub(crate) fn rounded_box_shadow(
 pub(crate) fn shadow_samples(p: f32, half: f32, flat: f32, sigma: f32) -> [Option<(f32, f32)>; 5] {
     let low = p - half;
     let high = p + half;
-    let start = (-3.0 * sigma).clamp(low, high);
-    let end = (3.0 * sigma).clamp(low, high);
+    // Not `clamp`, which wants numbers: the box may be so large that its edges are none.
+    let start = (-3.0 * sigma).max(low).min(high);
+    let end = (3.0 * sigma).max(low).min(high);
     let step = (end - start) / 4.0;
     // With the blur's whole reach inside the box's height, the samples sit at -2.25, -0.75, 0.75 and 2.25 blurs
     // and weigh the same at any blur: no exp.

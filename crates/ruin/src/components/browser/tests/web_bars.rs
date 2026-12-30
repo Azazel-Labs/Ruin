@@ -227,3 +227,16 @@ fn an_ordinary_page_keeps_its_own() {
     let style = doc.current().unwrap().styles.get(list).unwrap();
     assert!(style.web_bars().is_none());
 }
+
+/// Buttons too long for the bar share it, however long they ask to be.
+#[test]
+fn buttons_as_long_as_a_number_gets_fit_in_the_bar() {
+    let mut b = page(
+        "::-webkit-scrollbar { width: 10px }
+         ::-webkit-scrollbar-button { height: 1e38px; background: #f00; box-shadow: 0 0 9px #f00 }",
+    );
+    let red: f32 = (fills(&b).iter().filter(|f| f.1 == 0xff0000)).map(|f| f.0[3]).sum();
+    assert_eq!(red, 100.0);
+    let frame = b.document_mut().frame(VIEW);
+    b.document_mut().render(&frame, 1.0);
+}
