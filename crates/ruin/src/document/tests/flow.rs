@@ -308,7 +308,7 @@ fn text_transform_changes_case() {
         .low b { text-transform: lowercase }
         svg { display: block }
     </style></head><body>
-        <p id="t" class="cap">hello <b id="b">wor</b>ld and more</p>
+        <p id="t" class="cap">hello <b id="b">wor</b>ld and&nbsp;more</p>
         <p id="u">quiet</p>
         <svg viewBox="0 0 100 20" width="100" height="20">
             <text id="s" x="0" y="15" class="up">abc</text><text id="r" x="50" y="15">ABC</text>
@@ -322,21 +322,21 @@ fn text_transform_changes_case() {
         layout.texts.iter().map(|t| t.content.text.to_string()).collect()
     };
     // A word goes on through the `b`: "world" has one capital.
-    assert_eq!(texts(&doc), ["Hello World And More", "quiet"]);
+    assert_eq!(texts(&doc), ["Hello World And\u{a0}More", "quiet"]);
     let id = |d: &Document, s| d.element_by_id(s).unwrap();
     let (t, u, b) = (id(&doc, "t"), id(&doc, "u"), id(&doc, "b"));
     step(&mut doc, |d| assert!(d.set_class(t, "low", true).changed()));
-    assert_eq!(texts(&doc)[0], "Hello world And More");
+    assert_eq!(texts(&doc)[0], "Hello world And\u{a0}More");
     step(&mut doc, |d| assert!(d.set_class(t, "cap", false).changed()));
     step(&mut doc, |d| assert!(d.set_class(u, "up", true).changed()));
-    assert_eq!(texts(&doc), ["hello world and more", "QUIET"]);
+    assert_eq!(texts(&doc), ["hello world and\u{a0}more", "QUIET"]);
     // New text in a transformed element is read again, not copied as it's written.
     let quiet = doc.tree().children(u).next().unwrap();
     step(&mut doc, |d| _ = d.set_text(quiet, "loud now"));
     assert_eq!(texts(&doc)[1], "LOUD NOW");
     let wor = doc.tree().children(b).next().unwrap();
     step(&mut doc, |d| _ = d.set_text(wor, "WOR"));
-    assert_eq!(texts(&doc)[0], "hello world and more");
+    assert_eq!(texts(&doc)[0], "hello world and\u{a0}more");
     // The svg's two texts draw the same glyphs: "abc" in upper case is "ABC".
     let list = &doc.current().unwrap().display_list;
     let glyphs: Vec<Vec<u32>> = list

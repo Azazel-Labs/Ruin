@@ -519,11 +519,12 @@ pub enum TextTransform {
 }
 
 impl TextTransform {
-    /// Pushes `c`, which isn't whitespace, to `out` in this case. `in_word` says whether a letter or digit came
-    /// since the last whitespace, which `Capitalize` needs; it's updated, and whitespace should clear it.
+    /// Pushes `c`, which isn't whitespace that collapses, to `out` in this case. `in_word` says whether a letter or digit
+    /// came since the last whitespace, which `Capitalize` needs; it's updated, and whitespace should clear it.
     pub fn push(self, c: char, in_word: &mut bool, out: &mut String) {
         let first = !*in_word;
-        *in_word |= c.is_alphanumeric();
+        // A no-break space ends a word as well.
+        *in_word = (*in_word || c.is_alphanumeric()) && !c.is_whitespace();
         match self {
             TextTransform::None | TextTransform::MathAuto => out.push(c),
             TextTransform::Uppercase => out.extend(c.to_uppercase()),
