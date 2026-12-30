@@ -155,3 +155,25 @@ fn a_box_beside_an_empty_element_stays_in_the_text() {
     let i = r#"<div id="p">one <u id="u"></u><i></i></div>"#;
     assert_eq!(page(i, &css, fixed(400.0, 300.0)).by_id("p").rect.h, 50.0);
 }
+
+/// An element whose margin takes back what its border is wide has edges all the same: it's on a line (CSS 2.2 9.4.2).
+#[test]
+fn edges_that_add_up_to_nothing_make_a_line() {
+    let css = format!(
+        "{CSS} i {{ border-left: 30px solid; margin-left: -30px }} s {{ position: absolute; width: 5px; height: 5px }}"
+    );
+    let tall = |html: &str| page(html, &css, fixed(400.0, 300.0)).by_id("p").rect.h;
+    let line = tall(r#"<div id="p">x</div>"#);
+    assert_eq!(tall(r#"<div id="p"><i></i></div>"#), line);
+    assert_eq!(tall(r#"<div id="p"><b></b></div>"#), 0.0);
+    // A block that's positioned after such an edge is under the line that it's on.
+    let under = |html: &str| page(html, &css, fixed(400.0, 300.0)).by_id("s").rect.y;
+    assert_eq!(
+        under(r#"<div id="p"><i><s id="s" style="display: block"></s>x</i></div>"#),
+        line
+    );
+    assert_eq!(
+        under(r#"<div id="p"><b><s id="s" style="display: block"></s>x</b></div>"#),
+        0.0
+    );
+}

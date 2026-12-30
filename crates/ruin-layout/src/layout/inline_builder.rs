@@ -386,8 +386,8 @@ impl InlineBuilder {
             edge.0 = moved(edge.0);
         }
         for float in &mut self.floats {
-            let flag = float.1 & BLOCK_LEVEL;
-            float.1 = moved((float.1 & !BLOCK_LEVEL) as usize) as u32 | flag;
+            let flag = float.1 & (BLOCK_LEVEL | EDGED);
+            float.1 = moved((float.1 & !(BLOCK_LEVEL | EDGED)) as usize) as u32 | flag;
         }
         for span in &mut self.spans {
             span.range = moved(span.range.start)..moved(span.range.end);
@@ -419,6 +419,13 @@ impl InlineBuilder {
         self.edged_empty = false;
         self.cuts.clear();
         self.moves.clear();
+    }
+
+    /// Whether an inline element's edge is on the line that the text is at the end of, which then is a line even before
+    /// there's text on it.
+    pub(crate) fn edged_line(&self) -> bool {
+        let start = self.text.rfind('\n').map_or(0, |i| i + 1);
+        self.edges.last().is_some_and(|e| e.0 >= start)
     }
 
     /// An inline element's start (or `end`) edge, `width` wide, where the text is: a run starts (or ends) there.
@@ -509,8 +516,8 @@ impl InlineBuilder {
         }
         let len = self.text.len();
         for float in &mut self.floats {
-            let flag = float.1 & BLOCK_LEVEL;
-            float.1 = (float.1 & !BLOCK_LEVEL).min(len as u32) | flag;
+            let flag = float.1 & (BLOCK_LEVEL | EDGED);
+            float.1 = (float.1 & !(BLOCK_LEVEL | EDGED)).min(len as u32) | flag;
         }
         runs.clear();
         let mut boxes = self.boxes.iter().copied().peekable();

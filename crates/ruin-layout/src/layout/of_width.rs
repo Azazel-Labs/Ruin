@@ -14,6 +14,12 @@ pub struct OfWidth {
 
 impl OfWidth {
     pub(crate) const ZERO: OfWidth = OfWidth { px: 0.0, of: 0.0 };
+    /// An edge whose margin takes back what its border and padding are wide. It moves nothing, but it's there: its line is
+    /// one with something on it (CSS 2.2 9.4.2), and its border is drawn.
+    pub(crate) const CANCELLED: OfWidth = OfWidth {
+        px: f32::MIN_POSITIVE,
+        of: 0.0,
+    };
 
     /// `resolve`'s length, which it says for a width: only its pixels unless it's a `part` of one.
     pub(crate) fn new(part: bool, resolve: impl Fn(f32) -> f32) -> OfWidth {
@@ -64,10 +70,15 @@ pub fn inline_side(node: NodeId, style: &ComputedStyle, i: usize, ctx: &LengthCt
         };
         samples.px(node, MARGINS[i], Some(own), basis, ctx).unwrap_or(0.0)
     });
-    OfWidth {
-        px: margin.px + style.border_px(i, ctx) + padding.px,
+    let border = style.border_px(i, ctx);
+    let side = OfWidth {
+        px: margin.px + border + padding.px,
         of: margin.of + padding.of,
+    };
+    if side == OfWidth::ZERO && (margin != side || border != 0.0) {
+        return OfWidth::CANCELLED;
     }
+    side
 }
 
 /// An edge of an inline element in a text ([`TextRun::edges`]) that's a part of its block's width, beside its pixels.

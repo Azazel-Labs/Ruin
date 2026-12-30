@@ -402,6 +402,7 @@ impl<M: Measure> View<'_, M> {
         output: &mut LayoutOutput,
     ) {
         use crate::flow::{AxisStaticEdge, AxisStaticPosition};
+        use crate::layout::{BLOCK_LEVEL, EDGED};
         let kind = self.boxes.nodes[index(n)].kind;
         let first = self.node(n).len as usize - at.len();
         for (i, &at) in at.iter().enumerate() {
@@ -410,14 +411,14 @@ impl<M: Measure> View<'_, M> {
             if !position.is_out_of_flow() {
                 continue;
             }
-            let block = at & crate::layout::BLOCK_LEVEL != 0;
+            let (block, edged) = (at & BLOCK_LEVEL != 0, at & EDGED != 0);
             let line = self
                 .measure
-                .line_at(kind, boxes, width, bands, (at & !crate::layout::BLOCK_LEVEL) as usize);
+                .line_at(kind, boxes, width, bands, (at & !(BLOCK_LEVEL | EDGED)) as usize);
             let (x, y, rtl) = match line {
                 Some(line) if block => {
                     let x = if line.rtl { width } else { 0.0 };
-                    (x, if line.fresh { line.top } else { line.bottom }, line.rtl)
+                    (x, if line.fresh && !edged { line.top } else { line.bottom }, line.rtl)
                 }
                 Some(line) => (line.x, line.top, line.rtl),
                 None => (0.0, 0.0, false),
