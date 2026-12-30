@@ -873,6 +873,19 @@ impl Builder<'_> {
         )
     }
 
+    /// Sets the tab stops of `styles` that count spaces as far apart as spaces of their block (styled `block`) are, with
+    /// its letter and word spacing, whatever inline element a tab is in.
+    fn space_tabs(&mut self, block: &ComputedStyle, styles: &mut [InlineStyle]) {
+        let font = self.engine.choose_for(block).font;
+        let word = spacing::run_spacing(block).word;
+        let space = self.engine.space_advance(font, block.font_size) + block.letter_spacing + word;
+        for tab in styles.iter_mut().filter_map(|s| s.spacing.tab.as_mut()) {
+            if let crate::text::TabSize::Spaces(n) = *tab {
+                *tab = crate::text::TabSize::Px(n * space);
+            }
+        }
+    }
+
     /// The text of a leaf made of `run`, or `None` if it's only collapsible whitespace. `token` is what part of a formula
     /// `owner` is, if it's one that holds text.
     pub(crate) fn read(&mut self, owner: NodeId, run: &Run, token: Option<Tag>) -> Option<Read> {
@@ -912,6 +925,9 @@ impl Builder<'_> {
                     s.spacing.standing = spacing::standing(own, style.writing_mode);
                 }
             }
+        }
+        if !b.tabs.is_empty() {
+            self.space_tabs(style, &mut b.styles);
         }
         // Copied into a spare content: the builder keeps its buffers for the next leaf.
         let mut content = self.spare_content();
