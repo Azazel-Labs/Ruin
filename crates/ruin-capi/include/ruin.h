@@ -1258,8 +1258,9 @@ RuinDocument *ruin_document_open(RuinText path);
 // others in `doc`, so look up again those you kept, or use `ruin_document_find`. A control
 // whose markup changed keeps the new markup's value. Registered effects are shared with the new page,
 // replacing its registrations; their host data is released after the last referencing page/frame. Defined
-// layouts are shared the same way. The worker pool is shared too, replacing the new page's pool. Free `old`
-// after.
+// layouts are shared the same way. The worker pool is shared too, replacing the new page's pool. The inspector
+// moves to the new page, enabled and open as it was, unless that has its own open: its document stays the same one.
+// Free `old` after.
 //
 // Safety:
 // `doc` and `old` are null or live, different documents.

@@ -888,11 +888,21 @@ impl RuinView {
     }
 
     fn open_again(&mut self) {
-        let path = self.page.as_ref().map(|p| p.files.page().to_owned());
-        if let Some(path) = path
-            && let Some(Some(old)) = self.open(&path)
-            && let Some(page) = &mut self.page
+        let Some(page) = &mut self.page else { return };
+        let path = page.files.page().to_owned();
+        // Out of the old page before that goes, so that its slot isn't let go of: it stays open.
+        #[cfg(feature = "inspector")]
+        let mut inspector = std::mem::take(&mut page.inspector);
+        let old = self.open(&path).flatten();
+        let Some(page) = &mut self.page else { return };
+        #[cfg(feature = "inspector")]
         {
+            if let Some(old) = &old {
+                inspector.over.replace_page(Some(&old.doc), &mut page.doc);
+            }
+            page.inspector = inspector;
+        }
+        if let Some(old) = old {
             page.doc.keep_state_from(&old.doc);
             self.page_reloaded();
         }

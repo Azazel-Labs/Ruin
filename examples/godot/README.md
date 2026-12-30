@@ -490,8 +490,8 @@ or its Close button closes it. Pick selects an element without activating it, Co
 Draw captures a frame and steps through what it drew. `show_inspector(true)` opens it from a debug menu. It
 doesn't open over a page in the world. The panel has its own document, texture and renderer, so it
 does not change the inspected tree. It works with both RenderingDevice and the CPU fallback, follows the
-view's size and zoom, and releases its textures and rendering resources when closed. Reloading a page closes
-the inspector and clears its selection. Pointer gestures keep their original owner across the panel edge.
+view's size and zoom, and releases its textures and rendering resources when closed. It stays open, with what you
+picked, when the page's files are saved; `reload` and another page close it. Pointer gestures keep their original owner across the panel edge.
 
 The sample enables the `inspector` Cargo feature by default. Exclude the overlay, shortcut, reflector and
 inspector widgets from a shipping extension with:

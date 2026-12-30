@@ -599,8 +599,8 @@ its tree or use **Pick** to inspect a page element without activating it. **Cost
 The overlay owns a separate document and renderer (slot 1; the page uses slot 0), drawn above the page in
 Slate at the same DPI scale. Direct mode needs no overlay presentation texture; texture mode and captures
 allocate one when needed. Input consumed by the panel or a picking gesture stays out of the page and game.
-Closing releases the slot through render-thread retirement. Loading a new page closes the inspector and clears
-its selection. No overlay document or renderer exists before it is opened.
+Closing releases the slot through render-thread retirement. It stays open, with what you picked, when the page's files
+are saved; loading another page closes it. No overlay document or renderer exists before it is opened.
 
 The plugin's `Build.cs` enables the Rust `inspector` feature and native `RUIN_INSPECTOR=1` for non-Shipping
 configurations. Shipping passes `--no-default-features --features emoji` and sets `RUIN_INSPECTOR=0`, excluding the adapter,

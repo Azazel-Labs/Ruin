@@ -413,8 +413,9 @@ pub(crate) fn opened(mut doc: Document) -> *mut RuinDocument {
 /// others in `doc`, so look up again those you kept, or use [`ruin_document_find`]. A control
 /// whose markup changed keeps the new markup's value. Registered effects are shared with the new page,
 /// replacing its registrations; their host data is released after the last referencing page/frame. Defined
-/// layouts are shared the same way. The worker pool is shared too, replacing the new page's pool. Free `old`
-/// after.
+/// layouts are shared the same way. The worker pool is shared too, replacing the new page's pool. The inspector
+/// moves to the new page, enabled and open as it was, unless that has its own open: its document stays the same one.
+/// Free `old` after.
 ///
 /// # Safety
 ///
@@ -432,6 +433,13 @@ pub unsafe extern "C" fn ruin_document_keep_state_from(doc: *mut RuinDocument, o
             d.media_resolution_override = old.media_resolution_override;
             d.doc.set_effects(old.doc.effects().clone());
             d.doc.set_layouts(old.doc.layouts().clone());
+            #[cfg(feature = "inspector")]
+            if d.inspector.as_ref().is_none_or(|i| i.overlay.is_none())
+                && let Some(mut inspector) = old.inspector.take()
+            {
+                inspector.replace_page(&old.doc, &mut d.doc);
+                d.inspector = Some(inspector);
+            }
             Ok(())
         })
     }

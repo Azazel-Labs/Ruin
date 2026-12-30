@@ -97,6 +97,9 @@ public sealed unsafe class OwnPageTests
         yield return null;
         yield return null;
         var first = page.Document;
+        var overlay = thing.GetComponent<RuinOverlay>();
+        overlay.InspectorShown = true;
+        bool inspected = overlay.InspectorShown; // Not in a library without it.
         string css = Path.Combine(Application.dataPath, "Tests/boundpage.css");
         var saved = File.GetLastWriteTimeUtc(css);
         try
@@ -114,6 +117,7 @@ public sealed unsafe class OwnPageTests
         }
         Assert.AreNotSame(first, page.Document);
         Assert.AreEqual("40g 5", Text(page.Document, "gold"));
+        Assert.AreEqual(inspected, overlay.InspectorShown, "the inspector stays open");
     }
 
     // Its script is with the game's, which the tests can't name.

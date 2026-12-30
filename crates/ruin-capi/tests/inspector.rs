@@ -51,7 +51,13 @@ mod enabled {
         unsafe { button_rect(overlay, "Pick") }
     }
 
+    #[track_caller]
     unsafe fn button_rect(overlay: *mut RuinDocument, label: &str) -> RuinRect {
+        // SAFETY: the caller provides a live borrowed overlay.
+        unsafe { find_button(overlay, label) }.unwrap_or_else(|| panic!("the inspector shows a {label} button"))
+    }
+
+    unsafe fn find_button(overlay: *mut RuinDocument, label: &str) -> Option<RuinRect> {
         // SAFETY: only reads a live borrowed overlay; returned strings are read before the next call.
         unsafe {
             let mut stack = vec![ruin_document_body(overlay)];
@@ -65,7 +71,7 @@ mod enabled {
                         let mut rect = RuinRect::default();
                         // A button in a view that isn't open has no box, and may share its label with one that has.
                         if ruin_document_element_rect(overlay, n, &mut rect) == RUIN_OK {
-                            return rect;
+                            return Some(rect);
                         }
                     }
                 }
@@ -75,7 +81,7 @@ mod enabled {
                     child = ruin_document_next_sibling(overlay, child);
                 }
             }
-            panic!("the inspector shows a {label} button");
+            None
         }
     }
 
@@ -186,6 +192,85 @@ mod enabled {
             assert_eq!(ruin_document_show_inspector(doc, false), RUIN_OK);
             ruin_core_free(core);
             ruin_document_free(doc);
+        }
+    }
+
+    /// Whether the panel has a button that says exactly `label`.
+    unsafe fn has_button(doc: *mut RuinDocument, label: &str) -> bool {
+        // SAFETY: the caller owns doc; the overlay is read before its next call.
+        unsafe { find_button(ruin_document_inspector(doc), label).is_some() }
+    }
+
+    #[test]
+    fn it_stays_open_over_a_page_that_is_loaded_again() {
+        const PAGE: &str = "<style>body{margin:0}button{width:100px;height:32px;color:red}</style>
+            <body><div id=menu><button id=play>Play</button></div><button id=note>Note</button></body>";
+        const PLAY: &str = "button#play “Play”";
+        let mods = RUIN_MOD_CTRL | RUIN_MOD_SHIFT;
+        // SAFETY: the test owns every handle; overlay handles expire before the next owner call.
+        unsafe {
+            let mut doc = ruin_document_from_html(RuinStr::of(PAGE));
+            assert_eq!(ruin_document_enable_inspector(doc, true), RUIN_OK);
+            ruin_document_update(doc, 900, 2400, 1.0);
+            key(doc, "w", true, false, mods);
+            ruin_document_update(doc, 900, 2400, 1.0);
+            ruin_document_pointer_down(doc, 10.0, 10.0, RUIN_BUTTON_PRIMARY);
+            ruin_document_pointer_up(doc, 10.0, 10.0, RUIN_BUTTON_PRIMARY);
+            ruin_document_update(doc, 900, 2400, 1.0);
+            assert!(has_button(doc, PLAY), "{}", panel_text(doc));
+            click(doc, "div#menu");
+            ruin_document_update(doc, 900, 2400, 1.0);
+            key(doc, "ArrowLeft", true, false, 0);
+            key(doc, "ArrowLeft", false, false, 0);
+            ruin_document_update(doc, 900, 2400, 1.0);
+            assert!(!has_button(doc, PLAY), "the menu's row is folded");
+            let core = ruin_core_new(4096);
+            assert_eq!(ruin_core_update(core, ruin_document_inspector(doc)), RUIN_OK);
+
+            // Twice, so that what comes along is the new page's.
+            for color in ["blue", "green"] {
+                let new = ruin_document_from_html(RuinStr::of(&PAGE.replace("red", color)));
+                assert_eq!(ruin_document_keep_state_from(new, doc), RUIN_OK);
+                assert!(ruin_document_inspector(doc).is_null(), "it went to the new page");
+                ruin_document_free(doc);
+                doc = new;
+                // What a host does with each page it opens.
+                assert_eq!(ruin_document_enable_inspector(doc, true), RUIN_OK);
+                ruin_document_update(doc, 900, 2400, 1.0);
+                assert!(!ruin_document_inspector(doc).is_null(), "{color}: it's still open");
+                let menu = ruin_document_element(doc, RuinStr::of("menu"));
+                assert_eq!(ruin_document_inspected_node(doc), menu, "{color}: with its pick");
+                assert!(
+                    has_button(doc, "div#menu") && !has_button(doc, PLAY),
+                    "{color}: and its folded row"
+                );
+                assert_eq!(ruin_core_update(core, ruin_document_inspector(doc)), RUIN_OK);
+            }
+            assert!(
+                key(doc, "w", false, false, 0).taken,
+                "the key that opened it is let go of over another page"
+            );
+
+            // One that has its own open keeps that, and a page whose inspector is closed leaves another's closed.
+            let new = ruin_document_from_html(RuinStr::of(PAGE));
+            assert_eq!(ruin_document_enable_inspector(new, true), RUIN_OK);
+            assert_eq!(ruin_document_show_inspector(new, true), RUIN_OK);
+            let own = ruin_document_inspector(new);
+            assert_eq!(ruin_document_keep_state_from(new, doc), RUIN_OK);
+            assert_eq!(ruin_document_inspector(new), own);
+            assert_eq!(ruin_document_show_inspector(new, false), RUIN_OK);
+            ruin_document_free(doc);
+            let last = ruin_document_from_html(RuinStr::of(PAGE));
+            assert_eq!(ruin_document_keep_state_from(last, new), RUIN_OK);
+            assert!(ruin_document_inspector(last).is_null());
+            assert_eq!(
+                ruin_document_show_inspector(last, true),
+                RUIN_OK,
+                "it's enabled there too"
+            );
+            ruin_core_free(core);
+            ruin_document_free(new);
+            ruin_document_free(last);
         }
     }
 

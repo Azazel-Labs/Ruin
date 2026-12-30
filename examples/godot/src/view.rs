@@ -753,8 +753,8 @@ impl RuinView {
                 Ok(mut page) => {
                     input::find_pad(&mut page);
                     page.doc.set_keyboard_mode(User::FIRST, self.keyboard_mode());
-                    if let Some(old) = &old {
-                        page.doc.keep_state_from(&old.doc);
+                    if let Some(old) = &mut old {
+                        page.follow(old);
                     }
                     self.open = Some(page);
                     self.announce = true;

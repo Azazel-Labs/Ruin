@@ -100,11 +100,11 @@ fn parity(page: &mut Page, scale: f32) {
 }
 
 fn check(gpu: bool) {
-    let doc = Document::from_html(
-        "inspector test",
-        "<body style='margin:0'><button id='target' style='width:100px;height:32px'>Target</button></body>",
-    );
-    let mut page = Page::from_document(doc, gpu);
+    let open = || {
+        let html = "<body style='margin:0'><button id='target' style='width:100px;height:32px'>Target</button></body>";
+        Page::from_document(Document::from_html("inspector test", html), gpu)
+    };
+    let mut page = open();
     assert_eq!(page.on_gpu(), gpu);
     page.gpu().map_or(Ok(()), Gpu::wait).expect("the programs");
     let size = (1200, 900);
@@ -123,6 +123,16 @@ fn check(gpu: bool) {
     page.frame(size, scale, 0.3);
     assert_eq!(page.inspector.overlay.as_ref().unwrap().panel.selected(), Some(target));
     assert!(page.doc.events().is_empty(), "picking cannot activate the page");
+    parity(&mut page, scale);
+    // Its files are saved: it stays open, with its pick.
+    let mut old = std::mem::replace(&mut page, open());
+    page.gpu().map_or(Ok(()), Gpu::wait).expect("the programs");
+    page.follow(&mut old);
+    drop(old);
+    page.doc.set_event_log(true);
+    page.frame(size, scale, 0.35);
+    let target = page.doc.element_by_id("target").unwrap();
+    assert_eq!(page.inspector.overlay.as_ref().unwrap().panel.selected(), Some(target));
     parity(&mut page, scale);
     page.doc.set_text(target, "Changed");
     page.frame((1000, 700), 1.0, 0.4);
@@ -168,7 +178,7 @@ fn check(gpu: bool) {
     frame(&mut page);
     assert!(page.inspector.overlay.is_none());
     godot_print!(
-        "inspector {} input, picking, resize, close/reopen, recording, capture and parity: PASS",
+        "inspector {} input, picking, reload, resize, close/reopen, recording, capture and parity: PASS",
         if gpu { "GPU" } else { "CPU" }
     );
 }

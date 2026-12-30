@@ -592,6 +592,9 @@ resource lifetimes. The overlay has independent fonts, atlas, damage and input s
 owner's display list or CPU image. Its bounds use the same viewport and pixel scale; an engine that applies an
 additional whole-page translation must account for that in its overlay placement and input mapping.
 
+When a page is loaded again, `ruin_document_keep_state_from` moves the inspector to the new document: it stays open, with
+what was picked and folded, and the overlay is still the same document.
+
 For shipping, omit the `inspector` Cargo feature. The capability query returns false and enabling fails with
 `RUIN_ERROR_STATE`; no reflector or inspector widgets are linked. Cargo features are additive, so check that
 another dependency does not enable `reflector`. Lumina additionally compiles out its sample adapter when built

@@ -65,6 +65,13 @@ impl State {
         }
     }
 
+    /// `page` took the place of `old`: what was picked and folded there is so here.
+    pub(crate) fn replace_page(&mut self, old: &Document, page: &mut Document) {
+        if let Some(o) = self.overlay.as_mut() {
+            o.panel.replace_page(Some(old), page);
+        }
+    }
+
     /// What the core drawing `page` did with its newest update.
     #[cfg(feature = "gpu")]
     pub(crate) fn rendered(&mut self, page: &mut Document, note: ruin::document::RenderNote) {

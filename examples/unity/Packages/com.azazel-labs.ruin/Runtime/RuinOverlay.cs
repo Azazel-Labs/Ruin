@@ -206,7 +206,6 @@ namespace Ruin.Unity
                 if (Document != before)
                 {
                     textures.Forget();
-                    inspectorEnabled = false;
                 }
             }
             var doc = Document;

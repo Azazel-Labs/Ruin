@@ -275,7 +275,8 @@ Not yet: the mouse cursor the page asks for (`ruin_document_cursor`).
 Ctrl+Shift+W opens [Ruin's inspector](../../docs/inspector.md) over the page: what each element is and where its styles
 come from, a recording of what frames cost and why, and what one frame draws, one draw at a time. The same shortcut,
 Escape or its Close button closes it. With several overlays, it opens for the one under the mouse, and the others get no
-input until it closes. A line it names opens in the script editor Unity uses.
+input until it closes. A line it names opens in the script editor Unity uses. It stays open when you save the page of a
+`RuinPage`.
 
 It works in the editor and in development builds; a release build never opens it. The component's `inspector` setting
 turns it off, and `overlay.InspectorShown = true` opens it from a debug menu, or on a phone. The library `sync.py` builds

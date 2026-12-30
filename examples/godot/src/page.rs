@@ -173,6 +173,17 @@ impl Page {
         }
     }
 
+    /// Takes the place of `old`, which is this page before its files changed: what the player did there is done here, and
+    /// the inspector moves over.
+    pub fn follow(&mut self, old: &mut Page) {
+        self.doc.keep_state_from(&old.doc);
+        #[cfg(feature = "inspector")]
+        {
+            self.inspector = std::mem::take(&mut old.inspector);
+            self.inspector.replace_page(&old.doc, &mut self.doc);
+        }
+    }
+
     /// Opens Ruin's inspector over the page, or closes it. A build without it does nothing, nor does a page in the world.
     #[cfg_attr(not(feature = "inspector"), allow(unused_variables, clippy::unused_self))]
     pub fn show_inspector(&mut self, open: bool) {
