@@ -2,8 +2,7 @@ name: Profile
 
 # Where Ruin's time goes in the bench scenes: perf samples on a runner, never a developer machine. The hottest
 # functions by self and by total time go in the run's summary; perf.data is kept as an artifact. Or, with `count`, how
-# many instructions a frame takes, which shows changes too small to time, what holds a page's memory, and what makes the
-# programs for the PSP and the calculator large.
+# many instructions a frame takes, which shows changes too small to time.
 
 on:
   workflow_dispatch:
@@ -52,62 +51,9 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
-  # What makes the programs for small devices large, by crate and by function: the PSP's, which has all of Ruin, and the
-  # calculator's, which has its small core.
-  sizes:
-    if: inputs.count
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      BASE: ${{ inputs.base }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - run: rustup toolchain install 1.100.0 --profile minimal --component rust-src,llvm-tools
-      - run: rustup toolchain install stable --profile minimal
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends binutils-m68k-linux-gnu
-      - run: cargo install rustfilt --locked
-      - name: Get cargo-psp
-        run: |
-          cargo xtask sdks install cargo-psp --to "$RUNNER_TEMP/sdks" --yes
-          cargo xtask sdks env --github
-      - name: Weigh them
-        run: |
-          mkdir -p "$RUNNER_TEMP/sizes"
-          if [ -n "$BASE" ]; then git worktree add "$RUNNER_TEMP/base" "$BASE"; fi
-          weigh() {
-            # shellcheck disable=SC2012 # there's one file for each build
-            { echo "### $1"; echo; echo '```'; python3 scripts/weigh.py symbols "$RUNNER_TEMP/sizes/$1-head.txt" $(ls "$RUNNER_TEMP/sizes/$1-base.txt" 2>/dev/null); echo '```'; echo; } >> "$GITHUB_STEP_SUMMARY"
-          }
-          names() { nm -S --defined-only "$1" | rustfilt > "$2"; }
-          build() {
-            at=$1 dir=$GITHUB_WORKSPACE
-            if [ "$at" = base ]; then dir=$RUNNER_TEMP/base; [ -n "$BASE" ] || return 0; fi
-            (cd "$dir/examples/calculator" && RUSTUP_TOOLCHAIN=1.100.0 ti89/build.sh) || echo "::warning::No calculator ($at)"
-            m68k-linux-gnu-nm -S --defined-only "$dir/examples/calculator/ti89/target/table.elf" | rustfilt > "$RUNNER_TEMP/sizes/calculator-$at.txt" || true
-            (cd "$dir/examples/psp" && ./build.sh && python3 tests/size.py out/EBOOT.PBP) || echo "::warning::No PSP ($at)"
-            elf=$(find "$dir/examples/psp/game/target/mipsel-sony-psp-std/release" -maxdepth 1 -type f -size +1M ! -name '*.PBP' ! -name '*.prx' ! -name '*.d' ! -name '*.rlib' | head -1)
-            echo "$at: $elf"
-            names "$elf" "$RUNNER_TEMP/sizes/psp-$at.txt" || true
-          }
-          # Before both ask for it at once.
-          (cd examples/psp/game && rustup toolchain install)
-          build head &
-          build base &
-          wait
-          weigh psp
-          weigh calculator
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: sizes
-          path: ${{ runner.temp }}/sizes
-
   profile:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -152,7 +98,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/perf"
           echo "## Instructions a frame takes" >> "$GITHUB_STEP_SUMMARY"
           for scene in $SCENES; do
-            builds=() running=()
+            builds=()
             for build in head base; do
               bin=target/release/ruin-bench
               if [ "$build" = base ]; then
@@ -160,11 +106,9 @@ jobs:
                 bin=target-base/release/ruin-bench
               fi
               # Twice, one with twice the frames: what they differ by is a frame's, without the setup.
-              # At the same time as the others, as a count is the same however busy the machine is.
               for repeat in 1 2; do
                 valgrind --tool=callgrind --callgrind-out-file="$RUNNER_TEMP/perf/$scene-$build-$repeat.out" \
-                  "$bin" --scene "$scene" --library "${LIBRARY:-ruin}" --repeat "$repeat" &
-                running+=($!)
+                  "$bin" --scene "$scene" --library "${LIBRARY:-ruin}" --repeat "$repeat"
               done
               case "$scene" in
                 *startup* | parse-frame | table-start | grid-start | open-*) frames=20 ;;
@@ -174,8 +118,6 @@ jobs:
               esac
               builds+=("$build=$frames:$RUNNER_TEMP/perf/$scene-$build-1.out:$RUNNER_TEMP/perf/$scene-$build-2.out")
             done
-            # One by one, as `wait` alone passes though one failed.
-            for run in "${running[@]}"; do wait "$run"; done
             {
               echo "### $scene"
               echo
@@ -184,31 +126,6 @@ jobs:
               echo '```'
               echo
             } | tee -a "$GITHUB_STEP_SUMMARY"
-          done
-      # What a page's memory is held by, when the most is.
-      - name: Weigh each scene's memory
-        if: inputs.count
-        working-directory: bench
-        env:
-          LIBRARY: ${{ inputs.library }}
-          BASE: ${{ inputs.base }}
-          RAYON_NUM_THREADS: 1
-          VK_DRIVER_FILES: /nonexistent
-          VK_ICD_FILENAMES: /nonexistent
-          __EGL_VENDOR_LIBRARY_FILENAMES: /nonexistent
-        run: |
-          set -o pipefail
-          for scene in startup long-list; do
-            files=() running=()
-            for build in target target-base; do
-              [ -x "$build/release/ruin-bench" ] || continue
-              valgrind --tool=dhat --num-callers=14 --dhat-out-file="$RUNNER_TEMP/perf/$scene-$build.dhat" \
-                "$build/release/ruin-bench" --smoke --scene "$scene" --library "${LIBRARY:-ruin}" > /dev/null &
-              running+=($!)
-              files+=("$RUNNER_TEMP/perf/$scene-$build.dhat")
-            done
-            for run in "${running[@]}"; do wait "$run"; done
-            { echo "### Memory: $scene"; echo; echo '```'; python3 ../scripts/weigh.py heap "${files[@]}"; echo '```'; echo; } >> "$GITHUB_STEP_SUMMARY"
           done
       - name: Profile each scene
         if: ${{ !inputs.count }}
