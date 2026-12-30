@@ -81,8 +81,10 @@ fn start_closes(open: &str, start: &str) -> bool {
         "optgroup" => start == "optgroup",
         "dt" | "dd" => matches!(start, "dt" | "dd"),
         "caption" | "colgroup" => {
-            matches!(start, "caption" | "colgroup" | "thead" | "tbody" | "tfoot" | "tr")
-                || (open, start) == ("caption", "col")
+            matches!(
+                start,
+                "caption" | "colgroup" | "thead" | "tbody" | "tfoot" | "tr" | "td" | "th"
+            ) || (open, start) == ("caption", "col")
         }
         "thead" | "tbody" | "tfoot" => matches!(start, "thead" | "tbody" | "tfoot"),
         "tr" => matches!(start, "tr" | "thead" | "tbody" | "tfoot"),
