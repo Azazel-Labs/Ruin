@@ -389,3 +389,44 @@ fn a_picture_as_tall_as_a_share_of_no_known_height_is_its_own_size() {
     assert_eq!(size("c"), (60.0, 30.0));
     assert_eq!(size("d"), (50.0, 25.0), "in its aspect ratio");
 }
+
+/// Where the glyphs of the text `s` that aren't spaces are drawn from its left.
+fn letters(p: &Page, s: &str) -> Vec<f32> {
+    let t = (p.result.texts.iter())
+        .find(|t| t.content.text.as_str() == s)
+        .expect("the text");
+    let lines = t.paragraph.lines.iter();
+    lines
+        .flat_map(|l| t.paragraph.glyphs[l.glyphs.clone()].iter().map(|g| t.shift(l) + g.x))
+        .zip(t.paragraph.glyphs.iter())
+        .filter(|(_, g)| !s[g.cluster as usize..].starts_with(char::is_whitespace))
+        .map(|(x, _)| x.round())
+        .collect()
+}
+
+#[test]
+fn justified_text_from_the_right_shares_nothing_with_the_space_a_line_ends_in() {
+    let css = "div { width: 180px; direction: rtl; text-align: justify }";
+    let p = laid("<div>XXX XXX XXX</div>", css);
+    let line = [0.0, 20.0, 40.0, 120.0, 140.0, 160.0];
+    assert_eq!(letters(&p, "XXX XXX XXX"), [&line[..], &[120.0, 140.0, 160.0]].concat());
+}
+
+#[test]
+fn a_tab_stop_is_as_wide_as_its_blocks_spaces() {
+    let css = "div { white-space: pre; tab-size: 4; letter-spacing: 1px; word-spacing: 2px }
+        span { font-size: 40px; letter-spacing: 9px; word-spacing: 8px } i { display: inline-block; width: 5px }";
+    let p = laid(
+        "<div>\t<i id='a'></i></div><div><span>\t</span><i id='b'></i></div>",
+        css,
+    );
+    let x = |id| p.by_id(id).rect.x;
+    assert_eq!((x("a"), x("b")), (92.0, 92.0));
+}
+
+#[test]
+fn a_space_of_a_set_width_that_a_font_lacks_is_that_wide() {
+    // Ahem has an en space and an em space, but no quads.
+    let p = laid("<div>X\u{2000}X\u{2001}X</div>", "");
+    assert_eq!(letters(&p, "X\u{2000}X\u{2001}X"), [0.0, 30.0, 70.0]);
+}
