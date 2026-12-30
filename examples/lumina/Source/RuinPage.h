@@ -60,7 +60,8 @@ namespace RuinLumina
         LE_NO_COPYMOVE(FRuinPage);
 
         // Shows the page of an object that has a world: a subsystem's or a script's own, usually `this`. The path is from the
-        // project's folder. False, and an error in the log, when there's no such page; false too on a server without a screen. Call it on the game's thread.
+        // project's folder. False, and an error in the log, when there's no such page; false too on a server without a
+        // screen. Call it on the game's thread.
         template <typename T>
         bool Open(T* Owner, const char* Path, ERuinPage Kind = ERuinPage::Hud)
         {
