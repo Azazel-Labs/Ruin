@@ -105,6 +105,36 @@ class Count(unittest.TestCase):
         self.assertEqual(ratings.settled(issues), [1])
 
 
+class Labels(unittest.TestCase):
+    def changes(self, *issues):
+        return list(ratings.labels(issues))
+
+    def labeled(self, number, text, *names):
+        return issue(number, text, labels=[{"name": name} for name in ("rating", *names)])
+
+    def test_place_and_stars(self):
+        self.assertEqual(self.changes(issue(1, body(place="ESP32"))), [(1, "add", "4 stars"), (1, "add", "tried: ESP32")])
+        # A name the form had before is the same place, so its reviews are in one list.
+        self.assertIn((1, "add", "tried: Your own engine"),
+                      self.changes(issue(1, body(place="A custom engine, through the C API"))))
+        self.assertEqual(self.changes(self.labeled(1, body(), "tried: Windows", "4 stars", "bug")), [])
+
+    def test_edited(self):
+        self.assertEqual(self.changes(self.labeled(1, body(place="Linux", stars="5 stars: great"), "tried: Windows", "4 stars")),
+                         [(1, "add", "5 stars"), (1, "add", "tried: Linux"),
+                          (1, "remove", "4 stars"), (1, "remove", "tried: Windows")])
+        gone = [(1, "remove", "4 stars"), (1, "remove", "tried: Windows")]
+        self.assertEqual(self.changes(self.labeled(1, "Never mind", "tried: Windows", "4 stars")), gone)
+        self.assertEqual(self.changes(self.labeled(1, body(), "tried: Windows", "4 stars", "invalid")), gone)
+
+    def test_github_takes_them(self):
+        for name in [*(ratings.PLACE_LABEL + option for option in ratings.PLACES.values()), *ratings.STAR_LABELS.values()]:
+            with self.subTest(name):
+                self.assertLessEqual(len(name), 50)
+                # `gh issue edit` would read these as more than one label.
+                self.assertNotRegex(name, '[,"\t\n]')
+
+
 class Settled(unittest.TestCase):
     def test_good_ones_close_once(self):
         issues = [issue(1, body()), issue(2, body(stars="3 stars: OK")), issue(3, body(stars="2 stars: frustrating")),
@@ -136,16 +166,39 @@ class Draw(unittest.TestCase):
         with self.assertRaises(ValueError):
             ratings.checked(good | {"../../x": {"people": 1, "stars": 3, "ever": 1}})
 
+    def test_what_there_is_to_click(self):
+        def both(place, *total):
+            pictures = [ElementTree.fromstring(drawn) for drawn in ratings.pictures(place, *total, ratings.THEMES[""])]
+            self.assertEqual(sum(int(drawn.get("width")) for drawn in pictures), ratings.WIDTH)
+            return [(int(drawn.get("width")), "".join(drawn.itertext()).strip()) for drawn in pictures]
+        # A place without a review has nothing but a pixel that opens the reviews.
+        self.assertEqual(both("windows", 0, 0, 0), [(1, ""), (193, "Be the first")])
+        self.assertEqual(both("playdate", 0, 0, 0), [(1, ""), (193, "Not on a real one yet · Got one?")])
+        self.assertEqual(both("playdate", 1, 5, 1), [(146, "5.0 (1)"), (48, "Rate it")])
+        self.assertEqual(both("windows", 1200, 5400, 1300), [(146, "4.5 (1.2k)"), (48, "Rate it")])
+        self.assertEqual(both("windows", 0, 0, 2), [(100, "Older reviews"), (94, "Rate it again")])
+
+    def test_the_table_opens_both(self):
+        self.assertEqual(ratings.reviews("vr"), "https://github.com/Azazel-Labs/Ruin/issues?q=is%3Aissue%20label%3Arating%20"
+                                                "label%3A%22tried%3A%20VR%20headset%27s%20browser%22")
+        cells = ratings.table().split("<td nowrap>")[1:]
+        self.assertEqual(len(cells), len(ratings.PLACES))
+        for cell, place in zip(cells, ratings.PLACES):
+            links = [link.replace("&amp;", "&") for link in re.findall(r'<a href="([^"]*)">', cell)]
+            self.assertEqual(links, [ratings.reviews(place), ratings.form(place)])
+
     def test_pictures(self):
         with tempfile.TemporaryDirectory() as out:
             ratings.draw(ratings.count([issue(1, body())], NOW), Path(out))
             self.assertEqual({path.name for path in Path(out).iterdir()},
-                             {"README.md", *(f"{place}{theme}.svg" for place in ratings.PLACES for theme in ("", "-dark"))})
+                             {"README.md", *(f"{place}{part}{theme}.svg" for place in ratings.PLACES
+                                             for part in ("", "-stars", "-rate") for theme in ("", "-dark"))})
             for path in Path(out).glob("*.svg"):
                 ElementTree.parse(path)
             page = (Path(out) / "README.md").read_text("utf-8")
-            self.assertIn("| Windows | 4.0 | 1 person |", page)
-            self.assertIn("| Playdate |  | Not on a real one yet |", page)
+            self.assertIn(f"| Windows | 4.0 | [1 person]({ratings.reviews('windows')}) | [Rate it](", page)
+            self.assertIn("| Playdate |  | Not on a real one yet | [Got one?](", page)
+            self.assertIn("| Linux |  |  | [Be the first](", page)
 
 
 if __name__ == "__main__":

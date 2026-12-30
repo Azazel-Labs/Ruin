@@ -1,8 +1,9 @@
 """Counts the ratings people send with the "Rate Ruin" form, and draws them for the README's "Tried by humans" table.
 
     ratings.py count ISSUES.json    prints the totals as JSON, from GitHub's list of the issues labeled `rating`
+    ratings.py labels ISSUES.json   prints the labels to add to the issues and to remove: each one's place and stars
     ratings.py settled ISSUES.json  prints the numbers of the issues to close: counted, 3 stars or more, never closed
-    ratings.py draw TOTALS OUT      writes a picture of each place's rating, light and dark, and a page of them as text
+    ratings.py draw TOTALS OUT      writes the pictures of each place, light and dark, and a page of them as text
     ratings.py table                prints the README's table
 
 .github/workflows/ratings.yml runs these. People type the issues, so nothing they wrote leaves this file: an answer is
@@ -13,6 +14,10 @@ quickly. Labeling an issue `invalid`, or deleting it, takes its rating out.
 
 A place where Ruin has only run in an emulator, a simulator or a virtual machine says so in its picture, until the first
 person rates it there.
+
+The README's links never change, only its pictures do. So a place has two, side by side: its stars, which open its
+reviews, and what asks for a rating, which opens the form. While nobody has rated a place, its stars are a blank pixel
+and the other picture has all the room, so that what there is to click opens the form.
 """
 
 import json
@@ -22,6 +27,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 REPO = "Azazel-Labs/Ruin"
+IMAGES = f"https://raw.githubusercontent.com/{REPO}/ratings"
 COUNTS_FOR = timedelta(days=183)
 
 # Where Ruin runs today, in the groups of the README's "Why Ruin" and a few more: the name of each place's pictures, and
@@ -123,10 +129,14 @@ STARS = {
     "2 stars: frustrating": 2,
     "1 star: it didn't really work": 1,
 }
+# The labels an issue gets from its answers, so that GitHub's own list of issues is a list of a place's reviews. (It
+# refuses a label like ★★★★☆.)
+PLACE_LABEL = "tried: "
+STAR_LABELS = {stars: option.split(":")[0] for option, stars in STARS.items()}
 PLACE_QUESTION = "### Where did you use Ruin?"
 STARS_QUESTION = "### How did it go?"
 
-# Three pictures and a group's name fit the width of GitHub's page, or it would shrink them.
+# Three places and a group's name fit the width of GitHub's page, or it would shrink the pictures.
 WIDTH = 194
 ACROSS = 3
 STAR = "M8 .9l2.2 4.5 4.9.7-3.6 3.4.9 4.9L8 12.1l-4.4 2.3.9-4.9L.9 6.1l4.9-.7z"
@@ -175,6 +185,17 @@ def count(issues, now):
     return totals
 
 
+def labels(issues):
+    """What to change for each issue to have the labels of its answers alone: its number, `add` or `remove`, and one."""
+    wanted = {issue["number"]: {PLACE_LABEL + PLACES[place], STAR_LABELS[stars]} for issue, place, stars in ratings(issues)}
+    for issue in issues:
+        has = {label["name"] for label in issue["labels"]}
+        has = {label for label in has if label.startswith(PLACE_LABEL) or label in STAR_LABELS.values()}
+        wants = wanted.get(issue["number"], set())
+        yield from ((issue["number"], "add", label) for label in sorted(wants - has))
+        yield from ((issue["number"], "remove", label) for label in sorted(has - wants))
+
+
 def settled(issues):
     """A reopened issue has a state_reason, so one that somebody opened again isn't closed again."""
     return [issue["number"] for issue, _, stars in ratings(issues)
@@ -194,10 +215,14 @@ def checked(totals):
     return {place: (totals[place]["people"], totals[place]["stars"], totals[place]["ever"]) for place in PLACES}
 
 
+def short(people):
+    return f"{people / 1000:.1f}k" if people >= 1000 else f"{people}"
+
+
 def words(place, people, stars, ever):
     """The average, what's said beside it, and what asks for a rating when there's none."""
     if people:
-        many = f"{people / 1000:.1f}k" if people >= 1000 else people
+        many = short(people)
         return f"{stars / people:.1f}", f"{many} {'person' if people == 1 else 'people'}", ""
     if ever:
         return "", "", "Rate it again"
@@ -206,27 +231,63 @@ def words(place, people, stars, ever):
     return "", "", "Be the first"
 
 
-def picture(place, people, stars, ever, theme):
-    average, who, ask = words(place, people, stars, ever)
-    filled = 0
-    if people:
-        # The stars are 16 wide and 18 apart: whole ones and their gaps, then the part of the next.
-        whole, part = divmod(stars / people, 1)
-        filled = whole * 18 + part * 16
+def row_of_stars(average, theme, size=1):
+    # The stars are 16 wide and 18 apart: whole ones and their gaps, then the part of the next.
+    whole, part = divmod(average, 1)
     row = "".join(f'<path transform="translate({18 * i})" d="{STAR}"/>' for i in range(5))
-    # Empty stars would say that people rate it there, so a place that nobody has tried has none.
-    left = 0 if who and ask else 97
-    drawn = (f'<clipPath id="c"><rect width="{filled:.2f}" height="20"/></clipPath>'
-             f'<g transform="translate(0 2)"><g fill="{theme["empty"]}">{row}</g>'
-             f'<g fill="{theme["full"]}" clip-path="url(#c)">{row}</g></g>') if left else ""
-    text = " · ".join(part for part in [
-        average and f'<tspan font-weight="600" fill="{theme["text"]}">{average}</tspan>', who,
-        ask and f'<tspan fill="{theme["link"]}">{ask}</tspan>'] if part)
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="20" viewBox="0 0 {WIDTH} 20">{drawn}'
+    return (f'<clipPath id="c"><rect width="{whole * 18 + part * 16:.2f}" height="20"/></clipPath>'
+            f'<g transform="translate(0 {10 - 8 * size:g}) scale({size})"><g fill="{theme["empty"]}">{row}</g>'
+            f'<g fill="{theme["full"]}" clip-path="url(#c)">{row}</g></g>')
+
+
+def bold(text, theme):
+    return f'<tspan font-weight="600" fill="{theme["text"]}">{text}</tspan>'
+
+
+def link(text, theme):
+    return f'<tspan fill="{theme["link"]}">{text}</tspan>'
+
+
+def svg(width, theme, drawn="", left=0, text=""):
+    text = text and (
         f'<text x="{left}" y="15" font-size="13" fill="{theme["muted"]}" '
-        f'font-family="-apple-system,BlinkMacSystemFont,\'Segoe UI\',\'Noto Sans\',Helvetica,Arial,sans-serif">{text}</text>'
-        f"</svg>\n")
+        f'font-family="-apple-system,BlinkMacSystemFont,\'Segoe UI\',\'Noto Sans\',Helvetica,Arial,sans-serif">{text}</text>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="20" viewBox="0 0 {width} 20">'
+            f"{drawn}{text}</svg>\n")
+
+
+def picture(place, people, stars, ever, theme):
+    """All of it in one, for the READMEs from before December 30, 2026: those of older releases, and translations."""
+    average, who, ask = words(place, people, stars, ever)
+    text = " · ".join(part for part in [average and bold(average, theme), who, ask and link(ask, theme)] if part)
+    # Empty stars would say that people rate it there, so a place that nobody has tried has none.
+    if who and ask:
+        return svg(WIDTH, theme, text=text)
+    return svg(WIDTH, theme, row_of_stars(stars / people if people else 0, theme), 97, text)
+
+
+def pictures(place, people, stars, ever, theme):
+    """The two of a place: its stars, and what asks for a rating."""
+    if people:
+        average = stars / people
+        said = f'{bold(f"{average:.1f}", theme)} {link(f"({short(people)})", theme)}'
+        return svg(146, theme, row_of_stars(average, theme, .85), 80, said), svg(WIDTH - 146, theme, "", 4, link("Rate it", theme))
+    if ever:
+        return svg(100, theme, "", 0, link("Older reviews", theme)), svg(WIDTH - 100, theme, "", 4, link("Rate it again", theme))
+    return svg(1, theme), picture(place, people, stars, ever, theme).replace(f'"{WIDTH}"', f'"{WIDTH - 1}"')
+
+
+def reviews(place):
+    """The address of a place's reviews, newest first."""
+    query = f'is:issue label:rating label:"{PLACE_LABEL}{PLACES[place]}"'
+    return f"https://github.com/{REPO}/issues?q={quote(query, safe='')}"
+
+
+def form(place):
+    # GitHub fills in the title, and the place where it lets a link choose a dropdown's option.
+    option = PLACES[place]
+    return (f"https://github.com/{REPO}/issues/new?template=rating.yml"
+            f"&title={quote('Rating: ' + option)}&place={quote(option)}")
 
 
 def draw(totals, out):
@@ -235,13 +296,17 @@ def draw(totals, out):
             f"What people think of Ruin, from [their ratings](https://github.com/{REPO}/issues?q=label%3Arating). The",
             "Ratings workflow (`.github/workflows/ratings.yml`) writes this branch, a single commit that is replaced each",
             "time, and the README on `main` shows its pictures. Nothing here is edited by hand.", "",
-            "| Where | Average | From |", "|---|---:|---|"]
+            "| Where | Average | From | |", "|---|---:|---|---|"]
     for place, total in checked(totals).items():
         for name, theme in THEMES.items():
-            drawn = picture(place, *total, theme)
-            (out / f"{place}{name}.svg").write_text(drawn, encoding="utf-8", newline="\n")
+            stars, rate = pictures(place, *total, theme)
+            for part, drawn in {"": picture(place, *total, theme), "-stars": stars, "-rate": rate}.items():
+                (out / f"{place}{part}{name}.svg").write_text(drawn, encoding="utf-8", newline="\n")
         average, who, ask = words(place, *total)
-        page.append(f"| {PLACES[place]} | {average} | {who or ask} |")
+        people, _, ever = total
+        if ever:
+            who = f"[{who or 'Older reviews'}]({reviews(place)})"
+        page.append(f"| {PLACES[place]} | {average} | {who} | [{ask or 'Rate it'}]({form(place)}) |")
     (out / "README.md").write_text("\n".join(page) + "\n", encoding="utf-8", newline="\n")
 
 
@@ -258,13 +323,15 @@ def table():
             if at == 0:
                 rows.append(f'<td rowspan="{len(lines)}"><b>{group}</b></td>')
             for place, option in line:
-                # GitHub fills in the title, and the place where it lets a link choose a dropdown's option.
-                form = (f"https://github.com/{REPO}/issues/new?template=rating.yml"
-                        f"&amp;title={quote('Rating: ' + option)}&amp;place={quote(option)}")
-                image = f"https://raw.githubusercontent.com/{REPO}/ratings/{place}"
-                rows += [f"<td nowrap>{option}<br>",
-                         f'<a href="{form}"><picture><source media="(prefers-color-scheme: dark)" srcset="{image}-dark.svg">'
-                         f'<img alt="Rating for {option}" src="{image}.svg"></picture></a></td>']
+                # With nothing between the two pictures, as a blank one would leave a gap there.
+                links = "".join(
+                    f'<a href="{address.replace("&", "&amp;")}"><picture>'
+                    f'<source media="(prefers-color-scheme: dark)" srcset="{image}-dark.svg">'
+                    f'<img alt="{alt}" src="{image}.svg"></picture></a>'
+                    for address, image, alt in [
+                        (reviews(place), f"{IMAGES}/{place}-stars", f"Rating for {option}"),
+                        (form(place), f"{IMAGES}/{place}-rate", "Rate it")])
+                rows += [f"<td nowrap>{option}<br>", f"{links}</td>"]
             rows += ["<td></td>"] * (ACROSS - len(line)) + ["</tr>"]
     return "\n".join([*rows, "</table>"])
 
@@ -273,6 +340,9 @@ def main(args):
     match args:
         case ["count", issues]:
             print(json.dumps(count(json.loads(Path(issues).read_text("utf-8")), datetime.now(timezone.utc))))
+        case ["labels", issues]:
+            for change in labels(json.loads(Path(issues).read_text("utf-8"))):
+                print(*change, sep="\t")
         case ["settled", issues]:
             print(*settled(json.loads(Path(issues).read_text("utf-8"))), sep="\n")
         case ["draw", totals, out]:
@@ -284,4 +354,5 @@ def main(args):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     main(sys.argv[1:])
