@@ -61,7 +61,7 @@ const SHEET: &str = "@layer base, app;
          transform: translate(10%, 1em) matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1); font-feature-settings: 'ss01' 2 }
     .oops { colr: red; color: 5px }";
 
-const PAGE: &str = "<!DOCTYPE html>\n<html lang=\"en\"><head><title>A &amp; B</title><style>p { color: red }</style>
+const PAGE: &str = "<!DOCTYPE html>\n<html lang=\"en\"><head><meta http-equiv=\"Content-Language\" content=\"fr\"><title>A &amp; B</title><style>p { color: red }</style>
     <link rel=\"stylesheet\" href=\"a.css\"><style media=\"print\">.x { colr: 1 }</style></head>
     <body class=\"a b c d e f g h\"><!-- no --><p id=\"one\" data-n=\"&lt;1&gt;\">text <b>bold</b> &copy; more<br>
     <svg viewBox=\"0 0 1 1\"><path d=\"M0 0\"/></svg><math><mi>x</mi></math>

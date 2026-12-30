@@ -56,6 +56,7 @@ impl Wire for Markup {
             span.write(w);
             after_blocks.write(w);
         }
+        tree.language.write(w);
         diagnostics.write(w);
         for known in [tags, attributes] {
             let asked = known.iter().enumerate().filter(|(_, k)| **k != Known::NotAsked);
@@ -96,6 +97,7 @@ impl Wire for Markup {
                 after_blocks: <_>::read(r)?,
             });
         }
+        tree.language = <_>::read(r)?;
         let diagnostics = <_>::read(r)?;
         let most = r.names().iter().map(|a| a.index() + 1).max().unwrap_or(0);
         let mut asked = || {

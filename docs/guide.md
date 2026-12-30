@@ -954,7 +954,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   among the installed fonts as a browser does: by family name and weight, with italic faces and variable
   weight axes, `serif`, `monospace` and `system-ui` standing for the platform's own, and characters the chosen
   font lacks (CJK, Hangul, Devanagari, Bengali, Tamil, Ethiopic, symbols) drawn from the platform's fallback fonts.
-  Say a text's language with `lang`: a font can have shapes of its own for one, as Urdu's digits have, and Urdu
+  Say a text's language with `lang`, or a whole page's with `<meta http-equiv="content-language">`: a font can have shapes of its own for one, as Urdu's digits have, and Urdu
   (`lang="ur"`) is drawn in the sloping Nastaliq style where the machine has such a font. Fonts the host adds
   come before installed ones of the same name. A host can add fallback fonts of its own
   (`Document::add_fallback_font`), looked in before the platform's: the CLI and the playground give every page

@@ -954,8 +954,10 @@ normalized tags are cached within each immutable cascade pass, with iterative an
 
 Ranges and tags use RFC 5646 canonical aliases, extension ordering and extlang form from a pinned IANA registry;
 for example `iw` and `he`, or `cmn` and `zh-cmn`, compare consistently. Private-use and extension payloads stay
-opaque. No locale negotiation, HTTP/meta default-language inference or XML attribute-namespace interpretation is
-provided; set `lang` on the page/container and on translated overrides. `lang` does not set writing direction,
+opaque. Where nothing around an element has a `lang`, the page's `<meta http-equiv="content-language" content="fr">` says
+its language, for everything `lang` does, as HTML's pragma-set default language does. No locale negotiation, default
+language from an HTTP header or XML attribute-namespace interpretation is provided; set `lang` on the page/container and
+on translated overrides. `lang` does not set writing direction,
 change the translator's locale, or enable locale-specific casing/shaping. See [localization](localization.md).
 Chrome 158.0.8127.108's captured queries use older identifier/prefix behavior: quoted/list/wildcard ranges,
 canonical aliases and implicit intermediate-subtag matching differ. Tests distinguish that browser subset from

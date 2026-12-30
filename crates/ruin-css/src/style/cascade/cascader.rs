@@ -424,9 +424,17 @@ impl<'a> Cascader<'a> {
         Some(crate::style::transition::AnimatedValues::of(&style))
     }
 
+    /// The page's own language ([`Tree::language`]), which what's outermost in it has without a `lang`.
+    fn page_language(&self, node: NodeId) -> Option<&'a str> {
+        let tree = self.tree;
+        tree.language()
+            .filter(|_| tree.node(node).parent() == Some(tree.root()))
+    }
+
     /// Whether HTML attributes of `node`, `element`, are declarations: its language, a list's, or a table's or its cell's.
     fn hinted(&self, node: NodeId, element: &crate::dom::Element) -> bool {
         element.attr(self.lang_attr).is_some()
+            || self.page_language(node).is_some()
             || self.list_hints.applies(element)
             || self
                 .table_hints
@@ -809,6 +817,7 @@ impl<'a> Cascader<'a> {
             );
             found.into_iter().for_each(|d| ctx.report(d));
         }
+        let page_language = self.page_language(node);
         let Scratch {
             matched,
             presentation,
@@ -846,10 +855,11 @@ impl<'a> Cascader<'a> {
         // Keep their origin through rollback; applying them directly would make `revert` unable to remove them.
         let mut presentation_decls = Vec::new();
         if let Some(e) = element {
-            if let Some(a) = e.attr(self.lang_attr) {
+            let own = e.attr(self.lang_attr).map(|a| (&*a.value, a.value_span));
+            if let Some((tag, span)) = own.or(page_language.map(|l| (l, crate::dom::Span::default()))) {
                 presentation_decls.push(Declaration {
-                    decl: Decl::Spacing(props::Spacing::Language(Language::new(&a.value))),
-                    span: a.value_span,
+                    decl: Decl::Spacing(props::Spacing::Language(Language::new(tag))),
+                    span,
                     important: false,
                 });
             }
