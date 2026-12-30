@@ -81,7 +81,7 @@ bdo, bdo[dir] { unicode-bidi: isolate-override }
 :-ruin-drag { position: relative; z-index: 2147483647 }
 html, body, div, section, header, footer, nav, main, aside, article, form, fieldset, legend,
 address, blockquote, figure, figcaption, dl, dt, dd, dialog,
-ul, ol, li, p, pre, h1, h2, h3, h4, h5, h6, hr { display: block }
+ul, ol, menu, li, p, pre, h1, h2, h3, h4, h5, h6, hr { display: block }
 fieldset { display: flow-root }
 fieldset, input, textarea { continue: normal !important }
 body { margin: 8px }
@@ -108,14 +108,14 @@ dialog::backdrop { background-color: rgba(0, 0, 0, 0.1) }
 [popover]:popover-open { overlay: auto }
 [popover]:popover-open::backdrop { pointer-events: none; background-color: transparent }
 p, pre, h1, h2, h3, h4, h5, h6, li, label { user-select: text }
-p, pre, ul, ol { margin-block: 1em }
+p, pre, ul, ol, menu { margin-block: 1em }
 pre { white-space: pre }
-ul, ol { padding-inline-start: 40px; counter-reset: list-item }
+ul, ol, menu { padding-inline-start: 40px; counter-reset: list-item }
 li { display: list-item }
 ol { list-style-type: decimal }
-ul { list-style-type: disc }
-:is(ul,ol) ul { list-style-type: circle }
-:is(ul,ol) :is(ul,ol) ul { list-style-type: square }
+ul, menu { list-style-type: disc }
+:is(ul,ol,menu) :is(ul,menu) { list-style-type: circle }
+:is(ul,ol,menu) :is(ul,ol,menu) :is(ul,menu) { list-style-type: square }
 ::marker, ::before::marker, ::after::marker { white-space: pre; text-transform: none; unicode-bidi: isolate }
 h1 { font-size: 2em; margin-block: 0.67em; font-weight: bold }
 h2 { font-size: 1.5em; margin-block: 0.83em; font-weight: bold }
