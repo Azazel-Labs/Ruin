@@ -626,7 +626,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `allow-discrete`.
   A `background-image` moves from one gradient to another of the same function with as many stops: its angle, center, size,
   stops and colors. Any other two images cross-fade, `none` included. Browsers switch gradients halfway instead, so a
-  page made for both shouldn't depend on it. A gradient `mask-image` and a `border-image-source` move alike, but switch
+  page made for both shouldn't depend on it. A `mask-image` and a `border-image-source` move alike, but switch
   halfway from and to `none`. Positions and sizes mix layer by layer, lengths with percentages too; `auto`, `cover` and
   `contain` switch halfway. A mask that wipes a box in is `mask-size` or `mask-position` in a keyframe.
   Transforms with the same functions in the same order mix
@@ -779,8 +779,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   spread methods, `gradientTransform`, `href` chains) through `fill="url(#id)"`, `transform`, opacities and
   `currentColor`; `clipPath`, `symbol` and `use`, nested `svg` viewports, and group opacity; `fill`,
   `stroke` and the rest are CSS properties too, so `.icon:hover path { stroke: red }` works, and so is a shape's
-  geometry: `cx`, `cy` and `r` of a circle, `rx` and `ry` of an ellipse or a rect's corners, and `x` and `y` of a
-  rect or a nested svg (`circle:hover { r: 12px }`). `paint-order: stroke` draws a shape's or svg text's stroke
+  geometry: `cx`, `cy` and `r` of a circle, `rx` and `ry` of an ellipse or a rect's corners, and `x`, `y`, `width`
+  and `height` of a rect or a nested svg (`circle:hover { r: 12px }`). `paint-order: stroke` draws a shape's or svg text's stroke
   under its fill, and HTML text's `-webkit-text-stroke` under its glyphs; `vector-effect: non-scaling-stroke`
   keeps an outline's width on the page however the svg's viewBox scales it. `marker-start`, `marker-mid` and
   `marker-end` (or the `marker` shorthand) put a `marker` element's drawing on a path's, line's or polyline's
@@ -806,11 +806,16 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `path()` or svg `clipPath` that isn't zoomed in, which is as sharp). See
   `examples/achievements.html`, whose badges morph between shapes. The older `clip: rect(0, 40px, 20px, 0)` works on
   boxes that are `absolute` or `fixed`, as in a browser, beside a `clip-path` if there is one. It doesn't animate.
-- **Masks:** `mask` or `mask-image` on boxes, with a gradient or `url(#id)` of an svg `mask`, one layer of it:
-  a gradient is placed and tiled by `mask-position`, `mask-size` and `mask-repeat` in its `mask-origin` box,
+- **Masks:** `mask` or `mask-image` on boxes and on an svg's elements shows them only where an image is: a gradient, a picture
+  or `url(#id)` of an svg `mask`. A picture of one color is an icon of any color:
+  `background: currentColor; mask: url(icon.svg) center / contain no-repeat`. An image is placed and tiled by
+  `mask-position`, `mask-size` and `mask-repeat` in its `mask-origin` box,
   cut to its `mask-clip` box (or not, with `no-clip`), and masks by its alpha or, with `mask-mode: luminance`,
-  its luminance; `mask-mode` also overrides an svg mask's `mask-type`. `mask-composite` is accepted and, with
-  nothing under the one layer, changes nothing. The `mask` shorthand sets them all. Svg elements take
+  its luminance; `mask-mode` also overrides an svg mask's `mask-type`. Several images, with commas between them as in a
+  background, are joined by `mask-composite`: `add`, `subtract`, `intersect` or `exclude`, each with those after it. A border of
+  a gradient is two of them: `background: linear-gradient(red, blue); padding: 2px;
+  mask: linear-gradient(#000, #000) content-box exclude, linear-gradient(#000, #000)`. A picture that isn't loaded
+  hides the box. The `mask` shorthand sets them all. Svg elements also take
   `mask="url(#id)"`: by luminance or alpha (`mask-type`), in a region (`maskUnits`, `x`, `y`,
   `width`, `height`), with `maskContentUnits`. What a mask draws, and what it masks, repaint in place. Where a
   mask or a clip path hides an element, it isn't hit either, as in Chrome.

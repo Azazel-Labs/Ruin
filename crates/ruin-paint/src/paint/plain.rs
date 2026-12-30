@@ -67,7 +67,7 @@ fn plain_box(s: &ComputedStyle) -> bool {
         && !s.clips()
         && !scrolls(s)
         && matches!(s.clip_path, ClipPathValue::None)
-        && matches!(s.mask, MaskValue::None)
+        && s.mask_image.is_none()
         && s.filter.is_empty()
         && s.backdrop_filter.is_empty()
         && s.box_shadow.is_empty()

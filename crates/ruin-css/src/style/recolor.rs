@@ -99,9 +99,9 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         backface_visibility,
         transform_style,
         clip_path,
-        mask,
+        mask_image,
         mask_type,
-        mask_layer,
+        mask_layers,
         border_image,
         transitions,
         animations,
@@ -278,9 +278,9 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *backface_visibility == b.backface_visibility
         && *transform_style == b.transform_style
         && *clip_path == b.clip_path
-        && *mask == b.mask
+        && *mask_image == b.mask_image
         && *mask_type == b.mask_type
-        && *mask_layer == b.mask_layer
+        && *mask_layers == b.mask_layers
         && *border_image == b.border_image
         && *transitions == b.transitions
         && *animations == b.animations

@@ -107,7 +107,7 @@ impl Builder<'_> {
             || !style.filter.is_empty()
             || style.effect.is_some()
             || !matches!(style.clip_path, ClipPathValue::None)
-            || !matches!(style.mask, MaskValue::None)
+            || style.mask_image.is_some()
             || style.position == Position::Fixed
             || style.has_transform()
             || self.has_tracks(b.node)

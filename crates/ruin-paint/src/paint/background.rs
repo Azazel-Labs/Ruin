@@ -10,6 +10,7 @@
 //! from the same runs: one mask for the whole background when every layer is clipped so, the usual case.
 
 mod images;
+pub(crate) use images::MaskPlace;
 
 use super::*;
 use crate::style::computed::{BackgroundLayers, BgAttachment, BgBox, BgClip};

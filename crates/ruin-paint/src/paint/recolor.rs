@@ -37,7 +37,7 @@ impl Builder<'_> {
             || style.has_gap_rules()
             || style.corner_shape.is_some()
             || self.shapes_move(b.node)
-            || !matches!(style.mask, MaskValue::None)
+            || style.mask_image.is_some()
             || self.track(b.node, Animatable::MaskImage).is_some()
             || self.track(b.node, Animatable::BorderImageSource).is_some()
             || bc.transform().is_some()

@@ -89,7 +89,8 @@ impl Builder<'_> {
             return Moved::default();
         }
         let at = self.positions_now(node, Animatable::MaskPosition);
-        let axis = |k: usize| at.as_ref().and_then(|at| at.get(k)).map(|l| Arc::from([l.clone()]));
+        // Across, then down, for each layer.
+        let axis = |k: usize| at.as_ref().map(|at| at.iter().skip(k).step_by(2).cloned().collect());
         Moved {
             at: [axis(0), axis(1)],
             size: self.sizes_now(node, Animatable::MaskSize),
@@ -128,9 +129,9 @@ impl<'a> Tiling<'a> {
         Tiling::moved(size, repeat.unwrap_or([BgRepeat::Repeat; 2]), at, moved, k, area)
     }
 
-    /// A mask's, in positioning area `area`.
-    pub(crate) fn of_mask(mask: &MaskLayer, moved: &'a Moved, area: Rect) -> Tiling<'a> {
-        Tiling::moved(mask.size, mask.repeat, mask.position, moved, 0, area)
+    /// Mask layer `k`'s, `mask`, in positioning area `area`.
+    pub(crate) fn of_mask(mask: &MaskLayer, k: usize, moved: &'a Moved, area: Rect) -> Tiling<'a> {
+        Tiling::moved(mask.size, mask.repeat, mask.position, moved, k, area)
     }
 
     /// Where the image is drawn: the rect of its first tile, and on which axes it repeats; `None` when it's empty.

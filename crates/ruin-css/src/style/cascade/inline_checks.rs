@@ -3,7 +3,7 @@
 //! one set is reported, at its declaration, rather than ignored.
 
 use super::*;
-use crate::style::computed::{BlendMode, ClipPathValue, Isolation, MaskValue};
+use crate::style::computed::{BlendMode, ClipPathValue, Isolation};
 use crate::style::values::Size;
 
 /// Whether `style` (its parent's `parent`) is a plain inline element: `display: inline`, not floated or
@@ -105,8 +105,8 @@ const UNUSED: &[Unused] = &[
         help: BOXED,
     },
     Unused {
-        set: |s| !matches!(s.mask, MaskValue::None),
-        declares: |d| matches!(d, Decl::Mask(m) if !matches!(m, MaskValue::None)),
+        set: |s| s.mask_image.is_some(),
+        declares: |d| matches!(d, Decl::MaskImage(Some(_))),
         code: "unsupported-value",
         message: "an inline element isn't masked by its `mask`",
         help: BOXED,

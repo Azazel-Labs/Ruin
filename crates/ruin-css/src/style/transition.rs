@@ -388,7 +388,7 @@ impl Animatable {
             Decl::BackgroundPositionX(_) => Some(Animatable::BackgroundPositionX),
             Decl::BackgroundPositionY(_) => Some(Animatable::BackgroundPositionY),
             Decl::BackgroundSize(_) => Some(Animatable::BackgroundSize),
-            Decl::Mask(_) => Some(Animatable::MaskImage),
+            Decl::MaskImage(_) => Some(Animatable::MaskImage),
             Decl::MaskPosition(_) => Some(Animatable::MaskPosition),
             Decl::MaskSize(_) => Some(Animatable::MaskSize),
             Decl::BorderImageSource(_) => Some(Animatable::BorderImageSource),
@@ -1079,9 +1079,9 @@ pub struct AnimatedValues {
     pub background_image: Option<Arc<[crate::style::values::BgImage]>>,
     pub background_position: Option<Arc<[(Length, Length)]>>,
     pub background_size: Option<Arc<[crate::style::values::BgSize]>>,
-    pub mask: crate::style::computed::MaskValue,
+    pub mask_image: Option<Arc<[crate::style::computed::MaskImage]>>,
     /// Its place and size are the ones that animate.
-    pub mask_layer: Option<Arc<crate::style::computed::MaskLayer>>,
+    pub mask_layers: Option<Arc<crate::style::computed::MaskLayers>>,
     /// Its source is what animates.
     pub border_image: Option<Arc<crate::style::border_image::BorderImage>>,
     /// An svg shape's geometry, as written: its percentages are of the viewport, which paint knows.
@@ -1111,8 +1111,12 @@ pub struct AnimatedValues {
 }
 
 impl AnimatedValues {
-    fn mask_layer(&self) -> crate::style::computed::MaskLayer {
-        self.mask_layer.as_deref().copied().unwrap_or_default()
+    fn mask_position(&self) -> &Option<Arc<[(Length, Length)]>> {
+        self.mask_layers.as_ref().map_or(&None, |m| &m.position)
+    }
+
+    fn mask_size(&self) -> &Option<Arc<[crate::style::values::BgSize]>> {
+        self.mask_layers.as_ref().map_or(&None, |m| &m.size)
     }
 
     /// Svg geometry property `g`'s value as written; `None` is `auto`.
@@ -1142,8 +1146,8 @@ impl AnimatedValues {
             background_image: style.background_image.clone(),
             background_position: style.background_position.clone(),
             background_size: style.background_size.clone(),
-            mask: style.mask.clone(),
-            mask_layer: style.mask_layer.clone(),
+            mask_image: style.mask_image.clone(),
+            mask_layers: style.mask_layers.clone(),
             border_image: style.border_image.clone(),
             geometry: style.svg_geometry.clone(),
             transform: match style.transforms() {
@@ -1262,11 +1266,13 @@ impl AnimatedValues {
                 usize::from(p == Animatable::BackgroundPositionY),
             ),
             Animatable::BackgroundSize => self.background_size == to.background_size,
-            Animatable::MaskPosition => self.mask_layer().position == to.mask_layer().position,
-            Animatable::MaskSize => self.mask_layer().size == to.mask_layer().size,
-            Animatable::MaskImage => {
-                self.mask == to.mask && (color || !matches!(self.mask, crate::style::computed::MaskValue::Image(_)))
-            }
+            Animatable::MaskPosition => self.mask_position() == to.mask_position(),
+            Animatable::MaskSize => self.mask_size() == to.mask_size(),
+            Animatable::MaskImage => match (&self.mask_image, &to.mask_image) {
+                (None, None) => true,
+                (Some(a), Some(b)) => same(a, b, color),
+                _ => false,
+            },
             Animatable::BorderImageSource => {
                 let source = |v: &AnimatedValues| v.border_image.as_ref().and_then(|b| b.source.clone());
                 match (&self.border_image, &to.border_image) {
@@ -1324,16 +1330,13 @@ impl AnimatedValues {
                 return Some(AnimatedValue::Sizes(tiles::sizes(&self.background_size, ctx)));
             }
             Animatable::MaskPosition => {
-                let (x, y) = self.mask_layer().position;
-                let at = [x, y].map(|l| clip::ClipLength::of(l, ctx));
-                return Some(AnimatedValue::Positions(Arc::new(at)));
+                return Some(AnimatedValue::Positions(tiles::pairs(self.mask_position(), ctx)));
             }
             Animatable::MaskSize => {
-                let size = tiles::TileSize::of(self.mask_layer().size, ctx);
-                return Some(AnimatedValue::Sizes(Arc::new([size])));
+                return Some(AnimatedValue::Sizes(tiles::sizes(self.mask_size(), ctx)));
             }
             Animatable::MaskImage => {
-                let mask = image::SoleImage::of_mask(&self.mask, self.color, ctx);
+                let mask = image::SoleImage::of_mask(self.mask_image.as_ref(), self.color, ctx);
                 return Some(AnimatedValue::SoleImage(Arc::new(mask)));
             }
             Animatable::BorderImageSource => {

@@ -351,10 +351,11 @@ mod computed_image {
 
 mod computed_mask {
     use super::wire;
-    use crate::style::computed::{MaskBox, MaskComposite, MaskMode};
+    use crate::style::computed::{MaskBox, MaskComposite, MaskImage, MaskMode};
 
     wire! {
         enum MaskBox { Border, Padding, Content, Fill, Stroke, View, NoClip }
+        enum MaskImage { None, Element(a), Image(a) }
         enum MaskMode { MatchSource, Alpha, Luminance }
         enum MaskComposite { Add, Subtract, Intersect, Exclude }
     }
@@ -417,7 +418,7 @@ mod computed_svg {
     use super::wire;
     use crate::style::computed::{
         BasicShape, ClipPathValue, ClipRect, DominantBaseline, FillRule, Geometry, GeometryBox, LineCap, LineJoin,
-        MaskType, MaskValue, PaintLayer, PaintOrder, ShapeRadius, SvgFill, TextAnchor,
+        MaskType, PaintLayer, PaintOrder, ShapeRadius, SvgFill, TextAnchor,
     };
 
     wire! {
@@ -430,7 +431,6 @@ mod computed_svg {
         enum ClipPathValue { None, Url(a), Shape(a, b), Box(a), Clipped(a) }
         struct ClipRect { edges, path }
         enum GeometryBox { Margin, Border, HalfBorder, Padding, Content, Fill, Stroke, View }
-        enum MaskValue { None, Url(a), Image(a) }
         enum MaskType { Luminance, Alpha }
         struct PaintOrder(a)
         enum Geometry { Cx, Cy, R, Rx, Ry, X, Y }
@@ -734,7 +734,7 @@ mod props_decl {
             RubyAlign(a), RubyMerge(a), MathStyle(a), MathShift(a), MathDepth(a), TextBoxTrim(a), TextBoxEdge(a),
             TouchAction(a), ScrollbarWidth(a), Overscroll(a, b), ScrollbarColor(a), Fill(a), FillRule(a),
             FillOpacity(a), Stroke(a), StopColor(a), StopOpacity(a), StrokeWidth(a), StrokeLinecap(a), TextAnchor(a),
-            DominantBaseline(a), StrokeLinejoin(a), StrokeMiterlimit(a), ClipRule(a), ClipPath(a), Mask(a),
+            DominantBaseline(a), StrokeLinejoin(a), StrokeMiterlimit(a), ClipRule(a), ClipPath(a), MaskImage(a),
             MaskType(a), MaskPosition(a), MaskSize(a), MaskRepeat(a), MaskOrigin(a), MaskClip(a), MaskMode(a),
             MaskComposite(a), StrokeDasharray(a), StrokeDashoffset(a), StrokeOpacity(a), PaintOrder(a),
             SvgMarker(a, b), Geometry(a, b), ScrollSnapType(a, b), ScrollSnapAlign(a), ScrollSnapStop(a),

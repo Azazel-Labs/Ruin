@@ -11,7 +11,7 @@ use std::sync::Arc;
 use super::clip::{ClipLength, fewer};
 use super::mix_color;
 use crate::style::border_image::BorderImage;
-use crate::style::computed::MaskValue;
+use crate::style::computed::MaskImage;
 use crate::style::values::{
     BgImage, Color, ColorValue, Gradient, GradientKind, GradientStop, Length, LengthCtx, Mixing, RadialSize,
 };
@@ -489,7 +489,10 @@ fn mix_layer(a: &[LayerImage], b: &[LayerImage], e: f32) -> Vec<LayerImage> {
 
 impl ImagesValue {
     pub fn of(layers: &Option<Arc<[BgImage]>>, current: Color, ctx: &LengthCtx) -> ImagesValue {
-        let layers = layers.iter().flat_map(|l| l.iter());
+        Self::of_each(layers.iter().flat_map(|l| l.iter()), current, ctx)
+    }
+
+    fn of_each<'a>(layers: impl Iterator<Item = &'a BgImage>, current: Color, ctx: &LengthCtx) -> ImagesValue {
         ImagesValue {
             layers: layers
                 .map(|image| {
@@ -547,14 +550,15 @@ impl ImagesValue {
     }
 }
 
-/// A single image that isn't always one that mixes: `mask-image` or `border-image-source`. Two gradients or pictures go
-/// from one to the other as a background's do; `none`, and an svg `mask`, switch halfway, as each draws another way.
+/// Images that aren't always ones that mix: `mask-image`'s, or the one of `border-image-source`. Gradients and pictures go
+/// from one to the other as a background's do; `none`, and layers one of which is an svg `mask`, switch halfway, as each
+/// draws another way.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SoleImage {
     None,
-    /// `url(#id)`: the svg `mask` element with that id.
-    Mask(Arc<str>),
-    /// One layer.
+    /// A mask's layers, one of which at least is an svg `mask` or `none`.
+    Masks(Arc<[MaskImage]>),
+    /// A border's one layer, or all of a mask's.
     Image(Arc<ImagesValue>),
 }
 
@@ -563,11 +567,19 @@ impl SoleImage {
         SoleImage::Image(Arc::new(ImagesValue::of(&Some(Arc::new([image])), current, ctx)))
     }
 
-    pub(super) fn of_mask(mask: &MaskValue, current: Color, ctx: &LengthCtx) -> SoleImage {
-        match mask {
-            MaskValue::None => SoleImage::None,
-            MaskValue::Url(id) => SoleImage::Mask(id.clone()),
-            MaskValue::Image(g) => SoleImage::of(BgImage::Gradient((**g).clone()), current, ctx),
+    pub(super) fn of_mask(mask: Option<&Arc<[MaskImage]>>, current: Color, ctx: &LengthCtx) -> SoleImage {
+        let Some(mask) = mask else {
+            return SoleImage::None;
+        };
+        let images = || {
+            mask.iter().map_while(|l| match l {
+                MaskImage::Image(i) => Some(i),
+                _ => None,
+            })
+        };
+        match images().count() == mask.len() {
+            true => SoleImage::Image(Arc::new(ImagesValue::of_each(images(), current, ctx))),
+            false => SoleImage::Masks(mask.clone()),
         }
     }
 
@@ -589,7 +601,7 @@ impl SoleImage {
         }
     }
 
-    /// The images it's made of, and how much of each: none for `none` and an svg `mask`.
+    /// The images a border's is made of, and how much of each: none for `none`.
     pub fn images(&self) -> &[LayerImage] {
         match self {
             SoleImage::Image(v) => v.layers.first().map_or(&[], |l| l),

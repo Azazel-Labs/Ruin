@@ -35,6 +35,7 @@ mod index;
 mod inline_boxes;
 mod list;
 pub mod lottie;
+mod mask;
 #[cfg(feature = "math")]
 mod math;
 mod media;
@@ -86,7 +87,7 @@ use crate::style::NaturalSize;
 use crate::style::Styles;
 use crate::style::computed::{
     BlendMode, BorderStyle, ClipPathValue, ComputedStyle, Decoration, DecorationStyle, ImageOrientation,
-    ImageRendering, Isolation, MaskValue, ObjectFit, Overflow, ScrollbarWidth, TextOverflow, Visibility,
+    ImageRendering, Isolation, ObjectFit, Overflow, ScrollbarWidth, TextOverflow, Visibility,
 };
 use crate::style::corner;
 use crate::style::transition::{Animatable, Track};

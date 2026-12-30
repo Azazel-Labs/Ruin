@@ -719,18 +719,14 @@ pub(super) fn apply(
             s.set_float_shape(|f| f.margin = v);
         }
         "shape-image-threshold" => s.set_float_shape(|f| f.threshold = p.float_shape().threshold),
-        "mask-image" => resolved!(mask),
-        "mask-position" => {
-            let v = value!(p.mask_layer().position);
-            s.set_mask_layer(|m| m.position = v);
-        }
-        "mask-size" => {
-            let v = value!(p.mask_layer().size);
-            s.set_mask_layer(|m| m.size = v);
-        }
-        "mask-repeat" | "mask-origin" | "mask-clip" | "mask-mode" | "mask-composite" => {
-            let from = *p.mask_layer();
-            s.set_mask_layer(|m| match name {
+        "mask-image" => resolved!(mask_image),
+        "mask-position" | "mask-size" | "mask-repeat" | "mask-origin" | "mask-clip" | "mask-mode"
+        | "mask-composite" => {
+            let from = p.mask_layers.as_deref().cloned().unwrap_or_default();
+            let (position, size) = (value!(from.position), value!(from.size));
+            s.set_mask_layers(|m| match name {
+                "mask-position" => m.position = position,
+                "mask-size" => m.size = size,
                 "mask-repeat" => m.repeat = from.repeat,
                 "mask-origin" => m.origin = from.origin,
                 "mask-clip" => m.clip = from.clip,

@@ -23,7 +23,7 @@ pub enum TileSize {
 }
 
 impl TileSize {
-    pub(super) fn of(size: BgSize, ctx: &LengthCtx) -> TileSize {
+    fn of(size: BgSize, ctx: &LengthCtx) -> TileSize {
         match size {
             BgSize::Size(w, h) => TileSize::Size([w, h].map(|l| l.map(|l| ClipLength::of(l, ctx)))),
             BgSize::Cover => TileSize::Cover,
@@ -64,6 +64,15 @@ impl TileSize {
 pub(super) fn positions(list: &Option<Arc<[(Length, Length)]>>, axis: usize, ctx: &LengthCtx) -> Arc<[ClipLength]> {
     let list = list.as_deref().unwrap_or(&[BG_ORIGIN]);
     list.iter().map(|&(x, y)| ClipLength::of([x, y][axis], ctx)).collect()
+}
+
+/// Each layer's place across, then down: a mask's, which animate as one.
+pub(super) fn pairs(list: &Option<Arc<[(Length, Length)]>>, ctx: &LengthCtx) -> Arc<[ClipLength]> {
+    let list = list.as_deref().unwrap_or(&[BG_ORIGIN]);
+    list.iter()
+        .flat_map(|&(x, y)| [x, y])
+        .map(|l| ClipLength::of(l, ctx))
+        .collect()
 }
 
 /// Whether two lists of places are surely the same along `axis`.

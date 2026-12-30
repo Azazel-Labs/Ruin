@@ -11,35 +11,17 @@ use std::sync::Arc;
 use crate::dom::NodeId;
 use crate::layout::basic_shape::{Edges, circle, corner_radii, ellipse, inset_box, polygon_points};
 use crate::layout::{BoxLayout, Rect};
-use crate::style::computed::{
-    self, BasicShape, ClipPathValue, ComputedStyle, GeometryBox, MaskBox, MaskMode, MaskValue, ShapeBox,
-};
+use crate::style::computed::{self, BasicShape, ClipPathValue, ComputedStyle, GeometryBox, ShapeBox};
 use crate::style::corner;
 use crate::style::path::PathNumbers;
 use crate::style::shape::ShapePath;
-use crate::style::transition::image::{ImageValue, SoleImage};
 use crate::style::transition::{Animatable, AnimatedValue};
-use crate::style::values::{Gradient, Length, LengthAuto, LengthCtx};
+use crate::style::values::{Length, LengthAuto, LengthCtx};
 
 use crate::paint::corners::Shaped;
-use crate::paint::fallback::Fallback;
 use crate::paint::index::{BoxCmds, Edit};
-use crate::paint::tiling::Tiling;
 use crate::paint::vector::{self, FillRule, IDENTITY, Point};
 use crate::paint::{Builder, ClipOp, ClipPart, ClipPath, Cmd, DisplayList, ExactShape, RRect};
-
-/// How far past its box a `mask-clip: no-clip` mask reaches.
-const NO_CLIP: f32 = 1.0e5;
-
-/// The box of `b` that `mask-origin` or `mask-clip` names. An element with a CSS box has no svg boxes: its
-/// `fill-box` is its content box, and the others its border box.
-fn mask_box(b: &BoxLayout, which: MaskBox) -> Rect {
-    match which {
-        MaskBox::Padding => b.padding_box(),
-        MaskBox::Content | MaskBox::Fill => b.content_box(),
-        MaskBox::Border | MaskBox::Stroke | MaskBox::View | MaskBox::NoClip => b.rect,
-    }
-}
 
 pub(crate) fn fill_rule(r: computed::FillRule) -> FillRule {
     match r {
@@ -105,120 +87,7 @@ pub(crate) fn shape_part(shape: &BasicShape, r: Rect, ctx: &LengthCtx) -> ClipPa
     ClipPart::exact(exact, FillRule::NonZero)
 }
 
-/// What masks a box.
-enum Mask<'a> {
-    Image,
-    /// The svg `mask` element with that id.
-    Svg(&'a str),
-}
-
 impl Builder<'_> {
-    /// Box `node`'s `mask-image` at the clock's time, when it animates.
-    fn mask_now(&self, node: NodeId) -> Option<Arc<SoleImage>> {
-        let k = self.track(node, Animatable::MaskImage)?;
-        match self.media.tracks[k].at(self.media.time) {
-            AnimatedValue::SoleImage(v) => Some(v),
-            _ => None,
-        }
-    }
-
-    /// Opens a box's `mask`, if it has one: a clip to where it masks, [`Cmd::PushMask`], what masks and
-    /// [`Cmd::MaskContent`]. A gradient is placed in its `mask-origin` box by `mask-position`, `mask-size` and
-    /// `mask-repeat`, cut to its `mask-clip` box, and masks by its alpha, or its luminance by `mask-mode`. An svg
-    /// `mask`'s user space is the border box's, in pixels from its corner, as a clip path's is.
-    pub(crate) fn box_mask(&mut self, b: &BoxLayout, style: &ComputedStyle) -> bool {
-        let now = self.mask_now(b.node);
-        let mask = match now.as_deref() {
-            Some(SoleImage::None) => return false,
-            Some(SoleImage::Mask(id)) => Mask::Svg(id),
-            Some(SoleImage::Image(_)) => Mask::Image,
-            None => match &style.mask {
-                MaskValue::None => return false,
-                MaskValue::Url(id) => Mask::Svg(id),
-                MaskValue::Image(_) => Mask::Image,
-            },
-        };
-        let r = b.rect;
-        let layer = style.mask_layer();
-        let luminance = match layer.mode {
-            MaskMode::MatchSource => None,
-            MaskMode::Alpha => Some(false),
-            MaskMode::Luminance => Some(true),
-        };
-        match mask {
-            Mask::Image => {
-                let ctx = self.ctx(style);
-                let area = mask_box(b, layer.origin);
-                // Not cut, it reaches as far as it can draw, which is past anything on the page.
-                let cut = match layer.clip {
-                    MaskBox::NoClip => {
-                        Rect::new(r.x - NO_CLIP, r.y - NO_CLIP, r.w + 2.0 * NO_CLIP, r.h + 2.0 * NO_CLIP)
-                    }
-                    clip => mask_box(b, clip),
-                };
-                let shape = RRect::new(cut, [0.0; 4]);
-                self.cmds.push(Cmd::PushClip(shape));
-                self.cmds.push(Cmd::PushMask {
-                    luminance: luminance.unwrap_or(false),
-                    inverted: false,
-                });
-                let moved = self.mask_moved(b.node);
-                if let Some((rect, tile)) =
-                    Tiling::of_mask(layer, &moved, area).place(area, &ctx, crate::style::NaturalSize::default())
-                {
-                    // A gradient that fills its area is drawn without a tile.
-                    let tile = (rect != area || area != cut).then_some(tile);
-                    let fill = |b: &mut Self, g: &Gradient| {
-                        b.cmds.push(Cmd::Fill {
-                            joins: [false; 4],
-                            shape,
-                            paint: crate::paint::gradient(g, rect, style.color, &ctx, tile),
-                        });
-                    };
-                    match (now.as_deref(), &style.mask) {
-                        (Some(now), _) => self.faded(now.images(), cut, |b, image, share| {
-                            if let ImageValue::Gradient(g) = image {
-                                fill(b, &g.resolve(rect.w, rect.h, share));
-                            }
-                        }),
-                        (None, MaskValue::Image(g)) => fill(self, g),
-                        _ => {}
-                    }
-                }
-                self.cmds.push(Cmd::MaskContent);
-                true
-            }
-            Mask::Svg(id) => {
-                let user = [1.0, 0.0, 0.0, 1.0, r.x, r.y];
-                let root = self.tree.root();
-                self.note_reader(b.node);
-                self.svg_mask(root, id, user, Some([0.0, 0.0, r.w, r.h]), [r.w, r.h], luminance, 0)
-            }
-        }
-    }
-
-    /// Queues what a painted box's mask draws now. One whose region or drawing changed shape, or that came or went, is a
-    /// rebuild.
-    pub(crate) fn patch_mask(
-        &mut self,
-        list: &DisplayList,
-        bc: &BoxCmds,
-        b: &BoxLayout,
-        style: &ComputedStyle,
-        edits: &mut Vec<Edit>,
-    ) -> Result<bool, Fallback> {
-        let at = self.cmds.len();
-        let masked = self.box_mask(b, style);
-        match bc.mask() {
-            None if !masked => {}
-            Some(r) if masked && self.cmds.len() - at == r.len() && list.cmds.get(r.start) == self.cmds.get(at) => {
-                edits.push(Edit::new(r.clone(), at));
-            }
-            _ => return Err(Fallback::MaskChanged),
-        }
-        Ok(masked)
-    }
-
     /// Queues what a painted box's `clip-path` changed: nothing, or its one command when it's a clip path still,
     /// which renderers change in place. `false` when it clips another way now, or came or went, so that the box is
     /// drawn again whole (on the GPU, everything inside refers to a clip). Most boxes have none, before or now.

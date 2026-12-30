@@ -208,10 +208,10 @@ impl Inherited for ShapeOutside {
     }
 }
 
-impl Inherited for MaskValue {
+impl Inherited for MaskImage {
     fn inherited(&self, ctx: &LengthCtx) -> Self {
         match self {
-            Self::Image(g) => Self::Image(g.inherited(ctx)),
+            Self::Image(i) => Self::Image(i.inherited(ctx)),
             v => v.clone(),
         }
     }

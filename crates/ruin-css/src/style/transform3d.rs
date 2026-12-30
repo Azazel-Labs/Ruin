@@ -3,7 +3,7 @@
 //! (`transform-style: preserve-3d`), where it's the product of its own and its holders': what it draws lands on
 //! the page through [`flatten`]'s 3×3 matrix, a projective map.
 
-use crate::style::computed::{BlendMode, ClipPathValue, ComputedStyle, Isolation, MaskValue, TransformStyle};
+use crate::style::computed::{BlendMode, ClipPathValue, ComputedStyle, Isolation, TransformStyle};
 
 impl ComputedStyle {
     /// Whether its children share the 3D space it's in rather than being flattened into its plane: the used
@@ -18,7 +18,7 @@ impl ComputedStyle {
             && self.filter.is_empty()
             && self.backdrop_filter.is_empty()
             && self.clip_path == ClipPathValue::None
-            && matches!(self.mask, MaskValue::None)
+            && self.mask_image.is_none()
             && self.isolation == Isolation::Auto
             && self.mix_blend_mode == BlendMode::Normal
             && self.effect.is_none()

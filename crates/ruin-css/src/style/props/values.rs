@@ -379,35 +379,6 @@ pub(crate) fn side(name: &str) -> usize {
     }
 }
 
-/// A `mask` value: `none`, `url(#id)` or one gradient.
-pub(crate) fn mask(i: &mut Input<'_, '_>) -> Result<MaskValue, Option<DeclError>> {
-    if i.eat_ident("none") {
-        return Ok(MaskValue::None);
-    }
-    if let Some(url) = take_url(i) {
-        let url = url?;
-        let id = url.strip_prefix('#').ok_or(Some(DeclError::UnsupportedValue {
-            reason: "a mask's url() names an svg mask element by #id; images aren't loaded",
-        }))?;
-        return Ok(MaskValue::Url(id.into()));
-    }
-    let Some(Tok::Function(f)) = i.next() else {
-        return Err(None);
-    };
-    let lower = lowercase(f);
-    let mut a = i.args().ok_or(None)?;
-    if !lower.ends_with("gradient") {
-        return Err(None);
-    }
-    let g = gradient(f, &mut a).ok_or(None)?;
-    if i.eat(Tok::Comma) {
-        return Err(Some(DeclError::UnsupportedValue {
-            reason: "Ruin masks with one layer",
-        }));
-    }
-    Ok(MaskValue::Image(Arc::new(g)))
-}
-
 /// The longhands of `marker`, in the order [`crate::style::computed::SvgPaint::markers`] keeps them.
 pub(crate) const MARKERS: [&str; 3] = ["marker-start", "marker-mid", "marker-end"];
 

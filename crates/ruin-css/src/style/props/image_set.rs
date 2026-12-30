@@ -1,6 +1,6 @@
 //! Parsing images: `url()`s, gradients and `image-set()`s, and picking a set's image for the screen.
 use super::*;
-use crate::style::computed::ShapeOutside;
+use crate::style::computed::{MaskImage, ShapeOutside};
 use crate::style::token::name_eq;
 
 type Parsed<T> = Result<T, Option<DeclError>>;
@@ -113,6 +113,7 @@ pub(crate) fn uses_density(d: &Decl) -> bool {
     let set = |image: &BgImage| matches!(image, BgImage::Set(_));
     match d {
         Decl::BackgroundImage(Some(layers)) => layers.iter().any(set),
+        Decl::MaskImage(Some(layers)) => layers.iter().any(|l| matches!(l, MaskImage::Image(i) if set(i))),
         Decl::BorderImageSource(Some(image)) | Decl::ListStyleImage(Some(image)) => set(image),
         Decl::Content(content) => content.images().any(|i| set(i)),
         Decl::FloatShape(ShapeDecl::Outside(ShapeOutside::Image(image))) => set(image),
@@ -127,4 +128,18 @@ pub(super) fn picked_layers(layers: &Option<Arc<[BgImage]>>, density: f32) -> Op
         return Some(layers.clone());
     }
     Some(layers.iter().map(|l| l.picked(density)).collect())
+}
+
+/// Mask layers as a screen of `density` shows them.
+pub(super) fn picked_masks(layers: &Option<Arc<[MaskImage]>>, density: f32) -> Option<Arc<[MaskImage]>> {
+    let set = |l: &MaskImage| matches!(l, MaskImage::Image(BgImage::Set(_)));
+    let layers = layers.as_ref()?;
+    if !layers.iter().any(set) {
+        return Some(layers.clone());
+    }
+    let picked = layers.iter().map(|l| match l {
+        MaskImage::Image(i) => MaskImage::Image(i.picked(density)),
+        l => l.clone(),
+    });
+    Some(picked.collect())
 }

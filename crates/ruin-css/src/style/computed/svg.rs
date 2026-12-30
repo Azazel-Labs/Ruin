@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::ShapeBox;
 use crate::style::shape::ShapePath;
-use crate::style::values::{Color, ColorValue, Gradient, Length, LengthAuto};
+use crate::style::values::{Color, ColorValue, Length, LengthAuto};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FillRule {
@@ -197,17 +197,6 @@ impl GeometryBox {
             Self::View => Self::View,
         }
     }
-}
-
-/// `mask` and `mask-image`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub enum MaskValue {
-    #[default]
-    None,
-    /// `url(#id)`: the svg `mask` element with that id.
-    Url(Arc<str>),
-    /// A gradient, whose alpha masks the border box.
-    Image(Arc<Gradient>),
 }
 
 /// `mask-type`: whether a `mask` element masks by its luminance or its alpha.

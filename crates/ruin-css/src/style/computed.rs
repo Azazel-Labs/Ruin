@@ -52,7 +52,7 @@ pub use font_features::*;
 pub use image::{ImageOrientation, ImageRendering, ObjectFit};
 pub use language::Language;
 pub use look::HostLook;
-pub use mask::{MaskBox, MaskComposite, MaskLayer, MaskMode};
+pub use mask::{MaskBox, MaskComposite, MaskImage, MaskLayer, MaskLayers, MaskMode};
 pub use math::{Math, MathShift, MathStyle};
 pub use multicol::{Break, BreakInside, ColumnFill, Columns};
 pub use overflow::{Overflow, OverscrollBehavior, TouchAction};
@@ -63,7 +63,7 @@ pub use skipping::{ContentVisibility, IntrinsicSize, Skipping, Skips};
 pub use snap::{MarkerGroup, ScrollSnap, SnapAlign, SnapAxis, scroll_sides};
 pub use svg::{
     BasicShape, ClipPathValue, ClipRect, DominantBaseline, FillRule, Geometry, GeometryBox, LineCap, LineJoin,
-    MaskType, MaskValue, PaintLayer, PaintOrder, ShapeRadius, SvgFill, SvgGeometry, SvgPaint, TextAnchor,
+    MaskType, PaintLayer, PaintOrder, ShapeRadius, SvgFill, SvgGeometry, SvgPaint, TextAnchor,
 };
 pub use table::{CaptionSide, TableStyle};
 pub use text_box::{TextBox, TextBoxEdge, TextBoxTrim, TextEdge};
@@ -806,10 +806,11 @@ pub struct ComputedStyle {
     pub backface_visibility: BackfaceVisibility,
     pub transform_style: TransformStyle,
     pub clip_path: ClipPathValue,
-    pub mask: MaskValue,
+    /// `mask-image`'s layers, the first on top; `None` for `none`.
+    pub mask_image: Option<Arc<[MaskImage]>>,
     pub mask_type: MaskType,
     /// `mask-position` and the rest: `None` when all are initial (see [`ComputedStyle::mask_layer`]).
-    pub mask_layer: Option<Arc<MaskLayer>>,
+    pub mask_layers: Option<Arc<MaskLayers>>,
     /// `border-image-*`; `None` while they're all initial (none is drawn).
     pub border_image: Option<Arc<crate::style::border_image::BorderImage>>,
     /// `transition-*`; `None` while they're all initial (nothing transitions).
@@ -1180,9 +1181,9 @@ impl ComputedStyle {
             backface_visibility: BackfaceVisibility::Visible,
             transform_style: TransformStyle::Flat,
             clip_path: ClipPathValue::None,
-            mask: MaskValue::None,
+            mask_image: None,
             mask_type: MaskType::Luminance,
-            mask_layer: None,
+            mask_layers: None,
             border_image: None,
             transitions: None,
             animations: None,

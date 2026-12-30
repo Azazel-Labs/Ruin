@@ -640,37 +640,29 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "mask",
         "paint",
-        "<image> || <position> [/ <size>]? || <repeat> || <box> [<box> | no-clip]? || <composite> || <mode>, one layer",
+        "<image> || <position> [/ <size>]? || <repeat> || <box> [<box> | no-clip]? || <composite> || <mode>, for each layer",
     ),
-    p("mask-image", "paint", "none | url(#id) | <gradient>"),
+    p("mask-image", "paint", "[none | url(#id) of a mask | <image>]#"),
     p("mask-type", "paint", "luminance | alpha"),
-    p("mask-position", "paint", "<bg-position> (one layer)"),
-    p(
-        "mask-size",
-        "paint",
-        "[<length> | auto]{1,2} | cover | contain (one layer)",
-    ),
+    p("mask-position", "paint", "<bg-position>#"),
+    p("mask-size", "paint", "[[<length> | auto]{1,2} | cover | contain]#"),
     p(
         "mask-repeat",
         "paint",
-        "repeat-x | repeat-y | [repeat | no-repeat | round | space]{1,2} (one layer)",
+        "[repeat-x | repeat-y | [repeat | no-repeat | round | space]{1,2}]#",
     ),
     p(
         "mask-origin",
         "paint",
-        "border-box | padding-box | content-box | fill-box | stroke-box | view-box",
+        "[border-box | padding-box | content-box | fill-box | stroke-box | view-box]#",
     ),
     p(
         "mask-clip",
         "paint",
-        "border-box | padding-box | content-box | fill-box | stroke-box | view-box | no-clip",
+        "[border-box | padding-box | content-box | fill-box | stroke-box | view-box | no-clip]#",
     ),
-    p("mask-mode", "paint", "match-source | alpha | luminance"),
-    p(
-        "mask-composite",
-        "paint",
-        "add | subtract | intersect | exclude (one layer: nothing under it to join)",
-    ),
+    p("mask-mode", "paint", "[match-source | alpha | luminance]#"),
+    p("mask-composite", "paint", "[add | subtract | intersect | exclude]#"),
     // Text.
     inh("color", "text", "<color>"),
     inh(

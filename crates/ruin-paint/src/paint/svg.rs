@@ -19,13 +19,14 @@ use crate::dom::{Atoms, NodeId, NodeKind, Tree};
 use crate::layout::{BoxLayout, Rect};
 use crate::style::computed::{
     self, BlendMode, ClipPathValue, ComputedStyle, Display, DominantBaseline, Geometry, GeometryBox, Isolation,
-    MaskType, MaskValue, SvgFill, SvgPaint, TextAnchor, TransformBox, Visibility,
+    MaskType, SvgFill, SvgPaint, TextAnchor, TransformBox, Visibility,
 };
 use crate::style::transition::{Animatable, AnimatedValue};
-use crate::style::values::{Color, ColorValue, Length};
+use crate::style::values::{Color, ColorValue, Length, Size};
 use crate::text::{FontId, OutlineSegment, ParagraphParams, TextAlign, TextRun};
 
 use crate::paint::clip::{fill_rule, shape_part};
+use crate::paint::mask::MaskSpace;
 use crate::paint::vector::{
     self, Dash, FillRule, Fnv, IDENTITY, LineCap, LineJoin, Path, PathBuilder, PathStyle, Point, Polyline, Seg, Stroke,
     Transform,
@@ -142,14 +143,16 @@ struct MaskDef {
     region: [Option<(f32, bool)>; 4],
 }
 
-/// A shape's or a nested svg's geometry properties (`cx`, `cy`, `r`, `rx`, `ry`, `x`, `y`), in user units, as
-/// its style or a running animation gives them; `None` is `auto`.
+/// A shape's or a nested svg's geometry properties (`cx`, `cy`, `r`, `rx`, `ry`, `x`, `y`, `width`, `height`), in user
+/// units, as its style or a running animation gives them; `None` is `auto`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Geo {
     center: [f32; 2],
     r: f32,
     radii: [Option<f32>; 2],
     at: [f32; 2],
+    /// `None` where its attributes say.
+    size: [Option<f32>; 2],
 }
 
 /// A gradient coordinate: a number, or a percentage as a fraction.
@@ -295,6 +298,10 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2], geo: Geo
     let len = |name: &str, b: f32| get(name).and_then(|v| length(v, b));
     let x = |name: &str| len(name, basis[0]).unwrap_or(0.0);
     let y = |name: &str| len(name, basis[1]).unwrap_or(0.0);
+    let size = [
+        geo.size[0].or(len("width", basis[0])),
+        geo.size[1].or(len("height", basis[1])),
+    ];
     let path = (role == Role::Shape).then(|| {
         let mut b = PathBuilder::new();
         match tag {
@@ -307,7 +314,14 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2], geo: Geo
                     [None, None] => (0.0, 0.0),
                 };
                 if tag == "rect" {
-                    b.rect(geo.at[0], geo.at[1], x("width"), y("height"), rx, ry);
+                    b.rect(
+                        geo.at[0],
+                        geo.at[1],
+                        size[0].unwrap_or(0.0),
+                        size[1].unwrap_or(0.0),
+                        rx,
+                        ry,
+                    );
                 } else {
                     b.ellipse(geo.center[0], geo.center[1], rx, ry);
                 }
@@ -331,7 +345,7 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2], geo: Geo
     });
     let exact = match tag {
         "rect" => {
-            let (w, h) = (x("width"), y("height"));
+            let (w, h) = (size[0].unwrap_or(0.0), size[1].unwrap_or(0.0));
             // As the path is: radii no more than half the sides, and a corner square where either is 0.
             let [rx, ry] = match geo.radii {
                 [Some(rx), Some(ry)] => [rx, ry],
@@ -416,7 +430,7 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2], geo: Geo
             .map(Arc::from),
         // A nested svg's `x` and `y` are geometry properties; a use's are its own attributes.
         at: if tag == "svg" { geo.at } else { [x("x"), y("y")] },
-        size: [len("width", basis[0]), len("height", basis[1])],
+        size,
         bbox_units: role == Role::ClipPath && get("clippathunits").is_some_and(|v| v.trim() == "objectBoundingBox"),
         mask: (role == Role::Mask).then(|| MaskDef {
             user_space: get("maskunits").is_some_and(|v| v.trim() == "userSpaceOnUse"),
@@ -438,6 +452,35 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2], geo: Geo
             .and_then(fit)
             .unwrap_or(Some(([0.5, 0.5], false))),
         seen: 0,
+    }
+}
+
+/// The region of mask `def` of what has the bounds `bbox` in a viewport `basis` in size, in user units: fractions of the
+/// bounds by default, -10% to 120% of them.
+fn mask_region(def: &MaskDef, bbox: Option<[f32; 4]>, basis: [f32; 2]) -> Option<[f32; 4]> {
+    if def.user_space {
+        let at = |i: usize, default: f32, of: f32| match def.region[i] {
+            None => default * of,
+            Some((v, true)) => v * of,
+            Some((v, false)) => v,
+        };
+        Some([
+            at(0, -0.1, basis[0]),
+            at(1, -0.1, basis[1]),
+            at(2, 1.2, basis[0]),
+            at(3, 1.2, basis[1]),
+        ])
+    } else {
+        bbox.map(|[x0, y0, x1, y1]| {
+            let at = |i: usize, default: f32| def.region[i].map_or(default, |(v, _)| v);
+            let (w, h) = (x1 - x0, y1 - y0);
+            [
+                x0 + at(0, -0.1) * w,
+                y0 + at(1, -0.1) * h,
+                at(2, 1.2) * w,
+                at(3, 1.2) * h,
+            ]
+        })
     }
 }
 
@@ -520,6 +563,8 @@ impl Builder<'_> {
                 radii[1],
                 geo.at[0],
                 geo.at[1],
+                geo.size[0].unwrap_or(-1.0),
+                geo.size[1].unwrap_or(-1.0),
             ] {
                 h.f32(v);
             }
@@ -548,7 +593,9 @@ impl Builder<'_> {
             return Geo::default();
         };
         let tracked = self.has_tracks(node);
-        if style.svg_geometry.is_none() && !tracked {
+        let sized = matches!(tag, "rect" | "svg");
+        let given = |s: Size| sized && matches!(s, Size::Length(_));
+        if style.svg_geometry.is_none() && !given(style.width) && !given(style.height) && !tracked {
             return Geo::default();
         }
         let ctx = self.ctx(style);
@@ -564,6 +611,22 @@ impl Builder<'_> {
             geometry.get(g).map(|l| l.resolve(basis, &ctx))
         };
         let zero = |g: Geometry, basis: f32| value(g, basis).unwrap_or(0.0);
+        let side = |which: Animatable, still: Size, basis: f32| -> Option<f32> {
+            if !sized {
+                return None;
+            }
+            let v = match self
+                .track(node, which)
+                .map(|k| self.media.tracks[k].at(self.media.time))
+            {
+                Some(AnimatedValue::Layout(v)) => v.resolve(basis, &ctx),
+                _ => match still {
+                    Size::Length(l) => Some(l.resolve(basis, &ctx)),
+                    _ => None,
+                },
+            };
+            v.map(|v| v.max(0.0))
+        };
         Geo {
             center: [zero(Geometry::Cx, basis[0]), zero(Geometry::Cy, basis[1])],
             r: zero(Geometry::R, diagonal).max(0.0),
@@ -572,6 +635,10 @@ impl Builder<'_> {
                 value(Geometry::Ry, basis[1]).map(|v| v.max(0.0)),
             ],
             at: [zero(Geometry::X, basis[0]), zero(Geometry::Y, basis[1])],
+            size: [
+                side(Animatable::Width, style.width, basis[0]),
+                side(Animatable::Height, style.height, basis[1]),
+            ],
         }
     }
 
@@ -779,17 +846,20 @@ impl Builder<'_> {
         let target = p.href.as_deref().and_then(|id| self.svg_by_id(root, id));
         // Its clip path and its mask, around everything it draws, in its user space.
         let clipped = !is_root && self.svg_clip_path(root, node, style, &p, &t, basis, via, depth);
-        let masked = match &style.mask {
-            MaskValue::Url(id) if !is_root => {
-                let bbox = self.svg_bbox(root, node, &p, basis, depth);
-                let luminance = match style.mask_layer().mode {
-                    computed::MaskMode::MatchSource => None,
-                    computed::MaskMode::Alpha => Some(false),
-                    computed::MaskMode::Luminance => Some(true),
-                };
-                self.svg_mask(root, id, t, bbox, basis, luminance, depth)
-            }
-            _ => false,
+        let masked = !is_root && self.may_mask(node, style) && {
+            let b = self.svg_bounds(root, node, &p, basis, None, depth, true);
+            let bbox = b.as_ref().map(|b| b.fill);
+            let [stroke, fill] = b.map_or([Rect::default(); 2], |b| [rect_of(b.stroke), rect_of(b.fill)]);
+            let space = MaskSpace {
+                boxes: [stroke, fill, fill, Rect::new(0.0, 0.0, basis[0], basis[1])],
+                root,
+                user: t,
+                bbox,
+                basis,
+                depth,
+                svg: true,
+            };
+            self.open_mask(node, style, &space)
         };
         // Opacity on what draws more than one shape is a layer; on a shape, it's in its colors.
         let own = if is_root { 1.0 } else { self.svg_opacity(node, style) };
@@ -1102,6 +1172,21 @@ impl Builder<'_> {
         true
     }
 
+    /// Where the `mask` element `id` masks, in the coordinates of `space`'s boxes; `None` where there's no such mask.
+    pub(crate) fn svg_mask_region(&mut self, space: &MaskSpace, id: &str) -> Option<Rect> {
+        let node = self.svg_by_id(space.root, id)?;
+        let def = self.svg_parsed(node, space.basis)?.mask?;
+        let bbox = space.bbox.filter(|b| b[2] > b[0] && b[3] > b[1]);
+        let [x, y, w, h] = mask_region(&def, bbox, space.basis)?;
+        // A box's own are where it's drawn.
+        let (dx, dy) = if space.svg {
+            (0.0, 0.0)
+        } else {
+            (space.user[4], space.user[5])
+        };
+        (w > 0.0 && h > 0.0).then(|| Rect::new(x + dx, y + dy, w, h))
+    }
+
     /// Opens the mask the `mask` element `id` makes for an element whose user space goes to the page through `user`
     /// and whose bounds in it are `bbox`: a clip to the mask's region, then [`Cmd::PushMask`], what the mask draws
     /// and [`Cmd::MaskContent`]. False when there's no such mask, which masks nothing; one whose region is empty
@@ -1127,31 +1212,7 @@ impl Builder<'_> {
             return false;
         };
         let bbox = bbox.filter(|b| b[2] > b[0] && b[3] > b[1]);
-        // The region, in user units: fractions of the bounds by default, -10% to 120% of them.
-        let region = if def.user_space {
-            let at = |i: usize, default: f32, of: f32| match def.region[i] {
-                None => default * of,
-                Some((v, true)) => v * of,
-                Some((v, false)) => v,
-            };
-            Some([
-                at(0, -0.1, basis[0]),
-                at(1, -0.1, basis[1]),
-                at(2, 1.2, basis[0]),
-                at(3, 1.2, basis[1]),
-            ])
-        } else {
-            bbox.map(|[x0, y0, x1, y1]| {
-                let at = |i: usize, default: f32| def.region[i].map_or(default, |(v, _)| v);
-                let (w, h) = (x1 - x0, y1 - y0);
-                [
-                    x0 + at(0, -0.1) * w,
-                    y0 + at(1, -0.1) * h,
-                    at(2, 1.2) * w,
-                    at(3, 1.2) * h,
-                ]
-            })
-        };
+        let region = mask_region(&def, bbox, basis);
         // An empty region (or bounds it needs and doesn't have) still opens the mask, which then shows nothing,
         // so the commands keep their shape when it changes.
         let [x, y, w, h] = region.filter(|r| r[2] > 0.0 && r[3] > 0.0).unwrap_or([0.0; 4]);

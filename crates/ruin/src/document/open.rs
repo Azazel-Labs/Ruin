@@ -3,7 +3,7 @@
 use super::*;
 use crate::Change;
 use crate::cook::{self, Cooked};
-use crate::style::computed::ShapeOutside;
+use crate::style::computed::{MaskImage, ShapeOutside};
 use crate::style::props::ShapeDecl;
 use crate::style::read_sheet_in;
 
@@ -514,13 +514,20 @@ impl Document {
                 want(src, self.page, self.tree.node(n).span, false);
             }
         }
-        // Background, border, list marker, content and shape images, in the sheets (whether a rule matches yet or not) and in inline styles.
+        // Background, mask, border, list marker, content and shape images, in the sheets (whether a rule matches yet or not) and in inline styles.
         let urls = |decls: &[crate::style::sheet::Declaration], want: &mut dyn FnMut(&str, Span, bool)| {
             for d in decls {
                 match &d.decl {
                     Decl::BackgroundImage(Some(layers)) => {
                         for layer in layers.iter() {
                             layer.each_file(&mut |src| want(src, d.span, false));
+                        }
+                    }
+                    Decl::MaskImage(Some(layers)) => {
+                        for layer in layers.iter() {
+                            if let MaskImage::Image(image) = layer {
+                                image.each_file(&mut |src| want(src, d.span, false));
+                            }
                         }
                     }
                     Decl::BorderImageSource(Some(image)) => image.each_file(&mut |src| want(src, d.span, true)),
@@ -690,7 +697,7 @@ impl Document {
         self.find_playing();
     }
 
-    /// Repaints the boxes whose background or border image shows the image `src` names (or a region of it), and lays
+    /// Repaints the boxes whose background, mask or border image shows the image `src` names (or a region of it), and lays
     /// out again the lines beside those whose shape it is, at the next update.
     pub(crate) fn repaint_backgrounds(&mut self, src: &str) {
         self.shape_images.follow(&self.media, src);
@@ -699,11 +706,15 @@ impl Document {
         };
         let styles = &frame.styles;
         let names = |u: &str| u == src || u.split_once('#').is_some_and(|(file, _)| file == src);
+        let named = |i: &crate::style::values::BgImage| i.picture().is_some_and(|(u, _)| names(u));
+        let masks = |s: &ComputedStyle| {
+            let layers = s.mask_image.as_deref().unwrap_or(&[]);
+            layers.iter().any(|l| matches!(l, MaskImage::Image(i) if named(i)))
+        };
         let shows = |n: NodeId| {
             styles.get(n).is_some_and(|s| {
-                s.background_image
-                    .as_ref()
-                    .is_some_and(|l| l.iter().any(|l| l.picture().is_some_and(|(u, _)| names(u))))
+                masks(s)
+                    || s.background_image.as_ref().is_some_and(|l| l.iter().any(named))
                     || s.border_image.as_ref().and_then(|b| b.url()).is_some_and(names)
             })
         };
@@ -716,6 +727,10 @@ impl Document {
         for n in self.tree.descendants(self.tree.root()) {
             if shows(n) {
                 self.repainted.push(n);
+                // A masked element of an svg has no box: its svg draws it.
+                if frame.layout.box_index(n).is_none() {
+                    self.svgs_changed.extend(svg_root(&self.tree, &self.atoms, n));
+                }
             }
             if shaped(n) {
                 self.texts_changed.push(n);
@@ -723,9 +738,17 @@ impl Document {
         }
         // Those on their way from it or to it, or that a keyframe shows it in.
         let tracks = self.media.tracks.iter().filter(|t| {
-            matches!(t.property, Animatable::BackgroundImage | Animatable::BorderImageSource) && t.shows_image(names)
+            matches!(
+                t.property,
+                Animatable::BackgroundImage | Animatable::BorderImageSource | Animatable::MaskImage
+            ) && t.shows_image(names)
         });
-        self.repainted.extend(tracks.map(|t| t.node));
+        for t in tracks {
+            self.repainted.push(t.node);
+            if frame.layout.box_index(t.node).is_none() {
+                self.svgs_changed.extend(svg_root(&self.tree, &self.atoms, t.node));
+            }
+        }
         // Markers can change between text and image, or change natural size. Re-enter generated
         // content through the normal style/layout path, including images that were missing before.
         let uses_marker = |n: NodeId| {
@@ -755,7 +778,6 @@ impl Document {
             let Some(content) = styles.get(n).map(|s| &s.content) else {
                 continue;
             };
-            let named = |i: &crate::style::values::BgImage| i.picture().is_some_and(|(u, _)| names(u));
             if content.replacement().is_some_and(|i| named(i)) {
                 replaced.push(n);
             } else if uses_marker(n) || content.images().any(|i| named(i)) {
