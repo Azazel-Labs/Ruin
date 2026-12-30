@@ -2,7 +2,7 @@
 """Puts the Ruin of this checkout in a Godot project: `python examples/godot/install.py path/to/your/project`.
 
 It does what the setup script of the bundle people download does (plugins/setup), but builds the extension here: release,
-or with `--debug` a debug build, which has the inspector (Ctrl+Shift+W), as `--inspector` gives a release one. Run it again to
+or with `--debug` a debug build. Both have the inspector (Ctrl+Shift+W), and `--no-inspector` leaves it out. Run it again to
 update, with Godot closed.
 """
 

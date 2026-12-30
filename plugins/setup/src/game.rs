@@ -41,8 +41,8 @@ const KINDS: [Kind; 6] = [
         engine: "Godot",
         into: "a project",
         folder: "the folder with your project.godot in it",
-        options: "  --inspector      With Ruin's inspector (Ctrl+Shift+W), which a game you ship leaves out\n  \
-                    --debug          A build without optimizations, with the inspector\n  \
+        options: "  --no-inspector   Leave Ruin's inspector out of the library, for the game you ship\n  \
+                    --debug          A build without optimizations\n  \
                     --no-emoji       Leave out Google's emoji font, 5 MB\n",
         install: godot,
     },
@@ -115,7 +115,7 @@ fn unreal(bundle: &Bundle, _: &Options, game: &Path) -> Result<(), String> {
         Some(_) => {}
     }
     println!(
-        "Build your editor as you always do. Unreal runs Cargo for the plugin, a few minutes the first time.\n\
+        "Build your editor as you always do. Unreal runs Cargo for the plugin, 5 to 10 minutes the first time.\n\
          If Rust was only now installed, open Visual Studio, Rider or your terminal anew first, so that they find it."
     );
     Ok(())
@@ -131,14 +131,20 @@ fn unity(bundle: &Bundle, options: &Options, game: &Path) -> Result<(), String> 
     }
     let library = library(bundle, options)?;
     let package = game.join("Packages").join(PACKAGE);
+    let first = !package.exists();
     files::replace(&bundle.from.join(PACKAGE), &package)?;
     let plugins = package.join("Runtime/Plugins");
     files::copy(&library, &plugins.join(name_of(&library)))?;
     emoji_license(&bundle.from.join("ruin/crates"), options, &plugins)?;
     println!("\nRuin is in {}.", shown(&package));
-    println!(
-        "Open the project, and add a Ruin Overlay to a GameObject: its page is a file under Assets/StreamingAssets."
-    );
+    if first && first_page(bundle, &game.join("Assets/FirstPage"), "first_page.html", |_| true)? {
+        println!(
+            "Open the project, then the scene FirstPage in Assets/FirstPage, and press Play: that's a page of yours, with its \
+             script beside it."
+        );
+    }
+    println!("For a page of your own, make a script that inherits RuinPage, with an HTML file of its name beside it.");
+    println!("Ctrl+Shift+W in the game opens Ruin's inspector.");
     Ok(())
 }
 
@@ -198,7 +204,7 @@ fn library(bundle: &Bundle, options: &Options) -> Result<PathBuf, String> {
     build.args(["--crate-type", "cdylib", "--config", "profile.release.lto='fat'"]);
     // Only a development build of the game opens the inspector.
     build.args(features(options.inspector.unwrap_or(true), options));
-    println!("Building Ruin, a few minutes the first time.");
+    println!("Building Ruin: 5 to 10 minutes the first time, and seconds after that.");
     call(&mut build)?;
     built(&folder, "release", "ruin_capi")
 }
@@ -217,12 +223,13 @@ fn godot(bundle: &Bundle, options: &Options, game: &Path) -> Result<(), String> 
     if !options.debug {
         build.arg("--release");
     }
-    build.args(features(options.inspector.unwrap_or(options.debug), options));
-    println!("Building Ruin, a few minutes the first time.");
+    build.args(features(options.inspector.unwrap_or(true), options));
+    println!("Building Ruin: 5 to 10 minutes the first time, and seconds after that.");
     call(&mut build)?;
     let library = built(&source, if options.debug { "debug" } else { "release" }, "ruin_godot")?;
 
     let addon = game.join("addons/ruin");
+    let first = !addon.exists();
     let (system, machine) = match (std::env::consts::OS, std::env::consts::ARCH) {
         (system, "aarch64") => (system, "arm64"),
         both => both,
@@ -268,9 +275,41 @@ fn godot(bundle: &Bundle, options: &Options, game: &Path) -> Result<(), String> 
         files::write(&list, (lines.join("\n") + "\n").as_bytes())?;
     }
     println!("\nRuin is in {}.", shown(&addon));
-    println!("In GDScript its node is RuinView, and in C# RuinPage (build the project once first).");
+    // A project that has a C# solution is written in C#.
+    let sharp = first_with(game, "csproj")?.is_some();
+    let ours = |name: &str| name.contains("FirstPage") == sharp;
+    if first && first_page(bundle, &game.join("first_page"), "first_page.html", ours)? {
+        let scene = if sharp { "FirstPage.tscn" } else { "first_page.tscn" };
+        let build = if sharp { ", build it once" } else { "" };
+        println!(
+            "Open the project{build}, open first_page/{scene} and press F6: that's a page of yours, with its script beside it."
+        );
+    }
+    println!("For a page of your own, the node is RuinView in GDScript, and RuinPage in C#.");
+    println!("Ctrl+Shift+W in the game opens Ruin's inspector.");
     println!("For the other systems you ship on, run this there too: each adds its library to addons/ruin/bin.");
     Ok(())
+}
+
+/// Puts the page to start from in the folder `to`, as `html`, with what goes with it in this engine that's `ours`. Returns
+/// whether it did: a folder that's there stays as it is. Only the first setup of a game does this, so that one who has
+/// taken the page away doesn't get it back with an update.
+fn first_page(bundle: &Bundle, to: &Path, html: &str, ours: impl Fn(&str) -> bool) -> Result<bool, String> {
+    let from = bundle.from.join("first-page");
+    if to.exists() || !from.is_dir() {
+        return Ok(false);
+    }
+    for name in names_in(&from)? {
+        let named = if name.contains("page.html") {
+            name.replace("page.html", html)
+        } else if ours(&name) {
+            name.clone()
+        } else {
+            continue;
+        };
+        files::copy(&from.join(&name), &to.join(named))?;
+    }
+    Ok(true)
 }
 
 /// The extension's configuration for a game, from the sample's `configuration`, with the `libraries` in its folder bin.
@@ -299,9 +338,26 @@ fn add_crate(bundle: &Bundle, game: &Path, name: &str) -> Result<(), String> {
         ));
     }
     let to = Path::new("crates").join(name);
+    let first = !game.join(&to).exists();
     files::replace(&bundle.from.join(name), &game.join(&to))?;
     call(cargo(game).args(["add", name, "--path", &format!("crates/{name}")]))?;
     println!("\nRuin is in {}, and your Cargo.toml has it.", shown(&game.join(to)));
+    let page = game.join("assets/first_page.html");
+    let example = game.join("examples/first_page.rs");
+    let starter = bundle.from.join("first-page");
+    if first && starter.is_dir() && !page.exists() && !example.exists() {
+        files::copy(&starter.join("page.html"), &page)?;
+        files::copy(&starter.join("first_page.rs"), &example)?;
+        let watch = if name == "bevy_ruin" {
+            " --features bevy/file_watcher"
+        } else {
+            ""
+        };
+        println!(
+            "Run this in your game's folder for a first page: cargo run --example first_page{watch}\nIt's \
+             examples/first_page.rs, which shows assets/first_page.html. The first build takes some minutes."
+        );
+    }
     Ok(())
 }
 

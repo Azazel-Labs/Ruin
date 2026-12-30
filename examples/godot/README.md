@@ -95,13 +95,49 @@ first time the game shows a page, which can take it many seconds, and keeps the 
 renderer draws the page meanwhile, and the GPU takes over when it can. Until then, `backdrop-filter` doesn't blur a
 `scene`. A game that's quit in that time waits for the driver to finish what it's compiling.
 
+## Your first page
+
+The setup puts one in a new project: open `first_page/first_page.tscn` (`FirstPage.tscn` in a C# project, after building it once)
+and press F6. By hand it's two files:
+
+<!-- plugins/first-page/godot/first_page.gd -->
+```gdscript
+extends RuinView
+## Your first page: first_page.html, beside this script. It shows these variables and calls these functions, by their names.
+
+var gold := 40
+var bag: Array[String] = []
+
+
+func buy() -> void:
+	gold -= 12
+	bag.append("Lamp")
+```
+
+```html
+<h1>{{gold}} gold</h1>
+<button accesskey="b pad:north" data-on-activated="buy()" data-attr-disabled="gold &lt; 12">Buy a lamp for 12</button>
+<ul><li data-for="item in bag">{{item}}</li></ul>
+```
+
+1. Write `hud.html`, and beside it a script `hud.gd` that extends `RuinView`. The script's name is how it finds the page.
+2. Add a `RuinView` to your scene, in a `CanvasLayer` when the game has a camera that moves, and give it the script. Nobody has to
+   size it: it fills the screen, wherever in the scene it is, or the control or container it's in.
+3. Run the game, and change the HTML while it runs: it shows as you save it.
+4. Press **Ctrl+Shift+W** for [Ruin's inspector](../../docs/inspector.md), which says of every element where its
+   styles come from.
+
+Clicks go to the page where it shows something, and to the game and the controls behind it everywhere else. When the page
+should have them all, or none, [say so](#input).
+
 ## Using the node
 
 Add a `RuinView` to a scene and set its properties:
 
 | Property | Meaning |
 |---|---|
-| `page` | The HTML file. `res://` and `user://` paths work, and the page's stylesheets, images and animations load from beside it. |
+| `page` | The HTML file. Without one, it's the file beside the node's script that has its name. `res://` and `user://` paths work, and the page's stylesheets, images and animations load from beside it. |
+| `takes_input` | What the page keeps from the game and the controls behind it: the mouse where it shows something (`TAKES_SHOWN`, the default), the mouse everywhere (`TAKES_EVERYWHERE`), or nothing (`TAKES_NOTHING`). See [Input](#input). |
 | `gpu` | Draw on the `RenderingDevice` (the default). Off, or when the device can't be had (the Compatibility renderer), the page is drawn by Ruin's CPU renderer into an `ImageTexture`. |
 | `zoom` | CSS pixels to device pixels. The page is laid out at the node's size divided by it. |
 | `follow_user_settings` | Tell the page [what the player set in their system](../../docs/engines.md#what-the-player-set-in-their-system) (the default): less motion, more contrast, the text size and the accent color. Off, for a game with settings of its own for them. |
@@ -341,9 +377,30 @@ included: none takes the place of one of Ruin's. What `_draw` draws goes over th
 The node takes the mouse, the wheel, and keys and gamepads while it has focus. It shows the page's CSS cursor, uses
 Godot's clipboard and gets the screen density from `DisplayServer.screen_get_dpi`. An input method, such as those that
 Chinese, Japanese and Korean are typed with, composes in the page's text fields, with its candidates by the caret; nobody has
-typed with a real one there yet. For a page that only shows things, set `mouse_filter` to Ignore. `<img src="pad:south">`
+typed with a real one there yet. `<img src="pad:south">`
 shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad in use, or its key for the keyboard
-and mouse.
+and mouse. In a window that the project stretches (Display, Window, Stretch), the page is laid out as the project says and drawn
+with the window's own pixels, so its text is sharp.
+
+### Input
+
+`takes_input` says what the page keeps from what's behind it, be that the game, Godot's own buttons or another page:
+
+- **`TAKES_SHOWN`**, the default: the mouse and touches where the page shows something, and all over it when its `html` or
+  `body` has a background or a modal dialog is open. Elsewhere they go to what's behind, `mouse_filter` or not.
+- **`TAKES_EVERYWHERE`**: the mouse and touches anywhere on it, for a page that's a window.
+- **`TAKES_NOTHING`**: the page hears all of the player's input before any control, and all of it goes on: for one that only
+  watches.
+
+An element that lets clicks by has `pointer-events: none`. A heading is as wide as what it's in, so a HUD wants that on `body`,
+and `pointer-events: auto` on its panels.
+
+**Keys for buttons.** `<button accesskey="m pad:select">Map</button>` is pressed with M and with Select, whichever page or
+control has the focus, unless the player is typing. So a HUD made of several pages hears its keys as one would, with nothing to
+set up. A key that no page has goes on to your `_unhandled_input`. A page that takes everything keeps them from the pages
+behind it, by their order in the tree. [docs/input.md](../../docs/input.md#a-key-for-a-button-accesskey) has the names of the keys.
+
+A script on the page with a `_has_point` of its own decides instead of `takes_input` where the page is.
 
 ### Touch controls
 
@@ -415,7 +472,7 @@ public partial class Shop : RuinPage
 is `godot --path project res://shop.tscn`.
 
 - **The page is found by the class's name.** `PauseMenu.cs` shows `PauseMenu.html`, `pause_menu.html` or `pause-menu.html` in
-  the same folder, unless you set `Page`. It fills its parent, unless you give it a size or anchors.
+  the same folder, unless you set `Page`. It fills its parent, or the screen, unless you give it a size or anchors.
 - **An ordinary property is enough,** or a field, private ones too. `{{max_health}}` and `{{maxHealth}}` are both `MaxHealth`.
   Each frame, Ruin reads the ones the page uses and compares them with what it shows, so there's nothing to call when one
   changes, and `bool Low => Health < 20` works. You can set them before the page is open, or without one.
@@ -485,7 +542,7 @@ godot --path project res://csharp.tscn
 
 ## Development inspector
 
-With the view focused, **Ctrl+Shift+W** opens [Ruin's inspector](../../docs/inspector.md); the same shortcut, Escape
+**Ctrl+Shift+W** opens [Ruin's inspector](../../docs/inspector.md); the same shortcut, Escape
 or its Close button closes it. Pick selects an element without activating it, Cost records what frames cost and why, and
 Draw captures a frame and steps through what it drew. `show_inspector(true)` opens it from a debug menu. It
 doesn't open over a page in the world. The panel has its own document, texture and renderer, so it
@@ -500,7 +557,8 @@ inspector widgets from a shipping extension with:
 cargo build --release --no-default-features --features emoji
 ```
 
-That leaves out the self-test nodes too (the `selftest` feature). The setup builds it that way.
+That leaves out the self-test nodes too (the `selftest` feature). The setup builds it with the inspector and without those nodes, and
+`--no-inspector` leaves both out. In a release export the shortcut does nothing either way.
 
 Features are additive: another dependency enabling `ruin/reflector` or `ruin/widgets` still includes those
 libraries. The feature-disabled sample itself requires neither.
@@ -514,10 +572,11 @@ godot --path project res://inspector-selftest.tscn
 
 ## The self-tests
 
-Three play a page through the node's API and as a user, and need no window:
+Four play a page through the node's API and as a user, and need no window:
 
 ```sh
 godot --headless --path project res://api-selftest.tscn
+godot --headless --path project res://takes-selftest.tscn   # a page's size, and whose the clicks and keys are
 godot --headless --path project res://csharp-selftest.tscn  # Godot's .NET build, after dotnet build
 godot --headless --path project res://binding-selftest.tscn  # the same, for a class that is its page
 ```
@@ -582,6 +641,7 @@ layer), an image, inline SVG, a dashed border and styled text.
 | [paint_godot.wgsl](src/paint_godot.wgsl), [fx_godot.wgsl](src/fx_godot.wgsl), [view3d_godot.wgsl](src/view3d_godot.wgsl), [world_godot.wgsl](src/world_godot.wgsl) | Bindings for Ruin's shader math in Godot's model |
 | [scene_godot.wgsl](src/scene_godot.wgsl) | Copies the `scene` into the page's texture |
 | [touch.rs](src/touch.rs) | The page's touch controls as a gamepad of Godot's |
+| [listen.rs](src/listen.rs) | What a page hears without being under the mouse or having the focus |
 | [input.rs](src/input.rs) | Godot input events, key names and cursors in Ruin's terms |
 | [access.rs](src/access.rs) | The page for screen readers: Godot's accessibility elements, kept as the page is |
 | [voice.rs](src/voice.rs) | The page read aloud |
@@ -612,4 +672,3 @@ works with Godot's default thread model. With the render thread separate, the ca
 
 - `<canvas>` elements for the game to draw in are skipped (Ruin's host items).
 - No input-method composition: text comes from key events' unicode.
-- `zoom` doesn't follow the window's content scale on its own.

@@ -49,14 +49,14 @@ see [transition notifications](transition-events.md) for timing, removal and the
 ## In a game engine
 
 The same inspector opens over a page in an engine, with everything on this page: **Ctrl+Shift+W** (Alt+Shift+W on the web)
-over the page the mouse is on (in Godot and Unreal, the one with the keyboard's focus), and the same keys, Escape or
+over the page the mouse is on (in Unreal, the one with the keyboard's focus, and in Godot that one or the one in front), and the same keys, Escape or
 **Close** to close it. The page's input goes to it first, and
 none of what it takes reaches the page or the game.
 
 | | It's there | Opened from code |
 |---|---|---|
 | [Bevy](../examples/bevy/README.md) | With the crate's `inspector` feature | `RuinPage::show_inspector` |
-| [Godot](../examples/godot/README.md) | In the sample's default build; `--no-default-features` leaves it out | `RuinView.show_inspector` |
+| [Godot](../examples/godot/README.md) | In a game run from the editor and in debug exports; the setup's `--no-inspector` leaves it out | `RuinView.show_inspector` |
 | [macroquad](../examples/macroquad/README.md) | With the crate's `inspector` feature | `RuinPage::show_inspector` |
 | [Unity](../examples/unity/README.md) | In the editor and development builds, with the library `sync.py` builds | `RuinOverlay.InspectorShown` |
 | [Unreal](../examples/unreal/README.md) | In every build but Shipping | |

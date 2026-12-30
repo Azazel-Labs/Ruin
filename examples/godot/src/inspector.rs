@@ -81,6 +81,10 @@ impl Inspector {
         o.page.frame(size, frame.scale, time)
     }
 
+    pub fn is_open(&self) -> bool {
+        self.overlay.is_some()
+    }
+
     /// The panel's document, while what's typed goes to it: its filter boxes are text fields.
     pub fn typed_in(&self) -> Option<&Document> {
         let o = self.overlay.as_ref().filter(|_| self.input.captures_keyboard())?;

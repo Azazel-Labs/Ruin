@@ -157,7 +157,7 @@ impl Page {
 
     pub fn input(&mut self, input: ruin::Input<'_>) -> crate::input::InputResult {
         #[cfg(feature = "inspector")]
-        if !self.in_world {
+        if !self.in_world && (self.inspector.is_open() || is_for_developers()) {
             let gpu = self.on_gpu();
             if self.inspector.input(&mut self.doc, input, gpu) {
                 return crate::input::InputResult {
@@ -181,6 +181,25 @@ impl Page {
         {
             self.inspector = std::mem::take(&mut old.inspector);
             self.inspector.replace_page(&old.doc, &mut self.doc);
+        }
+    }
+
+    /// Whether the page has the pointer at a place in CSS pixels, or lets it by to what's behind the page. The open inspector
+    /// has all of it.
+    pub fn covers(&self, x: f32, y: f32) -> bool {
+        #[cfg(feature = "inspector")]
+        if self.inspector.is_open() {
+            return true;
+        }
+        self.doc.covers(x, y)
+    }
+
+    /// Presses what has the key or the gamepad's button in `input` as its `accesskey`.
+    pub fn access_key(&mut self, input: ruin::Input<'_>) -> crate::input::InputResult {
+        let r = self.doc.access_key(ruin::User::FIRST, input);
+        crate::input::InputResult {
+            taken: r.taken,
+            outcome: r.outcome,
         }
     }
 
@@ -398,6 +417,12 @@ impl Page {
             | Renderer::Cpu(picture) => picture.texture.clone().map(Gd::upcast),
         }
     }
+}
+
+/// Whether the game runs from the editor, or as a debug export: Ctrl+Shift+W does nothing in what players have.
+#[cfg(feature = "inspector")]
+pub fn is_for_developers() -> bool {
+    godot::classes::Os::singleton().is_debug_build()
 }
 
 /// The samples a pixel the project draws 3D with (Project Settings, Anti Aliasing, MSAA 3D), for the page's 3D views.

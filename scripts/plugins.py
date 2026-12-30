@@ -173,6 +173,16 @@ class Bundle:
             shutil.copyfile(os.path.join(ROOT, file), self.path(os.path.basename(file)))
         text = read(os.path.join(ROOT, "plugins", self.name + ".md")).rstrip() + "\n\n"
         text += read(os.path.join(ROOT, "plugins", "every.md"))
+        # What the setup starts a new game off with.
+        starter = os.path.join(ROOT, "plugins", "first-page", self.name)
+        example = os.path.join(ROOT, "examples", self.name, "examples", "first_page.rs")
+        if os.path.isdir(starter):
+            shutil.copytree(starter, self.path("first-page"))
+        elif os.path.exists(example):
+            os.makedirs(self.path("first-page"))
+            shutil.copyfile(example, self.path("first-page", "first_page.rs"))
+        if os.path.isdir(self.path("first-page")):
+            shutil.copyfile(os.path.join(ROOT, "plugins", "first-page", "page.html"), self.path("first-page", "page.html"))
         for name, value in {"version": self.version, "rust": self.rust}.items():
             text = text.replace("{{" + name + "}}", value)
         write(self.path("README.md"), text)

@@ -82,7 +82,8 @@ def wrong(name, game):
         # Unreal's own build does the rest.
         return run("cargo", "check", "--locked", "--quiet", cwd=os.path.join(plugin, "Rust")).returncode and "doesn't compile"
     if name == "unity":
-        return missing(game, "Packages/com.azazel-labs.ruin/package.json",
+        return missing(game, "Assets/FirstPage/FirstPage.unity", "Assets/FirstPage/FirstPage.cs", "Assets/FirstPage/first_page.html",
+                       "Packages/com.azazel-labs.ruin/package.json",
                        "Packages/com.azazel-labs.ruin/Runtime/Bindings/Ruin.g.cs",
                        "Packages/com.azazel-labs.ruin/Runtime/Bindings/Element.cs",
                        "Packages/com.azazel-labs.ruin/Runtime/Plugins/NotoColorEmoji-OFL.txt",
@@ -94,7 +95,8 @@ def wrong(name, game):
                        demo + "Ruin/target/release/" + LIBRARY.format("ruin_capi"))
     if name == "godot":
         if out := missing(game, "addons/ruin/ruin.gdextension", "addons/ruin/bin/*ruin_godot*", "addons/ruin/RuinPage.cs",
-                          "addons/ruin/NotoColorEmoji-OFL.txt"):
+                          "addons/ruin/NotoColorEmoji-OFL.txt", "first_page/first_page.tscn", "first_page/first_page.gd",
+                          "first_page/first_page.html"):
             return out
         if godot := os.environ.get("GODOT"):
             run(godot, "--headless", "--path", game, "--import", timeout=300)
@@ -103,7 +105,10 @@ def wrong(name, game):
             if "RUIN IS HERE" not in said:
                 return f"isn't found by Godot: {said.strip()[-800:]}"
         return None
-    return run("cargo", "check", "--quiet", cwd=game).returncode and "doesn't compile in a new game"
+    # With the page it starts a game off with, an example there.
+    if out := missing(game, "examples/first_page.rs", "assets/first_page.html"):
+        return out
+    return run("cargo", "check", "--quiet", "--bins", "--examples", cwd=game).returncode and "doesn't compile in a new game"
 
 
 def main():

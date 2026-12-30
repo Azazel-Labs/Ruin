@@ -12,7 +12,8 @@ public partial class RuinPage
 
     /// <summary>
     /// The page: an HTML file, as <c>res://</c> or a path. Its style sheets, images, fonts and animations load from
-    /// beside it. Setting it opens the page.
+    /// beside it. Setting it opens the page. Without one, a script's is the file beside it with its name: <c>hud.gd</c> shows
+    /// <c>hud.html</c>.
     /// </summary>
     [Export(PropertyHint.File, "*.html")]
     public string Page
@@ -39,6 +40,25 @@ public partial class RuinPage
         {
             _gpu = value;
             _view?.Set(Native.Gpu, _gpu);
+        }
+    }
+
+    private RuinTakes _takesInput = RuinTakes.Shown;
+
+    /// <summary>
+    /// What the page keeps from what's behind it, the game and the controls there. <see cref="RuinTakes.Shown"/>: the mouse and touches where
+    /// it shows something, and all over it when its <c>html</c> or <c>body</c> has a background, as a HUD and most menus want.
+    /// <see cref="RuinTakes.Everywhere"/>: all of them, as a window does, with the game showing around it. <see cref="RuinTakes.Nothing"/>: none, for a page
+    /// that only watches: it gets the player's input before anyone else, and all of it goes on.
+    /// </summary>
+    [Export]
+    public RuinTakes TakesInput
+    {
+        get => _takesInput;
+        set
+        {
+            _takesInput = value;
+            _view?.Set(Native.TakesInput, (int)_takesInput);
         }
     }
 
@@ -569,6 +589,7 @@ public partial class RuinPage
     {
         _page = _view!.Get(Native.Page).AsString();
         _gpu = _view!.Get(Native.Gpu).AsBool();
+        _takesInput = (RuinTakes)_view!.Get(Native.TakesInput).AsInt32();
         _zoom = _view!.Get(Native.Zoom).AsSingle();
         _scene = _view!.Get(Native.Scene).As<SubViewport>();
         _touchDevice = _view!.Get(Native.TouchDevice).AsInt32();
@@ -584,6 +605,7 @@ public partial class RuinPage
     {
         public static readonly StringName Page = "page";
         public static readonly StringName Gpu = "gpu";
+        public static readonly StringName TakesInput = "takes_input";
         public static readonly StringName Zoom = "zoom";
         public static readonly StringName Scene = "scene";
         public static readonly StringName TouchDevice = "touch_device";

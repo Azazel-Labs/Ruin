@@ -19,15 +19,19 @@ use crate::access::{self, Access};
 use crate::compose::{self, Composer};
 use crate::data::PageData;
 use crate::elements;
-use crate::files::Watched;
+use crate::files::{self, Watched};
 use crate::input;
 use crate::keyboard::Keyboard;
+use crate::listen::RuinEars;
 use crate::page::{Happened, Page};
 use crate::panel::RuinPanel3D;
 use crate::scenes;
 use crate::surface::Surface;
 use crate::textures::{Alpha, Textures};
 use crate::voice::Voice;
+
+/// One of RuinView's `TAKES_` constants.
+type Taking = i32;
 
 /// Shows an HTML/CSS page drawn by Ruin, sized to the control, and sends it the control's mouse, keyboard and
 /// gamepad input. Input the page doesn't take goes on to the rest of the scene.
@@ -39,7 +43,8 @@ use crate::voice::Voice;
 #[class(base = Control)]
 pub struct RuinView {
     /// The page: an HTML file, as `res://` or a path. Its style sheets, images, fonts and animations load from
-    /// beside it. Setting it opens the page.
+    /// beside it. Setting it opens the page. Without one, a script's is the file beside it with its name: `hud.gd` shows
+    /// `hud.html`.
     #[var(set = set_page)]
     #[export(file = "*.html")]
     page: GString,
@@ -48,6 +53,13 @@ pub struct RuinView {
     #[var(set = set_gpu)]
     #[export]
     gpu: bool,
+    /// What the page keeps from what's behind it, the game and the controls there. `TAKES_SHOWN`: the mouse and touches where
+    /// it shows something, and all over it when its `html` or `body` has a background, as a HUD and most menus want.
+    /// `TAKES_EVERYWHERE`: all of them, as a window does, with the game showing around it. `TAKES_NOTHING`: none, for a page
+    /// that only watches: it gets the player's input before anyone else, and all of it goes on.
+    #[var(set = set_takes_input)]
+    #[export(enum = (Where_It_Shows = 0, Everywhere = 1, Nothing = 2))]
+    pub(crate) takes_input: Taking,
     /// The view's pixels per CSS pixel.
     #[export]
     zoom: f32,
@@ -102,11 +114,19 @@ pub struct RuinView {
     /// The control the page is on, when it isn't this one.
     host: Option<Gd<Control>>,
     /// The panel it's on in the world, when the host is one's child.
-    panel: Option<Gd<RuinPanel3D>>,
+    pub(crate) panel: Option<Gd<RuinPanel3D>>,
     /// Whether the host's input is connected.
-    connected: bool,
+    pub(crate) connected: bool,
+    /// Whether it was said that there's no page to show.
+    said_empty: bool,
     /// Whether the host has had its first frame, before which it may be given its place.
     placed: bool,
+    /// The size it was given to fill the screen, where it isn't in a control that does it: until something else sizes it.
+    filled: Option<Vector2>,
+    /// What the host's mouse filter and focus mode were before the page only watched.
+    pub(crate) was: Option<(MouseFilter, FocusMode)>,
+    /// Whether the mouse or a finger was pressed beside what the page shows, and is still down.
+    pub(crate) pressed_beside: bool,
     surface: Surface,
     cursor: CursorShape,
     time: f64,
@@ -121,6 +141,7 @@ impl IControl for RuinView {
         RuinView {
             page: GString::new(),
             gpu: true,
+            takes_input: RuinView::TAKES_SHOWN,
             zoom: 1.0,
             scene: None,
             touch_device: 0,
@@ -145,13 +166,22 @@ impl IControl for RuinView {
             host: None,
             panel: None,
             connected: false,
+            said_empty: false,
             placed: false,
+            filled: None,
+            was: None,
+            pressed_beside: false,
             surface: Surface::new(),
             cursor: CursorShape::ARROW,
             time: 0.0,
             mouse: (0.0, 0.0),
             base,
         }
+    }
+
+    /// Lets the mouse by to the controls behind where the page is empty. Godot asks this of a control under the mouse.
+    fn has_point(&self, point: Vector2) -> bool {
+        self.covers(point)
     }
 
     // Notifications, not `ready` and `process`: a script's `_ready` or `_process` takes the place of an extension's,
@@ -189,6 +219,18 @@ impl RuinView {
     /// For `set_image_texture`: what's behind shows through where the texture's alpha says so.
     #[constant]
     pub const TRANSPARENT: Alpha = 1;
+
+    /// For `takes_input`: the page keeps the mouse and touches where it shows something.
+    #[constant]
+    pub const TAKES_SHOWN: Taking = 0;
+
+    /// For `takes_input`: the page keeps the mouse and touches everywhere on it, as a window does.
+    #[constant]
+    pub const TAKES_EVERYWHERE: Taking = 1;
+
+    /// For `takes_input`: the page keeps nothing, and only watches.
+    #[constant]
+    pub const TAKES_NOTHING: Taking = 2;
 
     /// A button or link was activated, by a click, a key or a gamepad. `id` is the element's, empty when it has
     /// none.
@@ -253,6 +295,12 @@ impl RuinView {
             self.gpu = gpu;
             self.unopened = true;
         }
+    }
+
+    #[func]
+    fn set_takes_input(&mut self, takes: Taking) {
+        self.takes_input = takes;
+        self.follow_takes();
     }
 
     #[func]
@@ -382,6 +430,15 @@ impl RuinView {
             (self.unopened, self.edited) = (true, true);
         }
         if self.page_mut().is_none() {
+            // A game may give it one later, so not at once.
+            let empty = self.page.is_empty() && self.markup.is_none();
+            if empty && self.time > 2.0 && !std::mem::replace(&mut self.said_empty, true) {
+                godot_warn!(
+                    "Ruin: {} has no page to show. Set its Page to an HTML file, or put one beside its script with the \
+                     script's name.",
+                    host.get_name()
+                );
+            }
             return;
         }
         self.ask_follower();
@@ -390,11 +447,12 @@ impl RuinView {
             return;
         }
         if !std::mem::replace(&mut self.placed, true) {
-            self.fill_parent();
+            self.place();
         }
+        self.fill_screen();
         // On a panel it's the panel's size, with as many pixels as it asks for.
         let on = self.panel.as_ref().map(|panel| panel.bind().layout());
-        let (size, resolution) = on.unwrap_or_else(|| (host.get_size(), 1.0));
+        let (size, resolution) = on.unwrap_or_else(|| (self.host().get_size(), stretch_of(&host)));
         if on.is_some() && host.get_size() != size {
             self.with_host(|host| host.set_size(size));
         }
@@ -420,6 +478,10 @@ impl RuinView {
         for message in warnings.into_iter().chain(wrong.into_iter().map(|e| e.message)) {
             godot_warn!("Ruin: {message}");
         }
+        // Whole pixels of the screen, when the window is stretched.
+        self.surface.set_exact(resolution == 1.0);
+        let shown = Vector2::new(pixels.0 as f32, pixels.1 as f32) / resolution;
+        let size = if resolution == 1.0 { size } else { shown };
         self.show_page(size, host.get_self_modulate(), drew);
         if self.cursor != cursor {
             self.cursor = cursor;
@@ -464,6 +526,11 @@ impl RuinView {
     #[func(rename = _host_input)]
     pub(crate) fn host_input(&mut self, event: Gd<InputEvent>) {
         let scale = self.scale();
+        if let Ok(m) = event.clone().try_cast::<InputEventMouse>()
+            && !input::is_emulated(&event)
+        {
+            self.mouse_at(m.get_position() / scale);
+        }
         let Some(page) = self.open.as_mut() else { return };
         if input::is_emulated(&event) {
             // The other half of a touch, or of the mouse, that the page gets as it is. It's the page's where that was.
@@ -471,10 +538,6 @@ impl RuinView {
                 self.with_host(|host| host.accept_event());
             }
             return;
-        }
-        if let Ok(m) = event.clone().try_cast::<InputEventMouse>() {
-            let p = m.get_position();
-            self.mouse = (p.x / scale, p.y / scale);
         }
         let taken = input::forward(page, &event, scale).iter().any(|r| r.taken);
         let happened = page.happened();
@@ -503,6 +566,14 @@ impl RuinView {
         if let Some(page) = self.open.as_mut() {
             input::follow(page, &event);
         }
+    }
+
+    /// `has_point`, for the host.
+    #[func(rename = _covers)]
+    pub(crate) fn covers(&self, at: Vector2) -> bool {
+        let on_it = Rect2::new(Vector2::ZERO, self.host().get_size()).contains_point(at);
+        let at = at / self.scale();
+        on_it && self.open.as_ref().is_some_and(|page| page.covers(at.x, at.y))
     }
 
     #[func(rename = _host_blurred)]
@@ -555,6 +626,11 @@ impl RuinView {
         taken
     }
 
+    /// Notes where the mouse is, in CSS pixels.
+    pub(crate) fn mouse_at(&mut self, at: Vector2) {
+        self.mouse = (at.x, at.y);
+    }
+
     /// The shape of the mouse over what it's on.
     pub(crate) fn cursor(&self) -> CursorShape {
         self.cursor
@@ -583,20 +659,53 @@ impl RuinView {
         }
     }
 
-    /// Fills what the host is in when nothing gave it a size, as one made in a script has none and would show nothing.
-    fn fill_parent(&mut self) {
+    /// Fills what the host is in when nobody gave it a size: one made in a script has none, and one from the editor's Add
+    /// Node has 40 by 40 pixels, which shows a page's corner.
+    fn place(&mut self) {
         let host = self.host();
-        let placed = [Side::LEFT, Side::TOP, Side::RIGHT, Side::BOTTOM]
-            .iter()
-            .any(|&s| host.get_anchor(s) != 0.0);
-        let held = host.get_parent().is_some_and(|p| p.is_class("Container"));
-        if self.panel.is_none() && !placed && !held && host.get_size() == Vector2::ZERO {
-            self.with_host(|host| host.set_anchors_and_offsets_preset(LayoutPreset::FULL_RECT));
+        let sides = [Side::LEFT, Side::TOP, Side::RIGHT, Side::BOTTOM];
+        let anchored = sides.iter().any(|&s| host.get_anchor(s) != 0.0);
+        let parent = host.get_parent();
+        let held = parent.as_ref().is_some_and(|p| p.is_class("Container"));
+        if self.panel.is_some() || anchored || held {
+            return;
+        }
+        let (at, size) = (host.get_position(), host.get_size());
+        let editors = size == Vector2::new(40.0, 40.0) && host.get_custom_minimum_size() == Vector2::ZERO;
+        if size == Vector2::ZERO || (editors && at == Vector2::ZERO) {
+            // Anchors are to the control it's in, or to the screen. In a Node2D they're to nothing.
+            if parent.is_some_and(|p| p.is_class("Node2D")) {
+                self.filled = Some(size);
+            } else {
+                self.with_host(|host| host.set_anchors_and_offsets_preset(LayoutPreset::FULL_RECT));
+            }
+        } else if editors {
+            godot_warn!(
+                "Ruin: {} shows a corner of its page, 40 by 40 pixels, the size the editor gives a new control. Give it a \
+                 size, or choose Full Rect among the editor's anchor presets.",
+                host.get_name()
+            );
+        }
+    }
+
+    /// Keeps the host as big as the screen, when it's there that it fills.
+    fn fill_screen(&mut self) {
+        let Some(filled) = self.filled else { return };
+        let host = self.host();
+        if host.get_size() != filled {
+            // The game has sized it since.
+            self.filled = None;
+            return;
+        }
+        let screen = host.get_viewport().map_or(filled, |v| v.get_visible_rect().size);
+        if screen != filled {
+            self.with_host(|host| host.set_size(screen));
+            self.filled = Some(self.host().get_size());
         }
     }
 
     /// The control the page is on.
-    fn host(&self) -> Gd<Control> {
+    pub(crate) fn host(&self) -> Gd<Control> {
         self.host.clone().unwrap_or_else(|| self.to_gd().upcast())
     }
 
@@ -753,6 +862,7 @@ impl RuinView {
                 Ok(mut page) => {
                     input::find_pad(&mut page);
                     page.doc.set_keyboard_mode(User::FIRST, self.keyboard_mode());
+                    page.doc.set_takes(self.takes());
                     if let Some(old) = &mut old {
                         page.follow(old);
                     }
@@ -790,7 +900,34 @@ impl RuinView {
         self.surface.show_in(canvas);
         self.follow_window();
         self.join_panel();
+        self.follow_takes();
+        if first {
+            self.find_page();
+            let ears = RuinEars::of(this);
+            let mut base = self.base_mut();
+            base.add_child_ex(&ears).internal(InternalMode::BACK).done();
+        }
         self.base_mut().set_process_internal(true);
+    }
+
+    /// Takes the page beside the node's own script, by the script's name, when nothing gave it one. C#'s looks for its own.
+    fn find_page(&mut self) {
+        if !self.page.is_empty() || self.markup.is_some() || self.host.is_some() {
+            return;
+        }
+        let script = self.to_gd().get_script();
+        let path = script.map(|s| s.get_path().to_string()).unwrap_or_default();
+        let Some(stem) = path.strip_suffix(".gd") else { return };
+        let dashed = |stem: &str| match stem.rsplit_once('/') {
+            Some((folder, name)) => format!("{folder}/{}.html", name.replace('_', "-")),
+            None => stem.to_owned(),
+        };
+        let found = [format!("{stem}.html"), dashed(stem)]
+            .into_iter()
+            .find(|f| files::is_there(f));
+        if let Some(found) = found {
+            self.set_page(GString::from(&found));
+        }
     }
 
     /// Listens to the window the host is in now.
@@ -842,6 +979,22 @@ impl RuinView {
         } else {
             1.0
         }
+    }
+}
+
+/// How many pixels of the window a pixel of `host`'s viewport is: 1 but where the project stretches its interface to the window
+/// (the stretch mode `canvas_items`), and the page is to be drawn as sharp as the window is.
+fn stretch_of(host: &Gd<Control>) -> f32 {
+    let Some(viewport) = host.get_viewport() else {
+        return 1.0;
+    };
+    let scale = viewport.get_final_transform().scale();
+    let most = scale.x.abs().max(scale.y.abs());
+    // Rounding in Godot's matrices isn't a stretch.
+    if !most.is_finite() || most <= 0.0 || (most - 1.0).abs() < 1e-3 {
+        1.0
+    } else {
+        most.min(8.0)
     }
 }
 

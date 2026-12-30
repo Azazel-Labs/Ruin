@@ -104,7 +104,7 @@ public partial class CSharpSelftest : Node
         Same("properties",
             typeof(RuinPage).GetProperties(declared)
                 .Where(p => p.IsDefined(typeof(ExportAttribute)))
-                .Select(p => $"{p.PropertyType.Name} {p.Name}").Order(StringComparer.Ordinal),
+                .Select(p => $"{(p.PropertyType.IsEnum ? "Int32" : p.PropertyType.Name)} {p.Name}").Order(StringComparer.Ordinal),
             properties.Select(p => $"{Typed(p)} {Pascal(p["name"].AsString())}").Order(StringComparer.Ordinal));
 
         Same("signals",
@@ -128,7 +128,8 @@ public partial class CSharpSelftest : Node
             .ToList();
         Same("methods",
             typeof(RuinPage).GetMethods(declared)
-                .Where(m => !m.IsSpecialName && !m.IsGenericMethod)
+                // A callback of Godot's (_HasPoint) isn't one the extension has.
+                .Where(m => !m.IsSpecialName && !m.IsGenericMethod && !m.Name.StartsWith('_'))
                 // An Array<Dictionary> is Array`1 by name, and an enum is an int to Godot.
                 .Select(m => Signature(m.ReturnType.Name.Split('`')[0], m.Name,
                     m.GetParameters().Select(p => p.ParameterType.IsEnum ? "Int32" : p.ParameterType.Name)))
@@ -327,9 +328,8 @@ public partial class CSharpSelftest : Node
         await Frames(3);
         Click(new Vector2(20, 20));
         await Frames();
-        // Over nothing, so the script gets it: the first one still leaves the button, which is the page's.
-        GetViewport().PushInput(new InputEventMouseMotion { Position = new Vector2(500, 450) });
-        GetViewport().PushInput(new InputEventMouseMotion { Position = new Vector2(510, 450) });
+        // The page has no use for this key, so the script gets it.
+        GetViewport().PushInput(new InputEventKey { Keycode = Key.F9, Pressed = true });
         hud.EmitSignal(SelftestHud.SignalName.Mine, 3);
         await Frames();
         Check("Ruin's signals and its own", (pressed, mine), ("go", 3));

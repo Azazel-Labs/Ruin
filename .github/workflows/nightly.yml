@@ -1794,6 +1794,7 @@ jobs:
       - name: Use a page from GDScript and from C#
         run: |
           timeout 300 "$GODOT" --headless --path project res://api-selftest.tscn
+          timeout 300 "$GODOT" --headless --path project res://takes-selftest.tscn
           timeout 300 "$GODOT" --headless --path project res://csharp-selftest.tscn
           timeout 300 "$GODOT" --headless --path project res://binding-selftest.tscn
       - name: Draw pages with Godot's renderer

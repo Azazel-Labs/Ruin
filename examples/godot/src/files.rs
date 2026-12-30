@@ -13,6 +13,11 @@ use ruin::cook::{self, Cooked};
 /// The time between two looks at a page's files.
 const LOOK_EVERY: Duration = Duration::from_millis(500);
 
+/// Whether there's a file at `path`, which Godot may have in the game's package.
+pub fn is_there(path: &str) -> bool {
+    FileAccess::file_exists(path)
+}
+
 /// The files of a page on screen, to open it again when one changes.
 pub struct Watched {
     files: PageFiles,

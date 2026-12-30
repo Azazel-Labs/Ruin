@@ -17,6 +17,19 @@ public enum RuinAlpha
     Transparent = 1,
 }
 
+/// <summary>What a page keeps from what's behind it: see <see cref="RuinPage.TakesInput"/>.</summary>
+public enum RuinTakes
+{
+    /// <summary>The mouse and touches where it shows something, and all over it when it has a background.</summary>
+    Shown = 0,
+
+    /// <summary>The mouse and touches everywhere on it, as a window does.</summary>
+    Everywhere = 1,
+
+    /// <summary>Nothing: it only watches.</summary>
+    Nothing = 2,
+}
+
 /// <summary>
 /// Shows an HTML/CSS page drawn by Ruin, sized to the control, and sends it the control's mouse, keyboard and gamepad
 /// input. Input the page doesn't take goes on to the rest of the scene.
@@ -107,6 +120,10 @@ public partial class RuinPage : Control
         }
         return SetData(name, list);
     }
+
+    /// <summary>Lets the mouse by to the controls behind where the page is empty: see <see cref="TakesInput"/>.</summary>
+    public override bool _HasPoint(Vector2 point) =>
+        _view is null ? new Rect2(Vector2.Zero, Size).HasPoint(point) : _view.Call("_covers", point).AsBool();
 
     private Variant CallView(StringName method, params Variant[] args) =>
         _view is null ? default : _view.Call(method, args);

@@ -13,8 +13,6 @@ use ruin::{Button, Input, KeyEvent, Modifiers, PadAxis, PadButton, PadKind, Poin
 
 pub struct InputResult {
     pub taken: bool,
-    /// What the inspector's self-test checks.
-    #[cfg_attr(not(feature = "inspector"), allow(dead_code))]
     pub outcome: ruin::KeyOutcome,
 }
 
@@ -65,9 +63,40 @@ pub fn is_over_ui(page: &crate::page::Page, event: &Gd<InputEvent>, scale: f32) 
         .try_cast::<InputEventScreenDrag>()
         .map(|d| d.get_position());
     let Ok(p) = mouse.or(touch).or(drag) else { return false };
-    let hit = page.doc.hit_test(p.x / scale, p.y / scale);
-    hit.and_then(|n| page.doc.tree().element(n))
-        .is_some_and(|e| !matches!(page.doc.atoms().name(e.tag), "html" | "body"))
+    page.covers(p.x / scale, p.y / scale)
+}
+
+/// Presses the element of `page` that has the key or the gamepad's button in `event` as its `accesskey`: `None` for an event
+/// that's neither.
+pub fn press_access_key(page: &mut crate::page::Page, event: &Gd<InputEvent>) -> Option<InputResult> {
+    if crate::touch::is_ours(event) {
+        return None;
+    }
+    if let Ok(k) = event.clone().try_cast::<InputEventKey>() {
+        let (key, code, mods) = (key_of(&k), code_name(k.get_physical_keycode()), mods_of(&k));
+        let down = k.is_pressed().then(|| KeyEvent::down(&key, code))?;
+        return Some(page.access_key(Input::Key(down.with_mods(mods).repeated(k.is_echo()))));
+    }
+    let b = event.clone().try_cast::<InputEventJoypadButton>().ok()?;
+    let button = pad_button(b.get_button_index()).filter(|_| b.is_pressed())?;
+    Some(page.access_key(Input::Pad { button, down: true }))
+}
+
+fn mods_of(k: &Gd<InputEventKey>) -> Modifiers {
+    Modifiers::NONE
+        .with_shift(k.is_shift_pressed())
+        .with_ctrl(k.is_ctrl_pressed())
+        .with_alt(k.is_alt_pressed())
+        .with_meta(k.is_meta_pressed())
+}
+
+/// The character a key types.
+fn typed_by(k: &Gd<InputEventKey>) -> Option<char> {
+    char::from_u32(k.get_unicode()).filter(|c| !c.is_control())
+}
+
+fn key_of(k: &Gd<InputEventKey>) -> String {
+    key_name(k.get_keycode(), typed_by(k))
 }
 
 /// Takes in what `event` says of what the player plays with, wherever in the game it goes.
@@ -78,8 +107,7 @@ pub fn follow(page: &mut crate::page::Page, event: &Gd<InputEvent>) {
     let mut playing = page.doc.playing(User::FIRST);
     if let Ok(k) = event.clone().try_cast::<InputEventKey>() {
         if k.is_pressed() {
-            let typed = char::from_u32(k.get_unicode()).filter(|c| !c.is_control());
-            playing.take(&Input::Key(KeyEvent::down(&key_name(k.get_keycode(), typed), "")));
+            playing.take(&Input::Key(KeyEvent::down(&key_of(&k), "")));
         }
     } else if let Ok(b) = event.clone().try_cast::<InputEventJoypadButton>() {
         if b.is_pressed() {
@@ -174,13 +202,7 @@ pub fn forward(doc: &mut crate::page::Page, event: &Gd<InputEvent>, scale: f32) 
         return vec![doc.input(input)];
     }
     if let Ok(k) = event.clone().try_cast::<InputEventKey>() {
-        let mods = Modifiers::NONE
-            .with_shift(k.is_shift_pressed())
-            .with_ctrl(k.is_ctrl_pressed())
-            .with_alt(k.is_alt_pressed())
-            .with_meta(k.is_meta_pressed());
-        let typed = char::from_u32(k.get_unicode()).filter(|c| !c.is_control());
-        let key = key_name(k.get_keycode(), typed);
+        let (mods, typed, key) = (mods_of(&k), typed_by(&k), key_of(&k));
         let code = code_name(k.get_physical_keycode());
         let event = if k.is_pressed() {
             KeyEvent::down(&key, code)
