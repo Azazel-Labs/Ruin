@@ -1039,6 +1039,12 @@ impl<'a> Cascader<'a> {
                     } else {
                         parent.list_style_position
                     });
+                    // One in a box of its own has no text to be set apart from, and a bullet reads the same either way.
+                    if pseudo.unicode_bidi == crate::style::computed::UnicodeBidi::Isolate
+                        && (mark || pseudo.marker == Some(crate::style::lists::Position::Outside))
+                    {
+                        pseudo.unicode_bidi = crate::style::computed::UnicodeBidi::Normal;
+                    }
                 }
                 self.index.counter_styles.compute(&mut pseudo);
                 self.index.font_rules.compute(&mut pseudo);

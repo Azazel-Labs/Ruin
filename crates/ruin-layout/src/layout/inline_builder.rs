@@ -301,7 +301,11 @@ impl InlineBuilder {
                         }
                         // A space that is a run of its own, as wide as its tab stops are apart (see `finish_into`).
                         '\t' => {
-                            self.open();
+                            // It goes in the block's own order, whatever its element's is (Unicode's rule L1), and what's
+                            // after it in the element is in order by itself.
+                            while self.opened > 0 {
+                                self.close();
+                            }
                             self.in_word = false;
                             self.tabs.push(self.text.len());
                             self.text.push(' ');

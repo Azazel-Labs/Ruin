@@ -94,3 +94,92 @@ fn an_inline_element_in_parts_is_drawn_as_its_parts() {
     let [white, red, green, blue] = [[255; 4], [255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]];
     assert_eq!(seen, [white, red, green, white, green, blue, white]);
 }
+
+/// `dir` on an inline element sets it apart from the text around it, `bdi` does by its first letter, and `bdo` turns every
+/// letter: each draws as the `unicode-bidi` and `direction` it stands for.
+#[test]
+fn elements_of_mixed_direction_read_as_html_says() {
+    let page = |inner: &str| format!("<style>body{{margin:0;background:white}} p{{margin:0}}</style><p>{inner}</p>");
+    let drawn = |inner: &str| {
+        let mut doc = Document::from_html("bidi.html", &page(inner));
+        doc.update(viewport());
+        assert!(doc.diagnostics().is_empty(), "{inner}: {:?}", doc.diagnostics());
+        let frame = doc.current().unwrap().clone();
+        doc.render(&frame, 1.0)
+    };
+    let how = |style: &str, text: &str| format!("<span style='{style}'>{text}</span>");
+    for (html, css, text) in [
+        ("<span dir='rtl'>", "unicode-bidi:isolate;direction:rtl", "אב cd"),
+        ("<bdi>", "unicode-bidi:plaintext", "אב cd!"),
+        ("<bdi dir='ltr'>", "unicode-bidi:isolate;direction:ltr", "אב cd!"),
+        (
+            "<bdo dir='rtl'>",
+            "unicode-bidi:isolate-override;direction:rtl",
+            "ab cd",
+        ),
+    ] {
+        let name = html[1..].split([' ', '>']).next().unwrap();
+        let (a, b) = (format!("{html}{text}</{name}>"), how(css, text));
+        assert_eq!(drawn(&format!("x {a}: 3 y")), drawn(&format!("x {b}: 3 y")), "{html}");
+        assert_ne!(
+            drawn(&format!("x {a}: 3 y")),
+            drawn(&format!("x {text}: 3 y")),
+            "{html}"
+        );
+    }
+    let mut doc = Document::from_html("bidi.html", &page("x <span id='s'>אב cd</span>: 3 y"));
+    let span = doc.element_by_id("s").unwrap();
+    for value in [Some("rtl"), Some("ltr"), None, Some("rtl")] {
+        step(&mut doc, |d| {
+            d.set_attr(span, "dir", value);
+        });
+    }
+}
+
+/// A list's marker is apart from the text of its item, so a word in Arabic in it doesn't take a number after it along.
+#[test]
+fn a_marker_reads_apart_from_its_items_text() {
+    let page = |rule: &str| {
+        format!(
+            "<style>ol {{ list-style: inside 'ab אב' }} {rule}</style><ol><li>0 cd</li></ol><ol dir='rtl'><li>0 cd</li></ol>"
+        )
+    };
+    let drawn = |rule: &str| {
+        let mut doc = Document::from_html("bidi.html", &page(rule));
+        doc.update(viewport());
+        assert!(doc.diagnostics().is_empty(), "{rule}: {:?}", doc.diagnostics());
+        let frame = doc.current().unwrap().clone();
+        doc.render(&frame, 1.0)
+    };
+    assert_eq!(drawn(""), drawn("li::marker { unicode-bidi: isolate }"));
+    assert_ne!(drawn(""), drawn("li::marker { unicode-bidi: normal }"));
+}
+
+/// A tab is where its block's direction puts it, whatever the direction of the element it's in.
+#[test]
+fn a_tab_goes_in_its_blocks_order() {
+    let drawn = |inner: &str| {
+        let page = format!("<style>p {{ white-space: pre }}</style><p>{inner}</p>");
+        let mut doc = Document::from_html("tab.html", &page);
+        doc.update(viewport());
+        assert!(doc.diagnostics().is_empty(), "{inner}: {:?}", doc.diagnostics());
+        let frame = doc.current().unwrap().clone();
+        doc.render(&frame, 1.0)
+    };
+    assert_eq!(drawn("<span dir='rtl'>\t0</span>"), drawn("<span>\t0</span>"));
+    assert_eq!(drawn("<span dir='rtl'>a\tb</span>"), drawn("a\tb"));
+    assert_eq!(drawn("<bdo dir='rtl'>ab\tcd</bdo>"), drawn("ba\tdc"));
+}
+
+/// The controls that put text in order get no emphasis marks.
+#[test]
+fn text_set_apart_has_a_mark_for_each_letter_only() {
+    let drawn = |inner: &str| {
+        let page = format!("<style>p {{ text-emphasis: circle }}</style><p>{inner}</p>");
+        let mut doc = Document::from_html("marks.html", &page);
+        doc.update(viewport());
+        let frame = doc.current().unwrap().clone();
+        doc.render(&frame, 1.0)
+    };
+    assert_eq!(drawn("<bdi>ab</bdi>"), drawn("ab"));
+}

@@ -2308,7 +2308,7 @@
     },
     {
       "name": "Writing direction",
-      "note": "direction sets the containing block's paragraph base for Unicode bidi reordering, mirrors boxes and resolves start/end alignment. Physical left/right text alignment stays physical. dir=auto, inline bidi markup (bdo, bdi, dir on an inline element), direction-aware ellipsis/editing and vertical writing remain incomplete.",
+      "note": "direction sets the containing block's paragraph base for Unicode bidi reordering, mirrors boxes and resolves start/end alignment. Physical left/right text alignment stays physical. dir=auto, direction-aware ellipsis/editing and vertical writing remain incomplete.",
       "evidence": "docs/design.md"
     },
     {
