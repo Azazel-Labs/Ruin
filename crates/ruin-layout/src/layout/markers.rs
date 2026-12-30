@@ -1,7 +1,17 @@
 //! Outside markers are independent text leaves; they never reduce the principal text's width.
 use super::*;
 impl Walk<'_> {
-    pub(crate) fn marker(&mut self, owner: NodeId, content: Rect, anchor: Rect, items: Range<u32>) -> Range<u32> {
+    /// Reads out the marker of `owner`, the element of box `node`, before `items`, what's in it: its border box is
+    /// `rect`, and its content box `content`. It goes outside its borders, beside its first line, and in beside a
+    /// float as far as that line is.
+    pub(crate) fn marker(
+        &mut self,
+        (owner, node): (NodeId, crate::flow::NodeId),
+        content: Rect,
+        rect: Rect,
+        items: Range<u32>,
+    ) -> Range<u32> {
+        let of = node;
         let Some(leaf) = self.info[owner.index()].marker.map(LeafAt::get) else {
             return items;
         };
@@ -11,12 +21,23 @@ impl Walk<'_> {
         let width = full_width(&p);
         let height = p.height;
         let baseline = p.lines.first().map_or(0.0, |l| l.baseline);
-        let y = first_baseline(self.out, self.styles, items.clone()).map_or(content.y, |y| y - baseline);
+        let line = first_line(self.out, self.styles, items.clone());
+        let y = line.map_or(content.y, |l| l.baseline - baseline);
         let rtl = self
             .styles
             .get(owner)
             .is_some_and(|s| s.direction == TextDirection::Rtl);
-        let x = if rtl { anchor.right() } else { anchor.x - width };
+        // A float in the item moves its text and not its marker: only those around it are looked for.
+        let beside = match line {
+            Some(l) if !l.inset => [None; 2],
+            _ => self.beside_floats(of, rect, Rect::new(content.x, y, content.w, height)),
+        };
+        let x = match (rtl, beside) {
+            (true, [_, None]) => rect.right(),
+            (true, [_, Some(edge)]) => rect.right() - (content.right() - edge).max(0.0),
+            (false, [None, _]) => rect.x - width,
+            (false, [Some(edge), _]) => rect.x - width + (edge - content.x).max(0.0),
+        };
         let text = self.text(leaf, Rect::new(x, y, width, height), false, None);
         self.reach(y + height);
         let node = self.leaves[leaf].node;
@@ -37,8 +58,70 @@ impl Walk<'_> {
         self.flow.truncate(base);
         marker.start..self.out.items.len() as u32
     }
+
+    /// The sides of the floats that `line`, the first line of a list item, is beside: those held by the boxes around
+    /// the item, box `node` at `rect`, in its formatting context. (Not those in a block before the item, which reach
+    /// out of it: the marker is drawn over one.)
+    fn beside_floats(&self, node: crate::flow::NodeId, rect: Rect, line: Rect) -> [Option<f32>; 2] {
+        let mut beside = [None::<f32>; 2];
+        if self.plain || self.cols.is_some() {
+            return beside;
+        }
+        let boxes = self.boxes;
+        let (mut at, mut x, mut y) = (node, rect.x, rect.y);
+        while let Some(parent) = boxes.parent(at) {
+            // Where the box around it is.
+            let l = boxes.layout(at);
+            (x, y) = (x - l.location.x, y - l.location.y);
+            for &kid in boxes.kids_of(parent) {
+                let float = boxes.style(kid).float;
+                if float == crate::flow::Float::None {
+                    continue;
+                }
+                let l = boxes.layout(kid);
+                let (top, bottom) = (
+                    y + l.location.y - l.margin.top,
+                    y + l.location.y + l.size.height + l.margin.bottom,
+                );
+                if bottom <= line.y || top >= line.bottom() {
+                    continue;
+                }
+                if float == crate::flow::Float::Left {
+                    let edge = x + l.location.x + l.size.width + l.margin.right;
+                    beside[0] = Some(beside[0].map_or(edge, |e| e.max(edge)));
+                } else {
+                    let edge = x + l.location.x - l.margin.left;
+                    beside[1] = Some(beside[1].map_or(edge, |e| e.min(edge)));
+                }
+            }
+            if !lets_floats_in(boxes.style(parent)) {
+                break;
+            }
+            at = parent;
+        }
+        beside
+    }
 }
-fn first_baseline(out: &LayoutResult, styles: &Styles, items: Range<u32>) -> Option<f32> {
+
+/// Whether the floats around a box are around what's in it too: it's a block with no formatting context of its own.
+fn lets_floats_in(s: &crate::flow::Style) -> bool {
+    use crate::flow::{AlignContentKeyword, Display, Float, Position};
+    s.display == Display::Block
+        && s.float == Float::None
+        && !matches!(s.position, Position::Absolute | Position::Fixed)
+        && !(s.overflow.x.is_scroll_container() || s.overflow.y.is_scroll_container())
+        && !s.contain.establishes_independent_formatting_context()
+        && s.align_content.keyword == AlignContentKeyword::Normal
+}
+
+/// A list item's first line: where its baseline is, and whether a float is beside it.
+#[derive(Clone, Copy)]
+struct First {
+    baseline: f32,
+    inset: bool,
+}
+
+fn first_line(out: &LayoutResult, styles: &Styles, items: Range<u32>) -> Option<First> {
     for item in &out.items[items.start as usize..items.end as usize] {
         match *item {
             Item::Text(i) => {
@@ -47,7 +130,10 @@ fn first_baseline(out: &LayoutResult, styles: &Styles, items: Range<u32>) -> Opt
                     continue;
                 }
                 if let Some(line) = text.paragraph.lines.first() {
-                    return Some(text.rect.y + line.baseline);
+                    return Some(First {
+                        baseline: text.rect.y + line.baseline,
+                        inset: line.inset != [0.0; 2],
+                    });
                 }
             }
             Item::Box(i) => {
@@ -58,8 +144,8 @@ fn first_baseline(out: &LayoutResult, styles: &Styles, items: Range<u32>) -> Opt
                 {
                     continue;
                 }
-                if let Some(y) = first_baseline(out, styles, b.children.clone()) {
-                    return Some(y);
+                if let Some(line) = first_line(out, styles, b.children.clone()) {
+                    return Some(line);
                 }
             }
         }

@@ -507,3 +507,57 @@ fn a_break_that_clears_floats_draws_as_a_fresh_frame() {
     }
     step(&mut doc, |doc| _ = doc.set_class(d, "big", true));
 }
+
+/// A list item's marker goes beside the floats its item's first line is beside, and outside its borders, as the floats,
+/// the item's text and its borders change.
+#[test]
+fn a_marker_beside_a_float_draws_as_a_fresh_frame() {
+    let html = r#"<html><head><style>
+        body { margin: 8px; width: 300px; font-size: 16px; line-height: 20px; background: white }
+        .f { float: left; width: 30px; height: 24px; background: #08a }
+        .right { float: right } .off { display: none } .wide { width: 50px } .tall { height: 70px }
+        .edge { border: 5px solid #c80; padding-left: 9px } .rtl { direction: rtl }
+        li { margin-left: 20px }
+    </style></head><body>
+        <ul id="u" style="margin: 0; padding: 0"><div class="f" id="f"></div><li id="a"></li><li id="b">two</li>
+            <li id="c"><div class="f" id="g"></div><p>three</p></li><li id="d"></li></ul>
+    </body></html>"#;
+    let mut doc = Document::from_html("markers.html", html);
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let [u, f, g, a, b, c, d] = ["u", "f", "g", "a", "b", "c", "d"].map(|id| doc.element_by_id(id).unwrap());
+    // Where the first letters of the markers are: past the float around the items, not past one of the item's own.
+    let marks = |doc: &Document| -> Vec<f32> {
+        let texts = &doc.current().unwrap().layout.texts;
+        let marks = texts.iter().filter(|t| t.content.text.starts_with('•'));
+        marks.map(|t| t.rect.right()).collect()
+    };
+    assert_eq!(marks(&doc), [38.0, 38.0, 28.0, 28.0]);
+    for (node, name) in [
+        (f, "wide"),
+        (f, "tall"),
+        (a, "edge"),
+        (b, "edge"),
+        (f, "right"),
+        (u, "rtl"),
+        (g, "off"),
+        (f, "off"),
+        (c, "edge"),
+        (g, "tall"),
+    ] {
+        for on in [true, false, true] {
+            step(&mut doc, |doc| _ = doc.set_class(node, name, on));
+        }
+    }
+    for (node, name) in [
+        (f, "off"),
+        (u, "rtl"),
+        (f, "right"),
+        (g, "off"),
+        (f, "wide"),
+        (f, "tall"),
+    ] {
+        step(&mut doc, |doc| _ = doc.set_class(node, name, false));
+    }
+    step(&mut doc, |doc| _ = doc.set_class(d, "off", true));
+}
