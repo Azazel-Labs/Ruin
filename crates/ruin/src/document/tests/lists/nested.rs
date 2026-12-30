@@ -258,3 +258,26 @@ fn a_list_directly_in_a_list_leaves_the_outer_lists_numbers_alone() {
     step(&mut d, |_| {});
     assert_eq!(marks(&d, &["a", "b", "c", "d"]), "1. 2. 7. 8. ");
 }
+
+/// A `<menu>` is an unordered list as `<ul>` is, says HTML: marks, numbers, indents and margins, wherever each is in the
+/// other or in an `<ol>`.
+#[test]
+fn a_menu_is_a_list_as_ul_is() {
+    let page = "<LIST><li id='a'>Cut</li><li id='b'>Copy<LIST id='in'><li id='c'>Text</li><li id='d'>Style<ul><li id='e'>One</li></ul>\
+                </li></LIST></li></LIST><ol><li id='f'>First<LIST><li id='g'>x</li></LIST></li><li id='h'>Next</li></ol>\
+                <LIST id='n' style='list-style:decimal'><li id='i'>1</li><li id='j'>2</li></LIST><p id='p'>After</p>";
+    let of = |list: &str| {
+        let mut d = Document::from_html("menu.html", &page.replace("LIST", list));
+        step(&mut d, |_| {});
+        assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
+        d
+    };
+    let (menu, ul) = (of("menu"), of("ul"));
+    for n in ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"] {
+        assert_eq!(mark(&menu, n), mark(&ul, n), "{n}");
+    }
+    for n in ["a", "in", "e", "g", "n", "j", "p"] {
+        assert_eq!(menu.element_rect(id(&menu, n)), ul.element_rect(id(&ul, n)), "{n}");
+    }
+    assert_eq!(["a", "c", "e", "j"].map(|n| mark(&menu, n)), ["• ", "◦ ", "▪ ", "2. "]);
+}

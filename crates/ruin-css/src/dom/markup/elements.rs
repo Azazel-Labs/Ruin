@@ -70,6 +70,7 @@ pub const ELEMENTS: &[ElementSpec] = &[
     el("dd", "Block container: a description, indented 40px"),
     el("ul", "Unordered list with native markers"),
     el("ol", "Ordered list with native counter numbering"),
+    el("menu", "Unordered list of commands, marked as `ul` is"),
     el("li", "Block container"),
     el("p", "Paragraph"),
     el(
