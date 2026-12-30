@@ -134,10 +134,46 @@ local function nearest(count, at, is_it)
     end
 end
 
---- Where what was drawn as row `i` is in `list` now, or nil when it's gone: that table itself, or in a list that's made
---- anew each time, one that shows the same.
-local function row_now(kept, fields, list, i)
+--- Where the fields in `key` are in `fields`, or nil when there are none, and for a key that's worked out from a whole table:
+--- that says nothing more than that it's the same table.
+local function key_places(key, fields, was)
+    local places = {}
+    for k, name in ipairs(key) do
+        if name == "" and #fields == 0 and type(was) ~= "table" then
+            places[k] = 1
+        end
+        for f = 1, #fields do
+            if fields[f] == name then
+                places[k] = f
+            end
+        end
+        if not places[k] then
+            return nil
+        end
+    end
+    return places[1] and places
+end
+
+--- Where what was drawn as row `i` is in `list` now, or nil when it's gone. The fields in `key` alone say which it is. Without
+--- any, it's that table itself, or in a list that's made anew each time, one that shows the same.
+local function row_now(kept, fields, list, i, key)
     local was, width = kept.rows[i], kept.width
+    local places = key_places(key, fields, was)
+    if places then
+        return nearest(#list, i, function(at)
+            local row = list[at]
+            for _, f in ipairs(places) do
+                local cell = row
+                if #fields > 0 then
+                    cell = type(row) == "table" and row[fields[f]] or nil
+                end
+                if cell ~= (kept.cells[(i - 1) * width + f] or nil) then
+                    return false
+                end
+            end
+            return true
+        end)
+    end
     local found = nearest(#list, i, function(at) return rawequal(list[at], was) end)
     if found or #list == 0 then
         return found
@@ -154,28 +190,36 @@ local function row_now(kept, fields, list, i)
         end
         same_tables = same_tables or here[row] == true
     end
-    if not same_tables then
-        found = nearest(#list, i, function(at) return alike(kept, fields, list[at], i) == width end)
-        if found then
-            return found
-        end
+    if same_tables and type(was) == "table" then
+        return nil -- The list still has its own tables, so one that looks like it is another.
+    end
+    found = nearest(#list, i, function(at) return alike(kept, fields, list[at], i) == width end)
+    if found or key[1] then
+        return found
     end
     -- It changed where it is, unless what's there now is another. A cheaper lamp is still that lamp, and a bell isn't.
     local there = list[i]
     if there == nil or before[there] then
         return nil
     end
-    if not same_tables then
-        for other = 1, #kept.rows do
-            if alike(kept, fields, there, other) == width then
-                return nil
-            end
+    for other = 1, #kept.rows do
+        if alike(kept, fields, there, other) == width then
+            return nil
         end
     end
     return (#fields == 0 or alike(kept, fields, there, i) * 2 >= width) and i or nil
 end
 
-local origin = ffi.new "RuinOrigin"
+local origin, key_field = ffi.new "RuinOrigin", ffi.new "RuinStr"
+
+--- The fields that say which item argument `i` is from, which its list's `data-key` reads.
+local function key_of(model, i)
+    local key = {}
+    while C.ruin_model_call_key(model, i - 1, #key, key_field) do
+        key[#key + 1] = text(key_field)
+    end
+    return key
+end
 
 --- The arguments of a handler, and how many. Nil when one is an item, or the row of one, that its list no longer has: the
 --- game may have changed the list since the page was drawn, and what was pressed is what was drawn.
@@ -187,7 +231,7 @@ local function pressed(self, call)
             local kept = self.shown.rows[name]
             if kept and (is_row or origin.part == K.RUIN_PART_ITEM and call.args[i - 1].kind == K.RUIN_VALUE_RECORD) then
                 local list = self.state[name] or {}
-                local now = row_now(kept, self.shown.fields[name], list, tonumber(origin.row) + 1)
+                local now = row_now(kept, self.shown.fields[name], list, tonumber(origin.row) + 1, key_of(self.model, i))
                 if not now then
                     return nil
                 end

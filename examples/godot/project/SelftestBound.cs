@@ -53,6 +53,8 @@ public partial class SelftestBound : RuinPage
 
     private void Drop(int row) => Calls.Add($"drop {row}");
 
+    private void Keep(Thing thing, int row) => Calls.Add($"keep {thing.Name} {thing.Price} {row}");
+
     private void Take(string key, Thing thing, int price) => Calls.Add($"take {key} {thing.Name} {price}");
 
     private void Heal(Hero hero, int by = 5) => hero.Health += by;

@@ -185,16 +185,16 @@ internal sealed class PageBinder
     // Calling its methods.
 
     /// <summary>Which of the page's values an argument is from: see <c>origin</c> in data.rs.</summary>
-    private readonly record struct Origin(string Part, string Name, int Row, string Field)
+    private readonly record struct Origin(string Part, string Name, int Row, string Field, string[] Key)
     {
         public static Origin Of(Godot.Collections.Array all, int i)
         {
             if (i >= all.Count || all[i].VariantType == Variant.Type.Nil)
             {
-                return new Origin("", "", -1, "");
+                return new Origin("", "", -1, "", Array.Empty<string>());
             }
             var from = all[i].AsGodotArray();
-            return new Origin(from[0].AsString(), from[1].AsString(), from[2].AsInt32(), from[3].AsString());
+            return new Origin(from[0].AsString(), from[1].AsString(), from[2].AsInt32(), from[3].AsString(), from[4].AsStringArray());
         }
     }
 
@@ -214,17 +214,24 @@ internal sealed class PageBinder
                 arguments[i] = takes[i].DefaultValue;
                 continue;
             }
-            if (from.Part == "row" && _shown.TryGetValue(from.Name, out var list))
+            object? own = null;
+            // The class may have changed its list since the page was drawn, and what was pressed may be gone. A plain value is
+            // itself, wherever it came from.
+            if (from.Part is "row" or "item" or "field" && _shown.TryGetValue(from.Name, out var list)
+                && (from.Part == "row" || IsRecord(given[i], out _)
+                    || from.Part == "field" && list.Object(from.Row, from.Field) is object field && !Values.IsPlain(field.GetType())))
             {
-                // The class may have changed its list since the page was drawn, and what was pressed may be gone.
-                int now = list.RowNow(from.Row);
+                int now = list.RowNow(from.Row, from.Key, out own);
                 if (now < 0)
                 {
                     return default;
                 }
-                given[i] = now;
+                if (from.Part == "row")
+                {
+                    given[i] = now;
+                }
             }
-            if (!Read(given[i], from, takes[i].ParameterType, out arguments[i]))
+            if (!Read(given[i], from, own, takes[i].ParameterType, out arguments[i]))
             {
                 bool whole = arguments[i] is not null && Values.IsNumber(takes[i].ParameterType);
                 object what = arguments[i]?.GetType().Name ?? (object)given[i];
@@ -236,17 +243,20 @@ internal sealed class PageBinder
         return Values.ToVariant(Values.Plain(method.Invoke(_page, BindingFlags.DoNotWrapExceptions, null, arguments, null)));
     }
 
-    /// <summary>A value of the page's as a <paramref name="type"/>. A record is the game's own object that it shows.</summary>
-    private bool Read(Variant value, Origin from, Type type, out object? read)
+    /// <summary>
+    /// A value of the page's as a <paramref name="type"/>. A record is the game's own object that it shows, and
+    /// <paramref name="now"/> the item it's from, if that was looked for.
+    /// </summary>
+    private bool Read(Variant value, Origin from, object? now, Type type, out object? read)
     {
         if (IsRecord(value, out string tag))
         {
             string[] at = tag.Split(':');
-            read = _shown.TryGetValue(at[0], out var shown) ? shown.Object(at.Length > 1 ? int.Parse(at[1]) : -1) : null;
+            read = now ?? (_shown.TryGetValue(at[0], out var shown) ? shown.Object(at.Length > 1 ? int.Parse(at[1]) : -1) : null);
             return read is null ? !type.IsValueType : type.IsInstanceOfType(read);
         }
         if (from.Part is "field" or "value" && _shown.TryGetValue(from.Name, out var of)
-            && of.Object(from.Row, from.Field) is object own && !Values.IsPlain(own.GetType()))
+            && (now is null ? of.Object(from.Row, from.Field) : Shown.At(now, from.Field)) is object own && !Values.IsPlain(own.GetType()))
         {
             read = own;
             return type.IsInstanceOfType(own);
@@ -302,37 +312,59 @@ internal sealed class PageBinder
         public object? Object(int i) => _records.ElementAtOrDefault(Math.Max(i, 0));
 
         /// <summary>The class's own at a field of a row, or for a value that's no list, of that.</summary>
-        public object? Object(int i, string field)
+        public object? Object(int i, string field) => At(_kind == Kind.Plain ? Member.Get(_of._page) : Object(i), field);
+
+        public static object? At(object? own, string field)
         {
-            object? own = _kind == Kind.Plain ? Member.Get(_of._page) : Object(i);
             return own is null || field.Length == 0 ? own : ReadField(own, field, Member.Find(own.GetType(), field));
         }
 
         /// <summary>
-        /// Where what was drawn as row <paramref name="row"/> is in the list now, or -1: the object itself, or in a list that's
-        /// made anew each time, one that shows the same.
+        /// Where what was drawn as row <paramref name="row"/> is in the list now, or -1, and what's there. The fields in
+        /// <paramref name="key"/> alone say which it is. Without any, it's the object itself, or in a list that's made anew each
+        /// time, one that shows the same.
         /// </summary>
-        public int RowNow(int row)
+        public int RowNow(int row, string[] key, out object? record)
         {
+            int at = Find(row, key, out var now);
+            record = at < 0 ? null : now[at];
+            return at;
+        }
+
+        private int Find(int row, string[] key, out List<object?> found)
+        {
+            var now = found = new List<object?>();
             if (Member.Get(_of._page) is not IEnumerable list || row < 0 || row >= _records.Count)
             {
                 return -1;
             }
-            var now = list.Cast<object?>().ToList();
+            now.AddRange(list.Cast<object?>());
             object? was = _records[row];
             bool objects = was is not null and not string && !was.GetType().IsValueType;
-            if (objects && Nearest(now.Count, row, i => ReferenceEquals(now[i], was)) is >= 0 and int same)
+            // One that's worked out from a whole object says no more than that it's the same one.
+            int[] by = Array.ConvertAll(key, name => name.Length > 0 ? _fields.FindIndex(f => f.Name == name)
+                : objects || _fields.Count > 0 ? -1 : 0);
+            bool whole = by.Contains(-1);
+            if (by.Length > 0 && !whole)
             {
-                return same;
+                return Nearest(now.Count, row, i => by.All(f => Same(now[i], row, f)));
             }
-            if ((!objects || !now.Any(n => n is not null && _records.Any(r => ReferenceEquals(r, n))))
-                && Nearest(now.Count, row, i => Alike(now[i], row) == Width) is >= 0 and int alike)
+            if (objects)
+            {
+                int same = Nearest(now.Count, row, i => ReferenceEquals(now[i], was));
+                // When the list has others that were drawn, one that looks like it is another.
+                if (same >= 0 || now.Any(n => n is not null && _records.Any(r => ReferenceEquals(r, n))))
+                {
+                    return same;
+                }
+            }
+            if (Nearest(now.Count, row, i => Alike(now[i], row) == Width) is >= 0 and int alike)
             {
                 return alike;
             }
             // It changed where it is, unless what's there now is another.
-            if (row >= now.Count
-                || Enumerable.Range(0, _records.Count).Any(i => objects ? ReferenceEquals(_records[i], now[row]) : Alike(now[row], i) == Width))
+            if (whole || row >= now.Count
+                || Enumerable.Range(0, _records.Count).Any(i => Alike(now[row], i) == Width))
             {
                 return -1;
             }
@@ -343,14 +375,10 @@ internal sealed class PageBinder
         private int Width => Math.Max(_fields.Count, 1);
 
         /// <summary>How many of what the page shows of row <paramref name="row"/> is so of <paramref name="record"/> too.</summary>
-        private int Alike(object? record, int row)
-        {
-            if (_fields.Count == 0)
-            {
-                return Equals(Values.Plain(record), _cells[row]) ? 1 : 0;
-            }
-            return Enumerable.Range(0, Width).Count(f => Equals(Values.Plain(ReadField(record, f)), _cells[row * Width + f]));
-        }
+        private int Alike(object? record, int row) => Enumerable.Range(0, Width).Count(f => Same(record, row, f));
+
+        private bool Same(object? record, int row, int f)
+            => Equals(Values.Plain(_fields.Count == 0 ? record : ReadField(record, f)), _cells[row * Width + f]);
 
         private static int Nearest(int count, int row, Func<int, bool> isIt)
         {

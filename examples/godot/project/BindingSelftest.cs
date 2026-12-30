@@ -168,6 +168,20 @@ public partial class BindingSelftest : Node
         Check("the rows and entries that were pressed", string.Join(",", page.Calls), "drop 0,take a Saw 8");
         page.Calls.Clear();
 
+        // Another in its place that's like it doesn't get its press. A `data-key` alone says which it is.
+        page.Shop.Clear();
+        page.Shop.AddRange([new("Lamp", 12), new("Rope", 3)]);
+        await Frames();
+        page.Shop[1] = new("Rope 2", 3);
+        page["drop-Rope"].Activate();
+        page["keep-Rope"].Activate();
+        page.Shop[1] = new("Rope", 99);
+        page["drop-Rope"].Activate();
+        page["keep-Rope"].Activate();
+        Check("only what was pressed", string.Join(",", page.Calls), "keep Rope 99 1");
+        page.Calls.Clear();
+        await Frames();
+
         page["heal"].Activate();
         Check("a call with its optional argument and without", page["calls"].Text, "5g 5! 5 5x2");
         page["hits"].Activate();

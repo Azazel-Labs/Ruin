@@ -308,7 +308,7 @@ public:
             for (size_t i = 0; i < next.arg_count && !gone; ++i) {
                 RuinOrigin from;
                 const bool known = ruin_model_call_origin(model, i, &from);
-                gone = !read_argument(next.args[i], known ? &from : nullptr, arguments[i]);
+                gone = !read_argument(next.args[i], known ? &from : nullptr, i, arguments[i]);
             }
             if (gone) continue;
             std::string wrong;
@@ -672,10 +672,10 @@ private:
 
     // Calling its methods.
 
-    /// Reads an argument, which is `from` one of the page's values. False when it's an item, or the row of one, that its
-    /// list no longer has: the game may have changed the list since the page was drawn, and what was pressed is what was
-    /// drawn.
-    bool read_argument(const RuinModelValue &given, const RuinOrigin *from, Argument &out) {
+    /// Reads argument `i` of a handler, which is `from` one of the page's values. False when it's an item, or the row of
+    /// one, that its list no longer has: the game may have changed the list since the page was drawn, and what was pressed
+    /// is what was drawn.
+    bool read_argument(const RuinModelValue &given, const RuinOrigin *from, size_t i, Argument &out) {
         out.value.read(given);
         if (!from) return true;
         Shown *s = shown_as(std::string(from->name.ptr, from->name.len));
@@ -688,7 +688,7 @@ private:
         const bool record = in_list ? s->of_records : s->member->holds == Holds::Record;
         if (from->part != RUIN_PART_ROW && !record) return true;
         if (in_list) {
-            const size_t row = find_row(*s, from->row);
+            const size_t row = find_row(*s, from->row, key_of(*s, i));
             if (from->part == RUIN_PART_ROW) out.value.set_number(static_cast<double>(row));
             if (row == NONE) return is_plain(*s, from->row, field);
             at = engine.row(s->at, row);
@@ -716,33 +716,50 @@ private:
         return false;
     }
 
-    /// Where what was drawn as row `drawn` of a list is in it now, or `NONE`.
-    size_t find_row(Shown &s, size_t drawn) {
+    /// Which of the fields that the page shows of a list's rows the list's `data-key` reads, for argument `i` of a handler.
+    /// None without a key, and `NONE` for the whole record, as in `id_of(item)`.
+    std::vector<size_t> key_of(const Shown &s, size_t i) {
+        std::vector<size_t> key;
+        RuinStr name;
+        for (size_t k = 0; ruin_model_call_key(model, i, k, &name); ++k) {
+            size_t f = 0;
+            while (f < s.fields.size() && !same_text(name, s.fields[f].name)) ++f;
+            const bool itself = name.len == 0 && !s.of_records;
+            key.push_back(itself ? 0 : f == s.fields.size() ? NONE : f);
+        }
+        return key;
+    }
+
+    /// Where what was drawn as row `drawn` of a list is in it now, or `NONE`. The fields in `key`, if any, alone say which it
+    /// is.
+    size_t find_row(Shown &s, size_t drawn, const std::vector<size_t> &key) {
         const size_t count = engine.count(s.at);
         if (drawn >= s.rows) return NONE;
+        // One that's worked out from a whole record says no more than that it's the same one.
+        const bool whole = std::find(key.begin(), key.end(), NONE) != key.end();
+        if (!key.empty() && !whole) return nearest(count, drawn, [&](size_t row) { return alike(s, row, drawn, key) == key.size(); });
         const size_t width = std::max<size_t>(s.fields.size(), 1);
         const void *object = s.of_records ? s.objects[drawn] : nullptr;
         const auto object_at = [&](size_t row) -> const void * {
             const Object it = engine.record(engine.row(s.at, row));
             return it.stays ? it.at : nullptr;
         };
-        const auto was_drawn = [&](const void *it) { return std::find(s.objects.begin(), s.objects.end(), it) != s.objects.end(); };
-        // The object itself. In a list that's made anew each time, with none of those that were drawn, one that shows the
-        // same.
-        bool anew = true;
+        const auto was_drawn = [&](const void *it) { return it && std::find(s.objects.begin(), s.objects.end(), it) != s.objects.end(); };
+        // The object itself. When the list has others that were drawn, one that looks like it is another.
         if (object) {
             const size_t at = nearest(count, drawn, [&](size_t row) { return object_at(row) == object; });
             if (at != NONE) return at;
-            for (size_t row = 0; row < count && anew; ++row) anew = !was_drawn(object_at(row));
+            for (size_t row = 0; row < count; ++row) {
+                if (was_drawn(object_at(row))) return NONE;
+            }
         }
-        if (anew) {
-            const size_t at = nearest(count, drawn, [&](size_t row) { return alike(s, row, drawn) == width; });
-            if (at != NONE) return at;
-        }
+        // In a list that's made anew each time, one that shows the same.
+        const size_t at = nearest(count, drawn, [&](size_t row) { return alike(s, row, drawn) == width; });
+        if (at != NONE || whole) return at;
         // It changed where it is, unless what's there now is another. A cheaper lamp is still that lamp, and a bell isn't.
         if (drawn >= count) return NONE;
         for (size_t other = 0; other < s.rows; ++other) {
-            if (object ? s.objects[other] == object_at(drawn) : alike(s, drawn, other) == width) return NONE;
+            if (alike(s, drawn, other) == width) return NONE;
         }
         return (width == 1 && !object) || alike(s, drawn, drawn) * 2 >= width ? drawn : NONE;
     }
@@ -755,13 +772,15 @@ private:
         return NONE;
     }
 
-    /// How many of the values that the page shows of what was drawn as row `drawn` are so of row `row` now.
-    size_t alike(Shown &s, size_t row, size_t drawn) {
+    /// How many of the values that the page shows of what was drawn as row `drawn` are so of row `row` now, of the fields in
+    /// `only` if there are any.
+    size_t alike(Shown &s, size_t row, size_t drawn, const std::vector<size_t> &only = {}) {
         const Place at = engine.row(s.at, row);
         const size_t width = std::max<size_t>(s.fields.size(), 1);
         const Object record = s.of_records ? engine.record(at) : Object();
         size_t same = 0;
-        for (size_t f = 0; f < width; ++f) {
+        for (size_t i = 0; i < (only.empty() ? width : only.size()); ++i) {
+            const size_t f = only.empty() ? i : only[i];
             if (s.of_records) {
                 read_field(s.fields[f], record);
             } else {

@@ -1101,6 +1101,7 @@ RuinStatus ruin_answer_fail(RuinAnswer *answer, RuinStr message);
 RuinStatus ruin_model_handler(RuinModel *model, RuinStr name, size_t arg_count);
 bool ruin_model_next_call(RuinModel *model, RuinCall *call);
 bool ruin_model_call_origin(RuinModel *model, size_t arg, RuinOrigin *origin);
+bool ruin_model_call_key(RuinModel *model, size_t arg, size_t i, RuinStr *field);
 RuinStr ruin_model_take_problems(RuinModel *model);
 
 RuinChange ruin_model_set_list(RuinModel *model, RuinStr name, const RuinStr *fields, size_t field_count, const RuinModelValue *values, size_t row_count);

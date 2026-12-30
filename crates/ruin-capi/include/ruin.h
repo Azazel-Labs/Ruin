@@ -6735,12 +6735,26 @@ bool ruin_model_next_call(RuinModel *model, RuinCall *call);
 
 // Which of the model's values argument `arg` of the call that `ruin_model_next_call` gave last is from. False for one
 // that's worked out, `gold + 1`, or written in the markup. The program may have changed its list since the page was drawn, so
-// a row is that of what was pressed as the page has it: look for it before using it.
+// a row is that of what was pressed as the page has it: look for it before using it, by its key if the list has one
+// (`ruin_model_call_key`).
 //
 // `origin`'s strings last until `ruin_model_next_call` is called again, or the model is freed.
 // Safety:
 // `model` is null or live and exclusive on its owning thread; `origin` is null or writable.
 bool ruin_model_call_origin(RuinModel *model, size_t arg, RuinOrigin *origin);
+
+// Field `i` of those that say which item an argument is from: what the `data-key` of its list reads, `id` for
+// `data-key="item.id"`, and empty for the item itself. The item that was pressed is the one with the same in all of them,
+// whatever else about it has changed, and gone when there's none. `arg` is as for `ruin_model_call_origin`. False past the
+// last, which is at once in a list without a `data-key`:
+//
+//     RuinStr field;
+//     for (size_t i = 0; ruin_model_call_key(model, arg, i, &field); i++) add_field(key, field);
+//
+// `field` lasts until `ruin_model_next_call` is called again, or the model is freed.
+// Safety:
+// `model` is null or live and exclusive on its owning thread; `field` is null or writable.
+bool ruin_model_call_key(RuinModel *model, size_t arg, size_t i, RuinStr *field);
 
 // What went wrong while the page's bindings ran since this was last asked, a line for each: a function that failed, or a
 // handler. Each line starts with the place in the page. Empty when nothing did, and valid until the next model call.

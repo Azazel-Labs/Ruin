@@ -239,6 +239,7 @@ class Pages(unittest.TestCase):
             page["shop"] = [kind(item) for item in (Item(1, "Lamp", 12), Item(2, "Rope", 5))[-shown:]]
             page.handler("buy")(given.append)
             page.handler("number")(given.append)
+            page.function("slug")(lambda item: (item["name"] if isinstance(item, dict) else item.name).lower())
             page.update(400, 300)
             page.click(f"b{shown - 1}")
             page.click(f"n{shown - 1}")
@@ -250,30 +251,35 @@ class Pages(unittest.TestCase):
             self.assertIs(item, page["shop"][i])
             return item["name"] if isinstance(item, dict) else item.name
 
-        def reused(shop, item):
-            of = shop[-1] if isinstance(shop[-1], dict) else vars(shop[-1])
-            of.update(id=9, name="Poison")
-            return shop
+        def changed(**to):
+            def change(shop, item):
+                (shop[-1] if isinstance(shop[-1], dict) else vars(shop[-1])).update(to)
+                return shop
+
+            return change
 
         changes = [
-            # What changes, of how many items, and what the handlers get with a key and without.
-            (lambda shop, item: [*shop[:-1], item(9, "Poison", 5)], 2, None, None),
-            (lambda shop, item: [*shop[:-1], item(2, "Rope", 4)], 2, "Rope", None),
-            (lambda shop, item: [item(2, "Cord", 9, "gift"), *shop[:-1]], 2, "Cord", None),
-            (lambda shop, item: [item(1, "Lamp", 11), item(2, "Rope", 4)], 2, "Rope", "Rope"),
-            (lambda shop, item: shop[:-1], 2, None, None),
+            # What changes, of how many items, and what the handlers get with a key, without one, and with one
+            # that a function makes of the whole item: that goes by the object, or by one that's the same in all.
+            (lambda shop, item: [*shop[:-1], item(9, "Poison", 5)], 2, None, None, None),
+            (lambda shop, item: [*shop[:-1], item(2, "Rope", 4)], 2, "Rope", None, None),
+            (lambda shop, item: [item(2, "Cord", 9, "gift"), *shop[:-1]], 2, "Cord", None, None),
+            (lambda shop, item: [item(1, "Lamp", 11), item(2, "Rope", 4)], 2, "Rope", "Rope", None),
+            (lambda shop, item: [item(1, "Lamp", 12), item(2, "Rope", 5)], 2, "Rope", "Rope", "Rope"),
+            (lambda shop, item: shop[:-1], 2, None, None, None),
+            (changed(price=4, kind="gift"), 2, "Rope", "Rope", "Rope"),
             # All of it is new, so without a key one that's like it can only be taken for it.
-            (lambda shop, item: [item(9, "Poison", 5)], 1, None, "Poison"),
-            (lambda shop, item: [item(2, "Rope", 4)], 1, "Rope", "Rope"),
-            (lambda shop, item: [item(2, "Cord", 9, "gift")], 1, "Cord", None),
+            (lambda shop, item: [item(9, "Poison", 5)], 1, None, "Poison", None),
+            (lambda shop, item: [item(2, "Rope", 4)], 1, "Rope", "Rope", None),
+            (lambda shop, item: [item(2, "Cord", 9, "gift")], 1, "Cord", None, None),
             # An object that's used again for another item.
-            (reused, 2, None, "Poison"),
+            (changed(id=9, name="Poison"), 2, None, "Poison", "Poison"),
         ]
-        for i, (change, shown, keyed, bare) in enumerate(changes):
+        for i, (change, shown, *expected) in enumerate(changes):
             for kind in (lambda item: item), (lambda item: dict(vars(item))):
-                for key, expected in ('data-key="item.id"', keyed), ("", bare):
+                for key, name in zip(('data-key="item.id"', "", 'data-key="slug(item)"'), expected):
                     with self.subTest(change=i, key=key, kind=type(kind(Item(1, "", 0))).__name__):
-                        self.assertEqual(got(key, change, shown, kind), expected)
+                        self.assertEqual(got(key, change, shown, kind), name)
 
     def test_whole_values_and_plain_ones(self):
         class Color(enum.Enum):

@@ -163,7 +163,8 @@ fn call(name: &str, args: &[Data], origins: &VarArray) -> [Variant; 2] {
     ["call".to_variant(), named.to_variant()]
 }
 
-/// Which of the page's values an argument is from: what it is of it, the value's name, the row, and the field.
+/// Which of the page's values an argument is from: what it is of it, the value's name, the row, the field, and the fields
+/// that say which row it is, which the list's `data-key` reads.
 fn origin(of: &Option<Origin>) -> Variant {
     let Some(o) = of else { return Variant::nil() };
     let (part, field) = match &o.part {
@@ -173,11 +174,13 @@ fn origin(of: &Option<Origin>) -> Variant {
         Part::Value(f) => ("value", &**f),
     };
     let row = i64::try_from(o.row).unwrap_or(-1);
+    let key: PackedStringArray = o.key.iter().map(|f| GString::from(&**f)).collect();
     varray![
         &part.to_variant(),
         &o.name.to_string().to_variant(),
         &row.to_variant(),
-        &field.to_variant()
+        &field.to_variant(),
+        &key.to_variant()
     ]
     .to_variant()
 }

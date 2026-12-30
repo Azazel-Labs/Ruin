@@ -87,7 +87,8 @@ def finish(book):
   text are plain, a whole number is an `int`, and an `Enum` member is its value.
 - **A press is for what was drawn,** also when the list has changed since. A row's number, `buy(i)`, is the one the item has by
   now, and nothing is called for an item that's gone. In a list with a `data-key`, the item is the one with the same key,
-  whatever else has changed.
+  whatever else has changed. Have the key read the item's fields, `item.id` or `slug(item.name)`: one that a function makes of the
+  whole item, `slug(item)`, goes by the object itself, or by one that's the same in all.
 - **Without a `data-key`, an object is found by which one it is,** so two that are equal stay two, and another in its place
   isn't it. In a list that you make anew each time, all of whose objects are new, it's found by what it shows, and the handler
   gets the new object. An item that's like the one that was pressed can then get its press, so give such a list a

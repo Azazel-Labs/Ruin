@@ -11608,13 +11608,32 @@
     {
      "kind": "function",
      "name": "ruin_model_call_origin",
-     "docs": "Which of the model's values argument `arg` of the call that `ruin_model_next_call` gave last is from. False for one\nthat's worked out, `gold + 1`, or written in the markup. The program may have changed its list since the page was drawn, so\na row is that of what was pressed as the page has it: look for it before using it.\n\n`origin`'s strings last until `ruin_model_next_call` is called again, or the model is freed.\n# Safety\n`model` is null or live and exclusive on its owning thread; `origin` is null or writable.",
+     "docs": "Which of the model's values argument `arg` of the call that `ruin_model_next_call` gave last is from. False for one\nthat's worked out, `gold + 1`, or written in the markup. The program may have changed its list since the page was drawn, so\na row is that of what was pressed as the page has it: look for it before using it, by its key if the list has one\n(`ruin_model_call_key`).\n\n`origin`'s strings last until `ruin_model_next_call` is called again, or the model is freed.\n# Safety\n`model` is null or live and exclusive on its owning thread; `origin` is null or writable.",
      "params": [
       {"name": "model", "type": {"pointer": "RuinModel"}, "is": "handle", "null": "refused"},
       {"name": "arg", "type": "usize"},
       {
        "name": "origin",
        "type": {"pointer": "RuinOrigin"},
+       "is": "value",
+       "direction": "out",
+       "null": "skipped",
+       "valid": {"until": "next_call", "on": "model"}
+      }
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_model_call_key",
+     "docs": "Field `i` of those that say which item an argument is from: what the `data-key` of its list reads, `id` for\n`data-key=\"item.id\"`, and empty for the item itself. The item that was pressed is the one with the same in all of them,\nwhatever else about it has changed, and gone when there's none. `arg` is as for `ruin_model_call_origin`. False past the\nlast, which is at once in a list without a `data-key`:\n\n```c\nRuinStr field;\nfor (size_t i = 0; ruin_model_call_key(model, arg, i, &field); i++) add_field(key, field);\n```\n\n`field` lasts until `ruin_model_next_call` is called again, or the model is freed.\n# Safety\n`model` is null or live and exclusive on its owning thread; `field` is null or writable.",
+     "params": [
+      {"name": "model", "type": {"pointer": "RuinModel"}, "is": "handle", "null": "refused"},
+      {"name": "arg", "type": "usize"},
+      {"name": "i", "type": "usize"},
+      {
+       "name": "field",
+       "type": {"pointer": "RuinStr"},
        "is": "value",
        "direction": "out",
        "null": "skipped",

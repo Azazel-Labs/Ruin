@@ -198,10 +198,11 @@ def _field(value: _Value, path: str | None) -> _Value:
 
 def _row_now(drawn: list[_Value], now: list[_Value], row: int, key: list[str]) -> int | None:
     """Where what was drawn as this row is in the list now, or None when it's gone. `key` has the fields that the list's
-    `data-key` reads, which alone say which item is which. Without one, an object is itself, whatever changed in it. A plain
-    value, or an object of a list that was made anew, is found by what it shows."""
+    `data-key` reads, which alone say which item is which. Without one, or with one that a function makes of the whole item
+    (an empty field), an object is itself, whatever changed in it. A plain value, or an object of a list that was made anew,
+    is found by what it shows."""
     own = getattr(drawn[row], "own", None)
-    if own is not None and not key:
+    if own is not None and (not key or "" in key):
         # The nearest, when it's there twice.
         here = [i for i, item in enumerate(now) if getattr(item, "own", None) is own]
         if here:

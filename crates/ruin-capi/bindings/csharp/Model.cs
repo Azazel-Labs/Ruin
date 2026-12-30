@@ -491,6 +491,10 @@ namespace Ruin
             public uint Part;
             public string Name, Field;
             public int Row;
+            /// <summary>The fields that say which item it is, which the list's <c>data-key</c> reads. Empty without one.</summary>
+            public string[] Key;
+            /// <summary>The item as the list has it now, once it's found.</summary>
+            public object Now;
         }
 
         Origin[] Origins(int count)
@@ -501,10 +505,27 @@ namespace Ruin
                 RuinOrigin from;
                 if (RuinNative.ruin_model_call_origin(handle, (nuint)i, &from))
                 {
-                    all[i] = new Origin { Part = from.part, Name = from.name.ToString(), Field = from.field.ToString(), Row = (int)from.row };
+                    all[i] = new Origin { Part = from.part, Name = from.name.ToString(), Field = from.field.ToString(), Row = (int)from.row, Key = KeyOf(i) };
                 }
             }
             return all;
+        }
+
+        string[] KeyOf(int argument)
+        {
+            RuinStr field;
+            int count = 0;
+            while (RuinNative.ruin_model_call_key(handle, (nuint)argument, (nuint)count, &field))
+            {
+                count++;
+            }
+            var key = count == 0 ? Array.Empty<string>() : new string[count];
+            for (int i = 0; i < count; i++)
+            {
+                RuinNative.ruin_model_call_key(handle, (nuint)argument, (nuint)i, &field);
+                key[i] = field.ToString();
+            }
+            return key;
         }
 
         /// <summary>Whether a value is <paramref name="known"/>, without making a string of it.</summary>

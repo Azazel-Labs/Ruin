@@ -279,16 +279,32 @@ impl Given {
             Part::Field(path) => Some(&**path),
         };
         let now = self.wanted.rows(self.own.as_ref()?)?;
-        let row = self.row_now(&now, from.row)?;
+        let row = self.row_now(&now, from.row, &from.key)?;
         match path {
             Some(path) => at(&now[row], path),
             None => Some(int(row)),
         }
     }
 
-    /// Where what was drawn as row `row` is in the game's list, `now`.
-    fn row_now(&self, now: &[Variant], row: usize) -> Option<usize> {
+    /// Where what was drawn as row `row` is in the game's list, `now`. The fields in `key` alone say which it is.
+    fn row_now(&self, now: &[Variant], row: usize, key: &[Rc<str>]) -> Option<usize> {
         let was = self.rows.get(row)?;
+        // By what the rows say.
+        let find = |key| {
+            let now: Vec<Data> = now.iter().map(|v| self.wanted.row(v)).collect();
+            self.var.with(|drawn| match drawn {
+                Data::List(drawn) => find_row(drawn, &now, row, key),
+                _ => None,
+            })
+        };
+        let thing = matches!(
+            was.get_type(),
+            VariantType::DICTIONARY | VariantType::ARRAY | VariantType::OBJECT
+        );
+        // A key that's worked out from a whole thing says no more than that it's the same one.
+        if !key.is_empty() && !(thing && key.iter().any(|f| f.is_empty())) {
+            return find(key);
+        }
         let is_it = |i: usize| now.get(i).is_some_and(|v| is_same(v, was));
         let most = row.max(now.len());
         let nearest = (0..=most).find_map(|by| {
@@ -298,28 +314,18 @@ impl Given {
         if nearest.is_some() {
             return nearest;
         }
-        let same_things = matches!(
-            was.get_type(),
-            VariantType::DICTIONARY | VariantType::ARRAY | VariantType::OBJECT
-        ) && self.still_there(now);
-        self.var.with(|drawn| {
-            let Data::List(drawn) = drawn else { return None };
-            if !same_things {
-                // A list that's made anew each time: by what its rows say.
-                let now: Vec<Data> = now.iter().map(|v| self.wanted.row(v)).collect();
-                return find_row::<&str>(drawn, &now, row, &[]);
-            }
-            // It's gone, unless the game put another Dictionary in its place that says nearly the same.
-            let there = now.get(row)?;
-            let another = self.rows.iter().any(|r| is_same(r, there));
-            (!another && find_row::<&str>(&drawn[row..=row], &[self.wanted.row(there)], 0, &[]).is_some())
-                .then_some(row)
-        })
+        // When the list has others that were drawn, one that looks like it is another. A list that's made anew each time has none.
+        if thing && self.still_there(now) {
+            None
+        } else {
+            find(key)
+        }
     }
 
-    /// Whether the game's list is of the same things that were drawn. A few of them say so.
+    /// Whether the game's list has some of the things that were drawn. In long lists it's only some of them that are looked for.
     fn still_there(&self, now: &[Variant]) -> bool {
-        let some = self.rows.iter().step_by(self.rows.len() / 8 + 1);
+        const MOST: usize = 20_000;
+        let some = self.rows.iter().step_by(self.rows.len() * now.len() / MOST + 1);
         some.into_iter().any(|was| now.iter().any(|v| is_same(v, was)))
     }
 }

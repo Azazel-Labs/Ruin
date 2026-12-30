@@ -285,6 +285,36 @@ func the_games_own_values(view: Hud) -> void:
 	view.activate_element("drop-Rope")
 	check("by what it says", heard.filter(func(h): return h is not Array), [2])
 
+	# A `data-key` alone says which was pressed, whatever else has changed. Without one, another among the same is another.
+	const KEYED := """<p data-for="i, row in shop" %s><button data-attr-id="'drop-' + i.name" data-on-activated="drop(row)">{{i.price}}</button></p>"""
+	for key in ["", 'data-key="i.name"']:
+		view.load_html(KEYED % key)
+		view.set_data("shop", [lamp, rope])
+		await frames()
+		heard.clear()
+		view.set_data("shop", [lamp, {"name": "Rope 2", "price": 3, "weight": 1.5, "kind": {"of": "tool"}}])
+		view.activate_element("drop-Rope")
+		view.set_data("shop", [bell, lamp, {"name": "Rope", "price": 99}])
+		view.activate_element("drop-Rope")
+		check("which was pressed, %s" % key, heard.filter(func(h): return h is not Array), [2] if key else [])
+
+	# One that a function makes of the whole Dictionary goes by the Dictionary, or by one that says the same.
+	view.set_function("id_of", func(item): return item.name)
+	var cord := {"name": "Cord", "price": 3}
+	view.load_html(KEYED % 'data-key="id_of(i)"')
+	view.set_data("shop", [lamp, cord])
+	await frames()
+	heard.clear()
+	cord.price = 99
+	view.activate_element("drop-Cord")
+	view.set_data("shop", [lamp, {"name": "Cord 2", "price": 3}])
+	view.activate_element("drop-Cord")
+	view.set_data("shop", [{"name": "Cord 2", "price": 3}])
+	view.activate_element("drop-Cord")
+	view.set_data("shop", [{"name": "Cord", "price": 3}])
+	view.activate_element("drop-Cord")
+	check("which was pressed, by the whole", heard.filter(func(h): return h is not Array), [1, 0])
+
 
 ## An element in a variable: it's a name, so it outlives its page, and what it names is looked up each time.
 func elements_to_keep() -> void:

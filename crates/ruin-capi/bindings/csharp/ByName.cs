@@ -343,7 +343,7 @@ namespace Ruin
                     {
                         values[i] = takes[i].DefaultValue;
                     }
-                    else if (from != null && IsGone(from[i], ref args[i]))
+                    else if (from != null && IsGone(ref from[i], ref args[i]))
                     {
                         return string.Empty;
                     }
@@ -369,17 +369,27 @@ namespace Ruin
             }
 
             /// <summary>
-            /// Makes a row's number, <c>row</c> in <c>item, row in items</c>, that of what was pressed as the list is now: the
-            /// game may have changed it since the page was drawn. True when it's gone, so there's nothing to do to it.
+            /// Finds the item that was pressed in the list as it is now: the game may have changed it since the page was drawn. A
+            /// row's number, <c>row</c> in <c>item, row in items</c>, becomes the one it has now. True when it's gone, so there's
+            /// nothing to do to it.
             /// </summary>
-            bool IsGone(Origin from, ref ModelValue row)
+            bool IsGone(ref Origin from, ref ModelValue value)
             {
-                if (from.Part != RuinNative.RUIN_PART_ROW || !shown.TryGetValue(from.Name, out var s))
+                bool row = from.Part == RuinNative.RUIN_PART_ROW, field = from.Part == RuinNative.RUIN_PART_FIELD;
+                if (!row && !field && from.Part != RuinNative.RUIN_PART_ITEM || !shown.TryGetValue(from.Name, out var s))
                 {
                     return false;
                 }
-                int now = s.RowNow(from.Row);
-                row = now;
+                // A plain value is itself, wherever it came from.
+                if (!row && !value.IsRecord && !(field && s.Object(from.Row, from.Field) is object own && !Scalar.Is(own.GetType())))
+                {
+                    return false;
+                }
+                int now = s.RowNow(from.Row, from.Key, out from.Now);
+                if (row)
+                {
+                    value = now;
+                }
                 return now < 0;
             }
 
@@ -391,9 +401,10 @@ namespace Ruin
                 bool part = from.Part == RuinNative.RUIN_PART_FIELD || from.Part == RuinNative.RUIN_PART_VALUE;
                 if (value.IsRecord)
                 {
-                    read = shown.TryGetValue(value.List, out s) ? s.Object(value.Row) : null;
+                    read = from.Now ?? (shown.TryGetValue(value.List, out s) ? s.Object(value.Row) : null);
                 }
-                else if (part && shown.TryGetValue(from.Name, out s) && s.Object(from.Row, from.Field) is object own
+                else if (part && shown.TryGetValue(from.Name, out s)
+                    && (from.Now == null ? s.Object(from.Row, from.Field) : Shown.At(from.Now, from.Field)) is object own
                     && !Scalar.Is(own.GetType()))
                 {
                     read = own;
@@ -500,17 +511,29 @@ namespace Ruin
                 /// <summary>The game's own at a field of a row, or for a value that's no list, of that.</summary>
                 public object Object(int row, string field)
                 {
-                    object own = kind == Kind.Value ? Now() : Object(row);
+                    return At(kind == Kind.Value ? Now() : Object(row), field);
+                }
+
+                public static object At(object own, string field)
+                {
                     return own == null || field.Length == 0 ? own : own is IDictionary d ? d[field] : Member.Find(own.GetType(), field)?.Get(own);
                 }
 
                 /// <summary>
-                /// Where what was drawn as row <paramref name="row"/> is in the list now, or -1: the object itself, or in a list
-                /// that's made anew each time, one that shows the same.
+                /// Where what was drawn as row <paramref name="row"/> is in the list now, or -1, and what's there. The fields in
+                /// <paramref name="key"/> alone say which it is. Without any, it's the object itself, or in a list that's made anew
+                /// each time, one that shows the same.
                 /// </summary>
-                public int RowNow(int row)
+                public int RowNow(int row, string[] key, out object record)
                 {
                     var now = new List<object>();
+                    int at = RowNow(row, key, now);
+                    record = at < 0 ? null : now[at];
+                    return at;
+                }
+
+                int RowNow(int row, string[] key, List<object> now)
+                {
                     if (!(Now() is IEnumerable list) || row < 0 || row >= records.Count)
                     {
                         return -1;
@@ -520,21 +543,27 @@ namespace Ruin
                         now.Add(r);
                     }
                     bool objects = records[row] != null && !records[row].GetType().IsValueType && !(records[row] is string);
+                    // One that's worked out from a whole object says no more than that it's the same one.
+                    int[] by = Array.ConvertAll(key, f => f.Length > 0 ? fields.IndexOf(f) : objects || fields.Count > 0 ? -1 : 0);
+                    bool whole = Array.IndexOf(by, -1) >= 0;
+                    if (by.Length > 0 && !whole)
+                    {
+                        return Nearest(now.Count, row, i => Alike(now[i], row, by) == by.Length);
+                    }
+                    int at;
                     if (objects)
                     {
-                        int at = Nearest(now.Count, row, i => ReferenceEquals(now[i], records[row]));
-                        if (at >= 0)
+                        at = Nearest(now.Count, row, i => ReferenceEquals(now[i], records[row]));
+                        // When the list has others that were drawn, one that looks like it is another.
+                        if (at >= 0 || now.Exists(n => n != null && records.Exists(r => ReferenceEquals(r, n))))
                         {
                             return at;
                         }
                     }
-                    if (!objects || !now.Exists(n => n != null && records.Exists(r => ReferenceEquals(r, n))))
+                    at = Nearest(now.Count, row, i => Alike(now[i], row) == Width);
+                    if (at >= 0 || whole)
                     {
-                        int at = Nearest(now.Count, row, i => Alike(now[i], row) == Width);
-                        if (at >= 0)
-                        {
-                            return at;
-                        }
+                        return at;
                     }
                     // It changed where it is, unless what's there now is another.
                     if (row >= now.Count)
@@ -543,7 +572,7 @@ namespace Ruin
                     }
                     for (int i = 0; i < records.Count; i++)
                     {
-                        if (objects ? ReferenceEquals(records[i], now[row]) : Alike(now[row], i) == Width)
+                        if (Alike(now[row], i) == Width)
                         {
                             return -1;
                         }
@@ -554,16 +583,20 @@ namespace Ruin
 
                 int Width => Math.Max(fields.Count, 1);
 
-                /// <summary>How many of what the page shows of row <paramref name="row"/> is so of <paramref name="record"/> too.</summary>
-                int Alike(object record, int row)
+                /// <summary>
+                /// How many of what the page shows of row <paramref name="row"/> is so of <paramref name="record"/> too, of the
+                /// fields <paramref name="only"/> if they're given.
+                /// </summary>
+                int Alike(object record, int row, int[] only = null)
                 {
                     if (record != null && record.GetType() != type)
                     {
                         FindFields(record, false);
                     }
                     int same = 0;
-                    for (int f = 0; f < Width; f++)
+                    for (int i = 0; i < (only?.Length ?? Width); i++)
                     {
+                        int f = only?[i] ?? i;
                         same += Scalar.Text(Read(record, f)).Equals(cells[row * Width + f].Value) ? 1 : 0;
                     }
                     return same;

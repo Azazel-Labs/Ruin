@@ -105,6 +105,7 @@ fn a_pages_names_are_found_and_its_records_say_which_they_are() {
         );
         assert!(!ruin_model_call_origin(m, 1, &mut from));
         assert!(!ruin_model_call_origin(m, 2, &mut from));
+        assert!(!ruin_model_call_key(m, 0, 0, &mut from.field));
         ruin_model_free(m);
     }
 }
@@ -117,7 +118,7 @@ fn a_call_says_which_row_and_field_its_arguments_are_from() {
         let mut d = RuinDocument::new(Document::from_html(
             "prices.html",
             r#"<p id="all"><span data-for="e, i in prices">{{i}} {{e.key}} {{e.value.price}};</span></p>
-            <div data-for="e, i in prices"><button data-on-activated="buy(i, e.value.price, gold)">Buy</button></div>"#,
+            <div data-for="e, i in prices" data-key="e.key + e.value.price"><button data-on-activated="buy(i, e.value.price, gold)">Buy</button></div>"#,
         ));
         let d = &raw mut d;
         let m = ruin_model_new(d);
@@ -157,6 +158,15 @@ fn a_call_says_which_row_and_field_its_arguments_are_from() {
         assert_eq!(of(0), (RUIN_PART_ROW, "prices".into(), 1, String::new()));
         assert_eq!(of(1), (RUIN_PART_FIELD, "prices".into(), 1, "value.price".into()));
         assert_eq!(of(2), (RUIN_PART_VALUE, "gold".into(), 0, String::new()));
+        let key = |arg, i| {
+            let mut field = view("");
+            ruin_model_call_key(m, arg, i, &mut field).then(|| said(field))
+        };
+        for arg in [0, 1] {
+            let fields = [0, 1, 2].map(|i| key(arg, i));
+            assert_eq!(fields, [Some("key".into()), Some("value.price".into()), None]);
+        }
+        assert_eq!((key(2, 0), key(3, 0)), (None, None));
         ruin_model_free(m);
     }
 }

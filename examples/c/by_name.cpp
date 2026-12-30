@@ -295,6 +295,12 @@ const Class SHOP = {"Shop",
             [](void *shop, const std::vector<ruin::Argument> &with, ruin::Value &, std::string &) {
                 static_cast<Shop *>(shop)->did += "closed " + with[0].value.to_text() + ";";
                 return true;
+            }},
+        {"NameOf", "Shop::NameOf(const Item &item)", 1,
+            [](void *, const std::vector<ruin::Argument> &with, ruin::Value &answer, std::string &) {
+                const std::string &name = static_cast<const Item *>(Tables().record(with[0].place).at)->name;
+                answer.set_text(name.data(), name.size());
+                return true;
             }}}};
 
 template <typename T>
@@ -465,6 +471,47 @@ void presses_what_was_drawn() {
     CHECK(game.said(), "");
 }
 
+/// In a list with a `data-key`, the key alone says which item was pressed.
+void presses_go_by_the_key() {
+    Game game(R"html(<body style="margin: 0; font: 16px sans-serif">
+<p id="items"><button data-for="item, i in items" data-key="item.name" data-attr-id="item.name" data-on-activated="buy(i)">{{item.name}} {{item.price}};</button></p>
+</body>)html");
+    CHECK(game.said(), "");
+    // The same item, with another price and in another place.
+    game.shop.items = {{"Map", 40}, {"Lamp", 12}, {"Rope", 9}};
+    game.press("Rope");
+    CHECK(game.text("items"), "Map 40;Lamp 12;");
+    // Another in its row, which has its price.
+    game.shop.items = {{"Map", 40}, {"Lamp 2", 12}};
+    game.press("Lamp");
+    CHECK(game.text("items"), "Map 40;Lamp 2 12;");
+    CHECK(game.said(), "");
+}
+
+/// A key that a method makes of the whole item goes by the item: an object itself, and a struct that shows the same.
+void presses_go_by_the_whole_item() {
+    Game game(R"html(<body style="margin: 0; font: 16px sans-serif">
+<p id="items"><button data-for="item, i in items" data-key="name_of(item)" data-attr-id="item.name" data-on-activated="buy(i)">{{item.name}} {{item.price}};</button></p>
+<p id="cages"><button data-for="bird, i in cages" data-key="name_of(bird)" data-attr-id="'cage-' + i" data-on-activated="praise(bird)">{{bird.name}} {{bird.price}};</button></p>
+</body>)html");
+    CHECK(game.said().find("two records") == std::string::npos ? "" : "same key", "same key"); // The two doves.
+    game.shop.items = {{"Rope", 5}, {"Lamp", 12}};
+    game.press("Lamp");
+    CHECK(game.text("items"), "Rope 5;");
+    // One that's like it.
+    game.shop.items = {{"Rope 2", 5}};
+    game.press("Rope");
+    CHECK(game.text("items"), "Rope 2 5;");
+    game.shop.twins[1].price = 99;
+    game.press("cage-1");
+    CHECK(game.text("cages"), "Dove 3;Dove! 99;");
+    Item another = {"Dove 2", 99};
+    game.shop.cages[1] = &another;
+    game.press("cage-1");
+    CHECK(game.text("cages"), "Dove 3;Dove 2 99;");
+    CHECK(game.said(), "");
+}
+
 const char *const STOCK = R"html(<body style="margin: 0; font: 16px sans-serif">
 <p id="prices"><button data-for="e in prices" data-attr-id="e.key" data-on-activated="note(e.key)">{{e.key}} {{e.value}}</button></p>
 <p id="shelf"><button data-for="e in shelf" data-attr-id="e.key" data-on-activated="praise(e.value)">{{e.value.name}} {{e.value.price}}</button></p>
@@ -558,6 +605,8 @@ int main() {
     asks_methods_again();
     tells_methods_apart();
     presses_what_was_drawn();
+    presses_go_by_the_key();
+    presses_go_by_the_whole_item();
     gives_the_item_itself();
     calls_from_where_its_right();
     takes_what_is_typed();

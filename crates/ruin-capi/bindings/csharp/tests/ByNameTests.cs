@@ -173,16 +173,17 @@ static class ByNameTests
         void Look(Item item) => Got = $"looked at {item?.Name ?? "none"}";
         void Entry(KeyValuePair<string, int> e) => Got = $"{e.Key} is {e.Value}";
         void Drop(int row) => Got = $"dropped {row}";
+        string IdOf(Item item) => item.Name;
     }
 
     /// <summary>
     /// What pressing the second row of a list calls, with <paramref name="change"/> made after it was drawn, and
     /// <paramref name="first"/> before.
     /// </summary>
-    static string Pressed(string list, string call, Action<Bag> change = null, Action<Bag> first = null)
+    static string Pressed(string list, string call, Action<Bag> change = null, Action<Bag> first = null, string key = null)
     {
-        string row = list.StartsWith("item") ? "{{item.name}} {{item.price}}" : "";
-        using var doc = Document.FromHtml($"<i data-for='{list}'>{row}<button data-on-activated='{call}'>Press</button></i>");
+        string by = key == null ? "" : $" data-key='{key}'", row = list.StartsWith("item") ? "{{item.name}} {{item.price}}" : "";
+        using var doc = Document.FromHtml($"<i data-for='{list}'{by}>{row}<button data-on-activated='{call}'>Press</button></i>");
         var bag = new Bag();
         first?.Invoke(bag);
         var said = new List<string>();
@@ -279,11 +280,51 @@ static class ByNameTests
             Is(Drop(b => b.Items.RemoveRange(1, 2)), "");
             Is(Drop(b => b.Items[1] = new Item { Name = bell }), "");
             Is(Drop(b => b.Items[1].Price = 2), "dropped 1");
-            Is(Drop(b => b.Items[1] = new Item { Name = "Rope", Price = 2 }), "dropped 1");
+            // Another object among those that were drawn is another item, and in a list that's made anew it may be the same one.
+            Is(Drop(b => b.Items[1] = new Item { Name = "Rope", Price = 2 }), list == "items" ? "" : "dropped 1");
+            Is(Pressed($"item in {list}", "look(item)", b => b.Items.RemoveAt(1)), "");
         }
         Is(Pressed("w, row in words", "drop(row)", b => b.Words = new[] { "c", "b" }), "dropped 1");
         Is(Pressed("w, row in words", "drop(row)", b => b.Words = new[] { "b", "c" }), "dropped 0");
         Is(Pressed("w, row in words", "drop(row)", b => b.Words = new[] { "a", "c" }), "");
+    }
+
+    /// <summary>In a list with a <c>data-key</c>, the key alone says which item was pressed.</summary>
+    public static void AKeySaysWhichWasPressed()
+    {
+        foreach (string list in new[] { "items", "made" })
+        {
+            string Drop(Action<Bag> change) => Pressed($"item, row in {list}", "drop(row)", change, null, "item.name");
+            string Look(Action<Bag> change) => Pressed($"item in {list}", "look(item)", change, null, "item.name");
+            // The same item, with nothing else as it was, in another place.
+            Action<Bag> moved = b => b.Items = new List<Item> { new Item { Name = "Bell" }, new Item { Name = "Saw" }, new Item { Name = "Rope", Price = 99 } };
+            Is(Drop(moved), "dropped 2");
+            Is(Look(moved), "looked at Rope");
+            // Another in its row, as like it as can be, and also in a list of one.
+            Action<Bag> replaced = b => b.Items[1] = new Item { Name = "Rope 2", Price = b.Items[1].Price };
+            Is(Drop(replaced), "");
+            Is(Look(replaced), "");
+            Is(Drop(b => b.Items = new List<Item> { new Item { Name = "Rope 2", Price = b.Items[1].Price } }), "");
+            // An object that's used again for another.
+            Is(Drop(b => b.Items[1].Name = "Rope 2"), "");
+        }
+        Item other = new Item { Name = "Rope", Price = 1 };
+        var bag = Pressed("item in items", "look(item)", b => b.Items[1] = other, null, "item.name");
+        Is(bag, "looked at Rope");
+        Is(Pressed("w, row in words", "drop(row)", b => b.Words = new[] { "c", "b" }, null, "w"), "dropped 1");
+        Is(Pressed("w, row in words", "drop(row)", b => b.Words = new[] { "a", "c" }, null, "w"), "");
+        // One that a method makes of the whole object goes by the object, or by one that shows the same.
+        foreach (string list in new[] { "items", "made" })
+        {
+            string Drop(Action<Bag> change) => Pressed($"item, row in {list}", "drop(row)", change, null, "id_of(item)");
+            Is(Drop(b => b.Items.RemoveAt(0)), "dropped 0");
+            Is(Drop(b => b.Items[1].Price = 99), list == "items" ? "dropped 1" : "");
+            Is(Drop(b => b.Items[1] = new Item { Name = "Rope 2", Price = b.Items[1].Price }), "");
+            Is(Drop(b => b.Items = new List<Item> { new Item(), new Item { Name = "Rope 2", Price = b.Items[1].Price } }), "");
+            Is(Drop(b => b.Items = new List<Item> { new Item { Name = "Rope", Price = b.Items[1].Price } }), "dropped 0");
+        }
+        // Without one, an object is itself, whatever changed in it.
+        Is(Pressed("item in items", "look(item)", b => (b.Items[1].Name, b.Items[1].Price) = ("Saw", 99)), "looked at Saw");
     }
 
     public static void DictionariesAreLists()

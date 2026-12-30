@@ -183,13 +183,14 @@ test("a press is of what was drawn, though the game changed its list since", fun
         return table.concat(all, " ")
     end
     --- Presses Rope once `change` has changed the shop, and says what's left and which place the row had.
-    local function press(id, change)
+    local function press(id, change, key)
         local state, got = { shop = { { name = "Lamp", price = 12 }, { name = "Rope", price = 3 }, { name = "Map", price = 40 } } }, "nothing"
-        local page = ruin.page [[<div data-for="item, row in shop"><button data-attr-id="'item-' + item.name"
+        local page = ruin.page([[<div data-for="item, row in shop" ]] .. (key or "") .. [[><button data-attr-id="'item-' + item.name"
             data-on-activated="buy(item)">{{item.price}}</button><button data-attr-id="'row-' + item.name"
-            data-on-activated="drop(row)">Drop</button></div>]]
+            data-on-activated="drop(row)">Drop</button></div>]])
         page:bind {
             state = state,
+            functions = { id_of = function(item) return item.name end },
             handlers = {
                 buy = function(item)
                     for i, it in ipairs(state.shop) do
@@ -219,12 +220,25 @@ test("a press is of what was drawn, though the game changed its list since", fun
         equal(press(id, function(s) table.remove(s.shop, 2) end), "Lamp Map, nothing")
         equal(press(id, function(s) s.shop[2] = bell() end), "Lamp Bell Map, nothing")
         equal(press(id, function(s) s.shop[2].price = 2 end), "Lamp Map, 1")
-        -- Another table that says nearly the same.
-        equal(press(id, function(s) s.shop[2] = { name = "Rope", price = 2 } end), "Lamp Map, 1")
+        -- Another table that says nearly the same is another item, as the list still has its own.
+        equal(press(id, function(s) s.shop[2] = { name = "Rope", price = 2 } end), "Lamp Rope Map, nothing")
         -- A list that's made anew each time.
         equal(press(id, function(s) s.shop = { bell(), { name = "Rope", price = 3 } } end), "Bell, 1")
         equal(press(id, function(s) s.shop = { bell(), bell() } end), "Bell Bell, nothing")
         equal(press(id, function(s) s.shop = {} end), ", nothing")
+        -- A `data-key` alone says which item it is, whatever else about it has changed.
+        local key = [[data-key="item.name"]]
+        equal(press(id, function(s) s.shop[2].price = 2 end, key), "Lamp Map, 1")
+        equal(press(id, function(s) s.shop = { bell(), { name = "Rope", price = 2, made = true } } end, key), "Bell, 1")
+        equal(press(id, function(s) s.shop[2] = { name = "Rope 2", price = 3 } end, key), "Lamp Rope 2 Map, nothing")
+        equal(press(id, function(s) s.shop = { { name = "Rope 2", price = 3 } } end, key), "Rope 2, nothing")
+        equal(press(id, function(s) s.shop[2].name = "Rope 2" end, key), "Lamp Rope 2 Map, nothing")
+        -- One that a function makes of the whole table goes by the table, or by one that shows the same.
+        key = [[data-key="id_of(item)"]]
+        equal(press(id, function(s) s.shop[2].price = 2 end, key), "Lamp Map, 1")
+        equal(press(id, function(s) s.shop[2] = { name = "Rope 2", price = 3 } end, key), "Lamp Rope 2 Map, nothing")
+        equal(press(id, function(s) s.shop = { bell(), { name = "Rope 2", price = 3 } } end, key), "Bell Rope 2, nothing")
+        equal(press(id, function(s) s.shop = { bell(), { name = "Rope", price = 3 } } end, key), "Bell, 1")
     end
 end)
 

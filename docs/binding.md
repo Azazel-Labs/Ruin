@@ -394,13 +394,22 @@ structs the struct: your own object in C# and Python, a clone in Rust, and in C 
 that, `data-for="item, row in items"`: `buy(row)` gives the number.
 
 **A press reaches what was drawn.** Your program may have changed the list since. In Rust, C#, Unity, Godot, Unreal, Lumina, Lua
-and Python, the row a handler is given is the one the item is in now, and nothing is called for an item that's gone. In Rust and
-Python, a `data-key` alone says which item that is, whatever else has changed. Without one, an object in C#,
-GDScript or Python, a Dictionary, or a table in Lua is itself whatever changes in it. A struct, in any of these languages, has
-nothing but its fields to be known by: when fewer than half are as they were drawn, it counts as gone. So hear what was
-pressed first in each frame, before the program changes its items, and then show them: `take_events`, your own changes,
-`flush`. In C,
-`ruin_model_call_origin` says which list and row an argument is from, to look for it.
+and Python, the row a handler is given is the one the item is in now, and nothing is called for an item that's gone. What says
+which item it is:
+
+- **A `data-key` alone,** when the list has one. The item with that key gets the press, whatever else about it has changed, and
+  when no item has it, nothing is called. Have it read the item's own fields, as `item.id` or `slug(item.name)` does. One that
+  hands the whole item to a function of yours, `data-key="slug(item)"`, goes by the whole item here: by the object itself, or in
+  a list that's made anew each time, by one that's the same in all. So when only its price has changed there, nothing is called.
+- **Without one, the object:** an object in C#, GDScript or Python, a Dictionary, a table in Lua or a pointer in C++ is itself
+  whatever changes in it. When it has gone from a list that still has others that were drawn, nothing is called.
+- **Without one, its fields,** for a struct, and for a list whose objects were all made anew. The item that shows the same gets the
+  press, or else the one in the same row when at least half of its fields are as they were drawn. So a new item that's like the
+  one that was pressed can get its press. Give the list a `data-key` and it can't.
+
+It's best to hear what was pressed first in each frame, before the program changes its items, and then to show them:
+`take_events`, your own changes, `flush`. In C, `ruin_model_call_origin` says which list and row an argument is from, and
+`ruin_model_call_key` which fields the list's key reads, to look for it.
 
 **A map is a list of its entries,** in Rust (`HashMap`, `BTreeMap`), C# (`Dictionary`), GDScript (a Dictionary of the script's
 own), Unreal (`TMap`) and Lumina (`THashMap`): `data-for="entry in prices"`, then
