@@ -285,6 +285,17 @@ fn cells_without_a_row_and_rows_without_a_table_get_one() {
 }
 
 #[test]
+fn an_inline_element_with_nothing_in_it_has_a_cell() {
+    let p = table(
+        "<table><tr id='r'><td class='c'></td></tr><tr><td class='c'></td><i></i><td id='b' class='c'></td></tr>\
+         <tr> <!-- --> <td id='c' class='c'></td></tr></table>",
+        ".c { width: 30px; height: 20px } table { border-spacing: 5px } #r::before { content: ' ' }",
+    );
+    // Three columns, the middle one with nothing in it; white space of the page's own has no cell.
+    at(&p, &[("b", [45.0, 30.0, 30.0, 20.0]), ("c", [5.0, 55.0, 30.0, 20.0])]);
+}
+
+#[test]
 fn right_to_left_columns_go_leftward() {
     let p = table(
         &format!(

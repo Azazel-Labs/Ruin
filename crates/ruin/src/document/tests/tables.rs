@@ -16,13 +16,13 @@ const STYLE: &str = "body { margin: 0; font-size: 14px } td, th { padding: 2px 4
     .outlined { outline: 2px solid green } .rtl { direction: rtl } .abs { position: absolute } .float { float: left }
     .fill { background: linear-gradient(red, blue) } .turned { writing-mode: vertical-rl } .sized { contain: size }
     .round { border-radius: 8px } .stands { text-orientation: upright } .columns { columns: 2; width: 300px }
-    .column { display: table-column } .held { contain: paint }";
+    .column { display: table-column } .held { contain: paint } .spaced::before { content: ' ' }";
 
 fn page(body: &str) -> String {
     format!("<html><head><style>{STYLE}</style></head><body><p>Above</p>{body}<p>Below</p></body></html>")
 }
 
-const PAGES: [&str; 7] = [
+const PAGES: [&str; 8] = [
     "<table><caption>What it's about</caption><colgroup><col><col class='red'><col></colgroup><thead><tr><th>One</th>\
      <th>Two</th><th>Three</th></tr></thead><tbody><tr><td>a</td><td>some more words</td><td></td></tr><tr>\
      <td rowspan='2'>b</td><td colspan='2'>c d e f</td></tr><tr><td>g</td><td>h</td></tr></tbody></table>",
@@ -41,6 +41,7 @@ const PAGES: [&str; 7] = [
     "<table class='held'><caption>Its name</caption><tr><td>a</td><td>b</td></tr></table>\
      <div><div class='row'><div class='cell'>c</div><div class='cell'>d</div></div><div class='column red'></div>\
      <div class='column fill'></div></div>",
+    "<table class='collapse'><tr class='spaced'><td>a</td></tr><tr><td>b</td><i></i><td>c</td><i> </i></tr></table>",
 ];
 
 const CLASSES: [&str; 42] = [

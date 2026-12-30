@@ -579,7 +579,8 @@ impl Builder<'_> {
     pub(crate) fn flush(&mut self, owner: NodeId, run: Option<Run>) -> bool {
         let Some(run) = run else { return false };
         // Between a table's parts, white space is dropped however it's kept in text.
-        if self.styles.get(owner).is_some_and(|s| s.display.holds_cells()) && self.only_space(&run) {
+        let in_table = self.styles.get(owner).is_some_and(|s| s.display.holds_cells());
+        if in_table && self.only_space(&run) {
             return false;
         }
         let Some(c) = self.leaf_content(owner, &run) else {
@@ -596,6 +597,10 @@ impl Builder<'_> {
                         self.kids.push(n);
                     }
                 }
+            } else if in_table {
+                // An inline element with nothing in it has a cell all the same.
+                let n = (self.built.boxes).node(crate::flow::Style::default(), Kind::Anon, &[]);
+                self.kids.push(n);
             }
             return false;
         };
