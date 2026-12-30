@@ -17,6 +17,9 @@ impl Default for Type {
     }
 }
 impl Type {
+    pub(crate) fn is_mark(&self) -> bool {
+        matches!(self, Self::Counter(style) if style.is_mark())
+    }
     pub fn content(&self) -> Content {
         match self {
             Self::String(s) => Content::Parts(Arc::from([ContentPart::Text(s.clone())])),
