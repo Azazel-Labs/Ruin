@@ -105,62 +105,6 @@ class Pages(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "can't show a object"):
             page["who"] = object()
 
-    def test_an_element_can_be_kept(self):
-        page = ruin.Page(
-            """<ul id="shop"><li data-for="item in shop" data-key="item.id">{{item.name}}</li></ul>
-            <p id="note">Closed</p><input id="name" value="Ada"><input id="gift" type="checkbox">"""
-        )
-        page["shop"] = [{"id": 1, "name": "lamp"}, {"id": 2, "name": "map"}]
-        row = page.row("shop", 2)
-        self.assertFalse(row.exists)
-        page.update(400, 300)
-        top = row.rect.y
-        page["shop"].reverse()
-        page.update(400, 300)
-        self.assertEqual((row.text, page.row("shop", 1.0).text), ("map", "lamp"))
-        self.assertLess(row.rect.y, top)
-        del page["shop"][0]
-        page.update(400, 300)
-        with self.assertRaisesRegex(ruin.NoElement, "'shop' has no row with the key '2'"):
-            row.text
-
-        note = page.element("note")
-        note.text = "Open"
-        note.append_html("<b id=hours> till 9</b>")
-        self.assertEqual((note.text, page.text("note")), ("Open till 9",) * 2)
-        page.element("hours").remove()
-        self.assertEqual(note.text, "Open")
-        self.assertTrue(note.set_class("late", True))
-        self.assertFalse(note.set_class("late", True))
-        self.assertTrue(note.has_class("late"))
-        note.set_attribute("title", "Hours")
-        self.assertEqual(note.attribute("title"), "Hours")
-        note.set_attribute("title", None)
-        self.assertIsNone(note.attribute("title"))
-        note.set_style("width", "50px")
-        page.update(400, 300)
-        self.assertEqual(note.rect.width, 50)
-        with self.assertRaisesRegex(ruin.Error, "widht"):
-            note.set_style("widht", "50px")
-
-        name, gift = page.element("name"), page.element("gift")
-        name.value = "Bo"
-        name.focus()
-        self.assertEqual((name.value, name.is_focused, gift.is_focused), ("Bo", True, False))
-        self.assertTrue(gift.click())
-        self.assertIs(gift.checked, True)
-        gift.checked = False
-        self.assertEqual((gift.checked, note.checked, note.value), (False, None, None))
-        with self.assertRaisesRegex(ruin.Error, "note"):
-            note.checked = True
-        self.assertEqual(repr(note), "<ruin.Element 'note'>")
-        gift.scroll_into_view()
-
-    def test_an_element_keeps_its_page(self):
-        text = ruin.Page("<p id=a>Hi</p>").element("a")
-        gc.collect()
-        self.assertEqual(text.text, "Hi")
-
     def test_exceptions_come_out_where_the_page_is_used(self):
         page = ruin.Page("<p>{{half(n)}}</p><button id='b' data-on-activated='fail()'>Fail</button>")
         page["n"] = 4

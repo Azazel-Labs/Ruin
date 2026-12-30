@@ -120,10 +120,8 @@ public partial class CSharpSelftest : Node
 
         var accessors = properties.SelectMany(p => new[] { $"get_{p["name"]}", $"set_{p["name"]}" }).ToHashSet();
         var methods = ClassDB.ClassGetMethodList(native, true)
-            // A class is its page's values by itself: only a GDScript names another object for them. Its elements are its own
-            // too: page["id"] and page["list", "key"].
-            .Where(m => !m["name"].AsString().StartsWith('_')
-                && m["name"].AsString() is not ("bind_object" or "get_element" or "get_row")
+            // A class is its page's values by itself: only a GDScript names another object for them.
+            .Where(m => !m["name"].AsString().StartsWith('_') && m["name"].AsString() != "bind_object"
                 && !accessors.Contains(m["name"].AsString()))
             .ToList();
         Same("methods",
@@ -197,22 +195,6 @@ public partial class CSharpSelftest : Node
             {
                 Check($"no such element: {what}", e.Message, "The page has no element with the id \"nothing\"");
             }
-        }
-        var (potion, seventh) = (page["list", "potion"], page["list", 7]);
-        Check("no row yet", (potion.Exists, seventh.Exists), (false, false));
-        page["list"].SetHtml("<div data-key=7>Rope</div><div data-key=potion>Potion</div>");
-        Check("rows by their keys", (potion.Text, seventh.Text, page.GetElementText("list potion")), ("Potion", "Rope", "Potion"));
-        potion.SetClass("sold");
-        page["list"].SetHtml("<div data-key=potion>Potion, again</div>");
-        Check("a row that's made anew", (potion.Text, potion.HasClass("sold"), seventh.Exists), ("Potion, again", false, false));
-        try
-        {
-            seventh.Text = "x";
-            Check("no such row", "no exception", "KeyNotFoundException");
-        }
-        catch (KeyNotFoundException e)
-        {
-            Check("no such row", e.Message, "The list \"list\" has no row with the key \"7\"");
         }
         page["list"].SetHtml("");
         Check("an empty text is no exception", page["list"].Text, "");

@@ -318,39 +318,6 @@ test("an element is read, changed and gone through", function()
     equal(name:focus(), false)
 end)
 
-test("a reference finds its element again", function()
-    local html = "<button id=play>Play</button><button id=quit>Quit</button>"
-        .. "<ul id=shop><li data-key=7>Sword<li data-key=potion>Potion</ul>"
-    local page = ruin.page(html)
-    local play, potion, seven = ruin.ref "play", ruin.ref("shop", "potion"), ruin.ref("shop", 7)
-    equal(page:element(play).text, "Play")
-    equal(page:element(play), page:element "play")
-    equal(page:element(potion).text, "Potion")
-    equal(page:element(seven).text, "Sword")
-
-    -- The page again, with something before them.
-    page:free()
-    page = ruin.page("<button id=quit>Quit</button><button id=new>New</button>" .. html:gsub("<button id=quit>Quit</button>", ""))
-    page:element(play).text = "Resume"
-    equal(page:element "play".text, "Resume")
-    equal(page:element "quit".text, "Quit")
-
-    -- Made anew.
-    page:element(potion):remove()
-    assert(not page:element(potion).exists)
-    raises("there's no row `potion` in the list `shop`", function() return page:element(potion).text end)
-    raises("no element has the id `none`", function() return page:element(ruin.ref "none").text end)
-    page:element "shop":add_html "<li data-key=potion>New"
-    equal(page:element(potion).text, "New")
-
-    equal(tostring(play), "#play")
-    equal(play, ruin.ref "play")
-    equal(seven, ruin.ref("shop", "7"))
-    assert(play ~= ruin.ref("play", "7"))
-    raises("`id`", ruin.ref)
-    page:free()
-end)
-
 test("what is wrong with an element is said at the caller's line", function()
     local page = ruin.page "<p id=p>One</p><p id=q>Two</p>"
     page:update(100, 100)

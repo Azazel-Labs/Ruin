@@ -116,27 +116,6 @@ final class ElementTests: XCTestCase {
         failed("no element has the id `sohp`")
     }
 
-    func testAReferenceFindsItsElementAgain() throws {
-        let sword = RuinElementRef(id: "sword"), bow = RuinElementRef(list: "shop", key: "bow")
-        XCTAssertEqual(sword.in(doc), RuinElement(doc, id: "sword"))
-        XCTAssertNil(bow.find(doc))
-        XCTAssertNil(bow.in(doc))
-        failed("there's no row `bow` in the list `shop`")
-        RuinElement(doc, id: "shop")?.addHTML("<li data-key='bow'>Bow</li><li data-key='7'>Seven</li>")
-        XCTAssertEqual(bow.in(doc)?.text, "Bow")
-        XCTAssertEqual(RuinElementRef(list: "shop", key: 7).in(doc)?.text, "Seven")
-
-        // The page again, with something before it.
-        let again = Self.page("<body><p id='new'>New</p><p id='sword'>Sabre</p></body>")
-        defer { ruin_document_free(again) }
-        XCTAssertEqual(sword.in(again)?.text, "Sabre")
-        XCTAssertNil(RuinElementRef(id: "sohp").in(again))
-        failed("no element has the id `sohp`")
-        XCTAssertEqual(sword, RuinElementRef(id: "sword"))
-        XCTAssertNotEqual(sword, bow)
-        XCTAssertEqual("\(sword)", "#sword")
-    }
-
     func testAnElementThatWasRemovedSaysSo() throws {
         let sword = try XCTUnwrap(RuinElement(doc, id: "sword"))
         sword.remove()

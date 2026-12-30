@@ -409,8 +409,7 @@ pub(crate) fn opened(mut doc: Document) -> *mut RuinDocument {
 
 /// For live reload: carries what users did in `old`, an earlier version of the same page, over to `doc`, a new
 /// one not updated yet. Scrolled places, focus, the text selection, and what's been typed, checked and picked
-/// come along; elements are matched by `id`, or by their place under the nearest element with one. Their numbers are
-/// others in `doc`, so look up again those you kept, or use [`ruin_document_find`]. A control
+/// come along; elements are matched by `id`, or by their place under the nearest element with one. A control
 /// whose markup changed keeps the new markup's value. Registered effects are shared with the new page,
 /// replacing its registrations; their host data is released after the last referencing page/frame. Defined
 /// layouts are shared the same way. The worker pool is shared too, replacing the new page's pool. Free `old`
@@ -701,40 +700,6 @@ pub unsafe extern "C" fn ruin_document_element(doc: *mut RuinDocument, id: RuinS
         with(doc, RUIN_NO_NODE, |d| {
             let id = utf8(id, "id")?;
             Ok(d.doc.element_by_id(id).map_or(RUIN_NO_NODE, handle_of))
-        })
-    }
-}
-
-/// The element whose `id` attribute is `id`, as [`ruin_document_element`] finds it, for a program that keeps a name rather
-/// than a number, and asks each time it uses the element. `last` is what this returned for the same name before, or
-/// [`RUIN_NO_NODE`]: while that's still the one, it's returned without a search. When it isn't, as after the page was loaded
-/// again or the element made anew, the page is searched. [`RUIN_NO_NODE`] when there's none.
-///
-/// With a `key`, it's the row with that key in the list whose `id` is `id`: the first element in it whose `data-key`
-/// attribute is `key`, as `data-for` puts on each row it makes when the list has one. A `key` with a null `ptr` is none.
-///
-/// # Safety
-///
-/// `doc` is null or a live document; `id` and `key` are readable.
-#[unsafe(no_mangle)]
-#[cfg_attr(abi, optional(key, last), element(no = "it finds one by its name"))]
-pub unsafe extern "C" fn ruin_document_find(
-    doc: *mut RuinDocument,
-    id: RuinStr,
-    key: RuinStr,
-    last: RuinNode,
-) -> RuinNode {
-    // SAFETY: the caller promises `doc` is null or live, and the strings readable.
-    unsafe {
-        with(doc, RUIN_NO_NODE, |d| {
-            let id = utf8(id, "id")?;
-            let key = if key.ptr.is_null() {
-                None
-            } else {
-                Some(utf8(key, "key")?)
-            };
-            let found = d.doc.find_element(id, key, NodeId::from_bits(last));
-            Ok(found.map_or(RUIN_NO_NODE, handle_of))
         })
     }
 }

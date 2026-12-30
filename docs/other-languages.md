@@ -188,9 +188,6 @@ The type itself holds the document and the number. Keep these in the part you wr
 - **A failure can look like an answer.** `ruin_document_checked` returns `false` for both. Call `ruin_clear_last_error` before
   such a getter and look at `ruin_last_status` after it.
 - **`ruin_document_contains`** says whether an element is still in the page.
-- **A name that can be kept.** An element's number is nothing once the page was loaded again. Make a second type, of an `id` and maybe the
-  key of a row, that calls `ruin_document_find` each time it's used, with the number it got the last time: that costs no search while
-  the element is still there.
 
 [`element.rs`](../crates/ruin-capi/gen/src/element.rs) reads the members from the description, for every language: what each
 takes, what it gives, and how it says that it failed. Each language's part only writes them down:
@@ -201,9 +198,6 @@ takes, what it gives, and how it says that it failed. Each language's part only 
 | Lua | [`lua/element.rs`](../crates/ruin-capi/gen/src/lua/element.rs) | [`ruin.lua`](../crates/ruin-capi/bindings/lua/ruin.lua) |
 | C++ | [`cpp.rs`](../crates/ruin-capi/gen/src/cpp.rs) | [`cpp.hpp`](../crates/ruin-capi/gen/src/cpp.hpp), which goes into the same header |
 | Swift | [`swift.rs`](../crates/ruin-capi/gen/src/swift.rs) | [`swift.swift`](../crates/ruin-capi/gen/src/swift.swift), which goes into the same file |
-
-Python doesn't go through the C API: its [`Element`](../crates/ruin-app/src/element.rs) is part of `ruin-app`, which Kotlin and Ruby have too. It's one
-type for both, a name that's looked up each time it's used.
 
 ## Rules that hold everywhere
 

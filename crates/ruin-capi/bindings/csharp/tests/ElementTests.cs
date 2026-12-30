@@ -34,36 +34,6 @@ body { margin: 0; font: 16px/20px sans-serif }
         return doc;
     }
 
-    /// <summary>A name that's kept, in a page that's loaded again and changed.</summary>
-    public static void IsFoundAgain()
-    {
-        ElementRef buy = ElementRef.Id("buy"), rope = ElementRef.Row("list", "rope"), seven = ElementRef.Row("list", 7);
-        using (var doc = Open())
-        {
-            Is(buy.In(doc), doc.Element("buy"));
-            Is(buy.In(doc).Text, "Buy");
-            Is(rope.In(doc).Exists, false);
-            Is(rope.In(doc).ToString(), "there's no row `rope` in the list `list`");
-            Says(() => rope.In(doc).Text = "x", "there's no row `rope` in the list `list`");
-            doc.Element("list").AddHtml("<li data-key=rope>Rope<li data-key=7>Seven<li data-key=''>None");
-            Is(rope.In(doc).Text, "Rope");
-            Is(seven.In(doc).Text, "Seven");
-            Is(ElementRef.Row("list", "").In(doc).Text, "None");
-        }
-
-        // The page again, with something before them.
-        using var again = Document.FromHtml("<button id=sell>Sell</button><button id=buy>Buy</button>");
-        buy.In(again).Text = "Take";
-        Is(again.Element("buy").Text, "Take");
-        Is(again.Element("sell").Text, "Sell");
-        Says(() => ElementRef.Id("by").In(again).Remove(), "no element has the id `by`");
-
-        Is(buy, ElementRef.Id("buy"));
-        Is(seven == ElementRef.Row("list", "7"), true);
-        Is(buy != rope, true);
-        Is((buy.ToString(), rope.ToString()), ("#buy", "row `rope` in the list `list`"));
-    }
-
     /// <summary>What's read of an element, and set.</summary>
     public static void ReadsAndSets()
     {
@@ -191,8 +161,7 @@ body { margin: 0; font: 16px/20px sans-serif }
         Says(() => _ = buy.Text, "removed");
 
         using var other = Open();
-        Is(other.Element("list") != list, true);
-        Is(other.Element(list.Node).Exists, false);
+        Is(other.Element("list").Node == list.Node && other.Element("list") != list, true);
         try
         {
             list.MoveInto(other.Element("bar"));

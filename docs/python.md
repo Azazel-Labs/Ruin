@@ -28,7 +28,6 @@ page.run("Shop", size=(400, 300))
 - [Installing it](#installing-it)
 - [Values](#values)
 - [Functions and handlers](#functions-and-handlers)
-- [One element](#one-element)
 - [A window](#a-window)
 - [Without a window](#without-a-window)
 - [When something is wrong](#when-something-is-wrong)
@@ -74,30 +73,6 @@ field with `data-value="name"` is in `page["name"]`.
 The name in the markup is the function's own, or the one you give: `@page.handler("buy")`. Both have to take as many
 arguments as the markup passes. What they get is plain: a record is a `dict`, not the object you gave, so to change an item
 pass its index.
-
-## One element
-
-Values are the way to change most of a page. For one element at a time, there's `page.element(id)`:
-
-```python
-play = page.element("play")
-play.text = "Resume"
-play.set_class("ready", True)
-play.set_style("width", "64%")
-```
-
-It's the element's name, so keep it for as long as you like: it's looked up when it's used, and still works when the element was
-taken away and made anew. `page.row("shop", "lamp")` is a row of a list by its key, wherever the row is now. The list says what its
-key is: `<li data-for="item in shop" data-key="item.name">` in `<ul id="shop">`.
-
-| | |
-|---|---|
-| `text`, `value`, `checked` | What it says or holds, to read and to set. A field with `data-value="name"` follows `page["name"]`: set that |
-| `attribute(name)`, `set_attribute(name, value)` | `None` takes it away |
-| `has_class(name)`, `set_class(name, on)`, `set_style(property, value)` | How it looks |
-| `append_html(html)`, `remove()` | What's in it |
-| `focus()`, `is_focused`, `scroll_into_view()`, `click()`, `rect` | What a person does with it, and where it is |
-| `exists` | Whether the page has it now. Without it, all the others raise `ruin.NoElement`, a `LookupError` |
 
 ## A window
 
@@ -154,8 +129,7 @@ page.update(400, 300)
 assert page.text("gold") == "You have 13 g"
 ```
 
-`page.press("Enter")` presses a key and lets it go, and `page.rect(id)` says where an element is. [`page.element(id)`](#one-element)
-does more with one.
+`page.press("Enter")` presses a key and lets it go, and `page.rect(id)` says where an element is.
 
 ## When something is wrong
 

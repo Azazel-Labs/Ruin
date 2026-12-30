@@ -30,12 +30,10 @@ the block's top level: one with none is a problem that says where it's read. A f
 
 What a block can call:
 
-- `by_id(id)`: the element with that `id`, or `()`. `row(list, key)`: the row with that `data-key` in the list whose `id` is
-  `list`, or `()`.
-- With `let play = by_id("play")`: `play.text = "Resume"`, `play.attr(name)`, `play.set_attr(name, value)` (`()` removes it),
-  `play.has_class(class)` and `play.set_class(class, on)`. `play.exists` is false once it was taken off the page.
-  Rhai sets a property of a variable alone: without one it's `by_id("play").set_text("Resume")`.
-- `on(play, event, |e| ...)`, not `play.on(...)`, which Rhai stops when the closure uses `play` too: `e` has the event's `kind`, `node`, and `x` and `y` where it has them, or the
+- `by_id(id)`: the element with that `id`, or `()`.
+- `text(node)`, `set_text(node, text)`, `attr(node, name)`, `set_attr(node, name, value)` (`()` removes it) and
+  `set_class(node, class, on)`.
+- `on(node, event, |e| ...)`: `e` has the event's `kind`, `node`, and `x` and `y` where it has them, or the
   `detail` of an event of the app's own.
 - `on(name, |a, b| ...)`: a handler for the page's markup, `<button data-on-activated="name(item, 2)">`.
 - `each_frame(|dt| ...)`, `print(...)`, `debug(...)`.

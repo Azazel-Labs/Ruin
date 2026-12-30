@@ -146,40 +146,6 @@ struct FRuinSolid
 	TArray<int32> Triangles;
 };
 
-/**
- * One element of a view's page, to keep: see URuinViewBase::Element and Row. It's a name that's looked up each time it's used, so
- * it's still good when the page was opened again, and a row is found wherever its item is by now. What changes it returns false
- * when the page has none, or the view is gone.
- */
-struct RUINUNREAL_API FRuinElement
-{
-	FRuinElement() = default;
-	FRuinElement(URuinViewBase* InView, const FString& InName);
-
-	bool Exists() const;
-	bool SetText(const FString& Text) const;
-	bool SetClass(const FString& Class, bool bOn = true) const;
-	bool SetStyle(const FString& Property, const FString& Value) const;
-	bool SetAttribute(const FString& Attribute, const FString& Value) const;
-	/** Moves the focus to it, as a gamepad or the keyboard would. */
-	bool Focus() const;
-	/** Where it was drawn in the last frame, in CSS pixels. False when it isn't shown. */
-	bool GetRect(FBox2D& OutRect) const;
-	bool SetScene(const FString& Markup) const;
-	bool SetCamera(const FVector& Eye, const FVector& Target, float Fov) const;
-	bool SetSceneProperty(const FString& Node, const FString& Property, const FString& Value) const;
-	bool PlaceSceneNode(const FString& Node, const FVector& At, const FVector& Axis, float Degrees, const FVector& Scale) const;
-	/** The name of the scene's node drawn at a point of the page. Empty for none. */
-	FString SceneNodeAt(float X, float Y) const;
-
-	/** What the view's own methods know it by: its id, or for a row its list's id, a space and its key. */
-	const FString& GetName() const { return Name; }
-
-private:
-	TWeakObjectPtr<URuinViewBase> View;
-	FString Name;
-};
-
 UCLASS(Abstract, BlueprintType)
 class RUINUNREAL_API URuinViewBase : public UObject
 {
@@ -389,12 +355,6 @@ public:
 	void PlayTouch();
 	/** Whether the gamepad button or stick being told now is a touch control's, for a page to leave to the game. */
 	static bool IsPlayingTouch();
-
-	/** The element with this id, to keep in a variable: `View->Element(TEXT("play")).SetText(TEXT("Resume"))`. The page needn't have it yet. */
-	FRuinElement Element(const FString& Id) { return FRuinElement(this, Id); }
-	/** The row with this `data-key` in the list whose id is List, wherever its item is by now. */
-	FRuinElement Row(const FString& List, const FString& Key) { return FRuinElement(this, List + TEXT(" ") + Key); }
-	FRuinElement Row(const FString& List, int64 Key) { return Row(List, LexToString(Key)); }
 
 	/** Where an element was drawn in the last frame, in CSS pixels: something of the game's can go there. False when it isn't shown. */
 	bool GetElementRect(const FString& Id, FBox2D& OutRect);

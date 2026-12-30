@@ -33,7 +33,6 @@ static unsafe partial class Program
         Run("an element has children", ElementTests.HasChildren);
         Run("an element that isn't there says what was looked for", ElementTests.SaysWhatIsMissing);
         Run("an element is its number, and an event has one", ElementTests.IsItsNumber);
-        Run("a reference finds its element again", ElementTests.IsFoundAgain);
         Run("touch controls are a gamepad", Touches);
         Run("text set is read back", Text);
         Run("a page is cooked, and opened from that", Cooked);

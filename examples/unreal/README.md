@@ -344,20 +344,6 @@ Set them each frame if you like: a value that's the same costs next to nothing. 
 (add `Json` to your module's dependencies to read them) and can change anything, the page too. A struct's `Price` is `price`
 in markup. Functions of your own, `{{money(gold)}}`, aren't there yet.
 
-`Element` gives an element to keep in a variable, and `Row` a row of a list by its `data-key`:
-
-```cpp
-const FRuinElement Play = Page->Element(TEXT("play"));
-Play.SetText(TEXT("Resume"));
-Play.SetClass(TEXT("paused"));
-const FRuinElement Potion = Page->Row(TEXT("shop"), TEXT("potion"));   // <ul id="shop"><li data-for="item in shop" data-key="item.name">
-if (Potion.Exists()) { Potion.SetStyle(TEXT("opacity"), TEXT("0.5")); }
-```
-
-It's a name that's looked up each time it's used: it's still good when the page was opened again, and a row is found wherever its item
-is by now. What changes it returns false when the page has none. The view has the same methods by `id`, such as `SetElementText`, and a
-row has a name there: its list's `id`, a space and its key, `"shop potion"`.
-
 `GetElementRect` says where an element is on the page, and `Panel->PointInWorld` where that is in the level, to put
 something of the game's there. `FocusElement` moves the focus.
 

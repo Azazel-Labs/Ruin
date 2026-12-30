@@ -76,19 +76,6 @@ int main() {
     assert(!misspelled.set_text("x") && failed("`set_text` was called on an element that isn't there"));
     assert(misspelled.text().empty() && failed("`text`"));
 
-    // A name that's kept finds its element again in a page that was loaded again, wherever it is there.
-    static const ruin::ElementRef heading = ruin::ElementRef::id("name");
-    const ruin::ElementRef bow = ruin::ElementRef::row("shop", "bow"), seven = ruin::ElementRef::row("shop", 7);
-    assert(heading.in(doc) == name && !bow.find(doc) && failures.empty());
-    assert(!bow.in(doc).exists() && failed("there's no row `bow` in the list `shop`"));
-    shop.add_html("<li data-key='bow'>Bow</li><li data-key='7'>Seven</li>");
-    assert(bow.in(doc).text() == "Bow" && seven.in(doc).text() == "Seven");
-    RuinDocument *again = ruin_document_from_html("<body><p id='new'>New</p><p id='name'>Ada</p></body>");
-    assert(heading.in(again).text() == "Ada" && heading.in(doc) == name);
-    assert(heading == ruin::ElementRef::id("name") && heading != bow && heading.describe() == "#name");
-    ruin_document_free(again);
-    assert(failures.empty());
-
     // So does an element that was removed, and one of another page.
     potion.remove();
     assert(failures.empty() && !potion.exists() && potion.describe() == "an element that was removed");

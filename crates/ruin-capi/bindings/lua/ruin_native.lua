@@ -341,7 +341,6 @@ double ruin_document_next_frame_at(RuinDocument *doc);
 RuinDamage ruin_document_update(RuinDocument *doc, uint32_t width, uint32_t height, float scale);
 RuinStatus ruin_document_page_size(RuinDocument *doc, float *width, float *height);
 RuinNode ruin_document_element(RuinDocument *doc, RuinStr id);
-RuinNode ruin_document_find(RuinDocument *doc, RuinStr id, RuinStr key, RuinNode last);
 RuinChange ruin_document_set_text(RuinDocument *doc, RuinNode node, RuinStr text);
 RuinChange ruin_document_set_class(RuinDocument *doc, RuinNode node, RuinStr name, bool on);
 RuinChange ruin_document_set_attr(RuinDocument *doc, RuinNode node, RuinStr name, RuinStr value);

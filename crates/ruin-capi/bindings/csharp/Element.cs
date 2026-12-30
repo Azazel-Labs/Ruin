@@ -5,7 +5,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 
 namespace Ruin
 {
@@ -24,29 +23,16 @@ namespace Ruin
         readonly Document document;
         readonly ulong node;
 
-        /// <summary>What it was looked up by, or the member that gave it: for saying what isn't there.</summary>
+        /// <summary>The <c>id</c> it was looked up by, or the member that gave it: for saying what isn't there.</summary>
         readonly string asked;
-        readonly By by;
+        readonly bool byId;
 
-        /// <summary>What <see cref="asked"/> is.</summary>
-        internal enum By : byte
-        {
-            /// <summary>The member that gave it.</summary>
-            Member,
-
-            /// <summary>Its <c>id</c>.</summary>
-            Id,
-
-            /// <summary>The key of a row and its list's <c>id</c>, as <see cref="ElementRef.ToString"/> writes them.</summary>
-            Row,
-        }
-
-        internal Element(Document document, ulong node, string asked, By by)
+        internal Element(Document document, ulong node, string asked, bool byId)
         {
             this.document = document;
             this.node = node;
             this.asked = asked;
-            this.by = by;
+            this.byId = byId;
         }
 
         /// <summary>Its number, as the C API has it: <c>RUIN_NO_NODE</c>, 0, for one that wasn't found.</summary>
@@ -216,8 +202,7 @@ namespace Ruin
         /// <summary>What to say of one that isn't there.</summary>
         string Missing() =>
             asked == null ? "this is no element"
-            : by == By.Id ? $"no element has the id `{asked}`"
-            : by == By.Row ? $"there's no {asked}"
+            : byId ? $"no element has the id `{asked}`"
             : $"there's no element here: {asked} found none";
 
         /// <summary>The page, for a call about this element. Throws when this is none.</summary>
@@ -263,7 +248,7 @@ namespace Ruin
         }
 
         /// <summary>What member <paramref name="from"/> found.</summary>
-        Element At(ulong found, string from) => new Element(document, found, from, By.Member);
+        Element At(ulong found, string from) => new Element(document, found, from, false);
 
         /// <summary>The number of another element in a call, which has to be there and in the same page.</summary>
         ulong Other(Element other)
@@ -273,14 +258,14 @@ namespace Ruin
         }
 
         /// <summary>
-        /// The number of an element that a call can go without. One that was looked up by its name has to be there: a
+        /// The number of an element that a call can go without. One that was looked up by its <c>id</c> has to be there: a
         /// misspelled one isn't left out in silence.
         /// </summary>
         ulong OrNone(Element other)
         {
             if (other.node == RuinNative.RUIN_NO_NODE)
             {
-                return other.by != By.Member ? throw new RuinException(RuinStatus.ErrorRange, other.Missing()) : RuinNative.RUIN_NO_NODE;
+                return other.byId ? throw new RuinException(RuinStatus.ErrorRange, other.Missing()) : RuinNative.RUIN_NO_NODE;
             }
             if (!ReferenceEquals(other.document, document))
             {
@@ -288,86 +273,6 @@ namespace Ruin
             }
             return other.node;
         }
-    }
-
-    /// <summary>
-    /// An element by its name, to keep in a field: it's found again when the page was loaded again, or the element was taken away
-    /// and made anew.
-    ///
-    /// <code>
-    /// static readonly ElementRef Play = ElementRef.Id("play");
-    /// static readonly ElementRef Potion = ElementRef.Row("shop", "potion"); // the row with that key in the list #shop
-    ///
-    /// Play.In(doc).Text = "Resume";
-    /// if (Potion.In(doc).Exists) { … }
-    /// </code>
-    ///
-    /// It remembers which element it found, so finding that again costs little. The page is searched only when that one is
-    /// gone or has another name now, and each time while there's none.
-    ///
-    /// For something that may be any element, keep the <see cref="Element"/>: it's that one alone, and nothing once it's gone.
-    /// </summary>
-    public sealed unsafe class ElementRef : IEquatable<ElementRef>
-    {
-        readonly string id;
-        readonly string key;
-        readonly byte[] idBytes;
-        readonly byte[] keyBytes;
-
-        /// <summary>The number of the element it was last.</summary>
-        ulong last;
-
-        ElementRef(string id, string key)
-        {
-            this.id = id;
-            this.key = key;
-            idBytes = Utf8.Bytes(id);
-            keyBytes = key == null ? null : Utf8.Bytes(key);
-        }
-
-        /// <summary>The element whose <c>id</c> is <paramref name="id"/>.</summary>
-        public static ElementRef Id(string id) => new ElementRef(id ?? throw new ArgumentNullException(nameof(id)), null);
-
-        /// <summary>
-        /// The row with <paramref name="key"/> in the list whose <c>id</c> is <paramref name="list"/>: <c>&lt;ul id="shop"&gt;</c>
-        /// with <c>&lt;li data-for="item in shop" data-key="item.name"&gt;</c> in it.
-        /// </summary>
-        public static ElementRef Row(string list, string key) =>
-            new ElementRef(
-                list ?? throw new ArgumentNullException(nameof(list)), key ?? throw new ArgumentNullException(nameof(key)));
-
-        /// <summary><see cref="Row(string, string)"/>, for a key that's a whole number.</summary>
-        public static ElementRef Row(string list, long key) => Row(list, key.ToString(CultureInfo.InvariantCulture));
-
-        /// <summary>
-        /// The element in <paramref name="page"/>, to read and change. When there's none, its <see cref="Element.Exists"/> is
-        /// false, and all else asked of it throws, naming what was looked for.
-        /// </summary>
-        public Element In(Document page)
-        {
-            fixed (byte* i = idBytes, k = keyBytes)
-            {
-                last = RuinNative.ruin_document_find(page.Raw, Utf8.View(i, idBytes), Utf8.View(k, keyBytes), last);
-            }
-            GC.KeepAlive(page);
-            return key == null
-                ? new Element(page, last, id, Element.By.Id)
-                : new Element(page, last, last == RuinNative.RUIN_NO_NODE ? ToString() : null, Element.By.Row);
-        }
-
-        /// <summary>Whether both name the same.</summary>
-        public bool Equals(ElementRef other) => other is not null && id == other.id && key == other.key;
-
-        public override bool Equals(object other) => Equals(other as ElementRef);
-
-        public override int GetHashCode() => HashCode.Combine(id, key);
-
-        public static bool operator ==(ElementRef a, ElementRef b) => a is null ? b is null : a.Equals(b);
-
-        public static bool operator !=(ElementRef a, ElementRef b) => !(a == b);
-
-        /// <summary>What it names, for a log: <c>#play</c>, or <c>row `potion` in the list `shop`</c>.</summary>
-        public override string ToString() => key == null ? $"#{id}" : $"row `{key}` in the list `{id}`";
     }
 
     /// <remarks>
@@ -388,7 +293,7 @@ namespace Ruin
         /// <summary>
         /// The element it happened to, <see cref="node"/>'s. It may have been removed since: ask <see cref="Ruin.Element.Exists"/>.
         /// </summary>
-        public Element Element => new Element(document, node, nameof(Element), Ruin.Element.By.Member);
+        public Element Element => new Element(document, node, nameof(Element), false);
 
         public static implicit operator RuinEvent(PageEvent e) => e.said;
     }

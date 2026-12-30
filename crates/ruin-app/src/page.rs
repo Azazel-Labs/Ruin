@@ -12,6 +12,7 @@ use ruin::document::{
     Button, Damage, Document, EventCursor, Input, KeyEvent, Modifiers, NodeId, PadAxis, PadButton, Pointer, User,
     Viewport, WHEEL_LINE,
 };
+use ruin::dom::NodeKind;
 
 use crate::{PageError, Value};
 
@@ -130,19 +131,6 @@ impl Live {
             .ok_or_else(|| PageError::NoElement { id: id.to_owned() })
     }
 
-    /// Where an element was in the last update, in the target's pixels. `name` is it in an error.
-    pub(crate) fn rect(&self, node: NodeId, name: &str) -> Result<Rect, PageError> {
-        let r = self.doc.element_rect(node).ok_or_else(|| PageError::NotNow {
-            reason: format!("{name:?} isn't on the page as it was last updated"),
-        })?;
-        Ok(Rect {
-            x: r.x * self.scale,
-            y: r.y * self.scale,
-            width: r.w * self.scale,
-            height: r.h * self.scale,
-        })
-    }
-
     fn send(&mut self, input: Input<'_>) -> bool {
         self.doc.input(User::FIRST, input).taken
     }
@@ -245,15 +233,6 @@ impl Page {
 
     pub(crate) fn with<R>(&self, f: impl FnOnce(&mut Live) -> Result<R, PageError>) -> Result<R, PageError> {
         with(self.id, f)
-    }
-
-    /// Presses and releases the left button in the middle of `r`.
-    pub(crate) fn click_in(&self, r: Rect) -> Result<bool, PageError> {
-        let (x, y) = (r.x + r.width / 2.0, r.y + r.height / 2.0);
-        self.mouse_moved(x, y)?;
-        let taken = self.mouse_button(x, y, MouseButton::Left, true)?;
-        self.mouse_button(x, y, MouseButton::Left, false)?;
-        Ok(taken)
     }
 
     fn send(&self, input: impl FnOnce(&Live) -> Input<'static>) -> Result<bool, PageError> {
@@ -476,17 +455,46 @@ impl Page {
 
     /// The text inside the element whose `id` is `id`.
     pub fn text(&self, id: &str) -> Result<String, PageError> {
-        self.with(|p| Ok(p.doc.text_content(p.element(id)?)))
+        self.with(|p| {
+            let tree = p.doc.tree();
+            let mut stack = vec![p.element(id)?];
+            let mut text = String::new();
+            while let Some(n) = stack.pop() {
+                if let Some(NodeKind::Text(t)) = tree.get(n).map(|n| &n.kind) {
+                    text.push_str(t);
+                }
+                let start = stack.len();
+                stack.extend(tree.children(n));
+                stack[start..].reverse();
+            }
+            Ok(text)
+        })
     }
 
     /// Where the element whose `id` is `id` is.
     pub fn rect(&self, id: &str) -> Result<Rect, PageError> {
-        self.with(|p| p.rect(p.element(id)?, id))
+        self.with(|p| {
+            let node = p.element(id)?;
+            let r = p.doc.element_rect(node).ok_or_else(|| PageError::NotNow {
+                reason: format!("{id:?} isn't on the page as it was last updated"),
+            })?;
+            Ok(Rect {
+                x: r.x * p.scale,
+                y: r.y * p.scale,
+                width: r.w * p.scale,
+                height: r.h * p.scale,
+            })
+        })
     }
 
     /// Presses and releases the left button in the middle of an element.
     pub fn click(&self, id: &str) -> Result<bool, PageError> {
-        self.click_in(self.rect(id)?)
+        let r = self.rect(id)?;
+        let (x, y) = (r.x + r.width / 2.0, r.y + r.height / 2.0);
+        self.mouse_moved(x, y)?;
+        let taken = self.mouse_button(x, y, MouseButton::Left, true)?;
+        self.mouse_button(x, y, MouseButton::Left, false)?;
+        Ok(taken)
     }
 
     /// The mouse is at this point of the target. Like the rest of the input, it returns whether the page took it.

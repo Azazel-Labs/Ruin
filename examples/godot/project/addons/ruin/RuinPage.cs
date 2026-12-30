@@ -2,7 +2,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using Godot;
 
 namespace Ruin;
@@ -74,15 +73,6 @@ public partial class RuinPage : Control
     /// not <see cref="RuinElement.Exists"/>, which says so.
     /// </summary>
     public RuinElement this[string id] => new(this, id);
-
-    /// <summary>
-    /// The row with this key in the list whose <c>id</c> is <paramref name="list"/>, wherever it is by now:
-    /// <c>this["shop", "potion"]</c> for <c>&lt;ul id="shop"&gt;&lt;li data-for="item in shop" data-key="item.name"&gt;</c>.
-    /// </summary>
-    public RuinElement this[string list, string key] => new(this, $"{list} {key}") { Row = (list, key) };
-
-    /// <summary><see cref="this[string, string]"/>, for a key that's a whole number.</summary>
-    public RuinElement this[string list, long key] => this[list, key.ToString(CultureInfo.InvariantCulture)];
 
     /// <summary>What a form control holds, as a <typeparamref name="T"/>: a string, a number or a bool.</summary>
     public T GetElementValue<[MustBeVariant] T>(string id) => GetElementValue(id).As<T>();

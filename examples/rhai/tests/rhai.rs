@@ -177,6 +177,15 @@ set_text(by_id(\"out\"), `${state.items.len()} ${state.gold}`);
 }
 
 #[test]
+fn elements_that_are_gone_are_errors() {
+    let html = "<p id=out>-</p><script type=text/rhai>set_text(12345678, \"x\");</script>";
+    let (_doc, mut s) = start(html);
+    let problems = s.take_problems();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].message.contains("no element"), "{problems:?}");
+}
+
+#[test]
 fn the_sample_page_runs_with_no_problems() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("page");
     let mut doc = Document::open(dir.join("counter.html")).unwrap();
@@ -366,48 +375,4 @@ on(by_id(\"k\"), \"knob-change\", |e| set_text(by_id(\"out\"), `${e.kind} ${e.de
     assert!(doc.emit(User::FIRST, knob, "knob-change", "0.5"));
     s.dispatch(&mut doc);
     assert_eq!(text(&doc, "out"), "knob-change 0.5");
-}
-
-#[test]
-fn an_element_has_a_type_of_its_own() {
-    let html = "<button id=go title=Go>Go</button><p id=out></p><ul id=shop><li data-key=rope>Rope<li data-key=7>Map</ul>
-<script type=text/rhai>
-let button = by_id(\"go\");
-let out = by_id(\"out\");
-on(button, \"activated\", |e| {
-    out.text += `${e.node == button} ${e.node != out} ${out == ()}`;
-    row(\"shop\", \"rope\").set_text(\"Sold\");
-    button.set_class(\"on\", true);
-});
-out.text = `${button.text} ${button.attr(\"title\")} ${button.has_class(\"on\")} ${button.exists} ${row(\"shop\", 7).text} ${row(\"shop\", \"axe\")};`;
-</script>";
-    let (mut doc, mut s) = start(html);
-    assert_eq!(s.take_problems(), []);
-    assert_eq!(text(&doc, "out"), "Go Go false true Map ;");
-    press(&mut doc, &mut s, "go");
-    assert_eq!(s.take_problems(), []);
-    assert_eq!(text(&doc, "out"), "Go Go false true Map ;true true false");
-    assert_eq!(text(&doc, "shop"), "SoldMap");
-    let go = doc.element_by_id("go").unwrap();
-    assert!(doc.element(go).has_class("on"));
-}
-
-#[test]
-fn an_element_that_was_taken_away_says_so() {
-    let html = "<button id=go>Go</button><p id=out>-</p><p id=old>Old</p><script type=text/rhai>
-let old = by_id(\"old\");
-on(by_id(\"go\"), \"activated\", || { by_id(\"out\").set_text(`${old.exists}`); old.text = \"x\"; });
-</script>";
-    let (mut doc, mut s) = start(html);
-    assert_eq!(s.take_problems(), []);
-    let old = doc.element_by_id("old").unwrap();
-    doc.remove(old).unwrap();
-    press(&mut doc, &mut s, "go");
-    assert_eq!(text(&doc, "out"), "false");
-    let problems = s.take_problems();
-    assert_eq!(problems.len(), 1, "{problems:?}");
-    assert!(
-        problems[0].message.contains("isn't on the page any more"),
-        "{problems:?}"
-    );
 }

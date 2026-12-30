@@ -14,23 +14,17 @@
 //! `{{money(gold)}}` calls `fn money(n) { ... }`. One given to `on` runs for an event:
 //! `<button data-on-activated="buy(item)">` calls the closure of `on("buy", |item| ...)`.
 //!
-//! A block can also read and change the page's elements:
+//! A block can also read and change the page through a few functions, with elements as numbers:
 //!
 //! - `by_id(id)`: the element with that `id`, or `()` if there's none.
-//! - `row(list, key)`: the row with that `data-key` in the list whose `id` is `list`, or `()`.
-//! - `play.text`, read and set: the text inside an element. Rhai sets a variable's alone, so for one that was just looked up
-//!   it's `by_id("play").set_text("Resume")`.
-//! - `play.attr(name)`, `play.set_attr(name, value)` (`()` removes it), `play.has_class(class)` and `play.set_class(class, on)`.
-//! - `play.exists`: false once it was taken off the page.
-//! - `on(play, event, |e| ...)`: calls the closure when the event (one of [`EVENTS`](ruin::script::EVENTS), or an event of the app's own
+//! - `text(node)` and `set_text(node, text)`: the text inside an element.
+//! - `attr(node, name)`, `set_attr(node, name, value)` (`()` removes it) and `set_class(node, class, on)`.
+//! - `on(node, event, |e| ...)`: calls the closure when the event (one of [`EVENTS`](ruin::script::EVENTS), or an event of the app's own
 //!   by its name, such as `knob-change`) reaches the element or something inside it. `e` is a map with the event's
 //!   `kind`, `node`, and where it has them, `x` and `y`, or an app's event's `detail`.
 //! - `on(name, |a, b| ...)`: names a handler for `data-on-activated="name(a, b)"`.
 //! - `each_frame(|dt| ...)`: calls the closure each frame with the seconds since the last.
 //! - `print(...)` and `debug(...)`: lines for [`Rhai::output`].
-//!
-//! As everywhere in Rhai, `play.set_class("on", true)` can be written `set_class(play, "on", true)`. `on`
-//! is best written that way alone: Rhai stops `play.on(event, |e| ...)` with "Data race detected" when the closure uses `play`.
 //!
 //! Closures see the block's variables, `state` among them; functions declared with `fn` don't, as is Rhai's way.
 //!
@@ -63,7 +57,6 @@ use rhai::{
     AST, Array, CallFnOptions, Dynamic, Engine, EvalAltResult, FLOAT, FnPtr, INT, ImmutableString, Map, Position, Scope,
 };
 
-use ruin::Change;
 use ruin::document::{Document, Event, EventKind, NodeId};
 #[cfg(doc)]
 use ruin::script::Scripts;
@@ -328,94 +321,68 @@ impl Runtime for Rhai {
     }
 }
 
-/// An element as scripts hold it, which no other element ever is.
-#[derive(Clone, Copy, PartialEq)]
-struct Element(NodeId);
-
-impl Element {
-    /// Its node, or an error when it was taken off the page.
-    fn on(self, doc: &Document) -> Fallible<NodeId> {
-        match doc.tree().get(self.0) {
-            Some(_) => Ok(self.0),
-            None => Err("this element isn't on the page any more".into()),
-        }
-    }
-}
-
 /// The functions scripts call.
 fn register(engine: &mut Engine, shared: &Rc<Shared>) {
-    let found = |node: Option<NodeId>| node.map_or(Dynamic::UNIT, |n| Dynamic::from(Element(n)));
-    engine.register_type_with_name::<Element>("Element");
-    engine.register_fn("==", |a: Element, b: Element| a == b);
-    engine.register_fn("!=", |a: Element, b: Element| a != b);
     let s = shared.clone();
-    engine.register_fn("by_id", move |id: &str| found(s.doc.borrow().element_by_id(id)));
-    let s = shared.clone();
-    engine.register_fn("row", move |list: &str, key: &str| {
-        found(s.doc.borrow().row_by_key(list, key))
+    engine.register_fn("by_id", move |id: &str| -> Dynamic {
+        s.doc
+            .borrow()
+            .element_by_id(id)
+            .map_or(Dynamic::UNIT, |n| Dynamic::from_int(handle(n)))
     });
     let s = shared.clone();
-    engine.register_fn("row", move |list: &str, key: INT| {
-        found(s.doc.borrow().row_by_key(list, &key.to_string()))
-    });
-    let s = shared.clone();
-    engine.register_get("exists", move |e: &mut Element| e.on(&s.doc.borrow()).is_ok());
-    let s = shared.clone();
-    let text = move |e: &mut Element| -> Fallible<String> {
+    engine.register_fn("text", move |node: INT| -> Fallible<String> {
         let doc = s.doc.borrow();
-        let n = e.on(&doc)?;
-        Ok(doc.text_content(n))
-    };
-    engine.register_get("text", text.clone()).register_fn("text", text);
+        let n = node_in(&doc, node)?;
+        Ok(doc
+            .tree()
+            .descendants(n)
+            .filter_map(|n| doc.tree().get(n)?.text())
+            .collect())
+    });
     let s = shared.clone();
-    let set_text = move |e: &mut Element, text: &str| -> Fallible<()> {
+    engine.register_fn("set_text", move |node: INT, text: &str| -> Fallible<()> {
         let mut doc = s.doc.borrow_mut();
-        let n = e.on(&doc)?;
-        match doc.set_text(n, text) {
-            Change::Failed(e) => Err(e.to_string().into()),
-            _ => Ok(()),
+        let n = node_in(&doc, node)?;
+        // Its first text child takes the text; an element with none gets one.
+        let has_text = doc
+            .tree()
+            .children(n)
+            .any(|c| doc.tree().get(c).is_some_and(|c| c.text().is_some()));
+        if has_text || doc.tree().get(n).is_some_and(|x| x.text().is_some()) {
+            doc.set_text(n, text);
+        } else {
+            doc.create_text(n, None, text).map_err(|e| format!("{e:?}"))?;
         }
-    };
-    let set = set_text.clone();
-    engine
-        .register_set("text", move |e: &mut Element, text: ImmutableString| set(e, &text))
-        .register_fn("set_text", set_text);
+        Ok(())
+    });
     let s = shared.clone();
-    engine.register_fn("attr", move |e: &mut Element, name: &str| -> Fallible<Dynamic> {
+    engine.register_fn("attr", move |node: INT, name: &str| -> Fallible<Dynamic> {
         let doc = s.doc.borrow();
-        let n = e.on(&doc)?;
+        let n = node_in(&doc, node)?;
         Ok(doc.attr(n, name).map_or(Dynamic::UNIT, |v| v.into()))
     });
     let s = shared.clone();
     engine.register_fn(
         "set_attr",
-        move |e: &mut Element, name: &str, value: Dynamic| -> Fallible<()> {
+        move |node: INT, name: &str, value: Dynamic| -> Fallible<()> {
             let mut doc = s.doc.borrow_mut();
-            let n = e.on(&doc)?;
+            let n = node_in(&doc, node)?;
             let value = (!value.is_unit()).then(|| value.to_string());
             doc.set_attr(n, name, value.as_deref());
             Ok(())
         },
     );
     let s = shared.clone();
-    engine.register_fn("has_class", move |e: &mut Element, class: &str| -> Fallible<bool> {
+    engine.register_fn("set_class", move |node: INT, class: &str, on: bool| -> Fallible<()> {
         let mut doc = s.doc.borrow_mut();
-        let n = e.on(&doc)?;
-        Ok(doc.element(n).has_class(class))
+        let n = node_in(&doc, node)?;
+        doc.set_class(n, class, on);
+        Ok(())
     });
     let s = shared.clone();
-    engine.register_fn(
-        "set_class",
-        move |e: &mut Element, class: &str, on: bool| -> Fallible<()> {
-            let mut doc = s.doc.borrow_mut();
-            let n = e.on(&doc)?;
-            doc.set_class(n, class, on);
-            Ok(())
-        },
-    );
-    let s = shared.clone();
-    engine.register_fn("on", move |e: &mut Element, event: &str, f: FnPtr| -> Fallible<()> {
-        let n = e.on(&s.doc.borrow())?;
+    engine.register_fn("on", move |node: INT, event: &str, f: FnPtr| -> Fallible<()> {
+        let n = node_in(&s.doc.borrow(), node)?;
         if !ruin::script::is_event_name(event) {
             return Err(format!("no event is called '{event}'").into());
         }
@@ -434,6 +401,17 @@ fn register(engine: &mut Engine, shared: &Rc<Shared>) {
     engine.register_fn("each_frame", move |f: FnPtr| s.frames.borrow_mut().push(f));
 }
 
+/// An element as scripts hold it: [`NodeId::to_bits`], which no other element ever has.
+fn handle(node: NodeId) -> INT {
+    node.to_bits() as INT
+}
+
+fn node_in(doc: &Document, node: INT) -> Fallible<NodeId> {
+    NodeId::from_bits(node as u64)
+        .filter(|&n| doc.tree().get(n).is_some())
+        .ok_or_else(|| format!("{node} is no element on the page").into())
+}
+
 /// How many arguments a closure takes: one for `|e| ...`, none for `|| ...`. Its captured variables come first in its
 /// parameters.
 fn takes(ast: &AST, f: &FnPtr) -> usize {
@@ -444,7 +422,7 @@ fn takes(ast: &AST, f: &FnPtr) -> usize {
 fn event_map(event: &Event) -> Dynamic {
     let mut map = Map::new();
     map.insert("kind".into(), ruin::script::event_name(&event.kind).into());
-    map.insert("node".into(), Dynamic::from(Element(event.node)));
+    map.insert("node".into(), Dynamic::from_int(handle(event.node)));
     let at = match event.kind {
         EventKind::Press { x, y }
         | EventKind::TouchAdjusted { x, y }
