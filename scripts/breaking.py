@@ -5,18 +5,21 @@
     python scripts/breaking.py                   # against the newest version on crates.io below Cargo.toml's
     python scripts/breaking.py 0.215.0           # against this one
 
-It compares each library crate's public API with that version's, using cargo-semver-checks, and looks for every breaking
-change it finds in the "- Breaking: ..." lines of the notes in changes/ and of the changelog's sections since: a line covers
-a change when it has the item's name, or its type's, in backticks. Breaking something is fine while Ruin is 0.x. It fails
-when nothing mentions a change, or when Cargo.toml has a patch to release (0.216.1 after 0.216.0), which people's builds take
-by themselves, and it breaks anything.
+It compares each library crate's public API with that version's, using cargo-semver-checks, and its public fields' types
+(fields.py), which that doesn't. Then it looks for every breaking change it finds in the "- Breaking: ..." lines of the
+notes in changes/ and of the changelog's sections since: a line covers a change when it has the item's name, or its
+type's, in backticks; for a field with another type, only the field's will do. Breaking something is fine while Ruin is
+0.x. It fails when nothing mentions a change, or when Cargo.toml has a patch to release (0.216.1 after 0.216.0), which
+people's builds take by themselves, and it breaks anything.
 
-It can't see everything: a function that does something else under the same name, a changed type of a field or parameter
-in some cases, macros (ruin-macros), or the C API. A tool failure, such as a new Rust it doesn't know yet, fails too.
+It can't see everything: a function that does something else under the same name, a changed type of a parameter or of
+what a function returns, macros (ruin-macros), or the C API. A tool failure, such as a new Rust it doesn't know yet,
+fails too.
 """
-import json, os, re, subprocess, sys, urllib.error
+import glob, json, os, re, subprocess, sys, urllib.error
 
 import changes
+import fields
 from fetch import fetch
 from upgrading import ROOT, breaking, key
 
@@ -24,6 +27,8 @@ from upgrading import ROOT, breaking, key
 CRATES = ["ruin-css", "ruin-layout", "ruin-paint", "ruin-precompiled", "ruin"]
 # Where a finding is: ", previously in file /x/y.rs:12" or " in /x/y.rs:12".
 PLACE = re.compile(r",?\s+(?:previously\s+)?(?:in|at)\s+(?:file\s+)?\S+\.rs:\d+.*$")
+# With CARGO_TARGET_DIR set, cargo-semver-checks has rustdoc write both versions' JSON to one file (documented()).
+ENV = {name: value for name, value in os.environ.items() if name != "CARGO_TARGET_DIR"}
 KINDS = "struct|enum|union|trait|type|function|method|field|constant|static|mod|macro|feature"
 
 
@@ -85,21 +90,49 @@ def waiting():
             for item in changes.render(changes.NAME.fullmatch(name)[2], text)[1] if item.startswith("- Breaking:")]
 
 
-def compare(crate, since):
-    """What breaks in `crate` since version `since`."""
+def documented(crate, version, since):
+    """What cargo-semver-checks just had rustdoc write about `crate`: as `since` has it, and as it is here."""
+    asked = ["cargo", "metadata", "--no-deps", "--format-version", "1"]
+    target = json.loads(subprocess.run(asked, cwd=ROOT, env=ENV, stdout=subprocess.PIPE, check=True).stdout)["target_directory"]
+    name = crate.replace("-", "_")
+    out = []
+    for where in [f"cache/{name}-{since.replace('.', '_')}-*.json",
+                  f"local-{name}-{version.replace('.', '_')}-*/target/**/doc/{name}.json"]:
+        files = [f for f in glob.glob(os.path.join(glob.escape(target), "semver-checks", where), recursive=True)
+                 if not f.endswith(".metadata.json")]
+        if not files:
+            sys.exit(f"cargo-semver-checks left no {where} in {target}/semver-checks, which the fields' types are read from. "
+                     "A newer version may keep it elsewhere: see documented() in scripts/breaking.py.")
+        with open(max(files, key=os.path.getmtime), encoding="utf-8") as f:
+            out.append(json.load(f))
+    return out
+
+
+def retyped(old, new):
+    """The fields with another type, as findings() has them. Only a field that has no name goes by its type's."""
+    out = []
+    for path, was, now in fields.retyped(old, new):
+        *_, module, of, name = ["", *path.split("::")]
+        item = f"field {name} of {module}::{of}" if name.isdigit() else f"field {name}"
+        out.append((f"public field of {of} is {now} instead of {was}", item))
+    return out
+
+
+def compare(crate, version, since):
+    """What breaks in `crate`, which is `version` here, since version `since`."""
     # A minor release of a 0.x crate may break, so the tool would check nothing: ask as if this one may not.
     # By its manifest, not its name, which bench/shims has too.
     args = ["cargo", "semver-checks", "--manifest-path", f"crates/{crate}/Cargo.toml", "--baseline-version", since,
             "--release-type", "minor", "--color", "never"]
     print("+", " ".join(args), flush=True)
-    run = subprocess.run(args, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+    run = subprocess.run(args, cwd=ROOT, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
     print(run.stdout, flush=True)
     found = findings(run.stdout)
     # 100 says that something breaks; anything else but 0, that it couldn't check.
     if run.returncode not in (0, 100) or (run.returncode == 100) != bool(found):
         sys.exit(f"cargo-semver-checks couldn't check {crate} (exit code {run.returncode}); it says why above. "
                  "After a new Rust release it may need a newer version of itself.")
-    return found
+    return found + retyped(*documented(crate, version, since))
 
 
 def is_patch(version, since, released, noted, branch):
@@ -119,7 +152,7 @@ def main():
     lines = [text for _, text in breaking(since)] + noted
     patch = is_patch(version, since, on_crates_io, noted, os.environ.get("GITHUB_REF_NAME", ""))
 
-    found = {crate: compare(crate, since) for crate in CRATES if since in released(crate)}
+    found = {crate: compare(crate, version, since) for crate in CRATES if since in released(crate)}
     missing = [(crate, title, item) for crate, items in found.items() for title, item in items
                if patch or not mentioned(item, lines)]
     total = sum(map(len, found.values()))
