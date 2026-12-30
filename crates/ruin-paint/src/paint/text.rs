@@ -1039,7 +1039,7 @@ impl<'a> Builder<'a> {
             descent: descent * size,
         };
         let vertical = self.vertical_typography(t);
-        let mut drawn = Vec::new();
+        let (mut beside, mut drawn) = (Vec::new(), Vec::new());
         // What `position: relative` moves takes its lines along.
         for (n, line, glyphs) in moved_apart(t, glyphs) {
             let (dx, dy) = t.moved(p.glyphs[glyphs.start].cluster as usize);
@@ -1074,13 +1074,16 @@ impl<'a> Builder<'a> {
                 if on { (ox + x + shift).round() - ox - shift } else { x }
             };
             let (x0, x1) = (joined(x0, a.checked_sub(1)), joined(x1, Some(b)));
+            text_decor::beside_boxes(&p.glyphs[a..b], [x0, x1], &mut beside);
             for (kind, (d, h)) in lines.iter().zip(heights).enumerate() {
                 let Some(d) = d.as_deref() else { continue };
                 let top =
                     (oy + line.baseline - raised.on(line) + dy + text_decor::line_top(kind, d, h, &placing, vertical))
                         .round();
                 if kind == 2 {
-                    self.decoration_line(d, Rect::new(ox + x0 + shift, top, x1 - x0, h), ox + x0 + shift);
+                    for &[s, e] in &beside {
+                        self.decoration_line(d, Rect::new(ox + s + shift, top, e - s, h), ox + x0 + shift);
+                    }
                     continue;
                 }
                 // What it skips is the ink of all it's drawn across, a double line's two.
@@ -1089,9 +1092,11 @@ impl<'a> Builder<'a> {
                 } else {
                     [top - oy, top + h - oy]
                 };
-                self.ink_skipped(t, d, n, [x0, x1], band, cuts, &mut drawn);
-                for &[s, e] in &drawn {
-                    self.decoration_line(d, Rect::new(ox + s + shift, top, e - s, h), ox + x0 + shift);
+                for &part in &beside {
+                    self.ink_skipped(t, d, n, part, band, cuts, &mut drawn);
+                    for &[s, e] in &drawn {
+                        self.decoration_line(d, Rect::new(ox + s + shift, top, e - s, h), ox + x0 + shift);
+                    }
                 }
             }
         }

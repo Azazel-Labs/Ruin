@@ -278,3 +278,27 @@ fn an_underline_is_one_line_through_the_elements_in_it() {
     }
     assert_eq!(lines[0].h, plain[0].h);
 }
+
+#[test]
+fn lines_go_beside_pictures_and_inline_blocks_and_not_under_them() {
+    let block = "<i style='display: inline-block; width: 30px; height: 10px'></i>";
+    for line in ["underline", "overline", "line-through"] {
+        let lines = |inner: &str| {
+            fills(
+                &page(&format!(
+                    "<div><u style='text-decoration: {line} #ff0000'>{inner}</u></div>"
+                )),
+                0xff0000,
+            )
+        };
+        assert_eq!(lines(block), [], "{line}");
+        let one = lines("xx")[0].w;
+        let both = lines(&format!("xx{block}xx"));
+        assert_eq!(both.len(), 2, "{line}: {both:?}");
+        assert!(
+            (both[0].w - one).abs() < 0.01 && (both[1].w - one).abs() < 0.01,
+            "{both:?}"
+        );
+        assert!((both[1].x - both[0].x - both[0].w - 30.0).abs() < 0.01, "{both:?}");
+    }
+}
