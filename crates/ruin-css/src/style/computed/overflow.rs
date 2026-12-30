@@ -146,6 +146,9 @@ impl ComputedStyle {
     /// alone.
     #[inline]
     pub fn clip_axes(&self) -> [bool; 2] {
+        if self.display == Display::Contents {
+            return [false; 2];
+        }
         let contained = self.contains_paint();
         [self.overflow_x, self.overflow_y].map(|o| o != Overflow::Visible || contained)
     }

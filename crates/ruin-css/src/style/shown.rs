@@ -62,6 +62,7 @@ impl Display {
     pub fn text(self) -> &'static str {
         match self {
             Display::None => "none",
+            Display::Contents => "contents",
             Display::Block => "block",
             Display::FlowRoot => "flow-root",
             Display::Flex => "flex",
@@ -196,6 +197,7 @@ mod tests {
         use Display::*;
         for d in [
             None,
+            Contents,
             Block,
             FlowRoot,
             Flex,

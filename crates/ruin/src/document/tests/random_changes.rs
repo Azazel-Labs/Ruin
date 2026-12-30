@@ -9,7 +9,7 @@ use super::*;
 const CSS: &str = "body { margin: 6px; font-size: 14px; background: #eef }
     .abs { position: absolute } .rel { position: relative; top: 4px; left: 6px } .fix { position: fixed }
     .fl { float: left } .fr { float: right } .none { display: none }
-    .blk { display: block } .ib { display: inline-block } .flex { display: flex }
+    .blk { display: block } .con { display: contents } .ib { display: inline-block } .flex { display: flex }
     .grid { display: grid; grid-template-columns: auto auto } .col { display: flex; flex-direction: column }
     .wide { letter-spacing: 2px } .big { font-size: 20px } .pad { padding: 5px } .w60 { width: 60px }
     .tall { height: 60px } .h100 { height: 100% } .h60 { height: 60% } .mh { min-height: 50% } .xh { max-height: 40% }
@@ -43,10 +43,10 @@ const PAGE: &str =
       id='e40'>bdi <i class='pad' id='e41'>two<br></i></bdi><bdo dir='rtl' id='e42'>bdo <u id='e43'>x<br></u></bdo></p>
     <a id='e44'><strong id='e45'><div id='e46'>A block in two</div></strong></a>";
 const ELEMENTS: usize = 47;
-const CLASSES: [&str; 40] = [
-    "abs", "rel", "fix", "fl", "fr", "blk", "ib", "none", "flex", "grid", "col", "wide", "big", "tall", "h100", "h60",
-    "mh", "xh", "pad", "bb", "w60", "cen", "top5", "r5", "t10", "oh", "op", "tr", "z1", "up", "dn", "lf", "fade",
-    "box", "down", "rtl", "bo", "pt", "crisp", "part",
+const CLASSES: [&str; 41] = [
+    "abs", "rel", "fix", "fl", "fr", "blk", "con", "ib", "none", "flex", "grid", "col", "wide", "big", "tall", "h100",
+    "h60", "mh", "xh", "pad", "bb", "w60", "cen", "top5", "r5", "t10", "oh", "op", "tr", "z1", "up", "dn", "lf",
+    "fade", "box", "down", "rtl", "bo", "pt", "crisp", "part",
 ];
 /// The elements that hold text alone, whose text can change.
 const TEXTS: [usize; 14] = [1, 8, 11, 18, 21, 22, 26, 27, 29, 35, 36, 41, 43, 46];
@@ -272,8 +272,10 @@ fn an_inline_element_around_a_float_gets_and_loses_its_edges() {
     let mut wrong = Vec::new();
     for out in ["fix", "abs", "fr", "fl"] {
         for class in CLASSES {
-            for of in [44, 45] {
+            // The last with the element around it without a box, so that it's in the page's own.
+            for (of, around) in [(44, false), (45, false), (45, true)] {
                 let ops = [
+                    Op::Class(44, "con", around),
                     Op::Class(46, out, true),
                     Op::Update,
                     Op::Class(of, class, true),

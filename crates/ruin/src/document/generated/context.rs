@@ -37,6 +37,8 @@ struct Part {
 }
 struct Snapshot {
     hidden: bool,
+    /// Whether it has no box, so that its counters aren't its own to change, and those in it are the element's around it.
+    unboxed: bool,
     list_item: bool,
     contained: bool,
     language: Option<String>,
@@ -89,6 +91,7 @@ impl Snapshot {
         Self {
             list_item: style.is_some_and(|s| s.display.is_list_item()),
             hidden: style.is_some_and(|s| s.display == Display::None),
+            unboxed: style.is_some_and(|s| s.display == Display::Contents),
             contained: style.is_some_and(|s| s.containment().style),
             language: language(tree, atoms, node).map(str::to_owned),
             operations: style.and_then(|s| s.counters.clone()),
@@ -121,6 +124,7 @@ impl Snapshot {
         if self.list_item != style.is_some_and(|s| s.display.is_list_item())
             || self.operations.as_deref() != style.and_then(|s| s.counters.as_deref())
             || self.hidden != style.is_some_and(|s| s.display == Display::None)
+            || self.unboxed != style.is_some_and(|s| s.display == Display::Contents)
             || self.contained != style.is_some_and(|s| s.containment().style)
             || self.language.as_deref() != language(tree, atoms, node)
         {
@@ -239,14 +243,21 @@ impl State {
         let mut depth = 0usize;
         // Language, hidden state, saved quote depth and the nearest counter containment boundary.
         let mut stack: Vec<(&str, bool, Option<usize>, Option<usize>)> = Vec::new();
+        // How many of those have no box: their children are as deep as they are.
+        let mut unboxed = 0;
         for &(index, enter) in &self.steps {
             let (node, input) = &self.nodes[index];
-            let level = if enter { stack.len() } else { stack.len() - 1 };
+            if input.unboxed && enter {
+                unboxed += 1;
+            }
+            let level = if enter { stack.len() } else { stack.len() - 1 } - unboxed;
             let (language, hidden, restore, barrier) = if enter {
                 let parent = stack.last().copied().unwrap_or(("", false, None, None));
                 let hidden = parent.1 || input.hidden;
-                counters.enter(level);
-                if !hidden {
+                if !input.unboxed {
+                    counters.enter(level);
+                }
+                if !hidden && !input.unboxed {
                     counters.apply(
                         input.operations.as_deref(),
                         level,
@@ -325,7 +336,11 @@ impl State {
                 }
             }
             if !enter {
-                counters.trim(level);
+                if input.unboxed {
+                    unboxed -= 1;
+                } else {
+                    counters.trim(level);
+                }
                 if let Some(before) = restore {
                     depth = before;
                 }

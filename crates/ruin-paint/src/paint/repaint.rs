@@ -2,6 +2,7 @@
 
 use super::*;
 use ruin_css::sort::Starts as _;
+use ruin_css::style::computed::Display;
 
 /// Repaints in place the boxes of `nodes` and the text they style, and the texts at `texts` (indices into the
 /// layout's texts), after changes to their styles or their layout; of the boxes of `redrawn`, none of them in
@@ -189,7 +190,9 @@ fn seamed_parents(index: &mut PaintIndex, tree: &Tree, nodes: &[NodeId]) -> Opti
 fn inline_held(tree: &Tree, layout: &LayoutResult, styles: &Styles, nodes: &[NodeId]) -> Option<Vec<NodeId>> {
     let mut held = Vec::new();
     for &n in nodes {
-        if layout.box_index(n).is_none() && styles.get(n).is_some_and(|s| s.display.is_inline()) {
+        // One that has no box at all now may have been inline.
+        let boxless = |s: &ComputedStyle| s.display.is_inline() || s.display == Display::Contents;
+        if layout.box_index(n).is_none() && styles.get(n).is_some_and(boxless) {
             fade::held_boxes(tree, layout, n, &mut held);
         }
         if layout.fades_apart() {

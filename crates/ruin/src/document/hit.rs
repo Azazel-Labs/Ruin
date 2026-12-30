@@ -102,7 +102,7 @@ impl Document {
                 return None;
             }
             let spans = &t.content.spans;
-            if spans.is_empty() {
+            if spans.is_empty() && !(frame.styles.contents && inside) {
                 // An outside marker is a detached text leaf, without an inline span or a principal box.
                 // Its generated owner maps to the originating list item after the normal ancestor clips.
                 return (inside
@@ -128,6 +128,14 @@ impl Document {
                         })
                         .find(|g| x >= g.x + shift && x < g.x + shift + g.advance)
                 })?;
+            // Text written in an element with no box is that element's.
+            if frame.styles.contents
+                && let Some(run) = t.content.run_styles.get(g.style as usize)
+                && let n = tree.out_of_line(run.of(t))
+                && frame.styles.unboxed(n)
+            {
+                return frame.styles.get(n).filter(|s| takes(s, painted)).map(|_| n);
+            }
             let at = g.cluster as usize;
             spans
                 .iter()

@@ -38,6 +38,7 @@ impl Builder<'_> {
             // Text that no white-space rule or case changes, so it's in the leaf as it's written.
             NodeKind::Text(t) => {
                 let as_written = self.tree.letter_len(node) == 0
+                    && self.tree.node(node).parent() == Some(owner)
                     && block.text_transform == TextTransform::None
                     && block.white_space.collapse != WhiteSpaceCollapse::Discard
                     && plain_text(t.as_bytes());

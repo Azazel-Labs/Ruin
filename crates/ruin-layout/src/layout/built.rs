@@ -244,7 +244,12 @@ impl Built {
                 .parents
                 .iter()
                 .filter(|&&p| tree.get(p).is_some())
-                .map(|&p| (tree.ancestors(p).count(), p)),
+                // What's in an element with no box is in the one around it.
+                .filter_map(|&p| match styles.unboxed(p) {
+                    true => styles.box_parent(tree, p),
+                    false => Some(p),
+                })
+                .map(|p| (tree.ancestors(p).count(), p)),
         );
         parents.sort_unstable();
         parents.dedup();
@@ -347,7 +352,7 @@ impl Built {
                 WhiteSpaceCollapse::Collapse | WhiteSpaceCollapse::Discard
             );
             kids.clear();
-            for child in tree.rendered(p) {
+            for child in styles.laid_in(tree, p) {
                 if let NodeKind::Text(t) = &tree.node(child).kind {
                     let t = &t.as_bytes()[tree.letter_len(child)..];
                     if !collapses || !t.iter().all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r')) {
@@ -415,7 +420,7 @@ impl Built {
         let Some(style) = styles.get(n).filter(|s| s.display.is_inline()) else {
             return false;
         };
-        let around = tree.node(n).parent().and_then(|p| styles.get(p));
+        let around = styles.box_parent(tree, n).and_then(|p| styles.get(p));
         if !joins_runs(style)
             || !matches!(self.boxes.kind(t), Kind::Element(_))
             || replaced.is(tree, styles, n)
@@ -609,9 +614,8 @@ impl Built {
                             // the line it's in, and one out of flow doesn't.
                             || (style.position.out_of_flow() != self.boxes.out_of_flow(t)
                                 && (self.boxes.parent(t).is_some_and(|p| self.boxes.part(p).is_some())
-                                    || tree
-                                        .node(n)
-                                        .parent()
+                                    || styles
+                                        .box_parent(tree, n)
                                         .and_then(|p| styles.get(p))
                                         .is_some_and(|p| p.display.lays_out_text()))))
                     {
@@ -1356,7 +1360,7 @@ fn lines_of_boxes(tree: &Tree, styles: &Styles) -> usize {
         if !styles.get(n).is_some_and(|s| s.display.is_inline_box()) {
             continue;
         }
-        let holder = tree.get(n).and_then(|n| n.parent());
+        let holder = tree.get(n).and_then(|_| styles.box_parent(tree, n));
         let flows = |s: &ComputedStyle| {
             use crate::style::computed::Display::{Flex, Grid, GridLanes};
             !matches!(s.display.inner(), Flex | Grid | GridLanes)

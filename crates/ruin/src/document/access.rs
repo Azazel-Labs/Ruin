@@ -662,7 +662,7 @@ impl Document {
             let (name, _) = self.access_name(&walk.owned, node, Role::StaticText);
             let mut n = self.blank_node(node, Role::StaticText, parent_id);
             n.name = name;
-            n.bounds = self.tree.node(node).parent().and_then(|p| self.drawn_rect(p));
+            n.bounds = self.tree.node(node).parent().and_then(|p| self.around(p));
             push(tree, n, out);
             return;
         }
@@ -939,7 +939,7 @@ impl Document {
             .or_else(|| self.active_option(node));
 
         let drawn = self.option_drawn(node).unwrap_or(node);
-        n.bounds = self.seen_rect(drawn, || self.drawn_rect(drawn));
+        n.bounds = self.seen_rect(drawn, || self.around(drawn));
         if let Some(b) = n.bounds {
             let v = walk.view;
             let off = v.w > 0.0 && (b.right() <= v.x || b.x >= v.right() || b.bottom() <= v.y || b.y >= v.bottom());

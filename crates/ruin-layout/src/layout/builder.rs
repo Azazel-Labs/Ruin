@@ -403,7 +403,7 @@ impl Builder<'_> {
         let base = self.kids.len();
         let mut run: Option<Run> = None;
         let mut blocks = false;
-        for child in self.tree.rendered(node) {
+        for child in self.styles.laid_in(self.tree, node) {
             if replaced || skipped || part == Some(Part::Column) {
                 break;
             }
@@ -700,7 +700,7 @@ impl Builder<'_> {
         while let Some(step) = next {
             next = self.step(&run, step);
             let (at, n) = step;
-            let owner = match self.tree.node(n).parent() {
+            let owner = match self.styles.box_parent(self.tree, n) {
                 Some(p) if run.is_cut() => p,
                 _ => owner,
             };
@@ -775,7 +775,7 @@ impl Builder<'_> {
             return Among::Text;
         }
         let mut holds = Among::Text;
-        for child in self.tree.rendered(node) {
+        for child in self.styles.laid_in(self.tree, node) {
             let NodeKind::Element(e) = &self.tree.node(child).kind else {
                 continue;
             };
@@ -951,7 +951,7 @@ impl Builder<'_> {
             // Siblings, all of them whole.
             let mut next = Some(run.first);
             while let Some(n) = next {
-                next = (n != run.last).then(|| self.tree.next_rendered(n)).flatten();
+                next = (n != run.last).then(|| self.styles.next_laid(self.tree, n)).flatten();
                 if self.in_run(owner, n) {
                     self.inline(n, owner, &mut b);
                 }
@@ -1173,7 +1173,7 @@ impl Builder<'_> {
         if let Some(line) = self.tree.generated(node)[crate::dom::LINE] {
             self.mark(line, leaf);
         }
-        for child in self.tree.rendered(node) {
+        for child in self.styles.laid_in(self.tree, node) {
             self.mark(child, leaf);
         }
     }
@@ -1191,6 +1191,7 @@ impl Builder<'_> {
                     // The rest of the first word, wherever its letter is.
                     b.in_word = !t.starts_with(char::is_whitespace);
                 }
+                let parent = self.text_parent(node, parent);
                 let from = self.styling(parent);
                 let style = self.styles.get(from).expect("parent style");
                 let mut s = self.run_style(from, style);
@@ -1234,6 +1235,7 @@ impl Builder<'_> {
                 }
                 let around = self.styling(parent);
                 if Some(e.tag) == self.br {
+                    let around = self.styling(self.text_parent(node, parent));
                     let parent_style = self.styles.get(around).expect("parent style");
                     let mut s = self.run_style(around, parent_style);
                     s.0.align = b.align;
@@ -1267,7 +1269,7 @@ impl Builder<'_> {
                 let Some(open) = self.open(node, parent, true, b) else {
                     return;
                 };
-                let mut next = self.tree.rendered(node).next();
+                let mut next = self.styles.laid_in(self.tree, node).next();
                 while let Some(child) = next {
                     let mut last = child;
                     if self.stray_part(child) {
@@ -1277,12 +1279,19 @@ impl Builder<'_> {
                     } else {
                         self.inline(child, node, b);
                     }
-                    next = self.tree.next_rendered(last);
+                    next = self.styles.next_laid(self.tree, last);
                 }
                 self.close(open, true, b);
             }
             NodeKind::Document => {}
         }
+    }
+
+    /// The element whose style text `node`, laid out in `parent`, has: the one it's written in, when that has no box.
+    #[inline]
+    fn text_parent(&self, node: NodeId, parent: NodeId) -> NodeId {
+        let written = self.tree.node(node).parent().filter(|&p| self.styles.unboxed(p));
+        written.unwrap_or(parent)
     }
 
     pub(crate) fn run_style(&mut self, node: NodeId, style: &ComputedStyle) -> (InlineStyle, f32) {

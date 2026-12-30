@@ -540,6 +540,18 @@ impl Builder<'_> {
 
     /// The parsed attributes of `node`, from the cache when they haven't changed.
     fn svg_parsed(&mut self, node: NodeId, basis: [f32; 2]) -> Option<Parsed> {
+        let mut p = self.svg_read(node, basis)?;
+        // One with `display: contents` only holds what's in it: it moves, places and clips nothing.
+        if self.styles.unboxed(node) {
+            (p.transform, p.at, p.placed, p.shift) = (None, [0.0; 2], [None; 2], [0.0; 2]);
+            if p.role == Role::Viewport {
+                p.role = Role::Group;
+            }
+        }
+        Some(p)
+    }
+
+    fn svg_read(&mut self, node: NodeId, basis: [f32; 2]) -> Option<Parsed> {
         let (tree, atoms): (&Tree, &Atoms) = (self.tree, self.atoms);
         let e = tree.element(node)?;
         let mut h = Fnv::new();
@@ -833,8 +845,10 @@ impl Builder<'_> {
         }
         let Some(p) = self.svg_parsed(node, basis) else { return };
         let is_root = node == root;
+        // Nor does one with `display: contents` have any of these.
+        let bare = is_root || style.display == Display::Contents;
         // CSS's transform takes the place of the attribute's; the root's is its box's.
-        let css = if is_root {
+        let css = if bare {
             None
         } else {
             self.svg_transform(root, node, style, &p, basis, depth)
@@ -845,8 +859,8 @@ impl Builder<'_> {
         };
         let target = p.href.as_deref().and_then(|id| self.svg_by_id(root, id));
         // Its clip path and its mask, around everything it draws, in its user space.
-        let clipped = !is_root && self.svg_clip_path(root, node, style, &p, &t, basis, via, depth);
-        let masked = !is_root && self.may_mask(node, style) && {
+        let clipped = !bare && self.svg_clip_path(root, node, style, &p, &t, basis, via, depth);
+        let masked = !bare && self.may_mask(node, style) && {
             let b = self.svg_bounds(root, node, &p, basis, None, depth, true);
             let bbox = b.as_ref().map(|b| b.fill);
             let [stroke, fill] = b.map_or([Rect::default(); 2], |b| [rect_of(b.stroke), rect_of(b.fill)]);
@@ -862,7 +876,7 @@ impl Builder<'_> {
             self.open_mask(node, style, &space)
         };
         // Opacity on what draws more than one shape is a layer; on a shape, it's in its colors.
-        let own = if is_root { 1.0 } else { self.svg_opacity(node, style) };
+        let own = if bare { 1.0 } else { self.svg_opacity(node, style) };
         let many = match p.role {
             Role::Group | Role::Viewport => {
                 let tree = self.tree;
@@ -877,7 +891,11 @@ impl Builder<'_> {
         };
         // A group fades what it draws, or with `isolation: isolate` is a layer faded whole (as a box is). One
         // with a blend mode, group or not, is a layer mixed with what's under it.
-        let blend = style.mix_blend_mode;
+        let blend = if bare && !is_root {
+            BlendMode::Normal
+        } else {
+            style.mix_blend_mode
+        };
         let layer = match blend {
             BlendMode::Normal => (own < 1.0 && many).then_some(style.isolation == Isolation::Isolate),
             _ => Some(true),
@@ -985,7 +1003,8 @@ impl Builder<'_> {
 
     /// What of svg element `node`'s bounds its CSS transform is worked out from; `None` when CSS gives it none.
     fn svg_transform_needs(&self, node: NodeId, style: &ComputedStyle) -> Option<Needs> {
-        if !style.has_transform() && self.track(node, Animatable::Transform).is_none() {
+        let moves = style.has_transform() || self.track(node, Animatable::Transform).is_some();
+        if !moves || style.display == Display::Contents {
             return None;
         }
         Some(match style.transform_box() {

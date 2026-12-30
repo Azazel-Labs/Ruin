@@ -415,7 +415,7 @@ impl Document {
             if generated {
                 let own = self.tree.generated(n).into_iter().flatten();
                 for g in own.chain(self.tree.leaving(n).iter().copied()) {
-                    for d in self.tree.descendants(g) {
+                    for d in self.tree.with_generated(g) {
                         self.splices.removed.push(d);
                         if let Some(styles) = styles.as_deref_mut() {
                             styles.forget(d);
@@ -501,7 +501,7 @@ impl Document {
                 && let Some((frame, _)) = &mut self.current
                 && frame.styles.get(parent).is_none()
             {
-                for n in self.tree.descendants(node) {
+                for n in self.tree.with_generated(node) {
                     frame.styles.forget(n);
                 }
             }

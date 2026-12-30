@@ -286,5 +286,6 @@ const LAYOUT: &str = r#"<html><head><style>
 </body></html>"#;
 
 mod discrete;
+mod display_contents;
 mod frame_history;
 mod z_order;

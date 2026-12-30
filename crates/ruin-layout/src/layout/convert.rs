@@ -576,7 +576,7 @@ pub(crate) fn style_to_flow(
     let (grid_template_rows, grid_template_row_names) = tracks(&s.grid_template_rows, &s.row_gap);
     crate::flow::Style {
         display: match s.display.inner() {
-            Display::None => crate::flow::Display::None,
+            Display::None | Display::Contents => crate::flow::Display::None,
             // A multi-column box holds a formatting context of its own (see `View::multicol_layout`), and so does one
             // whose lines are clamped.
             Display::Block if s.is_multicol() || s.clamped_to().is_some() => crate::flow::Display::FlowRoot,

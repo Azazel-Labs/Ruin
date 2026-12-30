@@ -123,7 +123,7 @@ fn block(tree: &Tree, atoms: &Atoms, styles: &Styles, node: NodeId) -> Option<No
     if !is_block(styles, node) {
         return None;
     }
-    for child in tree.rendered(node) {
+    for child in styles.laid_in(tree, node) {
         if let Some(t) = tree.node(child).text() {
             if t.trim_matches([' ', '\t', '\n', '\r']).is_empty() {
                 continue;
@@ -148,7 +148,8 @@ fn block(tree: &Tree, atoms: &Atoms, styles: &Styles, node: NodeId) -> Option<No
 
 /// Whether an element styled `s` is in the lines and blocks of what it's in.
 fn flows(s: &ComputedStyle) -> bool {
-    s.display != Display::None && s.marker.is_none() && s.float == Float::None && !s.position.out_of_flow()
+    let lifted = s.float != Float::None || s.position.out_of_flow();
+    s.display == Display::Contents || s.display != Display::None && s.marker.is_none() && !lifted
 }
 
 /// Adds inline element `node` and those in it to `out`, each after the one it's in. Returns whether the text goes on
@@ -160,7 +161,8 @@ fn inlines(tree: &Tree, atoms: &Atoms, styles: &Styles, node: NodeId, out: &mut 
     if s.display.is_inline_box() || own_text(tree, atoms, node) {
         return true;
     }
-    if !s.display.is_inline() {
+    // One with no box has the line's style in it too, though it's no part of it.
+    if !s.display.is_inline() && s.display != Display::Contents {
         return false;
     }
     out.push(node);

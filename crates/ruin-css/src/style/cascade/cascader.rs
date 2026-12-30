@@ -180,6 +180,7 @@ impl<'a> Cascader<'a> {
                 units: style.font_units(),
             });
             let hidden = style.display == Display::None;
+            let unboxed = style.display == Display::Contents;
             if let Some(root) = root {
                 styles.root = root;
             }
@@ -239,6 +240,7 @@ impl<'a> Cascader<'a> {
                 }
             };
             styles.set(node, Some(new));
+            styles.contents |= unboxed;
             if styles.style(new).generated.is_some() {
                 styles.generated.push(node);
             }
@@ -680,7 +682,13 @@ impl<'a> Cascader<'a> {
                 let was = styles.id(node).filter(|_| styles.leaving);
                 was.is_some_and(|was| styles.style(*id).leaves_from(styles.style(was)))
             };
-            if let Some(e) = found.filter(|e| !e.style.as_ref().is_some_and(leaves)) {
+            // `display: contents` isn't the same for every element.
+            let names = self.names;
+            let unlike = |id: &StyleId| {
+                styles.style(*id).display == Display::Contents
+                    && unboxed::computed(tree, names, node, false) != Display::Contents
+            };
+            if let Some(e) = found.filter(|e| !e.style.as_ref().is_some_and(|id| leaves(id) || unlike(id))) {
                 e.used = s.shared_clock;
                 if e.viewport_dependent {
                     styles.viewport_dependent = true;
@@ -964,6 +972,7 @@ impl<'a> Cascader<'a> {
         }
         self.index.counter_styles.compute(&mut style);
         self.index.font_rules.compute(&mut style);
+        let unlike = unboxed::unbox(tree, self.names, node, in_svg_parent, &mut style);
         style.finish_decorations(style_root, self.viewport);
         style.finish_overflow();
         style.finish_legacy_box();
@@ -1063,6 +1072,12 @@ impl<'a> Cascader<'a> {
                 }
                 self.index.counter_styles.compute(&mut pseudo);
                 self.index.font_rules.compute(&mut pseudo);
+                // Only `::before` and `::after` go without a box: the others are nothing but one.
+                if pseudo.display == Display::Contents
+                    && ![PseudoElement::Before as u32, PseudoElement::After as u32].contains(&kind)
+                {
+                    pseudo.display = Display::Block;
+                }
                 pseudo.finish_decorations(style_root, self.viewport);
                 pseudo.finish_overflow();
                 pseudo.finish_legacy_box();
@@ -1143,7 +1158,7 @@ impl<'a> Cascader<'a> {
             };
             if PARTS.clone().any(part) || marker_group {
                 let mut parts = crate::style::computed::ScrollParts::default();
-                if style.is_scroller() && style.display != Display::None {
+                if style.is_scroller() && style.display.has_box() {
                     let sides = crate::style::computed::scroll_sides(&style);
                     for (slot, side) in sides.into_iter().enumerate() {
                         let logical = PseudoElement::scroll_button(slot) as u32;
@@ -1224,6 +1239,16 @@ impl<'a> Cascader<'a> {
                 );
             }
         }
+        // One with no box says what the rule that takes it away gives the box.
+        if style.display == Display::Contents && !in_svg {
+            let author = |d: &(SourceId, &Declaration, bool, Scope)| d.3.origin == Origin::Author;
+            let unboxes = decls().rfind(|d| author(d) && matches!(d.1.decl, Decl::Display(Display::Contents)));
+            for (src, d, ..) in decls()
+                .filter(|d| author(d) && unboxes.is_some_and(|u| u.3.rule == d.3.rule) && unboxed::is_of_box(&d.1.decl))
+            {
+                ctx.report(unboxed::unused(src, d.span));
+            }
+        }
         // A plain inline element (laid out in its parent's text, no box of its own) says what it doesn't use.
         if !in_svg
             && inline_checks::plain_inline(&style, parent_style)
@@ -1250,7 +1275,7 @@ impl<'a> Cascader<'a> {
         // A style whose inline declarations had something to report isn't shared, so that another element with the
         // same `style` attribute is reported where its own declarations are. (The slot, never filled, is found by
         // nothing.)
-        let slot = slot.filter(|_| !(own && ctx.reported) && !ctx.siblings.alone);
+        let slot = slot.filter(|_| !(own && ctx.reported) && !ctx.siblings.alone && !unlike);
         let place = ctx.siblings.found;
         *tree_counting |= place.is_some();
         if let Some(slot) = slot {
@@ -1261,7 +1286,7 @@ impl<'a> Cascader<'a> {
         self.scratch.inline = inline_decls;
         // Whether the rules for scroll bars are the same for another isn't in what styles are shared by.
         let bars = !self.index.scrollbars.is_empty()
-            && style.display != Display::None
+            && style.display.has_box()
             && (style.overflow_x.user_scrolls() || style.overflow_y.user_scrolls());
         let slot = slot.filter(|_| !bars);
         if bars && let Some(bars) = self.web_bars(node, &style, styles, diags) {

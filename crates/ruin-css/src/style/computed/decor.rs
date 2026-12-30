@@ -229,6 +229,11 @@ impl ComputedStyle {
     /// declarations are applied. An absolutely positioned box's text isn't decorated by its ancestors' lines, as
     /// in CSS: they reach only in-flow descendants.
     pub fn finish_decorations(&mut self, root: Root, viewport: (f32, f32)) {
+        // One with no box is where it is whatever its `position`, and has no text to draw lines on: they go from box to
+        // box.
+        if self.display == super::Display::Contents {
+            return;
+        }
         if self.position.out_of_flow() {
             self.decorations = Decorations::default();
         }

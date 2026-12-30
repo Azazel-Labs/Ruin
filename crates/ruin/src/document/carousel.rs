@@ -154,7 +154,7 @@ impl Document {
             if let Some(p) = self.tree.node(part).parent() {
                 self.splices.parent(p);
             }
-            for d in self.tree.descendants(part) {
+            for d in self.tree.with_generated(part) {
                 self.splices.removed.push(d);
                 if let Some((frame, _)) = &mut self.current {
                     frame.styles.forget(d);

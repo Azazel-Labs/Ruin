@@ -1356,7 +1356,7 @@ mod tests {
             !d.iter().any(|d| d.help.as_deref().unwrap().contains("did you mean")),
             "{d:?}"
         );
-        let (_, d) = sheet("a { display: block ruby } b { display: contents } c { display: -moz-box }");
+        let (_, d) = sheet("a { display: block ruby } b { display: run-in } c { display: -moz-box }");
         assert_eq!(codes(&d), ["unsupported-value"; 3]);
         assert_eq!(
             d[0].help.as_deref(),

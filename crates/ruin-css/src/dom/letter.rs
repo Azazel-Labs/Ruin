@@ -65,6 +65,22 @@ impl Tree {
             .filter(|_| self.generated(p)[LETTER] == Some(node))
     }
 
+    /// `node` and all that goes with it when it's removed: what's under it, and the generated boxes of each, which may
+    /// have some of their own.
+    pub fn with_generated(&self, node: NodeId) -> Vec<NodeId> {
+        let mut all: Vec<NodeId> = self.descendants(node).collect();
+        let mut at = 0;
+        while self.has_generated()
+            && let Some(&n) = all.get(at)
+        {
+            for g in self.generated(n).into_iter().flatten() {
+                all.extend(self.descendants(g));
+            }
+            at += 1;
+        }
+        all
+    }
+
     /// Whether `node` stands for an element's text in a `::first-line` (see [`LINE`]).
     pub fn is_first_line(&self, node: NodeId) -> bool {
         let owner = self.get(node).and_then(|n| n.parent());

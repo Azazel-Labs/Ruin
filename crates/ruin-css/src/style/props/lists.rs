@@ -16,6 +16,7 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
     if i.at_end() {
         let simple = match first.as_ref() {
             "none" => Some(Display::None),
+            "contents" => Some(Display::Contents),
             "block" => Some(Display::Block),
             "flow-root" => Some(Display::FlowRoot),
             "flex" => Some(Display::Flex),

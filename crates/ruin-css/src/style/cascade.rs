@@ -13,6 +13,7 @@ mod kinds;
 mod matching;
 mod principal;
 mod siblings;
+mod unboxed;
 mod web_bars;
 pub use siblings::SiblingRestyle;
 #[cfg(feature = "inspect")]
@@ -576,6 +577,9 @@ pub struct Styles {
     /// `sibling-count()`), so that adding, removing or moving a child must restyle its siblings. Once set, it
     /// stays.
     pub tree_counting: bool,
+    /// Whether an element has `display: contents`, so that what's in it is laid out in the one around it (see
+    /// [`Styles::laid_in`]). Once set, it stays.
+    pub contents: bool,
     /// Whether a style has a `content-visibility` other than `visible`, so that content may be left out of layout.
     /// Once set, it stays.
     pub skipping: bool,
@@ -913,6 +917,7 @@ impl Styles {
     /// different from the style it had, and if so whether the change [`affects_layout`] and whether it's only of
     /// colors, as a [`StyleChange`] tells.
     pub fn set_own(&mut self, node: NodeId, style: &ComputedStyle) -> (bool, bool, bool) {
+        self.contents |= style.display == Display::Contents;
         let old = self.id(node);
         if let Some(o) = old {
             let o = self.style(o);

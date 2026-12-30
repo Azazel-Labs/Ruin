@@ -3,6 +3,7 @@
 //! still when what's above its view turns out another size.
 
 use super::ComputedStyle;
+use super::Display;
 use crate::dom::NodeId;
 use crate::hash::FastMap;
 use crate::style::values::Length;
@@ -56,11 +57,17 @@ impl ComputedStyle {
     }
 
     /// Its `content-visibility`, as it applies: `visible` for what size containment doesn't, an element inside a line
-    /// (`display: inline`, wherever it is) and the parts of rubies and formulas.
+    /// (`display: inline`, wherever it is), one with no box and the parts of rubies and formulas.
     #[inline]
     pub fn content_visibility(&self) -> ContentVisibility {
         match self.skipping.as_deref() {
-            Some(s) if !self.display.is_inline() && !self.display.is_ruby_or_math() => s.content,
+            Some(s)
+                if self.display != Display::Contents
+                    && !self.display.is_inline()
+                    && !self.display.is_ruby_or_math() =>
+            {
+                s.content
+            }
             _ => ContentVisibility::Visible,
         }
     }

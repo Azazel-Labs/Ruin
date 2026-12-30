@@ -124,7 +124,7 @@ impl Builder<'_> {
             if padded || bordered || !block_container || style.float != Float::None || style.position.out_of_flow() {
                 break None;
             }
-            let Some(parent) = self.tree.node(block).parent() else {
+            let Some(parent) = self.styles.box_parent(self.tree, block) else {
                 break None;
             };
             if !self
@@ -159,7 +159,8 @@ impl Builder<'_> {
             match &self.tree.node(n).kind {
                 NodeKind::Text(t) => {
                     let t = &t.as_bytes()[self.tree.letter_len(n)..];
-                    let collapses = self.styles.get(block).is_none_or(|s| {
+                    let around = self.tree.node(n).parent().unwrap_or(block);
+                    let collapses = self.styles.get(around).is_none_or(|s| {
                         matches!(
                             s.white_space.collapse,
                             WhiteSpaceCollapse::Collapse
@@ -180,9 +181,12 @@ impl Builder<'_> {
         };
         if end {
             // Nothing after it counts: a look from it forward, which stops at the first that does.
-            !std::iter::successors(self.tree.next_rendered(child), |&n| self.tree.next_rendered(n)).any(counts)
+            !std::iter::successors(self.styles.next_laid(self.tree, child), |&n| {
+                self.styles.next_laid(self.tree, n)
+            })
+            .any(counts)
         } else {
-            self.tree.rendered(block).find(|&n| n == child || counts(n)) == Some(child)
+            self.styles.laid_in(self.tree, block).find(|&n| n == child || counts(n)) == Some(child)
         }
     }
 }
