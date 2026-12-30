@@ -157,6 +157,9 @@ impl Fonts {
     }
 
     fn add_to(&self, doc: &mut Document) {
+        // A page that asks for a font that isn't there has the same as one that asks for none, as in a browser.
+        let engine = doc.engine_mut();
+        engine.stand_in_for_builtin(self.upright.clone(), self.italic.clone());
         doc.add_font("Ahem", self.ahem.clone(), FaceInfo::default());
         for (font, italic) in [(&self.upright, false), (&self.italic, true)] {
             let info = FaceInfo {

@@ -82,6 +82,17 @@ impl TextEngine {
         self.push_face(&rule.family, data, info, &rule.ranges, reach)
     }
 
+    /// Draws with `upright` and `italic`, variable fonts, where it would with the built-in ones: `ruin-conform` has lines of
+    /// whole pixels so in a page that asks for a font that isn't there. Before anything is laid out.
+    #[doc(hidden)]
+    pub fn stand_in_for_builtin(&mut self, upright: Vec<u8>, italic: Vec<u8>) {
+        debug_assert!(self.fonts.is_empty());
+        for (face, data) in self.faces[self.builtin..].iter_mut().zip([upright, italic]) {
+            face.reach = tuned::FaceReach::of(&data, 0, &face.info);
+            face.data = Arc::new(data).into();
+        }
+    }
+
     fn push_face(
         &mut self,
         family: &str,
