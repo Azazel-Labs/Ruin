@@ -220,6 +220,7 @@ impl Decl {
             Self::ObjectFit(..) => "object-fit",
             Self::ObjectPosition(..) => "object-position",
             Self::ImageRendering(..) => "image-rendering",
+            Self::BoxRendering(..) => "-ruin-box-rendering",
             Self::ImageOrientation(..) => "image-orientation",
             Self::ImageTint(..) => "image-tint",
             Self::ColorAdjust(d) => d.name(),

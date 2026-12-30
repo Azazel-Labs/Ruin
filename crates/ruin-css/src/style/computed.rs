@@ -46,7 +46,7 @@ pub use font_details::{
 };
 pub use font_features::*;
 pub use generated::{Content, ContentPart, Generated, ScrollParts};
-pub use image::{ImageOrientation, ImageRendering, ObjectFit};
+pub use image::{BoxRendering, ImageOrientation, ImageRendering, ObjectFit};
 pub use language::Language;
 pub use look::HostLook;
 pub use mask::{MaskBox, MaskComposite, MaskLayer, MaskMode};
@@ -887,6 +887,9 @@ pub struct ComputedStyle {
     pub object_fit: ObjectFit,
     pub object_position: (Length, Length),
     pub image_rendering: ImageRendering,
+    /// `-ruin-box-rendering: crisp-edges`, as how many device pixels a CSS pixel has where it's drawn: the edges of the
+    /// element's box are on whole ones. 0 where they're where layout has them (`auto`).
+    pub crisp_edges: f32,
     pub image_orientation: ImageOrientation,
     /// `image-tint` (not inherited): the color an element's images (its `img`, background and border images) are
     /// multiplied by; `None` for `none`.
@@ -1219,6 +1222,7 @@ impl ComputedStyle {
             object_fit: ObjectFit::Fill,
             object_position: (Length::Percent(50.0), Length::Percent(50.0)),
             image_rendering: ImageRendering::Auto,
+            crisp_edges: 0.0,
             image_orientation: ImageOrientation::FromImage,
             image_tint: None,
             visibility: Visibility::Visible,
@@ -1297,6 +1301,7 @@ impl ComputedStyle {
             decorations: parent.decorations.clone(),
             text_decor: parent.text_decor.clone(),
             image_rendering: parent.image_rendering,
+            crisp_edges: parent.crisp_edges,
             image_orientation: parent.image_orientation,
             visibility: parent.visibility,
             cursor: parent.cursor.clone(),
@@ -1328,7 +1333,7 @@ impl ComputedStyle {
         if self.border_style[side] == BorderStyle::None {
             0.0
         } else {
-            self.border_width[side].to_px(ctx).unwrap_or(0.0).max(0.0)
+            self.whole_line(self.border_width[side].to_px(ctx).unwrap_or(0.0).max(0.0))
         }
     }
 

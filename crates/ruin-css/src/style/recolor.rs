@@ -152,6 +152,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         object_fit,
         object_position,
         image_rendering,
+        crisp_edges,
         image_orientation,
         image_tint,
         visibility,
@@ -323,6 +324,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *object_fit == b.object_fit
         && *object_position == b.object_position
         && *image_rendering == b.image_rendering
+        && *crisp_edges == b.crisp_edges
         && *image_orientation == b.image_orientation
         && *image_tint == b.image_tint
         && *visibility == b.visibility

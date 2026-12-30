@@ -84,7 +84,7 @@ impl Builder<'_> {
                 continue;
             }
             let ctx = self.ctx(cs);
-            let rect = self.local(child).rect;
+            let rect = self.local(child, cs).rect;
             let Some(child) = grown_child(RRect::new(rect, radii(cs, rect, &ctx)), pad, clips) else {
                 continue;
             };

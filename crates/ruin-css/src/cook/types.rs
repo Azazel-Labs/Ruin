@@ -340,12 +340,13 @@ mod computed_table {
 
 mod computed_image {
     use super::wire;
-    use crate::style::computed::{ImageOrientation, ImageRendering, ObjectFit};
+    use crate::style::computed::{BoxRendering, ImageOrientation, ImageRendering, ObjectFit};
 
     wire! {
         enum ObjectFit { Fill, Contain, Cover, None, ScaleDown, CoverScaleDown }
         enum ImageRendering { Auto, CrispEdges, Pixelated }
         enum ImageOrientation { FromImage, None }
+        enum BoxRendering { Auto, CrispEdges }
     }
 }
 
@@ -743,7 +744,7 @@ mod props_decl {
             ScrollBehavior(a), ScrollPadding(a, b), ScrollMargin(a, b), Column(a), VectorEffect(a), Custom(a, b),
             CustomWide(a, b), FontDetail(a), HostBend(a), Spatial(a), SpatialNavigationContain(a), TextAlignHeading, WindowDrag(a), FloatShape(a), WillChange(a), ScrollbarGutter(a), Overlay(a),
             FieldSizing(a), ViewTransitionName(a), ViewTransitionClass(a), BorderCollapse(a),
-            BorderSpacing(a, b), CaptionSide(a), EmptyCells(a), TableLayout(a), Rule(a), Pending { name, value }, Clip(a), UnicodeBidi(a),
+            BorderSpacing(a, b), CaptionSide(a), EmptyCells(a), TableLayout(a), Rule(a), Pending { name, value }, Clip(a), UnicodeBidi(a), BoxRendering(a),
         }
         enum CssWide { Inherit, Initial, Unset, Revert, RevertLayer, RevertRule }
         enum FontSizeValue { Length(a), Px(a), Smaller, Larger, Math }

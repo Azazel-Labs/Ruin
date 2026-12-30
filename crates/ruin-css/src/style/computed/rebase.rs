@@ -39,6 +39,7 @@ macro_rules! inherited {
             decorations,
             text_decor,
             image_rendering,
+            crisp_edges,
             image_orientation,
             visibility,
             cursor,

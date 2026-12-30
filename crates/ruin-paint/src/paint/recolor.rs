@@ -36,6 +36,7 @@ impl Builder<'_> {
             || self.table_mark(b.node).is_some()
             || style.has_gap_rules()
             || style.corner_shape.is_some()
+            || style.crisp_edges > 0.0
             || self.shapes_move(b.node)
             || !matches!(style.mask, MaskValue::None)
             || self.track(b.node, Animatable::MaskImage).is_some()

@@ -661,6 +661,7 @@ pub(super) fn apply(
         "object-fit" => copy!(object_fit),
         "object-position" => resolved!(object_position),
         "image-rendering" => copy!(image_rendering),
+        "-ruin-box-rendering" => copy!(crisp_edges),
         "image-orientation" => copy!(image_orientation),
         "image-tint" => resolved!(image_tint),
         "cursor" => copy!(cursor),

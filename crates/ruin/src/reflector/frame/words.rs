@@ -169,8 +169,8 @@ fn split(
 /// The start of the names of the properties that say how `step` looks, to pick its element's declarations by.
 fn properties(c: &FrameCapture, step: &FrameStep) -> &'static [&'static str] {
     match c.page.list.list.cmds.get(step.cmd as usize) {
-        Some(Cmd::Fill { .. }) => &["background"],
-        Some(Cmd::Border { .. }) => &["border", "outline"],
+        Some(Cmd::Fill { .. }) => &["background", "-ruin-box-rendering"],
+        Some(Cmd::Border { .. }) => &["border", "outline", "-ruin-box-rendering"],
         Some(Cmd::Shadow { .. } | Cmd::AnimatedShadow(_) | Cmd::InsetShadow { .. } | Cmd::SeamUnderlay(_)) => {
             &["box-shadow"]
         }

@@ -119,12 +119,13 @@ pub(crate) fn span_fragments<'a>(
                     (outer[side], border[side], padding[side]) = (0.0, 0.0, 0.0);
                 }
             }
-            let rect = Rect::new(
+            let mut rect = Rect::new(
                 at.0 + x0 - outer[3],
                 at.1 + line.baseline - edges.raised.on(line) + dy - edges.ascent * style.font_size - outer[0],
                 x1 - x0 + outer[1] + outer[3],
                 (edges.ascent + edges.descent) * style.font_size + outer[0] + outer[2],
             );
+            crisp::snap(style, &mut rect, &mut border, &mut padding);
             // Top-left, top-right, bottom-right, bottom-left.
             let mut r = radii(style, rect, ctx);
             for (corner, kept) in [left, right, right, left].into_iter().enumerate() {

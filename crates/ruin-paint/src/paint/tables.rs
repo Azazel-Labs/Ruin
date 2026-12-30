@@ -69,7 +69,7 @@ impl<'a> Builder<'a> {
             && !style.clips()
             && let Some((table, style)) = self.clipping_table(b, style)
         {
-            let table = self.local(table);
+            let table = self.local(table, style);
             let ctx = self.ctx(style);
             return Self::clip_inside(self.decor_shape(&table, style, &ctx), table.border, style);
         }
@@ -137,15 +137,10 @@ impl<'a> Builder<'a> {
             }
             TableMark::Part { cells: Some(cells) } => {
                 let (color, image) = (self.bg_fill(b.node, style), style.background_image.is_some());
+                let (x, y) = self.laid_at(b, style);
                 for c in cells.iter().filter(|c| c.w > 0.0 && c.h > 0.0) {
-                    let at = RRect::new(
-                        Rect {
-                            x: b.rect.x + c.x,
-                            y: b.rect.y + c.y,
-                            ..*c
-                        },
-                        [0.0; 4],
-                    );
+                    let at = crisp::whole(style, Rect::new(x + c.x, y + c.y, c.w, c.h));
+                    let at = RRect::new(at, [0.0; 4]);
                     if image {
                         let placed = BgEdges {
                             placed: Some(shape.rect),
@@ -170,6 +165,10 @@ impl<'a> Builder<'a> {
         let Some(TableMark::Table { lines: Some(lines), .. }) = self.table_mark(b.node) else {
             return;
         };
+        let Some(table) = self.styles.get(b.node) else {
+            return;
+        };
+        let (x, y) = self.laid_at(b, table);
         let mut run: Option<Run> = None;
         for line in lines.0.iter() {
             let Some(owner) = self.styles.get(line.owner) else {
@@ -180,10 +179,7 @@ impl<'a> Builder<'a> {
             let shown = match owner.visibility {
                 Visibility::Visible => true,
                 Visibility::Hidden => false,
-                Visibility::Collapse => self
-                    .styles
-                    .get(b.node)
-                    .is_some_and(|t| t.visibility == Visibility::Visible),
+                Visibility::Collapse => table.visibility == Visibility::Visible,
             };
             if !shown {
                 continue;
@@ -195,11 +191,8 @@ impl<'a> Builder<'a> {
                 BorderStyle::Outset => BorderStyle::Groove,
                 s => s,
             };
-            let rect = Rect {
-                x: b.rect.x + line.rect.x,
-                y: b.rect.y + line.rect.y,
-                ..line.rect
-            };
+            let rect = Rect::new(x + line.rect.x, y + line.rect.y, line.rect.w, line.rect.h);
+            let rect = crisp::whole(table, rect);
             // Cells side by side with the same border make one line: apart, their ends would show between pixels.
             let next = Run {
                 rect,

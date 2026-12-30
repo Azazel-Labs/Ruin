@@ -933,6 +933,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "auto | smooth | high-quality | pixelated | crisp-edges",
     ),
     inh("image-orientation", "paint", "from-image | none"),
+    inh("-ruin-box-rendering", "paint", "auto | crisp-edges"),
     p("image-tint", "paint", "none | <color>"),
     inh(
         "color-scheme",

@@ -108,13 +108,14 @@ fn reads(mime: &str) -> bool {
     .any(|known| name.eq_ignore_ascii_case(known))
 }
 
-/// Whether a declaration's computed value depends on the screen's density: it has an `image-set()`.
+/// Whether a declaration's computed value depends on the screen's density: it has an `image-set()`, or puts edges on whole pixels.
 pub(crate) fn uses_density(d: &Decl) -> bool {
     let set = |image: &BgImage| matches!(image, BgImage::Set(_));
     match d {
         Decl::BackgroundImage(Some(layers)) => layers.iter().any(set),
         Decl::BorderImageSource(Some(image)) | Decl::ListStyleImage(Some(image)) => set(image),
         Decl::FloatShape(ShapeDecl::Outside(ShapeOutside::Image(image))) => set(image),
+        Decl::BoxRendering(v) => *v == BoxRendering::CrispEdges,
         _ => false,
     }
 }

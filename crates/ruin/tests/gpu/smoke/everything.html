@@ -1059,5 +1059,12 @@ html { view-transition-name: none; }
 #access-key input:checked + i { background: #00aa00; }
 </style>
 <div class="t" id="access-key"><input type="checkbox" accesskey="j"><i data-color="c #00aa00"></i><input type="checkbox" accesskey="pad:select"><i data-color="c #00aa00"></i></div>
+<!-- -ruin-box-rendering: a box laid out between pixels covers whole ones -->
+<style>
+#crisp { background: linear-gradient(#f00, #f00) 10px 20px / 60px 40px no-repeat #fff; -ruin-box-rendering: crisp-edges; }
+#crisp i { position: absolute; left: 10.4px; top: 19.6px; width: 59.8px; height: 40.3px; background: #00aa00; box-sizing: border-box;
+           border: 2.9px solid #0000ff; }
+</style>
+<div class="t" id="crisp" data-color="9 40 #ffffff~0; 10 40 #0000ff~0; 11 40 #0000ff~0; 12 40 #00aa00~0; 67 40 #00aa00~0; 69 40 #0000ff~0; 70 40 #ffffff~0; 40 19 #ffffff~0; 40 20 #0000ff~0; 40 59 #0000ff~0; 40 60 #ffffff~0"><i></i></div>
 </body>
 </html>

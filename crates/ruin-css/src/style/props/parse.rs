@@ -839,6 +839,10 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 },
             );
         }
+        "-ruin-box-rendering" => push(
+            out,
+            Decl::BoxRendering(kw!("auto" => BoxRendering::Auto, "crisp-edges" => BoxRendering::CrispEdges)),
+        ),
         "-ruin-spatial" => push(out, Decl::Spatial(kw!("none" => false, "page" => true))),
         "perspective" => {
             let v = if i.eat_ident("none") {

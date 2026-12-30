@@ -2089,6 +2089,13 @@
     },
     {
       "kind": "property",
+      "name": "-ruin-box-rendering",
+      "note": "auto or crisp-edges. With crisp-edges, a box's background, border and outline are drawn from whole pixel to whole pixel of the screen, wherever its layout ends between two. Layout and text stay as they are. It's inherited, so on :root it's for the whole page.",
+      "evidence": "crates/ruin/src/document/tests/box_rendering.rs",
+      "proposal": null
+    },
+    {
+      "kind": "property",
       "name": "-ruin-spatial",
       "note": "none or page. On a page in a 3D scene, what's lifted off the page inside the element (translate: 0 0 24px) stands off it, with no perspective needed. It does nothing on a page that isn't in a scene.",
       "evidence": "crates/ruin/src/render/tests/in_world.rs",

@@ -19,6 +19,7 @@ mod changes;
 mod clip;
 mod corners;
 pub mod cpu;
+mod crisp;
 mod decor;
 mod delta;
 mod discrete;

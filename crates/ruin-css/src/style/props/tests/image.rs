@@ -1,5 +1,5 @@
 use super::*;
-use crate::style::computed::{ImageRendering, ObjectFit};
+use crate::style::computed::{BoxRendering, ImageRendering, ObjectFit};
 
 #[test]
 fn object_fit_takes_scale_down_with_contain_or_cover_in_either_order() {
@@ -82,4 +82,18 @@ fn image_rendering_takes_its_keywords_and_the_old_aliases() {
         );
     }
     assert!(parse_str("image-rendering", "sharp").is_err());
+}
+
+#[test]
+fn box_rendering_is_smooth_or_on_whole_pixels() {
+    for (v, want) in [("auto", BoxRendering::Auto), ("CRISP-edges", BoxRendering::CrispEdges)] {
+        assert_eq!(
+            parse_str("-ruin-box-rendering", v).unwrap(),
+            [Decl::BoxRendering(want)],
+            "{v}"
+        );
+    }
+    for invalid in ["pixelated", "none", "crisp-edges auto"] {
+        assert!(parse_str("-ruin-box-rendering", invalid).is_err(), "{invalid}");
+    }
 }

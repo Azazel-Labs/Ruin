@@ -516,10 +516,10 @@ pub(crate) fn patch_with(
             continue;
         }
         b.origin = origins.of(layout, bc.space);
-        let outer = b.local(&layout.boxes[i]);
+        let outer = b.local(&layout.boxes[i], style);
         let sampled = b.sampled(node, style, (outer.rect.w, outer.rect.h));
         let style = sampled.as_deref().unwrap_or(style);
-        let transform = b.placement(style, &outer);
+        let transform = b.placed_at(style, &layout.boxes[i], &outer);
         let projected = matches!(transform, Some(Placement::Projected(_)));
         // One turned away now is drawn no more, and a perspective its children are seen through (or were) is
         // theirs too: a rebuild, unless each is drawn again anyway (a 3D scene it holds, which moved with it).
@@ -579,7 +579,7 @@ pub(crate) fn patch_with(
                 if bc.group().is_some() {
                     b.origin = origins.of(layout, i as u32);
                 }
-                let inner = b.local(&layout.boxes[i]);
+                let inner = b.local(&layout.boxes[i], style);
                 if patch_decor(b, list, index, near, &inner, (i, style), edits, resizes).is_none() {
                     redraw::queue(redraws, index, layout, i)?;
                 }
@@ -662,7 +662,7 @@ pub(crate) fn patch_with(
             }
             b.origin = o;
         }
-        let inner = b.local(&layout.boxes[i]);
+        let inner = b.local(&layout.boxes[i], style);
         let Some(decor_len) = patch_decor(b, list, index, near, &inner, (i, style), edits, resizes) else {
             redraw::queue(redraws, index, layout, i)?;
             continue;
@@ -708,7 +708,7 @@ pub(crate) fn patch_with(
         let g = if bc.group().is_none() { bc.space } else { i as u32 };
         b.origin = origins.of(layout, g);
         let at = b.cmds.len();
-        let inner = b.local(&layout.boxes[i]);
+        let inner = b.local(&layout.boxes[i], style);
         // An animation is drawn over what it drew, unchanged commands untouched (a list of spinners).
         if b.lottie_fits(&inner, style, &list.cmds[bc.content().range()]) {
             lotties.push((i, b.origin));
@@ -909,8 +909,8 @@ pub(crate) fn patch_with(
         let range = index.boxes[i].content().range();
         let start = range.start;
         b.origin = origin;
-        let inner = b.local(b_layout);
         let drawn = styles.get(b_layout.node).is_some_and(|style| {
+            let inner = b.local(b_layout, style);
             b.lottie_redraw(&inner, style, &mut list.cmds[range], |k| {
                 changed.push(start + k..start + k + 1)
             })

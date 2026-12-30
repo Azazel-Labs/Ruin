@@ -356,6 +356,15 @@ impl Builder<'_> {
         )
     }
 
+    /// [`Builder::placement`] of box `b`, `drawn` where it's drawn: about where it's laid out, as what asks for its
+    /// transform without drawing it has it.
+    pub(crate) fn placed_at(&self, style: &ComputedStyle, b: &BoxLayout, drawn: &BoxLayout) -> Option<Placement> {
+        match style.crisp_edges > 0.0 {
+            true => self.placement(style, &self.laid(b)),
+            false => self.placement(style, drawn),
+        }
+    }
+
     /// [`drawn_placement`] for box `b` (in the coordinates being drawn in), its track found as the builder's
     /// others are (see [`Builder::track`]).
     pub(crate) fn placement(&self, style: &ComputedStyle, b: &BoxLayout) -> Option<Placement> {

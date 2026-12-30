@@ -44,9 +44,15 @@ impl Builder<'_> {
         if scrolled {
             self.cmds.push(scroll_transform(self.media.scroll_offset(b.node)));
         }
+        let (x, y) = self.laid_at(b, style);
         for line in self.rule_lines(b.node, style) {
             let r = line.rect;
-            let shape = RRect::new(Rect::new(b.rect.x + r.x, b.rect.y + r.y, r.w, r.h), [0.0; 4]);
+            let mut r = crisp::whole(style, Rect::new(x + r.x, y + r.y, r.w, r.h));
+            match line.down {
+                true => r.w = style.whole_line(line.rect.w),
+                false => r.h = style.whole_line(line.rect.h),
+            }
+            let shape = RRect::new(r, [0.0; 4]);
             let widths = match line.down {
                 true => [0.0, 0.0, 0.0, r.w],
                 false => [r.h, 0.0, 0.0, 0.0],

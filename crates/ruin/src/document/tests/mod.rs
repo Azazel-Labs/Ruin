@@ -23,6 +23,7 @@ mod border_animation;
 mod border_bleed;
 mod border_gradient;
 mod border_space;
+mod box_rendering;
 mod placed_images;
 mod radius_longhands;
 

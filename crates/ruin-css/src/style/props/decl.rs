@@ -402,6 +402,7 @@ pub enum Decl {
     /// `clip`: a `rect()`'s top, right, bottom and left, or `None` for `auto`.
     Clip(Option<Arc<[LengthAuto; 4]>>),
     UnicodeBidi(UnicodeBidi),
+    BoxRendering(BoxRendering),
 }
 
 /// A CSS-wide defaulting keyword. The cascade resolves origin and layer rollback before computing values.

@@ -159,6 +159,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.grid_row != b.grid_row
         || a.grid_auto_flow != b.grid_auto_flow
         || a.border_width != b.border_width
+        || a.crisp_edges != b.crisp_edges
         || borders(a) != borders(b)
         || (collapses(a) && a.border_style != b.border_style)
         || a.font_family != b.font_family

@@ -129,6 +129,7 @@ fn every_supported_property_parses_something() {
         ("transform-origin", "left top"),
         ("perspective", "800px"),
         ("-ruin-spatial", "page"),
+        ("-ruin-box-rendering", "crisp-edges"),
         ("perspective-origin", "left top"),
         ("backface-visibility", "hidden"),
         ("transform-style", "preserve-3d"),

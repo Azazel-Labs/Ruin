@@ -22,7 +22,8 @@ const CSS: &str = "body { margin: 6px; font-size: 14px; background: #eef }
     [class~='abs'] { outline: 1px solid #0a0 } [hidden] { display: none } :not([data-k])[lang] { color: #080 }
     .box { border: 1px solid #88a; margin: 3px; background: #fff } .pic { width: 20px; background: #c33 }
     td, th { border: 1px solid #888 } .down { writing-mode: vertical-rl }
-    .rtl { direction: rtl } .bo { unicode-bidi: bidi-override } .pt { unicode-bidi: plaintext }";
+    .rtl { direction: rtl } .bo { unicode-bidi: bidi-override } .pt { unicode-bidi: plaintext }
+    .crisp { -ruin-box-rendering: crisp-edges; margin-left: 1.3px } .part { width: 33.3%; padding: 1.6px; border: 1.7px solid }";
 const PAGE: &str =
     "<div class='box flex' id='e0'><div id='e1'>one</div><div id='e2'>word<b id='e3' class='abs'>q</b> on</div>
     <div id='e4'>two<br>lines</div></div>
@@ -42,10 +43,10 @@ const PAGE: &str =
       id='e40'>bdi <i class='pad' id='e41'>two<br></i></bdi><bdo dir='rtl' id='e42'>bdo <u id='e43'>x<br></u></bdo></p>
     <a id='e44'><strong id='e45'><div id='e46'>A block in two</div></strong></a>";
 const ELEMENTS: usize = 47;
-const CLASSES: [&str; 38] = [
+const CLASSES: [&str; 40] = [
     "abs", "rel", "fix", "fl", "fr", "blk", "ib", "none", "flex", "grid", "col", "wide", "big", "tall", "h100", "h60",
     "mh", "xh", "pad", "bb", "w60", "cen", "top5", "r5", "t10", "oh", "op", "tr", "z1", "up", "dn", "lf", "fade",
-    "box", "down", "rtl", "bo", "pt",
+    "box", "down", "rtl", "bo", "pt", "crisp", "part",
 ];
 /// The elements that hold text alone, whose text can change.
 const TEXTS: [usize; 14] = [1, 8, 11, 18, 21, 22, 26, 27, 29, 35, 36, 41, 43, 46];
@@ -80,6 +81,8 @@ enum Op {
     /// Moves it, as the host does, or puts it back.
     Move(usize, bool),
     Width(f32),
+    /// Moves the window to a screen with so many pixels per CSS pixel.
+    Screen(f32),
     Update,
 }
 
@@ -104,7 +107,7 @@ fn changes(seed: u64) -> Vec<Op> {
     let mut ops = vec![Op::Update];
     for _ in 0..12 {
         for _ in 0..1 + r.below(2) {
-            ops.push(match r.below(13) {
+            ops.push(match r.below(14) {
                 0..=6 => Op::Class(r.below(ELEMENTS), r.of(&CLASSES), r.below(3) > 0),
                 7 | 8 => Op::Text(r.of(&TEXTS), r.of(&WORDS)),
                 9 | 10 => {
@@ -112,6 +115,7 @@ fn changes(seed: u64) -> Vec<Op> {
                     Op::Attr(r.below(ELEMENTS), name, value)
                 }
                 11 => Op::Move(r.below(ELEMENTS), r.below(3) > 0),
+                12 => Op::Screen(r.of(&[1.0, 1.5, 2.0])),
                 _ => Op::Width(r.of(&[300.0, 220.0, 420.0])),
             });
         }
@@ -173,6 +177,9 @@ fn differs(ops: &[Op]) -> Option<(usize, usize)> {
                 }
             }
             Op::Width(w) => size.width = w,
+            Op::Screen(dppx) => {
+                doc.set_media_resolution(MediaResolution::dppx(dppx).unwrap());
+            }
             Op::Update => {
                 let count = unlike_fresh(&mut doc, size);
                 if count > 0 {

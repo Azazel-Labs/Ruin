@@ -7,9 +7,19 @@ impl<'a> Builder<'a> {
         style.length_ctx(self.styles.root, self.viewport)
     }
 
-    /// Box `b` in the coordinates being drawn in.
+    /// Box `b`, styled `style`, in the coordinates being drawn in, its edges where they're drawn (see [`crisp`]).
     #[inline]
-    pub(crate) fn local(&self, b: &BoxLayout) -> BoxLayout {
+    pub(crate) fn local(&self, b: &BoxLayout, style: &ComputedStyle) -> BoxLayout {
+        let mut b = self.laid(b);
+        if style.crisp_edges > 0.0 {
+            crisp::snap(style, &mut b.rect, &mut b.border, &mut b.padding);
+        }
+        b
+    }
+
+    /// Box `b` in the coordinates being drawn in, its edges where they're laid out.
+    #[inline]
+    pub(crate) fn laid(&self, b: &BoxLayout) -> BoxLayout {
         let (x, y) = self.origin;
         let rect = self.media.drawn_size(b);
         BoxLayout {
@@ -22,8 +32,9 @@ impl<'a> Builder<'a> {
     /// translation (see [`group_origin`]): one that holds more than a single item, opening no transform, layer,
     /// clip or mask, and not scrolled. When the box moves, its group's transform is all that changes in what it
     /// holds: a resize that moves every card in a grid rewrites each card's transform and border, not its text.
+    /// Nor does one with crisp edges where a CSS pixel isn't whole device pixels (see [`crisp`]).
     pub(crate) fn groups(&self, b: &BoxLayout, style: &ComputedStyle) -> bool {
-        self.layout.children(b).len() >= 2 && !self.clips(b, style) && !scrolls(style)
+        self.layout.children(b).len() >= 2 && !self.clips(b, style) && !scrolls(style) && crisp::may_move(style)
     }
 
     /// Where text `t` starts in the coordinates being drawn in.
@@ -65,11 +76,15 @@ impl<'a> Builder<'a> {
             self.scene(i);
             return;
         }
-        let outer = self.local(&layout.boxes[i]);
+        let outer = self.local(&layout.boxes[i], style);
         let b = &outer;
         let sampled = self.sampled(b.node, style, (b.rect.w, b.rect.h));
         let style = sampled.as_deref().unwrap_or(style);
-        let transform = if plane { None } else { self.placement(style, b) };
+        let transform = if plane {
+            None
+        } else {
+            self.placed_at(style, &layout.boxes[i], b)
+        };
         let transform_at = self.cmds.len();
         let projected = match transform {
             // Turned away with `backface-visibility: hidden`: nothing of it or in it shows.
@@ -122,7 +137,7 @@ impl<'a> Builder<'a> {
             let o = group_origin(layout.boxes[i].rect);
             self.cmds.push(group_transform(o, origin));
             (self.origin, self.space) = (o, i as u32);
-            inner = self.local(&layout.boxes[i]);
+            inner = self.local(&layout.boxes[i], style);
             &inner
         } else {
             b
@@ -587,7 +602,7 @@ impl<'a> Builder<'a> {
         if style.outline_style == BorderStyle::None {
             return None;
         }
-        let width = px(style.outline_width, ctx).max(0.0);
+        let width = style.whole_line(px(style.outline_width, ctx).max(0.0));
         let color = style.outline_color.resolve(style.color);
         (width > 0.0 && !color.is_transparent()).then_some((width, color))
     }
@@ -654,7 +669,7 @@ impl<'a> Builder<'a> {
             .as_deref()
             .filter(|b| b.shows() || self.track(node, Animatable::BorderImageSource).is_some());
         if !outline && image.is_none() && style.box_shadow.is_empty() && style.text_shadow.is_empty() {
-            return 0.0;
+            return style.pixel();
         }
         let ctx = self.ctx(style);
         let mut out = if outline {
@@ -663,10 +678,7 @@ impl<'a> Builder<'a> {
             0.0
         };
         if let Some(bi) = image {
-            let border = map4([0, 1, 2, 3], |k| match style.border_style[k] {
-                BorderStyle::None => 0.0,
-                _ => px(style.border_width[k], &ctx).max(0.0),
-            });
+            let border = map4([0, 1, 2, 3], |k| style.border_px(k, &ctx));
             out = border_image::outsets(bi, border, &ctx).into_iter().fold(out, f32::max);
         }
         for s in style.box_shadow.iter().filter(|s| !s.inset) {
@@ -676,7 +688,7 @@ impl<'a> Builder<'a> {
         for s in style.text_shadow.iter() {
             out = out.max(px(s.x, &ctx).abs().max(px(s.y, &ctx).abs()) + px(s.blur, &ctx).max(0.0));
         }
-        out
+        out + style.pixel()
     }
 
     /// Where `item` and what it holds may draw, `[x0, y0, x1, y1]` on the page: `None` when that can't be told
@@ -1021,7 +1033,7 @@ impl<'a> Builder<'a> {
         let Some((width, color)) = Self::outline_ring(style, ctx) else {
             return;
         };
-        let outer = shape.outset(px(style.outline_offset, ctx) + width);
+        let outer = shape.outset(style.whole_edge(px(style.outline_offset, ctx)) + width);
         let start = self.cmds.len();
         self.border(outer, [width; 4], [color; 4], [style.outline_style; 4], false);
         if let Some(shaped) = Shaped::of(style, shape) {

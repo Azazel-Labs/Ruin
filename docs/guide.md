@@ -824,6 +824,13 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   (round caps and joins, intersecting masks), with After Effects' extensions besides (text, effects, expressions,
   the shape modifiers the spec leaves out). `ruin check` names what a file uses that isn't drawn: a key that's in
   neither, a value the spec doesn't define, a feature not drawn, or a file made for a newer spec version.
+- **Box edges:** a box is drawn where layout has it, so one that moves does so smoothly, and an edge that comes to be inside a
+  pixel of the screen is soft. `-ruin-box-rendering: crisp-edges`, Ruin's own and inherited, draws the edges of boxes, borders,
+  outlines, tables' lines and rules between columns on whole pixels instead, each at the one nearest to it, as browsers do:
+  on `:root` for the whole page, or on one element, and `auto` takes an element out of it again. Boxes that touch still do. A
+  border or outline is as many whole pixels as fit in its width, at least one, and is laid out so. Text, and what a
+  `transform` moves or turns, stays where it is. The pixels are the ones of `Document::set_media_resolution`, which the
+  window, the `ruin` command's `--scale` and the web build set.
 - **Images:** `<img src="logo.png">` draws a PNG, JPEG, GIF, WebP, ICO, QOI, BMP, TGA, DDS or KTX2 file (block-compressed
   ones included: BC1–BC5 and BC7 stay compressed on a GPU that reads them, and BC6H, ETC2, EAC, ASTC and PVRTC are
   decoded on load; KTX2 compressed with Zstandard or zlib too, but not Basis Universal; a camera's EXIF orientation turned upright, as browsers show it, unless
