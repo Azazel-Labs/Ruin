@@ -12,8 +12,9 @@ use std::rc::Rc;
 
 use crate::dom::{Diagnostic, SourceId, Span};
 
-use super::{at_rule_header_end, matching_brace, skip_statement, unclosed_rule};
-use crate::style::token::{Tok, Token, lowercase, name_eq};
+use super::blocks::{closed, unclosed_bracket};
+use super::{at_rule_header_end, declaration_end, matching_brace, prelude_end, skip_statement, unclosed_rule};
+use crate::style::token::{COMMENT_MARK, Tok, Token, lowercase, name_eq};
 
 /// How deep rules may nest: each level's selector holds its parent's, and `:is()` nests no deeper.
 const DEPTH: u32 = 30;
@@ -148,10 +149,22 @@ impl<'a> Flattener<'_, 'a> {
                 continue;
             }
             match toks[i].tok {
-                Tok::Whitespace | Tok::Semicolon | Tok::RBrace => {
+                Tok::Whitespace => {
                     self.out.push(toks[i]);
                     i += 1;
                 }
+                // Between a sheet's rules they're the start of the next one, which is ignored with them.
+                Tok::Semicolon | Tok::RBrace if !stack.is_empty() => {
+                    self.out.push(toks[i]);
+                    i += 1;
+                }
+                Tok::Semicolon | Tok::RBrace => {
+                    let open = prelude_end(toks, i, true);
+                    let end = (matching_brace(toks, open.min(toks.len() - 1)) + 1).min(toks.len());
+                    self.out.extend_from_slice(&toks[i..end]);
+                    i = end;
+                }
+                COMMENT_MARK if stack.is_empty() => i += 1,
                 Tok::AtKeyword(name) => {
                     let open = at_rule_header_end(&toks[..limit], i);
                     if groups(name) && open < limit && toks[open].tok == Tok::LBrace {
@@ -198,11 +211,13 @@ impl<'a> Flattener<'_, 'a> {
                     }
                 },
                 _ => {
-                    let Some(open) = (i..limit).find(|&k| toks[k].tok == Tok::LBrace) else {
-                        self.out.extend_from_slice(&toks[i..limit]);
-                        i = limit;
+                    let open = prelude_end(&toks[..limit], i, stack.is_empty());
+                    if open >= limit || toks[open].tok != Tok::LBrace {
+                        let end = (open + 1).min(limit);
+                        self.out.extend_from_slice(&toks[i..end]);
+                        i = end;
                         continue;
-                    };
+                    }
                     let close = matching_brace(&toks[..limit], open).min(limit);
                     if !toks[open + 1..close].iter().any(|t| t.tok == Tok::LBrace) {
                         // Nothing nests in it: as written, so the sheet reads it as it would without nesting.
@@ -352,7 +367,15 @@ impl<'a> Flattener<'_, 'a> {
         }
         self.out.extend_from_slice(selector);
         self.out.push(synthetic(Tok::LBrace, body[0].span));
-        self.out.extend_from_slice(body);
+        match closed(body) {
+            // Else the rule would end inside its last declaration.
+            Some((whole, open)) => {
+                let at = open.span.offset(self.base);
+                self.diags.push(unclosed_bracket(self.source, open.tok, at));
+                self.out.extend(whole);
+            }
+            None => self.out.extend_from_slice(body),
+        }
         self.out.push(synthetic(Tok::RBrace, body[body.len() - 1].span));
     }
 
@@ -446,25 +469,18 @@ fn item(toks: &[Token<'_>], at: usize, end: usize) -> Item {
         matches!(t.next().map(|t| t.tok), Some(Tok::Ident(n)) if n.starts_with("--"))
             && matches!(t.next().map(|t| t.tok), Some(Tok::Colon))
     };
-    let mut depth = 0i32;
-    for k in at..end {
-        match toks[k].tok {
-            Tok::Semicolon if depth <= 0 => return Item::Declaration(at..k + 1),
-            Tok::LBrace if depth <= 0 && !custom => {
-                let close = matching_brace(&toks[..end], k).min(end);
-                let start = (at..k).find(|&j| toks[j].tok != Tok::Whitespace).unwrap_or(k);
-                return Item::Rule {
-                    prelude: start..k,
-                    open: k,
-                    close,
-                };
-            }
-            Tok::LParen | Tok::Function(_) | Tok::LBracket | Tok::LBrace => depth += 1,
-            Tok::RParen | Tok::RBracket | Tok::RBrace => depth -= 1,
-            _ => {}
-        }
+    let ends = match custom {
+        true => declaration_end(&toks[..end], at),
+        false => prelude_end(&toks[..end], at, false),
+    };
+    if ends < end && toks[ends].tok == Tok::LBrace {
+        return Item::Rule {
+            prelude: (at..ends).find(|&j| toks[j].tok != Tok::Whitespace).unwrap_or(ends)..ends,
+            open: ends,
+            close: matching_brace(&toks[..end], ends).min(end),
+        };
     }
-    Item::Declaration(at..end)
+    Item::Declaration(at..(ends + 1).min(end))
 }
 
 /// Whether an at-rule prelude is `@layer` without a name, which would make a new layer each time it's written.
