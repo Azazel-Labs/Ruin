@@ -1,4 +1,4 @@
-//! Paddings and margins of inline elements in percentages, which are of their block's width.
+//! Paddings and margins of inline elements: percentages, which are of their block's width, and which line they end on.
 
 use super::*;
 
@@ -65,4 +65,45 @@ fn they_dont_widen_a_box_as_wide_as_its_text() {
         doc.element_rect(doc.element_by_id("d").unwrap()).unwrap().w
     };
     assert_eq!(wide("span { padding-left: 50% }"), wide(""));
+}
+
+/// Where an element ends that a line break is the last of: on the line before it.
+#[test]
+fn one_that_ends_with_a_line_break_ends_on_the_line_it_breaks() {
+    let list = |body: &str| {
+        let doc = open(
+            "span, i { padding-right: 10px; background: #ccddff } .pre { white-space: pre }",
+            body,
+        );
+        (
+            doc.current().unwrap().layout.size,
+            doc.current().unwrap().display_list.clone(),
+        )
+    };
+    assert_eq!(list("<p>x <span>two<br></span></p>"), list("<p>x <span>two</span></p>"));
+    assert_eq!(
+        list("<p>x <span>two<br></span>y</p>"),
+        list("<p>x <span>two</span><br>y</p>")
+    );
+    assert_eq!(
+        list("<p>x <i><span>two<br></span></i>y</p>"),
+        list("<p>x <i><span>two</span></i><br>y</p>")
+    );
+    // Preserved spaces at its end are in it, whatever the element around them says.
+    let wide = |body: &str| {
+        let (_, list) = list(body);
+        let fills = list
+            .flattened()
+            .cmds
+            .iter()
+            .filter_map(|c| match c {
+                Cmd::Fill { shape, .. } => Some(shape.rect.w),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(fills.len(), 1, "{body}");
+        fills[0]
+    };
+    let spaced = wide("<p><span>two<em style='font-style: normal' class='pre'>  \n</em></span></p>");
+    assert_eq!(spaced, wide("<p><span>two\u{a0}\u{a0}</span></p>"));
 }

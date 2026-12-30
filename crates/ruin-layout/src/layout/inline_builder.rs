@@ -423,7 +423,15 @@ impl InlineBuilder {
 
     /// An inline element's start (or `end`) edge, `width` wide, where the text is: a run starts (or ends) there.
     pub(crate) fn edge(&mut self, end: bool, width: OfWidth) {
-        let at = self.text.len();
+        let mut at = self.text.len();
+        // One that ends with a line break ends on the line that it breaks, not on the next.
+        if end
+            && let Some(line) = self.text.strip_suffix('\n')
+            && !line.is_empty()
+            && !line.ends_with('\n')
+        {
+            at = line.len();
+        }
         self.edges.push((at, end, width));
         if let Some(&last) = self.starts.last()
             && last.0 < at
