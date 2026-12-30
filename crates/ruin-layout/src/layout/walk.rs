@@ -472,7 +472,7 @@ impl Walk<'_> {
                             && (self.positioned.len() > positioned || self.lifted.len() > lifted);
                         r
                     };
-                    let items = self.marker(dom, rect.inset(border).inset(padding), rect.inset(border), items);
+                    let items = self.marker((dom, child), rect.inset(border).inset(padding), rect, items);
                     (self.depth, self.clipped) = back;
                     if holds_page {
                         self.cols = outer;

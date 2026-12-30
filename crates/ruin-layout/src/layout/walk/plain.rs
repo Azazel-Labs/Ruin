@@ -167,7 +167,7 @@ impl Walk<'_> {
             self.collect(child, content, Holds::of(style, z.is_some()))
         };
         let items = if self.info[dom.index()].marker.is_some() {
-            self.marker(dom, rect.inset(border).inset(padding), rect.inset(border), items)
+            self.marker((dom, child), rect.inset(border).inset(padding), rect, items)
         } else {
             items
         };
