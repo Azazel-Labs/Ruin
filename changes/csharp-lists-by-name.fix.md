@@ -1,2 +1,0 @@
-- C#: with `Model.Of`, a method that's given an item of a list gets the item itself too when the list was empty at first.
-- C#: with `Model.Of`, a page that names a field of a list's numbers or texts says so, instead of ending in an exception.

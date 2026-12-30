@@ -1,5 +1,456 @@
 # Changelog
 
+## 0.222.0
+
+**Websites in the Browser component have the scrollbars they were designed with.** Its pages can use `::-webkit-scrollbar` and
+its `-thumb`, `-track`, `-track-piece`, `-button` and `-corner`: sizes, colors, gradients, borders, rounded corners and shadows, with
+`:hover` and `:active`, or `display: none` to have none. No standard has these, so pages of your own still can't use them:
+`scrollbar-width` and `scrollbar-color` are for those.
+
+**`content` takes images.** `content: url(coin.png) " 250"` puts one on the line with a `::before`'s or `::after`'s text, and gradients
+and `image-set()` work too.
+- An image alone is what the box is: `width`, `height` and `object-fit` size it as they do an `img`.
+- On an element, `content: url(logo.svg)` shows the image in the place of what the element holds.
+- A screen reader says what comes after a `/`: `content: url(logo.svg) / "Acme"`.
+
+**In C++, an element of a page has everything on it,** with the new header `ruin_element.hpp`: `ruin::element(doc, "shop").children()`,
+`row.set_text("Potion")`, `row.set_class("new", true)`, `list.add_element("li", {{"class", "row"}})`. It needs C++17, and neither
+exceptions nor RTTI. A misspelled `id` says so to your own log. [Elements in C++](docs/guide.md#elements-in-c)
+
+**A page can have its boxes on whole pixels.** `-ruin-box-rendering: crisp-edges`, on `:root` or on one element, draws the edges of boxes, borders, outlines and tables' lines at the nearest pixel of the screen, so that all are sharp, as browsers do. Without it a box is drawn where layout has it, as before, so that it moves smoothly.
+
+**In C#, an element of a page is a value with everything on it:** `doc.Element("list").Children`, `row.Text = "Potion"`,
+`row.SetClass("new", true)`, `e.Element.Text` for the element an event happened to. An id that isn't there says so when it's
+used: ``no element has the id `shop` ``. It's still a `ulong` wherever one is asked for. [Elements in C#](docs/csharp.md#elements)
+
+**A page can hold its files itself, in `data:` addresses:** `url("data:image/svg+xml,...")` and `data:image/png;base64,...` work for pictures,
+style sheets, fonts and Lottie animations, in every engine and from C. Ruin reads them without asking the app for a file.
+Only the browser component did before. An app that loads what `wanted_images` names by itself reads them with
+`ruin::document::data_address`.
+
+**Wrappers with no box.** `display: contents` takes an element's own box away and leaves what's in it to the grid, flex row, table or
+text around it, so a component or a list can hold several cells of one grid: `.row { display: contents }`.
+- What's in it still inherits from it, and its text is clicked and read as its own.
+- It works around the shapes in an svg, on `::before` and `::after`, and in live changes.
+- `ruin check` says when the rule that takes a box away also gives it a padding, a background or a place in a grid.
+
+**Docs you can start from.** [Getting started](docs/start.md) goes from an empty folder to a window with working UI, with a whole program to copy for each way of writing it: HTML and CSS, immediate mode and widgets. The [API docs](https://docs.rs/ruin) open with one too, and the common widgets each have an example. [All the docs](docs/README.md) are listed by subject.
+
+**An element is an object in Python, Godot, Unreal and Rhai too, to keep in a variable.** In Python that's `play = page.element("play")`, then
+`play.text = "Resume"`. It's looked up when it's used, so it still works after the page is loaded again. A row of a list is
+`page.row("shop", "potion")`, by its `data-key`, wherever it is now.
+
+**Keep the Play button in a variable, and it still works after the page is loaded again.** An `ElementRef` is an element's name, which finds it when
+it's used: `let play = ElementRef::id("play")`, then `play.of(&mut doc).set_text("Resume")`. `ElementRef::row("shop", "potion")` is the row of an
+item in a list with a `data-key`, wherever it is now. It remembers what it found, and searches only when that isn't there any more.
+
+**Godot: your first page is there when the setup is done.** It adds a small one to a new project, with its script beside it:
+open the scene, press F6, and change the HTML while the game runs. A page that nobody sized now fills the screen wherever you
+add it, under a `Node2D` too, where it showed its corner. `hud.gd` finds `hud.html` by its name, as C# classes do. The inspector
+is in the library the setup builds, and Ctrl+Shift+W opens it in a game run from the editor.
+
+**Godot: clicks go through a page where it shows nothing,** to the controls and the game behind it, with no `mouse_filter` to
+set. `takes_input` (`TakesInput` in C#) has the page keep all of them, as a window does, or none.
+
+**Masks of pictures.** `mask-image` takes picture files, so an icon can be any color:
+`background: currentColor; mask: url(icon.svg) center / contain no-repeat`.
+- It takes several images, too, joined as `mask-composite` says. Two of them draw a border with a gradient: `background: linear-gradient(red, blue);
+  padding: 2px; mask: linear-gradient(#000, #000) content-box exclude, linear-gradient(#000, #000)`.
+- All of it works on the shapes in an svg, which took only an svg `mask` before. `width` and `height` in a style sheet size an svg's `rect`.
+- Masks fade into each other in keyframes and transitions, picture or gradient, and what a gradient hides isn't clicked.
+
+**`line-clamp` works on whole blocks, as in the current standard.** It counts the lines of the paragraphs, lists and other blocks
+inside, and what comes after the last line kept takes no room and can't be tabbed to.
+- `line-clamp: auto` keeps the lines that fit in the block's `height` or `max-height`.
+- `line-clamp: 3 " (more)"` ends the last line in words of your own, and `line-clamp: 3 no-ellipsis` in nothing.
+- `max-lines`, `block-ellipsis` and `continue` set each part by itself.
+- `display: -webkit-box` with `-webkit-box-orient: vertical`, which `-webkit-line-clamp` needs elsewhere, is no longer a warning.
+- The last line gives up whole words to make room for the ellipsis, where it gave up letters.
+- `text-wrap: balance` balances the lines that are kept.
+- `lh` and `rlh` are the font's own line height with `line-height: normal`, where they were 1.2 of the font's size.
+- The margins of what is in a `fieldset` stay inside it, as the standard has it.
+
+**A line behind a solid in a 3D view is dashed, and one inside it isn't.** Both were only drawn faint, so a wireframe in a ball looked like one behind it. They're as faint as before, and `Stroke::hidden` still sets how faint: 0 leaves them out and 1 draws them as if in sight, unbroken. On OpenGL and WebGL 2 both are dashed.
+
+**The rows of a list follow their items:** `data-for="item in shop" data-key="item.name"`. When the shop is sorted, or something is
+added above it, Potion's row stays Potion's, and goes where Potion goes: with its focus, what was typed in it, and the animation it's in
+the middle of. Before, each row stayed in its place and showed another item. Without a `data-key` it's still so.
+[Lists and records](docs/binding.md#lists-and-records)
+
+**In Lua, an element of a page has everything on it:** `page:element("shop").children`, `row.text = "Potion"`,
+`row:set_class("new", true)`, `list:add_element("li", { class = "row" })`. A misspelled `id` or name is an error at your line that
+says what was looked for. [Elements in Lua](docs/lua.md#elements)
+
+**Lumina: a HUD can be clicked, and its buttons can have keys.** While the cursor shows, a page opened as a `Hud` has the mouse where
+it shows something, and `<button accesskey="m pad:select">` is pressed with its key or its gamepad button. Several pages share the
+player's input, with the one opened last in front. `ERuinPage::Watch` opens a page that keeps none of it, and
+`FRuinPage::HasPointer()` tells the game whether a click was for a page.
+
+**Lumina: the setup comes with your first page.** `FirstPage`, in the module it copies, has a small HUD and the C++ that shows it,
+and the setup's README says how your own game opens it.
+
+**Masonry layout.** `display: grid-lanes` stacks cards of any height in columns, each in the column with the most room:
+`display: grid-lanes; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px`.
+- With `grid-template-rows` alone they're stacked in rows, from the side the text starts on.
+- A card can span columns or ask for one (`grid-column: span 2`), `grid-auto-flow: dense` fills the holes above wide ones, and
+  `auto-fill` and `auto-fit` count columns that are as wide as their content too.
+- `fit-tolerance` says how much longer than the shortest a column may be and still take the next card in turn: `normal` (`1em`),
+  a length, a percentage, or `infinite` for cards that go strictly from side to side.
+- `column-rule` and `row-rule` draw lines between the columns, and between the cards of each.
+- `flow-start` and `flow-end` are read wherever things are aligned.
+
+**An engine can tell by a list's `data-key` which item was pressed.** `ruin_model_call_key` says which fields of an item the key of
+the list that an argument is from reads, beside `ruin_model_call_origin`, which says which list and row that is.
+
+**Remotes you swipe.** `Input::Swipe` takes a finger on a touch surface that isn't the screen, such as an Apple TV's
+remote or a gamepad's touchpad. A swipe moves the focus as arrows do and goes on when it's flicked, scrolls, and winds a
+slider, also round the edge like a knob. `Document::swipe_lean` lets what's focused lean toward the finger. In C it's
+`ruin_document_swipe`, `ruin_document_swipe_end` and `ruin_document_swipe_lean`, and Lua, Python and C# have it too
+([how](docs/input.md#remotes)).
+
+**In Rust, an element has its own methods too:** `doc.element("health").set_class("low", true)`, `doc.element("name").value()`,
+`doc.element("sure").show_modal(user)`. An `id` that isn't in the page is no panic: nothing's there to read, and what's set fails and says so. The
+document's own methods that take a `NodeId` stay as they are.
+
+**A 3D editor's boxes, cylinders and perimeter volumes have handles for their whole shape.** `GizmoFrame::prism` shapes a
+perimeter volume: drag its corners along the floor, its walls in and out and its top and bottom up and down, drag from
+an edge to add a corner, and drag a corner onto the next, or pick it and call `Prism::remove`, to take it out. `bounds_by`
+adds handles on a box's corners, and `cylinder`, `capsule` and `cut_cone` have them at their ends and round them. With Alt held,
+a shape grows from its middle.
+
+**Subgrid.** A grid in a grid can share its rows or columns, so that the parts of cards side by side line up however long
+each one's text is: `display: grid; grid-row: span 3; grid-template-rows: subgrid`.
+- It works for rows, columns or both, in subgrids of subgrids, in masonry (`display: grid-lanes`), and where the text runs the other way.
+- A subgrid can have a `gap`, padding and borders of its own, and place its items by the outer grid's line names or its own
+  (`subgrid [start] [middle] [end]`).
+- `column-rule` and `row-rule` draw lines in its gaps.
+
+**In Swift, an element of a page has everything on it:** `RuinElement(doc, id: "shop")?.children`, `row.text = "Potion"`,
+`row.setClass("new", on: true)`, `list.addElement("li", ["class": "row"])`. What isn't there is `nil`, and a misspelled `id` says so to
+your own log. It's one file beside `ruin.h`, or a package that `cargo xtask wrappers` writes. [Ruin from Swift](docs/swift.md)
+
+**Unity: clicks on a page stop there.** A button of Unity's own UI behind a page isn't pressed with it anymore, and
+`EventSystem.current.IsPointerOverGameObject()` is true over a page. `takesInput` has a page keep every click, as a window does, or
+none. Pages over one another share the player's input, so the one in front has the click.
+
+**Unity: your first page is there when the setup is done.** Open its scene, press Play, and change the HTML while the game runs. An
+overlay with no page to show says what to do about it.
+
+**Unreal: pages share the screen, and the player's input.** Lay one page over another, or over Unreal's own widgets, each as big
+as the screen: a click goes to what shows under it, and through the empty parts to what's behind. `SetTakes` has a page keep every
+click, as a window does, or none, and `ERuinPage::Watch` opens one that only watches. A HUD made of three pages hears the keys of
+its buttons (`accesskey`) as one page would.
+
+**Unreal: the setup comes with your first page.** `Pages/first_page.html` is there to start from, and the plugin's README shows it
+from a level in three steps of Blueprint, or a few lines of C++.
+
+**A page can be a window over your game, or only watch.** `Document::set_takes` says what a page keeps from what's behind it:
+the pointer where it shows something (`Takes::Shown`, as until now), anywhere on it, as a window does (`Takes::Everywhere`), or
+nothing, for a panel over the whole screen that sees the input and leaves it to the game (`Takes::Nothing`). `Document::covers`
+tells ahead whether a click there would be the page's. In C they're `ruin_document_set_takes` and `ruin_document_covers`.
+
+**A button can have a key.** `<button accesskey="m pad:select">Map</button>` is pressed with M and with a gamepad's Select,
+wherever the focus is. It's HTML's attribute, with a gamepad's buttons (`pad:select`) and the keys that type nothing
+(`pad:key/Tab`) besides. `Document::access_key`, and `ruin_document_access_key` in C, ask a page that hasn't the keyboard, so a HUD
+made of several pages hears its keys as one.
+
+**In Bevy and macroquad, `#[derive(Bind)]` compiles in a game that patches Ruin.** With `ruin` under `[patch.crates-io]` in the
+game's `Cargo.toml`, the macro looked for a dependency that the game doesn't have.
+
+- Breaking: `flow::Style` has `scrollbars` in place of `scrollbar_width`, as a horizontal scrollbar can be thicker or thinner than a
+  vertical one. Write `Scrollbars::new(15.0, 15.0)` where you had `15.0`.
+- Breaking: `ClipPathValue` gains `Clipped`, for an element with the older `clip: rect()`. It holds the four edges and
+  the `clip-path` beside them. A `match` on it needs an arm: `ClipPathValue::path` gives the `clip-path` alone, as
+  before.
+- Breaking: in Rust, `ContentPart` has a new variant, `Image`, for the images in `content`. A `match` on every part of a `Content`
+  needs an arm for it.
+- Breaking: in Rust, `ComputedStyle` gains `crisp_edges`, 0 unless a page asks for crisp edges, and `Decl` has
+  `BoxRendering`, which a `match` on every declaration needs an arm for.
+- Breaking: in C#, `Document.Element` returns an `Element`, which converts to the `ulong` it was. `ulong play =
+  doc.Element("play")` and passing it to a call do what they did; for a list of numbers, a `var` that has to be one,
+  or a test's `Assert.AreEqual` with a number, write `doc.Element("play").Node`. `Document.Events` returns
+  `PageEvent[]`: each has `RuinEvent`'s fields and converts to one, so for an array of `RuinEvent` write `PageEvent[]`
+  or `var`. `Element.cs` and `Element.g.cs` are new files beside `Ruin.cs`: a project that lists the bindings' files
+  needs both.
+- Breaking: `ruin::components::browser::url::data` is `ruin::document::data_address`, which is there without the
+  browser component.
+- Breaking: in Rust, `Display` has a new variant, `Display::Contents`. A `match` on every one of them needs an arm for it: an element with it
+  has no box, and `Styles::laid_in` goes over what's laid out in an element with what's in such elements in their place.
+- Breaking: in Godot, a script on a page no longer hears of the mouse in `_gui_input` where the page shows nothing, as
+  that input goes to what's behind the page. Listen in `_unhandled_input`, or set `takes_input` to `TAKES_EVERYWHERE`
+  and the page has it.
+- Breaking: `mask: url(#id)` that names no `mask` element hides the box, as the standard says, where it was drawn whole. An svg's
+  shape is still drawn.
+- Breaking: in Rust, `ComputedStyle::mask` is now `ComputedStyle::mask_image`, a list of `MaskImage`s, which take the place of
+  `MaskValue`. `ComputedStyle::mask_layer` takes the layer's index and returns a `MaskLayer` rather than a reference.
+- Breaking: `Decl::Mask` is now `Decl::MaskImage`, and `Decl::MaskPosition`, `Decl::MaskSize`, `Decl::MaskRepeat`, `Decl::MaskOrigin`, `Decl::MaskClip`,
+  `Decl::MaskMode` and `Decl::MaskComposite` each hold a list with a value for each layer. In transitions, `SoleImage::Mask` is `SoleImage::Masks`, and
+  `AnimatedValues::mask` and `AnimatedValues::mask_layer` are `mask_image` and `mask_layers`.
+- Breaking: `line-clamp` counts the lines of the blocks inside a block, too. In Rust, `ComputedStyle::line_clamp` is a `LineClamp`, with the
+  number in its `lines`, and `Decl::LineClamp` is `Decl::Clamp`. `Spacing` has a new variant, `BlockEllipsis`. A `FontUnits` you
+  make yourself needs its new field, `line`: how tall the font's lines are, in em. `flow::Style` has a new field, `clamp`, and
+  its `item_is_table`, `item_is_replaced` and `item_is_compressible_replaced` are one, `item`: write `item: ItemKind::Table`
+  for the first of them.
+- Breaking: in Lua, `page:element` returns an element with everything on it, where it returned a number. For a
+  function of the C API write `page:element("menu").node`, and to compare it with a number the C API gave,
+  `page:element(node) == page:element "menu"`: LuaJIT calls a number and an element different, without an error. For
+  an `id` that isn't in the page, `page:element` itself is no error anymore: the first use of the element is, and
+  `page:element("menu").exists` asks.
+- Breaking: in Rust, `ruin::style::computed::Display` has new variants, `GridLanes` and `InlineGridLanes`, and `ruin::flow::Display` has
+  `GridLanes`. A `match` on every one of them needs an arm for those: treat them as `Grid` and `InlineGrid` where you don't care which.
+- Breaking: `ruin::flow::Style` has a new field, `fit_tolerance`. Code that names every field needs it: `LengthPercentage::length(0.0)`, or
+  end with `..Default::default()`.
+- Breaking: a page whose `html` or `body` has a background takes the pointer anywhere on it, so `Response::taken`
+  (`taken` in C and the engines) is true beside its elements too, though not beside the page. Until now a click on an
+  opaque menu's empty part also fired the game's gun. For a page that should let those clicks by, take the background
+  off, or put `pointer-events: none` on the element that has it, `html` or `body`, and `pointer-events: auto` on the
+  page's panels.
+- Breaking: in Python, a `@page.handler` and a `@page.function` get your own object, no longer a `dict` made of it:
+  `finish(book)` gets the very `Book` that's in `page["books"]`, and `book.status = "read"` shows on the page.
+  Breaking: for an item that's a dataclass, a named tuple or an object of yours, write `book.title` where you wrote
+  `book["title"]`. A dict or a list is your own too, so take a copy where you change one and don't mean the page's,
+  and what's in it is as you gave it: `12.0` stays a float, and an `Enum` member a member. For another language's
+  layer over `ruin-app`, `Call` and `Function` have an `Argument` for each argument, its `value` and where it's from.
+- Breaking: `GizmoInput` gains `from_middle`, and `HandleStyle` and `TransformGizmo` gain `locked`: make the first
+  with `GizmoInput::new`, and end the others with `..Default::default()`. In C, `RuinGizmoInput` gains `from_middle`
+  at its end, `RuinHandleStyle` gains `locked` after `hot`, and `RuinTransformGizmo` gains `locked` after `colors`; 0
+  is what they did before. `RUIN_ABI_VERSION` is 27.
+- Breaking: in Rust, `ruin::style::values::Track` has a new variant, `Subgrid`, and so does `ruin::flow::GridTemplateComponent`. A `match` on
+  every one of them needs an arm for it: treat it as no template where you lay out grids yourself.
+- Breaking: `ComputedStyle::row_gap` (and `Decl::RowGap` and `LayoutValues::row_gap`) is an `Option<Length>`, with `None` for `normal`, as
+  `column_gap` was already. Read it with `.unwrap_or(Length::ZERO)`. A transition from `row-gap: normal` to a length changes at once.
+- Breaking: `ruin::flow::DetailedGridTracksInfo` has a new field, `subgrid`: `false`, in one you make yourself.
+- Breaking: an `<img>` of an SVG file with a `viewBox` and no `width` or `height` is as wide as the room it's in, as
+  CSS has it, and not fitted in 300 by 150: give it a `width` for a size of its own. In Rust, `Picture` has `natural`,
+  what the file says of its size, in place of `sized` and `proportional`. `Styles::natural_sizes` holds a
+  `NaturalSize` for each image and no longer a pair: `insert(img, NaturalSize::of(width, height))`.
+- Breaking: `overflow: auto` and `overflow: scroll` do nothing on a `<table>` or `display: table`, as CSS has it: such
+  a table used to scroll. Put the table in a box that scrolls instead.
+- The TV sample is an Apple TV app too, with its remote's buttons and swipes: `cargo xtask ios --run examples/tv` on a
+  Mac ([examples/tv](examples/tv/README.md#on-an-apple-tv)). It hasn't run on a real Apple TV yet.
+- `aspect-ratio: auto 16 / 9` gives a picture its own proportions once it's loaded, and 16 by 9 until then.
+- In Bevy and macroquad, the setup adds a page to start from: `cargo run --example first_page` in your game.
+- In Bevy, `RuinPage::takes` has a page keep all of its input from the game and the pages behind it, as a window does, or none.
+- In macroquad, several pages share the player's input: update the one in front first, and the others have what it left. A struct
+  with `#[derive(Bind)]` is its page's values and handlers there too.
+- `bdi` and `bdo` work, and `dir` on an inline element sets its text apart, as in browsers: a name in Arabic or Hebrew
+  no longer moves the number or the punctuation beside it. `<bdi>` is for text whose direction you don't know, as it
+  reads the way its first letter does. A list's marker is set apart from its item's text the same way.
+- The Browser component reads the `-webkit-` names websites still write, in style sheets and `style` attributes:
+  `-webkit-transform`, `-webkit-user-select`, `-webkit-box-shadow` and the like for the properties Ruin has, the old
+  flexible box, and `@-webkit-keyframes`. Text a website clamps to a few lines is clamped even in a `span`. It no
+  longer warns of those that have nothing to do in Ruin, such as `-webkit-tap-highlight-color`. Pages of your own
+  still take the standard names alone.
+- `clip: rect(0, 40px, 20px, 0)`, which older sheets and screen reader classes use, clips boxes that are `absolute` or
+  `fixed`.
+- The JSON description of the C API says which functions are about one element, and what each is to it: a value to read, one
+  to set, or a method. A wrapper for any language can [make such a type from it](docs/other-languages.md#an-element-type).
+- In C, `ruin_document_has_class` says whether an element has a class, `ruin_document_contains` whether it's still in the
+  page, and `ruin_clear_last_error` forgets the last failure, for a call whose answer could be one.
+- **Python:** `text`, `value`, `checked`, `rect` and `exists` are properties, and `set_class`, `set_style`, `append_html`, `focus`, `click` and the rest
+  are methods. Without the element they raise `ruin.NoElement`. The same object is there for Kotlin, Swift and Ruby.
+- **Godot:** `$Hud.get_element("play").text = "Resume"`, and `$Hud.get_row("shop", "potion")`. In C#, where `page["play"]` was one already, a row is
+  `page["shop", "potion"]`. Every method that takes an `id` takes a row's name too, `"shop potion"`.
+- **Rhai:** `let play = by_id("play"); play.text = "Resume";`, and `row("shop", "potion")`. It was a number before.
+- **Unreal:** `View->Element(TEXT("play")).SetText(TEXT("Resume"))`, and `View->Row(TEXT("shop"), TEXT("potion"))`. Its other methods take a row's name too.
+- [One element, in Python](docs/python.md#one-element)
+- It's `ElementRef.Id("play").In(doc)` in C#, `ruin::ElementRef::id("play").in(doc)` in C++, `RuinElementRef(id: "play").in(doc)` in
+  Swift, and `page:element(ruin.ref "play")` in Lua.
+- C has `ruin_document_find`, for a wrapper to make its own of: it takes a name and the number it gave before.
+- [An element by its name](docs/guide.md#an-element-by-its-name)
+- The ESP32 sample runs on a real board: the thermostat for the ESP32-2432S028R, the "cheap yellow display", which has
+  its own touchscreen and draws all of it anew 61 times a second
+  ([examples/esp32](examples/esp32/README.md#an-esp32-with-a-screen-of-its-own)).
+- `::first-line` takes `vertical-align`: the first line's text, and the backgrounds behind it, move up or down in the
+  block's line.
+- `position: relative` with `top`, `left`, `right` or `bottom` moves an inline element such as a `<span>`: its text,
+  its background and borders, and the boxes and inline elements in it, while the text around it stays where it is.
+  `ruin check` said that the insets weren't used.
+- `ruin::gpu::Renderer::with_blend_in_background` makes a renderer that blends in linear light without waiting for its
+  shaders, as `Renderer::new_in_background` does for one that blends in sRGB.
+- A backend that draws 3D views on its own GPU gets the same with `ruin_core_far_calls3d`: what to draw into a depth
+  texture first, for `fs_hidden` to look up (`ruin.h` has the steps). One that goes on using `fs_flat` for hidden
+  lines dashes them inside solids too.
+- `<menu>` is a list, as HTML has it: its `<li>`s get the same marks, numbers and indents as in a `<ul>`. It was an
+  unknown element.
+- A page can say what language it's in with `<meta http-equiv="content-language" content="fr">`, for all of it that
+  has no `lang` around it: `:lang()`, quotes, a font's shapes for the language and what a screen reader hears go by
+  it.
+- `text-indent` takes a percentage of its block's width, alone or added to a length: `text-indent: 10%` and `calc(5% +
+  1em)`, with `each-line` too. It was ignored with a warning.
+- `Document::text_content` is all the text in an element, and `Document::row_by_key` the row of a list with a key.
+- Handles can be limited: `locked` in `HandleStyle` and `TransformGizmo` keeps axes or single sides as they are
+  (`Locked::Y`, `Locked::all_but(Locked::X)`), and `PrismGizmo` turns moving, adding and removing corners, walls, top
+  and bottom off one by one. C has all of it as `ruin_gizmos_*`, and C# in `Gizmos3D`.
+- Samples for small devices with 16-bit screens share one painter, in which a device can fill boxes and draw letters
+  with hardware of its own, and send one part of the page while it draws the next
+  ([examples/small](examples/small/README.md#drawing-in-16-bit-colors)). The Raspberry Pi Pico's whole screen takes 23
+  ms instead of 77 in its emulator.
+- `unicode-bidi` puts text that mixes left-to-right and right-to-left in the order you mean. `isolate` keeps a name or
+  a number in the other direction from moving the words around it, `embed` gives part of a text its own `direction`,
+  `bidi-override` turns every letter, and `plaintext` goes by the text's first letter.
+- In C#, Unity, Godot, Unreal, Lumina and Lua, `buy(item)` isn't called when the object that was pressed has gone from
+  its list, even if a new one that's like it has taken its row. It's told by the object itself, or by the list's
+  `data-key`. In a list whose objects were all made anew, `buy(item)` gets the one that's in the list now.
+- A box with a `z-index` below 0 in an absolute box that nothing positioned is around goes under that box, as it does
+  in browsers, where Ruin kept it over the background.
+- In the Bevy sample, pages show as soon as the shaders they need have compiled, instead of when all of Ruin's have,
+  the first time a game runs on a graphics driver.
+- An inline element with a block in it, such as a link around a card, is split around the block as CSS has it: its
+  text before the block is on the line it starts on, with the text before the element, and its text after is on the
+  line that goes on after it. It was a block of its own, with its padding, borders and background around everything in
+  it. To have that, make the element `display: block`.
+- Tables and pictures that don't fit beside a float go under it instead of over it, a float with no width takes no
+  room, and a float in `white-space: nowrap` text goes under the whole of that text when there's no room beside it.
+- A box with an `aspect-ratio` gets taller when its content doesn't fit, or wider when its width follows from its height, instead of having the content stick out. `min-height: 0` (or `min-width: 0`) keeps it in proportion whatever is in it, and so does `overflow: hidden`.
+- `aspect-ratio` works together with minimum and maximum sizes, `flex-grow` and `flex-shrink`, padding, and `stretch` in a grid as the CSS standard has it: 303 of the 332 web standards tests about ratios pass, up from 228.
+- An `img`, `svg` or `canvas` as wide as a percentage of a flex box that fits its content no longer makes that box as wide as the picture's own size.
+- A line may break between a picture, a button or another inline box and the punctuation or no-break space beside it,
+  as CSS has it: a comma after one could make its line too wide before. So it may between a bracket that opens, with a
+  space after it, and the box after that.
+- What's after a `<br>` with a `clear`, in CSS or as its attribute (`<br clear="all">`), goes on under the floats, and
+  `<body bgcolor="..." text="...">` colors the page: these did nothing.
+- A list's bullet stays as close to its item when that has `letter-spacing` or `word-spacing`.
+- `text-transform: capitalize` capitalizes a word after a no-break space (`&nbsp;`) too.
+- A table with `overflow: hidden` cuts what's in its cells at its border, and no longer its captions.
+- A `<td>` or `<th>` straight after an open `<colgroup>` or `<caption>` is a cell of the table, as HTML has it. It was
+  put inside the column group, and drew nothing.
+- A table's columns are drawn under its rows when they come after them, and `contain: paint` on a table cuts its
+  captions as well.
+- An `outline` on a table's `<col>` or `<colgroup>` isn't drawn, as CSS has it.
+- A counter that one element resets partway through its siblings goes on from there in those after it: `<li
+  style="counter-reset: n 98">` is followed by 99 and 100. They went back to the count of the element around them.
+  Headings numbered that way can change: with `main, .sub { counter-reset: s }`, the `h2` after a `<div class="sub">`
+  of `h3`s was 2 and is 1.3 now, as it goes on from the `div`'s count. Put each `h2` and its `div` in a `section`, or
+  give the `h3`s a counter with a name of their own, and they're 1, 1.1, 2 again. Lists aren't changed: each still
+  counts its own items.
+- A mistake in a style sheet costs what CSS says it does, no more and no less. A `}` or `;` left over between two
+  rules is an error, and the rule after it is ignored, as in browsers (Ruin read that rule before). A `}` in
+  parentheses or square brackets no longer ends the rule it's in, what's still open where a sheet or a `style`
+  attribute ends is closed there (with an error), and `<!--` and `-->` between rules are skipped.
+- An inline element with nothing in it is laid out and drawn as CSS says: its padding, border and margins make a line,
+  its line height counts in the line it's on, and its border and background show. An inline element's background and
+  border also go around the margins, padding and borders of the inline elements in it.
+- An empty inline element in a table's row, or a `::before` that holds only spaces, has a cell of its own as CSS says,
+  so the cells after it line up with their columns.
+- A page or style sheet whose file starts with a byte order mark, as Notepad and PowerShell write them, is read whole:
+  the mark was taken for part of the sheet's first rule, which then did nothing, and for a line of text at the page's
+  top. Files in UTF-16 that say so with one are read too.
+- A float in an inline element takes a percentage `height` of the block around both, as a block in one does.
+- A float with `clear` goes right under the floats it clears. When floats on the other side divided the room there, it
+  went a step further down than it had to, and so did a box with `clear` that keeps beside floats.
+- Godot: in a window that the project stretches, a page is drawn with the window's own pixels. Its text lost rows of
+  pixels before, or was blurred.
+- An image that `max-width`, `max-height`, `min-width` or `min-height` limits keeps its shape, in a line, a block, a
+  flexbox, a grid or placed by its insets: a 200 by 100 image with `max-width: 100px` is 50 pixels high. One with a
+  `width` of its own keeps that when only its height is limited, and so does any box with an `aspect-ratio`.
+- An `@import` after a rule that isn't one, such as `@media;` with no block, is read.
+- A background or border of an inline element is drawn over the text before it, as in CSS: tall padding covers the
+  line above, and a negative margin the letters beside it. It went under all of its paragraph's text.
+- Inline blocks take `width: min-content` and `width: max-content`. They were as wide as the room, or their text on
+  one line.
+- The border, padding and margin of an inline element, and `text-indent`, are at the ends of what each line shows of
+  it in text that goes both ways. They could be drawn around the wrong letters, over others. Spaces with a direction
+  mark between them are one space, as CSS has it.
+- An inline element whose negative margin is as wide as its border and padding keeps its line and draws its border,
+  even with nothing else on the line. A positioned block after an inline element's border, padding or margin goes
+  under that line.
+- An inline element whose text ends with a line break ends on the line that it breaks: its end padding and border are
+  drawn there, and no longer make an empty line after it. Preserved spaces at the end of a line are in the background
+  of the element around them.
+- `vertical-align: middle`, `text-top` and `text-bottom` place an inline element's text by its line height, as in CSS,
+  where they went by its letters alone.
+- Percentages in the `padding` and `margin` of inline elements, such as a `span`, are of their block's width. They
+  counted as 0 before.
+- The inspector keeps its place when the page is loaded again, as it is each time you save its HTML or CSS. In Unity,
+  Godot, Unreal and over the C API (`ruin_document_keep_state_from`) it stays open and no longer closes. What you
+  picked in `ruin view` stays picked, and a row you folded in the outline stays folded with its element when others
+  are added before it.
+- Justified right-to-left text reaches both sides of its box, where the space that a line ends in took a share of the
+  room.
+- Letters in inline elements of one font and size are shaped together, as in browsers: `A<span>V</span>` is kerned,
+  `f<span>i</span>` can be a ligature, and Arabic letters take the shapes they have in one element.
+- A list inside another list no longer has empty space over and under it, as HTML says and browsers have it: `ul`,
+  `ol`, `menu` and `dl` have their margins of 1em only when they aren't in one of those. If a page counted on the
+  space, give the inner lists `margin-block: 1em`.
+- The margins above and below a paragraph whose `line-height` is 0 stay apart, as around any line of text, where they
+  were made one.
+- When `max-height` cuts a box short of what's in it, the margin under its last child no longer pushes what's below
+  the box away.
+- A list item's marker goes outside the item's border, not over it, and past a float the item's first line is beside.
+- Columns are balanced past the words of a box that's taller than they are, and a multi-column box lines up with what's beside it by the highest
+  of its columns' first lines.
+- A box of vertical text on a line of horizontal text stands on its bottom margin, instead of on a line of its own that runs the other way.
+- An element's number (a `NodeId`, or a `RuinNode` in C) that you got before a page was loaded again names nothing in the
+  new page. It used to name whatever was in the same place there: with a heading added above two buttons, the old number
+  of Quit was Play's, and `set_text` with it changed Play. Look elements up again after a reload, as before.
+- `rgb()`, `hsl()` and `hwb()` are 8 bits a channel, as in browsers: `rgb(0% 50% 0%)` is exactly `green`. Colors in
+  the newer spaces keep all their precision.
+- A box as wide as its text is as wide as its widest line when a negative `text-indent` pulls the first one out: it
+  was narrower, and the text went over its edge.
+- Blocks that overlap are drawn in CSS's order: where a negative margin pulls one over another, all their backgrounds
+  are drawn first, then floats, then text and what's in its lines, then what's positioned. A block pulled up over the
+  last line of the one before it doesn't cover the text any more. A float is drawn over the background of a block
+  after the one it's in.
+- A background picture or gradient on `html` or `body` fills the whole window, as its color did, and not only as far down as
+  the page's content goes. `opacity`, `filter`, `clip-path` and `mask` on `html` apply to the page's background too, and
+  a `transform` on `html` leaves it where it is.
+- The page's background color runs its transitions.
+- The margins of `html` and `body` add up, where the larger of the two was used.
+- `writing-mode` and `direction` on `body` are the whole page's, so a right-to-left or vertical page starts at the right
+  side of the window without setting them on `html` too.
+- Paragraphs, headings, lists, quotes and `hr` keep their margins before and after them in vertical text, where they had
+  them at the ends of their lines.
+- `height: auto` and any other size in CSS win over an `img`'s `width` and `height` attributes, so
+  `img { max-width: 100%; height: auto }` does what it does on the web.
+- A `canvas` and an `svg` in the page keep their shape under `max-width` and the other limits, as an image does, and so
+  does any picture in a flexbox whose `box-sizing` is `border-box`.
+- A picture with `height: 100%` in a box that's as tall as what's in it shows at its own size, as if it had no
+  `height`: it came out empty. So does one that has a `width` too, in its shape, and a box with an `aspect-ratio`
+  keeps to that there.
+- What's `position: absolute` in a float or an inline block in an inline element with `position: relative` is placed
+  in that element's box, not in the block around it. That box is now as CSS has it: as tall as the element's font, and
+  out to its padding.
+- In Rust, C#, Unity, Godot, Unreal, Lumina and Lua, a press in a list with a `data-key` reaches the item with the
+  same key, whatever else about it has changed, and nothing is called when that key is gone. It could reach another
+  item in the same row when at least half of their fields were alike. Have the key read the item's fields, as
+  `item.id` and `slug(item.name)` do: one that a function makes of the whole item, `slug(item)`, goes by the object
+  itself.
+- A Python program with a `@page.function` no longer crashes on Windows as it ends (code 0xC0000005, with Python 3.12
+  and before). Another language's layer over `ruin-app` can do the same with `ending()`.
+- In Python, a press reaches the item that was drawn even if your list has changed since: `buy(item)` gets that item,
+  `buy(i)` the row it's in now, and nothing is called for an item that's gone. A list's `data-key` says which item is
+  which.
+- An inline element raised or lowered by `vertical-align` takes its background, border, outline and underline with it:
+  they stayed where its text would have been without it. An underline, overline or line through some text is placed by
+  the font of the element that has it, whatever the sizes and fonts of the elements in it, and has no seam where one
+  of them starts.
+- An underline that a raised element sets for itself, such as a `sup` in an underlined paragraph with
+  `text-decoration: underline` of its own, is drawn at that element's height.
+- A space of a set width, such as an en quad (U+2000), that a font lacks is that font's own space made that wide,
+  rather than one from another font.
+- Line names inside `repeat()` work when no other line of the template has a name.
+- A flex or grid box lines up with what's beside it by its first item when that has no text, rather than by its bottom.
+- Vertical text in a grid is as short as its longest word where a row asks for its `min-content`, rather than as long as its longest line.
+- Percentage gaps of a grid that's as tall as its content are of that height, whatever its `min-height`.
+- An SVG file with only a width or only a height is sized as CSS says when it's a background: the side it gives is
+  kept under `background-size: auto 32px` and `auto`, and with no `viewBox` there's no shape to keep, so `contain` and
+  `cover` fill the box.
+- A tab in an inline element with a font or spacing of its own goes to the tab stops of its block, as CSS has them.
+- Text that's half a pixel from a whole one is drawn at the same place however its box is made: a list's marker, which
+  is left of its item's corner, moved a pixel when something before it in the page was laid out another way.
+- An inline element's background and borders end with the last word on each line, where they went on under the space
+  that the line broke at.
+- Underlines and other `text-decoration` lines stop at pictures, controls and inline blocks in the text, instead of
+  being drawn under them.
+- An underline goes on under letters that a negative margin puts past the end of their line. It stopped at the line's
+  end.
+- `z-index`, `order`, `line-clamp`, `steps()` and grid lines take whole numbers only as CSS writes them: `2`, and not
+  `2.0` or `1e1`, which browsers drop as well.
+- A window where most of the page changes every frame, such as while it's resized, a list scrolls or many numbers
+  count, now takes less time to draw: the page goes straight into the window rather than being drawn in pieces and
+  copied. Small changes are drawn as before.
+
 ## 0.221.0
 
 **3D scenes in Unreal.** A page in Unreal can show a 3D scene, which the graphics card draws: a game puts it in an element with `SetElementScene`, and moves and changes it with `SetElementCamera`, `PlaceSceneNode` and `SetSceneProperty`. `SceneNodeAt` says what is under a point.

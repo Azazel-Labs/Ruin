@@ -1,1 +1,0 @@
-**Text wraps around shapes.** `shape-outside` has the lines beside a float go around a circle, a polygon, a path, the box's rounded corners or what's opaque of a gradient or an image, as far away as `shape-margin` says.

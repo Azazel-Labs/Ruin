@@ -1,1 +1,0 @@
-A sample for smart glasses, Meta Ray-Ban Display and the Even Realities G2: a guide to five constellations in thin lines of light, one page in HTML and CSS for both ([examples/glasses](examples/glasses/README.md)). It runs in Chrome at the glasses' size and in Even's simulator, and hasn't run on real ones yet.

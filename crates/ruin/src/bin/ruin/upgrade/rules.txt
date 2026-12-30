@@ -1,27 +1,7 @@
 # What each release gave another name, or changed so that a project has to, for `ruin upgrade`. The notes in changes/ say
 # it, as `<!-- upgrade: ... -->`, and `python scripts/changes.py --rules` writes it here: don't edit this by hand.
-## next
-with c-answers
-code name ruin_document_open_inspector is ruin_document_show_inspector
-about page property perspective: the absolute and fixed boxes in an element with a `perspective` are placed in it now, not in the window: give this one `height: 100vh` if it holds any
-css part ruin-check of checkbox is checkmark
-css part ruin-check of switch is -ruin-slider-thumb
-css part ruin-track of range is -ruin-slider-track
-css part ruin-fill of range is -ruin-slider-fill
-css part ruin-thumb of range is -ruin-slider-thumb
-css part ruin-arrow of select is picker-icon
-css part ruin-picker of select is picker(select)
-about files gd: in Godot, a handler or function that a page calls gets your own int, Array and Dictionary now, no float and no copy: write `gold / 2.0` where it divides, and call `duplicate()` on what `get_data` returns before changing it
-css property -ruin-bend is -ruin-host-bend
-with linked-addresses
-about files uproject: this can't read Blueprints. Those that call a Ruin function with a bool may need its new pin set: `PointerButton`, `KeyInput`, `KeyOrPadInput`, `Press`, `PointerMove` and `SetImageTexture`
+## 0.222.0
 about files py: in Python, a handler or function that a page calls gets your own object now, no dict made of it: write `item.name` for a dataclass or an object where it says `item["name"]`, and take a copy of a dict or list before changing one that isn't meant to change the page
-code name ruin_core_set_blocks is ruin_core_set_reads_blocks
-about page property perspective: if it's only here so that `translateZ` stands off the panel of a page in a 3D world, `:root { -ruin-spatial: page }` does that now, with `transform-style: preserve-3d` on anything turned in 3D. Keep it if the page is shown flat too and should look the same
-css state drop is -ruin-drop
-css state dragging is -ruin-drag
-css display layout is -ruin-layout
-code name RUIN_VALUE_STRING is RUIN_VALUE_TEXT
 ## 0.219.0
 code name ruin_core_set_image_atlas_budget is ruin_core_set_image_budget
 code name RUIN_IMAGE_ATLAS_BUDGET is RUIN_IMAGE_BUDGET

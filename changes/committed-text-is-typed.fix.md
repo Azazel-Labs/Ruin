@@ -1,1 +1,0 @@
-Text that a console's or a phone's own keyboard hands over (`Document::commit_text`, `ruin_document_commit_text`) reaches the values and handlers a page is bound to, as typed text does. So does text from `Document::paste`. Both are in `Document::events`, set off `event-trigger: input()`, and count as the user's for `:user-invalid`.

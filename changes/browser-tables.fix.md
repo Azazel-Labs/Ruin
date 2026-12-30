@@ -1,1 +1,0 @@
-Tables on a page in the `Browser` component are laid out as they are anywhere else in Ruin: columns as wide as what's in them needs, with `colspan`, `rowspan` and the rest. Every cell of a row used to be as wide as the others, whatever it held.

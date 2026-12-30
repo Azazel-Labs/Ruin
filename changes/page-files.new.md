@@ -1,3 +1,0 @@
-- `ruin::PageFiles` opens a page with everything it links to from a game's own files, an archive say, and says when one of them changed, so the page can open again as you edit it. A host that reads files in its own time asks it what the page waits for and gives each as it comes.
-- In Godot and Unreal, a page on screen opens again when you save it, its style sheet or a picture of it, with what the player did on it. Godot tells the game with `page_loaded`, Unreal with `OnReloaded`. Games that players have never look.
-- In Unreal, a page, its style sheets, pictures and fonts can be in a packaged game's `.pak`.

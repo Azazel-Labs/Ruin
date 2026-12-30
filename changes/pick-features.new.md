@@ -1,4 +1,0 @@
-- An app in another language says which of Ruin's features it needs in a `ruin.toml`, and `cargo xtask wrappers ruin.toml` builds the C library with those and writes the C header, C# and Lua that go with it: what's left out isn't declared either. See [docs/wrappers.md](docs/wrappers.md).
-- The C library can leave out immediate mode (`im`), values in markup (`bind`), 3D views (`views3d`) and drawing with your own GPU code (`gpu`), each a feature that's on by default.
-- C#: a page follows a view model with `Model.Follow(page, viewModel)`: its properties, collections and commands are there for the markup, and what's typed goes back into it. [examples/csharp](examples/csharp/README.md) is an app that does it.
-- `ruin.abi.json` says which feature a function can be left out with, in `default_feature`.

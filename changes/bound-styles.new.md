@@ -1,1 +1,0 @@
-Markup can bind one CSS property: `data-style-width="health + '%'"`, in every language. The property and its unit are read once, and a number that changes goes to the style as it is, with no CSS parsed again. `Model::uses` lists the names a page's markup reads and calls, and as what, for a host that finds them by itself.

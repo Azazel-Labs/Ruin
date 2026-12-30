@@ -1,1 +1,0 @@
-A page with many big GIF, WebP or PNG animations stays quick: together they draw at most 1920 by 1080 pixels 24 times a second, and play slower past that. A file of more than 4096 by 2048 pixels shows its first frame.

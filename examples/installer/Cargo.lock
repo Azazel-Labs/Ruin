@@ -1609,7 +1609,7 @@ dependencies = [
 
 [[package]]
 name = "ruin"
-version = "0.221.0"
+version = "0.222.0"
 dependencies = [
  "arboard",
  "bytemuck",
@@ -1637,14 +1637,14 @@ dependencies = [
 
 [[package]]
 name = "ruin-css"
-version = "0.221.0"
+version = "0.222.0"
 dependencies = [
  "unicode-segmentation",
 ]
 
 [[package]]
 name = "ruin-layout"
-version = "0.221.0"
+version = "0.222.0"
 dependencies = [
  "brotli-decompressor",
  "bytemuck",
@@ -1658,7 +1658,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-paint"
-version = "0.221.0"
+version = "0.222.0"
 dependencies = [
  "pixelsmelt",
  "profiling",

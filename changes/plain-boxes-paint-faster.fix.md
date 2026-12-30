@@ -1,1 +1,0 @@
-Pages open faster: a box with no more than a background and a border, and a line of text in one style, are drawn by a short path that looks a style through once rather than for every element that has it.

@@ -1,1 +1,0 @@
-In the integration kit's plugin for Unreal, the one in C++ alone, `Page->Bind(this)` has a page show your class's `UPROPERTY`s and call its `UFUNCTION`s, or a Blueprint's, by their names ([docs/consoles.md](docs/consoles.md#in-unreal-engine)). The kit has `ruin_by_name.hpp` too, which does the same for any engine in C++ that knows its classes' members.

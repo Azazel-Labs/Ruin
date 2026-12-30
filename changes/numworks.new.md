@@ -1,1 +1,0 @@
-A sample for NumWorks graphing calculators: what grade you need on the final, in HTML and CSS ([examples/numworks](examples/numworks/README.md)). It runs in NumWorks' own simulator, and hasn't run on a real calculator yet.
