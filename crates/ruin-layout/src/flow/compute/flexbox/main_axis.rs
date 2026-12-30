@@ -419,7 +419,26 @@ fn intrinsic_main_size(
                 .or(flex_basis_max)
                 .unwrap_or(f32::INFINITY);
 
+            // A picture, or a control, with a share of the container for its width gets as narrow as nothing
+            // (<https://drafts.csswg.org/css-sizing-3/#min-content-zero>).
+            let is_narrowest = constants.is_row && available_space.width == AvailableSpace::MinContent;
+            let narrowest = if is_narrowest
+                && item.size_style.width.into_raw().uses_percentage()
+                && tree.get_flexbox_child_style(item.node).is_compressible_replaced()
+            {
+                let least = item
+                    .size_style
+                    .width
+                    .maybe_resolve(Some(0.0), |val, basis| tree.calc(val, basis));
+                let edges = item.padding.main_axis_sum(dir) + item.border.main_axis_sum(dir);
+                Some(least.unwrap_or(0.0).maybe_clamp(style_min, style_max).max(edges))
+            } else {
+                None
+            };
+
             let content_contribution = match (min_main_size, style_preferred, max_main_size) {
+                _ if narrowest.is_some() => narrowest.unwrap_or(0.0) + margin_sum,
+
                 // If the clamping values are such that max <= min, then we can avoid the expensive step of computing the content size
                 // as we know that the clamping values will override it anyway
                 (min, Some(pref), max) if max <= min || max <= pref => pref.min(max).max(min) + margin_sum,
@@ -499,9 +518,20 @@ fn intrinsic_main_size(
 
                     // A known cross size is transferred through the item's aspect-ratio
                     // and floors the measured content size
-                    let transferred_main_size = item.main_by_ratio(dir, child_known_dimensions.cross(dir));
+                    let transferred_main_size =
+                        item.proportions
+                            .zip(child_known_dimensions.cross(dir))
+                            .map(|(proportions, cross)| {
+                                if constants.is_row {
+                                    proportions.width(cross)
+                                } else {
+                                    proportions.height(cross)
+                                }
+                            });
 
-                    let inner_main_size = measured_main_size.maybe_max(transferred_main_size);
+                    let inner_main_size = item
+                        .within_passed_on(measured_main_size, dir)
+                        .maybe_max(transferred_main_size);
 
                     // This is somewhat bizarre in that it's asymmetrical depending whether the flex container is a column or a row.
                     //

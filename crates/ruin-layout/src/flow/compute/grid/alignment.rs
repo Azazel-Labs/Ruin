@@ -3,6 +3,7 @@ use super::types::GridTrack;
 use crate::flow::compute::common::alignment::{
     apply_alignment_fallback, child_first_baseline, compute_alignment_offset, resolve_self_alignment_safety,
 };
+use crate::flow::compute::proportions::{Proportions, limits};
 use crate::flow::geometry::{InBothAbsAxis, Line, Point, Rect, Size};
 use crate::flow::style::{
     AlignContent, AlignItems, AlignItemsKeyword, AlignSelf, AvailableSpace, CoreStyle, Dimension, GridItemStyle,
@@ -14,7 +15,6 @@ use crate::flow::tree::{
 use crate::flow::util::sys::f32_max;
 use crate::flow::util::{MaybeMath, MaybeResolve, ResolveOrZero};
 
-use crate::flow::compute::common::proportion::limits_ratio;
 use crate::flow::compute::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
 use crate::flow::{AbsoluteAxis, BoxSizing, Direction, LayoutGridContainer};
 
@@ -170,11 +170,10 @@ pub(super) fn align_and_position_item(
     };
 
     let mut size_style = style.size();
-    let given = size_style.maybe_resolve(containing_block_size, |val, basis| tree.calc(val, basis));
-    let mut inherent_size = style.proportion(padding_border_size).size(given, || {
-        [style.min_size(), style.max_size()]
-            .map(|s| s.maybe_resolve(containing_block_size, |val, basis| tree.calc(val, basis)))
-    });
+    let mut inherent_size = size_style
+        .maybe_resolve(containing_block_size, |val, basis| tree.calc(val, basis))
+        .maybe_apply_aspect_ratio(aspect_ratio)
+        .maybe_add(box_sizing_adjustment);
     // A form control's own width stands in for `auto`: it gives way to stretching as `auto` would.
     if style.stretches_auto_width()
         && !position.is_out_of_flow()
@@ -188,29 +187,39 @@ pub(super) fn align_and_position_item(
         inherent_size.width = None;
         size_style.width = Dimension::auto();
     }
-    let limits_ratio = limits_ratio(aspect_ratio, given);
-    let min_size = style
-        .min_size()
-        .maybe_resolve(containing_block_size, |val, basis| tree.calc(val, basis))
-        .maybe_add(box_sizing_adjustment)
+    let [min_size, max_size] = limits(
+        &style,
+        box_sizing_adjustment,
+        containing_block_size.map(Some),
+        |val, basis| tree.calc(val, basis),
+    );
+    let min_size = min_size
         .or(padding_border_size.map(Some))
-        .maybe_max(padding_border_size)
-        .maybe_apply_aspect_ratio(limits_ratio);
-    let max_size = style
-        .max_size()
-        .maybe_resolve(containing_block_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(limits_ratio)
-        .maybe_add(box_sizing_adjustment);
+        .maybe_max(padding_border_size);
 
     // Resolve `normal` alignment (the default if alignment is set on neither the parent or the node itself)
     // Note: if the child has a preferred aspect ratio but neither width or height are set, then the width is stretched
     // and the then height is calculated from the width according the aspect ratio
     // Replaced elements are not stretched: they are sized as for `start`.
     // See: https://www.w3.org/TR/css-grid-1/#grid-item-sizing
+    // Asked in so many words to fill its area, it does, whatever its proportions; then its other side follows.
+    let fills = |alignment: AlignSelf, size: Dimension, margins: Line<crate::flow::style::LengthPercentageAuto>| {
+        aspect_ratio.is_some()
+            && !position.is_out_of_flow()
+            && alignment.keyword == AlignItemsKeyword::Stretch
+            && size.is_auto()
+            && !margins.start.is_auto()
+            && !margins.end.is_auto()
+    };
+    let fills = Size {
+        width: fills(justify_self, size_style.width, style.margin().horizontal_components()),
+        height: fills(align_self, size_style.height, style.margin().vertical_components()),
+    };
     let alignment_styles = InBothAbsAxis {
         horizontal: match justify_self.keyword {
             AlignItemsKeyword::Normal => {
-                if inherent_size.width.is_some() || size_style.width.is_sizing_keyword() || is_replaced {
+                if inherent_size.width.is_some() || size_style.width.is_sizing_keyword() || is_replaced || fills.height
+                {
                     AlignSelf::START
                 } else {
                     AlignSelf::STRETCH
@@ -240,8 +249,23 @@ pub(super) fn align_and_position_item(
         .margin()
         .map(|margin| margin.resolve_to_option(containing_block_size.width, |val, basis| tree.calc(val, basis)));
 
+    let proportions = Proportions::of(
+        &style,
+        box_sizing_adjustment,
+        containing_block_size.map(Some),
+        |val, basis| tree.calc(val, basis),
+    );
+    let own_size = style
+        .size()
+        .maybe_resolve(containing_block_size, |val, basis| tree.calc(val, basis))
+        .maybe_add(box_sizing_adjustment);
     drop(style);
-
+    let in_proportion = |tree: &mut _, size: Size<Option<f32>>| match proportions {
+        Some(proportions) => {
+            proportions.complete(tree, node, size, [min_size, max_size], containing_block_size.map(Some))
+        }
+        None => size,
+    };
     let grid_area_minus_item_margins_size = Size {
         width: grid_area_size
             .width
@@ -250,6 +274,21 @@ pub(super) fn align_and_position_item(
             .max(0.0),
         height: (grid_area_size.height.maybe_sub(margin.top).maybe_sub(margin.bottom) - baseline_shim).max(0.0),
     };
+
+    if proportions.is_some() {
+        let gives_way = own_size.width.is_some() && inherent_size.width.is_none();
+        let mut size = own_size;
+        if fills.width {
+            size.width = Some(grid_area_minus_item_margins_size.width);
+        }
+        if fills.height {
+            size.height = Some(grid_area_minus_item_margins_size.height);
+        }
+        inherent_size = in_proportion(tree, size);
+        if gives_way {
+            inherent_size.width = None;
+        }
+    }
 
     // A size that is a sizing keyword (min-content, max-content, fit-content,
     // fit-content(...), stretch) either resolves to an exact size or is resolved
@@ -339,11 +378,8 @@ pub(super) fn align_and_position_item(
     });
 
     // Reapply aspect ratio after stretch and absolute position width adjustments
-    let Size { width, height } = Size {
-        width,
-        height: inherent_size.height,
-    }
-    .maybe_apply_aspect_ratio(aspect_ratio);
+    let height = inherent_size.height;
+    let Size { width, height } = in_proportion(tree, Size { width, height });
 
     // A height measured from the item's contents is not definite, so percentages within the item
     // must not resolve against it.
@@ -395,9 +431,10 @@ pub(super) fn align_and_position_item(
         None
     });
     // Reapply aspect ratio after stretch and absolute position height adjustments
-    let Size { width, height } = Size { width, height }.maybe_apply_aspect_ratio(aspect_ratio);
+    let Size { width, height } = in_proportion(tree, Size { width, height });
 
     // Clamp size by min and max width/height
+    let max_size = proportions.map_or(max_size, |proportions| proportions.settled(max_size));
     let Size { width, height } = Size { width, height }.maybe_clamp(min_size, max_size);
 
     // Layout node

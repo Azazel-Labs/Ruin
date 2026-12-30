@@ -6,7 +6,7 @@
 //! then laid out in that size, so nothing inside it changes the box's size in that axis
 //! (<https://drafts.csswg.org/css-contain-2/#containment-size>).
 
-use crate::flow::compute::common::proportion::limits_ratio;
+use super::proportions::{Proportions, limits};
 use crate::flow::geometry::Size;
 use crate::flow::style::CalcHandle;
 use crate::flow::tree::{LayoutInput, SizingMode};
@@ -48,25 +48,29 @@ pub fn size_contained(
                 Size::ZERO
             };
             let ratio = style.aspect_ratio();
-            let given = style.size().maybe_resolve(parent, &resolve_calc_value);
-            let size = style.proportion(pb).size(given, || {
-                [style.min_size(), style.max_size()].map(|s| s.maybe_resolve(parent, &resolve_calc_value))
-            });
-            let min = style
-                .min_size()
+            let size = style
+                .size()
                 .maybe_resolve(parent, &resolve_calc_value)
-                .maybe_apply_aspect_ratio(limits_ratio(ratio, given))
+                .maybe_apply_aspect_ratio(ratio)
                 .maybe_add(adjust);
-            let max = style
-                .max_size()
-                .maybe_resolve(parent, &resolve_calc_value)
-                .maybe_add(adjust);
-            Size {
+            let [min, max] = limits(style, adjust, parent, &resolve_calc_value);
+            let mut empty = Size {
                 width: size.width.unwrap_or(bare.width),
                 height: size.height.unwrap_or(bare.height),
             }
             .maybe_clamp(min, max)
-            .zip_map(pb, f32::max)
+            .zip_map(pb, f32::max);
+            // As tall as its width makes it, or as the content it's taken to have.
+            if let Some(proportions) = Proportions::of(style, adjust, parent, &resolve_calc_value)
+                && style.size().maybe_resolve(parent, &resolve_calc_value).height.is_none()
+                && let Some(width) = known
+                    .width
+                    .or((axes.width || size.width.is_some()).then_some(empty.width))
+            {
+                let height = proportions.height(width).maybe_clamp(min.height, max.height);
+                empty.height = proportions.stretched_height(height, bare.height).max(pb.height);
+            }
+            empty
         }
     };
     Size {

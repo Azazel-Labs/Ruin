@@ -830,11 +830,17 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   (round caps and joins, intersecting masks), with After Effects' extensions besides (text, effects, expressions,
   the shape modifiers the spec leaves out). `ruin check` names what a file uses that isn't drawn: a key that's in
   neither, a value the spec doesn't define, a feature not drawn, or a file made for a newer spec version.
+- **Boxes with a shape:** `aspect-ratio: 16 / 9` on a box with a width, or a height, gives it the other side. Content that
+  doesn't fit makes it taller, or wider where the width follows from the height, up to its own maximum. With
+  `min-height: 0` (`min-width: 0`), or when it clips with `overflow: hidden` or scrolls, it keeps its shape and the content sticks
+  out, is cut or scrolls.
 - **Images:** `<img src="logo.png">` draws a PNG, JPEG, GIF, WebP, ICO, QOI, BMP, TGA, DDS or KTX2 file (block-compressed
   ones included: BC1–BC5 and BC7 stay compressed on a GPU that reads them, and BC6H, ETC2, EAC, ASTC and PVRTC are
   decoded on load; KTX2 compressed with Zstandard or zlib too, but not Basis Universal; a camera's EXIF orientation turned upright, as browsers show it, unless
   `image-orientation: none` asks for the pixels as the file stores them), sized by its `width` and `height` attributes, its CSS size or the image's own,
-  keeping the image's shape when only one is given, or when `max-width` and the like limit it. `object-fit` (`fill`, `contain`, `cover`, `none`,
+  keeping the image's shape when only one is given, and when `max-width` and the like limit it. CSS wins over the
+  attributes. `aspect-ratio: auto 16 / 9` holds the place of an image that isn't loaded yet, which then has its own shape.
+  `object-fit` (`fill`, `contain`, `cover`, `none`,
   `scale-down`, and `cover scale-down`, which covers at most at the image's own size), `object-position`
   (including `right 10px bottom 5px` edge offsets) and `border-radius` work. `image-rendering` scales smoothly
   (`auto`), with no blending at any size (`crisp-edges`), or for pixel art (`pixelated`: each pixel a square a

@@ -26,6 +26,7 @@ mod nested;
 mod nowrap;
 mod pages;
 mod pictures;
+mod ratio;
 mod rows;
 mod ruby;
 mod spacing;

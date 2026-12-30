@@ -78,7 +78,7 @@ pub(super) fn compute_plain_row(
                 },
                 Size { width, height: across },
                 SizingMode::ContentSize,
-                crate::flow::AbsoluteAxis::Horizontal,
+                AbsoluteAxis::Horizontal,
                 Line::FALSE,
             )
         };

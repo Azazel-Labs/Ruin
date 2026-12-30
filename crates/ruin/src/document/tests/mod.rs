@@ -144,6 +144,7 @@ mod quotes;
 mod radio_tab;
 mod radius_content;
 mod random_changes;
+mod ratio;
 mod recolor;
 mod reconcile;
 mod redraw;

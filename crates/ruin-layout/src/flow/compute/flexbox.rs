@@ -2,7 +2,7 @@
 use crate::flow::compute::common::alignment::{
     child_first_baseline, compute_alignment_offset, resolve_self_alignment_safety,
 };
-use crate::flow::geometry::{Line, Point, Rect, Size};
+use crate::flow::geometry::{AbsoluteAxis, Line, Point, Rect, Size};
 use crate::flow::style::{
     AlignContent, AlignContentKeyword, AlignItems, AlignItemsKeyword, AlignSelf, AvailableSpace, JustifyContent,
     LengthPercentageAuto, Overflow, Position,
@@ -24,8 +24,8 @@ use crate::flow::util::{MaybeResolve, ResolveOrZero};
 use crate::flow::{BoxGenerationMode, BoxSizing, Dimension, Direction, RequestedAxis};
 
 use super::common::alignment::apply_alignment_fallback;
-use super::common::proportion::ratio_in_use;
 use super::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
+use super::proportions::{Proportions, in_proportion, limits_in};
 
 mod balance;
 #[cfg(not(target_os = "none"))]
@@ -67,13 +67,13 @@ struct FlexItem {
     max_size: Size<Option<f32>>,
     /// The aspect ratio of this item
     aspect_ratio: Option<f32>,
-    /// What there is of this item around the box its aspect ratio is of: its padding and border, if that's its content box
-    around_ratio: Size<f32>,
     /// The cross-alignment of this item
     align_self: AlignSelf,
     /// Whether its width is a form control's own, stretched as `auto` would be (see
     /// [`CoreStyle::stretches_auto_width`])
     stretches_auto_width: bool,
+    /// How one side of it follows from the other.
+    proportions: Option<Proportions>,
 
     /// The overflow style of the item
     overflow: Point<Overflow>,
@@ -153,31 +153,44 @@ impl FlexItem {
         }
     }
 
-    /// Its minimum and maximum, each passed on through its proportions to a side it's given no size for: a minimum up to
-    /// that side's own maximum, and a maximum down to its minimum.
+    /// Its minimum and maximum, each passed on through its proportions to a side it's given no size for.
     fn transferred_limits(&self) -> [Size<Option<f32>>; 2] {
         let given = || Size {
             width: self.size.width.filter(|_| !self.size_style.width.is_auto()),
             height: self.size.height.filter(|_| !self.size_style.height.is_auto()),
         };
-        let (min, max) = (self.min_size, self.max_size);
-        let passed = |limit: Size<Option<f32>>| {
-            (limit.maybe_sub(self.around_ratio))
-                .transferred(self.aspect_ratio, given)
-                .maybe_add(self.around_ratio)
-        };
-        let least = min.zip_map(passed(min).maybe_min(max), |own, passed| own.or(passed));
-        [
-            least,
-            max.zip_map(passed(max).maybe_max(least), |own, passed| own.or(passed)),
-        ]
+        match self.proportions {
+            Some(proportions) => proportions.passed_on(self.min_size, self.max_size, given),
+            None => [self.min_size, self.max_size],
+        }
     }
 
-    /// Its main size, `cross` across, by its proportions, if it has any.
-    fn main_by_ratio(&self, dir: FlexDirection, cross: Option<f32>) -> Option<f32> {
-        let (ratio, cross) = (self.aspect_ratio?, cross? - self.around_ratio.cross(dir));
-        let main = if dir.is_row() { cross * ratio } else { cross / ratio };
-        Some(main + self.around_ratio.main(dir))
+    /// `content`, how long its content is along the line, as far as the limits on its other side let it be in proportion.
+    fn within_passed_on(&self, content: f32, dir: FlexDirection) -> f32 {
+        let Some(proportions) = self.proportions.filter(|proportions| !proportions.is_picture) else {
+            return content;
+        };
+        let passed = |across: f32| {
+            if dir.is_row() {
+                proportions.width(across)
+            } else {
+                proportions.height(across)
+            }
+        };
+        content.maybe_clamp(
+            self.min_size.cross(dir).map(passed),
+            self.max_size.cross(dir).map(passed),
+        )
+    }
+
+    /// Whether its size along `axis` is up to its proportions, or its content: its style gives it none.
+    fn is_unsized(&self, main: bool, dir: FlexDirection) -> bool {
+        let style = if main {
+            self.size_style.main(dir)
+        } else {
+            self.size_style.cross(dir)
+        };
+        style.is_auto()
     }
 
     /// Returns true if the item is a <https://www.w3.org/TR/css-overflow-3/#scroll-container>
@@ -374,6 +387,11 @@ pub fn compute_flexbox_layout(
             return output;
         }
     }
+    let inputs = if tree.get_flexbox_container_style(node).aspect_ratio().is_some() {
+        in_proportion(tree, node, inputs)
+    } else {
+        inputs
+    };
     compute_any_flexbox_layout(tree, node, inputs)
 }
 
@@ -394,11 +412,7 @@ fn compute_any_flexbox_layout(
 
     // Pull these out earlier to avoid borrowing issues
     let contain = style.contain();
-    let aspect_ratio = ratio_in_use(style.aspect_ratio(), || {
-        style
-            .size()
-            .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-    });
+    let aspect_ratio = style.aspect_ratio();
     let padding = style
         .padding()
         .resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
@@ -412,24 +426,14 @@ fn compute_any_flexbox_layout(
         Size::ZERO
     };
 
-    let min_size = style
-        .min_size()
-        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .transferred(aspect_ratio, || {
-            style
-                .size()
-                .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        })
-        .maybe_add(box_sizing_adjustment);
-    let max_size = style
-        .max_size()
-        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .transferred(aspect_ratio, || {
-            style
-                .size()
-                .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        })
-        .maybe_add(box_sizing_adjustment);
+    let [min_size, max_size] = limits_in(
+        inputs.sizing_mode,
+        known_dimensions,
+        &style,
+        box_sizing_adjustment,
+        parent_size,
+        |val, basis| tree.calc(val, basis),
+    );
     let clamped_style_size = if inputs.sizing_mode == SizingMode::InherentSize {
         style
             .size()
@@ -528,6 +532,7 @@ fn compute_preliminary(tree: &mut impl LayoutFlexboxContainer, node: NodeId, inp
         known_dimensions,
         inputs.known_dimensions_are_definite,
         parent_size,
+        inputs.sizing_mode,
     );
 
     // A container with no children has no flex items or lines, so its size follows directly

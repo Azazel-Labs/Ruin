@@ -3693,6 +3693,11 @@ differences, not a claim of complete browser compatibility. The
 - **Heights in percent, deep in lines:** an inline block, flex, grid or table box in the lines of more than eight
   others in each other's lines takes a percentage of a height as of one that isn't known, as `auto`. Its width may
   follow from its height (by `aspect-ratio`, or vertical text), and each level would then double the work.
+- **Boxes with a ratio:** content that's too tall makes a flex row with an `aspect-ratio` taller, as the standard has it for
+  every box. Chrome keeps such a row in shape when its items stretch, though not a column, a grid or a block, and no
+  standards test covers it. A table's rows and cells and a `select` don't follow a ratio, and in vertical text the sides
+  aren't swapped. With `auto` beside the ratio it's the content box that has it, also with `box-sizing: border-box`,
+  except where a padding, a border or a size is a percentage or a `calc()` of one.
 - **Line clamping:** `line-clamp` counts the lines of a block and of the blocks inside it, or with `auto` keeps what
   fits in its height, and what comes after has no box at all (`continue: collapse`): it takes no room, can't have the
   focus and isn't there for a screen reader. `continue: discard` is a warning, as Ruin has no pages to leave content

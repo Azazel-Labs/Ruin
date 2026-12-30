@@ -166,6 +166,10 @@ where
         if inputs.run_mode == RunMode::PerformHiddenLayout {
             return crate::flow::compute_hidden_layout(self, n);
         }
+        // One that asks for its own size while it's laid out, as one with proportions does, asks in its own frame.
+        if self.boxes.inside.last() == Some(&n) {
+            return self.flat_layout(n, inputs, None, false);
+        }
         if inputs.run_mode == RunMode::PerformLayout {
             self.boxes.keep_input(n, inputs, false);
         }
@@ -175,8 +179,11 @@ where
         own.vertical_margins_are_collapsible = crate::flow::Line::FALSE;
         if across {
             own = own.transpose();
-            // Its lines are as long as its holder is in their axis, or the initial containing block is.
-            if !matches!(own.available_space.width, AvailableSpace::Definite(_)) {
+            // Its lines are as long as its holder is in their axis, or the initial containing block is, unless it's asked
+            // for how short its content can make them.
+            let shortest = own.sizing_mode == crate::flow::SizingMode::ContentSize
+                && own.available_space.width == AvailableSpace::MinContent;
+            if !shortest && !matches!(own.available_space.width, AvailableSpace::Definite(_)) {
                 let icb = if node.outer.vertical() {
                     self.boxes.icb.width
                 } else {

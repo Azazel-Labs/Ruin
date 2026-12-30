@@ -351,8 +351,8 @@ impl BlockContext<'_> {
 }
 
 use super::common::alignment::{apply_alignment_fallback, child_first_baseline, compute_alignment_offset};
-use super::common::proportion::ratio_in_use;
 use super::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
+use super::proportions::{Proportions, limits, limits_in};
 
 thread_local! {
     /// Containers' items, kept between layouts.
@@ -397,6 +397,8 @@ struct BlockItem {
 
     /// The base size of this item
     size: Size<Option<f32>>,
+    /// How one side of it follows from the other. Only its layout tells how tall its content makes it.
+    proportions: Option<Proportions>,
     /// The minimum allowable size of this item
     min_size: Size<Option<f32>>,
     /// The maximum allowable size of this item
@@ -472,11 +474,7 @@ pub fn compute_block_layout(
     let establishes_new_bfc = is_scroll_container
         || style.align_content().keyword != AlignContentKeyword::Normal
         || contain.establishes_independent_formatting_context();
-    let aspect_ratio = ratio_in_use(style.aspect_ratio(), || {
-        style
-            .size()
-            .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-    });
+
     let clamp = style.clamp();
     let padding = style
         .padding()
@@ -491,34 +489,26 @@ pub fn compute_block_layout(
         Size::ZERO
     };
 
-    let min_size = style
-        .min_size()
-        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .transferred(aspect_ratio, || {
-            style
-                .size()
-                .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        })
-        .maybe_add(box_sizing_adjustment);
-    let max_size = style
-        .max_size()
-        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .transferred(aspect_ratio, || {
-            style
-                .size()
-                .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        })
-        .maybe_add(box_sizing_adjustment);
+    let [min_size, max_size] = limits_in(
+        inputs.sizing_mode,
+        known_dimensions,
+        &style,
+        box_sizing_adjustment,
+        parent_size,
+        |val, basis| tree.calc(val, basis),
+    );
     let clamped_style_size = if inputs.sizing_mode == SizingMode::InherentSize {
         style
             .size()
             .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-            .maybe_apply_aspect_ratio(aspect_ratio)
             .maybe_add(box_sizing_adjustment)
             .maybe_clamp(min_size, max_size)
     } else {
         Size::NONE
     };
+    let proportions = Proportions::of(&style, box_sizing_adjustment, parent_size, |val, basis| {
+        tree.calc(val, basis)
+    });
 
     // The parent may need margins that only laying out the children tells: those that collapse through the box's
     // top or bottom edge, as they do when it's in the parent's formatting context with no border or padding there
@@ -540,10 +530,20 @@ pub fn compute_block_layout(
         _ => None,
     });
 
-    let styled_based_known_dimensions = known_dimensions
+    let mut styled_based_known_dimensions = known_dimensions
         .or(min_max_definite_size)
         .or(clamped_style_size)
         .maybe_max(padding_border_size);
+    // Its content is laid out once, so how tall that makes a box with proportions comes out of the layout itself. How wide
+    // it has to be is asked first.
+    if let Some(proportions) = proportions
+        && inputs.sizing_mode == SizingMode::InherentSize
+        && styled_based_known_dimensions.width.is_none()
+    {
+        let limits = [min_size, max_size];
+        styled_based_known_dimensions =
+            proportions.complete(tree, node_id, styled_based_known_dimensions, limits, parent_size);
+    }
     // Whoever asks says whether the height they give is definite. One the box's own style gives is.
     let inputs = LayoutInput {
         known_dimensions_are_definite: Size {
@@ -664,11 +664,6 @@ fn compute_inner(
     let raw_padding = style.padding();
     let raw_border = style.border();
     let raw_margin = style.margin();
-    let aspect_ratio = ratio_in_use(style.aspect_ratio(), || {
-        style
-            .size()
-            .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-    });
     let padding = raw_padding.resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
     let border = raw_border.resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
     let direction = style.direction();
@@ -689,42 +684,31 @@ fn compute_inner(
     let size = style
         .size()
         .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
         .maybe_add(box_sizing_adjustment);
-    let min_size = style
-        .min_size()
-        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .transferred(aspect_ratio, || {
-            style
-                .size()
-                .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        })
-        .maybe_add(box_sizing_adjustment);
-    let max_size = style
-        .max_size()
-        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .transferred(aspect_ratio, || {
-            style
-                .size()
-                .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        })
-        .maybe_add(box_sizing_adjustment);
+    let [min_size, max_size] = limits_in(
+        inputs.sizing_mode,
+        known_dimensions,
+        &style,
+        box_sizing_adjustment,
+        parent_size,
+        |val, basis| tree.calc(val, basis),
+    );
 
-    // css-sizing-4: a definite size in one axis transfers through `aspect-ratio`
-    // to make the other definite. Deriving it from `known_dimensions` self-gates
-    // the transfer — a block parent fills an axis only when it's a real
-    // constraint (e.g. the stretched width at final layout) and leaves it None
-    // while probing intrinsic sizes, so measure passes stay content-based. Only a
-    // newly-filled axis is adopted (and clamped); an incoming known size is left
-    // as the parent resolved it (re-clamping would undo padding/border overrides).
-    let known_dimensions = {
-        let derived = known_dimensions
-            .maybe_apply_aspect_ratio(aspect_ratio)
-            .maybe_clamp(min_size, max_size);
-        Size {
-            width: known_dimensions.width.or(derived.width),
-            height: known_dimensions.height.or(derived.height),
-        }
+    // css-sizing-4: a definite width transfers through `aspect-ratio` to a definite height, which the content may still
+    // make taller. Asked for the content's own size, the box has no proportions.
+    let proportions = Proportions::of(&style, box_sizing_adjustment, parent_size, |val, basis| {
+        tree.calc(val, basis)
+    })
+    .filter(|_| inputs.sizing_mode == SizingMode::InherentSize && known_dimensions.height.is_none());
+    let height_in_proportion = |width: f32| {
+        proportions.map(|proportions| proportions.height(width).maybe_clamp(min_size.height, max_size.height))
+    };
+    let known_dimensions = Size {
+        width: known_dimensions.width,
+        height: known_dimensions.height.or_else(|| {
+            let fixed = proportions.is_some_and(|proportions| !proportions.grows.height);
+            known_dimensions.width.filter(|_| fixed).and_then(height_in_proportion)
+        }),
     };
     let percentage_basis_dimensions = Size {
         width: known_dimensions.width,
@@ -732,6 +716,7 @@ fn compute_inner(
             true => parent_size.height,
             false => known_dimensions
                 .height
+                .or_else(|| known_dimensions.width.and_then(height_in_proportion))
                 .filter(|_| inputs.known_dimensions_are_definite.height),
         },
     };
@@ -869,7 +854,13 @@ fn compute_inner(
 
     let container_outer_height = known_dimensions
         .height
-        .unwrap_or(intrinsic_outer_height.maybe_clamp(min_size.height, max_size.height))
+        .unwrap_or_else(|| match proportions {
+            Some(proportions) => {
+                let height = height_in_proportion(container_outer_width).unwrap_or(0.0);
+                proportions.stretched_height(height, intrinsic_outer_height)
+            }
+            None => intrinsic_outer_height.maybe_clamp(min_size.height, max_size.height),
+        })
         .maybe_max(Some(padding_border_size.height));
     let final_outer_size = Size {
         width: container_outer_width,
@@ -884,8 +875,12 @@ fn compute_inner(
     // isn't at its bottom edge either.
     let height_constrained_by_min_height = matches!(min_size.height, Some(h) if h > 0.0 && h >= container_outer_height);
     let cut_by_max_height = matches!(max_size.height, Some(h) if h < intrinsic_outer_height);
-    let own_bottom_margin_collapses_with_children =
-        own_margins_collapse_with_children.end && !height_constrained_by_min_height && !cut_by_max_height;
+    // Nor does it with a height that follows from the box's width, which isn't `auto`
+    // (<https://drafts.csswg.org/css-sizing-4/#aspect-ratio-margin-collapse>).
+    let own_bottom_margin_collapses_with_children = own_margins_collapse_with_children.end
+        && !height_constrained_by_min_height
+        && !cut_by_max_height
+        && proportions.is_none();
 
     // Apply `align-content` to in-flow non-floated items if requested. The per-item layouts were
     // held back in `item.final_layout` so that this step can shift `location.y` before tree commit.

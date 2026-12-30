@@ -121,15 +121,6 @@ pub trait CoreStyle {
     fn is_replaced(&self) -> bool {
         false
     }
-    /// How a side of it follows the other, its padding and border adding up to `padding_border`.
-    #[inline(always)]
-    fn proportion(&self, padding_border: Size<f32>) -> crate::flow::compute::common::proportion::Proportion {
-        crate::flow::compute::common::proportion::Proportion {
-            ratio: self.aspect_ratio(),
-            box_sizing: self.box_sizing(),
-            padding_border,
-        }
-    }
     /// Which box do size styles apply to
     #[inline(always)]
     fn box_sizing(&self) -> BoxSizing {
@@ -237,6 +228,20 @@ pub trait CoreStyle {
     #[inline(always)]
     fn aspect_ratio(&self) -> Option<f32> {
         Style::<Self::CustomIdent>::DEFAULT.aspect_ratio
+    }
+    /// The sides that its content makes longer than [`CoreStyle::aspect_ratio`] would have them: those with no minimum of
+    /// their own, unless it's a picture or scrolls (<https://drafts.csswg.org/css-sizing-4/#aspect-ratio-minimum>).
+    #[inline]
+    fn grows_past_proportions(&self) -> Size<bool> {
+        let (overflow, min_size) = (self.overflow(), self.min_size());
+        let grows = self.aspect_ratio().is_some()
+            && !self.is_replaced()
+            && !overflow.x.is_scroll_container()
+            && !overflow.y.is_scroll_container();
+        Size {
+            width: grows && min_size.width.is_auto(),
+            height: grows && min_size.height.is_auto(),
+        }
     }
 
     // Spacing Properties
