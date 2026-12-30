@@ -207,6 +207,13 @@ pub(crate) fn in_ranges(ranges: &Option<Ranges>, c: char) -> bool {
     })
 }
 
+/// Whether text in `font` has its `c` from it. A space of a set width that it lacks is its own space, made that wide as
+/// it's shaped, rather than another font's.
+pub(crate) fn sets(font: &ShapingFont, c: char) -> bool {
+    let set = matches!(c, '\u{2000}'..='\u{200a}' | '\u{202f}' | '\u{205f}');
+    font.has_glyph(c) || (set && font.has_glyph(' '))
+}
+
 /// The font chosen for a run of text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FontChoice {
@@ -972,7 +979,7 @@ impl SharedFonts<'_> {
             strut: metrics.strut,
             base_rtl,
         };
-        let has = |f: &ShapingFont, c| f.has_glyph(c);
+        let has = sets;
         run.features.append_to(&mut worker.shaper, run.range.clone());
         paragraph::layout_into(&mut worker.shaper, text, &spans, &[list], &style, has, &mut worker.laid);
         worker.shaper.features.clear();
