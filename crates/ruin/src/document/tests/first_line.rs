@@ -277,7 +277,7 @@ fn a_first_line_moves_up_or_down_in_its_block() {
         let list = &doc.current().unwrap().display_list;
         (list.cmds.iter())
             .filter_map(|i| match i {
-                crate::paint::Cmd::Fill { shape, .. } => Some(shape.rect.y),
+                Cmd::Fill { shape, .. } => Some(shape.rect.y),
                 _ => None,
             })
             .collect()
