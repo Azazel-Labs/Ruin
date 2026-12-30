@@ -477,11 +477,12 @@ pub(crate) fn track_list_entry(input: &mut Input<'_, '_>, out: &mut Vec<Track>, 
             input.next();
             let mut a = input.args()?;
             let mut count = a.until_comma();
-            let rep = match count.next()? {
-                Tok::Number(n) if n >= 1.0 && n.fract() == 0.0 => Repeat::Count(n as u16),
-                Tok::Ident(s) if crate::style::token::name_eq(s, "auto-fill") => Repeat::AutoFill,
-                Tok::Ident(s) if crate::style::token::name_eq(s, "auto-fit") => Repeat::AutoFit,
-                _ => return None,
+            let rep = match count.integer() {
+                Some(n) if n >= 1 => Repeat::Count(n.min(i32::from(u16::MAX)) as u16),
+                Some(_) => return None,
+                None if count.eat_ident("auto-fill") => Repeat::AutoFill,
+                None if count.eat_ident("auto-fit") => Repeat::AutoFit,
+                None => return None,
             };
             if !count.at_end() {
                 return None;
@@ -771,8 +772,8 @@ pub fn grid_line(input: &mut Input<'_, '_>) -> Option<GridLine> {
                 input.next();
             }
             Some(Tok::Number(_) | Tok::Function(_)) if n.is_none() => {
-                let v = input.number()?;
-                (v.fract() == 0.0 && v != 0.0 && v.abs() <= f32::from(i16::MAX)).then_some(())?;
+                let v = input.integer()?;
+                (v != 0 && v.unsigned_abs() <= i16::MAX as u32).then_some(())?;
                 n = Some(v as i16);
             }
             _ => break,

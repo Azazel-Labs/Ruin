@@ -281,8 +281,8 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
                 limits[n] = if i.eat_ident("auto") {
                     None
                 } else {
-                    let v = i.number().filter(|v| v.fract() == 0.0 && *v >= 1.0).ok_or(None)?;
-                    Some(v.min(u16::MAX as f32) as u16)
+                    let v = i.integer().filter(|v| *v >= 1).ok_or(None)?;
+                    Some(v.min(i32::from(u16::MAX)) as u16)
                 };
                 n += 1;
             }
