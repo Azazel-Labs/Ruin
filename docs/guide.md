@@ -1252,9 +1252,9 @@ A live document keeps its frame and updates it in place. Change it (`set_class`,
 in the display list:
 
 ```rust
-let card = doc.element_by_id("card").unwrap();
-doc.set_class(card, "selected", true);
-doc.set_style(card, "opacity", Some("0.5")).result()?; // one CSS property of its own; the rest of its `style` stays
+let mut card = doc.element("card"); // the element with that `id`
+card.set_class("selected", true);
+card.set_style("opacity", Some("0.5")).result()?; // one CSS property of its own; the rest of its `style` stays
 let damage = doc.update(viewport); // Damage::None, Damage::Paint(command ranges), Damage::Splice or Damage::Full
 let frame = doc.current().unwrap(); // the live frame
 
@@ -1266,6 +1266,26 @@ let damage = doc.update(viewport); // Damage::Paint: the scroll container's one 
 page's CSS reads. The same value again does nothing, `None` takes it away, and a property or a value that Ruin doesn't
 take is an error that says why. It's `ruin_document_set_style` in C, `SetStyle` in C#, `set_element_style` in Godot,
 `SetElementStyle` in Unreal and `ui.setStyle` in a page's JavaScript.
+
+<a id="an-element-by-its-name"></a>
+**An element by its name.** `doc.element("card")` has what a program does to an element on it: `text` and `set_text`, `attr`,
+`value`, `checked`, `rect`, `focus`, `show_modal`, `append_html`, `remove`. When there's no such element, there's nothing to read, and what's
+set fails (`Change::Failed(SetError::Gone)`): it never panics. It holds the document while it's used, so there's one at a time. The same methods
+are on the document with a `NodeId`, for code that works with many elements at once: `doc.element_by_id("card")` gives one, and
+`doc.element(node)` takes one.
+
+To keep an element, keep its name. A `NodeId` is one element of one page: load the page again, and it names nothing. An
+`ElementRef` finds its element again, and remembers it, so that it's only searched for when it isn't there any more:
+
+```rust
+let play = ElementRef::id("play");
+let potion = ElementRef::row("shop", "potion"); // in the list #shop, the row whose `data-key` is `potion`
+
+play.of(&mut doc).set_text("Resume");           // the page may have been loaded again since
+if potion.of(&mut doc).exists() { … }
+```
+
+[Lists and records](binding.md#lists-and-records) has the key of a row.
 
 For repeated class changes, `doc.class("selected")` registers a document-scoped `ClassId`;
 `set_class_id` and `has_class_id` use it directly. The C API exposes the same operations through `RuinClass`.

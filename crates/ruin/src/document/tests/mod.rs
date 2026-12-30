@@ -53,6 +53,7 @@ mod deferred_focus;
 mod defined;
 mod device_media;
 mod effect_inputs;
+mod element;
 mod epaper;
 mod escapes;
 mod event_triggers;

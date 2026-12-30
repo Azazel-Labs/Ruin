@@ -66,6 +66,7 @@ pub use domain::FocusDomain;
 pub use drag::{Drag, DragData, DragItem, DragKind, DragSource};
 pub use edit::{EditError, Template};
 pub use effect_inputs::EffectInputError;
+pub use element::{ElementMut, ElementRef, Which};
 pub use event_names::{EVENTS, event_name, is_event_name};
 pub use events::{
     AnimationEvent, AnimationEventKind, Event, EventCursor, EventKind, TransitionEvent, TransitionEventKind,
@@ -132,6 +133,7 @@ mod dropdown;
 mod dump;
 mod edit;
 mod effect_inputs;
+mod element;
 mod event_names;
 #[cfg(feature = "event-trace")]
 mod event_trace;
