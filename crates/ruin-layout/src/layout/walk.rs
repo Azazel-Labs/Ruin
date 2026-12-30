@@ -1122,6 +1122,7 @@ pub fn same_nodes(a: &InlineText, b: &InlineText) -> bool {
 /// Whether an element with style `s` is inline content: `display: inline` or an inline box (`inline-block`,
 /// `inline-flex`, `inline-grid`), not floated and not absolutely positioned (floating or positioning makes a box
 /// block-level whatever its display).
+#[inline]
 pub(crate) fn joins_runs(s: &ComputedStyle) -> bool {
     (s.display.is_inline() || s.display.is_inline_box()) && s.float == Float::None && !s.position.out_of_flow()
 }
@@ -1155,6 +1156,7 @@ pub(crate) fn lifted_out(s: &ComputedStyle) -> LiftedOut {
 impl Replaced {
     /// Whether element `node`, styled `s`, is inline content (see [`joins_runs`]): an image with a table part's
     /// `display` is inline too.
+    #[inline]
     pub(crate) fn joins_runs(&self, tree: &Tree, styles: &Styles, node: NodeId, s: &ComputedStyle) -> bool {
         joins_runs(s)
             || (s.display.is_table_part()

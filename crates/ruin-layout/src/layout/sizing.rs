@@ -82,6 +82,7 @@ pub(crate) fn measure_box(
 /// width: as tall, with its text on the lines it's on now, which holds wherever the text still fits on one line
 /// (or doesn't wrap). Infinity when that's not known: for a leaf other than text, or with a style that lays it
 /// out by its width.
+#[inline(always)]
 pub(crate) fn stretch_from(
     leaves: &mut [Leaf],
     engine: &mut TextEngine,

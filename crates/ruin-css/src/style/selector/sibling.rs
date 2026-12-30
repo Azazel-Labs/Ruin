@@ -15,6 +15,7 @@ pub(crate) fn matches_indexed(sel: &Selector, tree: &Tree, node: NodeId, ma: &Ma
     match_from(sel, 0, tree, node, ma, Some(key))
 }
 
+#[inline(never)]
 pub(super) fn previous(tree: &Tree, node: NodeId) -> Option<NodeId> {
     let mut cur = tree.node(node).prev_sibling();
     while let Some(n) = cur {
@@ -26,6 +27,7 @@ pub(super) fn previous(tree: &Tree, node: NodeId) -> Option<NodeId> {
     None
 }
 
+#[inline(never)]
 pub(super) fn preceding(
     sel: &Selector,
     idx: usize,

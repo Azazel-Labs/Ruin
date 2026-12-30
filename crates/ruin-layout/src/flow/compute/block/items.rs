@@ -341,11 +341,8 @@ pub(crate) fn block_item_known_dimensions(
         );
 
         let (mut size, mut max_size) = (item.size, item.max_size);
-        if let Some(proportions) = item.proportions.filter(|_| size.width.is_none()) {
-            if size.height.is_some() {
-                max_size = proportions.settled(max_size);
-            }
-            size = proportions.complete(tree, item.node_id, size, [item.min_size, item.max_size], parent_size);
+        if size.width.is_none() && item.proportions.is_some() {
+            (size, max_size) = size_in_proportion(tree, item, parent_size);
         }
         size.map_width(|width| {
             Some(
@@ -358,4 +355,29 @@ pub(crate) fn block_item_known_dimensions(
         .map_height(|height| height.or(keyword_height))
         .maybe_clamp(item.min_size, max_size)
     }
+}
+
+/// The size of `item`, which its style gives no width, by its proportions, and the maximum that holds it then: apart, as
+/// few boxes have any.
+#[cold]
+#[inline(never)]
+fn size_in_proportion(
+    tree: &mut impl LayoutBlockContainer,
+    item: &BlockItem,
+    parent_size: Size<Option<f32>>,
+) -> (Size<Option<f32>>, Size<Option<f32>>) {
+    let (size, max) = (item.size, item.max_size);
+    let Some(proportions) = item.proportions else {
+        return (size, max);
+    };
+    let limits = [item.min_size, max];
+    let held = if size.height.is_some() {
+        proportions.settled(max)
+    } else {
+        max
+    };
+    (
+        proportions.complete(tree, item.node_id, size, limits, parent_size),
+        held,
+    )
 }

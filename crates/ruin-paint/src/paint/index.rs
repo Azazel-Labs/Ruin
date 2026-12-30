@@ -794,6 +794,7 @@ impl BoxCmds {
         | Self::SCROLL;
 
     /// A painted box opening what `flags` says, its mask `mask_len` commands long, its decor at `decor`.
+    #[inline]
     pub(crate) fn painted(flags: u16, mask_len: usize, decor: Range<usize>, space: u32) -> BoxCmds {
         let decor = Span::new(decor);
         BoxCmds {

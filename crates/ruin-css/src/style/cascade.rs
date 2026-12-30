@@ -556,6 +556,8 @@ pub struct Styles {
     counted: Vec<bool>,
     /// Whether each style in `slab` replaces what it styles with an image, as `counted` says of counters.
     replaces: Vec<bool>,
+    /// Whether any style in `slab` ever did, so that a page with none asks no further.
+    replacing: bool,
     free: Vec<u32>,
     /// The style the outermost elements inherit from, made once.
     document: Option<StyleId>,
@@ -858,20 +860,36 @@ impl Styles {
         }
     }
 
+    /// Whether an image is in the place of `node`, by its style's `content` ([`Content::replacement`]).
+    #[doc(hidden)]
+    #[inline]
+    pub fn shows_image(&self, node: NodeId) -> bool {
+        self.replacing && self.id(node).is_some_and(|s| self.replaces[s.0 as usize])
+    }
+
+    /// Whether `style` replaces what it styles with an image, for `replaces`.
+    fn is_replacing(&mut self, style: &ComputedStyle) -> bool {
+        let replaces = style.content.replacement().is_some();
+        self.replacing |= replaces;
+        replaces
+    }
+
     /// Stores `style`, held once.
     fn add(&mut self, style: ComputedStyle) -> StyleId {
         self.skipping |= style.content_visibility() != ContentVisibility::Visible;
         match self.free.pop() {
             Some(i) => {
                 self.counted[i as usize] = counted(&style);
-                self.replaces[i as usize] = style.content.replacement().is_some();
+                let replaces = self.is_replacing(&style);
+                self.replaces[i as usize] = replaces;
                 self.slab[i as usize] = style;
                 self.refs[i as usize] = 1;
                 StyleId(i)
             }
             None => {
                 self.counted.push(counted(&style));
-                self.replaces.push(style.content.replacement().is_some());
+                let replaces = self.is_replacing(&style);
+                self.replaces.push(replaces);
                 self.slab.push(style);
                 self.refs.push(1);
                 StyleId(self.slab.len() as u32 - 1)
@@ -886,7 +904,8 @@ impl Styles {
             Some(id) if self.refs[id.0 as usize] == 1 => {
                 self.skipping |= style.content_visibility() != ContentVisibility::Visible;
                 self.counted[id.0 as usize] = counted(&style);
-                self.replaces[id.0 as usize] = style.content.replacement().is_some();
+                let replaces = self.is_replacing(&style);
+                self.replaces[id.0 as usize] = replaces;
                 self.slab[id.0 as usize] = style;
                 id
             }
@@ -903,7 +922,7 @@ impl Styles {
     pub fn forget(&mut self, node: NodeId) {
         self.not_contextual(node);
         if let Some(old) = self.take(node) {
-            if self.replaces[old.0 as usize] {
+            if self.replacing && self.replaces[old.0 as usize] {
                 self.natural_sizes.remove(&node);
             }
             self.release(old);
@@ -970,7 +989,7 @@ impl Styles {
         } else {
             self.not_contextual(node);
         }
-        if style.is_some_and(|s| self.replaces[s.0 as usize]) {
+        if self.replacing && style.is_some_and(|s| self.replaces[s.0 as usize]) {
             self.replaced.push(node);
         }
         let i = node.index();

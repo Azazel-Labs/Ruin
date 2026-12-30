@@ -170,7 +170,7 @@ impl<'a> Builder<'a> {
     }
 
     /// Box `b`'s style, if it's plain now and was drawn plain, as `bc`.
-    #[inline]
+    #[inline(always)]
     fn still_plain(&mut self, bc: &BoxCmds, b: &BoxLayout) -> Option<&'a ComputedStyle> {
         let Plain {
             still, boxes, unset, ..

@@ -400,11 +400,12 @@ where
             inputs.available_space.height = AvailableSpace::MaxContent;
         }
         if keep && inputs.run_mode == RunMode::PerformLayout {
-            let clamped = block_ctx.as_ref().is_some_and(|ctx| ctx.clamps());
+            let clamped = self.boxes.clampers > 0 && block_ctx.as_ref().is_some_and(|ctx| ctx.clamps());
             self.boxes.keep_input(n, inputs, clamped);
         }
         // Which of a leaf's lines are kept may be a matter of the others around it, or of its height.
-        if matches!(self.boxes.kind(n), Kind::Text(_) | Kind::TextBox(..))
+        if self.boxes.clampers > 0
+            && matches!(self.boxes.kind(n), Kind::Text(_) | Kind::TextBox(..))
             && (block_ctx.as_ref().is_some_and(|ctx| ctx.clamps())
                 || self.boxes.style_at(n).clamp.is_some_and(|c| c.height()))
             && !(inputs.run_mode == RunMode::ComputeSize && inputs.axis == crate::flow::RequestedAxis::Horizontal)
@@ -458,7 +459,7 @@ where
         // its lines count towards a clamp.
         if block_ctx
             .as_ref()
-            .is_some_and(|ctx| self.boxes.floaters > 0 || ctx.clamps())
+            .is_some_and(|ctx| self.boxes.floaters > 0 || self.boxes.clampers > 0 && ctx.clamps())
             && self.boxes.style_at(n).display == crate::flow::Display::Block
             && self.node(n).len > 0
         {

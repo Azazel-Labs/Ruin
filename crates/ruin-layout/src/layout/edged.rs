@@ -46,6 +46,15 @@ fn pixels(l: CompactLength) -> Option<Option<f32>> {
     }
 }
 
+/// Both sides' [`pixels`].
+#[inline(always)]
+fn both(s: [CompactLength; 2]) -> Option<Size<Option<f32>>> {
+    Some(Size {
+        width: pixels(s[0])?,
+        height: pixels(s[1])?,
+    })
+}
+
 /// `v` held between a least and a most, the least winning.
 #[inline(always)]
 fn held(v: f32, min: Option<f32>, max: Option<f32>) -> f32 {
@@ -72,17 +81,11 @@ impl Edged {
         {
             return None;
         }
-        let set = |w: CompactLength, h: CompactLength| {
-            Some(Size {
-                width: pixels(w)?,
-                height: pixels(h)?,
-            })
-        };
         Some(Edged {
             edges: Edges::of(style)?,
-            size: set(style.size.width.into_raw(), style.size.height.into_raw())?,
-            min: set(style.min_size.width.into_raw(), style.min_size.height.into_raw())?,
-            max: set(style.max_size.width.into_raw(), style.max_size.height.into_raw())?,
+            size: both([style.size.width.into_raw(), style.size.height.into_raw()])?,
+            min: both([style.min_size.width.into_raw(), style.min_size.height.into_raw()])?,
+            max: both([style.max_size.width.into_raw(), style.max_size.height.into_raw()])?,
         })
     }
 }
