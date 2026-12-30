@@ -9,7 +9,7 @@ use super::props::{self, Decl, ShapeDecl};
 use super::sheet::{Declaration, StyleSheet};
 use super::token::{Tok, Token, name_eq, name_value, tokenize, unescape};
 use super::values::BgImage;
-use crate::hash::FastMap;
+use crate::hash::{FastMap, FastSet};
 
 /// Whether CSS text may name an image file.
 pub fn may_name(css: &str) -> bool {
@@ -74,8 +74,37 @@ impl Named {
         self.any
     }
 
+    /// For the declarations of one page, in turn.
+    pub fn files(&self) -> Files<'_> {
+        Files {
+            named: self,
+            seen: FastMap::default(),
+        }
+    }
+}
+
+/// The properties and functions that were read, each with whether that was in an `image-set()`.
+type Seen = FastSet<(Arc<str>, bool)>;
+
+/// How what a declaration shows is used: by a border, by a mask, or otherwise.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Use {
+    Plain,
+    Border,
+    Mask,
+}
+
+/// The image files that a page's declarations name. What a property stands for is read once for all that use it alike: only
+/// the first of them has its files.
+pub struct Files<'n> {
+    named: &'n Named,
+    /// What was read, for the sheet of what uses it.
+    seen: FastMap<(Option<Arc<str>>, Use), Seen>,
+}
+
+impl Files<'_> {
     /// Calls `f` with the address of every image file that `d`, of the sheet at `sheet`, may show, and whether a border does.
-    pub fn each_file(&self, d: &Decl, sheet: Option<&Arc<str>>, f: &mut dyn FnMut(&str, bool)) {
+    pub fn each(&mut self, d: &Decl, sheet: Option<&Arc<str>>, f: &mut dyn FnMut(&str, bool)) {
         match d {
             Decl::BackgroundImage(Some(layers)) => layers.iter().for_each(|l| l.each_file(&mut |src| f(src, false))),
             Decl::MaskImage(Some(layers)) => {
@@ -91,19 +120,21 @@ impl Named {
             Decl::FloatShape(ShapeDecl::Outside(ShapeOutside::Image(image))) => {
                 image.each_file(&mut |src| f(src, false));
             }
-            Decl::Pending { name, value } if self.any || may_name(value) => {
-                let border = match *name {
-                    "background" | "background-image" | "content" | "list-style" | "list-style-image" | "mask"
-                    | "mask-image" | "shape-outside" => false,
-                    "border-image" | "border-image-source" => true,
+            Decl::Pending { name, value } if self.named.any || may_name(value) => {
+                let used = match *name {
+                    "background" | "background-image" | "content" | "list-style" | "list-style-image"
+                    | "shape-outside" => Use::Plain,
+                    "mask" | "mask-image" => Use::Mask,
+                    "border-image" | "border-image-source" => Use::Border,
                     _ => return,
                 };
+                let seen = self.seen.entry((sheet.cloned(), used)).or_default();
                 // An address is from the sheet that uses it, whichever one the variable it's in is from.
                 within(sheet, || {
-                    self.scan(value, false, &mut Vec::new(), &mut |src| {
+                    self.named.read(value, seen, &mut |src| {
                         // `url(#id)` is an svg's `mask` in the page, and no file.
-                        if !(name.starts_with("mask") && src.starts_with('#')) {
-                            f(src, border);
+                        if !(used == Use::Mask && src.starts_with('#')) {
+                            f(src, used == Use::Border);
                         }
                     })
                 });
@@ -111,51 +142,119 @@ impl Named {
             _ => {}
         }
     }
+}
 
-    /// Finds the files in `text`, and in what it names. Strings are files too when it's `in_set`, in an `image-set()`.
-    /// `seen` is what was read already.
-    fn scan(&self, text: &str, in_set: bool, seen: &mut Vec<(Arc<str>, bool)>, f: &mut dyn FnMut(&str)) {
+/// How many `image-set()`s that aren't whole may be around one that's still tried: each takes reading what's in it.
+const TRIED: usize = 8;
+
+/// A text being read for files.
+struct Text<'a> {
+    toks: Vec<Token<'a>>,
+    /// Where each function in it ends, after its `)`.
+    ends: Vec<usize>,
+    /// The next token.
+    at: usize,
+    /// Whether what names it is in an `image-set()`, where strings are files too.
+    in_set: bool,
+    /// Where the `image-set()`s that `at` is in end.
+    sets: Vec<usize>,
+}
+
+impl<'a> Text<'a> {
+    fn new(text: &'a str, in_set: bool) -> Self {
         let toks = tokenize(text);
-        let mut i = 0;
-        // Where the `image-set()` that `i` is in ends.
-        let mut set = if in_set { toks.len() } else { 0 };
-        while i < toks.len() {
-            let from = i;
-            i += 1;
-            match toks[from].tok {
-                Tok::Url(_) => {
-                    files(&toks[from..i], f);
-                }
-                Tok::Str(s) if from < set => f(&here(unescape(s).into())),
-                Tok::Function(name) if name_eq(name, "url") => {
-                    i = end(&toks, from);
-                    files(&toks[from..i], f);
-                }
-                Tok::Function(name) if name_eq(name, "type") => i = end(&toks, from),
-                Tok::Function(name) if name_eq(name, "image-set") || name_eq(name, "-webkit-image-set") => {
-                    let to = end(&toks, from);
-                    // One that's whole says itself which of its images Ruin reads.
-                    if files(&toks[from..to], f) {
-                        i = to;
-                    } else {
-                        set = set.max(to);
-                    }
-                }
-                Tok::Ident(name) | Tok::Function(name) => {
-                    let Some((name, values)) = self.values.get_key_value(&*name_value(name)) else {
-                        continue;
-                    };
-                    let this = (name.clone(), from < set);
-                    if !seen.contains(&this) {
-                        seen.push(this);
-                        for value in values {
-                            self.scan(value, from < set, seen, f);
-                        }
+        #[cfg(test)]
+        tests::READ.set(tests::READ.get() + toks.len());
+        let mut ends = vec![toks.len(); toks.len()];
+        let mut open = Vec::new();
+        for (i, t) in toks.iter().enumerate() {
+            match t.tok {
+                Tok::Function(_) | Tok::LParen => open.push(i),
+                Tok::RParen => {
+                    if let Some(from) = open.pop() {
+                        ends[from] = i + 1;
                     }
                 }
                 _ => {}
             }
         }
+        Self {
+            toks,
+            ends,
+            at: 0,
+            in_set,
+            sets: Vec::new(),
+        }
+    }
+}
+
+impl Named {
+    /// Finds the files in `text`, and in what it names that isn't `seen`, in the order they're written.
+    fn read<'a>(&'a self, text: &'a str, seen: &mut Seen, f: &mut dyn FnMut(&str)) {
+        // A list of what's being read, not a function that calls itself: a page may name one property through any number.
+        let mut open = vec![Text::new(text, false)];
+        // The values still to read, last first, each with how many texts are open around it.
+        let mut left: Vec<(usize, &'a str, bool)> = Vec::new();
+        loop {
+            if let Some(&(depth, value, in_set)) = left.last()
+                && depth == open.len()
+            {
+                left.pop();
+                open.push(Text::new(value, in_set));
+            }
+            let Some(text) = open.last_mut() else { return };
+            let named = self.next_named(text, f);
+            let Some((name, in_set)) = named else {
+                open.pop();
+                continue;
+            };
+            let Some((name, values)) = self.values.get_key_value(&*name) else {
+                continue;
+            };
+            if seen.insert((name.clone(), in_set)) {
+                left.extend(values.iter().rev().map(|v| (open.len(), &**v, in_set)));
+            }
+        }
+    }
+
+    /// Reads on in `text` to the next name in it that a property or function may have, and says whether that's in an
+    /// `image-set()`. Calls `f` with the files before it.
+    fn next_named<'a>(
+        &self,
+        text: &mut Text<'a>,
+        f: &mut dyn FnMut(&str),
+    ) -> Option<(std::borrow::Cow<'a, str>, bool)> {
+        while text.at < text.toks.len() {
+            let from = text.at;
+            text.at += 1;
+            while text.sets.last().is_some_and(|&end| end <= from) {
+                text.sets.pop();
+            }
+            let in_set = text.in_set || !text.sets.is_empty();
+            match text.toks[from].tok {
+                Tok::Url(_) => {
+                    files(&text.toks[from..text.at], f);
+                }
+                Tok::Str(s) if in_set => f(&here(unescape(s).into())),
+                Tok::Function(name) if name_eq(name, "url") => {
+                    text.at = text.ends[from];
+                    files(&text.toks[from..text.at], f);
+                }
+                Tok::Function(name) if name_eq(name, "type") => text.at = text.ends[from],
+                Tok::Function(name) if name_eq(name, "image-set") || name_eq(name, "-webkit-image-set") => {
+                    let to = text.ends[from];
+                    // One that's whole says itself which of its images Ruin reads.
+                    if text.sets.len() < TRIED && files(&text.toks[from..to], f) {
+                        text.at = to;
+                    } else {
+                        text.sets.push(to);
+                    }
+                }
+                Tok::Ident(name) | Tok::Function(name) => return Some((name_value(name), in_set)),
+                _ => {}
+            }
+        }
+        None
     }
 }
 
@@ -172,16 +271,70 @@ fn files(toks: &[Token<'_>], f: &mut dyn FnMut(&str)) -> bool {
     true
 }
 
-/// Where the function that starts at `from` ends, after its `)`.
-fn end(toks: &[Token<'_>], from: usize) -> usize {
-    let mut open = 0;
-    for (i, t) in toks.iter().enumerate().skip(from) {
-        match t.tok {
-            Tok::Function(_) | Tok::LParen => open += 1,
-            Tok::RParen if open == 1 => return i + 1,
-            Tok::RParen => open -= 1,
-            _ => {}
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dom::{Atoms, SourceId};
+    use crate::style::sheet::{Origin, Place, parse_sheet_at};
+
+    thread_local! {
+        /// How many tokens were read for files.
+        pub(super) static READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
-    toks.len()
+
+    /// The files that `css` names, and how many tokens that took.
+    fn named(css: &str) -> (Vec<String>, usize) {
+        let (mut atoms, mut diags) = (Atoms::default(), Vec::new());
+        let place = Place::default();
+        let sheets = [parse_sheet_at(
+            &place,
+            css,
+            SourceId(0),
+            0,
+            Origin::Author,
+            &mut atoms,
+            &mut diags,
+        )];
+        let named = Named::gather(&sheets, [].into_iter(), &[]);
+        let mut files = named.files();
+        let mut out = Vec::new();
+        READ.set(0);
+        for d in sheets[0].rules.iter().flat_map(|r| r.declarations.iter()) {
+            files.each(&d.decl, None, &mut |src, _| out.push(src.to_owned()));
+        }
+        (out, READ.get())
+    }
+
+    /// A longer page takes work by its length, however its properties name each other, and no more of the stack.
+    #[test]
+    fn each_property_is_read_once() {
+        let n = 5000;
+        let chain: String = (0..n).map(|i| format!("--a{i}:var(--a{});", i + 1)).collect();
+        let (files, read) = named(&format!("p{{background:var(--a0)}}:root{{{chain}--a{n}:url(a.png)}}"));
+        assert_eq!(files, ["a.png"]);
+        assert!(read < 10 * n, "{read} for a chain");
+
+        let (files, read) = named(&".a{--a:url(a.png)}.b{background:var(--a)}".repeat(n));
+        assert_eq!((files.len(), &*files[0]), (n, "a.png"));
+        assert!(read < 10 * n, "{read} for many that set it and use it");
+
+        let all: String = (0..n).map(|i| format!("var(--a{i})")).collect();
+        let sets: String = (0..n)
+            .map(|i| format!("--a{i}:url({i}.png) {};", "var(--a1)".repeat(4)))
+            .collect();
+        let (files, read) = named(&format!("p{{background:{all}}}:root{{{sets}}}"));
+        assert_eq!(files.len(), n);
+        assert!(read < 40 * n, "{read} for one that uses many");
+    }
+
+    /// Those left open in each other, too.
+    #[test]
+    fn image_sets_in_each_other_are_read() {
+        let deep = "image-set(".repeat(20_000);
+        let (files, _) = named(&format!(
+            "p{{background:{deep}var(--a), 'b.png'{}}}",
+            " 1x)".repeat(20_000)
+        ));
+        assert_eq!(files, ["b.png"]);
+    }
 }

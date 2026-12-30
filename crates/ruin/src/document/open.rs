@@ -536,9 +536,10 @@ impl Document {
             .map(|&(span, text)| (span, parse(text)))
             .collect();
         let named = Named::gather(&self.sheets, inline.iter().map(|(_, d)| &d[..]), &self.registered);
+        let mut files = named.files();
         for sheet in &self.sheets {
             for d in sheet.rules.iter().flat_map(|r| r.declarations.iter()) {
-                named.each_file(&d.decl, sheet.address.as_ref(), &mut |src, border| {
+                files.each(&d.decl, sheet.address.as_ref(), &mut |src, border| {
                     want(src, sheet.source, d.span, border)
                 });
             }
@@ -549,14 +550,14 @@ impl Document {
                 .flat_map(|k| &k.frames)
                 .flat_map(|k| k.declarations.iter())
             {
-                named.each_file(&d.decl, None, &mut |src, border| {
+                files.each(&d.decl, None, &mut |src, border| {
                     want(src, sheet.source, d.span, border)
                 });
             }
         }
         for (span, decls) in &inline {
             for d in decls {
-                named.each_file(&d.decl, None, &mut |src, border| want(src, self.page, *span, border));
+                files.each(&d.decl, None, &mut |src, border| want(src, self.page, *span, border));
             }
         }
     }

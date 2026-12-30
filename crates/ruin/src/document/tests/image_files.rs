@@ -145,3 +145,17 @@ fn a_mask_named_through_one_is_drawn() {
     assert_eq!(pixels[..4], [255, 0, 0, 255]);
     assert_ne!(pixels[28..32], [255, 0, 0, 255]);
 }
+
+/// However long the way to it is, in a sheet and in a `style` attribute.
+#[test]
+fn an_image_at_the_end_of_a_long_chain_is_asked_for() {
+    let n = 20_000;
+    let chain: String = (0..n).map(|i| format!("--a{i}:var(--a{});", i + 1)).collect();
+    let chain = format!("{chain}--a{n}:url(a.png)");
+    for html in [
+        format!("<style>p{{background:var(--a0)}}:root{{{chain}}}</style><p>x</p>"),
+        format!("<p style='{chain};background:var(--a0)'>x</p>"),
+    ] {
+        assert_eq!(Document::from_html("p.html", &html).wanted_images(), ["a.png"]);
+    }
+}
