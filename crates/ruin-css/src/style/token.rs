@@ -257,7 +257,7 @@ fn tokenize_from<'a>(text: &'a str, mut i: usize, out: &mut Vec<Token<'a>>) {
             }
             _ if starts_ident(&b[i..]) => {
                 i = name_end(b, i);
-                let url = name_eq(&text[start..i], "url");
+                let url = b.get(i) == Some(&b'(') && name_eq(&text[start..i], "url");
                 if url && let Some((tok, end)) = unquoted_url(text, i + 1) {
                     i = end;
                     tok

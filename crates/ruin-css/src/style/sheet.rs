@@ -478,8 +478,10 @@ fn parse_any_sheet(
                     continue;
                 }
                 if let Some(when) = Moment::named(&lower) {
-                    let empty = toks[i + 1..header.min(end)].iter().all(|t| t.tok == Tok::Whitespace);
-                    if header >= end || toks[header].tok != Tok::LBrace || !empty {
+                    let empty = toks[i + 1..header.min(end)]
+                        .iter()
+                        .all(|t| matches!(t.tok, Tok::Whitespace));
+                    if header >= end || !matches!(toks[header].tok, Tok::LBrace) || !empty {
                         let code = match when {
                             Moment::Exit => "invalid-exit-style",
                             _ => "invalid-starting-style",
@@ -624,7 +626,9 @@ fn parse_any_sheet(
                 };
                 if let Some((code, message)) = stray {
                     // (A `;` after the last rule takes nothing with it.)
-                    if toks[i].tok == Tok::RBrace || toks[i + 1..].iter().any(|t| t.tok != Tok::Whitespace) {
+                    if matches!(toks[i].tok, Tok::RBrace)
+                        || toks[i + 1..].iter().any(|t| !matches!(t.tok, Tok::Whitespace))
+                    {
                         diags.push(Diagnostic::error(code, source, at(toks[i].span), message).with_help("remove it"));
                     }
                     i = match open < limit {
@@ -633,7 +637,7 @@ fn parse_any_sheet(
                     };
                     continue;
                 }
-                if open >= limit || toks[open].tok != Tok::LBrace {
+                if open >= limit || !matches!(toks[open].tok, Tok::LBrace) {
                     diags.push(Diagnostic::error(
                         "expected-block",
                         source,

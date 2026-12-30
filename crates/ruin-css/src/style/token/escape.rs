@@ -60,7 +60,12 @@ pub fn eq(raw: &str, keyword: &str) -> bool {
     match raw.len().cmp(&keyword.len()) {
         std::cmp::Ordering::Less => false,
         std::cmp::Ordering::Equal => raw.eq_ignore_ascii_case(keyword),
-        std::cmp::Ordering::Greater => raw.contains('\\') && name(raw).eq_ignore_ascii_case(keyword),
+        // Up to where they differ, or the keyword ends, it's as it is: only an escape there can still spell the keyword.
+        std::cmp::Ordering::Greater => {
+            let same = raw.bytes().zip(keyword.bytes());
+            let same = same.take_while(|(a, b)| a.eq_ignore_ascii_case(b)).count();
+            raw.as_bytes()[same] == b'\\' && name(raw).eq_ignore_ascii_case(keyword)
+        }
     }
 }
 
@@ -208,6 +213,19 @@ mod tests {
         );
         for source in ["'\\é", "url(\\é", "\\é", "@\\🙂"] {
             let _ = tokenize(source);
+        }
+    }
+
+    #[test]
+    fn a_keyword_is_told_from_a_longer_name_and_spelled_with_escapes() {
+        for raw in ["url", "URL", r"\75rl", r"u\72 l", r"ur\6c", r"ur\6C ", r"\55 \52 \4c"] {
+            assert!(eq(raw, "url"), "{raw}");
+        }
+        for raw in [
+            "", "ur", "urls", "xurl", r"url\73", r"x\72 l", r"ur\73", "ur\\", "url\\", "urlé",
+        ] {
+            assert!(!eq(raw, "url"), "{raw}");
+            assert_eq!(eq(raw, "url"), name(raw).eq_ignore_ascii_case("url"), "{raw}");
         }
     }
 }

@@ -560,7 +560,7 @@ fn parse_any(
             cur.impossible = true;
             warnings.push(never);
         }
-        if element.has_state() && t.tok == Tok::Colon {
+        if element.has_state() && matches!(t.tok, Tok::Colon) {
             let (test, count, next) = part::test(toks, i)?;
             classes += count;
             part_tests.push(test);
@@ -802,10 +802,10 @@ fn parse_any(
                             // `:nav-blocked(left)`: blocked that way alone.
                             let close = toks[i..]
                                 .iter()
-                                .position(|t| t.tok == Tok::RParen)
+                                .position(|t| matches!(t.tok, Tok::RParen))
                                 .map(|p| i + p)
                                 .ok_or_else(|| err(*span, "`:nav-blocked(` is never closed", None))?;
-                            let mut args = toks[i + 2..close].iter().filter(|t| t.tok != Tok::Whitespace);
+                            let mut args = toks[i + 2..close].iter().filter(|t| !matches!(t.tok, Tok::Whitespace));
                             let side = match (args.next().map(|t| t.tok), args.next()) {
                                 (Some(Tok::Ident(w)), None) => [
                                     ("up", ElementState::NAV_BLOCKED_UP),
@@ -834,7 +834,7 @@ fn parse_any(
                         if n == "state" {
                             // `:state(open)`: a custom state the app turns on.
                             let close = logical::close(toks, i + 1)?;
-                            let mut args = toks[i + 2..close].iter().filter(|t| t.tok != Tok::Whitespace);
+                            let mut args = toks[i + 2..close].iter().filter(|t| !matches!(t.tok, Tok::Whitespace));
                             let state = match (args.next().map(|t| t.tok), args.next()) {
                                 (Some(Tok::Ident(w)), None) => atoms.intern(w),
                                 _ => {
@@ -855,10 +855,10 @@ fn parse_any(
                             // `:-ruin-drop(active)`, the target a drag would land on; `(valid)`, any that takes it.
                             let close = toks[i..]
                                 .iter()
-                                .position(|t| t.tok == Tok::RParen)
+                                .position(|t| matches!(t.tok, Tok::RParen))
                                 .map(|p| i + p)
                                 .ok_or_else(|| err(*span, format!("`:{n}(` is never closed"), None))?;
-                            let mut args = toks[i + 2..close].iter().filter(|t| t.tok != Tok::Whitespace);
+                            let mut args = toks[i + 2..close].iter().filter(|t| !matches!(t.tok, Tok::Whitespace));
                             let pseudo = match (args.next().map(|t| t.tok), args.next()) {
                                 (Some(Tok::Ident(w)), None) if crate::style::token::name_eq(w, "active") => {
                                     Pseudo::DropActive
@@ -882,10 +882,10 @@ fn parse_any(
                             // One user, a whole number from 1, up to the `)`.
                             let close = toks[i..]
                                 .iter()
-                                .position(|t| t.tok == Tok::RParen)
+                                .position(|t| matches!(t.tok, Tok::RParen))
                                 .map(|p| i + p)
                                 .ok_or_else(|| err(*span, format!("`:{n}(` is never closed"), None))?;
-                            let mut args = toks[i + 2..close].iter().filter(|t| t.tok != Tok::Whitespace);
+                            let mut args = toks[i + 2..close].iter().filter(|t| !matches!(t.tok, Tok::Whitespace));
                             let user = match (args.next().map(|t| t.tok), args.next()) {
                                 (Some(Tok::Number(v)), None)
                                     if v.fract() == 0.0 && (1.0..=USERS as f32).contains(&v) =>
@@ -971,7 +971,7 @@ fn parse_any(
             Tok::LBracket => {
                 let close = toks[i..]
                     .iter()
-                    .position(|t| t.tok == Tok::RBracket)
+                    .position(|t| matches!(t.tok, Tok::RBracket))
                     .map(|p| i + p)
                     .ok_or_else(|| err(t.span, "`[` is never closed", None))?;
                 push(&mut cur.attrs, attribute(&toks[i + 1..close], t.span, atoms)?);
@@ -1029,10 +1029,10 @@ fn parse_any(
 }
 
 fn trim_ws<'t, 'a>(mut toks: &'t [Token<'a>]) -> &'t [Token<'a>] {
-    while toks.first().is_some_and(|t| t.tok == Tok::Whitespace) {
+    while toks.first().is_some_and(|t| matches!(t.tok, Tok::Whitespace)) {
         toks = &toks[1..];
     }
-    while toks.last().is_some_and(|t| t.tok == Tok::Whitespace) {
+    while toks.last().is_some_and(|t| matches!(t.tok, Tok::Whitespace)) {
         toks = &toks[..toks.len() - 1];
     }
     toks

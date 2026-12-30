@@ -167,13 +167,13 @@ impl<'a> Flattener<'_, 'a> {
                 COMMENT_MARK if stack.is_empty() => i += 1,
                 Tok::AtKeyword(name) => {
                     let open = at_rule_header_end(&toks[..limit], i);
-                    if groups(name) && open < limit && toks[open].tok == Tok::LBrace {
+                    if groups(name) && open < limit && matches!(toks[open].tok, Tok::LBrace) {
                         let close = matching_brace(&toks[..limit], open);
                         self.out.extend_from_slice(&toks[i..=open]);
                         stack.push((close, limit, scoped));
                         limit = close.min(limit);
                         i = open + 1;
-                    } else if is_scope(name) && open < limit && toks[open].tok == Tok::LBrace {
+                    } else if is_scope(name) && open < limit && matches!(toks[open].tok, Tok::LBrace) {
                         let close = matching_brace(&toks[..limit], open);
                         let outer = scoped.then(|| root(toks[i].span));
                         self.out.extend(scope_header(&toks[i..=open], outer.as_deref(), scoped));
@@ -212,14 +212,14 @@ impl<'a> Flattener<'_, 'a> {
                 },
                 _ => {
                     let open = prelude_end(&toks[..limit], i, stack.is_empty());
-                    if open >= limit || toks[open].tok != Tok::LBrace {
+                    if open >= limit || !matches!(toks[open].tok, Tok::LBrace) {
                         let end = (open + 1).min(limit);
                         self.out.extend_from_slice(&toks[i..end]);
                         i = end;
                         continue;
                     }
                     let close = matching_brace(&toks[..limit], open).min(limit);
-                    if !toks[open + 1..close].iter().any(|t| t.tok == Tok::LBrace) {
+                    if !toks[open + 1..close].iter().any(|t| matches!(t.tok, Tok::LBrace)) {
                         // Nothing nests in it: as written, so the sheet reads it as it would without nesting.
                         let end = (close + 1).min(limit);
                         self.out.extend_from_slice(&toks[i..end]);
@@ -430,8 +430,8 @@ fn scope_header<'a>(header: &[Token<'a>], parent: Option<&[Token<'a>]>, scoped: 
         if matches!(header[i].tok, Tok::Ident(w) if lowercase(w) == "to") {
             ending = true;
         }
-        if header[i].tok == Tok::LParen
-            && let Some(n) = top_level(&header[i + 1..], |t| t == Tok::RParen)
+        if matches!(header[i].tok, Tok::LParen)
+            && let Some(n) = top_level(&header[i + 1..], |t| matches!(t, Tok::RParen))
         {
             let list = trim(&header[i + 1..i + 1 + n]);
             let own = root(header[i].span);
@@ -465,7 +465,7 @@ enum Item {
 /// rule, unless it sets a custom property, whose value may hold blocks.
 fn item(toks: &[Token<'_>], at: usize, end: usize) -> Item {
     let custom = {
-        let mut t = toks[at..end].iter().filter(|t| t.tok != Tok::Whitespace);
+        let mut t = toks[at..end].iter().filter(|t| !matches!(t.tok, Tok::Whitespace));
         matches!(t.next().map(|t| t.tok), Some(Tok::Ident(n)) if n.starts_with("--"))
             && matches!(t.next().map(|t| t.tok), Some(Tok::Colon))
     };
@@ -473,9 +473,11 @@ fn item(toks: &[Token<'_>], at: usize, end: usize) -> Item {
         true => declaration_end(&toks[..end], at),
         false => prelude_end(&toks[..end], at, false),
     };
-    if ends < end && toks[ends].tok == Tok::LBrace {
+    if ends < end && matches!(toks[ends].tok, Tok::LBrace) {
         return Item::Rule {
-            prelude: (at..ends).find(|&j| toks[j].tok != Tok::Whitespace).unwrap_or(ends)..ends,
+            prelude: (at..ends)
+                .find(|&j| !matches!(toks[j].tok, Tok::Whitespace))
+                .unwrap_or(ends)..ends,
             open: ends,
             close: matching_brace(&toks[..end], ends).min(end),
         };
@@ -486,18 +488,18 @@ fn item(toks: &[Token<'_>], at: usize, end: usize) -> Item {
 /// Whether an at-rule prelude is `@layer` without a name, which would make a new layer each time it's written.
 fn anonymous_layer(prelude: &[Token<'_>]) -> bool {
     matches!(prelude[0].tok, Tok::AtKeyword(n) if lowercase(n) == "layer")
-        && prelude[1..].iter().all(|t| t.tok == Tok::Whitespace)
+        && prelude[1..].iter().all(|t| matches!(t.tok, Tok::Whitespace))
 }
 
 /// The selector list of a rule nested in one of selector list `parent`, from what it's written as: each `&` is the
 /// parent, and a selector without one is relative to it; directly in an `@scope` (`scoped`), one with a `:scope` says
 /// itself where that is. `None` when it would be over [`SELECTOR_TOKENS`] long.
 fn resolve<'a>(nested: &[Token<'a>], parent: &[Token<'a>], scoped: bool) -> Option<Vec<Token<'a>>> {
-    let single = top_level(parent, |t| t == Tok::Comma).is_none();
+    let single = top_level(parent, |t| matches!(t, Tok::Comma)).is_none();
     let mut out = Vec::new();
     let mut parts = Vec::new();
     let mut from = 0;
-    while let Some(k) = top_level(&nested[from..], |t| t == Tok::Comma) {
+    while let Some(k) = top_level(&nested[from..], |t| matches!(t, Tok::Comma)) {
         parts.push(&nested[from..from + k]);
         from += k + 1;
     }
@@ -514,7 +516,7 @@ fn resolve<'a>(nested: &[Token<'a>], parent: &[Token<'a>], scoped: bool) -> Opti
             && !leads
             && part
                 .windows(2)
-                .any(|t| t[0].tok == Tok::Colon && matches!(t[1].tok, Tok::Ident(n) if name_eq(n, "scope")));
+                .any(|t| matches!(t[0].tok, Tok::Colon) && matches!(t[1].tok, Tok::Ident(n) if name_eq(n, "scope")));
         if placed && amps == 0 {
             out.extend_from_slice(part);
             continue;
@@ -578,10 +580,10 @@ fn top_level(toks: &[Token<'_>], test: impl Fn(Tok<'_>) -> bool) -> Option<usize
 }
 
 fn trim<'t, 'a>(mut toks: &'t [Token<'a>]) -> &'t [Token<'a>] {
-    while toks.first().is_some_and(|t| t.tok == Tok::Whitespace) {
+    while toks.first().is_some_and(|t| matches!(t.tok, Tok::Whitespace)) {
         toks = &toks[1..];
     }
-    while toks.last().is_some_and(|t| t.tok == Tok::Whitespace) {
+    while toks.last().is_some_and(|t| matches!(t.tok, Tok::Whitespace)) {
         toks = &toks[..toks.len() - 1];
     }
     toks

@@ -8,19 +8,20 @@ use crate::style::token::{Tok, Token};
 #[derive(Default)]
 struct Open {
     /// The innermost ones, the last in the low bits.
-    top: u128,
+    top: u64,
     /// How many of them.
     n: u32,
-    /// Those around them, 64 at a time.
-    around: Vec<u128>,
+    /// Those around them, 32 at a time.
+    around: Vec<u64>,
 }
 
-const ROUND: u128 = 1;
-const SQUARE: u128 = 2;
-const CURLY: u128 = 3;
+const ROUND: u64 = 1;
+const SQUARE: u64 = 2;
+const CURLY: u64 = 3;
 
 impl Open {
     /// Reads `tok`: a bracket opens one more, or closes the innermost if it's of its kind.
+    #[inline]
     fn read(&mut self, tok: Tok<'_>) {
         let (kind, opens) = match tok {
             Tok::LParen | Tok::Function(_) => (ROUND, true),
@@ -32,7 +33,7 @@ impl Open {
             _ => return,
         };
         if opens {
-            if self.n == 64 {
+            if self.n == 32 {
                 self.around.push(self.top);
                 self.n = 0;
             }
@@ -49,7 +50,7 @@ impl Open {
         if self.n == 0
             && let Some(top) = self.around.pop()
         {
-            (self.top, self.n) = (top, 64);
+            (self.top, self.n) = (top, 32);
         }
     }
 
@@ -58,22 +59,35 @@ impl Open {
     }
 }
 
+/// Whether `tok` opens or closes a block.
+#[inline]
+fn is_bracket(tok: &Tok<'_>) -> bool {
+    matches!(
+        tok,
+        Tok::LParen | Tok::Function(_) | Tok::LBracket | Tok::LBrace | Tok::RParen | Tok::RBracket | Tok::RBrace
+    )
+}
+
 /// The index of the first token from `start` that's in no bracket opened since and `ends` holds for, or how many there
 /// are.
 fn end(toks: &[Token<'_>], start: usize, ends: impl Fn(Tok<'_>) -> bool) -> usize {
     let mut open = Open::default();
     for (k, t) in toks.iter().enumerate().skip(start) {
-        if open.none() && ends(t.tok) {
-            return k;
+        // Most tokens are neither, and this runs for each of a sheet's, several times over: so it's asked first, and
+        // once.
+        if is_bracket(&t.tok) || ends(t.tok) {
+            if open.none() && ends(t.tok) {
+                return k;
+            }
+            open.read(t.tok);
         }
-        open.read(t.tok);
     }
     toks.len()
 }
 
 /// The `}` of the `{` at `open`, or how many tokens there are when it has none.
 pub(super) fn matching_brace(toks: &[Token<'_>], open: usize) -> usize {
-    end(toks, open + 1, |t| t == Tok::RBrace)
+    end(toks, open + 1, |t| matches!(t, Tok::RBrace))
 }
 
 /// The index after an at-rule: past its `;` or its block.
@@ -94,17 +108,27 @@ pub(super) fn at_rule_header_end(toks: &[Token<'_>], start: usize) -> usize {
 /// Where the prelude of the rule at `start` ends: at its block's `{`, or in a block (not `top`) at a `;` before one,
 /// which leaves it without.
 pub(super) fn prelude_end(toks: &[Token<'_>], start: usize, top: bool) -> usize {
-    end(toks, start, |t| t == Tok::LBrace || (!top && t == Tok::Semicolon))
+    end(toks, start, |t| {
+        matches!(t, Tok::LBrace) || (!top && matches!(t, Tok::Semicolon))
+    })
 }
 
 /// Where the declaration from token `start` ends: at the next `;`, or with the tokens.
 pub(super) fn declaration_end(toks: &[Token<'_>], start: usize) -> usize {
-    end(toks, start, |t| t == Tok::Semicolon)
+    end(toks, start, |t| matches!(t, Tok::Semicolon))
 }
 
 /// `toks` with the brackets that are open where a sheet or a `style` attribute ends closed, as CSS closes them there, and
 /// the first of those. `None` when none is.
 pub(super) fn closed<'a>(toks: &[Token<'a>]) -> Option<(Vec<Token<'a>>, Token<'a>)> {
+    // Most have no bracket, or close all they open.
+    let mut left = Open::default();
+    toks.iter()
+        .filter(|t| is_bracket(&t.tok))
+        .for_each(|t| left.read(t.tok));
+    if left.none() {
+        return None;
+    }
     let mut open: Vec<Token<'a>> = Vec::new();
     let closing = |t: Tok<'_>| match t {
         Tok::LBracket => Tok::RBracket,
@@ -164,7 +188,7 @@ mod tests {
         assert_eq!(after("{f(}{)]{}})}b").as_deref(), Some("b"));
         assert_eq!(after("{(}b"), None);
         // Deeper than one number holds, both ways.
-        for n in [63, 64, 65, 200] {
+        for n in [31, 32, 33, 64, 200] {
             let deep = format!("{{{}{}}}b", "([{".repeat(n), "}])".repeat(n));
             assert_eq!(after(&deep).as_deref(), Some("b"), "{n}");
             let one_short = format!("{{{}{}}}b", "([{".repeat(n), "}])".repeat(n - 1));
