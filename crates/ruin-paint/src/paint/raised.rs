@@ -1,6 +1,7 @@
 //! How far up an inline element sits from its line's baseline: by its `vertical-align`, and those of the elements it's in.
 
 use super::*;
+use crate::dom::LINE;
 use crate::layout::{Edge, own_align};
 use crate::style::computed::VerticalAlign;
 
@@ -26,45 +27,69 @@ impl Raised {
 impl Builder<'_> {
     /// How far up the baseline of inline element `node` of text `t` is.
     pub(crate) fn raised(&mut self, t: &TextLayout, node: NodeId) -> Raised {
-        let (by, edge) = self.raise(node);
-        let Some(edge) = edge else {
-            return Raised { by, lines: Vec::new() };
-        };
-        // From the first glyph of a font on each line that's in the same element at the edge.
+        let (by, edge) = self.raise(node, false);
+        // The first line, where it has a style of its own.
+        let own = self.tree.generated(t.owner)[LINE].filter(|&n| t.content.spans.first().is_some_and(|s| s.node == n));
+        let first = own.and_then(|_| t.paragraph.lines.first());
         let mut lines = Vec::new();
-        for line in &t.paragraph.lines {
-            let mut last = None;
-            let raise = t.paragraph.glyphs[line.glyphs.clone()].iter().find_map(|g| {
-                if g.glyph == crate::text::INLINE_BOX || last.replace(g.style) == Some(g.style) {
-                    return None;
-                }
-                let (inner, at) = self.raise(t.node_of(g.style)?);
-                let y = g.y - t.moved(g.cluster as usize).1;
-                (at == Some(edge)).then_some(line.baseline - y - inner + by)
-            });
-            lines.extend(raise.map(|by| (line.glyphs.start, by)));
+        if let Some(line) = first {
+            let (by, edge) = self.raise(node, true);
+            let by = edge.map_or(Some(by), |e| self.raised_on(t, line, (by, e), true));
+            lines.extend(by.map(|by| (line.glyphs.start, by)));
+        }
+        let Some(edge) = edge else {
+            return Raised { by, lines };
+        };
+        for line in t.paragraph.lines.iter().skip(usize::from(first.is_some())) {
+            let by = self.raised_on(t, line, (by, edge), false);
+            lines.extend(by.map(|by| (line.glyphs.start, by)));
         }
         Raised { by: 0.0, lines }
     }
 
+    /// How far up something `by` above element `edge`, which is at an edge of `line` of `t`, is above the line's baseline:
+    /// from the first glyph of a font there that's in the same element. `first` as [`Self::raise`] has it.
+    fn raised_on(&mut self, t: &TextLayout, line: &Line, (by, edge): (f32, NodeId), first: bool) -> Option<f32> {
+        let mut last = None;
+        t.paragraph.glyphs[line.glyphs.clone()].iter().find_map(|g| {
+            if g.glyph == crate::text::INLINE_BOX || last.replace(g.style) == Some(g.style) {
+                return None;
+            }
+            let (inner, at) = self.raise(t.node_of(g.style)?, first);
+            let y = g.y - t.moved(g.cluster as usize).1;
+            (at == Some(edge)).then_some(line.baseline - y - inner + by)
+        })
+    }
+
     /// How far up inline element `node` is by its `vertical-align` and those of the elements it's in, out to one at the
-    /// top or bottom of its line, if it's in one, or the line.
-    fn raise(&mut self, node: NodeId) -> (f32, Option<NodeId>) {
-        let styles = self.styles;
-        let (mut by, mut node) = (0.0, node);
-        while let Some(style) = styles.get(node).filter(|s| s.display.is_inline()) {
-            let Some(parent) = self.tree.node(node).parent() else {
-                break;
+    /// top or bottom of its line, if it's in one, or the line. In the `first` line, it goes by the styles they have there.
+    fn raise(&mut self, node: NodeId, first: bool) -> (f32, Option<NodeId>) {
+        let (styles, tree) = (self.styles, self.tree);
+        let of = |n: NodeId| styles.get(tree.generated(n)[LINE].filter(|_| first).unwrap_or(n));
+        let parent = |n: NodeId| tree.node(n).parent();
+        // What has an element's style in the first line stands for it.
+        let line = parent(node).filter(|&p| first && tree.generated(p)[LINE] == Some(node));
+        let (mut by, mut node) = (0.0, line.unwrap_or(node));
+        while let Some(style) = of(node).filter(|s| s.display.is_inline()) {
+            // The line itself is in its block, whatever that is.
+            let block = first && !styles.get(node).is_some_and(|s| s.display.is_inline());
+            let outer = if block {
+                styles.get(node)
+            } else {
+                parent(node).and_then(of)
             };
+            let Some(outer) = outer else { break };
             if style.vertical_align != VerticalAlign::Baseline {
-                let Some(outer) = styles.get(parent) else { break };
                 let own = own_align(self.engine, style, outer, false);
                 if own.edge != Edge::None {
                     return (by, Some(node));
                 }
                 by += own.raise;
             }
-            node = parent;
+            let Some(p) = parent(node).filter(|_| !block) else {
+                break;
+            };
+            node = p;
         }
         (by, None)
     }

@@ -442,7 +442,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   a drop cap, the lines beside it going around it. It takes `color`, `opacity`, `float`, and the font, text, background,
   margin, padding and border properties; anything else is a warning.
   `::first-line` styles a block's first line of text, wherever it breaks. It takes `color`, the font, text and
-  background properties, `letter-spacing`, `word-spacing` and `line-height`.
+  background properties, `letter-spacing`, `word-spacing`, `line-height` and `vertical-align`.
   `::placeholder` styles a text field's placeholder (`input::placeholder { color: #8a8a8a; font-style: italic }`), and
   `::selection` the text a user selected, on the page or in a field. With its `color` or `background-color` set, a
   selection shows only what the page says; with neither, it's in the user's own color. `::highlight(name)` styles text

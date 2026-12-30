@@ -250,3 +250,49 @@ fn first_lines_go_with_floats_letters_and_boxes() {
     let t = layout.texts.iter().find(|t| t.owner == e).unwrap();
     assert_eq!((t.paragraph.lines.len(), t.paragraph.clamped), (2, true));
 }
+
+/// The line's text is up by its own `vertical-align`, with what's in it, and so are the backgrounds behind both.
+#[test]
+fn a_first_line_moves_up_or_down_in_its_block() {
+    let css = "p { margin: 0; font: 20px/30px inter } .up::first-line { vertical-align: 8px; background: #ffff00 }\
+               .top::first-line { vertical-align: top; background: #ffff00 } b { background: #00ff00 } i { vertical-align: 5px; background: #00ffff }";
+    let mut doc = page(
+        css,
+        "<p id='p'>one <b>two</b> <i>three</i><br>four <b>five</b> <i>six</i></p>",
+    );
+    doc.update(viewport());
+    let p = doc.element_by_id("p").unwrap();
+    // How far up each word is from its line's baseline.
+    let up = |doc: &Document| -> Vec<f32> {
+        let t = &doc.current().unwrap().layout.texts[0];
+        let words = ["one", "two", "three", "four", "five", "six"].map(|w| t.content.text.find(w).unwrap());
+        let of = |at: usize| {
+            let line = t.paragraph.lines.iter().find(|l| l.range.contains(&at)).unwrap();
+            let glyph = t.paragraph.glyphs.iter().find(|g| g.cluster as usize == at).unwrap();
+            line.baseline - glyph.y
+        };
+        words.map(of).to_vec()
+    };
+    let tops = |doc: &Document| -> Vec<f32> {
+        let list = &doc.current().unwrap().display_list;
+        (list.cmds.iter())
+            .filter_map(|i| match i {
+                crate::paint::Cmd::Fill { shape, .. } => Some(shape.rect.y),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(up(&doc), [0.0, 0.0, 5.0, 0.0, 0.0, 5.0]);
+    let before = tops(&doc);
+    step(&mut doc, |d| assert!(d.set_class(p, "up", true).changed()));
+    assert_eq!(up(&doc), [8.0, 8.0, 13.0, 0.0, 0.0, 5.0]);
+    let after = tops(&doc);
+    assert_eq!((before.len(), after.len()), (4, 5), "{before:?} {after:?}");
+    // The line's own is behind the word at its baseline, and the raised one is 5 pixels over both.
+    assert_eq!((after[0], after[2]), (after[1], after[1] - 5.0));
+    step(&mut doc, |d| assert!(d.set_class(p, "up", false).changed()));
+    assert_eq!(tops(&doc), before);
+    step(&mut doc, |d| assert!(d.set_class(p, "top", true).changed()));
+    let after = tops(&doc);
+    assert_eq!((after[0], after[2]), (after[1], after[1] - 5.0));
+}
