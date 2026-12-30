@@ -2,6 +2,19 @@
 
 use super::*;
 
+/// Whether a track:
+///   - has an Auto MIN track sizing function
+///   - Does not have a MinContent MAX track sizing function
+///
+/// The latter condition was added in order to match Chrome. But I believe it is due to the provision
+/// under minmax here <https://www.w3.org/TR/css-grid-1/#track-sizes> which states that:
+///
+///    "If the max is less than the min, then the max will be floored by the min (essentially yielding minmax(min, min))"
+#[inline(always)]
+fn has_auto_min_track_sizing_function(track: &GridTrack) -> bool {
+    track.min_track_sizing_function.is_auto() && !track.max_track_sizing_function.is_min_content()
+}
+
 /// 11.5 Resolve Intrinsic Track Sizes
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
@@ -27,7 +40,7 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
     // Items that cross a flexible track are all processed together in a single batch (regardless of their span), so
     // they only need to be moved to the end of the list. And the order in which items within a batch are processed
     // does not affect the result, so the remaining items only need to be sorted if any of them span more than one track.
-    let mut items: Vec<&mut GridItem> = items.iter_mut().collect();
+    let mut items: Vec<&mut GridItem> = items.iter_mut().filter(|item| item.takes_part(axis)).collect();
     let mut needs_sort = false;
     let mut non_flex_item_count = 0;
     // Partitioned in place: the items that don't cross a flexible track keep their order.
@@ -101,7 +114,16 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
                                 let limit = track
                                     .max_track_sizing_function
                                     .definite_limit(axis_inner_node_size, |val, basis| item_sizer.calc(val, basis));
-                                axis_min_content_size.maybe_min(limit).max(axis_minimum_size)
+                                // Sized to its max-content, it takes that here already, as it does for items that span
+                                // more: they'd share out what this one has yet to get otherwise.
+                                let content_size = if axis_available_grid_space == AvailableSpace::MaxContent
+                                    && has_auto_min_track_sizing_function(track)
+                                {
+                                    item_sizer.max_content_contribution(item, axis_tracks)
+                                } else {
+                                    axis_min_content_size
+                                };
+                                content_size.maybe_min(limit).max(axis_minimum_size)
                             }
                             _ => item_sizer.minimum_contribution(item, axis_tracks),
                         };
@@ -303,19 +325,6 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
         // helper function, and is used to compute the limit to distribute up to for each track.
         // Wrapping the method on GridTrack is necessary in order to resolve percentage fit-content arguments.
         if axis_available_grid_space == AvailableSpace::MaxContent {
-            /// Whether a track:
-            ///   - has an Auto MIN track sizing function
-            ///   - Does not have a MinContent MAX track sizing function
-            ///
-            /// The latter condition was added in order to match Chrome. But I believe it is due to the provision
-            /// under minmax here <https://www.w3.org/TR/css-grid-1/#track-sizes> which states that:
-            ///
-            ///    "If the max is less than the min, then the max will be floored by the min (essentially yielding minmax(min, min))"
-            #[inline(always)]
-            fn has_auto_min_track_sizing_function(track: &GridTrack) -> bool {
-                track.min_track_sizing_function.is_auto() && !track.max_track_sizing_function.is_min_content()
-            }
-
             /// Whether a track has a MaxContent min track sizing function
             #[inline(always)]
             fn has_max_content_min_track_sizing_function(track: &GridTrack) -> bool {

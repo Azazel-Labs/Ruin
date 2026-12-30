@@ -244,7 +244,7 @@ fn snap_boxes(style: &mut ComputedStyle, ctx: &LengthCtx) {
             LengthAuto::Auto => LengthAuto::Auto,
         };
     }
-    style.row_gap = space(style.row_gap, true, ctx);
+    style.row_gap = style.row_gap.map(|g| space(g, true, ctx));
     style.column_gap = style.column_gap.map(|g| space(g, false, ctx));
     // What a box of a set height has to keep for a row of text in it: its borders are cells now, where they were
     // pixels.

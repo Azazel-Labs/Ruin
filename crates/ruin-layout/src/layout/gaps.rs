@@ -142,8 +142,9 @@ impl Boxes {
     /// Where box `n`'s gaps are, if it has lines in them; left out if there are more than `room` cells between them.
     pub(crate) fn gaps(&self, n: crate::flow::NodeId, room: usize) -> Option<Gaps> {
         let Kind::Element(dom) = self.kind(n) else { return None };
-        let stacked = self.style(n).display == crate::flow::Display::GridLanes;
-        if !self.frag_of(dom).rules || (self.kids_of(n).is_empty() && !stacked) {
+        let style = self.style(n);
+        let has_tracks = style.display == crate::flow::Display::GridLanes || style.is_subgrid();
+        if !self.frag_of(dom).rules || (self.kids_of(n).is_empty() && !has_tracks) {
             return None;
         }
         let l = self.own_layout(n);
@@ -302,7 +303,8 @@ fn grid(info: &DetailedGridInfo, rtl: bool, room: usize) -> Gaps {
     let (cols, rows) = (Tracks::of(&info.columns), Tracks::of(&info.rows));
     let (w, h) = (cols.len(), rows.len());
     let mut gaps = Gaps::new(GapKind::Grid, w.saturating_mul(h));
-    if gaps.cells <= 1 || info.items.is_empty() {
+    let is_subgrid = info.columns.subgrid || info.rows.subgrid;
+    if gaps.cells <= 1 || (info.items.is_empty() && !is_subgrid) {
         return gaps;
     }
     if gaps.cells > room {

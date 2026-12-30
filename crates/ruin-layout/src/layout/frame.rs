@@ -49,17 +49,29 @@ impl Frame {
 
     /// What a step along `outer`'s blocks is along this frame's lines, and along its blocks: 1, -1 or 0.
     pub fn along_blocks_of(self, outer: Frame) -> (f32, f32) {
-        // Which way on the page lines run and blocks stack.
-        let axes = |f: Frame| match f {
+        let (_, step) = outer.axes();
+        let (lines, blocks) = self.axes();
+        (dot(step, lines), dot(step, blocks))
+    }
+
+    /// Which way on the page its lines run and its blocks stack.
+    fn axes(self) -> ((f32, f32), (f32, f32)) {
+        match self {
             Frame::Page => ((1.0, 0.0), (0.0, 1.0)),
             Frame::Lr => ((0.0, 1.0), (1.0, 0.0)),
             Frame::Rl => ((0.0, 1.0), (-1.0, 0.0)),
             Frame::Up => ((0.0, -1.0), (1.0, 0.0)),
-        };
-        let dot = |a: (f32, f32), b: (f32, f32)| a.0 * b.0 + a.1 * b.1;
-        let (_, step) = axes(outer);
-        let (lines, blocks) = axes(self);
-        (dot(step, lines), dot(step, blocks))
+        }
+    }
+
+    /// Whether its lines, and its blocks, go the other way than what they lie along in `outer`.
+    pub fn flipped_in(self, outer: Frame) -> Size<bool> {
+        let ((lines, blocks), (outer_lines, outer_blocks)) = (self.axes(), outer.axes());
+        let against = |a| dot(a, outer_lines) + dot(a, outer_blocks) < 0.0;
+        Size {
+            width: against(lines),
+            height: against(blocks),
+        }
     }
 
     /// Sides on the page, as this frame has them.
@@ -137,6 +149,11 @@ impl Frame {
             ),
         }
     }
+}
+
+/// How far `a` goes along `b`.
+fn dot(a: (f32, f32), b: (f32, f32)) -> f32 {
+    a.0 * b.0 + a.1 * b.1
 }
 
 #[cfg(test)]

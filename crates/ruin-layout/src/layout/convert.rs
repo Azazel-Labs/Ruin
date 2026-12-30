@@ -188,8 +188,16 @@ impl Lengths<'_> {
                 A::PaddingRight => t.padding.right = self.animated_lp(v),
                 A::PaddingBottom => t.padding.bottom = self.animated_lp(v),
                 A::PaddingLeft => t.padding.left = self.animated_lp(v),
-                A::RowGap => t.gap.height = self.animated_lp(v),
+                A::RowGap => {
+                    let normal = matches!(v, LayoutValue::Size(Size::Auto));
+                    inherit_gap(&mut t.grid_template_rows, normal);
+                    t.gap.height = match normal {
+                        true => crate::flow::LengthPercentage::length(0.0),
+                        false => self.animated_lp(v),
+                    };
+                }
                 A::ColumnGap => {
+                    inherit_gap(&mut t.grid_template_columns, matches!(v, LayoutValue::Size(Size::Auto)));
                     t.gap.width = match v {
                         LayoutValue::Size(Size::Auto) => gap_normal(self.ctx, multicol),
                         v => self.animated_lp(v),
@@ -251,13 +259,21 @@ impl Lengths<'_> {
     }
 
     /// A track list's tracks, and the names of its lines: one set before each track (or `repeat()`) and one
-    /// after the last, or none when no line is named.
+    /// after the last, or none when no line is named. `normal_gap` is whether the gap between them is `normal`.
     pub(crate) fn tracks(
         &mut self,
         list: &[Track],
+        normal_gap: bool,
     ) -> (Vec<crate::flow::GridTemplateComponent<String>>, Vec<Vec<String>>) {
+        if let Some((Track::Subgrid, names)) = list.split_first() {
+            let lines = crate::flow::SubgridLines {
+                names: subgrid_names(names),
+                inherits_gap: normal_gap,
+            };
+            return (vec![crate::flow::GridTemplateComponent::Subgrid(lines)], Vec::new());
+        }
         let mut tracks = Vec::new();
-        let names = line_name_sets(list, |t| {
+        let mut names = line_name_sets(list, |t| {
             tracks.push(match t {
                 Track::Single(s) => crate::flow::GridTemplateComponent::Single(self.track_size(*s)),
                 Track::Repeat(r, inner) => {
@@ -268,19 +284,64 @@ impl Lengths<'_> {
                         }
                     });
                     crate::flow::GridTemplateComponent::Repeat(crate::flow::GridTemplateRepetition {
-                        count: match *r {
-                            Repeat::Count(n) => crate::flow::RepetitionCount::Count(n),
-                            Repeat::AutoFill => crate::flow::RepetitionCount::AutoFill,
-                            Repeat::AutoFit => crate::flow::RepetitionCount::AutoFit,
-                        },
+                        count: repetitions(*r),
                         tracks: sizes,
                         line_names,
                     })
                 }
-                Track::Names(_) => unreachable!("names aren't tracks"),
+                Track::Names(_) | Track::Subgrid => unreachable!("names aren't tracks, and `subgrid` stands alone"),
             })
         });
+        // Where only lines inside a `repeat()` have names, those outside still take their places.
+        let names_lines =
+            |t: &_| matches!(t, crate::flow::GridTemplateComponent::Repeat(r) if !r.line_names.is_empty());
+        if names.is_empty() && tracks.iter().any(names_lines) {
+            names.resize(tracks.len() + 1, Vec::new());
+        }
         (tracks, names)
+    }
+}
+
+/// How often a `repeat()` repeats.
+fn repetitions(r: Repeat) -> crate::flow::RepetitionCount {
+    match r {
+        Repeat::Count(n) => crate::flow::RepetitionCount::Count(n),
+        Repeat::AutoFill => crate::flow::RepetitionCount::AutoFill,
+        Repeat::AutoFit => crate::flow::RepetitionCount::AutoFit,
+    }
+}
+
+/// The names `subgrid` gives its lines: `list` is what follows it.
+fn subgrid_names(list: &[Track]) -> Vec<crate::flow::SubgridNames<String>> {
+    let line = |t: &Track| match t {
+        Track::Names(names) => names.iter().map(|n| n.to_string()).collect(),
+        _ => Vec::new(),
+    };
+    let mut out: Vec<crate::flow::SubgridNames<String>> = Vec::new();
+    let once = crate::flow::RepetitionCount::Count(1);
+    for t in list {
+        match t {
+            Track::Repeat(r, names) => out.push(crate::flow::SubgridNames {
+                count: repetitions(*r),
+                lines: names.iter().map(line).collect(),
+            }),
+            // Those one after another share an entry.
+            t => match out.last_mut() {
+                Some(last) if last.count == once => last.lines.push(line(t)),
+                _ => out.push(crate::flow::SubgridNames {
+                    count: once,
+                    lines: vec![line(t)],
+                }),
+            },
+        }
+    }
+    out
+}
+
+/// Says of an animated gap whether it's `normal`, for a subgrid.
+fn inherit_gap(tracks: &mut [crate::flow::GridTemplateComponent<String>], normal: bool) {
+    if let Some(crate::flow::GridTemplateComponent::Subgrid(lines)) = tracks.first_mut() {
+        lines.inherits_gap = normal;
     }
 }
 
@@ -497,8 +558,22 @@ pub(crate) fn style_to_flow(
         width: l.dimension(p.sizes[0]),
         height: l.dimension(p.sizes[1]),
     };
-    let (grid_template_columns, grid_template_column_names) = l.tracks(&s.grid_template_columns);
-    let (grid_template_rows, grid_template_row_names) = l.tracks(&s.grid_template_rows);
+    // A query container is laid out apart from what's around it, so the tracks of the grid it's in aren't its.
+    let is_apart = s.container.kind != crate::style::container::ContainerKind::Normal;
+    let mut tracks = |list: &[Track], gap: &Option<_>| match list {
+        // Lanes go the way `subgrid` says all the same: one track, as with no template, keeps them so.
+        [Track::Subgrid, ..] if is_apart && s.display.inner() == Display::GridLanes => {
+            let auto = crate::flow::MinMax {
+                min: crate::flow::MinTrackSizingFunction::auto(),
+                max: crate::flow::MaxTrackSizingFunction::auto(),
+            };
+            (vec![crate::flow::GridTemplateComponent::Single(auto)], Vec::new())
+        }
+        [Track::Subgrid, ..] if is_apart => (Vec::new(), Vec::new()),
+        _ => l.tracks(list, gap.is_none()),
+    };
+    let (grid_template_columns, grid_template_column_names) = tracks(&s.grid_template_columns, &s.column_gap);
+    let (grid_template_rows, grid_template_row_names) = tracks(&s.grid_template_rows, &s.row_gap);
     crate::flow::Style {
         display: match s.display.inner() {
             Display::None => crate::flow::Display::None,
@@ -607,7 +682,9 @@ pub(crate) fn style_to_flow(
             width: s
                 .column_gap
                 .map_or_else(|| gap_normal(ctx, s.is_multicol()), |g| l.lp(g)),
-            height: l.lp(s.row_gap),
+            height: s
+                .row_gap
+                .map_or(crate::flow::LengthPercentage::length(0.0), |g| l.lp(g)),
         },
         flex_direction: match s.flex_direction {
             FlexDirection::Row => crate::flow::FlexDirection::Row,

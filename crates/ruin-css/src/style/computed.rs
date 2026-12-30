@@ -699,8 +699,10 @@ pub struct ComputedStyle {
     pub line_clamp: LineClamp,
     pub margin: Sides<LengthAuto>,
     pub padding: Sides<Length>,
-    pub row_gap: Length,
-    /// `None` for `normal`: no gap between flex or grid tracks, `1em` between columns.
+    /// `None` for `normal`: no gap, or in a subgrid's rows the parent grid's.
+    pub row_gap: Option<Length>,
+    /// `None` for `normal`: no gap between flex or grid tracks (in a subgrid's columns the parent grid's), `1em`
+    /// between columns.
     pub column_gap: Option<Length>,
     // Flex.
     pub flex_direction: FlexDirection,
@@ -1113,7 +1115,7 @@ impl ComputedStyle {
             line_clamp: LineClamp::default(),
             margin: [LengthAuto::Length(zero); 4],
             padding: [zero; 4],
-            row_gap: zero,
+            row_gap: None,
             column_gap: None,
             flex_direction: FlexDirection::Row,
             flex_wrap: FlexWrap::NoWrap,

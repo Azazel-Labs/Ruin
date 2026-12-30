@@ -480,6 +480,6 @@ pub fn compute_hidden_layout(tree: &mut (impl LayoutPartialTree + CacheTree), no
 pub mod detailed_info {
     pub use super::grid::{
         DetailedGridInfo, DetailedGridItemsInfo, DetailedGridTracksInfo, DetailedStackedItem, DetailedStacks,
-        GridLineNames, GridLineNamesIter,
+        GridLineNames, GridLineNamesIter, InheritedTracks, SubgridTurn,
     };
 }

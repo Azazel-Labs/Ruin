@@ -82,9 +82,9 @@ fn column_gap_takes_normal() {
     assert_eq!(parse_str("column-gap", "normal").unwrap(), [Decl::ColumnGap(None)]);
     assert_eq!(
         parse_str("gap", "normal 4px").unwrap(),
-        [Decl::RowGap(Length::Px(0.0)), Decl::ColumnGap(Some(Length::Px(4.0)))]
+        [Decl::RowGap(None), Decl::ColumnGap(Some(Length::Px(4.0)))]
     );
-    assert_eq!(parse_str("row-gap", "normal").unwrap(), [Decl::RowGap(Length::Px(0.0))]);
+    assert_eq!(parse_str("row-gap", "normal").unwrap(), [Decl::RowGap(None)]);
 }
 
 #[test]

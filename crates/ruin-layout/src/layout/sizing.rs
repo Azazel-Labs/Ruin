@@ -248,6 +248,7 @@ pub(crate) fn shared_column(boxes: &Boxes, grid: crate::flow::NodeId) -> Option<
             crate::flow::GridTemplateComponent::Repeat(r) => {
                 matches!(r.count, crate::flow::RepetitionCount::Count(_)) && r.tracks.iter().all(&mut shared)
             }
+            crate::flow::GridTemplateComponent::Subgrid(_) => false,
         };
         if !ok {
             return None;
@@ -265,7 +266,7 @@ pub(crate) fn shared_column(boxes: &Boxes, grid: crate::flow::NodeId) -> Option<
         .kids_of(grid)
         .iter()
         .map(|&k| boxes.style(k))
-        .all(|s| !in_flow(s) || one_column(&s.grid_column))
+        .all(|s| !in_flow(s) || (one_column(&s.grid_column) && !s.is_subgrid()))
     {
         return None;
     }

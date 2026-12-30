@@ -1,6 +1,7 @@
 //! The style record: every property a box has, and the style traits it implements.
 
 use super::*;
+use crate::flow::geometry::AbsoluteAxis;
 
 /// A typed representation of the CSS style information for a single node.
 ///
@@ -223,6 +224,19 @@ impl<S: CheapCloneStr> Style<S> {
             end: GridPlacement::<S>::Auto,
         },
     };
+}
+
+impl<S: CheapCloneStr> Style<S> {
+    /// Whether it's a grid that takes its tracks from the one it's an item of (`subgrid`), in either axis, if it is an
+    /// item of one. Layout and paint containment keep them apart, as does being out of the flow.
+    #[inline]
+    pub fn is_subgrid(&self) -> bool {
+        (GridTemplateComponent::subgrid(&self.grid_template_columns).is_some()
+            || GridTemplateComponent::subgrid(&self.grid_template_rows).is_some())
+            && matches!(self.display, Display::Grid | Display::GridLanes)
+            && !self.position.is_out_of_flow()
+            && !self.contain.intersects(Contain::CONTENT)
+    }
 }
 
 impl<S: CheapCloneStr> Default for Style<S> {
@@ -722,11 +736,17 @@ impl<S: CheapCloneStr> GridContainerStyle for Style<S> {
 
     #[inline(always)]
     fn grid_template_rows(&self) -> Option<Self::TemplateTrackList<'_>> {
-        Some(self.grid_template_rows.iter().map(|c| c.as_component_ref()))
+        match self.grid_template_rows.first() {
+            Some(GridTemplateComponent::Subgrid(_)) => None,
+            _ => Some(self.grid_template_rows.iter().map(|c| c.as_component_ref())),
+        }
     }
     #[inline(always)]
     fn grid_template_columns(&self) -> Option<Self::TemplateTrackList<'_>> {
-        Some(self.grid_template_columns.iter().map(|c| c.as_component_ref()))
+        match self.grid_template_columns.first() {
+            Some(GridTemplateComponent::Subgrid(_)) => None,
+            _ => Some(self.grid_template_columns.iter().map(|c| c.as_component_ref())),
+        }
     }
     #[inline(always)]
     fn grid_auto_rows(&self) -> Self::AutoTrackList<'_> {
@@ -795,6 +815,19 @@ impl<S: CheapCloneStr> GridContainerStyle for Style<S> {
     fn grid_template_row_names(&self) -> Option<Self::TemplateLineNames<'_>> {
         Some(self.grid_template_row_names.iter().map(|names| names.iter()))
     }
+
+    #[inline(always)]
+    fn is_grid_lanes(&self) -> bool {
+        self.display == Display::GridLanes
+    }
+
+    #[inline(always)]
+    fn subgrid_lines(&self, axis: AbsoluteAxis) -> Option<&SubgridLines<S>> {
+        GridTemplateComponent::subgrid(match axis {
+            AbsoluteAxis::Horizontal => &self.grid_template_columns,
+            AbsoluteAxis::Vertical => &self.grid_template_rows,
+        })
+    }
 }
 
 impl<T: GridContainerStyle> GridContainerStyle for &'_ T {
@@ -860,6 +893,14 @@ impl<T: GridContainerStyle> GridContainerStyle for &'_ T {
         (*self).grid_template_row_names()
     }
     #[inline(always)]
+    fn subgrid_lines(&self, axis: AbsoluteAxis) -> Option<&SubgridLines<Self::CustomIdent>> {
+        (*self).subgrid_lines(axis)
+    }
+    #[inline(always)]
+    fn is_grid_lanes(&self) -> bool {
+        (*self).is_grid_lanes()
+    }
+    #[inline(always)]
     fn grid_auto_flow(&self) -> GridAutoFlow {
         (*self).grid_auto_flow()
     }
@@ -908,6 +949,13 @@ impl<S: CheapCloneStr> GridItemStyle for Style<S> {
     fn justify_self(&self) -> Option<AlignSelf> {
         self.justify_self
     }
+    #[inline]
+    fn subgrid_span(&self, axis: AbsoluteAxis) -> Option<u16> {
+        let lines = self.subgrid_lines(axis)?;
+        // Where its items stack, a grid lanes container has no tracks.
+        let has_tracks = !self.is_grid_lanes() || self.lanes_axis() == axis;
+        (has_tracks && self.is_subgrid()).then(|| lines.automatic_span())
+    }
 }
 
 impl<T: GridItemStyle> GridItemStyle for &'_ T {
@@ -926,5 +974,9 @@ impl<T: GridItemStyle> GridItemStyle for &'_ T {
     #[inline(always)]
     fn justify_self(&self) -> Option<AlignSelf> {
         (*self).justify_self()
+    }
+    #[inline(always)]
+    fn subgrid_span(&self, axis: AbsoluteAxis) -> Option<u16> {
+        (*self).subgrid_span(axis)
     }
 }

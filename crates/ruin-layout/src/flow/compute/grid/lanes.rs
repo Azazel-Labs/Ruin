@@ -6,11 +6,12 @@
 
 use super::alignment::{Stacked, align_and_position_item, align_tracks};
 use super::explicit_grid::explicit_grid_size;
+use super::subgrid::not_baseline;
 use super::track_sizing::size_tracks_to_items;
 use super::*;
 use crate::flow::{
-    AlignContentKeyword, GenericGridTemplateComponent, GenericRepetition, GridAutoFlow, LayoutPartialTree,
-    LengthPercentage, MaxTrackSizingFunction, MinTrackSizingFunction, RepetitionCount,
+    AlignContentKeyword, GenericGridTemplateComponent, GenericRepetition, LayoutPartialTree, LengthPercentage,
+    MaxTrackSizingFunction, MinTrackSizingFunction, RepetitionCount,
 };
 
 /// The two axes: the one with the tracks, and the one the items stack in.
@@ -23,15 +24,11 @@ struct Axes {
 }
 
 impl Axes {
-    /// The tracks are rows where the flow says so (`grid-auto-flow: column`), or only rows have a template.
+    /// Those of a container.
     fn of(style: &impl GridContainerStyle) -> Axes {
-        let columns = style.grid_template_columns().map_or(0, |tracks| tracks.len());
-        let rows = style.grid_template_rows().map_or(0, |tracks| tracks.len());
-        let flows_down = matches!(style.grid_auto_flow(), GridAutoFlow::Column | GridAutoFlow::ColumnDense);
-        let tracks = if flows_down || (rows > 0 && columns == 0) {
-            AbstractAxis::Block
-        } else {
-            AbstractAxis::Inline
+        let tracks = match style.lanes_axis() {
+            AbsoluteAxis::Horizontal => AbstractAxis::Inline,
+            AbsoluteAxis::Vertical => AbstractAxis::Block,
         };
         Axes {
             tracks,
@@ -50,11 +47,342 @@ impl Axes {
 
 /// Where an item asks to be among the tracks.
 #[derive(Clone, Copy, PartialEq)]
-struct Asked {
+pub(super) struct Asked {
     /// The first of its tracks, counted from the first of all, unless it's for the layout to find.
-    start: Option<usize>,
+    pub start: Option<usize>,
     /// How many it's in.
-    span: usize,
+    pub span: usize,
+    /// If the layout has yet to find them and it's an item of a subgrid, how many of the subgrid's come before it.
+    pub offset: usize,
+    /// How many tracks the layout has to find: the subgrid's, or its own.
+    pub needs: usize,
+    /// Whether any tracks count as those it could be in, though it's an item of a subgrid with a place in that.
+    pub anywhere: bool,
+}
+
+impl Asked {
+    /// Where an item asks to be that spans `span` tracks, from `start` on if it says so.
+    fn new(start: Option<usize>, span: usize) -> Self {
+        Asked {
+            start,
+            span,
+            offset: 0,
+            needs: span,
+            anywhere: false,
+        }
+    }
+
+    /// Where an item asks to be that's in a subgrid which asks for this, and is between `lines` when that's in the tracks it
+    /// asks for, or the first.
+    pub fn inside(self, lines: Line<u16>) -> Self {
+        let start = lines.start as usize / 2;
+        let span = (lines.end - lines.start) as usize / 2;
+        match self.start {
+            Some(_) => Asked::new(Some(start), span),
+            None => Asked {
+                start: None,
+                span,
+                offset: start,
+                needs: self.span,
+                anywhere: false,
+            },
+        }
+    }
+
+    /// The first tracks it could be in, of as many as there are flags in `collapsed`, which says which are left out.
+    fn starts(self, collapsed: &[bool]) -> impl Iterator<Item = usize> {
+        let (needs, offset) = if self.anywhere {
+            (self.span, 0)
+        } else {
+            (self.needs, self.offset)
+        };
+        let range = match self.start {
+            Some(start) => start..start + 1,
+            None => 0..(collapsed.len() + 1).saturating_sub(needs),
+        };
+        range
+            .filter(move |&start| self.start.is_some() || !collapsed[start..start + needs].contains(&true))
+            .map(move |start| start + offset)
+    }
+}
+
+/// A container's items, and its tracks before they're sized.
+struct Gathered<S: CheapCloneStr> {
+    /// What its lines are called.
+    names: NamedLineResolver<S>,
+    /// Its items. Each is as long as its content where they stack.
+    items: Vec<GridItem>,
+    /// How each is aligned there.
+    alignments: Vec<AlignItems>,
+    /// Where each asks to be.
+    asked: Vec<Asked>,
+    /// How many tracks there are.
+    counts: TrackCounts,
+    /// The tracks.
+    tracks: GridTrackVec<GridTrack>,
+}
+
+/// Finds a container's items and makes its tracks: those of the grid it's a subgrid of, if it is.
+fn gather<Tree: LayoutGridContainer>(
+    tree: &mut Tree,
+    node: NodeId,
+    constants: &GridContainerConstants,
+    axes: Axes,
+    inherited: Option<&InheritedTracks<Tree::CustomIdent>>,
+) -> Gathered<Tree::CustomIdent> {
+    let across = axes.tracks;
+    let down = axes.stack;
+    let given = inherited.and_then(|inherited| inherited.axis(across));
+    take_back_tracks(tree, node, across);
+    let GridContainerConstants {
+        outer_node_size,
+        max_size,
+        min_size,
+        ..
+    } = *constants;
+    let fits_in = outer_node_size
+        .or(max_size)
+        .or(min_size)
+        .maybe_clamp(min_size, max_size)
+        .maybe_max(constants.padding_border_size)
+        .maybe_sub(constants.content_box_inset.sum_axes());
+    // The explicit tracks. The stacking axis has none: it's one track as long as what's in it.
+    let repeated = Repeated::new(&tree.get_grid_container_style(node), across);
+    let as_big_as = repeated.map(|repeated| {
+        let room = constants.room(down, constants.inner_node_size);
+        repeated.sizes(tree, node, constants, axes, room)
+    });
+    let style = tree.get_grid_container_style(node);
+    let (repetitions, template_count) = explicit_grid_size(
+        &style,
+        fits_in.get(across),
+        match outer_node_size.or(max_size).get(across) {
+            Some(_) => AutoRepeatStrategy::MaxRepetitionsThatDoNotOverflow,
+            None => AutoRepeatStrategy::MinRepetitionsThatDoOverflow,
+        },
+        as_big_as.as_deref(),
+        |val, basis| tree.calc(val, basis),
+        across.as_abs_naive(),
+    );
+    let (column_repetitions, row_repetitions) = axes.columns_and_rows(repetitions, 1);
+    let mut names = NamedLineResolver::new(&style, column_repetitions, row_repetitions);
+    if let (Some(given), Some(own)) = (given, style.subgrid_lines(across.as_abs_naive())) {
+        let axis = match across {
+            AbstractAxis::Inline => GridAreaAxis::Column,
+            AbstractAxis::Block => GridAreaAxis::Row,
+        };
+        names.name_subgrid(axis, own.lines(given.names.len()), &given.names);
+    }
+    let area_count = match across {
+        AbstractAxis::Inline => names.area_column_count(),
+        AbstractAxis::Block => names.area_row_count(),
+    };
+    let explicit = match given {
+        Some(given) => given.count(),
+        None => template_count.max(area_count).min(MAX_GRID_TRACKS),
+    };
+    let (explicit_columns, explicit_rows) = axes.columns_and_rows(explicit, 1);
+    names.set_explicit_column_count(explicit_columns);
+    names.set_explicit_row_count(explicit_rows);
+
+    let (mut items, placements) = gather_items(
+        tree,
+        node,
+        &names,
+        Size {
+            width: explicit_columns,
+            height: explicit_rows,
+        },
+        constants.align_items,
+        constants.justify_items,
+        // Where they stack there are no tracks to have.
+        Size {
+            width: across == AbstractAxis::Inline,
+            height: across == AbstractAxis::Block,
+        },
+    );
+    // An item is as long as its content in the axis it stacks in; how it's aligned there comes after.
+    let alignments: Vec<AlignItems> = items
+        .iter_mut()
+        .map(|item| {
+            let own = match down {
+                AbstractAxis::Inline => &mut item.justify_self,
+                AbstractAxis::Block => &mut item.align_self,
+            };
+            core::mem::replace(own, AlignItems::START)
+        })
+        .collect();
+
+    // How many tracks there are, with those the items add.
+    let placements: Vec<ItemPlacement> = placements
+        .into_iter()
+        .map(|mut placement| {
+            let auto = Line {
+                start: crate::flow::style::OriginZeroGridPlacement::Auto,
+                end: crate::flow::style::OriginZeroGridPlacement::Auto,
+            };
+            let (tracks, stack) = match across {
+                AbstractAxis::Inline => (&mut placement.horizontal, &mut placement.vertical),
+                AbstractAxis::Block => (&mut placement.vertical, &mut placement.horizontal),
+            };
+            *stack = auto;
+            if let Some(given) = given {
+                given.keep_placement(tracks);
+            }
+            placement
+        })
+        .collect();
+    let counts = match given {
+        Some(given) => TrackCounts::from_raw(0, given.count(), 0),
+        None => {
+            let (columns, rows) = compute_grid_size_estimate(explicit_columns, explicit_rows, &placements);
+            axes.columns_and_rows(columns, rows).0
+        }
+    };
+    let count = counts.len();
+    let asked: Vec<Asked> = placements
+        .iter()
+        .map(|placement| {
+            let placement = placement.get(across.as_abs_naive());
+            if !placement.is_definite() {
+                return Asked::new(None, usize::from(placement.indefinite_span()).min(count));
+            }
+            let lines = placement.resolve_definite_grid_lines();
+            let at = |line| counts.oz_line_to_next_track(line).clamp(0, count as i16) as usize;
+            let start = at(lines.start).min(count - 1);
+            Asked::new(Some(start), at(lines.end).saturating_sub(start).max(1))
+        })
+        .collect();
+    for (item, asked) in items.iter_mut().zip(&asked) {
+        set_tracks(item, across, asked.start.unwrap_or(0), asked.span);
+    }
+
+    let mut tracks = GridTrackVec::new();
+    if let Some(given) = given {
+        let gap = used_gap(tree, node, inherited, constants.inner_node_size).get(across);
+        let reversed = across == AbstractAxis::Inline && constants.direction.is_rtl();
+        given.make_tracks(&mut tracks, gap, reversed);
+    } else {
+        // Which tracks have something in them, for `auto-fit`: those items ask for, and as many of the first as the rest
+        // of the items could take.
+        let mut occupied = alloc_flags(count);
+        let mut unplaced = 0;
+        for asked in &asked {
+            match asked.start {
+                Some(start) => occupied[start..start + asked.span].fill(true),
+                None => unplaced += asked.span,
+            }
+        }
+        let unplaced = unplaced.min(count);
+        occupied[..unplaced].fill(true);
+        initialize_grid_tracks(
+            &mut tracks,
+            counts,
+            &style,
+            across.as_abs_naive(),
+            repetitions,
+            |track| occupied[track],
+        );
+    }
+    Gathered {
+        names,
+        items,
+        alignments,
+        asked,
+        counts,
+        tracks,
+    }
+}
+
+impl GridContainerConstants {
+    /// How much room there is in the axis the items stack in, `down`. `inner` is the content box, as far as it's known.
+    fn room(&self, down: AbstractAxis, inner: Size<Option<f32>>) -> AvailableSpace {
+        inner.get(down).map_or_else(
+            || match (self.available_grid_space.get(down), down) {
+                (AvailableSpace::MinContent, AbstractAxis::Block) => AvailableSpace::MaxContent,
+                (room, _) => room,
+            },
+            AvailableSpace::Definite,
+        )
+    }
+}
+
+/// How many places all items of a subgrid can have together, of those they could go in. No page gets near; past it, they count
+/// in the first ones alone.
+const MOST_PLACES: usize = 1 << 16;
+
+/// The items of a container that's a subgrid, for the grid whose tracks it has: each in every track it could go in.
+pub(super) fn items_for<Tree: LayoutGridContainer>(
+    tree: &mut Tree,
+    node: NodeId,
+    constants: &GridContainerConstants,
+    inherited: Option<&InheritedTracks<Tree::CustomIdent>>,
+) -> Vec<GridItem> {
+    let axes = Axes::of(&tree.get_grid_container_style(node));
+    let across = axes.tracks;
+    let Gathered {
+        names,
+        mut items,
+        mut asked,
+        counts,
+        ..
+    } = gather(tree, node, constants, axes, inherited);
+    let area = constants.inner_node_size.with(across, None);
+    let room = constants.room(axes.stack, constants.inner_node_size);
+    if across == AbstractAxis::Block {
+        // How wide an item is says how tall.
+        for item in &mut items {
+            let width = area.width.unwrap_or_else(|| {
+                let margin = item.margin.resolve_or_zero(None, |val, basis| tree.calc(val, basis));
+                contribution(tree, item, AbstractAxis::Inline, axes.stack, area, room) + margin.horizontal_axis_sum()
+            });
+            item.area = Some(width);
+            // Which others are in its row isn't known.
+            item.align_self = not_baseline(item.align_self);
+        }
+    }
+    let mut subgrids = Subgrids::find_in_lanes(tree, &names, &items, &asked, constants.direction.is_rtl());
+    if !subgrids.is_empty() {
+        let gap = used_gap(tree, node, inherited, constants.inner_node_size);
+        let room = Size::MAX_CONTENT.with(axes.stack, room);
+        subgrids.add_to_lanes(tree, &mut items, &mut asked, gap, across, area, room);
+    }
+    let count = counts.len();
+    let each = (MOST_PLACES / items.len().max(1)).max(1);
+    let collapsed = alloc_flags(count);
+    let mut placed = Vec::with_capacity(items.len());
+    for (item, asked) in items.iter().zip(&asked) {
+        for start in asked.starts(&collapsed).take(each) {
+            let mut item = item.again();
+            set_tracks(&mut item, across, start, asked.span);
+            if asked.start.is_none() && asked.needs < count {
+                item.could_reach = Some(Line {
+                    start: asked.offset == 0,
+                    end: asked.offset + asked.span == asked.needs,
+                });
+            }
+            placed.push(item);
+        }
+    }
+    placed
+}
+
+/// Takes back what the container's items were given before, where they're subgrids in the axis they stack in alone: there are
+/// no tracks there for them, and they're grids of their own.
+fn take_back_tracks<Tree: LayoutGridContainer>(tree: &mut Tree, node: NodeId, across: AbstractAxis) {
+    for index in 0..tree.child_count(node) {
+        let child = tree.get_child_id(node, index);
+        let style = tree.get_grid_child_style(child);
+        let asks = |axis| style.subgrid_span(axis).is_some();
+        if (asks(AbsoluteAxis::Horizontal) || asks(AbsoluteAxis::Vertical))
+            && !tree
+                .subgrid_turn(child)
+                .is_some_and(|turn| asks(turn.own_axis(across).as_abs_naive()))
+        {
+            drop(style);
+            tree.take_inherited_tracks(child);
+        }
+    }
 }
 
 /// Lays out a grid lanes container and its children.
@@ -69,7 +397,11 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
         inputs
     };
     let style = tree.get_grid_container_style(node);
-    let constants = compute_container_constants(tree, &style, inputs);
+    let axes = Axes::of(&style);
+    let is_subgrid = style.subgrid_lines(axes.tracks.as_abs_naive()).is_some();
+    let inherited = if is_subgrid { tree.inherited_tracks(node) } else { None };
+    let inherited = inherited.as_deref();
+    let constants = compute_container_constants(tree, &style, inputs, inherited);
     let GridContainerConstants {
         direction,
         padding,
@@ -80,7 +412,6 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
         outer_node_size,
         scrollbar_gutter,
         content_box_inset,
-        available_grid_space,
         ..
     } = constants;
     let compute_size = inputs.run_mode == RunMode::ComputeSize;
@@ -99,154 +430,42 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
         }
     }
 
-    let axes = Axes::of(&style);
     let across = axes.tracks;
     let down = axes.stack;
     let dense = style.grid_auto_flow().is_dense();
     let gap_down = style.gap().get(down);
     let tolerance = style.fit_tolerance();
-
-    // The explicit tracks. The stacking axis has none: it's one track as long as what's in it.
-    let fits_in = outer_node_size
-        .or(max_size)
-        .or(min_size)
-        .maybe_clamp(min_size, max_size)
-        .maybe_max(padding_border_size)
-        .maybe_sub(content_box_inset.sum_axes());
-    // How much room there is in the axis the items stack in.
-    let content = |inner: Size<Option<f32>>| {
-        inner.get(down).map_or_else(
-            || match (available_grid_space.get(down), down) {
-                (AvailableSpace::MinContent, AbstractAxis::Block) => AvailableSpace::MaxContent,
-                (room, _) => room,
-            },
-            AvailableSpace::Definite,
-        )
-    };
-    let (style, as_big_as) = match Repeated::new(&style, across) {
-        None => (style, None),
-        Some(repeated) => {
-            drop(style);
-            let sizes = repeated.sizes(tree, node, &constants, axes, content(constants.inner_node_size));
-            (tree.get_grid_container_style(node), Some(sizes))
-        }
-    };
-    let (repetitions, template_count) = explicit_grid_size(
-        &style,
-        fits_in.get(across),
-        match outer_node_size.or(max_size).get(across) {
-            Some(_) => AutoRepeatStrategy::MaxRepetitionsThatDoNotOverflow,
-            None => AutoRepeatStrategy::MinRepetitionsThatDoOverflow,
-        },
-        as_big_as.as_deref(),
-        |val, basis| tree.calc(val, basis),
-        across.as_abs_naive(),
-    );
-    let (column_repetitions, row_repetitions) = axes.columns_and_rows(repetitions, 1);
-    let mut name_resolver = NamedLineResolver::new(&style, column_repetitions, row_repetitions);
-    let area_count = match across {
-        AbstractAxis::Inline => name_resolver.area_column_count(),
-        AbstractAxis::Block => name_resolver.area_row_count(),
-    };
-    let explicit = template_count.max(area_count).min(MAX_GRID_TRACKS);
-    let (explicit_columns, explicit_rows) = axes.columns_and_rows(explicit, 1);
-    name_resolver.set_explicit_column_count(explicit_columns);
-    name_resolver.set_explicit_row_count(explicit_rows);
-
-    let (mut items, placements) = gather_items(
-        tree,
-        node,
-        &name_resolver,
-        Size {
-            width: explicit_columns,
-            height: explicit_rows,
-        },
-        constants.align_items,
-        constants.justify_items,
-    );
-    // An item is as long as its content in the axis it stacks in; how it's aligned there comes after.
-    let alignments: Vec<AlignItems> = items
-        .iter_mut()
-        .map(|item| {
-            let own = match down {
-                AbstractAxis::Inline => &mut item.justify_self,
-                AbstractAxis::Block => &mut item.align_self,
-            };
-            core::mem::replace(own, AlignItems::START)
-        })
-        .collect();
-
-    // How many tracks there are, with those the items add.
-    let placements: Vec<ItemPlacement> = placements
-        .into_iter()
-        .map(|placement| {
-            let auto = Line {
-                start: crate::flow::style::OriginZeroGridPlacement::Auto,
-                end: crate::flow::style::OriginZeroGridPlacement::Auto,
-            };
-            match across {
-                AbstractAxis::Inline => InBothAbsAxis {
-                    vertical: auto,
-                    ..placement
-                },
-                AbstractAxis::Block => InBothAbsAxis {
-                    horizontal: auto,
-                    ..placement
-                },
-            }
-        })
-        .collect();
-    let (column_counts, row_counts) = compute_grid_size_estimate(explicit_columns, explicit_rows, &placements);
-    let (counts, _) = axes.columns_and_rows(column_counts, row_counts);
-    let count = counts.len();
-    let asked: Vec<Asked> = placements
-        .iter()
-        .map(|placement| {
-            let placement = placement.get(across.as_abs_naive());
-            if !placement.is_definite() {
-                return Asked {
-                    start: None,
-                    span: usize::from(placement.indefinite_span()).min(count),
-                };
-            }
-            let lines = placement.resolve_definite_grid_lines();
-            let at = |line| counts.oz_line_to_next_track(line).clamp(0, count as i16) as usize;
-            let start = at(lines.start).min(count - 1);
-            Asked {
-                start: Some(start),
-                span: at(lines.end).saturating_sub(start).max(1),
-            }
-        })
-        .collect();
-
-    // Which tracks have something in them, for `auto-fit`: those items ask for, and as many of the first as the rest of
-    // the items could take.
-    let mut occupied = alloc_flags(count);
-    let mut unplaced = 0;
-    for asked in &asked {
-        match asked.start {
-            Some(start) => occupied[start..start + asked.span].fill(true),
-            None => unplaced += asked.span,
-        }
-    }
-    let unplaced = unplaced.min(count);
-    occupied[..unplaced].fill(true);
-    let mut tracks = GridTrackVec::new();
-    initialize_grid_tracks(
-        &mut tracks,
-        counts,
-        &style,
-        across.as_abs_naive(),
-        repetitions,
-        |track| occupied[track],
-    );
     drop(style);
+    let Gathered {
+        names: name_resolver,
+        mut items,
+        alignments,
+        mut asked,
+        counts,
+        mut tracks,
+    } = gather(tree, node, &constants, axes, inherited);
     let collapsed: Vec<bool> = tracks
         .iter()
         .skip(1)
         .step_by(2)
         .map(|track| track.is_collapsed)
         .collect();
+    let own = items.len();
+    let mut subgrids = Subgrids::find_in_lanes(tree, &name_resolver, &items, &asked, direction.is_rtl());
+    if !subgrids.is_empty() && !inherited.is_some_and(|inherited| inherited.is_sized(across)) {
+        let gap = used_gap(tree, node, inherited, constants.inner_node_size);
+        let area = constants.inner_node_size.with(across, None);
+        let room = Size::MAX_CONTENT.with(down, constants.room(down, constants.inner_node_size));
+        subgrids.add_to_lanes(tree, &mut items, &mut asked, gap, across, area, room);
+        // What's in one that could be in any tracks counts in all of them, wherever it is in there.
+        // <https://drafts.csswg.org/css-grid-3/#subgrid-item-contribution>
+        for (item, asked) in items[own..].iter_mut().zip(&mut asked[own..]) {
+            asked.anywhere = asked.start.is_none();
+            if asked.anywhere {
+                item.extra = item.extra + item.extra_in_lanes;
+            }
+        }
+    }
     let mut stack = stack_track();
 
     // The tracks' sizes.
@@ -256,7 +475,7 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
         asked: &asked,
         collapsed: &collapsed,
         inner: constants.inner_node_size,
-        room: content(constants.inner_node_size),
+        room: constants.room(down, constants.inner_node_size),
     };
     sizing.size_tracks(tree, &mut tracks, &mut stack, &mut items);
     let container_size = |axis: AbstractAxis, content: f32| {
@@ -282,6 +501,10 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
         }
     }
     let align = |axis: AbstractAxis, container: f32, tracks: &mut [GridTrack]| {
+        let given = inherited.and_then(|inherited| inherited.axis(axis));
+        if given.is_some_and(|given| given.place_tracks(tracks, axis == AbstractAxis::Inline && direction.is_rtl())) {
+            return;
+        }
         let room = f32_max(container - padding_border_size.get(axis), 0.0);
         let (padding, border, alignment, reversed) = match axis {
             AbstractAxis::Inline => {
@@ -314,15 +537,25 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
         .unwrap_or(0.0);
     let place = |tree: &mut Tree, sizing: &Sizing<'_>, items: &mut [GridItem]| {
         let gap = gap_down.resolve_or_zero(sizing.inner.get(down), |val, basis| tree.calc(val, basis));
+        let between = used_gap(tree, node, inherited, sizing.inner);
         let mut lanes = Lanes::new(&collapsed, gap, tolerance);
-        for (item, asked) in items.iter_mut().zip(&asked) {
+        for (index, (item, asked)) in items[..own].iter_mut().zip(&asked).enumerate() {
             let start = match asked.start {
                 Some(start) => start,
                 None => lanes.find(asked.span),
             };
             let area = sizing.lane(&tracks, start, asked.span, direction);
-            let size = sizing.length(tree, item, area.end - area.start);
+            let is_subgrid = item.is_subgrid();
+            if is_subgrid {
+                set_tracks(item, across, start, asked.span);
+                subgrids.tell_in_lanes(tree, index, item, between, across, &tracks, sizing.inner.get(down));
+            }
+            let size = sizing.length(tree, item, f32_max(area.end - area.start, 0.0));
             lanes.put(start, asked, size, dense, |a, b| {
+                if is_subgrid {
+                    let size = |start: usize, i: usize| tracks[2 * (start + i) + 1].base_size;
+                    return (0..asked.span).all(|i| size(a, i) == size(b, i));
+                }
                 let wide = |start| {
                     let area = sizing.lane(&tracks, start, asked.span, direction);
                     area.end - area.start
@@ -367,8 +600,13 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
     for (item, placed) in items.iter_mut().zip(&lanes.placed) {
         set_tracks(item, across, placed.start, placed.span);
     }
+    subgrids.follow_in_lanes(&mut items, &asked, across);
     if across == AbstractAxis::Block {
         sizing.line_up_baselines(tree, &tracks, &mut stack, &mut items);
+    }
+    if !subgrids.is_empty() {
+        let gap = used_gap(tree, node, inherited, sizing.inner);
+        subgrids.finish_in_lanes(tree, &mut items, gap, across, &tracks, sizing.inner.get(down));
     }
 
     // Everything goes in its place, aligned in the room up to the next item.
@@ -422,6 +660,7 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
                 axis: down,
                 alignment: alignments[index],
             }),
+            item.subgridded.map(|size| size.is_some()),
             container_alignment_styles,
             item.baseline_shim,
             direction,
@@ -460,11 +699,17 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
     let mut column_names = name_resolver.detailed_line_names(AbsoluteAxis::Horizontal);
     let mut row_names = name_resolver.detailed_line_names(AbsoluteAxis::Vertical);
     let areas = name_resolver.populate_detailed_line_resolvers(&mut row_names, &mut column_names);
+    let mut rows = DetailedGridTracksInfo::from_grid_tracks_and_track_count(rows.0, rows.1, row_names);
+    let mut columns = DetailedGridTracksInfo::from_grid_tracks_and_track_count(columns.0, columns.1, column_names);
+    if let Some(inherited) = inherited {
+        inherited.describe(AbstractAxis::Inline, &mut columns);
+        inherited.describe(AbstractAxis::Block, &mut rows);
+    }
     tree.set_detailed_grid_info(
         node,
         DetailedGridInfo {
-            rows: DetailedGridTracksInfo::from_grid_tracks_and_track_count(rows.0, rows.1, row_names),
-            columns: DetailedGridTracksInfo::from_grid_tracks_and_track_count(columns.0, columns.1, column_names),
+            rows,
+            columns,
             items: items.iter().map(DetailedGridItemsInfo::from_grid_item).collect(),
             stacks: Some(Box::new(DetailedStacks {
                 axis: down,
@@ -545,6 +790,10 @@ impl Repeated {
             Size { width: 1, height: 1 },
             constants.align_items,
             constants.justify_items,
+            Size {
+                width: false,
+                height: false,
+            },
         );
         let spans = || {
             placements.iter().map(|placement| {
@@ -567,12 +816,7 @@ impl Repeated {
             .min(limit.saturating_sub(self.before + self.after) / self.count)
             .max(1);
         let count = (self.before + times * self.count + self.after).min(limit);
-        let asked: Vec<Asked> = spans()
-            .map(|span| Asked {
-                start: None,
-                span: span.min(count),
-            })
-            .collect();
+        let asked: Vec<Asked> = spans().map(|span| Asked::new(None, span.min(count))).collect();
         let mut tracks = Vec::new();
         initialize_grid_tracks(
             &mut tracks,
@@ -636,7 +880,7 @@ fn constants_alignment(constants: &GridContainerConstants, axis: AbstractAxis) -
 }
 
 /// Puts `item` in `span` tracks from `start`, and in the one track of the axis it stacks in.
-fn set_tracks(item: &mut GridItem, across: AbstractAxis, start: usize, span: usize) {
+pub(super) fn set_tracks(item: &mut GridItem, across: AbstractAxis, start: usize, span: usize) {
     let lines = |start: usize, span: usize| Line {
         start: OriginZeroLine(start as i16),
         end: OriginZeroLine((start + span) as i16),
@@ -653,6 +897,32 @@ fn set_tracks(item: &mut GridItem, across: AbstractAxis, start: usize, span: usi
     item.column_indexes = indexes(column.0, column.1);
     item.row = lines(row.0, row.1);
     item.row_indexes = indexes(row.0, row.1);
+}
+
+/// How big `item` is in `axis` with `room` in the axis it stacks in, `down`, without its margins.
+fn contribution(
+    tree: &mut impl LayoutPartialTree,
+    item: &mut GridItem,
+    axis: AbstractAxis,
+    down: AbstractAxis,
+    area: Size<Option<f32>>,
+    room: AvailableSpace,
+) -> f32 {
+    match room {
+        AvailableSpace::Definite(room) => {
+            let size = item.max_content_contribution(axis, tree, area, area.with(down, Some(room)));
+            if axis == AbstractAxis::Inline && down == axis && size + SLACK >= room - item.margin_across(tree, area) {
+                // It fills the room there is, which its content may not fit in.
+                return f32_max(
+                    size,
+                    item.min_content_contribution(axis, tree, area, area.with(down, None)),
+                );
+            }
+            size
+        }
+        AvailableSpace::MaxContent => item.max_content_contribution(axis, tree, area, area.with(down, None)),
+        AvailableSpace::MinContent => item.min_content_contribution(axis, tree, area, area.with(down, None)),
+    }
 }
 
 /// What sizes the tracks, and the items along them.
@@ -696,26 +966,8 @@ impl Sizing<'_> {
             .margin
             .resolve_or_zero(area.width, |val, basis| tree.calc(val, basis))
             .sum_axes();
-        self.contribution(tree, item, self.axes.stack, area, self.room) + margin.get(self.axes.stack)
-    }
-
-    /// How big `item` is in `axis` with `room` in the axis it stacks in, without its margins.
-    fn contribution(
-        &self,
-        tree: &mut impl LayoutPartialTree,
-        item: &mut GridItem,
-        axis: AbstractAxis,
-        area: Size<Option<f32>>,
-        room: AvailableSpace,
-    ) -> f32 {
         let down = self.axes.stack;
-        match room {
-            AvailableSpace::Definite(room) => {
-                item.max_content_contribution(axis, tree, area, area.with(down, Some(room)))
-            }
-            AvailableSpace::MaxContent => item.max_content_contribution(axis, tree, area, area.with(down, None)),
-            AvailableSpace::MinContent => item.min_content_contribution(axis, tree, area, area.with(down, None)),
-        }
+        contribution(tree, item, down, down, area, self.room) + margin.get(down)
     }
 
     /// Sizes the tracks to their items: an item goes by the tracks it asks for, and one that asks for none by all it
@@ -794,18 +1046,17 @@ impl Sizing<'_> {
         items: &mut [GridItem],
     ) -> Vec<GridItem> {
         let across = self.axes.tracks;
-        let count = self.collapsed.len();
         let alike = tracks.iter().skip(1).step_by(2).all(|track| {
             track.min_track_sizing_function == tracks[1].min_track_sizing_function
                 && track.max_track_sizing_function == tracks[1].max_track_sizing_function
         });
         for (item, asked) in items.iter_mut().zip(self.asked) {
-            set_tracks(item, across, asked.start.unwrap_or(0), asked.span);
+            set_tracks(item, across, asked.start.unwrap_or(asked.offset), asked.span);
             item.baseline_shim = 0.0;
             item.known_dimensions_cache = None;
-            if asked.start.is_none() {
+            if asked.start.is_none() && across == AbstractAxis::Block {
                 // Those that could be in any row line up with each other, and not with those that ask for one.
-                item.row.start = OriginZeroLine(if across == AbstractAxis::Block { i16::MIN } else { 0 });
+                item.row.start = OriginZeroLine(i16::MIN + asked.offset as i16);
             }
         }
         if across == AbstractAxis::Block {
@@ -822,27 +1073,51 @@ impl Sizing<'_> {
         let mut groups: Vec<GridItem> = Vec::new();
         let mut starts: Vec<usize> = Vec::new();
         for (item, &asked) in items.iter_mut().zip(self.asked) {
-            let area = self.inner.with(across, None);
-            let margin = item.margins_axis_sums_with_baseline_shims(area.width, tree).get(across);
+            let mut area = self.inner.with(across, None);
+            // What the axis is to an item of a subgrid may be the other.
+            let own = item.own_axis(across);
+            let mut around = 0.0;
+            if let Some(apart) = item.apart {
+                area = item.area_in_subgrid(area, apart);
+                around = item.extra.get(own);
+            }
+            let margin = item.margins_axis_sums_with_baseline_shims(area.width, tree).get(own) + around;
             let (least, most) = match across {
+                _ if item.apart.is_some() => (
+                    item.min_content_contribution(own, tree, area, area),
+                    item.max_content_contribution(own, tree, area, area),
+                ),
                 AbstractAxis::Inline => (
                     item.min_content_contribution(across, tree, area, area),
                     item.max_content_contribution(across, tree, area, area),
                 ),
                 AbstractAxis::Block => {
-                    let height = self.contribution(tree, item, across, area, self.room);
-                    (height, height)
+                    let height = contribution(tree, item, across, self.axes.stack, area, self.room);
+                    // One whose lines run down is shorter with more of them.
+                    let least = match self.room {
+                        AvailableSpace::Definite(room) => {
+                            let room = area.with(self.axes.stack, Some(room));
+                            item.min_content_contribution(across, tree, area, room)
+                        }
+                        _ => height,
+                    };
+                    (least, height)
                 }
             };
-            item.min_content_contribution_cache.set(across, Some(least));
-            let scrolls = item.overflow.get(across).is_scroll_container();
+            item.min_content_contribution_cache.set(own, Some(least));
+            let scrolls = item.overflow.get(own).is_scroll_container();
             let kind = kinds
                 .iter()
                 .position(|kind| kind.asked == asked && kind.scrolls == scrolls)
                 .unwrap_or_else(|| {
                     let first = groups.len();
-                    for start in self.starts(asked, count) {
-                        let mut group = item.standing_for_others(area);
+                    for start in asked.starts(self.collapsed) {
+                        let mut group = GridItem {
+                            subgridded: Size::NONE,
+                            apart: None,
+                            across: false,
+                            ..item.standing_for_others(area)
+                        };
                         set_tracks(&mut group, across, start, asked.span);
                         groups.push(group);
                     }
@@ -854,14 +1129,14 @@ impl Sizing<'_> {
                     kinds.len() - 1
                 });
             starts.clear();
-            starts.extend(self.starts(asked, count));
+            starts.extend(asked.starts(self.collapsed));
             let mut minimum = None;
             for (group, &start) in groups[kinds[kind].groups.clone()].iter_mut().zip(&starts) {
                 let minimum = match minimum {
                     Some(minimum) if alike => minimum,
                     _ => {
                         set_tracks(item, across, start, asked.span);
-                        *minimum.insert(item.minimum_contribution(tree, across, tracks, area, self.inner))
+                        *minimum.insert(item.minimum_contribution(tree, own, tracks, area, self.inner))
                     }
                 };
                 let raise = |most: &mut Size<Option<f32>>, size: f32| {
@@ -874,16 +1149,6 @@ impl Sizing<'_> {
             }
         }
         groups
-    }
-
-    /// The tracks an item could start in.
-    fn starts(&self, asked: Asked, count: usize) -> impl Iterator<Item = usize> {
-        let range = match asked.start {
-            Some(start) => start..start + 1,
-            None => 0..(count + 1).saturating_sub(asked.span),
-        };
-        let placed = asked.start.is_some();
-        range.filter(move |&start| placed || !self.collapsed[start..start + asked.span].contains(&true))
     }
 
     /// Lines up the baselines of the items that start in the same row.

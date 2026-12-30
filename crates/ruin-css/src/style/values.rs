@@ -759,10 +759,13 @@ pub enum Repeat {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Track {
     Single(TrackSize),
-    /// `repeat()`: its entries are [`Track::Single`] and [`Track::Names`] only.
+    /// `repeat()`: its entries are [`Track::Single`] and [`Track::Names`] only (after [`Track::Subgrid`], names alone).
     Repeat(Repeat, Vec<Track>),
     /// `[a b]`: names for the line here.
     Names(Arc<[Arc<str>]>),
+    /// `subgrid`: the tracks are the parent grid's. It's the list's first entry, and what follows it is
+    /// [`Track::Names`], one for each line, and [`Track::Repeat`] of those.
+    Subgrid,
 }
 
 /// A grid line: `auto`, a line number, `span n`, or one found by name.

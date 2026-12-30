@@ -270,6 +270,40 @@ fn grid_template_areas() {
 }
 
 #[test]
+fn subgrid_takes_names_alone() {
+    let names = |n: &[&str]| Track::Names(n.iter().map(|&s| Arc::from(s)).collect());
+    assert_eq!(with("subgrid", track_list), Some(vec![Track::Subgrid]));
+    assert_eq!(
+        with("subgrid [a] [] repeat(2, [b c]) repeat(auto-fill, [d] [e])", track_list),
+        Some(vec![
+            Track::Subgrid,
+            names(&["a"]),
+            names(&[]),
+            Track::Repeat(Repeat::Count(2), vec![names(&["b", "c"])]),
+            Track::Repeat(Repeat::AutoFill, vec![names(&["d"]), names(&["e"])]),
+        ])
+    );
+    for v in [
+        "subgrid 10px",
+        "[a] subgrid",
+        "10px subgrid",
+        "subgrid subgrid",
+        "subgrid repeat(2, 10px)",
+        "subgrid repeat(2, [a] 10px)",
+        "subgrid repeat(auto-fit, [a])",
+        "subgrid repeat(auto-fill, [a]) repeat(auto-fill, [b])",
+        "subgrid repeat(0, [a])",
+        "subgrid [span]",
+        "repeat(2, subgrid)",
+    ] {
+        assert!(with(v, track_list).is_none(), "{v}");
+    }
+    let t = with("subgrid [a] / 100px", grid_template).unwrap();
+    assert_eq!((t.rows.len(), t.columns.len()), (2, 1));
+    assert!(with("'a' / subgrid", grid_template).is_none());
+}
+
+#[test]
 fn grid_template_shorthand() {
     let t = with("100px 1fr / [a] 200px", grid_template).unwrap();
     assert_eq!((t.rows.len(), t.columns.len(), t.areas), (2, 2, None));

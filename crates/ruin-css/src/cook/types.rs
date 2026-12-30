@@ -945,7 +945,7 @@ mod values {
         }
         enum LengthAuto { Auto, Length(a) }
         enum Size { Auto, None, Length(a), MinContent, MaxContent, FitContent, Stretch, Content, TwoRows }
-        enum Track { Single(a), Repeat(a, b), Names(a) }
+        enum Track { Single(a), Repeat(a, b), Names(a), Subgrid }
         struct GridAreas { rows, columns, areas }
         enum TrackSize { MinMax(a, b), FitContent(a) }
         enum GridLine { Auto, Line(a), Span(a), Named(a) }

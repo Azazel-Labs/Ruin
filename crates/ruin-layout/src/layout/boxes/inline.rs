@@ -1102,7 +1102,13 @@ impl<M: Measure> View<'_, M> {
         } else if cell {
             self.text_baseline(kid, last, false, DEPTH)
         } else if depth > 0 {
-            self.text_baseline(kid, last, false, depth - 1)
+            // A flex or grid container has its first item's even where that has no text.
+            let of_item = !last
+                && matches!(
+                    style.display,
+                    crate::flow::Display::Flex | crate::flow::Display::Grid | crate::flow::Display::GridLanes
+                );
+            self.text_baseline(kid, last, of_item, depth - 1)
         } else {
             None
         };

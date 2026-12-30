@@ -196,7 +196,7 @@ pub fn details(page: &Document, node: NodeId) -> Details {
                     "gap",
                     format!(
                         "{} {}",
-                        css::length(&s.row_gap),
+                        s.row_gap.as_ref().map_or_else(|| "normal".into(), css::length),
                         s.column_gap.as_ref().map_or_else(|| "normal".into(), css::length)
                     ),
                 ),
