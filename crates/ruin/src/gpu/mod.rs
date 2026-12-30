@@ -986,16 +986,20 @@ impl Renderer {
         let samples3d = self.shared.samples3d.load(std::sync::atomic::Ordering::Relaxed);
         let (shared3d, timer) = (self.shared.view3d.get(), self.timer.as_ref());
         (self.views3d).draw_in_scenes(&self.device, shared3d, encoder, timer, samples3d);
-        // The root pass draws into the kept frame, when there is one.
-        let kept = world.is_none().then(|| self.retained_for(target.texture())).flatten();
-        let mut retained = match kept {
-            Some(_) => self.retained.take(),
-            None => None,
-        };
-        let Some(bind0) = &self.bind0 else { return };
         // A layer target is drawn again only when a pass drawn into it changed since the last render.
         self.target_changed.clear();
         self.target_changed.extend_from_slice(self.core.targets_changed());
+        // The root pass draws into the kept frame, when there is one. How much of it changed is known from here.
+        let kept = world.is_none().then(|| self.retained_for(target.texture())).flatten();
+        let mut retained = match kept {
+            Some(_) => self.retained.take(),
+            None => {
+                // The texture stays, with its pipelines, for the next small change, without this frame's.
+                self.retained.iter_mut().for_each(|r| r.drawn = false);
+                None
+            }
+        };
+        let Some(bind0) = &self.bind0 else { return };
         let root_size = target.texture().size();
         // The kept frame is drawn again only where it changed, each piece over the backdrop; any other, whole.
         // A backdrop of the root pass, kept, is only composited; one not drawn from this frame's texture yet would be
@@ -1398,7 +1402,7 @@ impl Renderer {
         }
         self.runs = runs;
         // The kept frame, into the target.
-        if let Some(r) = &mut retained {
+        if let Some(mut r) = retained {
             encoder.push_debug_group("kept frame to target");
             let span =
                 (self.timer.as_ref()).and_then(|tm| tm.begin_span(encoder, GpuPass::KeptCopy, "kept frame to target"));
@@ -1408,8 +1412,8 @@ impl Renderer {
             }
             encoder.pop_debug_group();
             r.drawn = true;
+            self.retained = Some(r);
         }
-        self.retained = retained;
         if let Some(timer) = &mut self.timer {
             encoder.push_debug_group("gpu timing");
             timer.end_frame(&self.device, encoder);

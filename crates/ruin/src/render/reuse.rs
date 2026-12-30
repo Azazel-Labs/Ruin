@@ -20,7 +20,10 @@ use crate::Change;
 use ruin_css::sort::Starts as _;
 
 mod damage;
-
+#[cfg(any(feature = "wgpu", feature = "wgpu-30"))]
+pub(crate) use damage::BUSY;
+#[cfg(test)]
+pub(crate) use damage::PROBE;
 pub(crate) use damage::RootDamage;
 
 /// The most changes noted between looks; past that, every pass counts as changed.

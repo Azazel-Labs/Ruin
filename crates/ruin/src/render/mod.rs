@@ -130,6 +130,8 @@ pub(crate) use recorder::{read_report, write_report};
 use records::*;
 pub use render_core::*;
 pub use report::*;
+#[cfg(any(feature = "wgpu", feature = "wgpu-30"))]
+pub(crate) use reuse::BUSY;
 use reuse::Reuse;
 pub use saves::SavedCapture;
 pub(crate) use saves::Saves;

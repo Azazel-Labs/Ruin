@@ -1878,12 +1878,19 @@ instance of the root pass draws (its quad inside its clip's bounds) and, at each
 changed (`RenderCore::set_root_damage`, `RenderCore::root_damage`): an instance whose records were written, where it
 was and where it is now; one that follows the clock, where it is; the composite of a layer that changed, where it is.
 Those are padded, merged into at most six rectangles (past 36, gathered first into a 6 by 6 grid of the frame, so
-merging costs the same however many change, and given up as soon as they cover half of it), and the root pass is
+merging costs the same however many change, and given up as soon as they cover half of it, or when what all of it shades
+is estimated to cost less than the pieces, their many short runs of instances and the copy), and the root pass is
 drawn again only inside them, each over the backdrop, with only the instances whose place meets the rectangle
 (`RenderCore::root_runs_in`): a hovered button draws its own ten instances, not the page's fourteen hundred. What the core can't place is the whole frame: a build, other items or uniforms in the root pass, a
 view that moved (a scroll), an atlas upload, another clear color, a host's image, canvas or effect, a backdrop, an
 instance seen in perspective, a shadow a transition sizes, or damage past half the frame. A counter, a hover or a
-caret then shades a few small rectangles and a copy instead of the whole window. `ruin::gpu`'s `retained_frames`
+caret then shades a few small rectangles and a copy instead of the whole window. Where most of the page changes frame
+after frame (after four in a row: a scroll, a page of live numbers), or the target's size does (from the first: a window
+being resized would need a texture for every frame), the frame isn't kept: it's drawn whole, straight into the target,
+without the copy, and the next small change draws it whole into the kept texture once. Nor does the core
+then work out where each change draws, which would take as long as drawing it: it only counts the instances written, and
+looks again once at most 18 were, and every sixteenth frame however many were. A page that swaps between
+changing all over and changing in one place on every single frame gains nothing from this, and takes a few percent longer. `ruin::gpu`'s `retained_frames`
 tests compare kept frames with fresh ones pixel for pixel, through patches, animations, scrolling and every example.
 
 **Filters are passes the size of the element.** `filter` draws the element into a layer of its own, covering what

@@ -8,6 +8,7 @@ mod background_space;
 mod children_spliced;
 
 mod animation_buffers;
+mod busy_pages;
 mod capture;
 mod capture_findings;
 mod capture_replay;

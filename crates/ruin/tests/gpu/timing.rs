@@ -27,7 +27,7 @@ const VIEW: Viewport = Viewport {
 };
 
 /// What `get` gives once it gives something, which takes it a moment at most.
-fn until<T>(mut get: impl FnMut() -> Option<T>) -> T {
+pub(crate) fn until<T>(mut get: impl FnMut() -> Option<T>) -> T {
     let start = std::time::Instant::now();
     loop {
         if let Some(got) = get() {

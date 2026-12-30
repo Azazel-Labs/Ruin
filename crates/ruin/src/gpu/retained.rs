@@ -1,9 +1,18 @@
 //! A frame kept from render to render ([`Renderer::set_retained`]): the root pass draws into a texture of the
 //! renderer's own, again only where the core says it may have changed ([`RenderCore::root_damage`]), and the
-//! texture is copied into the target, or drawn into one that takes no copies.
+//! texture is copied into the target, or drawn into one that takes no copies. While most of the page changes, frame
+//! after frame, it's drawn straight into the target instead ([`straight`]).
 
 use crate::Change;
 use crate::gpu::{Renderer, texture_desc};
+use crate::render::{BUSY, PassItem};
+
+/// Whether a frame is drawn straight into the target rather than kept, `big` being how many in a row, with this one,
+/// changed most of the page, and `fits` whether the kept texture is the target's size: a window being resized would
+/// need another for each frame.
+fn straight(big: u32, fits: bool) -> bool {
+    big > if fits { BUSY } else { 0 }
+}
 
 /// The kept frame, and what fills the backdrop under what's drawn again in it.
 pub(crate) struct Retained {
@@ -242,7 +251,8 @@ impl Show {
 impl Renderer {
     /// Keeps the frame from render to render and draws it again only where the page may have changed, copying it
     /// into the target, or stops. That saves the GPU most of a frame when little changes (a counter, a hover, a
-    /// caret). It's used while there's a backdrop ([`Renderer::set_backdrop`]) and the target is the renderer's
+    /// caret). While most of it changes, frame after frame, or the target's size does, frames are drawn whole, straight
+    /// into the target. It's used while there's a backdrop ([`Renderer::set_backdrop`]) and the target is the renderer's
     /// format (or that with or without sRGB encoding, where it can be copied into, `COPY_DST`; one that can't is drawn
     /// into); a frame is drawn whole otherwise, as it is when this is off, the default. Leave it off when drawing over a
     /// frame of the host's.
@@ -264,14 +274,17 @@ impl Renderer {
             false => target.format() == self.format,
         };
         let usable = self.retain && self.backdrop.is_some() && fits;
-        if !usable {
-            if let Some(r) = &mut self.retained {
-                r.drawn = false;
-            }
+        let size = target.size();
+        let fits = self.retained.as_ref().is_some_and(|r| r.texture.size() == size);
+        // A target of the other encoding is only copied into, and one with a backdrop over it may take no copies out.
+        let straight = straight(self.core.root_mostly_changed(), fits)
+            && target.format() == self.format
+            && !(self.core.passes().first())
+                .is_some_and(|root| root.items.iter().any(|item| matches!(item, PassItem::Backdrop(_))));
+        if !usable || straight {
             return None;
         }
-        let size = target.size();
-        if self.retained.as_ref().is_none_or(|r| r.texture.size() != size) {
+        if !fits {
             let mut new = Retained::new(&self.device, self.format, size);
             // Another size draws with the same pipelines.
             if let Some(old) = self.retained.take() {
@@ -282,5 +295,19 @@ impl Renderer {
             self.retained = Some(new);
         }
         self.retained.as_mut()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frames_that_change_most_of_the_page_are_drawn_straight_after_a_few() {
+        assert!(!straight(0, true) && !straight(1, true) && !straight(BUSY, true));
+        assert!(straight(BUSY + 1, true));
+        // At another size, from the first; a small change has the frame kept from there.
+        assert!(straight(1, false));
+        assert!(!straight(0, false));
     }
 }
