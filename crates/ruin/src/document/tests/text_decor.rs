@@ -279,6 +279,36 @@ fn an_underline_is_one_line_through_the_elements_in_it() {
     assert_eq!(lines[0].h, plain[0].h);
 }
 
+/// An item of a flexbox or a grid is a block, whatever its `display`: the line from around it goes by its own font there.
+/// An element with no box is still among the text it's in.
+#[test]
+fn an_underline_from_around_an_item_goes_by_the_items_font() {
+    let line = |display: &str, tag: &str| {
+        let doc = page(&format!(
+            "<style>main {{ display: {display}; text-decoration: underline #0000ff }}
+             {tag} {{ font-size: 80px }}</style><main><{tag}>MM</{tag}></main>"
+        ));
+        let lines = fills(&doc, 0x0000ff);
+        assert_eq!(lines.len(), 1, "{display} {tag}: {lines:?}");
+        (lines[0].y, lines[0].h)
+    };
+    let block = line("block", "div").1;
+    assert!(block > 3.0, "{block}");
+    for display in ["flex", "grid"] {
+        assert_eq!(line(display, "span"), line(display, "div"), "{display}");
+        assert_eq!(line(display, "span").1, block, "{display}");
+    }
+    assert!(line("block", "span").1 < block);
+
+    let raised = |inner: &str| {
+        let doc = page(&format!(
+            "<style>u {{ text-decoration: underline #0000ff }} i {{ display: contents }}</style><p>MM<sup>{inner}</sup></p>"
+        ));
+        fills(&doc, 0x0000ff)
+    };
+    assert_eq!(raised("<i><u>M</u></i>"), raised("<u>M</u>"));
+}
+
 /// A negative margin that puts letters past the line's end leaves the line under them; the spaces that hang there have none.
 #[test]
 fn an_underline_goes_on_under_letters_past_the_lines_end() {
