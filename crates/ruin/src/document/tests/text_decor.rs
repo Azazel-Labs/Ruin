@@ -279,6 +279,22 @@ fn an_underline_is_one_line_through_the_elements_in_it() {
     assert_eq!(lines[0].h, plain[0].h);
 }
 
+/// A negative margin that puts letters past the line's end leaves the line under them; the spaces that hang there have none.
+#[test]
+fn an_underline_goes_on_under_letters_past_the_lines_end() {
+    let width = |inner: &str| {
+        let doc = page(&format!(
+            "<p style='margin: 0; text-align: right'><u style='text-decoration: underline #0000ff'>{inner}</u></p>"
+        ));
+        fills(&doc, 0x0000ff).iter().map(|r| r.w).sum::<f32>()
+    };
+    let word = width("MMMM");
+    assert!(word > 10.0);
+    assert_eq!(width("<span style='margin-right: -20px'>MMMM</span>"), word);
+    assert_eq!(width("<span style='margin-left: -20px'>MMMM</span>"), word);
+    assert_eq!(width("MMMM "), word);
+}
+
 #[test]
 fn lines_go_beside_pictures_and_inline_blocks_and_not_under_them() {
     let block = "<i style='display: inline-block; width: 30px; height: 10px'></i>";
