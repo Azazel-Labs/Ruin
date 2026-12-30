@@ -5,5 +5,8 @@ build-std-features = ["optimize_for_size"]
 
 # A generic function that several of Ruin's crates use is compiled once for them all, as it is without optimizations,
 # rather than once in each: that was 86 kB of the program.
+#
+# And fewer functions are copied into those that call them (225 is what the compiler takes for `opt-level = 2`), which makes
+# the program 0.7 MB smaller. It does the same work in fewer instructions, too.
 [target.mipsel-sony-psp-std]
-rustflags = ["-Zshare-generics=y"]
+rustflags = ["-Zshare-generics=y", "-Cllvm-args=-inline-threshold=100"]
