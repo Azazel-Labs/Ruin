@@ -12,6 +12,7 @@ use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use super::*;
 use crate::cook::wire::{Chain, Reader, Wire, Writer, read_chain, write_chain};
 use crate::hash::FastSet;
+use crate::style::WEB;
 use crate::style::address;
 use crate::style::media::{Group, QueryList};
 
@@ -165,16 +166,19 @@ impl Place {
         }
     }
 
-    /// The same place, on a page of the web's when `web`: one that the browser component shows, and that was written for
+    /// The same place, on a page of the web's when `web`, which takes the feature of that name: one that the browser component shows, and that was written for
     /// browsers. Its sheets, and those they import, may have rules that no standard has but such pages count on, such as
     /// those for `::-webkit-scrollbar`. A page written for Ruin is told what to write instead.
     pub fn on_web(self, web: bool) -> Place {
-        Place { web, ..self }
+        Place {
+            web: web && WEB,
+            ..self
+        }
     }
 
     /// Whether the sheet's page is one of the web's ([`Place::on_web`]).
     pub fn is_on_web(&self) -> bool {
-        self.web
+        WEB && self.web
     }
 
     /// The sheet's address, which the addresses in it are from. `None` for the page's own, and for a sheet a host made.

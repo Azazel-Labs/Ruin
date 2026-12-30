@@ -1,6 +1,7 @@
 //! What the `::-webkit-scrollbar` rules of a page of the web's make of a scroll container's scroll bars.
 
 use super::{ComputedStyle, Display};
+use crate::style::WEB;
 use crate::style::values::{LengthCtx, Root, Size};
 use std::sync::Arc;
 
@@ -125,7 +126,8 @@ impl WebBars {
 impl ComputedStyle {
     /// The scroll bars that a page of the web's gives this scroll container with `::-webkit-scrollbar` rules, in place of
     /// Ruin's: only the browser component's pages have any.
+    #[inline]
     pub fn web_bars(&self) -> Option<&WebBars> {
-        self.generated.as_ref()?.bars.as_deref()
+        self.generated.as_ref().filter(|_| WEB)?.bars.as_deref()
     }
 }
