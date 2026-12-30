@@ -302,3 +302,18 @@ fn lines_go_beside_pictures_and_inline_blocks_and_not_under_them() {
         assert!((both[1].x - both[0].x - both[0].w - 30.0).abs() < 0.01, "{both:?}");
     }
 }
+
+#[test]
+fn an_underline_a_raised_element_gives_itself_is_raised_with_it() {
+    let last = |css: &str| {
+        let doc = page(&format!(
+            "<style>p {{ text-decoration: underline #0000ff }}</style><p>MM<sup style='{css}'>M</sup></p>"
+        ));
+        let lines = fills(&doc, 0x0000ff);
+        (lines[0].y, lines[lines.len() - 1].y)
+    };
+    let (text, raised) = last("");
+    assert_eq!(text, raised);
+    let (text, raised) = last("text-decoration: underline #0000ff");
+    assert!(raised < text - 2.0, "{raised} {text}");
+}

@@ -98,7 +98,13 @@ impl Builder<'_> {
     pub(crate) fn decorating(&self, node: NodeId, lines: &[Option<Arc<Decoration>>; 3]) -> NodeId {
         let mut by = node;
         while let Some(parent) = self.tree.node(by).parent().filter(|&p| self.has_lines(p, lines)) {
-            if !self.styles.get(by).is_some_and(|s| s.display.is_inline()) {
+            // Lines an element gives itself are its own, though they look like those of what it's in.
+            let own = |s: &ComputedStyle| {
+                let on = s.text_decoration_line;
+                let on = [on.underline, on.overline, on.line_through];
+                lines.iter().zip(on).any(|(line, on)| on && line.is_some())
+            };
+            if !self.styles.get(by).is_some_and(|s| s.display.is_inline() && !own(s)) {
                 break;
             }
             by = parent;
