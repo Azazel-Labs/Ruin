@@ -413,18 +413,7 @@ fn html_of_xhtml(xml: &str) -> String {
             rest = after;
             continue;
         }
-        // The tag's end, past any `>` in a quoted value.
-        let mut quote = None;
-        let end = rest.char_indices().find_map(|(i, c)| {
-            match (quote, c) {
-                (Some(q), c) if q == c => quote = None,
-                (None, '"' | '\'') => quote = Some(c),
-                (None, '>') => return Some(i),
-                _ => {}
-            }
-            None
-        });
-        let Some(end) = end else { break };
+        let Some(end) = tag_end(rest) else { break };
         let tag = &rest[1..end];
         let name: &str = tag
             .split(|c: char| c.is_whitespace() || c == '/')
@@ -449,6 +438,20 @@ fn html_of_xhtml(xml: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// Where the tag that `html` starts with ends, past any `>` in a quoted value.
+fn tag_end(html: &str) -> Option<usize> {
+    let mut quote = None;
+    html.char_indices().find_map(|(i, c)| {
+        match (quote, c) {
+            (Some(q), c) if q == c => quote = None,
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '>') => return Some(i),
+            _ => {}
+        }
+        None
+    })
 }
 
 /// The text of an XML element that holds nothing else: without its comments, its entities read, and its CDATA as it is.
@@ -493,13 +496,35 @@ fn text_of_xml(xml: &str) -> String {
     out
 }
 
-/// `html` with the `<html>` and `<body>` tags that HTML lets a page leave out, where a browser starts the two: after the
-/// doctype, and before the first thing a head can't hold. Ruin has no root or body for a page that doesn't write one,
-/// which is known, and would fail every such test whatever it's about.
+/// `html` with the `<html>`, `<head>` and `<body>` tags that HTML lets a page leave out, where a browser starts them:
+/// after the doctype, and before the first thing a head can't hold. Ruin has no root, head or body for a page that
+/// doesn't write one, which is known, and would fail every such test whatever it's about.
 fn with_root_and_body(html: &str) -> String {
-    let html = with_body(html);
-    if tags(&html, "html").next().is_some() {
+    let html = with_root(&with_body(html));
+    if tags(&html, "head").next().is_some() {
         return html;
+    }
+    // Where a tag is in it, from after its `<`.
+    let at = |name| {
+        tags(&html, name)
+            .next()
+            .map(|t| t.as_ptr() as usize - html.as_ptr() as usize)
+    };
+    let (Some(root), Some(body)) = (at("html"), at("body")) else {
+        return html;
+    };
+    let head = root + tag_end(&html[root..]).map_or(html.len() - root, |e| e + 1);
+    if head >= body {
+        return html;
+    }
+    let (start, after) = (&html[..head], &html[body - 1..]);
+    format!("{start}<head>{}</head>{after}", &html[head..body - 1])
+}
+
+/// `html` with the `<html>` tag alone (see [`with_root_and_body`]).
+fn with_root(html: &str) -> String {
+    if tags(html, "html").next().is_some() {
+        return html.to_string();
     }
     let mut at = 0;
     loop {
@@ -545,7 +570,7 @@ fn with_body(html: &str) -> String {
                     html[at + e..].find('>').map_or(html.len(), |g| at + e + g + 1)
                 })
             }
-            n if HEAD.contains(&n) => after(">"),
+            n if HEAD.contains(&n) => tag_end(next).map_or(html.len(), |e| at + e + 1),
             _ => break,
         };
     }
@@ -1231,18 +1256,20 @@ mod tests {
         );
         assert_eq!(with_body("<head></head>x"), "<head></head><body>x");
         assert_eq!(with_body("<BODY class=a>x"), "<BODY class=a>x");
-        // And its root, after the doctype and what's said before it.
+        assert_eq!(with_body("<meta content='a > b'>x"), "<meta content='a > b'><body>x");
+        // And its root and head, after the doctype and what's said before it.
         for (page, full) in [
             (
                 "<!DOCTYPE html>\n<!-- a > b --> <p>x",
-                "<!DOCTYPE html>\n<!-- a > b --><html> <body><p>x",
+                "<!DOCTYPE html>\n<!-- a > b --><html><head> </head><body><p>x",
             ),
-            ("<title>t</title>x", "<html><title>t</title><body>x"),
+            ("<title>t</title>x", "<html><head><title>t</title></head><body>x"),
             (
                 "<!doctype html><HTML lang=en><body>x",
-                "<!doctype html><HTML lang=en><body>x",
+                "<!doctype html><HTML lang=en><head></head><body>x",
             ),
-            ("", "<html><body>"),
+            ("<html><head></head><body>x", "<html><head></head><body>x"),
+            ("", "<html><head></head><body>"),
         ] {
             assert_eq!(with_root_and_body(page), full);
         }
