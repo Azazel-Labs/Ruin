@@ -70,16 +70,20 @@ impl Builder<'_> {
         // What has an element's style in the first line stands for it.
         let line = parent(node).filter(|&p| first && tree.generated(p)[LINE] == Some(node));
         let (mut by, mut node) = (0.0, line.unwrap_or(node));
-        while let Some(style) = of(node).filter(|s| s.display.is_inline()) {
+        let lines = |n: NodeId, s: &ComputedStyle| match first && tree.generated(n)[LINE].is_some() {
+            true => s.display.is_inline(),
+            false => in_line(styles, tree, n),
+        };
+        while let Some(style) = of(node).filter(|s| lines(node, s)) {
             // The line itself is in its block, whatever that is.
-            let block = first && !styles.get(node).is_some_and(|s| s.display.is_inline());
+            let block = first && !in_line(styles, tree, node);
             let outer = if block {
                 styles.get(node)
             } else {
                 parent(node).and_then(of)
             };
             let Some(outer) = outer else { break };
-            if style.vertical_align != VerticalAlign::Baseline {
+            if style.vertical_align != VerticalAlign::Baseline && !styles.unboxed(node) {
                 let own = own_align(self.engine, style, outer, AlignOf::Text);
                 if own.edge != Edge::None {
                     return (by, Some(node));
@@ -104,7 +108,7 @@ impl Builder<'_> {
                 let on = [on.underline, on.overline, on.line_through];
                 lines.iter().zip(on).any(|(line, on)| on && line.is_some())
             };
-            if !self.styles.get(by).is_some_and(|s| s.display.is_inline() && !own(s)) {
+            if !in_line(self.styles, self.tree, by) || self.styles.get(by).is_some_and(own) {
                 break;
             }
             by = parent;
@@ -127,4 +131,12 @@ impl Builder<'_> {
             lines.iter().zip(own).any(same)
         })
     }
+}
+
+/// Whether `node` is among the text of the block it's in: an inline element, but not one that's an item of a flexbox or a
+/// grid, or an element with no box of its own that's laid out in either.
+fn in_line(styles: &Styles, tree: &Tree, node: NodeId) -> bool {
+    let inline = styles.unboxed(node) || styles.get(node).is_some_and(|s| s.display.is_inline());
+    let around = || styles.box_parent(tree, node).and_then(|p| styles.get(p));
+    inline && around().is_some_and(|p| p.display.lays_out_text())
 }
