@@ -14,12 +14,12 @@ fn off(way: Vec3, side: Vec3, deg: f32) -> Vec3 {
 }
 
 #[track_caller]
-fn about(a: f32, b: f32) {
+pub(super) fn about(a: f32, b: f32) {
     assert!((a - b).abs() < 0.02 * b.abs().max(1.0), "{a} isn't {b}");
 }
 
 /// Handles that change `value` through `draw`.
-fn held<T: Clone, F: FnMut(&mut GizmoFrame<'_, '_, '_>, &mut T) -> Edit<T>>(
+pub(super) fn held<T: Clone, F: FnMut(&mut GizmoFrame<'_, '_, '_>, &mut T) -> Edit<T>>(
     mut value: T,
     mut draw: F,
 ) -> Own<impl FnMut(&mut GizmoFrame<'_, '_, '_>) -> (Edit<T>, T)> {

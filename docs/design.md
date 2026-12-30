@@ -2750,7 +2750,7 @@ document mutations, `ruin::bind`, immediate mode, retained widgets, or an engine
 ## C API and front ends
 
 The generated [C header](../crates/ruin-capi/include/ruin.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `RUIN_ABI_VERSION` against the linked library (currently 26). Breaking API changes are allowed
+requirement. Check `RUIN_ABI_VERSION` against the linked library (currently 27). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
 Both authoring paths exist: retained markup/tree APIs and the ImGui-style `RuinIm` callback builder. The latter

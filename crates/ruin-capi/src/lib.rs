@@ -204,6 +204,9 @@ pub mod charts3d;
 pub mod handles3d;
 
 #[cfg(feature = "views3d")]
+pub mod volumes3d;
+
+#[cfg(feature = "views3d")]
 pub mod orbit3d;
 
 #[cfg(feature = "gpu")]
@@ -231,4 +234,4 @@ mod parity;
 
 /// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 /// contract changes incompatibly. Compare it with [`ruin_abi_version`](ffi::ruin_abi_version).
-pub const RUIN_ABI_VERSION: u32 = 26;
+pub const RUIN_ABI_VERSION: u32 = 27;

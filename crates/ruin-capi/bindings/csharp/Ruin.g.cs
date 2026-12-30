@@ -3326,7 +3326,8 @@ namespace Ruin
     /// its content box in CSS pixels. `over` is whether the pointer is over the view with nothing else covering it there, at `x`
     /// and `y` in it; a press that began in the view keeps it true past the view's edge. `down` is its button, or a finger.
     /// `reach` is how many pixels off a handle still takes it, 0 for 5. `step_key` is the key that turns steps on or off (Ctrl),
-    /// and `fine` the one that drags a tenth as far (Shift).
+    /// `fine` the one that drags a tenth as far (Shift), and `from_middle` the one that moves the side across from a dragged one as
+    /// far the other way (Alt).
     ///
     /// The pointer can move on before a frame reads this, or the button go down and up again. So `pressed` is whether the button
     /// went down in the view since it was last drawn, and `pressed_x` and `pressed_y` are where: a handle is taken there.
@@ -3352,6 +3353,7 @@ namespace Ruin
         public byte released;
         public byte step_key;
         public byte fine;
+        public byte from_middle;
     }
 
     /// <summary>
@@ -3376,7 +3378,8 @@ namespace Ruin
     /// (0 for 0.5), `turn_step` in degrees (0 for 15) and `scale_step` in shares of the size it was (0 for 0.1), each under 0
     /// for none; with `grid` moves go to multiples of the step rather than by steps from where it was. `size` is how long its
     /// arms are in pixels, at any distance (0 for 90), and `readout` how high the amount dragged is written beside it (0 for 13
-    /// pixels, under 0 for not at all).
+    /// pixels, under 0 for not at all). `locked` is the gizmo's axes that nothing may change along, `RUIN_LOCKED_X`, `_Y` and `_Z`
+    /// or'ed together: their handles aren't drawn, nor those that would change them among others.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public unsafe partial struct RuinTransformGizmo
@@ -3392,6 +3395,7 @@ namespace Ruin
         public float size;
         public float readout;
         public RuinGizmoColors colors;
+        public uint locked;
         public byte grid;
     }
 
@@ -3402,7 +3406,9 @@ namespace Ruin
     /// `size` is how wide it is in pixels, however far off (0 for 10). `color` and `hot`, the color while it's hovered or
     /// dragged, are straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. What moves goes by `step` scene units, and what
     /// turns, as a ring does, by `turn_step` degrees, each 0 for no steps; with `grid` they go to multiples of the step.
-    /// `readout` is how high the amount dragged is written beside it (0 for 13 pixels, under 0 for not at all).
+    /// `readout` is how high the amount dragged is written beside it (0 for 13 pixels, under 0 for not at all). `locked` is what
+    /// stays as it is, `RUIN_LOCKED_` values or'ed together, along the axes of what the handles are on (a box's own, once it's
+    /// turned): a side's handle isn't drawn, and a point keeps where it is along an axis whose two sides are locked.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public unsafe partial struct RuinHandleStyle
@@ -3415,6 +3421,7 @@ namespace Ruin
         public float readout;
         public uint color;
         public uint hot;
+        public uint locked;
         public byte grid;
     }
 
@@ -3738,6 +3745,34 @@ namespace Ruin
         public float* amounts;
         public uint squares_x;
         public uint squares_z;
+    }
+
+    // volumes3d ---------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A shape round the line from `a` to `b`, `radius_a` round it at `a` and `radius_b` at `b`: a cylinder, a cone, a capsule.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinRod3d
+    {
+        public RuinVec3 a;
+        public RuinVec3 b;
+        public float radius_a;
+        public float radius_b;
+    }
+
+    /// <summary>
+    /// Which handles a perimeter volume has, and how they look. All zeros is every one, as Ruin draws them. `crossed` is its
+    /// outline's color while that crosses itself, straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. `off` turns
+    /// kinds of handles off, `RUIN_PRISM_NO_` values or'ed together: they aren't drawn, and can't be dragged. What `style` has
+    /// locked is of the volume's own axes.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinPrismGizmo
+    {
+        public RuinHandleStyle style;
+        public uint crossed;
+        public uint off;
     }
 
     // orbit3d -----------------------------------------------------------------------------------------------------
@@ -4701,7 +4736,7 @@ namespace Ruin
         /// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
         /// contract changes incompatibly. Compare it with `ruin_abi_version`.
         /// </summary>
-        public const uint RUIN_ABI_VERSION = 26;
+        public const uint RUIN_ABI_VERSION = 27;
 
         // ffi -----------------------------------------------------------------------------------------------------
         //
@@ -14185,6 +14220,56 @@ namespace Ruin
         public const uint RUIN_HANDLE_CONE = 2;
 
         /// <summary>
+        /// Nothing gets longer or moves toward +x.
+        /// </summary>
+        public const uint RUIN_LOCKED_X_HIGH = 1;
+
+        /// <summary>
+        /// Nothing does toward -x.
+        /// </summary>
+        public const uint RUIN_LOCKED_X_LOW = 2;
+
+        /// <summary>
+        /// Nothing does toward +y.
+        /// </summary>
+        public const uint RUIN_LOCKED_Y_HIGH = 4;
+
+        /// <summary>
+        /// Nothing does toward -y: a box's floor stays where it is.
+        /// </summary>
+        public const uint RUIN_LOCKED_Y_LOW = 8;
+
+        /// <summary>
+        /// Nothing does toward +z.
+        /// </summary>
+        public const uint RUIN_LOCKED_Z_HIGH = 16;
+
+        /// <summary>
+        /// Nothing does toward -z.
+        /// </summary>
+        public const uint RUIN_LOCKED_Z_LOW = 32;
+
+        /// <summary>
+        /// Nothing changes along x.
+        /// </summary>
+        public const uint RUIN_LOCKED_X = 3;
+
+        /// <summary>
+        /// Nothing changes along y.
+        /// </summary>
+        public const uint RUIN_LOCKED_Y = 12;
+
+        /// <summary>
+        /// Nothing changes along z.
+        /// </summary>
+        public const uint RUIN_LOCKED_Z = 48;
+
+        /// <summary>
+        /// Nothing changes: it's drawn without handles.
+        /// </summary>
+        public const uint RUIN_LOCKED_ALL = 63;
+
+        /// <summary>
         /// Makes a viewport's gizmos. Free them with `ruin_gizmos_free`.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
@@ -14201,8 +14286,8 @@ namespace Ruin
 
         /// <summary>
         /// Writes to `out_input` what the pointer of `user` (1 to 8) does in 3D view `node`: where it is in the view, whether it's
-        /// pressed, where it went down and came up since the view was last drawn, and whether Ctrl or Command (steps) and Shift
-        /// (fine movement) are held. The pointer is over the view while the view itself is what it's over, not a button on it, and
+        /// pressed, where it went down and came up since the view was last drawn, and whether Ctrl or Command (steps), Shift
+        /// (fine movement) and Alt (from the middle) are held. The pointer is over the view while the view itself is what it's over, not a button on it, and
         /// from a press on the view until it's let go. A node that isn't a 3D view that's been laid out returns
         /// `RUIN_ERROR_STATE`.
         ///
@@ -14313,7 +14398,7 @@ namespace Ruin
         /// <summary>
         /// Draws a box from `bounds[0]`, its least corner, to `bounds[1]`, moved, turned and scaled by `place`, with a handle on each
         /// side that moves that side: a trigger, a collider, a room. A side stops at the one across from it. `out_before` takes two
-        /// points as well. The rest is as for `ruin_gizmos_axis`.
+        /// points as well. `ruin_gizmos_bounds_by` has handles on its corners too. The rest is as for `ruin_gizmos_axis`.
         ///
         /// Safety:
         /// As `ruin_gizmos_axis`, with the two points of `bounds` for the value; `out_before` is null or two writable points.
@@ -15343,6 +15428,178 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinEdit ruin_gizmos_spline(RuinGizmos* gizmos, ulong id, RuinKnot3d* knots, nuint count, RuinPolyline ends, RuinVec3 on, RuinHandleStyle* style, RuinKnot3d* out_before);
+
+        // volumes3d -----------------------------------------------------------------------------------------------
+        //
+        // Handles that shape volumes: a box by its corners, a cylinder, a capsule, a cone, and a perimeter volume, which is an outline on
+        // the floor and how high it stands. They're called as the other handles are, between `ruin_gizmos_begin` and `ruin_gizmos_end`:
+        //
+        //     RuinVec3 points[64] = {{0, 0, 0}, {4, 0, 0}, {4, 0, 3}, {0, 0, 3}};  // room for the corners that are added
+        //     size_t count = 4;
+        //     float height = 2;
+        //     RuinVec3 up = {0, 1, 0};
+        //     // Each frame, a null style having every handle:
+        //     RuinEdit edit = ruin_gizmos_prism(gizmos, 9, place, points, &count, 64, up, &height, NULL);
+        //     if (edit.phase == RUIN_EDIT_ENDED) { /* one undo step: from ruin_gizmos_prism_before to what it is now */ }
+        //     // When Delete is pressed:
+        //     size_t corner;
+        //     if (ruin_gizmos_picked_corner(gizmos, 9, &corner)) { /* take points[corner] out, if more than three are left */ }
+
+        /// <summary>
+        /// A box has a handle on each side.
+        /// </summary>
+        public const uint RUIN_BOX_HANDLES_SIDES = 0;
+
+        /// <summary>
+        /// A box has a handle on each corner, which moves two of the sides that meet there: those that face the camera least.
+        /// </summary>
+        public const uint RUIN_BOX_HANDLES_CORNERS = 1;
+
+        /// <summary>
+        /// A box has a handle on each side and each corner.
+        /// </summary>
+        public const uint RUIN_BOX_HANDLES_ALL = 2;
+
+        /// <summary>
+        /// A perimeter volume's corners can't be dragged.
+        /// </summary>
+        public const uint RUIN_PRISM_NO_CORNERS = 1;
+
+        /// <summary>
+        /// Its walls can't be.
+        /// </summary>
+        public const uint RUIN_PRISM_NO_WALLS = 2;
+
+        /// <summary>
+        /// A drag from an edge of its floor doesn't add a corner.
+        /// </summary>
+        public const uint RUIN_PRISM_NO_ADDING = 4;
+
+        /// <summary>
+        /// A corner dragged onto the one beside it isn't taken out.
+        /// </summary>
+        public const uint RUIN_PRISM_NO_REMOVING = 8;
+
+        /// <summary>
+        /// Its top can't be dragged up and down.
+        /// </summary>
+        public const uint RUIN_PRISM_NO_TOP = 16;
+
+        /// <summary>
+        /// Its bottom can't be.
+        /// </summary>
+        public const uint RUIN_PRISM_NO_BOTTOM = 32;
+
+        /// <summary>
+        /// No corner of a perimeter volume, for `ruin_gizmos_pick_corner`.
+        /// </summary>
+        public static readonly nuint RUIN_NO_CORNER = unchecked((nuint)0xFFFFFFFFFFFFFFFFUL);
+
+        /// <summary>
+        /// Draws a box as `ruin_gizmos_bounds` does, with the handles `handles` says (`RUIN_BOX_HANDLES_`): on its sides, its corners or
+        /// both. With `from_middle` in the frame's input, the sides across from the ones dragged go as far the other way. The rest is
+        /// as for `ruin_gizmos_bounds`.
+        ///
+        /// Safety:
+        /// As `ruin_gizmos_bounds`.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_bounds_by(RuinGizmos* gizmos, ulong id, RuinTransform3d place, RuinVec3* bounds, uint handles, RuinHandleStyle* style, RuinVec3* out_before);
+
+        /// <summary>
+        /// Draws handles on a cylinder: one at each end that moves it, and four round its middle for how far round it is. It goes by
+        /// `radius_a`, and a drag makes `radius_b` the same. Of its own axes, which `style` can lock, y goes along it, `a` low and `b`
+        /// high, and each of the four has a side of x or z. With `from_middle` in the frame's input, the other end goes as far the
+        /// other way. The rest is as for `ruin_gizmos_axis`.
+        ///
+        /// Safety:
+        /// As `ruin_gizmos_axis`, with `cylinder` for the value.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_cylinder(RuinGizmos* gizmos, ulong id, RuinRod3d* cylinder, RuinHandleStyle* style, RuinRod3d* out_before);
+
+        /// <summary>
+        /// Draws handles on a capsule, as `ruin_gizmos_cylinder` does on a cylinder. Those at its ends are on its round caps, which go past
+        /// `a` and `b`.
+        ///
+        /// Safety:
+        /// As `ruin_gizmos_axis`, with `capsule` for the value.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_capsule(RuinGizmos* gizmos, ulong id, RuinRod3d* capsule, RuinHandleStyle* style, RuinRod3d* out_before);
+
+        /// <summary>
+        /// Draws handles on a cone, whole or with its top cut off (`ruin_view3d_cut_cone`): as `ruin_gizmos_cylinder` does, with four
+        /// round each end that isn't a tip.
+        ///
+        /// Safety:
+        /// As `ruin_gizmos_axis`, with `cone` for the value.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_cut_cone(RuinGizmos* gizmos, ulong id, RuinRod3d* cone, RuinHandleStyle* style, RuinRod3d* out_before);
+
+        /// <summary>
+        /// Draws handles on a perimeter volume: an outline of `count` `points` on its floor, standing `height` high along `up`, moved,
+        /// turned and scaled by `place`. Its corners go along the floor, and one dragged onto the corner beside it is taken out; its
+        /// walls go in and out; a drag from anywhere on an edge of its floor puts a new corner there; and its top and its bottom go up
+        /// and down. `gizmo` turns each of those off.
+        ///
+        /// A drag writes the outline to `points` and `count`, and `height`. `points` has room for `capacity`: with that many, no more
+        /// are added. Its outline is red while it crosses itself. Each frame of a drag makes it anew from how it was, so a host that
+        /// won't have that puts back the last one that didn't (`ruin_outline_crosses`), and the drag goes on. When a drag ends,
+        /// `ruin_gizmos_prism_before` has what it was. Fewer than three points, or a height under 0, fails. The rest is as for
+        /// `ruin_gizmos_axis`.
+        ///
+        /// Safety:
+        /// `gizmos` is null or live, and nothing else uses the document it draws in; `count` and `height` are null or readable and
+        /// writable; `points` is null or has room for `capacity` readable and writable points, the first `count` of them set; `gizmo`
+        /// is null or readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_prism(RuinGizmos* gizmos, ulong id, RuinTransform3d place, RuinVec3* points, nuint* count, nuint capacity, RuinVec3 up, float* height, RuinPrismGizmo* gizmo);
+
+        /// <summary>
+        /// The outline of the perimeter volume that `ruin_gizmos_prism` dragged last as it was when the drag began, its number of points
+        /// in `count` and its height in `out_height` when they're non-null: what an undo step keeps once it ends. Valid until the next
+        /// `ruin_gizmos_begin`, or the next call of this. Null when none was dragged.
+        ///
+        /// Safety:
+        /// `gizmos` is null or live; `count` and `out_height` are null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinVec3* ruin_gizmos_prism_before(RuinGizmos* gizmos, nuint* count, float* out_height);
+
+        /// <summary>
+        /// Whether a corner of perimeter volume `id` is picked, for an editor's Delete key, and which, in `out_corner` when it's
+        /// non-null. A press on a corner picks it, and one anywhere else in the view lets go of it.
+        ///
+        /// Safety:
+        /// `gizmos` is null or live; `out_corner` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_gizmos_picked_corner(RuinGizmos* gizmos, ulong id, nuint* out_corner);
+
+        /// <summary>
+        /// Picks corner `corner` of perimeter volume `id`, or with `RUIN_NO_CORNER` none of its corners. Once one is removed, the next
+        /// has its number.
+        ///
+        /// Safety:
+        /// `gizmos` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_gizmos_pick_corner(RuinGizmos* gizmos, ulong id, nuint corner);
+
+        /// <summary>
+        /// Whether the outline through `count` `points` crosses itself, seen along `up`, so that it has no inside to speak of. One that
+        /// only touches itself doesn't.
+        ///
+        /// Safety:
+        /// `points` points to `count` readable points, or is null when `count` is 0.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_outline_crosses(RuinVec3* points, nuint count, RuinVec3 up);
 
         // orbit3d -------------------------------------------------------------------------------------------------
         //

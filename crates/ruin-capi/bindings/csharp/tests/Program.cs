@@ -2,6 +2,7 @@
 // sizes, and a document driven as an engine drives one (input, events, text, the CPU renderer, a callback).
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
@@ -739,6 +740,31 @@ input { width: 200px; }
         Lamp(160, true);
         Lamp(160, false);
         Check(Math.Abs(lamp.range - 6) < 0.01f, $"the light reaches {lamp.range}");
+        var camp = new List<RuinVec3> { new(-4, -4, 0), new(4, -4, 0), new(4, 4, 0), new(-4, 4, 0) };
+        float high = 1;
+        var forward = new RuinVec3(0, 0, 1);
+        RuinEdit Camp(float x, float y, bool down, uint off = 0)
+        {
+            (input.x, input.y, input.down) = (x, y, down ? (byte)1 : (byte)0);
+            RuinEdit edit = default;
+            var gizmo = new RuinPrismGizmo { off = off };
+            gizmos.Draw(view, input, d => edit = gizmos.Prism(5, RuinTransform3d.At(default), camp, forward, ref high, gizmo));
+            return edit;
+        }
+        const uint flat = RuinNative.RUIN_PRISM_NO_TOP | RuinNative.RUIN_PRISM_NO_BOTTOM | RuinNative.RUIN_PRISM_NO_WALLS;
+        Camp(120, 140, false, flat);
+        Camp(120, 140, false, flat);
+        Camp(120, 140, true, flat);
+        Camp(120, 170, true, flat);
+        Check(Camp(120, 170, false, flat).Ended && camp.Count == 5, $"an edge's drag adds a corner: {camp.Count}");
+        Check(Math.Abs(camp[1].x - 2) < 0.02f && Math.Abs(camp[1].y + 7) < 0.02f, $"where it's let go: {camp[1]}");
+        Check(gizmos.PrismBefore(out float was).Length == 4 && was == 1, "the outline it was is kept");
+        Check(gizmos.PickedCorner(5) == 1 && gizmos.PickedCorner(6) == null, $"picked {gizmos.PickedCorner(5)}");
+        gizmos.PickCorner(5, null);
+        Check(gizmos.PickedCorner(5) == null, "let go of");
+        Check(!Gizmos3D.OutlineCrosses(camp.ToArray(), forward), "it doesn't cross itself");
+        RuinVec3[] bow = { new(0, 0, 0), new(4, 4, 0), new(4, 0, 0), new(0, 4, 0) };
+        Check(Gizmos3D.OutlineCrosses(bow, forward), "a bow tie does");
         var there = Axes.Flip(Axes.FromUnity(1, 2, 3, 0.5f, 0.5f, 0.5f, 0.5f, 1, 1, 1));
         Check(there.translate.z == 3 && there.rotate[0] == 0.5f && there.rotate[2] == 0.5f, "Unity's axes and back");
         try

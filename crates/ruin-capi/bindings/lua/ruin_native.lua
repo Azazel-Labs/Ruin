@@ -164,6 +164,8 @@ typedef struct RuinSpread3d RuinSpread3d;
 typedef struct RuinRulers3d RuinRulers3d;
 typedef struct RuinTerrain3d RuinTerrain3d;
 typedef struct RuinTowers3d RuinTowers3d;
+typedef struct RuinRod3d RuinRod3d;
+typedef struct RuinPrismGizmo RuinPrismGizmo;
 typedef struct RuinOrbit3d RuinOrbit3d;
 typedef struct RuinOrbited3d RuinOrbited3d;
 typedef struct RuinCore RuinCore;
@@ -1440,6 +1442,7 @@ struct RuinGizmoInput {
     bool released;
     bool step_key;
     bool fine;
+    bool from_middle;
 };
 struct RuinGizmoColors {
     uint32_t x;
@@ -1460,6 +1463,7 @@ struct RuinTransformGizmo {
     float size;
     float readout;
     RuinGizmoColors colors;
+    uint32_t locked;
     bool grid;
 };
 struct RuinHandleStyle {
@@ -1471,6 +1475,7 @@ struct RuinHandleStyle {
     float readout;
     uint32_t color;
     uint32_t hot;
+    uint32_t locked;
     bool grid;
 };
 struct RuinMarquee {
@@ -1726,6 +1731,27 @@ RuinEdit ruin_gizmos_dial(RuinGizmos *gizmos, uint64_t id, RuinDial3d *dial, con
 RuinEdit ruin_gizmos_joint(RuinGizmos *gizmos, uint64_t id, RuinJoint3d *joint, const RuinJointPose3d *pose, const RuinHandleStyle *style, RuinJoint3d *out_before);
 RuinEdit ruin_gizmos_slice(RuinGizmos *gizmos, uint64_t id, RuinSlice3d *slice, const RuinHandleStyle *style, RuinSlice3d *out_before);
 RuinEdit ruin_gizmos_spline(RuinGizmos *gizmos, uint64_t id, RuinKnot3d *knots, size_t count, RuinPolyline ends, RuinVec3 on, const RuinHandleStyle *style, RuinKnot3d *out_before);
+
+struct RuinRod3d {
+    RuinVec3 a;
+    RuinVec3 b;
+    float radius_a;
+    float radius_b;
+};
+struct RuinPrismGizmo {
+    RuinHandleStyle style;
+    uint32_t crossed;
+    uint32_t off;
+};
+RuinEdit ruin_gizmos_bounds_by(RuinGizmos *gizmos, uint64_t id, RuinTransform3d place, RuinVec3 *bounds, uint32_t handles, const RuinHandleStyle *style, RuinVec3 *out_before);
+RuinEdit ruin_gizmos_cylinder(RuinGizmos *gizmos, uint64_t id, RuinRod3d *cylinder, const RuinHandleStyle *style, RuinRod3d *out_before);
+RuinEdit ruin_gizmos_capsule(RuinGizmos *gizmos, uint64_t id, RuinRod3d *capsule, const RuinHandleStyle *style, RuinRod3d *out_before);
+RuinEdit ruin_gizmos_cut_cone(RuinGizmos *gizmos, uint64_t id, RuinRod3d *cone, const RuinHandleStyle *style, RuinRod3d *out_before);
+RuinEdit ruin_gizmos_prism(RuinGizmos *gizmos, uint64_t id, RuinTransform3d place, RuinVec3 *points, size_t *count, size_t capacity, RuinVec3 up, float *height, const RuinPrismGizmo *gizmo);
+const RuinVec3 *ruin_gizmos_prism_before(RuinGizmos *gizmos, size_t *count, float *out_height);
+bool ruin_gizmos_picked_corner(RuinGizmos *gizmos, uint64_t id, size_t *out_corner);
+RuinStatus ruin_gizmos_pick_corner(RuinGizmos *gizmos, uint64_t id, size_t corner);
+bool ruin_outline_crosses(const RuinVec3 *points, size_t count, RuinVec3 up);
 
 struct RuinOrbit3d {
     RuinVec3 target;
@@ -2095,7 +2121,7 @@ RuinStatus ruin_browser_add_font(RuinBrowser *browser, RuinStr family, const uin
 ]]
 
 local K = {
-    RUIN_ABI_VERSION = 26,
+    RUIN_ABI_VERSION = 27,
     RUIN_OK = 0,
     RUIN_ERROR_NULL = 1,
     RUIN_ERROR_UTF8 = 2,
@@ -2744,6 +2770,16 @@ local K = {
     RUIN_HANDLE_DOT = 0,
     RUIN_HANDLE_CUBE = 1,
     RUIN_HANDLE_CONE = 2,
+    RUIN_LOCKED_X_HIGH = 1,
+    RUIN_LOCKED_X_LOW = 2,
+    RUIN_LOCKED_Y_HIGH = 4,
+    RUIN_LOCKED_Y_LOW = 8,
+    RUIN_LOCKED_Z_HIGH = 16,
+    RUIN_LOCKED_Z_LOW = 32,
+    RUIN_LOCKED_X = 3,
+    RUIN_LOCKED_Y = 12,
+    RUIN_LOCKED_Z = 48,
+    RUIN_LOCKED_ALL = 63,
     RUIN_TANGENTS_MIRRORED = 0,
     RUIN_TANGENTS_ALIGNED = 1,
     RUIN_TANGENTS_FREE = 2,
@@ -2751,6 +2787,16 @@ local K = {
     RUIN_SPLINE_FIT_CENTRIPETAL = 1,
     RUIN_SPLINE_FIT_B_SPLINE = 2,
     RUIN_SPLINE_FIT_TCB = 3,
+    RUIN_BOX_HANDLES_SIDES = 0,
+    RUIN_BOX_HANDLES_CORNERS = 1,
+    RUIN_BOX_HANDLES_ALL = 2,
+    RUIN_PRISM_NO_CORNERS = 1,
+    RUIN_PRISM_NO_WALLS = 2,
+    RUIN_PRISM_NO_ADDING = 4,
+    RUIN_PRISM_NO_REMOVING = 8,
+    RUIN_PRISM_NO_TOP = 16,
+    RUIN_PRISM_NO_BOTTOM = 32,
+    RUIN_NO_CORNER = ffi.cast("size_t", -1),
     RUIN_FRAME_KIND_CHANGES = 0,
     RUIN_FRAME_KIND_FULL = 1,
     RUIN_UNIFORMS3D_FLOATS = 40,
@@ -2879,8 +2925,8 @@ local K = {
         RuinEdit = { 8, 8 },
         RuinGizmoInput = { 92, 92 },
         RuinGizmoColors = { 20, 20 },
-        RuinTransformGizmo = { 76, 76 },
-        RuinHandleStyle = { 36, 36 },
+        RuinTransformGizmo = { 80, 80 },
+        RuinHandleStyle = { 40, 40 },
         RuinMarquee = { 20, 20 },
         RuinCutPyramid3d = { 52, 52 },
         RuinColorScale = { 32, 24 },
@@ -2900,6 +2946,8 @@ local K = {
         RuinRulers3d = { 104, 76 },
         RuinTerrain3d = { 88, 68 },
         RuinTowers3d = { 40, 36 },
+        RuinRod3d = { 32, 32 },
+        RuinPrismGizmo = { 48, 48 },
         RuinOrbit3d = { 52, 52 },
         RuinOrbited3d = { 16, 16 },
         RuinSize = { 8, 8 },

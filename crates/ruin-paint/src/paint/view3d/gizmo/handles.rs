@@ -1,5 +1,5 @@
 //! Handles for an app's own gizmos: a point dragged along a line, on a plane or across the screen, an angle round a ring,
-//! a ball's radius, a box's sides, and a rectangle drawn over the view to pick what's in it.
+//! a ball's radius, and a rectangle drawn over the view to pick what's in it.
 
 use super::super::super::Color;
 use super::super::piece::{add, cross, dot, scale, sub, unit};
@@ -8,7 +8,7 @@ use super::super::scene::Transform;
 use super::super::{Px, Stroke, Vec3, World};
 use super::math::{beside, inside};
 use super::transform::{Part, Step, StepsWhen, TransformGizmo, begin, drag, place, stepped};
-use super::{Edit, GizmoFrame, Handle, Look, Phase, Solid, TargetKind};
+use super::{Edit, GizmoFrame, Handle, Locked, Look, Phase, Solid, TargetKind};
 
 /// What a handle looks like.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -37,6 +37,9 @@ pub struct HandleStyle {
     pub when: StepsWhen,
     /// How high the amount is written under it as it's dragged, in pixels, or 0 for not at all.
     pub readout: f32,
+    /// What it isn't to change. A box's sides and a ball's are locked one by one, and what moves a point keeps where it is
+    /// along an axis whose two sides both are. Of other handles, [`Locked::ALL`] alone leaves them out.
+    pub locked: Locked,
 }
 
 impl Default for HandleStyle {
@@ -50,6 +53,7 @@ impl Default for HandleStyle {
             turn_step: Step::By(0.0),
             when: StepsWhen::Held,
             readout: 13.0,
+            locked: Locked::NONE,
         }
     }
 }
@@ -72,6 +76,8 @@ pub(super) struct Held {
     pub(super) was: [Vec3; 2],
     /// How far it was dragged, and whether in steps.
     pub(super) amount: Vec3,
+    /// The first of the axes it was taken with.
+    pub(super) way: Vec3,
     steps: bool,
 }
 
@@ -125,9 +131,13 @@ impl GizmoFrame<'_, '_, '_> {
         edit
     }
 
-    /// A handle at `at` that's dragged on the plane through it with normal `normal`.
+    /// A handle at `at` that's dragged on the plane through it with normal `normal`. What's locked is of the scene's axes.
     pub fn plane(&mut self, id: u64, at: &mut Vec3, normal: Vec3, style: &HandleStyle) -> Edit<Vec3> {
         let Some(n) = unit(normal) else { return still(*at) };
+        let free = style.locked.freed(n);
+        if free[0] == [0.0; 3] {
+            return still(*at);
+        }
         let held = self.hold(
             id,
             0,
@@ -141,8 +151,7 @@ impl GizmoFrame<'_, '_, '_> {
             },
         );
         let [was, n0] = held.was;
-        let u = beside(n0);
-        let to = [u, cross(n0, u)].iter().fold(was, |to, &a| {
+        let to = style.locked.freed(n0).iter().fold(was, |to, &a| {
             add(to, scale(a, held.by(style.step, dot(was, a), dot(held.amount, a))))
         });
         let edit = held.set(at, was, to);
@@ -151,22 +160,37 @@ impl GizmoFrame<'_, '_, '_> {
         edit
     }
 
-    /// A handle at `at` that's dragged across the screen, as far from the camera as it is.
+    /// A handle at `at` that's dragged across the screen, as far from the camera as it is. With one of the scene's axes
+    /// locked it's dragged on the plane of the other two, and with two of them along the third.
     pub fn point(&mut self, id: u64, at: &mut Vec3, style: &HandleStyle) -> Edit<Vec3> {
+        let locked = [0, 1, 2].map(|k| style.locked.axis(k));
+        let (like, axis) = match locked {
+            [false, false, false] => (Part::MoveView, [0.0; 3]),
+            [true, false, false] => (Part::MovePlane(0), way(0)),
+            [false, true, false] => (Part::MovePlane(0), way(2)),
+            [false, false, true] => (Part::MovePlane(0), way(4)),
+            [false, true, true] => (Part::MoveAxis(0), way(0)),
+            [true, false, true] => (Part::MoveAxis(0), way(2)),
+            [true, true, false] => (Part::MoveAxis(0), way(4)),
+            [true, true, true] => return still(*at),
+        };
         let held = self.hold(
             id,
             0,
             style,
             Grip {
-                like: Part::MoveView,
+                like,
                 at: *at,
-                axes: [[0.0; 3]; 3],
+                axes: [axis; 3],
                 value: [*at, [0.0; 3]],
                 reach: None,
             },
         );
         let was = held.was[0];
-        let to = [0, 1, 2].map(|k| was[k] + held.by(style.step, was[k], held.amount[k]));
+        let to = [0, 1, 2].map(|k| match locked[k] {
+            true => was[k],
+            false => was[k] + held.by(style.step, was[k], held.amount[k]),
+        });
         let edit = held.set(at, was, to);
         self.knob(id, 0, *at, [0.0, 1.0, 0.0], style);
         self.told(&held, *at, style, || moved(sub(to, was)));
@@ -229,13 +253,14 @@ impl GizmoFrame<'_, '_, '_> {
     }
 
     /// A ball round `center`, with handles on its six sides that change its `radius`: how far a light or a sound
-    /// reaches.
+    /// reaches. A locked side has none.
     pub fn radius(&mut self, id: u64, center: Vec3, radius: &mut f32, style: &HandleStyle) -> Edit<f32> {
         let mut edit = still(*radius);
         if !(*radius >= 0.0 && radius.is_finite()) {
             return edit;
         }
-        for side in 0..6 {
+        let sides = || (0..6).filter(|side| !style.locked.side(*side));
+        for side in sides() {
             let out = way(side);
             let at = add(center, scale(out, *radius));
             let value = [[*radius, 0.0, 0.0], [0.0; 3]];
@@ -274,82 +299,8 @@ impl GizmoFrame<'_, '_, '_> {
                 d.arc(center, World(r), 0.0, 360.0).normal(way(k * 2));
             }
         });
-        for side in 0..6 {
+        for side in sides() {
             self.knob(id, side, add(center, scale(way(side), r)), way(side), style);
-        }
-        edit
-    }
-
-    /// A box from `bounds[0]` to `bounds[1]`, moved, turned and scaled by `place`, with a handle on each side that
-    /// moves that side: a trigger, a collider, a room. A side stops at the one across from it.
-    pub fn bounds(
-        &mut self,
-        id: u64,
-        place: &Transform,
-        bounds: &mut [Vec3; 2],
-        style: &HandleStyle,
-    ) -> Edit<[Vec3; 2]> {
-        let mut edit = still(*bounds);
-        if !place.valid() || !bounds.iter().flatten().all(|v| v.is_finite()) {
-            return edit;
-        }
-        let put = super::super::Placement::from(*place);
-        let side_at = |b: &[Vec3; 2], side: u32| {
-            let mut p = scale(add(b[0], b[1]), 0.5);
-            let k = (side / 2) as usize;
-            p[k] = b[usize::from(side.is_multiple_of(2))][k];
-            put.put(p)
-        };
-        for side in 0..6u32 {
-            let (k, high) = ((side / 2) as usize, usize::from(side.is_multiple_of(2)));
-            // A scene unit along the axis is this many of the box's own.
-            let out = sub(put.put(way(side)), put.put([0.0; 3]));
-            let grows = super::super::len(out);
-            let Some(out) = unit(out) else { continue };
-            let held = self.hold(
-                id,
-                side,
-                style,
-                Grip {
-                    like: Part::MoveAxis(0),
-                    at: side_at(bounds, side),
-                    axes: [out; 3],
-                    value: *bounds,
-                    reach: None,
-                },
-            );
-            let was = held.was;
-            let sign = if high == 1 { 1.0 } else { -1.0 };
-            let by = sign * dot(held.amount, out) / grows;
-            let mut to = was;
-            to[high][k] += held.by(style.step, was[high][k], by);
-            to[high][k] = match high {
-                1 => to[1][k].max(was[0][k]),
-                _ => to[0][k].min(was[1][k]),
-            };
-            let one = held.set(bounds, was, to);
-            self.told(&held, side_at(bounds, side), style, || {
-                format!("{:.2}", (bounds[1][k] - bounds[0][k]) * grows)
-            });
-            if one.phase != Phase::Idle {
-                edit = one;
-            }
-        }
-        let color = if edit.phase == Phase::Idle {
-            style.color
-        } else {
-            style.hot
-        };
-        let corners = corners(bounds).map(|p| put.put(p));
-        self.on_top(|d| {
-            d.stroke(Stroke::px(1.5).color(color.with_alpha(color.a * 0.7)));
-            for [a, b] in EDGES {
-                d.segment(corners[a], corners[b]);
-            }
-        });
-        for side in 0..6 {
-            let out = sub(put.put(way(side)), put.put([0.0; 3]));
-            self.knob(id, side, side_at(bounds, side), out, style);
         }
         edit
     }
@@ -423,8 +374,12 @@ impl GizmoFrame<'_, '_, '_> {
             phase: Phase::Idle,
             was: value,
             amount: [0.0; 3],
+            way: axes[0],
             steps: (style.when == StepsWhen::Held) == self.input.step_key,
         };
+        if style.locked == Locked::ALL {
+            return held;
+        }
         if self.kit.grab.is_none() {
             if self.kit.hot == Some(handle) {
                 held.phase = Phase::Hovered;
@@ -468,6 +423,7 @@ impl GizmoFrame<'_, '_, '_> {
         }
         held.was = start.was;
         held.amount = start.amount;
+        held.way = start.axes[0];
         held
     }
 
@@ -484,10 +440,11 @@ impl GizmoFrame<'_, '_, '_> {
         self.label(sub(at, scale(view.up, below)), &text(), style.readout);
     }
 
-    /// The handle and its color, or `None` while another is dragged.
+    /// The handle and its color, or `None` while another is dragged, or with everything locked.
     pub(super) fn lit(&self, id: u64, part: u32, style: &HandleStyle) -> Option<(Handle, Color)> {
         let handle = Handle { id, part };
         match self.look(handle) {
+            _ if style.locked == Locked::ALL => None,
             Look::Idle => Some((handle, style.color)),
             Look::Hot => Some((handle, style.hot)),
             Look::Gone => None,
@@ -556,11 +513,11 @@ pub(super) fn still<T>(now: T) -> Edit<T> {
 }
 
 /// The corners of a box, corner `i` on its high side along axis `k` where bit `k` is set.
-fn corners([lo, hi]: &[Vec3; 2]) -> [Vec3; 8] {
+pub(super) fn corners([lo, hi]: &[Vec3; 2]) -> [Vec3; 8] {
     std::array::from_fn(|i| [0, 1, 2].map(|k| if i >> k & 1 == 1 { hi[k] } else { lo[k] }))
 }
 
-const EDGES: [[usize; 2]; 12] = [
+pub(super) const EDGES: [[usize; 2]; 12] = [
     [0, 1],
     [2, 3],
     [4, 5],

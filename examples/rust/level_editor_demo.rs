@@ -4,25 +4,33 @@
 //! the picked ones' transforms to [`Gizmos`] in the same breath: `GizmoFrame::transforms` draws the gizmo, moves them
 //! while it's dragged and says when a drag ends, which is when an undo step is kept. `Document::gizmo_input` says what
 //! the pointer is doing, and `Draw3d::pick` with `Document::pick3d` what was clicked. `Document::orbit3d` turns the
-//! camera with what no handle takes.
+//! camera with what no handle takes. The camp's zone is a [`Prism`]: its corners, walls and height are dragged, and
+//! Delete takes the corner pressed last out of it.
 
 use ruin::document::Key;
-use ruin::view3d::gizmo::{Gizmos, HandleShape, HandleStyle, Phase, Space, StepsWhen, Tool, TransformGizmo};
+use ruin::view3d::gizmo::{
+    BoxHandles, Gizmos, HandleShape, HandleStyle, Phase, Prism, PrismGizmo, Space, StepsWhen, Tool, TransformGizmo,
+};
 use ruin::view3d::scene::Transform;
 use ruin::view3d::{Color, Draw3d, Model3d, Orbit, Stroke, Vec3, World};
 use ruin::{Document, EventCursor, EventKind, NodeId, User};
+
+/// The gizmo that shapes a zone.
+const ZONE: u64 = 4;
 
 /// Toward the sun, from over the shoulder of who looks.
 const SUN: Vec3 = [0.35, 0.8, 0.75];
 
 /// What an edit changes of a thing, and undo puts back.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
 struct State {
     at: Transform,
     /// How far its light reaches.
     light: Option<f32>,
     /// The box that sets it off when a player walks in, in its own axes.
     trigger: Option<[Vec3; 2]>,
+    /// The part of the yard it marks out, in its own axes.
+    zone: Option<Prism>,
 }
 
 struct Thing {
@@ -70,7 +78,7 @@ fn hex(c: u32) -> Color {
 }
 
 /// The models, their feet at the origin.
-fn models() -> [Model3d; 6] {
+fn models() -> [Model3d; 7] {
     let tower = Model3d::record(|d| {
         d.light(SUN);
         d.no_stroke()
@@ -133,13 +141,20 @@ fn models() -> [Model3d; 6] {
             d.block([0.0, h / 2.0, 0.4 * i as f32], [1.6, h, 0.4]);
         }
     });
-    [tower, wall, crate_box, tree, lamp, steps]
+    let flag = Model3d::record(|d| {
+        d.light(SUN);
+        d.no_stroke().fill(hex(0x8a8f98));
+        d.capsule([0.0, 0.05, 0.0], [0.0, 1.9, 0.0], World(0.05));
+        d.fill(hex(0x4a90ff)).block([0.36, 1.68, 0.0], [0.66, 0.42, 0.04]);
+    });
+    [tower, wall, crate_box, tree, lamp, steps, flag]
 }
 
 fn level() -> Vec<Thing> {
-    let [tower, wall, crate_box, tree, lamp, steps] = models();
+    let [tower, wall, crate_box, tree, lamp, steps, flag] = models();
     let at = |x: f32, z: f32| Transform::translate([x, 0.0, z]);
     let up = [0.0, 1.0, 0.0];
+    let camp = [[0.4, -0.2], [3.6, -0.2], [3.6, 1.0], [2.0, 1.0], [2.0, 2.1], [0.4, 2.1]];
     [
         ("Tower", &tower, at(-4.0, -3.5)),
         ("Wall", &wall, at(-0.6, -4.2)),
@@ -155,6 +170,7 @@ fn level() -> Vec<Thing> {
         ),
         ("Tree", &tree, at(4.6, -1.8)),
         ("Lamp", &lamp, at(0.0, 2.6)),
+        ("Camp", &flag, at(1.2, 2.2)),
     ]
     .into_iter()
     .map(|(name, model, at)| Thing {
@@ -164,6 +180,7 @@ fn level() -> Vec<Thing> {
             at,
             light: (name == "Lamp").then_some(3.0),
             trigger: (name == "Steps").then_some([[-1.2, 0.0, -0.4], [1.2, 1.6, 2.4]]),
+            zone: (name == "Camp").then(|| Prism::new(camp.map(|[x, z]| [x, 0.0, z]), 1.2)),
         },
     })
     .collect()
@@ -245,9 +262,28 @@ impl LevelEditorDemo {
         let Some(edit) = from.pop() else { return };
         let was = if again { &edit.after } else { &edit.before };
         for (k, at) in edit.things.iter().zip(was) {
-            self.things[*k].now = *at;
+            self.things[*k].now = at.clone();
         }
         to.push(edit);
+    }
+
+    /// Takes the picked corner out of the zone that's shown.
+    fn remove_corner(&mut self) {
+        let (Some(&k), Some(corner)) = (self.picked.last(), self.gizmos.picked_corner(ZONE)) else {
+            return;
+        };
+        let before = self.things[k].now.clone();
+        if let Some(zone) = &mut self.things[k].now.zone
+            && zone.remove(corner).changed()
+        {
+            self.gizmos.pick_corner(ZONE, None);
+            self.undone.clear();
+            self.done.push(Edited {
+                things: vec![k],
+                before: vec![before],
+                after: vec![self.things[k].now.clone()],
+            });
+        }
     }
 
     fn letter(&mut self, text: &str) {
@@ -290,6 +326,10 @@ impl LevelEditorDemo {
             }
             match e.kind {
                 EventKind::Key { key: Key::Escape, .. } if !self.gizmos.cancel() => self.pick(doc, None, false),
+                EventKind::Key {
+                    key: Key::Delete | Key::Backspace,
+                    ..
+                } if !self.gizmos.busy() => self.remove_corner(),
                 EventKind::Text { text, .. } if !self.gizmos.busy() => self.letter(&text),
                 EventKind::Activated => self.click(doc, e.node),
                 _ => {}
@@ -306,6 +346,19 @@ impl LevelEditorDemo {
         d.grid([-9.0, 0.02, -8.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [18, 16]);
         for (k, t) in things.iter().enumerate() {
             d.pick(k as u64).model(&t.model).placed(t.now.at);
+        }
+        // Each zone, seen through, its outline on the ground.
+        d.no_pick();
+        for t in things {
+            if let Some(zone) = &t.now.zone {
+                let at = t.now.at;
+                let [floor, top] = [0.03, zone.height]
+                    .map(|y| -> Vec<Vec3> { (zone.points.iter().map(|p| at.put([p[0], p[1] + y, p[2]]))).collect() });
+                let lift = [0, 1, 2].map(|i| top[0][i] - floor[0][i]);
+                d.no_stroke().fill(hex(0x4a90ff).with_alpha(0.16)).prism(&floor, lift);
+                d.no_fill().stroke(Stroke::px(1.0).color(hex(0x4a90ff).with_alpha(0.6)));
+                d.polygon(&floor);
+            }
         }
         // A frame round each picked thing, the last one's brighter, faded where the scene is in front of it.
         d.no_pick().no_fill();
@@ -370,7 +423,7 @@ impl crate::samples::App for LevelEditorDemo {
             return;
         };
         let shift = doc.modifiers(User::FIRST).shift;
-        let before: Vec<State> = self.picked.iter().map(|k| self.things[*k].now).collect();
+        let before: Vec<State> = self.picked.iter().map(|k| self.things[*k].now.clone()).collect();
         let mut now = before.clone();
         let mut at: Vec<Transform> = now.iter().map(|s| s.at).collect();
         let (things, picked, gizmos, gizmo) = (&self.things, &self.picked, &mut self.gizmos, &self.gizmo);
@@ -396,7 +449,18 @@ impl crate::samples::App for LevelEditorDemo {
                     ..HandleStyle::default()
                 };
                 if let Some(trigger) = &mut last.trigger {
-                    done |= g.bounds(2, &last.at, trigger, &style).phase == Phase::Ended;
+                    done |= g.bounds_by(2, &last.at, trigger, BoxHandles::All, &style).phase == Phase::Ended;
+                }
+                if let Some(zone) = &mut last.zone {
+                    let gizmo = PrismGizmo {
+                        style: HandleStyle {
+                            shape: HandleShape::Dot,
+                            color: hex(0x9cc4ff),
+                            ..style
+                        },
+                        ..PrismGizmo::default()
+                    };
+                    done |= g.prism(ZONE, &last.at, zone, &gizmo).phase == Phase::Ended;
                 }
             }
             done |= g.transforms(0, &mut at, gizmo).phase == Phase::Ended;
@@ -408,7 +472,7 @@ impl crate::samples::App for LevelEditorDemo {
             s.at = at;
         }
         for (k, s) in self.picked.iter().zip(&now) {
-            self.things[*k].now = *s;
+            self.things[*k].now = s.clone();
         }
         // An undo step goes from what they were when the drag began, not from the last frame.
         if self.gizmos.busy() && self.held.is_none() {

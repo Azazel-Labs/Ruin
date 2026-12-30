@@ -4,7 +4,7 @@
 use std::ptr::{null, null_mut};
 
 use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, RUIN_UNCHANGED, ruin_last_status};
-use ruin_capi::{document::*, ffi::*, gizmos3d::*, input::*, models3d::*, scenes3d::*, views3d::*};
+use ruin_capi::{document::*, ffi::*, gizmos3d::*, input::*, models3d::*, scenes3d::*, views3d::*, volumes3d::*};
 
 fn v(x: f32, y: f32, z: f32) -> RuinVec3 {
     RuinVec3 { x, y, z }
@@ -245,6 +245,205 @@ fn handles_of_the_hosts_own_change_places_angles_and_sizes() {
             ruin_gizmos_ring(g, 7, v(0.0, 0.0, 0.0), toward, 5.0, &mut degrees, &turns, null_mut())
         });
         near(degrees, 60.0);
+    }
+}
+
+#[test]
+fn boxes_go_by_their_corners_and_rods_by_their_ends_and_width() {
+    let mut rig = Rig::new();
+    // SAFETY: the values outlive the calls.
+    unsafe {
+        let whole = [v(-3.0, -3.0, 0.0), v(3.0, 3.0, 0.0)];
+        let (mut bounds, mut was) = (whole, [v(0.0, 0.0, 0.0); 2]);
+        let mut corners = |g| {
+            let place = still(v(0.0, 0.0, 0.0));
+            let (now, before) = (bounds.as_mut_ptr(), was.as_mut_ptr());
+            ruin_gizmos_bounds_by(g, 1, place, now, RUIN_BOX_HANDLES_CORNERS, null(), before)
+        };
+        rig.drag([130.0, 70.0], [150.0, 60.0], &mut corners);
+        near3(bounds[0], whole[0]);
+        near3(bounds[1], v(5.0, 4.0, 0.0));
+        assert_eq!(was, whole);
+
+        // Its left side stays put, and so does the one across, though it grows from its middle.
+        let mut bounds = whole;
+        let still_left = RuinHandleStyle {
+            locked: RUIN_LOCKED_X_LOW,
+            ..Default::default()
+        };
+        let mut sides = |g| {
+            let place = still(v(0.0, 0.0, 0.0));
+            ruin_gizmos_bounds(g, 2, place, bounds.as_mut_ptr(), &still_left, null_mut())
+        };
+        rig.input.from_middle = true;
+        let _ = rig.frame([70.0, 100.0], false, &mut sides);
+        assert_eq!(rig.frame([70.0, 100.0], false, &mut sides).phase, RUIN_EDIT_IDLE);
+        rig.drag([130.0, 100.0], [150.0, 100.0], &mut sides);
+        near3(bounds[0], whole[0]);
+        near3(bounds[1], v(5.0, 3.0, 0.0));
+        rig.input.from_middle = false;
+
+        let rod = RuinRod3d {
+            a: v(-3.0, 0.0, 0.0),
+            b: v(3.0, 0.0, 0.0),
+            radius_a: 1.0,
+            radius_b: 1.0,
+        };
+        let (mut now, mut was) = (rod, RuinRod3d::default());
+        rig.drag([130.0, 100.0], [150.0, 100.0], &mut |g| {
+            ruin_gizmos_cylinder(g, 3, &mut now, null(), &mut was)
+        });
+        near3(now.b, v(5.0, 0.0, 0.0));
+        assert_eq!((now.a, was), (rod.a, rod));
+        // A capsule's end is on its round cap.
+        let mut now = rod;
+        rig.drag([140.0, 100.0], [150.0, 100.0], &mut |g| {
+            ruin_gizmos_capsule(g, 4, &mut now, null(), null_mut())
+        });
+        near3(now.b, v(4.0, 0.0, 0.0));
+        let mut now = RuinRod3d { radius_a: 0.0, ..rod };
+        rig.drag([130.0, 90.0], [130.0, 80.0], &mut |g| {
+            ruin_gizmos_cut_cone(g, 5, &mut now, null(), null_mut())
+        });
+        near(now.radius_b, 2.0);
+        assert_eq!(now.radius_a, 0.0);
+    }
+}
+
+/// A perimeter volume with no handles but those of its floor.
+fn floor_only() -> RuinPrismGizmo {
+    RuinPrismGizmo {
+        off: RUIN_PRISM_NO_WALLS | RUIN_PRISM_NO_TOP | RUIN_PRISM_NO_BOTTOM,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_perimeter_volume_gains_and_loses_corners_in_the_room_there_is() {
+    let mut rig = Rig::new();
+    let square = [
+        v(-4.0, -4.0, 0.0),
+        v(4.0, -4.0, 0.0),
+        v(4.0, 4.0, 0.0),
+        v(-4.0, 4.0, 0.0),
+    ];
+    let up = v(0.0, 0.0, 1.0);
+    let place = still(v(0.0, 0.0, 0.0));
+    let mut points = [v(0.0, 0.0, 0.0); 5];
+    points[..4].copy_from_slice(&square);
+    let (mut count, mut height) = (4, 1.0);
+    let floor = floor_only();
+    // SAFETY: `points` has room for what's said, and the values outlive the calls.
+    unsafe {
+        assert_eq!(ruin_gizmos_prism_before(rig.gizmos, null_mut(), null_mut()), null());
+        // With no room for a fifth, an edge has nothing to press.
+        let at = [120.0, 140.0];
+        let mut full = |g| ruin_gizmos_prism(g, 1, place, points.as_mut_ptr(), &mut count, 4, up, &mut height, &floor);
+        let _ = rig.frame(at, false, &mut full);
+        assert_eq!(rig.frame(at, false, &mut full).phase, RUIN_EDIT_IDLE);
+        // With room it's added, and the drag goes on once the room is taken.
+        let mut roomy = |g| ruin_gizmos_prism(g, 1, place, points.as_mut_ptr(), &mut count, 5, up, &mut height, &floor);
+        let _ = rig.frame(at, false, &mut roomy);
+        let _ = rig.frame(at, false, &mut roomy);
+        assert_eq!(rig.frame(at, true, &mut roomy).phase, RUIN_EDIT_BEGAN);
+        let _ = rig.frame([120.0, 160.0], true, &mut roomy);
+        assert_eq!(rig.frame([120.0, 170.0], true, &mut roomy).phase, RUIN_EDIT_DRAGGING);
+        assert_eq!(rig.frame([120.0, 170.0], false, &mut roomy).phase, RUIN_EDIT_ENDED);
+        assert_eq!(count, 5);
+        near3(points[1], v(2.0, -7.0, 0.0));
+        near3(points[2], square[1]);
+
+        let (mut n, mut high) = (0, 0.0);
+        let was = ruin_gizmos_prism_before(rig.gizmos, &mut n, &mut high);
+        assert_eq!((std::slice::from_raw_parts(was, n), high), (&square[..], 1.0));
+
+        let mut corner = 9;
+        assert!(ruin_gizmos_picked_corner(rig.gizmos, 1, &mut corner));
+        assert_eq!(corner, 1);
+        assert!(!ruin_gizmos_picked_corner(rig.gizmos, 2, null_mut()));
+        assert_eq!(ruin_gizmos_pick_corner(rig.gizmos, 1, RUIN_NO_CORNER), RUIN_OK);
+        assert!(!ruin_gizmos_picked_corner(rig.gizmos, 1, null_mut()));
+        assert_eq!(ruin_gizmos_pick_corner(rig.gizmos, 1, 3), RUIN_OK);
+        assert!(ruin_gizmos_picked_corner(rig.gizmos, 1, &mut corner));
+        assert_eq!(corner, 3);
+
+        // Onto the corner beside it, it's gone.
+        let mut roomy = |g| ruin_gizmos_prism(g, 1, place, points.as_mut_ptr(), &mut count, 5, up, &mut height, &floor);
+        rig.drag([120.0, 170.0], [140.0, 140.0], &mut roomy);
+        assert_eq!((count, &points[..4]), (4, &square[..]));
+        assert_eq!(height, 1.0);
+
+        assert!(!ruin_outline_crosses(points.as_ptr(), 4, up));
+        points.swap(1, 2);
+        assert!(ruin_outline_crosses(points.as_ptr(), 4, up));
+        assert!(!ruin_outline_crosses(null(), 0, up));
+        assert!(!ruin_outline_crosses(points.as_ptr(), 4, v(0.0, 0.0, 0.0)));
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
+    }
+}
+
+#[test]
+fn a_volume_that_cannot_be_drawn_fails_and_is_left() {
+    let rig = Rig::new();
+    let g = rig.gizmos;
+    let up = v(0.0, 1.0, 0.0);
+    let place = still(v(0.0, 0.0, 0.0));
+    // SAFETY: the document and the gizmos are live, and the values outlive the calls.
+    unsafe {
+        let failed = |edit: RuinEdit, status: RuinStatus| {
+            assert_eq!((edit.phase, edit.change), (RUIN_EDIT_IDLE, RUIN_CHANGE_FAILED));
+            assert_eq!(ruin_last_status(), status);
+        };
+        assert_eq!(ruin_gizmos_begin(g, rig.doc, rig.view, &rig.input), RUIN_OK);
+        let mut bounds = [v(-1.0, -1.0, -1.0), v(1.0, 1.0, 1.0)];
+        failed(
+            ruin_gizmos_bounds_by(g, 1, place, bounds.as_mut_ptr(), 3, null(), null_mut()),
+            RUIN_ERROR_RANGE,
+        );
+        let locked = RuinHandleStyle {
+            locked: RUIN_LOCKED_ALL + 1,
+            ..Default::default()
+        };
+        let mut at = v(0.0, 0.0, 0.0);
+        failed(ruin_gizmos_point(g, 1, &mut at, &locked, null_mut()), RUIN_ERROR_RANGE);
+        let mut rod = RuinRod3d {
+            b: up,
+            radius_a: -1.0,
+            ..Default::default()
+        };
+        failed(
+            ruin_gizmos_cylinder(g, 1, &mut rod, null(), null_mut()),
+            RUIN_ERROR_RANGE,
+        );
+        failed(
+            ruin_gizmos_capsule(g, 1, null_mut(), null(), null_mut()),
+            RUIN_ERROR_NULL,
+        );
+
+        let floor = [v(0.0, 0.0, 0.0), v(1.0, 0.0, 0.0), v(0.0, 0.0, 1.0)];
+        let mut points = floor;
+        let mut prism = |mut count: usize, capacity: usize, up: RuinVec3, mut height: f32, off: u32| {
+            let gizmo = RuinPrismGizmo {
+                off,
+                ..Default::default()
+            };
+            let points = points.as_mut_ptr();
+            ruin_gizmos_prism(g, 1, place, points, &mut count, capacity, up, &mut height, &gizmo)
+        };
+        failed(prism(2, 3, up, 1.0, 0), RUIN_ERROR_RANGE);
+        failed(prism(3, 2, up, 1.0, 0), RUIN_ERROR_RANGE);
+        failed(prism(3, 3, v(0.0, 0.0, 0.0), 1.0, 0), RUIN_ERROR_RANGE);
+        failed(prism(3, 3, up, -1.0, 0), RUIN_ERROR_RANGE);
+        failed(prism(3, 3, up, f32::NAN, 0), RUIN_ERROR_RANGE);
+        failed(prism(3, 3, up, 1.0, 64), RUIN_ERROR_RANGE);
+        assert_eq!(prism(3, 3, up, 1.0, 0).change, RUIN_UNCHANGED);
+        assert_eq!(points, floor);
+        let mut height = 1.0;
+        failed(
+            ruin_gizmos_prism(g, 1, place, points.as_mut_ptr(), null_mut(), 3, up, &mut height, null()),
+            RUIN_ERROR_NULL,
+        );
+        assert_eq!(ruin_gizmos_end(g), RUIN_CHANGED);
     }
 }
 

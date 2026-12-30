@@ -23,13 +23,14 @@
 #![cfg_attr(abi, values(RuinGizmoSpace = RUIN_GIZMO_SPACE_*, RuinGizmoPivot = RUIN_GIZMO_PIVOT_*))]
 #![cfg_attr(abi, values(RuinHandleShape = RUIN_HANDLE_*, RuinStepsWhen = RUIN_STEPS_*))]
 #![cfg_attr(abi, element(no = "the gizmos of a 3D view have a type of their own"))]
+#![cfg_attr(abi, flags(RuinLocked = RUIN_LOCKED_*))]
 
 use std::sync::{Arc, Weak};
 
 use ruin::view3d::Color;
 use ruin::view3d::gizmo::{
-    Edit, GizmoColors, GizmoFrame, GizmoInput, Gizmos, HandleShape, HandleStyle, Marquee, OpenFrame, Phase, Pivot,
-    Space, Step, Steps, StepsWhen, Tool, TransformGizmo,
+    Edit, GizmoColors, GizmoFrame, GizmoInput, Gizmos, HandleShape, HandleStyle, Locked, Marquee, OpenFrame, Phase,
+    Pivot, Space, Step, Steps, StepsWhen, Tool, TransformGizmo,
 };
 use ruin::view3d::scene::Transform;
 use ruin::{NodeId, view3d::Vec3};
@@ -92,13 +93,36 @@ pub const RUIN_HANDLE_CUBE: u32 = 1;
 /// A handle is a cone, pointing the way it's dragged, or out of the plane it's dragged on.
 pub const RUIN_HANDLE_CONE: u32 = 2;
 
+/// Nothing gets longer or moves toward +x.
+pub const RUIN_LOCKED_X_HIGH: u32 = 1;
+/// Nothing does toward -x.
+pub const RUIN_LOCKED_X_LOW: u32 = 2;
+/// Nothing does toward +y.
+pub const RUIN_LOCKED_Y_HIGH: u32 = 4;
+/// Nothing does toward -y: a box's floor stays where it is.
+pub const RUIN_LOCKED_Y_LOW: u32 = 8;
+/// Nothing does toward +z.
+pub const RUIN_LOCKED_Z_HIGH: u32 = 16;
+/// Nothing does toward -z.
+pub const RUIN_LOCKED_Z_LOW: u32 = 32;
+/// Nothing changes along x.
+pub const RUIN_LOCKED_X: u32 = 3;
+/// Nothing changes along y.
+pub const RUIN_LOCKED_Y: u32 = 12;
+/// Nothing changes along z.
+pub const RUIN_LOCKED_Z: u32 = 48;
+/// Nothing changes: it's drawn without handles.
+pub const RUIN_LOCKED_ALL: u32 = 63;
+
 /// The gizmos of one viewport, kept from frame to frame: which handle the pointer is over, and the drag under way. Make it
 /// with `ruin_gizmos_new`, and free it with `ruin_gizmos_free`.
 pub struct RuinGizmos {
-    kit: Gizmos,
+    pub(crate) kit: Gizmos,
     frame: Option<Frame>,
     /// `kit`'s, as C has them.
     before: Vec<RuinTransform3d>,
+    /// The corners of `kit`'s outline, as C has them.
+    pub(crate) corners: Vec<RuinVec3>,
     /// What a call is given, kept so that a frame of many gizmos allocates once.
     items: Vec<Transform>,
     /// This frame's.
@@ -162,7 +186,8 @@ impl RuinEdit {
 /// its content box in CSS pixels. `over` is whether the pointer is over the view with nothing else covering it there, at `x`
 /// and `y` in it; a press that began in the view keeps it true past the view's edge. `down` is its button, or a finger.
 /// `reach` is how many pixels off a handle still takes it, 0 for 5. `step_key` is the key that turns steps on or off (Ctrl),
-/// and `fine` the one that drags a tenth as far (Shift).
+/// `fine` the one that drags a tenth as far (Shift), and `from_middle` the one that moves the side across from a dragged one as
+/// far the other way (Alt).
 ///
 /// The pointer can move on before a frame reads this, or the button go down and up again. So `pressed` is whether the button
 /// went down in the view since it was last drawn, and `pressed_x` and `pressed_y` are where: a handle is taken there.
@@ -187,6 +212,7 @@ pub struct RuinGizmoInput {
     pub released: bool,
     pub step_key: bool,
     pub fine: bool,
+    pub from_middle: bool,
 }
 
 /// The colors gizmos are drawn in, straight-alpha RGBA8 with red in the low byte, each 0 for Ruin's own: `x`, `y` and `z` of
@@ -208,7 +234,8 @@ pub struct RuinGizmoColors {
 /// (0 for 0.5), `turn_step` in degrees (0 for 15) and `scale_step` in shares of the size it was (0 for 0.1), each under 0
 /// for none; with `grid` moves go to multiples of the step rather than by steps from where it was. `size` is how long its
 /// arms are in pixels, at any distance (0 for 90), and `readout` how high the amount dragged is written beside it (0 for 13
-/// pixels, under 0 for not at all).
+/// pixels, under 0 for not at all). `locked` is the gizmo's axes that nothing may change along, `RUIN_LOCKED_X`, `_Y` and `_Z`
+/// or'ed together: their handles aren't drawn, nor those that would change them among others.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinTransformGizmo {
@@ -227,6 +254,8 @@ pub struct RuinTransformGizmo {
     pub size: f32,
     pub readout: f32,
     pub colors: RuinGizmoColors,
+    #[cfg_attr(abi, values(RuinLocked))]
+    pub locked: u32,
     pub grid: bool,
 }
 
@@ -236,7 +265,9 @@ pub struct RuinTransformGizmo {
 /// `size` is how wide it is in pixels, however far off (0 for 10). `color` and `hot`, the color while it's hovered or
 /// dragged, are straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. What moves goes by `step` scene units, and what
 /// turns, as a ring does, by `turn_step` degrees, each 0 for no steps; with `grid` they go to multiples of the step.
-/// `readout` is how high the amount dragged is written beside it (0 for 13 pixels, under 0 for not at all).
+/// `readout` is how high the amount dragged is written beside it (0 for 13 pixels, under 0 for not at all). `locked` is what
+/// stays as it is, `RUIN_LOCKED_` values or'ed together, along the axes of what the handles are on (a box's own, once it's
+/// turned): a side's handle isn't drawn, and a point keeps where it is along an axis whose two sides are locked.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinHandleStyle {
@@ -250,6 +281,8 @@ pub struct RuinHandleStyle {
     pub readout: f32,
     pub color: u32,
     pub hot: u32,
+    #[cfg_attr(abi, values(RuinLocked))]
+    pub locked: u32,
     pub grid: bool,
 }
 
@@ -279,7 +312,7 @@ fn or_none(value: f32, own: f32, what: &str) -> Result<f32, Fail> {
     or(value, own, what).map(|v| v.max(0.0))
 }
 
-fn or_color(value: u32, own: Color) -> Color {
+pub(crate) fn or_color(value: u32, own: Color) -> Color {
     if value == 0 { own } else { color(value) }
 }
 
@@ -292,6 +325,13 @@ fn steps_when(when: u32) -> Result<StepsWhen, Fail> {
         RUIN_STEPS_HELD => Ok(StepsWhen::Held),
         RUIN_STEPS_NOT_HELD => Ok(StepsWhen::NotHeld),
         w => Err(Fail::range(format!("{w} isn't a RUIN_STEPS_ value"))),
+    }
+}
+
+fn locked_of(bits: u32) -> Result<Locked, Fail> {
+    match u8::try_from(bits) {
+        Ok(b) if bits & !RUIN_LOCKED_ALL == 0 => Ok(Locked::from_bits(b)),
+        _ => Err(Fail::range(format!("{bits} isn't made of RUIN_LOCKED_ values"))),
     }
 }
 
@@ -350,6 +390,7 @@ unsafe fn gizmo_of(g: *const RuinTransformGizmo) -> Result<TransformGizmo, Fail>
             hot: or_color(g.colors.hot, own.colors.hot),
         },
         readout: or_none(g.readout, own.readout, "a readout's height")?,
+        locked: locked_of(g.locked)?,
     })
 }
 
@@ -381,10 +422,11 @@ pub(crate) unsafe fn style_of(s: *const RuinHandleStyle) -> Result<HandleStyle, 
         turn_step: step(or_none(s.turn_step, 0.0, "a step")?, s.grid),
         when: steps_when(s.steps_when)?,
         readout: or_none(s.readout, own.readout, "a readout's height")?,
+        locked: locked_of(s.locked)?,
     })
 }
 
-fn finite3(v: Vec3, what: &str) -> Result<Vec3, Fail> {
+pub(crate) fn finite3(v: Vec3, what: &str) -> Result<Vec3, Fail> {
     if v.iter().all(|c| c.is_finite()) {
         Ok(v)
     } else {
@@ -487,6 +529,13 @@ const PLACE: Kind<RuinVec3, Vec3> = (|v| finite3(vec3(v), "a place"), from_vec3)
 /// How a number is.
 const NUMBER: Kind<f32, f32> = (number, |v| v);
 
+/// How a box's two corners are.
+pub(crate) const BOX: Kind<[RuinVec3; 2], [Vec3; 2]> = (corners, |b| b.map(from_vec3));
+
+fn corners([lo, hi]: [RuinVec3; 2]) -> Result<[Vec3; 2], Fail> {
+    Ok([finite3(vec3(lo), "a corner")?, finite3(vec3(hi), "a corner")?])
+}
+
 fn number(v: f32) -> Result<f32, Fail> {
     if v.is_finite() {
         Ok(v)
@@ -504,6 +553,7 @@ pub extern "C" fn ruin_gizmos_new() -> *mut RuinGizmos {
             kit: Gizmos::default(),
             frame: None,
             before: Vec::new(),
+            corners: Vec::new(),
             items: Vec::new(),
             marquee: None,
             cancel: false,
@@ -523,8 +573,8 @@ pub unsafe extern "C" fn ruin_gizmos_free(gizmos: *mut RuinGizmos) {
 }
 
 /// Writes to `out_input` what the pointer of `user` (1 to 8) does in 3D view `node`: where it is in the view, whether it's
-/// pressed, where it went down and came up since the view was last drawn, and whether Ctrl or Command (steps) and Shift
-/// (fine movement) are held. The pointer is over the view while the view itself is what it's over, not a button on it, and
+/// pressed, where it went down and came up since the view was last drawn, and whether Ctrl or Command (steps), Shift
+/// (fine movement) and Alt (from the middle) are held. The pointer is over the view while the view itself is what it's over, not a button on it, and
 /// from a press on the view until it's let go. A node that isn't a 3D view that's been laid out returns
 /// `RUIN_ERROR_STATE`.
 ///
@@ -569,6 +619,7 @@ pub unsafe extern "C" fn ruin_document_gizmo_input(
                     released: i.released_at.is_some(),
                     step_key: i.step_key,
                     fine: i.fine,
+                    from_middle: i.from_middle,
                 },
             );
             Ok(())
@@ -608,6 +659,7 @@ pub unsafe extern "C" fn ruin_gizmos_begin(
                 reach,
                 step_key: i.step_key,
                 fine: i.fine,
+                from_middle: i.from_middle,
                 ..GizmoInput::new(i.camera.into(), [i.width, i.height])
             });
             g.frame = Some(Frame {
@@ -872,7 +924,7 @@ pub unsafe extern "C" fn ruin_gizmos_radius(
 
 /// Draws a box from `bounds[0]`, its least corner, to `bounds[1]`, moved, turned and scaled by `place`, with a handle on each
 /// side that moves that side: a trigger, a collider, a room. A side stops at the one across from it. `out_before` takes two
-/// points as well. The rest is as for `ruin_gizmos_axis`.
+/// points as well. `ruin_gizmos_bounds_by` has handles on its corners too. The rest is as for `ruin_gizmos_axis`.
 ///
 /// # Safety
 /// As `ruin_gizmos_axis`, with the two points of `bounds` for the value; `out_before` is null or two writable points.
@@ -886,16 +938,11 @@ pub unsafe extern "C" fn ruin_gizmos_bounds(
     style: *const RuinHandleStyle,
     out_before: *mut RuinVec3,
 ) -> RuinEdit {
-    /// How a box is read.
-    fn corners([lo, hi]: [RuinVec3; 2]) -> Result<[Vec3; 2], Fail> {
-        Ok([finite3(vec3(lo), "a corner")?, finite3(vec3(hi), "a corner")?])
-    }
     // SAFETY: passed on from the caller; two points in a row are an array of two.
     unsafe {
         let (now, before) = (bounds.cast::<[RuinVec3; 2]>(), out_before.cast::<[RuinVec3; 2]>());
         let given = || Ok((transform(&place)?, style_of(style)?));
-        let points = (corners as fn(_) -> _, (|b: [Vec3; 2]| b.map(from_vec3)) as fn(_) -> _);
-        edits(gizmos, now, before, points, given, |f, bounds, (place, style)| {
+        edits(gizmos, now, before, BOX, given, |f, bounds, (place, style)| {
             f.bounds(id, place, bounds, style)
         })
     }

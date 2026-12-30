@@ -444,6 +444,7 @@ impl Document {
             // Command does what Ctrl does, as on a Mac.
             step_key: mods.ctrl || mods.meta,
             fine: mods.shift,
+            from_middle: mods.alt,
             ..input
         })
     }

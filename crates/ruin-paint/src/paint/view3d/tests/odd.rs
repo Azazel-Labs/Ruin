@@ -5,7 +5,9 @@ use std::collections::HashSet;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::Duration;
 
-use super::super::gizmo::{GizmoFrame, GizmoInput, Gizmos, HandleStyle, TransformGizmo};
+use super::super::gizmo::{
+    BoxHandles, GizmoFrame, GizmoInput, Gizmos, HandleStyle, Prism, PrismGizmo, Rod, TransformGizmo,
+};
 use super::super::show::*;
 use super::*;
 use crate::paint::vector::Polyline;
@@ -210,6 +212,14 @@ impl Numbers {
         match self.below(2) {
             0 => cut.at(self.n()),
             _ => cut,
+        }
+    }
+
+    fn rod(&mut self) -> Rod {
+        Rod {
+            a: self.p(),
+            b: self.p(),
+            radii: self.many(),
         }
     }
 
@@ -479,6 +489,26 @@ const HANDLES: &[Handles] = &[
     }),
     ("bounds", |g, o| {
         _ = g.bounds(1, &o.place(), &mut o.box_(), &HandleStyle::default());
+    }),
+    ("bounds_by", |g, o| {
+        let by = [BoxHandles::Corners, BoxHandles::All][o.below(2)];
+        _ = g.bounds_by(1, &o.place(), &mut o.box_(), by, &HandleStyle::default());
+    }),
+    ("cylinder", |g, o| {
+        _ = g.cylinder(1, &mut o.rod(), &HandleStyle::default())
+    }),
+    ("capsule", |g, o| {
+        _ = g.capsule(1, &mut o.rod(), &HandleStyle::default())
+    }),
+    ("cut_cone", |g, o| {
+        _ = g.cut_cone(1, &mut o.rod(), &HandleStyle::default())
+    }),
+    ("prism", |g, o| {
+        let mut prism = Prism {
+            up: o.p(),
+            ..Prism::new(o.points(), o.n())
+        };
+        _ = g.prism(1, &o.place(), &mut prism, &PrismGizmo::default());
     }),
     ("marquee", |g, _| _ = g.marquee(1, RED)),
     ("light_cone", |g, o| {

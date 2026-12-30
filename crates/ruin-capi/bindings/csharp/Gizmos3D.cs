@@ -2,6 +2,7 @@
 // right-handed, y up. `Axes` turns Unity's into them, and back.
 
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 namespace Ruin
@@ -25,6 +26,9 @@ namespace Ruin
     /// </summary>
     public sealed unsafe class Gizmos3D : SafeHandle
     {
+        // What Prism hands over, kept so that a frame allocates nothing.
+        RuinVec3[] outline = Array.Empty<RuinVec3>();
+
         public Gizmos3D() : base(IntPtr.Zero, true)
         {
             SetHandle((IntPtr)RuinNative.ruin_gizmos_new());
@@ -182,6 +186,130 @@ namespace Ruin
             max = v[1];
             before = (v[2], v[3]);
             return edit;
+        }
+
+        /// <summary>
+        /// A box as <see cref="Bounds"/> has it, with the handles <paramref name="handles"/> says: a
+        /// <c>RUIN_BOX_HANDLES_</c> value, for its sides, its corners or both.
+        /// </summary>
+        public RuinEdit BoundsBy(
+            ulong id, RuinTransform3d place, ref RuinVec3 min, ref RuinVec3 max, uint handles,
+            out (RuinVec3 min, RuinVec3 max) before, RuinHandleStyle style = default)
+        {
+            RuinVec3* v = stackalloc RuinVec3[4];
+            v[0] = min;
+            v[1] = max;
+            RuinEdit edit = Check(
+                RuinNative.ruin_gizmos_bounds_by(Raw, id, place, v, handles, &style, v + 2), "ruin_gizmos_bounds_by");
+            min = v[0];
+            max = v[1];
+            before = (v[2], v[3]);
+            return edit;
+        }
+
+        /// <summary>A cylinder, with a handle at each end and four round it. It goes by <c>radius_a</c>.</summary>
+        public RuinEdit Cylinder(
+            ulong id, ref RuinRod3d cylinder, out RuinRod3d before, RuinHandleStyle style = default)
+        {
+            fixed (RuinRod3d* v = &cylinder, b = &before)
+            {
+                return Check(RuinNative.ruin_gizmos_cylinder(Raw, id, v, &style, b), "ruin_gizmos_cylinder");
+            }
+        }
+
+        /// <summary>A capsule, with a handle on each round end and four round it. It goes by <c>radius_a</c>.</summary>
+        public RuinEdit Capsule(
+            ulong id, ref RuinRod3d capsule, out RuinRod3d before, RuinHandleStyle style = default)
+        {
+            fixed (RuinRod3d* v = &capsule, b = &before)
+            {
+                return Check(RuinNative.ruin_gizmos_capsule(Raw, id, v, &style, b), "ruin_gizmos_capsule");
+            }
+        }
+
+        /// <summary>A cone, whole or cut off, with a handle at each end and four round each end that isn't a tip.</summary>
+        public RuinEdit CutCone(
+            ulong id, ref RuinRod3d cutCone, out RuinRod3d before, RuinHandleStyle style = default)
+        {
+            fixed (RuinRod3d* v = &cutCone, b = &before)
+            {
+                return Check(RuinNative.ruin_gizmos_cut_cone(Raw, id, v, &style, b), "ruin_gizmos_cut_cone");
+            }
+        }
+
+        /// <summary>
+        /// A perimeter volume: the outline <paramref name="points"/> on its floor, <paramref name="height"/> high along
+        /// <paramref name="up"/>. Its corners, walls, top and bottom are dragged; a drag from an edge adds a corner to the list, and
+        /// a corner dragged onto the one beside it leaves it. <paramref name="gizmo"/> turns each of those off. When a drag
+        /// ends, <see cref="PrismBefore"/> has what it was.
+        /// </summary>
+        public RuinEdit Prism(
+            ulong id, RuinTransform3d place, List<RuinVec3> points, RuinVec3 up, ref float height,
+            RuinPrismGizmo gizmo = default)
+        {
+            // Room for the corner that a drag adds.
+            if (outline.Length < points.Count + 1)
+            {
+                outline = new RuinVec3[points.Count + 16];
+            }
+            points.CopyTo(outline);
+            nuint count = (nuint)points.Count;
+            RuinEdit edit;
+            fixed (RuinVec3* p = outline)
+            fixed (float* h = &height)
+            {
+                edit = Check(
+                    RuinNative.ruin_gizmos_prism(Raw, id, place, p, &count, (nuint)outline.Length, up, h, &gizmo),
+                    "ruin_gizmos_prism");
+            }
+            if (edit.Changed)
+            {
+                points.Clear();
+                for (int i = 0; i < (int)count; i++)
+                {
+                    points.Add(outline[i]);
+                }
+            }
+            return edit;
+        }
+
+        /// <summary>The outline and the height that the last drag of <see cref="Prism"/> found, for an undo step once it ends.</summary>
+        public RuinVec3[] PrismBefore(out float height)
+        {
+            nuint count;
+            float h;
+            RuinVec3* before = RuinNative.ruin_gizmos_prism_before(Raw, &count, &h);
+            var copy = new ReadOnlySpan<RuinVec3>(before, checked((int)count)).ToArray();
+            GC.KeepAlive(this);
+            height = h;
+            return copy;
+        }
+
+        /// <summary>The corner of perimeter volume <paramref name="id"/> that was pressed last, for a Delete key, or null.</summary>
+        public int? PickedCorner(ulong id)
+        {
+            nuint corner;
+            bool any = RuinNative.ruin_gizmos_picked_corner(Raw, id, &corner);
+            GC.KeepAlive(this);
+            return any ? checked((int)corner) : (int?)null;
+        }
+
+        /// <summary>Picks a corner of perimeter volume <paramref name="id"/>, or with null none of its corners.</summary>
+        public void PickCorner(ulong id, int? corner)
+        {
+            nuint k = corner.HasValue ? checked((nuint)corner.Value) : RuinNative.RUIN_NO_CORNER;
+            RuinStatus status = RuinNative.ruin_gizmos_pick_corner(Raw, id, k);
+            GC.KeepAlive(this);
+            RuinException.Check(status, "ruin_gizmos_pick_corner");
+        }
+
+        /// <summary>Whether an outline crosses itself, seen along <paramref name="up"/>, so that it has no inside to speak of.</summary>
+        public static bool OutlineCrosses(ReadOnlySpan<RuinVec3> points, RuinVec3 up)
+        {
+            fixed (RuinVec3* p = points)
+            {
+                return RuinNative.ruin_outline_crosses(p, (nuint)points.Length, up);
+            }
         }
 
         /// <summary>

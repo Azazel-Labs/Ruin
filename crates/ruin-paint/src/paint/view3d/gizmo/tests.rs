@@ -6,6 +6,7 @@ use super::super::scene::Transform;
 use super::*;
 
 mod rare;
+mod shapes;
 
 const SIZE: [f32; 2] = [800.0, 600.0];
 

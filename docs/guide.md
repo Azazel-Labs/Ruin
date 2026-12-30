@@ -2487,6 +2487,16 @@ turns by, and how high the amount dragged is written beside it):
 | `ring(id, center, axis, radius, &mut degrees, &style)` | An angle, by a knob on a ring |
 | `radius(id, center, &mut radius, &style)` | A ball's radius, as a light's or a sound's |
 | `bounds(id, &place, &mut [lo, hi], &style)` | A box's sides, in the axes of `place` |
+| `bounds_by(id, &place, &mut [lo, hi], handles, &style)` | The same by its corners, two sides at once, or by both (`BoxHandles`) |
+| `cylinder(id, &mut rod, &style)`, `capsule`, `cut_cone` | Where its ends are and how far round it is, at each end of a cone |
+| `prism(id, &place, &mut prism, &gizmo)` | A perimeter volume: an outline on the floor, and how high it stands ([below](#perimeter-volumes)) |
+
+While Alt is held, a box or a cylinder grows from its middle: the side across goes as far the other way.
+
+A shape drawn without its handle's call has no handles, which is how to turn them off. `locked`, in a `HandleStyle` and a
+`TransformGizmo`, limits them instead: `Locked::Y` keeps a thing at its height, `Locked::all_but(Locked::X)` leaves one axis,
+and `Locked::Y_LOW` holds one side alone, such as the floor of a box. What's locked has no handle to grab. The axes are those
+the handle moves along: the world's for a `point`, `place`'s for a box.
 
 The rarer things an editor changes have handles too, each beside the picture of what it changes ([below](#showing-what-cant-be-seen)):
 
@@ -2518,7 +2528,32 @@ each engine.
 From C they're `ruin_gizmos_*` ([below](#gizmos-from-c)), and C# has `Gizmos3D` ([csharp.md](csharp.md#3d-views)).
 
 `examples/level-editor.html` with `examples/rust/level_editor_demo.rs` (the playground's Level editor) uses all of it: tools and
-snapping, undo and redo, picking by click and by box, a lamp's light and a trigger's box.
+snapping, undo and redo, picking by click and by box, a lamp's light, a trigger's box and a camp's perimeter volume.
+
+#### Perimeter volumes
+
+A `Prism` is an outline on the floor and a height: a trigger, a room, the part of a level where something counts.
+
+```rust
+use ruin::view3d::gizmo::{Prism, PrismGizmo};
+
+let mut camp = Prism::new([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 0.0, 3.0], [0.0, 0.0, 3.0]], 2.0);
+let gizmo = PrismGizmo::default();
+
+// Each frame:
+let edit = g.prism(9, &place, &mut camp, &gizmo);
+// When Delete is pressed:
+if let Some(corner) = gizmos.picked_corner(9) {
+    camp.remove(corner);                                                   // fails when only three are left
+}
+```
+
+Its corners go along the floor and its walls in and out, and its top and bottom go up and down. A drag from anywhere on an
+edge of the floor puts a new corner there, and a corner dragged onto the one beside it is taken out. A press on a corner
+picks it. `PrismGizmo` turns each of these off: `corners`, `walls`, `adds`, `removes`, `top` and `bottom`.
+
+An outline that crosses itself has no inside to speak of, so it's drawn red. Each frame of a drag starts from how the outline
+was when it began, so an editor that won't have one keeps its last that didn't cross: `if camp.crosses() { camp = last.clone() }`.
 
 #### An orbit camera
 
@@ -3595,9 +3630,28 @@ ruin_gizmos_end(gizmos);
 The value is changed in place while it's dragged. `edit.change` is `RUIN_CHANGED` when this frame changed it, and
 `RUIN_CHANGE_FAILED`, with the reason in `ruin_last_error`, when an argument was bad. `ruin_gizmos_axis`, `_plane`, `_point`, `_ring`,
 `_radius` and `_bounds` are the handles for gizmos of your own; their style may be null, and so may the last argument, which gets
-the value from before the drag. `ruin_gizmos_marquee` drags a rectangle, and `ruin_gizmos_marquee_holds` and `_touches` say what's in it.
+the value from before the drag. `ruin_gizmos_bounds_by` has a box's corners, `ruin_gizmos_cylinder`, `_capsule` and `_cut_cone` shape a
+`RuinRod3d`, and a style's `locked` is `RUIN_LOCKED_` values or'ed together. `ruin_gizmos_marquee` drags a rectangle, and `ruin_gizmos_marquee_holds` and `_touches` say what's in it.
 `ruin_gizmos_busy`, `_hovered` and `_cancel` are for the rest of the editor. Transforms are in Ruin's axes, right-handed with y up:
 an engine with others converts its own on the way in and back.
+
+`ruin_gizmos_prism` shapes [a perimeter volume](#perimeter-volumes) in an array of the host's, which has room for the corners that are added:
+
+```c
+RuinVec3 points[64] = {{0, 0, 0}, {4, 0, 0}, {4, 0, 3}, {0, 0, 3}};
+size_t count = 4;
+float height = 2;
+RuinPrismGizmo shape = {.off = RUIN_PRISM_NO_BOTTOM};         // zeros have every handle
+
+edit = ruin_gizmos_prism(gizmos, 9, place, points, &count, 64, up, &height, &shape);
+if (edit.phase == RUIN_EDIT_ENDED) {
+    size_t had;
+    float stood;
+    const RuinVec3 *before = ruin_gizmos_prism_before(gizmos, &had, &stood);
+}
+```
+
+`ruin_gizmos_picked_corner` is the corner for a Delete key, and `ruin_outline_crosses` says whether an outline crosses itself.
 
 The orbit camera and [the visualizers](#showing-what-cant-be-seen) are there as well. `ruin_document_orbit3d` moves a `RuinOrbit3d` of the host's
 by the input, and each picture is a `ruin_view3d_*` call, with the struct its handles in `ruin_gizmos_*` change:

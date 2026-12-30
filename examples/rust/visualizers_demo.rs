@@ -2,14 +2,16 @@
 //! heat in a surface.
 //!
 //! Each is a function that takes a [`Draw3d`] and draws with a call or two of `ruin::view3d::show`, over blocks that stand in
-//! for a level. `Document::orbit3d` turns each view's camera, and the corner cube of the ground's turns that one. In six of
+//! for a level. `Document::orbit3d` turns each view's camera, and the corner cube of the ground's turns that one. In eight of
 //! them a [`Gizmos`] draws the handles of what's shown, such as `GizmoFrame::light_cone` for a light's.
 
 use std::sync::Arc;
 
 use ruin::fx::Polyline;
 use ruin::layout::Rect;
-use ruin::view3d::gizmo::{GizmoFrame, Gizmos, HandleStyle, Step};
+use ruin::view3d::gizmo::{
+    BoxHandles, GizmoFrame, Gizmos, HandleShape, HandleStyle, Locked, Prism, PrismGizmo, Rod, Step,
+};
 use ruin::view3d::math::{add, along, length, scale, sub, unit};
 use ruin::view3d::show::{
     ColorScale, CubeSide, Dial, Frustum, Ground, JointLimits, Knot, LightCone, Plot, Ramp, Slice, Spline, SplineFit,
@@ -35,19 +37,20 @@ const DARK: u32 = 0x434f61;
 const UP: Vec3 = [0.0, 1.0, 0.0];
 
 /// How many views there are, and which has the cube.
-const VIEWS: usize = SOLIDS + 6;
+const VIEWS: usize = SOLIDS + 7;
 const CUBE: usize = 14;
 const CART: usize = 15;
 /// The cones and pyramids, after the charts, and after those what a guard sees, round solids, a room with a
-/// collider, the kinds of curve, and throws and springs.
+/// collider, the kinds of curve, throws and springs, and shapes to resize.
 const SOLIDS: usize = CART + 1 + charts::VIEWS;
 const GUARD: usize = SOLIDS + 1;
 const ROUND: usize = SOLIDS + 2;
 const ROOM: usize = SOLIDS + 3;
 const CURVES: usize = SOLIDS + 4;
 const THROWS: usize = SOLIDS + 5;
-/// Those with handles: the light, the camera, the road, the dial, the joint and the cloud.
-const HANDLED: [usize; 6] = [0, 1, 3, 4, 5, 12];
+const SIZED: usize = SOLIDS + 6;
+/// Those with handles: the light, the camera, the road, the dial, the joint, the cloud, the room and the shapes to resize.
+const HANDLED: [usize; 8] = [0, 1, 3, 4, 5, 12, ROOM, SIZED];
 
 fn hex(c: u32) -> Color {
     Color::from_hex(c)
@@ -85,6 +88,10 @@ struct Shown {
     heats: Vec<f32>,
     cuts: [Slice; 3],
     cart: Vec<f32>,
+    room: Prism,
+    /// A cylinder, a cone and a capsule.
+    rods: [Rod; 3],
+    crate_: [Vec3; 2],
     charts: Charts,
 }
 
@@ -164,6 +171,24 @@ impl Shown {
             heat,
             cuts: [0, 1, 2].map(|k| Slice::new(space, k).at([-0.5, 1.0, -0.3][k])),
             cart: Vec::new(),
+            room: Prism::new(
+                [
+                    [-3.0, -1.8],
+                    [0.9, -1.8],
+                    [0.9, -0.2],
+                    [-0.9, 0.4],
+                    [-0.9, 1.8],
+                    [-3.0, 1.8],
+                ]
+                .map(|[x, z]| [x, 0.0, z]),
+                1.5,
+            ),
+            rods: [
+                Rod::new([-2.7, 0.0, 0.5], [-2.7, 1.4, 0.5], 0.55),
+                Rod::cone([-1.0, 1.7, -0.3], [-1.0, 0.0, -0.3], 0.7),
+                Rod::new([0.75, 0.45, 0.5], [0.75, 1.35, 0.5], 0.45),
+            ],
+            crate_: [[1.9, 0.0, -0.8], [3.2, 1.2, 0.5]],
             charts: Charts::new(),
         }
     }
@@ -210,6 +235,25 @@ impl Shown {
                 let pose = self.pose(t);
                 let _ = g.joint(0, &mut self.joint, Some(pose), &style);
             }
+            ROOM => {
+                style.shape = HandleShape::Dot;
+                let gizmo = PrismGizmo {
+                    style,
+                    ..PrismGizmo::default()
+                };
+                let _ = g.prism(0, &Transform::IDENTITY, &mut self.room, &gizmo);
+            }
+            SIZED => {
+                style.shape = HandleShape::Dot;
+                style.size *= 0.8;
+                let [post, cone, pill] = &mut self.rods;
+                let _ = g.cylinder(0, post, &style);
+                let _ = g.cut_cone(1, cone, &style);
+                let _ = g.capsule(2, pill, &style);
+                // It stays on the ground, so its lower corners move the other two sides.
+                style.locked = Locked::Y_LOW;
+                let _ = g.bounds_by(3, &Transform::IDENTITY, &mut self.crate_, BoxHandles::Corners, &style);
+            }
             _ => {
                 style.size *= 0.8;
                 for (id, cut) in (0..).zip(&mut self.cuts) {
@@ -250,11 +294,46 @@ impl Shown {
             SOLIDS => solids(d),
             GUARD => guard(t, d),
             ROUND => round(d),
-            ROOM => room(d),
+            ROOM => self.room(d),
             CURVES => curves(t, d),
             THROWS => throws(t, d),
+            SIZED => self.sized(d),
             _ => self.charts.draw(view - CART - 1, camera, d),
         }
+    }
+
+    /// A room drawn as its floor's corners, and a rock as its collider's triangles.
+    fn room(&self, d: &mut Draw3d<'_>) {
+        let rock = Mesh::sheet([14, 8], |u, v| {
+            let ((s, c), (y, r)) = (
+                (u * std::f32::consts::TAU).sin_cos(),
+                (v * std::f32::consts::PI).sin_cos(),
+            );
+            // Lumps, the same at both ends of the sheet so that it closes.
+            let lump = 1.0 + 0.16 * (s * 3.0 + v * 5.0).sin() * y;
+            [
+                2.3 + c * y * 0.95 * lump,
+                0.8 - r * 0.8 * lump,
+                0.9 + s * y * 0.95 * lump,
+            ]
+        });
+        d.stroke(line(GREEN, 1.2).hidden(0.2))
+            .wire_mesh(&rock, &Transform::IDENTITY, 0.0);
+        d.fill(hex(BLUE).with_alpha(0.18))
+            .prism(&self.room.points, self.room.lifted());
+        d.stroke(line(BLUE, 2.0).hidden(0.35))
+            .wire_prism(&self.room.points, self.room.lifted());
+    }
+
+    /// Shapes that are dragged to size.
+    fn sized(&self, d: &mut Draw3d<'_>) {
+        let [post, cone, pill] = self.rods;
+        d.no_stroke().fill(hex(BLUE)).cut_cone(post.a, post.b, post.radii);
+        d.fill(hex(GOLD)).cut_cone(cone.a, cone.b, cone.radii);
+        d.fill(hex(VIOLET)).capsule(pill.a, pill.b, World(pill.radii[0]));
+        let [low, high] = self.crate_;
+        let size = sub(high, low);
+        d.fill(hex(SLATE)).block(add(low, scale(size, 0.5)), size);
     }
 
     fn light(&self, d: &mut Draw3d<'_>) {
@@ -550,37 +629,6 @@ fn throws(t: f32, d: &mut Draw3d<'_>) {
     d.no_stroke().fill(hex(INK)).sphere(pull[1], World(0.07));
 }
 
-/// A room drawn as its floor's corners, and a rock as its collider's triangles.
-fn room(d: &mut Draw3d<'_>) {
-    let floor = [
-        [-3.0, -1.8],
-        [0.9, -1.8],
-        [0.9, -0.2],
-        [-0.9, 0.4],
-        [-0.9, 1.8],
-        [-3.0, 1.8],
-    ]
-    .map(|[x, z]| [x, 0.0, z]);
-    let up = [0.0, 1.5, 0.0];
-    let rock = Mesh::sheet([14, 8], |u, v| {
-        let ((s, c), (y, r)) = (
-            (u * std::f32::consts::TAU).sin_cos(),
-            (v * std::f32::consts::PI).sin_cos(),
-        );
-        // Lumps, the same at both ends of the sheet so that it closes.
-        let lump = 1.0 + 0.16 * (s * 3.0 + v * 5.0).sin() * y;
-        [
-            2.3 + c * y * 0.95 * lump,
-            0.8 - r * 0.8 * lump,
-            0.9 + s * y * 0.95 * lump,
-        ]
-    });
-    d.stroke(line(GREEN, 1.2).hidden(0.2))
-        .wire_mesh(&rock, &Transform::IDENTITY, 0.0);
-    d.fill(hex(BLUE).with_alpha(0.18)).prism(&floor, up);
-    d.stroke(line(BLUE, 2.0).hidden(0.35)).wire_prism(&floor, up);
-}
-
 fn rig(t: f32, d: &mut Draw3d<'_>) {
     let wave = 0.25 * (t * 4.0).sin();
     let joints = [
@@ -713,6 +761,7 @@ impl VisualizersDemo {
             (0.5, 24.0, 34.0, 11.0),
             (0.0, 0.0, 58.0, 13.0),
             (1.2, 18.0, 16.0, 11.5),
+            (0.6, 14.0, 24.0, 10.6),
         ];
         let looks = looks.map(|(y, yaw, pitch, far)| {
             Orbit::new([0.0, y, 0.0], yaw, pitch, far)

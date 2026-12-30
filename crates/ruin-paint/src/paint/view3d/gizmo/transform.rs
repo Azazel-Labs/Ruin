@@ -100,6 +100,21 @@ pub struct TransformGizmo {
     pub colors: GizmoColors,
     /// How big the amount dragged is written beside it, in pixels, or 0 for not at all.
     pub readout: f32,
+    /// The axes nothing is moved along, turned round or scaled along, of those the gizmo is lined up with. The handles
+    /// that would are left out, and with any locked so are those of no one axis: the middle, the ring facing the camera.
+    /// An axis is locked when both its sides are.
+    pub locked: Locked,
+}
+
+impl TransformGizmo {
+    /// Whether `part` changes only what may be.
+    fn allows(&self, part: Part) -> bool {
+        match part {
+            Part::MoveAxis(k) | Part::TurnAxis(k) | Part::ScaleAxis(k) => !self.locked.axis(k),
+            Part::MovePlane(k) | Part::ScalePlane(k) => others(k).iter().all(|&k| !self.locked.axis(k)),
+            Part::MoveView | Part::TurnView | Part::TurnFree | Part::ScaleAll => (0..3).all(|k| !self.locked.axis(k)),
+        }
+    }
 }
 
 impl Default for TransformGizmo {
@@ -112,6 +127,7 @@ impl Default for TransformGizmo {
             size: 90.0,
             colors: GizmoColors::default(),
             readout: 13.0,
+            locked: Locked::NONE,
         }
     }
 }
@@ -258,7 +274,8 @@ impl GizmoFrame<'_, '_, '_> {
         place.turn = even(last.rotate);
         let held = (self.kit.grab.as_ref())
             .filter(|g| g.handle.id == id)
-            .and_then(|g| Part::ALL.get(g.handle.part as usize).copied());
+            .and_then(|g| Part::ALL.get(g.handle.part as usize).copied())
+            .filter(|part| gizmo.allows(*part));
         let mut amount = None;
         if let Some(part) = held {
             let fresh = self.kit.grab.as_ref().is_some_and(|g| g.start.is_none());
@@ -344,14 +361,17 @@ impl GizmoFrame<'_, '_, '_> {
     }
 
     /// How `part` is drawn, and in what color: `None` for left out.
-    fn shade(&self, p: &Place, part: Part, plain: Color, colors: &GizmoColors) -> Option<(Handle, Color)> {
+    fn shade(&self, p: &Place, part: Part, plain: Color, gizmo: &TransformGizmo) -> Option<(Handle, Color)> {
+        if !gizmo.allows(part) {
+            return None;
+        }
         let handle = Handle {
             id: p.id,
             part: part.code(),
         };
         match self.look(handle) {
             Look::Idle => Some((handle, plain)),
-            Look::Hot => Some((handle, colors.hot)),
+            Look::Hot => Some((handle, gizmo.colors.hot)),
             Look::Gone => None,
         }
     }
@@ -364,7 +384,7 @@ impl GizmoFrame<'_, '_, '_> {
             let a = p.axes[k];
             // An arrow pointing at the eye is a dot over the middle: it can't be dragged along, so it's left out.
             let show = shows(-dot(a, p.eye).abs(), -0.995, -0.97);
-            let Some((h, color)) = self.shade(p, Part::MoveAxis(k), c.axes[k], c) else {
+            let Some((h, color)) = self.shade(p, Part::MoveAxis(k), c.axes[k], gizmo) else {
                 continue;
             };
             if show <= 0.0 {
@@ -386,7 +406,7 @@ impl GizmoFrame<'_, '_, '_> {
         if outer {
             return;
         }
-        if let Some((h, color)) = self.shade(p, Part::MoveView, c.plain, c) {
+        if let Some((h, color)) = self.shade(p, Part::MoveView, c.plain, gizmo) {
             let r = 0.09 * s;
             self.on_top(|d| {
                 d.fill(faded(color, 0.25)).stroke(Stroke::px(2.0).color(color));
@@ -401,7 +421,7 @@ impl GizmoFrame<'_, '_, '_> {
         let c = &gizmo.colors;
         // Seen edge on, there's nothing to press, and a pixel would go miles.
         let show = shows(dot(axes[k], p.eye).abs(), 0.08, 0.2);
-        let Some((h, color)) = self.shade(p, part, c.axes[k], c) else {
+        let Some((h, color)) = self.shade(p, part, c.axes[k], gizmo) else {
             return;
         };
         if show <= 0.0 {
@@ -424,7 +444,7 @@ impl GizmoFrame<'_, '_, '_> {
         let c = &gizmo.colors;
         let radius = r * p.size;
         let whole = gizmo.tool == Tool::Rotate;
-        if whole && let Some((h, color)) = self.shade(p, Part::TurnFree, c.plain, c) {
+        if whole && let Some((h, color)) = self.shade(p, Part::TurnFree, c.plain, gizmo) {
             let hot = self.look(h) == Look::Hot;
             self.on_top(|d| {
                 d.fill(faded(color, if hot { 0.12 } else { 0.05 })).no_stroke();
@@ -434,7 +454,7 @@ impl GizmoFrame<'_, '_, '_> {
         }
         for k in 0..3 {
             let part = Part::TurnAxis(k);
-            let Some((h, color)) = self.shade(p, part, c.axes[k], c) else {
+            let Some((h, color)) = self.shade(p, part, c.axes[k], gizmo) else {
                 continue;
             };
             let n = p.axes[k];
@@ -457,7 +477,7 @@ impl GizmoFrame<'_, '_, '_> {
             });
             self.target(h, 2, TargetKind::Line(3.0), points);
         }
-        if whole && let Some((h, color)) = self.shade(p, Part::TurnView, c.plain, c) {
+        if whole && let Some((h, color)) = self.shade(p, Part::TurnView, c.plain, gizmo) {
             let r = radius * 1.18;
             self.on_top(|d| {
                 d.stroke(Stroke::px(2.0).color(faded(color, 0.85)));
@@ -484,7 +504,7 @@ impl GizmoFrame<'_, '_, '_> {
             let a = p.own[k];
             let show = shows(-dot(a, p.eye).abs(), -0.995, -0.97);
             let part = Part::ScaleAxis(k);
-            let Some((h, color)) = self.shade(p, part, c.axes[k], c) else {
+            let Some((h, color)) = self.shade(p, part, c.axes[k], gizmo) else {
                 continue;
             };
             if show <= 0.0 {
@@ -505,7 +525,7 @@ impl GizmoFrame<'_, '_, '_> {
                 self.square(p, Part::ScalePlane(k), p.own, k, [0.3, 0.46], gizmo);
             }
         }
-        if let Some((h, color)) = self.shade(p, Part::ScaleAll, c.plain, c) {
+        if let Some((h, color)) = self.shade(p, Part::ScaleAll, c.plain, gizmo) {
             let half = 0.075;
             self.cube(p, p.pivot, 2.0 * half * s, color);
             self.target(h, 0, TargetKind::Line(1.3 * half * s / p.pixel), [p.pivot]);

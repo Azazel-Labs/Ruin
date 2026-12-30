@@ -209,8 +209,11 @@ gizmos.Draw(view, view.GizmoInput(), d =>
     if (gizmos.Transform(1, ref crate, tool).Ended) undo.Push((gizmos.Before()[0], crate));
     gizmos.Radius(2, lamp, ref reach, out float was);
     gizmos.LightCone(3, ref spot, out _);
+    gizmos.Prism(4, place, corners, new RuinVec3(0, 1, 0), ref height); // a perimeter volume: `corners` is a List<RuinVec3>
 });
 ```
+
+`style.locked` and `RuinPrismGizmo.off` limit what a drag may change, and `gizmos.PickedCorner(4)` is the corner for a Delete key.
 
 A viewport that isn't a page's own fills in the `RuinGizmoInput` itself. `Axes.Flip` turns a transform the gizmo changed back into
 Unity's axes.

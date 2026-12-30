@@ -102,6 +102,22 @@ impl Page {
         [r.x + x, r.y + y]
     }
 
+    /// Clicks thing `k` in the list.
+    fn pick(&mut self, k: usize) {
+        let row = self.doc.tree().children(self.id("things")).nth(k).unwrap();
+        let r = self.doc.element_rect(row).unwrap();
+        self.click([r.x + r.w / 2.0, r.y + r.h / 2.0]);
+    }
+
+    /// Whether the pointer is on a handle at `at`.
+    fn handle(&mut self, at: [f32; 2]) -> bool {
+        self.to(at, false);
+        self.step(|_| ());
+        let class = self.doc.atoms().get("class").unwrap();
+        let stage = self.doc.tree().element(self.id("stage")).unwrap();
+        stage.attr(class).is_some_and(|a| a.value.contains("sizing"))
+    }
+
     /// How many shapes the stage draws.
     fn shapes(&self) -> usize {
         self.doc.view3d(self.id("stage")).unwrap().shapes().len()
@@ -167,13 +183,8 @@ fn shift_adds_by_click_and_by_box() {
 #[test]
 fn a_lamps_light_and_the_steps_trigger_have_handles_of_their_own() {
     let mut page = Page::new();
-    let pick = |page: &mut Page, k: usize| {
-        let row = page.doc.tree().children(page.id("things")).nth(k).unwrap();
-        let r = page.doc.element_rect(row).unwrap();
-        page.click([r.x + r.w / 2.0, r.y + r.h / 2.0]);
-    };
     let plain = page.shapes();
-    pick(&mut page, 9);
+    page.pick(9);
     assert_eq!(page.text("name"), "Lamp");
     assert!(page.shapes() > plain + 6);
     // The light's reach, from its side: undo takes it back, the lamp itself hasn't moved.
@@ -185,16 +196,35 @@ fn a_lamps_light_and_the_steps_trigger_have_handles_of_their_own() {
     assert_eq!(page.row("p"), was);
     assert_ne!(page.doc.current().unwrap().display_list, frame);
     let handle = side(&page, 2.0);
-    page.to(handle, false);
-    page.step(|_| ());
-    let sizing = |page: &Page| {
-        let class = page.doc.atoms().get("class").unwrap();
-        let stage = page.doc.tree().element(page.id("stage")).unwrap();
-        stage.attr(class).is_some_and(|a| a.value.contains("sizing"))
-    };
-    assert!(sizing(&page), "the handle is where it was dragged");
+    assert!(page.handle(handle), "the handle is where it was dragged");
     page.press("undo");
-    page.to(handle, false);
-    page.step(|_| ());
-    assert!(!sizing(&page), "undone, it isn't");
+    assert!(!page.handle(handle), "undone, it isn't");
+}
+
+#[test]
+fn the_camps_zone_is_shaped_and_delete_takes_a_corner_out() {
+    let mut page = Page::new();
+    page.pick(10);
+    assert_eq!(page.text("name"), "Camp");
+    let was = page.row("p");
+    let place = |page: &Page, [x, z]: [f32; 2]| page.at([was[0] + x, was[1], was[2] + z]);
+    let [corner, out] = [[3.6, 1.0], [4.1, 1.5]].map(|p| place(&page, p));
+    assert!(page.handle(corner) && !page.handle(out));
+    page.drag(corner, out);
+    assert!(page.handle(out) && !page.handle(corner), "it's where it was dragged");
+    page.press("undo");
+    assert!(page.handle(corner) && !page.handle(out), "undone, it's back");
+    assert_eq!(page.row("p"), was);
+    // Pressed, it's the one that Delete takes.
+    let delete = |page: &mut Page| {
+        let key = KeyEvent::down("Delete", "Delete");
+        page.step(|doc| _ = doc.input(User::FIRST, Input::Key(key)));
+        page.step(|_| ());
+    };
+    page.click(corner);
+    delete(&mut page);
+    assert!(!page.handle(corner));
+    delete(&mut page);
+    page.press("undo");
+    assert!(page.handle(corner), "one undo has it back");
 }

@@ -29,15 +29,23 @@
 //! a press takes the handle that was lit. Of several under the pointer it's the smallest kind, then the nearest to it.
 //! Handles are drawn over the scene ([`Draw3d::on_top`]).
 
+mod boxes;
 mod handles;
+mod locked;
 mod math;
+mod prism;
 mod rare;
+mod shapes;
 mod transform;
 
 #[cfg(test)]
 mod tests;
 
+pub use boxes::BoxHandles;
 pub use handles::{HandleShape, HandleStyle, Marquee};
+pub use locked::Locked;
+pub use prism::{Prism, PrismGizmo};
+pub use shapes::Rod;
 pub use transform::{Pivot, Space, Step, Steps, StepsWhen, Tool, TransformGizmo};
 
 use std::ops::Range;
@@ -74,6 +82,9 @@ pub struct GizmoInput {
     pub step_key: bool,
     /// Whether the key for fine movement is held, which drags a tenth as far: Shift.
     pub fine: bool,
+    /// Whether the key that resizes from the middle is held: Alt. The side across from the one dragged then goes as far the
+    /// other way.
+    pub from_middle: bool,
 }
 
 impl GizmoInput {
@@ -89,6 +100,7 @@ impl GizmoInput {
             reach: 5.0,
             step_key: false,
             fine: false,
+            from_middle: false,
         }
     }
 
@@ -305,6 +317,10 @@ pub struct Gizmos {
     called_off: bool,
     /// What was dragged last, as it was when the drag began.
     before: Vec<Transform>,
+    /// The same for a perimeter volume.
+    outline: Option<Prism>,
+    /// The gizmo and the corner of it that was pressed last.
+    picked: Option<(u64, usize)>,
     /// The solids drawn so far, a model for each color, as a model's colors are its own.
     solids: Vec<(Solid, Color, Model3d)>,
 }
@@ -353,11 +369,13 @@ impl Gizmos {
                 .filter(|_| !input.down)
                 .and_then(|at| self.under(at, input.reach));
             while self.grab.is_none() && !self.turns.is_empty() {
-                if let Turn::Down(Some(at)) = self.turns.remove(0)
-                    && let Some(handle) = self.under(at, input.reach)
-                {
-                    self.hot = Some(handle);
-                    self.grab = Some(Grab::new(handle, at));
+                if let Turn::Down(Some(at)) = self.turns.remove(0) {
+                    // A press on a corner picks it, once it's known to be one.
+                    self.picked = None;
+                    if let Some(handle) = self.under(at, input.reach) {
+                        self.hot = Some(handle);
+                        self.grab = Some(Grab::new(handle, at));
+                    }
                 }
             }
         }
@@ -434,6 +452,25 @@ impl Gizmos {
     /// them: what an undo step keeps when it ends.
     pub fn before(&self) -> &[Transform] {
         &self.before
+    }
+
+    /// The perimeter volume as it was when the last drag of [`GizmoFrame::prism`] began.
+    pub fn before_prism(&self) -> Option<&Prism> {
+        self.outline.as_ref()
+    }
+
+    /// The corner of perimeter volume `id` ([`GizmoFrame::prism`]) that was pressed last, for the app's Delete key to remove
+    /// ([`Prism::remove`]). A press anywhere else in the view lets it go.
+    pub fn picked_corner(&self, id: u64) -> Option<usize> {
+        self.picked.filter(|p| p.0 == id).map(|p| p.1)
+    }
+
+    /// Picks corner `corner` of perimeter volume `id`, or none of its corners. Once one is removed, the next has its number.
+    pub fn pick_corner(&mut self, id: u64, corner: Option<usize>) {
+        match corner {
+            Some(corner) => self.picked = Some((id, corner)),
+            None => self.picked = self.picked.filter(|p| p.0 != id),
+        }
     }
 
     /// The handle at `at`, as they were last drawn.

@@ -1,6 +1,6 @@
 {
  "format": 1,
- "abi_version": 26,
+ "abi_version": 27,
  "library": "ruin_capi",
  "features": [{"name": "browser", "symbol": "RUIN_FEATURE_BROWSER"}],
  "modules": [
@@ -12,7 +12,7 @@
      "kind": "constant",
      "name": "RUIN_ABI_VERSION",
      "type": "u32",
-     "value": 26,
+     "value": 27,
      "docs": "The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader\ncontract changes incompatibly. Compare it with `ruin_abi_version`."
     }
    ]
@@ -14495,6 +14495,34 @@
      "docs": "A handle is a cone, pointing the way it's dragged, or out of the plane it's dragged on."
     },
     {
+     "kind": "constant",
+     "name": "RUIN_LOCKED_X_HIGH",
+     "type": "u32",
+     "value": 1,
+     "docs": "Nothing gets longer or moves toward +x."
+    },
+    {"kind": "constant", "name": "RUIN_LOCKED_X_LOW", "type": "u32", "value": 2, "docs": "Nothing does toward -x."},
+    {"kind": "constant", "name": "RUIN_LOCKED_Y_HIGH", "type": "u32", "value": 4, "docs": "Nothing does toward +y."},
+    {
+     "kind": "constant",
+     "name": "RUIN_LOCKED_Y_LOW",
+     "type": "u32",
+     "value": 8,
+     "docs": "Nothing does toward -y: a box's floor stays where it is."
+    },
+    {"kind": "constant", "name": "RUIN_LOCKED_Z_HIGH", "type": "u32", "value": 16, "docs": "Nothing does toward +z."},
+    {"kind": "constant", "name": "RUIN_LOCKED_Z_LOW", "type": "u32", "value": 32, "docs": "Nothing does toward -z."},
+    {"kind": "constant", "name": "RUIN_LOCKED_X", "type": "u32", "value": 3, "docs": "Nothing changes along x."},
+    {"kind": "constant", "name": "RUIN_LOCKED_Y", "type": "u32", "value": 12, "docs": "Nothing changes along y."},
+    {"kind": "constant", "name": "RUIN_LOCKED_Z", "type": "u32", "value": 48, "docs": "Nothing changes along z."},
+    {
+     "kind": "constant",
+     "name": "RUIN_LOCKED_ALL",
+     "type": "u32",
+     "value": 63,
+     "docs": "Nothing changes: it's drawn without handles."
+    },
+    {
      "kind": "handle",
      "name": "RuinGizmos",
      "docs": "The gizmos of one viewport, kept from frame to frame: which handle the pointer is over, and the drag under way. Make it\nwith `ruin_gizmos_new`, and free it with `ruin_gizmos_free`.",
@@ -14515,7 +14543,7 @@
     {
      "kind": "struct",
      "name": "RuinGizmoInput",
-     "docs": "What the pointer over a view does this frame. `ruin_document_gizmo_input` fills one in from a page's own input; a host\nwhose viewport isn't a page's fills it in itself. `camera` is the one the view is drawn through, and `width` and `height`\nits content box in CSS pixels. `over` is whether the pointer is over the view with nothing else covering it there, at `x`\nand `y` in it; a press that began in the view keeps it true past the view's edge. `down` is its button, or a finger.\n`reach` is how many pixels off a handle still takes it, 0 for 5. `step_key` is the key that turns steps on or off (Ctrl),\nand `fine` the one that drags a tenth as far (Shift).\n\nThe pointer can move on before a frame reads this, or the button go down and up again. So `pressed` is whether the button\nwent down in the view since it was last drawn, and `pressed_x` and `pressed_y` are where: a handle is taken there.\n`released` is whether it came up since then, and `released_x` and `released_y` are where: a drag ends there. Left false,\nboth are at `x` and `y`, in the first frame that `down` is another.",
+     "docs": "What the pointer over a view does this frame. `ruin_document_gizmo_input` fills one in from a page's own input; a host\nwhose viewport isn't a page's fills it in itself. `camera` is the one the view is drawn through, and `width` and `height`\nits content box in CSS pixels. `over` is whether the pointer is over the view with nothing else covering it there, at `x`\nand `y` in it; a press that began in the view keeps it true past the view's edge. `down` is its button, or a finger.\n`reach` is how many pixels off a handle still takes it, 0 for 5. `step_key` is the key that turns steps on or off (Ctrl),\n`fine` the one that drags a tenth as far (Shift), and `from_middle` the one that moves the side across from a dragged one as\nfar the other way (Alt).\n\nThe pointer can move on before a frame reads this, or the button go down and up again. So `pressed` is whether the button\nwent down in the view since it was last drawn, and `pressed_x` and `pressed_y` are where: a handle is taken there.\n`released` is whether it came up since then, and `released_x` and `released_y` are where: a drag ends there. Left false,\nboth are at `x` and `y`, in the first frame that `down` is another.",
      "size": {"64": 92, "32": 92},
      "align": {"64": 4, "32": 4},
      "fields": [
@@ -14534,7 +14562,8 @@
       {"name": "pressed", "type": "bool", "offset": {"64": 86, "32": 86}},
       {"name": "released", "type": "bool", "offset": {"64": 87, "32": 87}},
       {"name": "step_key", "type": "bool", "offset": {"64": 88, "32": 88}},
-      {"name": "fine", "type": "bool", "offset": {"64": 89, "32": 89}}
+      {"name": "fine", "type": "bool", "offset": {"64": 89, "32": 89}},
+      {"name": "from_middle", "type": "bool", "offset": {"64": 90, "32": 90}}
      ]
     },
     {
@@ -14554,8 +14583,8 @@
     {
      "kind": "struct",
      "name": "RuinTransformGizmo",
-     "docs": "How a transform gizmo looks and drags. All zeros is a move gizmo along the scene's axes, as Ruin draws it, and each number\nleft at 0 is Ruin's own.\n\n`turned` is a unit quaternion (x, y, z then w), read for `RUIN_GIZMO_SPACE_TURNED`. Steps are `move_step` in scene units\n(0 for 0.5), `turn_step` in degrees (0 for 15) and `scale_step` in shares of the size it was (0 for 0.1), each under 0\nfor none; with `grid` moves go to multiples of the step rather than by steps from where it was. `size` is how long its\narms are in pixels, at any distance (0 for 90), and `readout` how high the amount dragged is written beside it (0 for 13\npixels, under 0 for not at all).",
-     "size": {"64": 76, "32": 76},
+     "docs": "How a transform gizmo looks and drags. All zeros is a move gizmo along the scene's axes, as Ruin draws it, and each number\nleft at 0 is Ruin's own.\n\n`turned` is a unit quaternion (x, y, z then w), read for `RUIN_GIZMO_SPACE_TURNED`. Steps are `move_step` in scene units\n(0 for 0.5), `turn_step` in degrees (0 for 15) and `scale_step` in shares of the size it was (0 for 0.1), each under 0\nfor none; with `grid` moves go to multiples of the step rather than by steps from where it was. `size` is how long its\narms are in pixels, at any distance (0 for 90), and `readout` how high the amount dragged is written beside it (0 for 13\npixels, under 0 for not at all). `locked` is the gizmo's axes that nothing may change along, `RUIN_LOCKED_X`, `_Y` and `_Z`\nor'ed together: their handles aren't drawn, nor those that would change them among others.",
+     "size": {"64": 80, "32": 80},
      "align": {"64": 4, "32": 4},
      "fields": [
       {"name": "tool", "type": "u32", "values": "RuinGizmoTool", "offset": {"64": 0, "32": 0}},
@@ -14569,14 +14598,15 @@
       {"name": "size", "type": "f32", "offset": {"64": 44, "32": 44}},
       {"name": "readout", "type": "f32", "offset": {"64": 48, "32": 48}},
       {"name": "colors", "type": "RuinGizmoColors", "offset": {"64": 52, "32": 52}},
-      {"name": "grid", "type": "bool", "offset": {"64": 72, "32": 72}}
+      {"name": "locked", "type": "u32", "values": "RuinLocked", "offset": {"64": 72, "32": 72}},
+      {"name": "grid", "type": "bool", "offset": {"64": 76, "32": 76}}
      ]
     },
     {
      "kind": "struct",
      "name": "RuinHandleStyle",
-     "docs": "How a handle of the host's own looks and steps. All zeros is a dot as Ruin draws it, with no steps, that writes the\namount dragged beside it.\n\n`size` is how wide it is in pixels, however far off (0 for 10). `color` and `hot`, the color while it's hovered or\ndragged, are straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. What moves goes by `step` scene units, and what\nturns, as a ring does, by `turn_step` degrees, each 0 for no steps; with `grid` they go to multiples of the step.\n`readout` is how high the amount dragged is written beside it (0 for 13 pixels, under 0 for not at all).",
-     "size": {"64": 36, "32": 36},
+     "docs": "How a handle of the host's own looks and steps. All zeros is a dot as Ruin draws it, with no steps, that writes the\namount dragged beside it.\n\n`size` is how wide it is in pixels, however far off (0 for 10). `color` and `hot`, the color while it's hovered or\ndragged, are straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. What moves goes by `step` scene units, and what\nturns, as a ring does, by `turn_step` degrees, each 0 for no steps; with `grid` they go to multiples of the step.\n`readout` is how high the amount dragged is written beside it (0 for 13 pixels, under 0 for not at all). `locked` is what\nstays as it is, `RUIN_LOCKED_` values or'ed together, along the axes of what the handles are on (a box's own, once it's\nturned): a side's handle isn't drawn, and a point keeps where it is along an axis whose two sides are locked.",
+     "size": {"64": 40, "32": 40},
      "align": {"64": 4, "32": 4},
      "fields": [
       {"name": "shape", "type": "u32", "values": "RuinHandleShape", "offset": {"64": 0, "32": 0}},
@@ -14587,7 +14617,8 @@
       {"name": "readout", "type": "f32", "offset": {"64": 20, "32": 20}},
       {"name": "color", "type": "u32", "offset": {"64": 24, "32": 24}},
       {"name": "hot", "type": "u32", "offset": {"64": 28, "32": 28}},
-      {"name": "grid", "type": "bool", "offset": {"64": 32, "32": 32}}
+      {"name": "locked", "type": "u32", "values": "RuinLocked", "offset": {"64": 32, "32": 32}},
+      {"name": "grid", "type": "bool", "offset": {"64": 36, "32": 36}}
      ]
     },
     {
@@ -14620,7 +14651,7 @@
     {
      "kind": "function",
      "name": "ruin_document_gizmo_input",
-     "docs": "Writes to `out_input` what the pointer of `user` (1 to 8) does in 3D view `node`: where it is in the view, whether it's\npressed, where it went down and came up since the view was last drawn, and whether Ctrl or Command (steps) and Shift\n(fine movement) are held. The pointer is over the view while the view itself is what it's over, not a button on it, and\nfrom a press on the view until it's let go. A node that isn't a 3D view that's been laid out returns\n`RUIN_ERROR_STATE`.\n\n# Safety\n`doc` is null or live; `out_input` is null or writable.",
+     "docs": "Writes to `out_input` what the pointer of `user` (1 to 8) does in 3D view `node`: where it is in the view, whether it's\npressed, where it went down and came up since the view was last drawn, and whether Ctrl or Command (steps), Shift\n(fine movement) and Alt (from the middle) are held. The pointer is over the view while the view itself is what it's over, not a button on it, and\nfrom a press on the view until it's let go. A node that isn't a 3D view that's been laid out returns\n`RUIN_ERROR_STATE`.\n\n# Safety\n`doc` is null or live; `out_input` is null or writable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
@@ -14806,7 +14837,7 @@
     {
      "kind": "function",
      "name": "ruin_gizmos_bounds",
-     "docs": "Draws a box from `bounds[0]`, its least corner, to `bounds[1]`, moved, turned and scaled by `place`, with a handle on each\nside that moves that side: a trigger, a collider, a room. A side stops at the one across from it. `out_before` takes two\npoints as well. The rest is as for `ruin_gizmos_axis`.\n\n# Safety\nAs `ruin_gizmos_axis`, with the two points of `bounds` for the value; `out_before` is null or two writable points.",
+     "docs": "Draws a box from `bounds[0]`, its least corner, to `bounds[1]`, moved, turned and scaled by `place`, with a handle on each\nside that moves that side: a trigger, a collider, a room. A side stops at the one across from it. `out_before` takes two\npoints as well. `ruin_gizmos_bounds_by` has handles on its corners too. The rest is as for `ruin_gizmos_axis`.\n\n# Safety\nAs `ruin_gizmos_axis`, with the two points of `bounds` for the value; `out_before` is null or two writable points.",
      "params": [
       {"name": "gizmos", "type": {"pointer": "RuinGizmos"}, "is": "handle", "null": "refused"},
       {"name": "id", "type": "u64"},
@@ -14949,6 +14980,24 @@
      "type": "u32",
      "in_c": false,
      "constants": ["RUIN_STEPS_HELD", "RUIN_STEPS_NOT_HELD"]
+    },
+    {
+     "kind": "flags",
+     "name": "RuinLocked",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_LOCKED_X_HIGH",
+      "RUIN_LOCKED_X_LOW",
+      "RUIN_LOCKED_Y_HIGH",
+      "RUIN_LOCKED_Y_LOW",
+      "RUIN_LOCKED_Z_HIGH",
+      "RUIN_LOCKED_Z_LOW",
+      "RUIN_LOCKED_X",
+      "RUIN_LOCKED_Y",
+      "RUIN_LOCKED_Z",
+      "RUIN_LOCKED_ALL"
+     ]
     }
    ]
   },
@@ -16812,6 +16861,296 @@
       }
      ],
      "returns": {"type": "RuinEdit", "failure": "zero"}
+    }
+   ]
+  },
+  {
+   "name": "volumes3d",
+   "docs": "Handles that shape volumes: a box by its corners, a cylinder, a capsule, a cone, and a perimeter volume, which is an outline on\nthe floor and how high it stands. They're called as the other handles are, between `ruin_gizmos_begin` and `ruin_gizmos_end`:\n\n```c\nRuinVec3 points[64] = {{0, 0, 0}, {4, 0, 0}, {4, 0, 3}, {0, 0, 3}};  // room for the corners that are added\nsize_t count = 4;\nfloat height = 2;\nRuinVec3 up = {0, 1, 0};\n// Each frame, a null style having every handle:\nRuinEdit edit = ruin_gizmos_prism(gizmos, 9, place, points, &count, 64, up, &height, NULL);\nif (edit.phase == RUIN_EDIT_ENDED) { /* one undo step: from ruin_gizmos_prism_before to what it is now */ }\n// When Delete is pressed:\nsize_t corner;\nif (ruin_gizmos_picked_corner(gizmos, 9, &corner)) { /* take points[corner] out, if more than three are left */ }\n```",
+   "default_feature": "views3d",
+   "items": [
+    {
+     "kind": "constant",
+     "name": "RUIN_BOX_HANDLES_SIDES",
+     "type": "u32",
+     "value": 0,
+     "docs": "A box has a handle on each side."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_BOX_HANDLES_CORNERS",
+     "type": "u32",
+     "value": 1,
+     "docs": "A box has a handle on each corner, which moves two of the sides that meet there: those that face the camera least."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_BOX_HANDLES_ALL",
+     "type": "u32",
+     "value": 2,
+     "docs": "A box has a handle on each side and each corner."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PRISM_NO_CORNERS",
+     "type": "u32",
+     "value": 1,
+     "docs": "A perimeter volume's corners can't be dragged."
+    },
+    {"kind": "constant", "name": "RUIN_PRISM_NO_WALLS", "type": "u32", "value": 2, "docs": "Its walls can't be."},
+    {
+     "kind": "constant",
+     "name": "RUIN_PRISM_NO_ADDING",
+     "type": "u32",
+     "value": 4,
+     "docs": "A drag from an edge of its floor doesn't add a corner."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PRISM_NO_REMOVING",
+     "type": "u32",
+     "value": 8,
+     "docs": "A corner dragged onto the one beside it isn't taken out."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PRISM_NO_TOP",
+     "type": "u32",
+     "value": 16,
+     "docs": "Its top can't be dragged up and down."
+    },
+    {"kind": "constant", "name": "RUIN_PRISM_NO_BOTTOM", "type": "u32", "value": 32, "docs": "Its bottom can't be."},
+    {
+     "kind": "constant",
+     "name": "RUIN_NO_CORNER",
+     "type": "usize",
+     "value": "max",
+     "docs": "No corner of a perimeter volume, for `ruin_gizmos_pick_corner`."
+    },
+    {
+     "kind": "struct",
+     "name": "RuinRod3d",
+     "docs": "A shape round the line from `a` to `b`, `radius_a` round it at `a` and `radius_b` at `b`: a cylinder, a cone, a capsule.",
+     "size": {"64": 32, "32": 32},
+     "align": {"64": 4, "32": 4},
+     "fields": [
+      {"name": "a", "type": "RuinVec3", "offset": {"64": 0, "32": 0}},
+      {"name": "b", "type": "RuinVec3", "offset": {"64": 12, "32": 12}},
+      {"name": "radius_a", "type": "f32", "offset": {"64": 24, "32": 24}},
+      {"name": "radius_b", "type": "f32", "offset": {"64": 28, "32": 28}}
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinPrismGizmo",
+     "docs": "Which handles a perimeter volume has, and how they look. All zeros is every one, as Ruin draws them. `crossed` is its\noutline's color while that crosses itself, straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. `off` turns\nkinds of handles off, `RUIN_PRISM_NO_` values or'ed together: they aren't drawn, and can't be dragged. What `style` has\nlocked is of the volume's own axes.",
+     "size": {"64": 48, "32": 48},
+     "align": {"64": 4, "32": 4},
+     "fields": [
+      {"name": "style", "type": "RuinHandleStyle", "offset": {"64": 0, "32": 0}},
+      {"name": "crossed", "type": "u32", "offset": {"64": 40, "32": 40}},
+      {"name": "off", "type": "u32", "values": "RuinPrismOff", "offset": {"64": 44, "32": 44}}
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_gizmos_bounds_by",
+     "docs": "Draws a box as `ruin_gizmos_bounds` does, with the handles `handles` says (`RUIN_BOX_HANDLES_`): on its sides, its corners or\nboth. With `from_middle` in the frame's input, the sides across from the ones dragged go as far the other way. The rest is\nas for `ruin_gizmos_bounds`.\n\n# Safety\nAs `ruin_gizmos_bounds`.",
+     "params": [
+      {"name": "gizmos", "type": {"pointer": "RuinGizmos"}, "is": "handle", "null": "refused"},
+      {"name": "id", "type": "u64"},
+      {"name": "place", "type": "RuinTransform3d"},
+      {
+       "name": "bounds",
+       "type": {"pointer": "RuinVec3"},
+       "is": "array",
+       "count": "2",
+       "direction": "inout",
+       "null": "empty"
+      },
+      {"name": "handles", "type": "u32", "values": "RuinBoxHandles"},
+      {
+       "name": "style",
+       "type": {"pointer": "RuinHandleStyle", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "none"
+      },
+      {
+       "name": "out_before",
+       "type": {"pointer": "RuinVec3"},
+       "is": "array",
+       "count": "2",
+       "direction": "out",
+       "null": "skipped"
+      }
+     ],
+     "returns": {"type": "RuinEdit", "failure": "zero"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_gizmos_cylinder",
+     "docs": "Draws handles on a cylinder: one at each end that moves it, and four round its middle for how far round it is. It goes by\n`radius_a`, and a drag makes `radius_b` the same. Of its own axes, which `style` can lock, y goes along it, `a` low and `b`\nhigh, and each of the four has a side of x or z. With `from_middle` in the frame's input, the other end goes as far the\nother way. The rest is as for `ruin_gizmos_axis`.\n\n# Safety\nAs `ruin_gizmos_axis`, with `cylinder` for the value.",
+     "params": [
+      {"name": "gizmos", "type": {"pointer": "RuinGizmos"}, "is": "handle", "null": "refused"},
+      {"name": "id", "type": "u64"},
+      {"name": "cylinder", "type": {"pointer": "RuinRod3d"}, "is": "value", "direction": "inout", "null": "refused"},
+      {
+       "name": "style",
+       "type": {"pointer": "RuinHandleStyle", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "none"
+      },
+      {"name": "out_before", "type": {"pointer": "RuinRod3d"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "RuinEdit", "failure": "zero"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_gizmos_capsule",
+     "docs": "Draws handles on a capsule, as `ruin_gizmos_cylinder` does on a cylinder. Those at its ends are on its round caps, which go past\n`a` and `b`.\n\n# Safety\nAs `ruin_gizmos_axis`, with `capsule` for the value.",
+     "params": [
+      {"name": "gizmos", "type": {"pointer": "RuinGizmos"}, "is": "handle", "null": "refused"},
+      {"name": "id", "type": "u64"},
+      {"name": "capsule", "type": {"pointer": "RuinRod3d"}, "is": "value", "direction": "inout", "null": "refused"},
+      {
+       "name": "style",
+       "type": {"pointer": "RuinHandleStyle", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "none"
+      },
+      {"name": "out_before", "type": {"pointer": "RuinRod3d"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "RuinEdit", "failure": "zero"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_gizmos_cut_cone",
+     "docs": "Draws handles on a cone, whole or with its top cut off (`ruin_view3d_cut_cone`): as `ruin_gizmos_cylinder` does, with four\nround each end that isn't a tip.\n\n# Safety\nAs `ruin_gizmos_axis`, with `cone` for the value.",
+     "params": [
+      {"name": "gizmos", "type": {"pointer": "RuinGizmos"}, "is": "handle", "null": "refused"},
+      {"name": "id", "type": "u64"},
+      {"name": "cone", "type": {"pointer": "RuinRod3d"}, "is": "value", "direction": "inout", "null": "refused"},
+      {
+       "name": "style",
+       "type": {"pointer": "RuinHandleStyle", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "none"
+      },
+      {"name": "out_before", "type": {"pointer": "RuinRod3d"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "RuinEdit", "failure": "zero"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_gizmos_prism",
+     "docs": "Draws handles on a perimeter volume: an outline of `count` `points` on its floor, standing `height` high along `up`, moved,\nturned and scaled by `place`. Its corners go along the floor, and one dragged onto the corner beside it is taken out; its\nwalls go in and out; a drag from anywhere on an edge of its floor puts a new corner there; and its top and its bottom go up\nand down. `gizmo` turns each of those off.\n\nA drag writes the outline to `points` and `count`, and `height`. `points` has room for `capacity`: with that many, no more\nare added. Its outline is red while it crosses itself. Each frame of a drag makes it anew from how it was, so a host that\nwon't have that puts back the last one that didn't (`ruin_outline_crosses`), and the drag goes on. When a drag ends,\n`ruin_gizmos_prism_before` has what it was. Fewer than three points, or a height under 0, fails. The rest is as for\n`ruin_gizmos_axis`.\n\n# Safety\n`gizmos` is null or live, and nothing else uses the document it draws in; `count` and `height` are null or readable and\nwritable; `points` is null or has room for `capacity` readable and writable points, the first `count` of them set; `gizmo`\nis null or readable.",
+     "params": [
+      {"name": "gizmos", "type": {"pointer": "RuinGizmos"}, "is": "handle", "null": "refused"},
+      {"name": "id", "type": "u64"},
+      {"name": "place", "type": "RuinTransform3d"},
+      {
+       "name": "points",
+       "type": {"pointer": "RuinVec3"},
+       "is": "array",
+       "count": "capacity",
+       "direction": "inout",
+       "null": "empty"
+      },
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "inout", "null": "refused"},
+      {"name": "capacity", "type": "usize", "is": "count", "of": ["points"]},
+      {"name": "up", "type": "RuinVec3"},
+      {"name": "height", "type": {"pointer": "f32"}, "is": "value", "direction": "inout", "null": "refused"},
+      {
+       "name": "gizmo",
+       "type": {"pointer": "RuinPrismGizmo", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "none"
+      }
+     ],
+     "returns": {"type": "RuinEdit", "failure": "zero"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_gizmos_prism_before",
+     "docs": "The outline of the perimeter volume that `ruin_gizmos_prism` dragged last as it was when the drag began, its number of points\nin `count` and its height in `out_height` when they're non-null: what an undo step keeps once it ends. Valid until the next\n`ruin_gizmos_begin`, or the next call of this. Null when none was dragged.\n\n# Safety\n`gizmos` is null or live; `count` and `out_height` are null or writable.",
+     "params": [
+      {"name": "gizmos", "type": {"pointer": "RuinGizmos"}, "is": "handle", "null": "refused"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"},
+      {"name": "out_height", "type": {"pointer": "f32"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinVec3", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "gizmos"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_gizmos_picked_corner",
+     "docs": "Whether a corner of perimeter volume `id` is picked, for an editor's Delete key, and which, in `out_corner` when it's\nnon-null. A press on a corner picks it, and one anywhere else in the view lets go of it.\n\n# Safety\n`gizmos` is null or live; `out_corner` is null or writable.",
+     "params": [
+      {"name": "gizmos", "type": {"pointer": "RuinGizmos"}, "is": "handle", "null": "refused"},
+      {"name": "id", "type": "u64"},
+      {"name": "out_corner", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_gizmos_pick_corner",
+     "docs": "Picks corner `corner` of perimeter volume `id`, or with `RUIN_NO_CORNER` none of its corners. Once one is removed, the next\nhas its number.\n\n# Safety\n`gizmos` is null or live.",
+     "params": [
+      {"name": "gizmos", "type": {"pointer": "RuinGizmos"}, "is": "handle", "null": "refused"},
+      {"name": "id", "type": "u64"},
+      {"name": "corner", "type": "usize"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_outline_crosses",
+     "docs": "Whether the outline through `count` `points` crosses itself, seen along `up`, so that it has no inside to speak of. One that\nonly touches itself doesn't.\n\n# Safety\n`points` points to `count` readable points, or is null when `count` is 0.",
+     "params": [
+      {
+       "name": "points",
+       "type": {"pointer": "RuinVec3", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["points"]},
+      {"name": "up", "type": "RuinVec3"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "enum",
+     "name": "RuinBoxHandles",
+     "type": "u32",
+     "in_c": false,
+     "constants": ["RUIN_BOX_HANDLES_SIDES", "RUIN_BOX_HANDLES_CORNERS", "RUIN_BOX_HANDLES_ALL"]
+    },
+    {
+     "kind": "flags",
+     "name": "RuinPrismOff",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_PRISM_NO_CORNERS",
+      "RUIN_PRISM_NO_WALLS",
+      "RUIN_PRISM_NO_ADDING",
+      "RUIN_PRISM_NO_REMOVING",
+      "RUIN_PRISM_NO_TOP",
+      "RUIN_PRISM_NO_BOTTOM"
+     ]
     }
    ]
   },

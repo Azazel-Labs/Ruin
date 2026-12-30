@@ -58,7 +58,7 @@ fn inside(points: &[[f32; 2]]) -> Vec<[usize; 3]> {
 }
 
 /// The outline as seen from where `up` points, and whether it goes round counterclockwise there.
-fn seen(points: &[Vec3], up: Vec3) -> (Vec<[f32; 2]>, f32) {
+pub(super) fn seen(points: &[Vec3], up: Vec3) -> (Vec<[f32; 2]>, f32) {
     let [u, v] = sides(up);
     let flat: Vec<[f32; 2]> = points
         .iter()
