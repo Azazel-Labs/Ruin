@@ -51,9 +51,12 @@ The system has to find the library when the app runs, too: put it beside the pro
   `{ fatalError($0) }` stops there. Nothing is thrown, as a property that's set can't throw.
 - **For an element that may not be there,** `RuinElement.find(doc, id: "tip")` says nothing. `exists` is `false` for one that was removed.
 - **It's a page and a number,** so it's free to copy, compare and keep in a `Set`. `node` is the number, for a function of the C
-  API. It doesn't keep the page: don't use one after `ruin_document_free`, and look it up again when the page is loaded again.
+  API. It doesn't keep the page: don't use one after `ruin_document_free`, nor in a page that was loaded again.
 - **`children`** has the elements, and `childNodes` the text between them too. Both are lists of what's there now, so change the page
   as you go through them.
+- **To keep one, keep its name:** `static let play = RuinElementRef(id: "play")`, then `play.in(doc)?.text = "Resume"`. It finds the
+  element again after the page was loaded again, where a `RuinElement` is gone. `RuinElementRef(list: "shop", key: "potion")` is the
+  row of the list `#shop` whose [`data-key`](binding.md#lists-and-records) is `potion`. `find` says nothing when there's none.
 - **What can be left out is named:** `list.addElement("li", before: first)`, `tip.showPopover(invoker: button)`, `ask.closeDialog(value: "yes")`.
   `user` is who acts, for a page that several people use at once.
 

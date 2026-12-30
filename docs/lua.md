@@ -116,6 +116,9 @@ page:element("name").value = "Grace"
 - **`==`** says whether two are the same element. As a table's key use `tostring(element.node)`, as each lookup makes a new
   table.
 - `print(element)` shows `button#play`.
+- **To keep one, keep its name:** `local play = ruin.ref "play"`, then `page:element(play).text = "Resume"`. It finds the element again
+  after the page was loaded again, where the element itself is gone. `ruin.ref("shop", "potion")` is the row of the list `#shop`
+  whose [`data-key`](binding.md#lists-and-records) is `potion`.
 
 An editor with the Lua language server completes all of them, and shows what each does. They're listed at the end of
 [`ruin_native.lua`](../crates/ruin-capi/bindings/lua/ruin_native.lua), as `ruin.Element`.

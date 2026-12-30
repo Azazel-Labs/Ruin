@@ -13,6 +13,7 @@
 
 #include "ruin.h"
 
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>
@@ -181,6 +182,68 @@ inline Element element(RuinDocument *doc, RuinText id) {
     }
     return found;
 }
+
+/// An element by its name, to keep in a variable: it's found again when the page was loaded again, or the element was taken away
+/// and made anew.
+///
+///     static const ruin::ElementRef play = ruin::ElementRef::id("play");
+///     static const ruin::ElementRef potion = ruin::ElementRef::row("shop", "potion"); // the row with that key in the list #shop
+///
+///     play.in(doc).set_text("Resume");
+///     if (ruin::Element row = potion.find(doc)) row.set_class("new", true);
+///
+/// It remembers which element it found, so finding that again costs little. For something that may be any element, keep the
+/// `Element`: it's that one alone, and nothing once it's gone.
+class ElementRef {
+public:
+    /// The element whose `id` is `id`.
+    static ElementRef id(std::string id) { return ElementRef(std::move(id), std::nullopt); }
+
+    /// The row with `key` in the list whose `id` is `list`: `<ul id="shop">` with `<li data-for="item in shop" data-key="item.name">`
+    /// in it.
+    static ElementRef row(std::string list, std::string key) { return ElementRef(std::move(list), std::move(key)); }
+
+    /// `row`, for a key that's a whole number.
+    static ElementRef row(std::string list, long long key) { return row(std::move(list), std::to_string(key)); }
+
+    ElementRef(const ElementRef &other) : id_(other.id_), key_(other.key_), last_(other.last_.load(std::memory_order_relaxed)) {}
+    ElementRef &operator=(const ElementRef &other) {
+        id_ = other.id_;
+        key_ = other.key_;
+        last_.store(other.last_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+        return *this;
+    }
+
+    /// The element in `doc`, or none, which isn't a failure.
+    Element find(RuinDocument *doc) const {
+        const RuinNode last = last_.load(std::memory_order_relaxed);
+        const RuinNode found = ruin_document_find(doc, id_, key_ ? RuinText(*key_) : RuinText(nullptr), last);
+        if (found != last) last_.store(found, std::memory_order_relaxed);
+        return Element(doc, found);
+    }
+
+    /// The element in `doc`. It fails when there's none, and says its name.
+    Element in(RuinDocument *doc) const {
+        const Element found = find(doc);
+        if (found.node() == RUIN_NO_NODE) on_failure(key_ ? "there's no " + describe() : "no element has the id `" + id_ + '`');
+        return found;
+    }
+
+    /// Whether both name the same.
+    friend bool operator==(const ElementRef &a, const ElementRef &b) { return a.id_ == b.id_ && a.key_ == b.key_; }
+    friend bool operator!=(const ElementRef &a, const ElementRef &b) { return !(a == b); }
+
+    /// What it names, for a log: `#play`, or ``row `potion` in the list `shop` ``.
+    std::string describe() const { return key_ ? "row `" + *key_ + "` in the list `" + id_ + '`' : '#' + id_; }
+
+private:
+    std::string id_;
+    std::optional<std::string> key_;
+    /// The number of the element it was last.
+    mutable std::atomic<RuinNode> last_{RUIN_NO_NODE};
+
+    ElementRef(std::string id, std::optional<std::string> key) : id_(std::move(id)), key_(std::move(key)) {}
+};
 
 /// The page's `<body>`.
 inline Element body(RuinDocument *doc) { return Element(doc, ruin_document_body(doc)); }

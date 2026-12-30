@@ -575,7 +575,8 @@ end
 ---@operator eq(ruin.Element): boolean
 local Element = {}
 
---- An element of `page`. `asked` is the `id` it was looked up by, or the member that gave it: for saying what isn't there.
+--- An element of `page`. `asked` is the `id` or the `ruin.ref` it was looked up by, or the member that gave it: for saying what
+--- isn't there.
 local function element(page, node, asked, by_id)
     return setmetatable({ page = page, node = node, asked = asked or false, by_id = by_id or false }, Element)
 end
@@ -594,7 +595,8 @@ end
 
 --- What to say of an element that isn't there.
 local function missing(e)
-    return e.by_id and ("no element has the id `%s`"):format(e.asked)
+    return type(e.asked) == "table" and ("there's no %s"):format(tostring(e.asked))
+        or e.by_id and ("no element has the id `%s`"):format(e.asked)
         or e.asked and ("there's no element here: `%s` found none"):format(e.asked)
         or "this is no element"
 end
@@ -827,15 +829,62 @@ function Element:__tostring()
     return id and tag .. "#" .. id or tag
 end
 
---- The element whose `id` is `id`, or the one with a number that the C API gave: `page:element "play".text = "Go"`. When there's
---- none, its `exists` is false, and anything else asked of it is an error that says what was looked for.
----@param id string|ffi.cdata*
+--- An element by its name, to keep in a variable: see `ruin.ref`.
+---@class ruin.ElementRef
+---@field id string its `id`, or its list's
+---@field key string? the key of a row
+---@operator eq(ruin.ElementRef): boolean
+local ElementRef = {}
+ElementRef.__index = ElementRef
+
+--- A name for an element, to keep in a variable. It's found again when the page was loaded again, or the element was taken
+--- away and made anew:
+---
+---     local play = ruin.ref "play"
+---     local potion = ruin.ref("shop", "potion") -- the row with that key in the list #shop
+---
+---     page:element(play).text = "Resume"
+---     if page:element(potion).exists then ... end
+---
+--- With a `key`, it's the row whose `data-key` that is: `<li data-for="item in shop" data-key="item.name">` in `<ul id="shop">`.
+--- It remembers which element it found, so finding that again costs little. For something that may be any element, keep the element
+--- itself: it's that one alone, and nothing once it's gone.
+---@param id string
+---@param key? string|number
+---@return ruin.ElementRef
+function ruin.ref(id, key)
+    id = h.string(id, "id", false)
+    if type(key) == "number" then
+        -- As a page writes it: 7, where Lua's own may be 7.0.
+        key = key == math.floor(key) and ("%.0f"):format(key) or tostring(key)
+    elseif key ~= nil then
+        key = h.string(key, "key", false)
+    end
+    return setmetatable({ id = id, key = key, last = K.RUIN_NO_NODE }, ElementRef)
+end
+
+function ElementRef.__eq(a, b)
+    return a.id == b.id and a.key == b.key
+end
+
+--- What it names, for a log: `#play`, or ``row `potion` in the list `shop` ``.
+function ElementRef:__tostring()
+    return self.key and ("row `%s` in the list `%s`"):format(self.key, self.id) or "#" .. self.id
+end
+
+--- The element whose `id` is `id`, the one that a `ruin.ref` names, or the one with a number that the C API gave:
+--- `page:element "play".text = "Go"`. When there's none, its `exists` is false, and anything else asked of it is an error that says
+--- what was looked for.
+---@param id string|ruin.ElementRef|ffi.cdata*
 ---@return ruin.Element
 function Page:element(id)
     if not self.doc then
         raise "the page was freed"
     elseif type(id) == "cdata" then
         return element(self, id)
+    elseif getmetatable(id) == ElementRef then
+        id.last = C.ruin_document_find(self.doc, view(id.id), id.key and view(id.key) or Str(), id.last)
+        return element(self, id.last, id.key and id or id.id, true)
     end
     id = h.string(id, "id", false)
     return element(self, C.ruin_document_element(self.doc, view(id)), id, true)
