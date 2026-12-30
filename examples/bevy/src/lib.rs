@@ -67,6 +67,9 @@ pub use input::{PageInput, RuinPlayer, RuinTouchPad, UiInput, gamepad_free, keyb
 pub use page::{RuinPage, RuinReady};
 pub use panel::RuinPanel;
 pub use picture::PageImage;
+#[doc(hidden)]
+#[cfg(not(target_arch = "wasm32"))]
+pub use render::HOLD_SHADERS;
 pub use render::{DrawPages, DrawPanels};
 pub use ruin::bind;
 pub use ruin::paint::Blend;

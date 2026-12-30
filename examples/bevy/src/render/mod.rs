@@ -113,6 +113,9 @@ struct Page {
     note: Option<(u64, RenderNote)>,
     /// The renderer has to take the mirror's whole list: it's new, or missed a change.
     stale: bool,
+    /// The renderer has a list, and the shaders for it: the mirror's, or the last one before a change that needs a shader
+    /// that's still compiling.
+    draws: bool,
     /// The fonts aren't the last document's.
     forget: bool,
     shown: bool,
@@ -233,7 +236,7 @@ impl Gpu {
 }
 
 /// The first renderer of a format, which the pages' are siblings of. It compiles Ruin's shaders on another thread, which
-/// takes seconds with some drivers, and each page shows once those it needs are done ([`Page::waits`]).
+/// takes seconds with some drivers, and each page shows once those it needs are done ([`Page::draws`]).
 enum First {
     None,
     Made(Box<Renderer>),
@@ -279,6 +282,12 @@ impl Gpu {
     }
 }
 
+/// Held by a test, Ruin's biggest shaders don't start to compile: what a page does until they're done is then there to
+/// see, however fast the driver is.
+#[doc(hidden)]
+#[cfg(not(target_arch = "wasm32"))]
+pub static HOLD_SHADERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// A renderer whose shaders compile on another thread, which logs how long that took.
 #[cfg(not(target_arch = "wasm32"))]
 fn compiling(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -> Renderer {
@@ -290,7 +299,11 @@ fn compiling(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -
         let seconds = start.elapsed().as_secs_f32();
         match first.replace(false) {
             _ if !told => {}
-            true => info!("Ruin's shaders for most pages compiled for {format:?} in {seconds:.1} s"),
+            true => {
+                info!("Ruin's shaders for most pages compiled for {format:?} in {seconds:.1} s");
+                // The biggest are next on this thread.
+                drop(HOLD_SHADERS.lock());
+            }
             false => info!("All of Ruin's shaders compiled for {format:?} in {seconds:.1} s"),
         }
     })
@@ -308,8 +321,7 @@ fn forget_device(mut gpu: ResMut<Gpu>, mut cameras: ResMut<Cameras>, mut pages: 
     *gpu = Gpu::new(gpu.blend);
     cameras.0.clear();
     for page in pages.0.get().values_mut() {
-        page.renderer = None;
-        page.bound.clear();
+        page.drop_renderer();
     }
 }
 
@@ -354,9 +366,17 @@ fn extract(mut main: ResMut<MainWorld>, mut pages: ResMut<Pages>, mut query: Loc
 }
 
 impl Page {
-    /// Whether the shaders it needs are still compiling, which drawing it would wait for.
-    fn waits(&self) -> bool {
-        (self.renderer.as_ref()).is_some_and(|r| !r.ready_for(&self.mirror.list))
+    /// Leaves its renderer, and what was given to that.
+    fn drop_renderer(&mut self) {
+        self.renderer = None;
+        self.draws = false;
+        self.stale = true;
+        self.bound.clear();
+    }
+
+    /// Whether its renderer can draw the page as it is now with no wait for a shader.
+    fn ready(&self) -> bool {
+        (self.renderer.as_ref()).is_some_and(|r| r.ready_for(&self.mirror.list))
     }
 
     /// Takes the last change of a document shown at `place`.
@@ -392,12 +412,13 @@ impl Page {
     }
 
     /// Gives the renderer the textures of the game's images, those that are there. Before the renderer takes the page's
-    /// change, so what's new in it draws from them at once.
+    /// change, so what's new in it draws from them at once. One that still draws the page as it was keeps what that has.
     fn bind_images(&mut self, textures: &Textures, queue: &RenderQueue) {
+        let ready = self.ready();
         let Some(renderer) = &mut self.renderer else { return };
         let images = &self.images;
         self.bound.retain(|key, _| {
-            let kept = images.iter().any(|b| b.key == *key);
+            let kept = !ready || images.iter().any(|b| b.key == *key);
             if !kept {
                 // Taking one back can't fail.
                 let _ = renderer.set_texture(queue, *key, None);
@@ -478,21 +499,26 @@ fn prepare(
         };
         if page.renderer.is_none() || (page.kind == Kind::World) != (kind == Kind::World) {
             let first = if kind == Kind::World { kind } else { Kind::Page };
+            page.drop_renderer();
             page.renderer = gpu.first(first, &device, &adapter).map(Renderer::sibling);
             page.kind = first;
-            page.stale = true;
-            page.bound.clear();
         }
         page.bind_images(&textures, &queue);
+        let ready = page.ready();
         let Some(renderer) = &mut page.renderer else { continue };
         let Mirror { list, glyphs } = &mut page.mirror;
-        if std::mem::take(&mut page.forget) {
+        if ready && std::mem::take(&mut page.forget) {
             renderer.forget_glyphs();
             page.stale = true;
         }
-        if page.stale || (pending && page.delta.is_full()) {
+        if !ready {
+            // It needs a shader that's still compiling. Its renderer doesn't hear of that until it can draw it: a page
+            // that shows stays as it was, over a scene that goes on, and a new one shows then.
+            page.stale = true;
+        } else if page.stale || (pending && page.delta.is_full()) {
             renderer.prepare(wgpu_device, &queue, list, glyphs);
             page.stale = false;
+            page.draws = true;
             page.dirty = true;
         } else if pending {
             if let Some(edit) = page.delta.splice() {
@@ -505,21 +531,16 @@ fn prepare(
                 renderer.set_time(page.delta.time());
             }
         }
-        if let Some(frame) = page.frame.take() {
+        if ready && let Some(frame) = page.frame.take() {
             page.note = Some((frame, renderer.core().last_update().note()));
         }
-        if !page.shown {
+        if !page.shown || !page.draws {
             continue;
         }
         page.dirty |= page.shows_change(&textures);
         let Some(renderer) = &page.renderer else { continue };
         if let Some(camera) = page.camera.and_then(|c| cameras.0.get_mut(&c)) {
-            let shown = (*panel, page.order, *entity);
-            // It shows once the shaders it needs have compiled.
-            if page.waits() && !camera.drawn.contains(&shown) {
-                continue;
-            }
-            camera.shown.push(shown);
+            camera.shown.push((*panel, page.order, *entity));
             camera.glass |= reads_under(renderer);
         }
     }
@@ -572,19 +593,30 @@ fn share_texture(
         if page.kind != kind
             && let Some(first) = gpu.first(kind, device, adapter)
         {
+            page.drop_renderer();
             page.renderer = Some(first.sibling());
-            page.bound.clear();
-            page.bind_images(textures, queue);
-            let Mirror { list, glyphs } = &mut page.mirror;
-            if let Some(renderer) = &mut page.renderer {
-                renderer.prepare(device.wgpu_device(), queue, list, glyphs);
-            }
             page.kind = kind;
+            page.bind_images(textures, queue);
+            // If not, it's back once it is.
+            if page.ready()
+                && let Some(renderer) = &mut page.renderer
+            {
+                let Mirror { list, glyphs } = &mut page.mirror;
+                renderer.prepare(device.wgpu_device(), queue, list, glyphs);
+                page.stale = false;
+                page.draws = true;
+            }
             page.dirty = true;
         }
         if let Some(renderer) = &mut page.renderer {
             renderer.set_view(size, (0.0, 0.0));
         }
+    }
+    let draws = |&(panel, _, entity): &Shown| pages.get(&(entity, panel)).is_some_and(|p| p.draws);
+    camera.shown.retain(draws);
+    if camera.shown.is_empty() {
+        camera.target = None;
+        return;
     }
     let format = gpu.format(camera.deep);
     let kept = camera
@@ -626,18 +658,11 @@ fn draw(
     let device = device.wgpu_device();
     let encoder = context.command_encoder();
     let pages = pages.0.get();
-    // A page that was drawn may have come to need a shader that's still compiling. The texture stays as it was until then,
-    // or, where it's drawn anew all the same, goes without that page.
-    let waits = |shown: &&Shown| pages.get(&(shown.2, shown.0)).is_some_and(Page::waits);
-    let held = !shared.glass && shared.shown.iter().filter(waits).any(|p| shared.drawn.contains(p));
     let mut stale = shared.glass || shared.drawn != shared.shown;
-    if !held {
-        for &(panel, _, page) in &shared.shown {
-            let page = pages.get_mut(&(page, panel)).filter(|p| !p.waits());
-            stale |= page.is_some_and(|p| std::mem::take(&mut p.dirty));
-        }
+    for &(panel, _, page) in &shared.shown {
+        stale |= (pages.get_mut(&(page, panel))).is_some_and(|p| std::mem::take(&mut p.dirty));
     }
-    if stale && !held {
+    if stale {
         if shared.glass {
             let under = Pass {
                 step: Step::Under,
@@ -652,7 +677,7 @@ fn draw(
         // The first page clears the texture, unless the scene is in it, and each of the others is drawn over what's there.
         let mut backdrop = (!shared.glass).then_some(wgpu::Color::TRANSPARENT);
         for &(panel, _, page) in &shared.shown {
-            let page = pages.get_mut(&(page, panel)).filter(|p| !p.waits());
+            let page = pages.get_mut(&(page, panel));
             if let Some(renderer) = page.and_then(|p| p.renderer.as_mut()) {
                 renderer.set_backdrop(backdrop.take());
                 renderer.render(encoder, &target.view);

@@ -145,7 +145,7 @@ fn draw(view: ViewQuery<CameraView>, mut pages: ResMut<Pages>, gpu: Res<Gpu>, mu
         .filter_map(|(&(page, _), p)| {
             let panel = p.panel.as_ref()?;
             let ours = panel.camera.is_none_or(|c| c == entity.id()) && panel.layers.intersects(layers);
-            if !ours || p.kind != Kind::World || p.waits() {
+            if !ours || p.kind != Kind::World || !p.draws {
                 return None;
             }
             let renderer = p.renderer.as_mut()?;

@@ -311,14 +311,15 @@ On an HDR camera, a page with glass and those beside it are drawn in 16-bit colo
 that brightness; filters that change colors, such as `brightness()`, and blend modes stop at white, as they do in CSS. The
 first such page compiles Ruin's shaders once more, for that format, and they show in 8-bit color until those they need are done.
 
-Ruin's shaders compile on another thread, those that most pages need first, and a page appears once the ones it needs are
-done. The biggest comes last: until then, pages that clip to a curved `clip-path` wait for it, and the others are drawn by
-smaller ones. The log says how long each part took. It can take tens of seconds the first time a graphics driver sees them,
-and next to nothing after that where the driver keeps them, as with Vulkan. Pages in the world have shaders of their own,
-which compile at the same time. On Direct3D 12, use DXC (Bevy's `statically-linked-dxc` feature, or `WGPU_DX12_COMPILER=dxc` with
-`dxcompiler.dll` on the path): the old compiler, FXC, which Bevy falls back to, took 7 minutes on
-the laptop this was tried on. Or turn on this crate's `precompiled` feature, which compiles Ruin's shaders as the game
-builds: building then needs the Windows SDK, and the game needs no compiler for them.
+Ruin's shaders compile on another thread, those that most pages need first, and a page appears once the ones it needs
+are done. The biggest comes last: until then, pages that clip to a curved `clip-path` wait for it (one that already
+shows stays as it was, over a game that goes on), and the others are drawn by smaller ones. The log says how long each
+part took. It can take tens of seconds the first time a graphics driver sees them, and next to nothing after that where
+the driver keeps them, as with Vulkan. Pages in the world have shaders of their own, which compile at the same time. On
+Direct3D 12, use DXC (Bevy's `statically-linked-dxc` feature, or `WGPU_DX12_COMPILER=dxc` with `dxcompiler.dll` on the
+path): the old compiler, FXC, which Bevy falls back to, took 7 minutes on the laptop this was tried on. Or turn on this
+crate's `precompiled` feature, which compiles Ruin's shaders as the game builds: building then needs the Windows SDK,
+and the game needs no compiler for them.
 
 When the GPU is lost (its driver crashed, or was updated), Bevy ends the game unless you ask it to make a new device,
 with a `RenderErrorHandler` that returns `RenderErrorPolicy::Recover` for `ErrorType::DeviceLost`. Pages then come back
