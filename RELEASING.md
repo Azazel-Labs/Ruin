@@ -243,7 +243,7 @@ is made of. No agent decides that. Their words go onto the release's commit, whe
 there; one that does run and fails still stops the release:
 
 ```sh
-python scripts/gauntlet.py let-through --passed-on COMMIT "their words" "ios" "kit (macos-15)"
+python scripts/gauntlet.py let-through --passed-on COMMIT "their words" "ios" "mac"
 ```
 
 ## An urgent fix

@@ -1,8 +1,8 @@
 name: Nightly
 
-# The whole test suite, on Linux and Windows (x86-64 and 64-bit ARM) and macOS (Apple's chips and Intel's): every
-# crate's tests (the GPU drawing every example against the CPU, the window hosts' event loops, the software host) and
-# every example page rendered. It takes about 15 minutes, and longer on Macs, so it runs once a night rather than on
+# The whole test suite, on Linux and Windows (x86-64 and 64-bit ARM) and Macs with Apple's chips: every crate's tests
+# (the GPU drawing every example against the CPU, the window hosts' event loops, the software host) and every example
+# page rendered. Intel Macs get a smoke test. It takes about 15 minutes, and longer on Macs, so it runs once a night rather than on
 # each push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the
 # tests that need no GPU, iOS, Android and RISC-V Linux a build of the C library, the sample installer a run on Linux
 # with no desktop in a virtual machine, the launcher for handhelds one with their processor and buttons, the Game Boy
@@ -74,13 +74,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Mac runners with Apple's chips are scarce, those with the newest macOS (macos-latest) most of all: GitHub
-        # gives up on a job that waited about 15 minutes for one. So this is the only job that asks for one, with macOS
-        # 15, and the others for Macs take Intel's.
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-15, macos-26-intel]
+        # Macs are `mac` and `intel`, below.
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
-    # GitHub's Intel Macs take 50 minutes on a good day, 35 of them to compile, and some are a third slower.
-    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && 90 || 60 }}
+    timeout-minutes: 60
     # Optimized a little: the GPU and CPU drawings compared against each other take minutes, and unoptimized they took
     # 20. Debug assertions and overflow checks stay on, as in any debug build. Compiling takes most of this job, so
     # there's no debug info (a panic still says its file and line), and every step runs the first one's build: with
@@ -88,9 +85,6 @@ jobs:
     env:
       CARGO_PROFILE_DEV_OPT_LEVEL: 1
       CARGO_PROFILE_DEV_DEBUG: 0
-      # Tracy's client, which all features bring in, won't start on the Intel Mac runners, whose virtual CPU doesn't say
-      # its clock is steady. No test reads Tracy's times.
-      TRACY_NO_INVARIANT_CHECK: 1
     steps:
       - uses: actions/checkout@v7
         with:
@@ -132,39 +126,18 @@ jobs:
         env:
           WGPU_BACKEND: vulkan
           RUIN_NEEDS_DXC: 1
-      # The Mac runners have Metal, so the GPU tests draw with it.
-      - if: runner.os == 'macOS'
-        run: cargo test --workspace --all-features --locked --no-fail-fast
-      # On a Mac only a program's main thread may run its event loop, and a test has a thread of its own.
       - name: Check repaint deadlines through the native event loop
-        if: runner.os != 'macOS'
         shell: bash
         run: |
           test=(cargo test --workspace --all-features --locked --lib repaint_deadlines_wake_the_real_event_loop -- --ignored)
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "${test[@]}"; else "${test[@]}"; fi
       # A process has one event loop, so each way to run a window is a run of its own.
       - name: Lose the GPU of a window
-        if: runner.os != 'macOS'
         shell: bash
         run: |
           for on in threads one_thread; do
             test=(cargo test --workspace --all-features --locked --lib "a_lost_gpu_comes_back_to_a_window_on_$on" -- --ignored --nocapture)
             if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "${test[@]}"; else "${test[@]}"; fi
-          done
-      # So on a Mac the `ruin` command opens a page in a window, drawn by the GPU and then by the CPU, and must still be
-      # showing it ten seconds later.
-      - name: Open a window on a Mac
-        if: runner.os == 'macOS'
-        run: |
-          for renderer in gpu software; do
-            target/debug/ruin view examples/input.html --renderer "$renderer" --fps &
-            window=$!
-            sleep 10
-            kill "$window"
-            status=0
-            wait "$window" || status=$?
-            echo "$renderer: ended with $status"
-            test "$status" = 143
           done
       # Linux can make a gamepad that isn't there: the window must see it plugged in, used and unplugged, and sleep
       # while nothing happens. The tests built the example it runs.
@@ -191,6 +164,119 @@ jobs:
         if: failure()
         with:
           name: drawings-${{ matrix.os }}
+          path: |
+            target/tmp/parity
+            target/tmp/smoke
+          if-no-files-found: ignore
+
+  # All that needs a Mac, on one with Apple's chip. They're scarce, those with the newest macOS (macos-latest) most of all:
+  # GitHub gives up on a job that waited about 15 minutes for one. So all of it is one job, and only `ios` asks for another.
+  # It has the tests of the crates that have code of their own for Macs or draw with Metal, as `test` runs the rest. What the
+  # job `intel` runs is built here too: an Intel Mac takes 35 minutes or more to compile it.
+  mac:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: macos-15
+    timeout-minutes: 75
+    # As in `test`.
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add x86_64-apple-darwin
+      - name: Build what an Intel Mac runs
+        run: |
+          mkdir intel
+          cargo test -p ruin --all-features --locked --target x86_64-apple-darwin --test gpu --test gpu_smoke --no-run \
+            --message-format=json-render-diagnostics > built.jsonl
+          jq -r 'select(.executable) | "\(.executable)\t\(.target.name)"' built.jsonl | while IFS=$'\t' read -r file name; do
+            cp "$file" "intel/$name"
+          done
+          ls -l intel/gpu intel/gpu_smoke intel/ruin
+          tar -czf intel.tar.gz intel
+      - uses: actions/upload-artifact@v7
+        with:
+          name: intel-mac
+          path: intel.tar.gz
+          compression-level: 0
+          retention-days: 3
+      # Macs have Metal, so the GPU tests draw with it.
+      - name: Test
+        if: ${{ !cancelled() }}
+        env:
+          RUIN_NEEDS_GPU: 1
+        run: cargo test -p ruin -p ruin-layout -p ruin-capi --all-features --locked --no-fail-fast
+      - name: Open a window
+        if: ${{ !cancelled() }}
+        run: scripts/mac-window.sh target/debug/ruin
+      - name: Render the example pages
+        if: ${{ !cancelled() }}
+        run: |
+          for page in examples/*.html; do
+            target/debug/ruin render "$page" -o "$RUNNER_TEMP/$(basename "$page" .html).png"
+            target/debug/ruin render "$page" --gpu -o "$RUNNER_TEMP/$(basename "$page" .html)-gpu.png"
+          done
+      # As the job `software` does, which opens a window too. A test can't on a Mac.
+      - name: Check the native software host and optional inspector
+        if: ${{ !cancelled() }}
+        run: |
+          for features in window-software window-software,inspector; do
+            cargo test -p ruin --no-default-features --features "$features" --locked --lib window::
+          done
+      # As the job `kit` does.
+      - name: Use Ruin where there's no Rust
+        if: ${{ !cancelled() }}
+        run: |
+          cargo xtask kit --to "$RUNNER_TEMP/made/kit"
+          cargo xtask package --to "$RUNNER_TEMP/made/package"
+          python3 scripts/kit.py "$RUNNER_TEMP/made/kit" "$RUNNER_TEMP/made/package"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: drawings-mac
+          path: |
+            target/tmp/parity
+            target/tmp/smoke
+          if-no-files-found: ignore
+
+  # Whether Ruin works on an Intel Mac, whose graphics driver is another: every feature drawn on the CPU and GPU, pages in a
+  # 3D world (a loop in their shader has hung that driver), and a window. `mac` built the programs, so nothing compiles here.
+  intel:
+    needs: mac
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    env:
+      # Tracy's client, which all features bring in, won't start on these machines, whose virtual CPU doesn't say its clock
+      # is steady. No test reads Tracy's times.
+      TRACY_NO_INVARIANT_CHECK: 1
+      # Fail without a GPU, rather than skip what this job is for.
+      RUIN_NEEDS_GPU: 1
+    steps:
+      # Where the tests look for their pages, which is the folder they were built in on the other Mac.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: intel-mac
+      - run: tar -xzf intel.tar.gz && mkdir -p target/tmp
+      - name: Draw every feature
+        working-directory: crates/ruin
+        run: ../../intel/gpu_smoke
+      - name: Draw pages in a 3D world
+        if: ${{ !cancelled() }}
+        working-directory: crates/ruin
+        run: ../../intel/gpu in_world
+      - name: Open a window
+        if: ${{ !cancelled() }}
+        run: scripts/mac-window.sh intel/ruin
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: drawings-intel
           path: |
             target/tmp/parity
             target/tmp/smoke
@@ -232,7 +318,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-26-intel]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -251,8 +337,6 @@ jobs:
         run: |
           for features in window-software window-software,inspector; do
             cargo test -p ruin --no-default-features --features "$features" --locked --lib window::
-            # A test can't open a window on a Mac: the `test` job opens one there.
-            if [ "$RUNNER_OS" = macOS ]; then continue; fi
             present=(cargo test -p ruin --no-default-features --features "$features" --locked --lib software_presents_on_owner_and_render_threads -- --ignored)
             if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "${present[@]}"; else "${present[@]}"; fi
           done
@@ -398,7 +482,8 @@ jobs:
         run: cargo build -p ruin-capi --locked
 
   # Ruin's C library, compiled and linked with the platform's own tools, for platforms no runner is, and Ruin with the
-  # features that compile C code: what CI's `platforms` job, which only checks the Rust, can't see.
+  # features that compile C code: what CI's `platforms` job, which only checks the Rust, can't see. The job `ios` does it
+  # for iPhones.
   library:
     needs: changed
     if: needs.changed.outputs.run == 'true'
@@ -406,8 +491,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-26-intel
-            target: aarch64-apple-ios
           - os: ubuntu-latest
             target: aarch64-linux-android
           - os: ubuntu-latest
@@ -424,7 +507,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install && rustup target add "$CARGO_BUILD_TARGET"
-      # The runner has Xcode and Android's NDK. API 26 is Android 8.
+      # The runner has Android's NDK. API 26 is Android 8.
       - name: Use the platform's C compiler and linker
         run: |
           under="${CARGO_BUILD_TARGET//-/_}"
@@ -451,14 +534,14 @@ jobs:
         run: cargo check -p ruin --no-default-features --features wgpu,web --locked
 
   # Ruin for a program that builds without Rust: the integration kit and a package for each system, used in a folder where
-  # neither Rust nor this repository is (docs/consoles.md).
+  # neither Rust nor this repository is (docs/consoles.md). The job `mac` does it for Macs.
   kit:
     needs: changed
     if: needs.changed.outputs.run == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, windows-11-arm, ubuntu-24.04-arm, macos-15]
+        os: [windows-latest, windows-11-arm, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -1403,8 +1486,17 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: rustup toolchain install && rustup target add aarch64-apple-ios-sim
+      - run: rustup toolchain install && rustup target add aarch64-apple-ios-sim aarch64-apple-ios
       - run: python3 -u examples/ios/check.py
+      # As the job `library` does for other platforms.
+      - name: Build the C library for an iPhone, and check Ruin with the browser component's web fetcher
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+          CARGO_BUILD_TARGET: aarch64-apple-ios
+        run: |
+          cargo build -p ruin-capi --locked
+          cargo check -p ruin --no-default-features --features wgpu,web --locked
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -1709,7 +1801,7 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld,
+    needs: [changed, test, mac, intel, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld,
       linux-phone, ereader, terminal, orca, gba, nds, n3ds, vita, psp, esp32, epaper, papers3, pebble, pocket, calculator, numworks,
       flipper, standard, package, ios, wear, car, harmony, tv, godot, engines]
     if: >-

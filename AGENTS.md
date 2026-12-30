@@ -56,8 +56,9 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   or ink, drives it (hover, click, type, Tab, wheel), and draws it on the CPU and GPU: red anywhere fails. A new feature
   gets a tile there, one that shows red when the feature breaks. On a Windows PC without a graphics driver, run
   `python scripts/warp.py` once, or the GPU half is skipped. `nightly.yml` runs `cargo test --workspace` on Linux
-  and Windows (x86-64 and ARM) and macOS (Apple's chips and Intel's) and renders every example; run it by hand before a
-  release that touches much.
+  and Windows (x86-64 and ARM), the tests of the crates with code for Macs on Apple's chips, and renders every example; run
+  it by hand before a release that touches much. **Everything that needs a Mac is in its job `mac`,** as GitHub has few of
+  them, or `ios`. An Intel Mac compiles nothing: it runs a smoke test that `mac` built.
 - **Ruin compiles for the platforms CI can't run it on.** CI's `platforms` job checks Ruin and its C API, without the
   GPU's code and with it, for macOS, iOS, Android, Windows on ARM, musl and RISC-V Linux and FreeBSD, all from Linux.
   The nightly's `musl` job runs the tests that need no GPU, and its `library` job links the C library with iOS's,

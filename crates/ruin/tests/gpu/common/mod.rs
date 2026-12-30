@@ -48,9 +48,15 @@ fn shared() -> Option<&'static Shared> {
         .as_ref()
 }
 
+/// Where a GPU has to be, as on GitHub's Macs, a test that would be skipped without one fails instead.
+fn no_gpu() {
+    assert!(std::env::var_os("RUIN_NEEDS_GPU").is_none(), "no GPU adapter");
+    eprintln!("no GPU adapter: skipping the GPU comparison");
+}
+
 pub fn gpu() -> Option<Gpu> {
     let Some(shared) = shared() else {
-        eprintln!("no GPU adapter: skipping the GPU comparison");
+        no_gpu();
         return None;
     };
     let renderer = shared.renderer.lock().unwrap_or_else(|e| e.into_inner()).sibling();
@@ -65,7 +71,7 @@ pub fn gpu() -> Option<Gpu> {
 pub fn gpu_linear() -> Option<Gpu> {
     let made = headless_renderer_blended(wgpu::TextureFormat::Rgba8UnormSrgb, Blend::Linear);
     if made.is_none() {
-        eprintln!("no GPU adapter: skipping the GPU comparison");
+        no_gpu();
     }
     let (device, queue, renderer) = made?;
     Some(Gpu {
