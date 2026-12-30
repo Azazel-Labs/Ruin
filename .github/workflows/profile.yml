@@ -1,7 +1,8 @@
 name: Profile
 
 # Where Ruin's time goes in the bench scenes: perf samples on a runner, never a developer machine. The hottest
-# functions by self and by total time go in the run's summary; perf.data is kept as an artifact.
+# functions by self and by total time go in the run's summary; perf.data is kept as an artifact. Or, with `count`, how
+# many instructions a frame takes, which shows changes too small to time.
 
 on:
   workflow_dispatch:
@@ -34,6 +35,10 @@ on:
         description: The bench library to profile, ruin or ruin-im
         default: ruin
         required: false
+      count:
+        description: Count the instructions of a frame instead of sampling its time (without the GPU), beside the base's if there's one
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -74,7 +79,54 @@ jobs:
         run: |
           git worktree add "$RUNNER_TEMP/base" "$BASE"
           cd "$RUNNER_TEMP/base/bench" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/bench/target-base" cargo build --release --locked
+      # perf can't count instructions on these machines, and callgrind counts them as it runs them itself.
+      - name: Count each scene's instructions
+        if: inputs.count
+        working-directory: bench
+        env:
+          SCENES: ${{ inputs.scenes }}
+          LIBRARY: ${{ inputs.library }}
+          BASE: ${{ inputs.base }}
+          # No GPU: lavapipe's compiling and drawing would take most of the run.
+          VK_DRIVER_FILES: /nonexistent
+          VK_ICD_FILENAMES: /nonexistent
+          __EGL_VENDOR_LIBRARY_FILENAMES: /nonexistent
+        run: |
+          sudo apt-get install -y valgrind
+          mkdir -p "$RUNNER_TEMP/perf"
+          echo "## Instructions a frame takes" >> "$GITHUB_STEP_SUMMARY"
+          for scene in $SCENES; do
+            builds=()
+            for build in head base; do
+              bin=target/release/ruin-bench
+              if [ "$build" = base ]; then
+                [ -n "$BASE" ] || continue
+                bin=target-base/release/ruin-bench
+              fi
+              # Twice, one with twice the frames: what they differ by is a frame's, without the setup.
+              for repeat in 1 2; do
+                valgrind --tool=callgrind --callgrind-out-file="$RUNNER_TEMP/perf/$scene-$build-$repeat.out" \
+                  "$bin" --scene "$scene" --library "${LIBRARY:-ruin}" --repeat "$repeat"
+              done
+              case "$scene" in
+                *startup* | parse-frame | table-start | grid-start | open-*) frames=20 ;;
+                parse-sheet) frames=30 ;;
+                parse-many) frames=10 ;;
+                *) frames=300 ;;
+              esac
+              builds+=("$build=$frames:$RUNNER_TEMP/perf/$scene-$build-1.out:$RUNNER_TEMP/perf/$scene-$build-2.out")
+            done
+            {
+              echo "### $scene"
+              echo
+              echo '```'
+              python3 ../scripts/instructions.py "${builds[@]}"
+              echo '```'
+              echo
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+          done
       - name: Profile each scene
+        if: ${{ !inputs.count }}
         working-directory: bench
         env:
           SCENES: ${{ inputs.scenes }}
