@@ -111,6 +111,14 @@ impl Boxes {
     }
 }
 
+/// The widths that are by a box's content.
+const BY_CONTENT: [Dimension; 4] = [
+    Dimension::auto(),
+    Dimension::fit_content(),
+    Dimension::min_content(),
+    Dimension::max_content(),
+];
+
 impl<M: Measure> View<'_, M> {
     /// Lays out leaf `n`, which has inline boxes in its text: they're its children, in the text's order. Each is
     /// sized as CSS sizes an inline box, as wide as its content but no wider than the room the text has (shrink to
@@ -648,13 +656,31 @@ impl<M: Measure> View<'_, M> {
             .margin
             .resolve_or_zero(parent_size, |v, b| self.boxes.resolve_calc(v, b));
         let across = margin.left + margin.right;
-        let auto = ks.size.width == Dimension::auto() || ks.size.width == Dimension::fit_content();
-        let width = if auto {
-            self.shrunk_width(k, room, across, parent_size)
+        let own = ks.size.width;
+        let width = self.width_by_content(k, own, room, across, parent_size);
+        let room = room.map_definite_value(|r| r - across);
+        across + width.unwrap_or_else(|| self.asked_width(k, room, parent_size))
+    }
+
+    /// How wide inline box `k` is, whose `width` is `own`, when that's by its content: in `room` less its margins
+    /// (`across`) if it's `auto` or `fit-content`, a button's own width.
+    fn width_by_content(
+        &mut self,
+        k: NodeId,
+        own: Dimension,
+        room: AvailableSpace,
+        across: f32,
+        parent_size: Size<Option<f32>>,
+    ) -> Option<f32> {
+        if own == Dimension::auto() || own == Dimension::fit_content() {
+            Some(self.shrunk_width(k, room, across, parent_size))
+        } else if own == Dimension::min_content() {
+            Some(self.asked_width(k, AvailableSpace::MinContent, parent_size))
+        } else if own == Dimension::max_content() {
+            Some(self.asked_width(k, AvailableSpace::MaxContent, parent_size))
         } else {
-            self.asked_width(k, room.map_definite_value(|r| r - across), parent_size)
-        };
-        across + width
+            None
+        }
     }
 
     /// How wide inline box `k` is as wide as its content but no wider than `room` less its margins (`across`), unless
@@ -741,20 +767,19 @@ impl<M: Measure> View<'_, M> {
                 .margin
                 .resolve_or_zero(parent_size, |v, b| self.boxes.resolve_calc(v, b));
             let across = margin.left + margin.right;
-            // `fit-content`, a button's own width, is what `auto` is here.
-            let auto = ks.size.width == Dimension::auto() || ks.size.width == Dimension::fit_content();
+            let own = ks.size.width;
             let leaf = self.node(k).len == 0;
             // Whether it's as wide laid out as when asked its width: one with a ratio may be as wide as its height makes
             // it, and so may one with lines the other way, or one as wide as what's in it says.
             let sure = (ks.aspect_ratio.is_none() || self.boxes.is_table(k))
                 && !self.boxes.turned(k)
-                && (auto
+                && (BY_CONTENT.contains(&own)
                     || ks
                         .size
                         .width
                         .maybe_resolve(basis, |v, b| self.boxes.resolve_calc(v, b))
                         .is_some());
-            let width = auto.then(|| self.shrunk_width(k, room, across, parent_size));
+            let width = self.width_by_content(k, own, room, across, parent_size);
             let input = LayoutInput {
                 run_mode: RunMode::PerformLayout,
                 sizing_mode: SizingMode::InherentSize,

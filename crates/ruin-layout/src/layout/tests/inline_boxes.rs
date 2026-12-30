@@ -95,6 +95,27 @@ fn an_inline_block_shrinks_to_fit_and_sits_on_its_last_line() {
     assert!(close(inner.rect.y + last.baseline, places[0].1));
 }
 
+/// `min-content` and `max-content` are as wide in a line as they are out of one.
+#[test]
+fn an_inline_block_as_narrow_or_wide_as_its_content_is_so_whatever_the_room() {
+    let html = r#"<div id="p"><span id="b">hello big <i>world</i></span></div>"#;
+    let width = |how: &str, own: &str, room: &str| {
+        let css = format!("{CSS} #p {{ width: {room} }} #b {{ display: {how}; width: {own}; margin: 0 5px }}");
+        let p = page(html, &css, fixed(400.0, 300.0));
+        p.by_id("b").rect.w
+    };
+    for own in ["min-content", "max-content"] {
+        for room in ["300px", "30px", "max-content"] {
+            assert_eq!(
+                width("inline-block", own, room),
+                width("block", own, room),
+                "{own} in {room}"
+            );
+        }
+    }
+    assert!(width("inline-block", "min-content", "300px") < width("inline-block", "max-content", "300px"));
+}
+
 #[test]
 fn lines_break_between_inline_boxes() {
     let p = page(
