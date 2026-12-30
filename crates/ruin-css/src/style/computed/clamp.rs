@@ -121,7 +121,12 @@ impl ComputedStyle {
         let to = self.line_clamp.to()?;
         let holds_blocks = !matches!(
             self.display,
-            Display::Flex | Display::InlineFlex | Display::Grid | Display::InlineGrid
+            Display::Flex
+                | Display::InlineFlex
+                | Display::Grid
+                | Display::InlineGrid
+                | Display::GridLanes
+                | Display::InlineGridLanes
         );
         (holds_blocks && !self.is_multicol()).then_some(to)
     }

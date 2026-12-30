@@ -60,10 +60,15 @@ pub(super) fn longhands(name: &str) -> Option<&'static [&'static str]> {
     })
 }
 
-/// Copies multi-column or break longhand `name` from `p` into `s` (for `inherit` and `initial`); `false` if it
+/// Copies multi-column or break longhand `name`, or `fit-tolerance`, which is kept with them, from `p` into `s` (for `inherit` and `initial`); `false` if it
 /// isn't one. `width` freezes a relative length as `p` computes it.
 pub(super) fn copy(s: &mut ComputedStyle, name: &str, p: &ComputedStyle, width: impl Fn(Length) -> Length) -> bool {
     let c = p.columns();
+    if name == "fit-tolerance" {
+        let tolerance = c.fit_tolerance.map(width);
+        s.set_columns(|c| c.fit_tolerance = tolerance);
+        return true;
+    }
     let decl = match name {
         "column-count" => ColumnDecl::Count(c.count),
         "column-width" => ColumnDecl::Width(c.width.map(&width)),
@@ -198,6 +203,17 @@ fn width(i: &mut Input<'_, '_>) -> Option<Option<Length>> {
         i.pos = save;
     }
     l.map(Some)
+}
+
+/// `fit-tolerance`: `normal` (`None`), `infinite` or a length that isn't negative.
+pub(super) fn tolerance(i: &mut Input<'_, '_>) -> Option<Option<Length>> {
+    if i.eat_ident("normal") {
+        return Some(None);
+    }
+    if i.eat_ident("infinite") {
+        return Some(Some(Length::Px(f32::INFINITY)));
+    }
+    i.length_at_least_zero().map(Some)
 }
 
 /// A gap: `normal` (`None`) or a length that isn't negative.

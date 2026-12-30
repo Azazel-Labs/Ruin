@@ -276,7 +276,7 @@ impl Walk<'_> {
         // container's, but its inline boxes aren't items.)
         let items_stack = matches!(
             boxes.style(node).display,
-            crate::flow::Display::Flex | crate::flow::Display::Grid
+            crate::flow::Display::Flex | crate::flow::Display::Grid | crate::flow::Display::GridLanes
         ) && !matches!(boxes.kind(node), Kind::Text(_));
         let kids = boxes.kids_of(node);
         let room = self.room_in(node);

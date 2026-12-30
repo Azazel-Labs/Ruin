@@ -132,6 +132,8 @@ pub enum Decl {
     GridRowStart(GridLine),
     GridRowEnd(GridLine),
     GridAutoFlow(GridAutoFlow),
+    /// `None` is `normal`, and an infinite length `infinite`.
+    FitTolerance(Option<Length>),
     BackgroundColor(ColorValue),
     BackgroundImage(Option<Arc<[BgImage]>>),
     BackgroundPosition(Option<Arc<[(Length, Length)]>>),

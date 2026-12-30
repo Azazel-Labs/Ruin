@@ -179,6 +179,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::GridRowStart(v) => s.grid_row.0 = v.clone(),
         Decl::GridRowEnd(v) => s.grid_row.1 = v.clone(),
         Decl::GridAutoFlow(v) => s.grid_auto_flow = *v,
+        Decl::FitTolerance(v) => s.set_columns(|c| c.fit_tolerance = *v),
         Decl::BackgroundColor(v) => s.background_color = *v,
         Decl::BackgroundImage(v) => s.background_image = image_set::picked_layers(v, root.density),
         Decl::BackgroundPosition(v) => s.background_position = v.clone(),

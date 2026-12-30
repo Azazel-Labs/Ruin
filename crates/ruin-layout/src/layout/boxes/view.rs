@@ -524,8 +524,10 @@ where
     /// Whether `n` is a grid with nothing in it that has rows or columns all the same, which take their room.
     fn empty_tracks(&self, n: NodeId) -> bool {
         let style = self.boxes.style_at(n);
-        style.display == crate::flow::Display::Grid
-            && self.node(n).len == 0
+        matches!(
+            style.display,
+            crate::flow::Display::Grid | crate::flow::Display::GridLanes
+        ) && self.node(n).len == 0
             && matches!(self.boxes.kind(n), Kind::Element(_))
             && !(style.grid_template_rows.is_empty() && style.grid_template_columns.is_empty())
     }
@@ -587,7 +589,11 @@ where
                 Some(output) => output,
                 None => crate::flow::compute_grid_layout(self, n, inputs),
             },
-            _ if self.empty_tracks(n) => crate::flow::compute_grid_layout(self, n, inputs),
+            (crate::flow::Display::GridLanes, true, ..) => crate::flow::compute_grid_lanes_layout(self, n, inputs),
+            (display, ..) if self.empty_tracks(n) => match display {
+                crate::flow::Display::GridLanes => crate::flow::compute_grid_lanes_layout(self, n, inputs),
+                _ => crate::flow::compute_grid_layout(self, n, inputs),
+            },
             (_, false, ..) => {
                 let kind = self.boxes.nodes[index(n)].kind;
                 let mut bands = std::mem::take(&mut self.boxes.bands);

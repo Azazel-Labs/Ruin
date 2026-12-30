@@ -2,7 +2,8 @@
 //! out in and how wide (`column-count`, `column-width`), how they're filled (`column-fill`), what spans them
 //! (`column-span`), and where their content may break between columns (`break-before`, `break-after`,
 //! `break-inside`, `orphans`, `widows`). Rare, so kept together in one group that most styles don't have. The lines
-//! drawn between them are in it too, as [`super::GapRules`].
+//! drawn between them are in it too, as [`super::GapRules`], and so is `fit-tolerance`, of the boxes that stack their
+//! items in lanes.
 
 use std::sync::{Arc, LazyLock};
 
@@ -28,6 +29,9 @@ pub struct Columns {
     /// break, and carried to the start of the next one.
     pub orphans: u32,
     pub widows: u32,
+    /// `fit-tolerance`: how much longer than the shortest a lane of `display: grid-lanes` may be and still take the next
+    /// item in turn. `None` is `normal`, and an infinite length `infinite`.
+    pub fit_tolerance: Option<Length>,
     /// The lines in its gaps, which grids and flex boxes have too; `None` when all of that is initial. See
     /// [`ComputedStyle::gap_rules`].
     pub rules: Option<Arc<GapRules>>,
@@ -45,6 +49,7 @@ impl Default for Columns {
             break_inside: BreakInside::Auto,
             orphans: 2,
             widows: 2,
+            fit_tolerance: None,
             rules: None,
         }
     }

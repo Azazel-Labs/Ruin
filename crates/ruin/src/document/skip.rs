@@ -461,7 +461,16 @@ impl Document {
         // A grid's rows may size them.
         let sizes = |n: NodeId| {
             let display = styles.get(n).map(|s| s.display);
-            matches!(display, Some(Display::Grid | Display::InlineGrid | Display::Layout))
+            matches!(
+                display,
+                Some(
+                    Display::Grid
+                        | Display::InlineGrid
+                        | Display::GridLanes
+                        | Display::InlineGridLanes
+                        | Display::Layout
+                )
+            )
         };
         let first = self.tree.descendants(self.tree.root()).find(|&n| {
             let next = std::iter::successors(self.tree.node(n).next_sibling(), |&n| self.tree.node(n).next_sibling())

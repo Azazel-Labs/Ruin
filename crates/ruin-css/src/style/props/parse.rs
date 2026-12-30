@@ -446,6 +446,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "grid-column-end" => push(out, Decl::GridColumnEnd(grid_line(i).ok_or(None)?)),
         "grid-row-start" => push(out, Decl::GridRowStart(grid_line(i).ok_or(None)?)),
         "grid-row-end" => push(out, Decl::GridRowEnd(grid_line(i).ok_or(None)?)),
+        "fit-tolerance" => push(out, Decl::FitTolerance(multicol::tolerance(i).ok_or(None)?)),
         "grid-auto-flow" => {
             // The axis and `dense`, in either order, or one of them.
             let first = i.eat_ident("dense");

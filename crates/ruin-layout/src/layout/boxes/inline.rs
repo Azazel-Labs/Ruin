@@ -914,11 +914,16 @@ impl<M: Measure> View<'_, M> {
             let (padding, border) = self.edges(k, parent_size);
             let (top, bottom) = (padding.top + border.top, padding.bottom + border.bottom);
             Some((top + size.height - bottom) / 2.0 + below)
-        } else if clips || line == LineBaseline::MarginBottom {
+        } else if clips || line == LineBaseline::MarginBottom || self.boxes.turned(k) {
+            // A box whose lines run across this line has no baseline along it.
             None
-        } else if self.boxes.ruby(k).is_some() || self.boxes.math_baseline(k).is_some() || self.boxes.is_table(k) {
-            // A ruby sits on its bases' baseline, a table on its first row's and a formula on its own, which their
-            // layouts give.
+        } else if self.boxes.ruby(k).is_some()
+            || self.boxes.math_baseline(k).is_some()
+            || self.boxes.is_table(k)
+            || ks.display == crate::flow::Display::GridLanes
+        {
+            // A ruby sits on its bases' baseline, a table on its first row's, a formula on its own and grid lanes on
+            // the highest of their first items', which their layouts give.
             out.baselines.first
         } else if own_lines {
             // Text in the box: its lines' baselines, past the box's padding and border.
@@ -1030,69 +1035,82 @@ impl<M: Measure> View<'_, M> {
     /// In a cell it's looked for as deep again, as where a cell's lines are may be known from before (see
     /// [`Boxes::known_lines`]) and is the same however deep the cell is.
     fn text_baseline(&mut self, k: NodeId, last: bool, item: bool, depth: u8) -> Option<f32> {
-        let n = self.boxes.kids_of(k).len();
-        for i in 0..n {
-            let kid = self.boxes.kids_of(k)[if last { n - 1 - i } else { i }];
-            if self.boxes.out_of_flow(kid) || self.boxes.style_at(kid).display == crate::flow::Display::None {
-                continue;
-            }
-            let l = *self.boxes.layout(kid);
-            let style = self.boxes.style_at(kid);
-            if last
-                && matches!(
-                    style.display,
-                    crate::flow::Display::Block | crate::flow::Display::FlowRoot
-                )
-                && (style.overflow.x.is_scroll_container() || style.overflow.y.is_scroll_container())
-                && self.boxes.strut_baseline(kid).is_none()
-                && !self.boxes.is_table(kid)
-            {
-                return Some(l.location.y + l.size.height + l.margin.bottom);
-            }
-            let kind = self.boxes.nodes[index(kid)].kind;
-            let cell = self.boxes.part(kid) == Some(Part::Cell);
-            let known = if cell {
-                self.boxes.known_lines.get(&index(kid)).map(|l| l[usize::from(last)])
-            } else {
-                None
-            };
-            let found = if matches!(kind, Kind::Text(_) | Kind::TextBox(..)) {
-                let inner = l.size.width - l.padding.left - l.padding.right - l.border.left - l.border.right;
-                let room = Size {
-                    width: inner.max(0.0),
-                    height: l.size.height - l.padding.top - l.padding.bottom - l.border.top - l.border.bottom,
-                };
-                let top = l.padding.top + l.border.top + self.measure.lowered(kind, room);
-                match known {
-                    Some(line) => line.map(|b| top + b),
-                    None => self
-                        .measure
-                        .baselines(kind, room.width, None)
-                        .map(|(first, end)| top + if last { end } else { first }),
-                }
-            } else if let Some(line) = known {
-                line.map(|b| b + self.boxes.shifted_down(kid))
-            } else if let Some(b) = self.boxes.strut_baseline(kid) {
-                Some(l.padding.top + l.border.top + b)
-            } else if let Some(b) = self.boxes.math_baseline(kid) {
-                Some(b)
-            } else if cell {
-                self.text_baseline(kid, last, false, DEPTH)
-            } else if depth > 0 {
-                self.text_baseline(kid, last, false, depth - 1)
-            } else {
-                None
-            };
-            if let Some(b) = found {
-                return Some(l.location.y + b);
-            }
-            if item {
-                return Some(l.location.y + l.size.height);
-            }
+        if let Some((dom, _)) = self.boxes.multicol(k)
+            && let Some(plan) = self.boxes.plans().iter().find(|plan| plan.dom == dom)
+        {
+            let columns = plan.columns.clone();
+            let l = self.boxes.layout(k);
+            let top = l.padding.top + l.border.top;
+            return self.columns_baseline(k, top, &columns, last, depth);
         }
-        None
+        let n = self.boxes.kids_of(k).len();
+        (0..n).find_map(|i| {
+            let kid = self.boxes.kids_of(k)[if last { n - 1 - i } else { i }];
+            self.kid_baseline(kid, last, item, depth)
+        })
+    }
+
+    /// [`View::text_baseline`] of the box holding `kid`, if that's in `kid`.
+    pub(super) fn kid_baseline(&mut self, kid: NodeId, last: bool, item: bool, depth: u8) -> Option<f32> {
+        if self.boxes.out_of_flow(kid) || self.boxes.style_at(kid).display == crate::flow::Display::None {
+            return None;
+        }
+        let l = *self.boxes.layout(kid);
+        if self.boxes.turned(kid) {
+            // Its lines run across, so none of them is a baseline here.
+            return item.then_some(l.location.y + l.size.height);
+        }
+        let style = self.boxes.style_at(kid);
+        if last
+            && matches!(
+                style.display,
+                crate::flow::Display::Block | crate::flow::Display::FlowRoot
+            )
+            && (style.overflow.x.is_scroll_container() || style.overflow.y.is_scroll_container())
+            && self.boxes.strut_baseline(kid).is_none()
+            && !self.boxes.is_table(kid)
+        {
+            return Some(l.location.y + l.size.height + l.margin.bottom);
+        }
+        let kind = self.boxes.nodes[index(kid)].kind;
+        let cell = self.boxes.part(kid) == Some(Part::Cell);
+        let known = if cell {
+            self.boxes.known_lines.get(&index(kid)).map(|l| l[usize::from(last)])
+        } else {
+            None
+        };
+        let found = if matches!(kind, Kind::Text(_) | Kind::TextBox(..)) {
+            let inner = l.size.width - l.padding.left - l.padding.right - l.border.left - l.border.right;
+            let room = Size {
+                width: inner.max(0.0),
+                height: l.size.height - l.padding.top - l.padding.bottom - l.border.top - l.border.bottom,
+            };
+            let top = l.padding.top + l.border.top + self.measure.lowered(kind, room);
+            match known {
+                Some(line) => line.map(|b| top + b),
+                None => self
+                    .measure
+                    .baselines(kind, room.width, None)
+                    .map(|(first, end)| top + if last { end } else { first }),
+            }
+        } else if let Some(line) = known {
+            line.map(|b| b + self.boxes.shifted_down(kid))
+        } else if let Some(b) = self.boxes.strut_baseline(kid) {
+            Some(l.padding.top + l.border.top + b)
+        } else if let Some(b) = self.boxes.math_baseline(kid) {
+            Some(b)
+        } else if cell {
+            self.text_baseline(kid, last, false, DEPTH)
+        } else if depth > 0 {
+            self.text_baseline(kid, last, false, depth - 1)
+        } else {
+            None
+        };
+        found
+            .or_else(|| item.then_some(l.size.height))
+            .map(|b| l.location.y + b)
     }
 }
 
 /// How deep in an inline box its line of text is looked for.
-const DEPTH: u8 = 8;
+pub(super) const DEPTH: u8 = 8;

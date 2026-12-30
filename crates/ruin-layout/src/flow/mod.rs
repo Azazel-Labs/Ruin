@@ -21,8 +21,6 @@ pub mod util;
 
 #[doc(inline)]
 pub use crate::flow::compute::compute_flexbox_layout;
-#[doc(inline)]
-pub use crate::flow::compute::compute_grid_layout;
 pub use crate::flow::compute::detailed_info::*;
 #[doc(inline)]
 pub use crate::flow::compute::{
@@ -31,6 +29,8 @@ pub use crate::flow::compute::{
 };
 #[doc(inline)]
 pub use crate::flow::compute::{compute_block_align_content_offset, compute_block_layout};
+#[doc(inline)]
+pub use crate::flow::compute::{compute_grid_lanes_layout, compute_grid_layout};
 #[doc(inline)]
 pub use crate::flow::style::Style;
 #[doc(inline)]

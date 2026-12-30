@@ -123,7 +123,7 @@ pub(crate) fn part_of(tree: &Tree, styles: &crate::style::Styles, node: crate::d
     let holder = styles.get(tree.get(node)?.parent()?)?;
     let items = matches!(
         holder.display.inner(),
-        Display::Flex | Display::Grid | Display::Layout | Display::Math | Display::Ruby
+        Display::Flex | Display::Grid | Display::GridLanes | Display::Layout | Display::Math | Display::Ruby
     );
     (!items).then_some(part)
 }
@@ -250,7 +250,12 @@ impl Boxes {
         if self.tables.is_empty() {
             return;
         }
-        let holds = |s: &Style| matches!(s.display, crate::flow::Display::Flex | crate::flow::Display::Grid);
+        let holds = |s: &Style| {
+            matches!(
+                s.display,
+                crate::flow::Display::Flex | crate::flow::Display::Grid | crate::flow::Display::GridLanes
+            )
+        };
         let px = |d: crate::flow::Dimension| d.into_raw().tag() == CompactLength::LENGTH_TAG;
         // Either side may be the width where the text runs down the page.
         let tells = |s: &Style| {

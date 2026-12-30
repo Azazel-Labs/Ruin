@@ -6,7 +6,7 @@
 //! it; which are drawn, and how far each line goes, is the style's to say as it's drawn.
 
 use super::*;
-use crate::flow::{DetailedGridInfo, DetailedGridTracksInfo, FlexLines};
+use crate::flow::{AbstractAxis, DetailedGridInfo, DetailedGridTracksInfo, DetailedStacks, FlexLines};
 use crate::style::computed::RuleAxis;
 use ruin_css::sort::Sort as _;
 
@@ -74,9 +74,13 @@ pub struct GapSegment {
     pub joints: [Option<u32>; 2],
     /// Whether there's an item on each side of it.
     pub beside: [bool; 2],
+    /// Whether there's an item on either side of it, or of the rest of the stretch between the same two joints: beside
+    /// the items stacked in a grid's lanes a stretch is cut where one of them starts or ends.
+    pub near: bool,
     /// Whether an item goes across it, from one side to the other.
     pub crossed: bool,
-    /// Whether the joint at its end has an item on each side that goes across the gap there.
+    /// Whether nothing ends at its end: the joint there has an item on each side that goes across the gap, or it's where
+    /// a stretch is cut.
     pub flanked: bool,
 }
 
@@ -138,7 +142,8 @@ impl Boxes {
     /// Where box `n`'s gaps are, if it has lines in them; left out if there are more than `room` cells between them.
     pub(crate) fn gaps(&self, n: crate::flow::NodeId, room: usize) -> Option<Gaps> {
         let Kind::Element(dom) = self.kind(n) else { return None };
-        if !self.frag_of(dom).rules || self.kids_of(n).is_empty() {
+        let stacked = self.style(n).display == crate::flow::Display::GridLanes;
+        if !self.frag_of(dom).rules || (self.kids_of(n).is_empty() && !stacked) {
             return None;
         }
         let l = self.own_layout(n);
@@ -162,8 +167,11 @@ impl Boxes {
         } else {
             match self.style(n).display {
                 crate::flow::Display::Flex => flex(self.flex_lines(n)?, content, rtl),
-                crate::flow::Display::Grid => match self.detailed(n) {
-                    crate::flow::DetailedLayoutInfo::Grid(info) => grid(info, rtl, room),
+                crate::flow::Display::Grid | crate::flow::Display::GridLanes => match self.detailed(n) {
+                    crate::flow::DetailedLayoutInfo::Grid(info) => match &info.stacks {
+                        Some(stacks) => lanes(info, stacks, rtl, room),
+                        None => grid(info, rtl, room),
+                    },
                     _ => return None,
                 },
                 _ => return None,
@@ -217,6 +225,7 @@ impl ColumnGaps {
                         end: s.bottom,
                         joints: [None; 2],
                         beside: [j < s.filled, j + 1 < s.filled],
+                        near: j < s.filled,
                         crossed: false,
                         flanked: false,
                     })
@@ -344,6 +353,7 @@ fn grid(info: &DetailedGridInfo, rtl: bool, room: usize) -> Gaps {
                         if last(r, h) { None } else { joint(c, r) },
                     ],
                     beside: [held.at(c, r), held.at(c + 1, r)],
+                    near: held.at(c, r) || held.at(c + 1, r),
                     crossed: over_columns.at(c, r),
                     flanked: !last(r, h) && over_rows.at(c, r) && over_rows.at(c + 1, r),
                 })
@@ -370,6 +380,7 @@ fn grid(info: &DetailedGridInfo, rtl: bool, room: usize) -> Gaps {
                         if last(c, w) { None } else { joint(c, r) },
                     ],
                     beside: [held.at(c, r), held.at(c, r + 1)],
+                    near: held.at(c, r) || held.at(c, r + 1),
                     crossed: over_rows.at(c, r),
                     flanked: !last(c, w) && over_columns.at(c, r) && over_columns.at(c, r + 1),
                 })
@@ -377,6 +388,216 @@ fn grid(info: &DetailedGridInfo, rtl: bool, room: usize) -> Gaps {
         }
     }));
     gaps
+}
+
+/// What's closer than this is in the same place.
+const NEAR: f32 = 0.001;
+
+/// The gaps of a grid whose items are stacked in its tracks: those between tracks, as long as the longest stack, and in
+/// each track one before every item but one at its start. Left out if there are more than `room` items in all of the tracks, one
+/// that spans several counting in each.
+fn lanes(info: &DetailedGridInfo, stacks: &DetailedStacks, rtl: bool, room: usize) -> Gaps {
+    let down = stacks.axis == AbstractAxis::Block;
+    let tracks = Tracks::of(if down { &info.columns } else { &info.rows });
+    let spans: Vec<Range<usize>> = (info.items.iter())
+        .map(|item| match down {
+            true => tracks.range(item.column_start, item.column_end),
+            false => tracks.range(item.row_start, item.row_end),
+        })
+        .collect();
+    let mut gaps = Gaps::new(
+        GapKind::Grid,
+        spans.iter().fold(tracks.len(), |sum, r| sum.saturating_add(r.len())),
+    );
+    if tracks.len() == 0 {
+        return gaps;
+    }
+    if gaps.cells > room {
+        gaps.left_out = true;
+        return gaps;
+    }
+    // Along the stacks, from where they start: right to left that's the end further right.
+    let turned = rtl && !down;
+    let extent = stacks.extent;
+    let long = extent.end - extent.start;
+    let along = |l: crate::flow::Line<f32>| match turned {
+        false => [l.start - extent.start, l.end - extent.start],
+        true => [extent.end - l.end, extent.end - l.start],
+    };
+    let back = |at: f32| if turned { extent.end - at } else { extent.start + at };
+    let placed: Vec<f32> = stacks.items.iter().map(|i| along(i.placed)[0]).collect();
+    let mut stacked: Vec<Vec<usize>> = vec![Vec::new(); tracks.len()];
+    for (i, span) in spans.iter().enumerate() {
+        stacked[span.clone()].iter_mut().for_each(|s| s.push(i));
+    }
+    for s in &mut stacked {
+        s.order_by(|&a, &b| placed[a].total_cmp(&placed[b]));
+    }
+    // Those in a track with a gap before them.
+    let after = |t: usize| {
+        let items = &stacked[t];
+        let first = usize::from(items.first().is_some_and(|&i| placed[i] <= NEAR));
+        &items[first..]
+    };
+    // The gap before an item.
+    let before = |i: &usize| [placed[*i] - stacks.gap, placed[*i]];
+    let along_and_across = |r: crate::flow::Rect<f32>| {
+        let (x, y) = (r.horizontal_components(), r.vertical_components());
+        if down { (along(y), x) } else { (along(x), y) }
+    };
+
+    // The gaps between tracks, and where those of the tracks beside each meet it.
+    let between = tracks.len() - 1;
+    let mut met: Vec<(Vec<[f32; 2]>, u32)> = Vec::with_capacity(between);
+    let mut across = Vec::with_capacity(between);
+    for c in 0..between {
+        let [near, far] = tracks.gap(c);
+        let sides = [c, c + 1];
+        let meets = merged(sides.iter().flat_map(|&t| after(t).iter().map(before)).collect());
+        let first = gaps.joints.len() as u32;
+        gaps.joints.extend(meets.iter().map(|m| match down {
+            true => Joint {
+                across: far - near,
+                down: m[1] - m[0],
+            },
+            false => Joint {
+                across: m[1] - m[0],
+                down: far - near,
+            },
+        }));
+        // Where an item starts to be beside it on each side, or across it with the room around that, and where it stops.
+        let mut changes: Vec<(f32, usize, i32)> = Vec::new();
+        for (side, t) in sides.into_iter().enumerate() {
+            for &i in &stacked[t] {
+                let ([start, end], reach) = along_and_across(stacks.items[i].aligned);
+                // One that spans several tracks may be aligned so that it's in some alone.
+                let edges = tracks.edges[t];
+                if spans[i].len() == 1 || (reach.start < edges.end - NEAR && reach.end > edges.start + NEAR) {
+                    changes.extend([(start, side, 1), (end, side, -1)]);
+                }
+                if side == 0 && spans[i].contains(&(c + 1)) {
+                    changes.extend([(start - stacks.gap, 2, 1), (end + stacks.gap, 2, -1)]);
+                }
+            }
+        }
+        changes.order_by(|a, b| a.0.total_cmp(&b.0));
+        let segments = stretches(&meets, first, long, &changes);
+        across.push(Gap {
+            at: [c as u32, between as u32],
+            middle: 0.5 * (near + far),
+            size: far - near,
+            backwards: turned,
+            segments: (segments.into_iter())
+                .map(|s| GapSegment {
+                    start: back(s.start),
+                    end: back(s.end),
+                    ..s
+                })
+                .collect(),
+        });
+        met.push((meets, first));
+    }
+
+    // The gaps in the tracks, counted anew in each.
+    let joint = |c: Option<usize>, g: [f32; 2]| {
+        let (meets, first) = met.get(c?)?;
+        let j = meets.partition_point(|m| m[1] < g[0]);
+        (j < meets.len()).then(|| first + j as u32)
+    };
+    let mut inside = Vec::new();
+    for (t, edges) in tracks.edges.iter().enumerate() {
+        let items = after(t);
+        let (start, end) = match rtl && down {
+            false => (edges.start, edges.end),
+            true => (edges.end, edges.start),
+        };
+        let count = items.len() as u32;
+        inside.extend(items.iter().enumerate().map(|(k, i)| {
+            let g = before(i);
+            Gap {
+                at: [k as u32, count],
+                middle: back(0.5 * (g[0] + g[1])),
+                size: stacks.gap,
+                backwards: rtl && down,
+                segments: vec![GapSegment {
+                    start,
+                    end,
+                    joints: [joint(t.checked_sub(1), g), joint(Some(t), g)],
+                    beside: [true; 2],
+                    near: true,
+                    crossed: false,
+                    flanked: false,
+                }],
+            }
+        }));
+    }
+    (gaps.columns, gaps.rows) = if down { (across, inside) } else { (inside, across) };
+    gaps
+}
+
+/// A gap between two tracks of stacked items, `long` in all, cut where the gaps in them meet it (`meets`, the joints from
+/// `first` on) and wherever what's beside it changes: `changes` says where items start and stop to be on its one side,
+/// its other, and across it.
+fn stretches(meets: &[[f32; 2]], first: u32, long: f32, changes: &[(f32, usize, i32)]) -> Vec<GapSegment> {
+    let mut out: Vec<GapSegment> = Vec::with_capacity(meets.len() + 1);
+    let mut next = 0;
+    let mut held = [0; 3];
+    for j in 0..=meets.len() {
+        let joint = |j: Option<usize>| j.filter(|&j| j < meets.len()).map(|j| first + j as u32);
+        let from = j.checked_sub(1).map_or(0.0, |j| meets[j][1]);
+        let to = meets.get(j).map_or(long, |m| m[0]);
+        let mut at = from;
+        // The first piece of what's between two joints, or a joint and an item across the gap.
+        let mut open = out.len();
+        while at < to - NEAR {
+            while let Some(&(_, what, by)) = changes.get(next).filter(|c| c.0 <= at + NEAR) {
+                held[what] += by;
+                next += 1;
+            }
+            let end = changes.get(next).map_or(to, |c| c.0.min(to));
+            let end = if end >= to - NEAR { to } else { end };
+            let crossed = held[2] > 0;
+            let beside = [crossed || held[0] > 0, crossed || held[1] > 0];
+            match out.last_mut().filter(|_| at > from) {
+                Some(s) if s.crossed == crossed && s.beside == beside => s.end = end,
+                last => {
+                    if let Some(s) = last {
+                        s.flanked = true;
+                        if s.crossed != crossed {
+                            open = out.len();
+                        }
+                    }
+                    out.push(GapSegment {
+                        start: at,
+                        end,
+                        joints: [if at > from { None } else { joint(j.checked_sub(1)) }, None],
+                        beside,
+                        near: false,
+                        crossed,
+                        flanked: false,
+                    });
+                }
+            }
+            let near = beside[0] || beside[1] || out[open].near;
+            out[open..].iter_mut().for_each(|s| s.near = near);
+            at = end;
+        }
+        if let Some(s) = out.last_mut().filter(|_| at > from) {
+            s.joints[1] = joint(Some(j));
+        }
+    }
+    if out.is_empty() {
+        out.push(GapSegment {
+            start: 0.0,
+            end: 0.0,
+            joints: [None; 2],
+            beside: [false; 2],
+            near: false,
+            crossed: false,
+            flanked: false,
+        });
+    }
+    out
 }
 
 /// The gaps between the items of a flex line, or of two lines beside each other, as their edges along the lines, from
@@ -449,6 +670,7 @@ fn flex(flex: &FlexLines, [left, top, right, bottom]: Content, rtl: bool) -> Gap
                 end: b.0,
                 joints: [a.1, b.1],
                 beside: [true; 2],
+                near: true,
                 crossed: false,
                 flanked: false,
             }
@@ -496,6 +718,7 @@ fn flex(flex: &FlexLines, [left, top, right, bottom]: Content, rtl: bool) -> Gap
                     end: end.0,
                     joints: [start.1, end.1],
                     beside: [true; 2],
+                    near: true,
                     crossed: false,
                     flanked: false,
                 }],

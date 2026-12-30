@@ -528,6 +528,7 @@ pub(crate) fn style_to_flow(
             | Display::TableColumnGroup => crate::flow::Display::FlowRoot,
             Display::Flex | Display::InlineFlex => crate::flow::Display::Flex,
             Display::Grid | Display::InlineGrid => crate::flow::Display::Grid,
+            Display::GridLanes | Display::InlineGridLanes => crate::flow::Display::GridLanes,
             Display::ListItem
             | Display::ListItemFlowRoot
             | Display::InlineListItem
@@ -638,6 +639,15 @@ pub(crate) fn style_to_flow(
             GridAutoFlow::Column => crate::flow::GridAutoFlow::Column,
             GridAutoFlow::RowDense => crate::flow::GridAutoFlow::RowDense,
             GridAutoFlow::ColumnDense => crate::flow::GridAutoFlow::ColumnDense,
+        },
+        fit_tolerance: match (s.display, s.columns().fit_tolerance) {
+            (Display::GridLanes | Display::InlineGridLanes, Some(tolerance)) => l.lp(tolerance),
+            // `normal` is `1em`.
+            (Display::GridLanes | Display::InlineGridLanes, None) => {
+                crate::flow::LengthPercentage::length(ctx.font_size)
+            }
+            // Boxes with the same style share it, whatever the size of their text.
+            _ => crate::flow::LengthPercentage::length(0.0),
         },
         grid_column: crate::flow::Line {
             start: placement(&s.grid_column.0),

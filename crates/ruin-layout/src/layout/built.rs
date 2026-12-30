@@ -1358,8 +1358,8 @@ fn lines_of_boxes(tree: &Tree, styles: &Styles) -> usize {
         }
         let holder = tree.get(n).and_then(|n| n.parent());
         let flows = |s: &ComputedStyle| {
-            use crate::style::computed::Display::{Flex, Grid, InlineFlex, InlineGrid};
-            !matches!(s.display, Flex | InlineFlex | Grid | InlineGrid)
+            use crate::style::computed::Display::{Flex, Grid, GridLanes};
+            !matches!(s.display.inner(), Flex | Grid | GridLanes)
         };
         if holder != last && holder.and_then(|h| styles.get(h)).is_some_and(flows) {
             lines += 1;

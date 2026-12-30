@@ -330,3 +330,44 @@ fn indented_justified_and_hyphenated_lines_keep_their_spacing_in_columns() {
     }
     assert!(hyphens > 0);
 }
+
+/// A box with words in it that's taller than they are can be broken below them.
+#[test]
+fn a_tall_box_of_text_is_balanced_past_its_words() {
+    let p = multicol(
+        r#"<div id="m"><div id="a">one</div></div>"#,
+        "#m { column-count: 2; column-gap: 10px; width: 210px } #a { height: 60px }",
+    );
+    // Its line in the first column, and the rest of it in the second.
+    assert!(close(p.by_id("m").rect.h, 40.0), "{:?}", p.by_id("m").rect);
+}
+
+/// The baseline of columns is the highest of their first lines', not the first column's.
+#[test]
+fn columns_line_up_by_their_highest_first_line() {
+    let p = multicol(
+        r#"<div id="f"><div id="m"><div id="a">one</div><div id="b">two</div></div><div id="c">three</div></div>"#,
+        "#f { display: flex; align-items: baseline } #m { column-count: 2; column-gap: 10px; width: 210px }
+         #m > div { break-inside: avoid; height: 100px } #a { padding-top: 40px; box-sizing: border-box }
+         #c { margin-top: 30px }",
+    );
+    // The second column's line is at its top, so the box beside it, 30 down, takes it with it.
+    assert!(close(p.by_id("b").rect.y, 30.0), "{:?}", p.by_id("b").rect);
+    assert!(close(p.by_id("c").rect.y, 30.0), "{:?}", p.by_id("c").rect);
+}
+
+/// Lines that run down the page aren't cut at a column's end.
+#[test]
+fn a_box_of_vertical_text_stays_in_one_column() {
+    let height = |css: &str| {
+        let p = multicol(
+            r#"<div id="m"><div id="a">WORD</div></div>"#,
+            &format!("#m {{ column-count: 2; width: 210px }} #a {{ writing-mode: vertical-rl; {css} }}"),
+        );
+        (p.by_id("m").rect.h, p.by_id("a").rect.h)
+    };
+    for css in ["", "height: 90px"] {
+        let (columns, text) = height(css);
+        assert!(text > 40.0 && close(columns, text), "{columns} for {text}");
+    }
+}

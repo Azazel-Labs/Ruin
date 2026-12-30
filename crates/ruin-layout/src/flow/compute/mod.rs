@@ -54,7 +54,7 @@ pub use self::float::{
 
 pub use self::flexbox::{FlexLineItems, FlexLines, compute_flexbox_layout};
 
-pub use self::grid::compute_grid_layout;
+pub use self::grid::{compute_grid_lanes_layout, compute_grid_layout};
 
 use self::proportions::limits;
 use crate::flow::geometry::{Line, Point, Size};
@@ -479,6 +479,7 @@ pub fn compute_hidden_layout(tree: &mut (impl LayoutPartialTree + CacheTree), no
 /// A module for unified re-exports of detailed layout info structs, used by low level API
 pub mod detailed_info {
     pub use super::grid::{
-        DetailedGridInfo, DetailedGridItemsInfo, DetailedGridTracksInfo, GridLineNames, GridLineNamesIter,
+        DetailedGridInfo, DetailedGridItemsInfo, DetailedGridTracksInfo, DetailedStackedItem, DetailedStacks,
+        GridLineNames, GridLineNamesIter,
     };
 }

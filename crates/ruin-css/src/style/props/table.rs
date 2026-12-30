@@ -42,10 +42,10 @@ pub(crate) const CORNER_SHAPE_PAIR: &str =
 pub(crate) const LEN_AUTO: &str = "<length> | <percentage> | auto";
 pub(crate) const SIZE: &str = "<length> | <percentage> | auto | min-content | max-content | fit-content | stretch";
 pub(crate) const MAX_SIZE: &str = "<length> | <percentage> | none | min-content | max-content | fit-content | stretch";
-pub(crate) const CONTENT: &str = "[safe | unsafe]? <start | end | flex-start | flex-end | center | left | right> | stretch | \
-     space-between | space-around | space-evenly | normal";
-pub(crate) const ITEMS: &str = "[safe | unsafe]? <start | end | self-start | self-end | flex-start | flex-end | center | left | \
-     right> | baseline | stretch | normal";
+pub(crate) const CONTENT: &str = "[safe | unsafe]? <start | end | flow-start | flow-end | flex-start | flex-end | center | left | \
+     right> | stretch | space-between | space-around | space-evenly | normal";
+pub(crate) const ITEMS: &str = "[safe | unsafe]? <start | end | self-start | self-end | flow-start | flow-end | flex-start | \
+     flex-end | center | left | right> | baseline | stretch | normal";
 
 /// One axis of `contain-intrinsic-size`.
 pub(crate) const INTRINSIC: &str = "auto? [none | <length>]";
@@ -327,8 +327,8 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "align-self",
         "flex",
-        "auto | [safe | unsafe]? <start | end | self-start | self-end | flex-start | flex-end | center> | baseline | \
-         stretch | anchor-center",
+        "auto | [safe | unsafe]? <start | end | self-start | self-end | flow-start | flow-end | flex-start | flex-end | \
+         center> | baseline | stretch | anchor-center",
     ),
     p("place-content", "flex", "<align-content> <justify-content>?"),
     p("place-items", "flex", "<align-items> <justify-items>?"),
@@ -362,6 +362,11 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("grid-row-start", "grid", LINE),
     p("grid-row-end", "grid", LINE),
     p("grid-auto-flow", "grid", "[row | column] || dense"),
+    p(
+        "fit-tolerance",
+        "grid",
+        "normal | <length [0,∞]> | <percentage [0,∞]> | infinite",
+    ),
     p("justify-items", "grid", ITEMS),
     p(
         "justify-self",

@@ -7,7 +7,7 @@ use crate::flow::style::{LengthPercentage, RepetitionCount, TrackSizingFunction}
 use crate::flow::style_helpers::TaffyAuto;
 use crate::flow::util::MaybeMath;
 use crate::flow::util::ResolveOrZero;
-use crate::flow::util::sys::{Vec, ceil, floor};
+use crate::flow::util::sys::{Vec, ceil, f32_max, floor};
 use core::cmp::min;
 
 use super::MAX_GRID_TRACKS;
@@ -29,6 +29,27 @@ pub(crate) fn compute_explicit_grid_size_in_axis(
     style: &impl GridContainerStyle,
     auto_fit_container_size: Option<f32>,
     auto_fit_strategy: AutoRepeatStrategy,
+    resolve_calc_value: impl Fn(CalcHandle, f32) -> f32,
+    axis: AbsoluteAxis,
+) -> (u16, u16) {
+    explicit_grid_size(
+        style,
+        auto_fit_container_size,
+        auto_fit_strategy,
+        None,
+        resolve_calc_value,
+        axis,
+    )
+}
+
+/// [`compute_explicit_grid_size_in_axis`], for a template that may repeat tracks sized to their content as often as
+/// they fit: `as_big_as` has how big each of those repeated would be, by its place in the repetition. Without it such a
+/// template makes no tracks.
+pub(crate) fn explicit_grid_size(
+    style: &impl GridContainerStyle,
+    auto_fit_container_size: Option<f32>,
+    auto_fit_strategy: AutoRepeatStrategy,
+    as_big_as: Option<&[f32]>,
     resolve_calc_value: impl Fn(CalcHandle, f32) -> f32,
     axis: AbsoluteAxis,
 ) -> (u16, u16) {
@@ -78,9 +99,12 @@ pub(crate) fn compute_explicit_grid_size_in_axis(
         .count() as u16;
     let all_track_defs_have_fixed_component = template.clone().all(|track_def| match track_def {
         GenericGridTemplateComponent::Single(sizing_function) => sizing_function.has_fixed_component(),
-        GenericGridTemplateComponent::Repeat(repeat) => repeat
-            .tracks()
-            .all(|sizing_function| sizing_function.has_fixed_component()),
+        GenericGridTemplateComponent::Repeat(repeat) => {
+            (as_big_as.is_some() && track_def_repeats_itself(repeat.count()))
+                || repeat
+                    .tracks()
+                    .all(|sizing_function| sizing_function.has_fixed_component())
+        }
     });
 
     let template_is_valid =
@@ -164,8 +188,17 @@ pub(crate) fn compute_explicit_grid_size_in_axis(
 
             // Compute the amount of space that a single repetition of the repeated track list takes
             let per_repetition_track_used_space: f32 = repetition_definition_iter
-                .map(|sizing_function| track_definite_value(sizing_function, parent_size, &resolve_calc_value))
+                .enumerate()
+                .map(|(index, sizing_function)| match as_big_as {
+                    Some(sizes) if !sizing_function.has_fixed_component() => sizes[index],
+                    _ => track_definite_value(sizing_function, parent_size, &resolve_calc_value),
+                })
                 .sum::<f32>();
+            // Tracks with nothing in them would fit any number of times.
+            let per_repetition_track_used_space = match as_big_as {
+                Some(_) => f32_max(per_repetition_track_used_space, 1.0),
+                None => per_repetition_track_used_space,
+            };
 
             // We special case the first repetition here because the number of gaps in the first repetition
             // depends on the number of non-repeating tracks in the template
@@ -221,6 +254,11 @@ pub(crate) fn compute_explicit_grid_size_in_axis(
         MAX_GRID_TRACKS as u32,
     ) as u16;
     (num_repetitions, grid_template_track_count)
+}
+
+/// Whether a repetition is as often as it fits.
+fn track_def_repeats_itself(count: RepetitionCount) -> bool {
+    matches!(count, RepetitionCount::AutoFit | RepetitionCount::AutoFill)
 }
 
 /// Resolve the track sizing functions of explicit tracks, automatically created tracks, and gutters
