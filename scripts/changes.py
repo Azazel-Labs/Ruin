@@ -312,6 +312,19 @@ class Repo:
                         out.append((v, body))
         return out
 
+    def with_released_rules(self):
+        """The rules file with the sections of the releases since its newest: main gets the notes of a release, not what it
+        wrote, so there they're still among the next one's."""
+        text = self.rules()
+        there = re.findall(r"^## (\d\S*)$", text, re.M)
+        for tag in self.tags():
+            if tag[1:] in there or (there and key(tag) < max(map(key, there))) or not git("ls-tree", tag, RULES, root=self.root):
+                continue
+            released = git("show", f"{tag}:{RULES}", root=self.root).replace("\r\n", "\n")
+            _, *parts = re.split(r"^## (\S+)\n", released, flags=re.M)
+            text = ruled(text, tag[1:], dict(zip(parts[0::2], parts[1::2])).get(tag[1:], "").splitlines())
+        return text
+
 
 def raised(repo):
     """What costs more in the next release than a check allows, on purpose, as lines for its section: each mark raised
@@ -368,7 +381,8 @@ def cut(repo, patch=False, version=None):
     if repo.rules():
         # Those under the number of a release that didn't make it are in this one, whose notes have them all.
         failed = [v for v in re.findall(r"^## (\d\S*)$", repo.rules(), re.M) if key(v) > key(newest)]
-        repo.write(RULES, ruled(repo.rules(), new, rules_of(waiting), [NEXT, *failed]))
+        repo.write(RULES, ruled(repo.rules(), new, [], failed))
+        repo.write(RULES, ruled(repo.with_released_rules(), new, rules_of(waiting), [NEXT]))
     renumber(repo, old, new)
     return new
 

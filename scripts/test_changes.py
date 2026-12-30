@@ -235,6 +235,24 @@ class Releases(unittest.TestCase):
         self.assertEqual(self.repo.rules(), self.repo.next_rules())
         self.assertIn(line.format("b"), self.repo.rules())
 
+    def test_a_release_keeps_the_rules_of_those_that_main_never_got(self):
+        """Main has a release's notes, and its rules under `next`: what the release wrote stays on the release's commit."""
+        head = "# Rules.\n"
+        rule = "`{0}` is gone.\n\n<!-- upgrade: code name ruin_{0} is ruin_new_{0} -->"
+        line = "code name ruin_{0} is ruin_new_{0}\n"
+        os.makedirs(os.path.join(self.root, os.path.dirname(changes.RULES)))
+        self.repo.write(changes.RULES, head + "## 0.4.0\nwith x\n")
+        expected = "## 0.4.0\nwith x\n"
+        for name, version in [("a", "0.6.0"), ("b", "0.7.0"), ("c", "0.8.0")]:
+            self.note(f"{name}.breaking.md", rule.format(name))
+            self.repo.write(changes.RULES, self.repo.next_rules())
+            self.commit("Rules")
+            main = self.git("rev-parse", "HEAD").strip()
+            self.assertEqual(self.release(), version)
+            expected = f"## {version}\n" + line.format(name) + expected
+            self.assertEqual(self.repo.rules(), head + expected)
+            self.git("reset", "-q", "--hard", main)
+
     def test_what_costs_more_is_listed_once(self):
         os.makedirs(os.path.join(self.root, "scripts/careful"))
         line = {"what": "web: ruin.wasm", "from": 1000, "to": 1050, "why": "Tables."}
