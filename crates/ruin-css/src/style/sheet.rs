@@ -275,7 +275,8 @@ fn parse_any_sheet(
                     i = end;
                     continue;
                 }
-                if AT_RULES.contains(&&*lower) && (lower != "layer" || block_close.is_some()) {
+                // Without its block it's no rule of the sheet, or (`@layer`) one that may be before them.
+                if AT_RULES.contains(&&*lower) && block_close.is_some() {
                     imports.close();
                 }
                 if lower == "media" {
