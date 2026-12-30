@@ -45,6 +45,10 @@ pub(crate) struct InlineBuilder {
     pub(crate) cuts: Vec<Cut>,
     /// The inline elements that `position: relative` moves.
     pub(crate) moves: Vec<Move>,
+    /// Where [`EMPTY`] stands for inline elements with nothing in them that only make a line taller: each byte offset.
+    pub(crate) fillers: Vec<usize>,
+    /// Whether an inline element with nothing in it has edges, so its line is there whatever else is on it.
+    edged_empty: bool,
     /// How the lines of the block it's in go, and whether they start at the right.
     pub(crate) goes: (Frame, bool),
 }
@@ -89,6 +93,15 @@ pub(crate) fn embed(how: UnicodeBidi, rtl: bool) -> Option<Embed> {
 /// Whether `c` is one of the controls [`embed`] writes.
 pub fn is_control(c: char) -> bool {
     matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// Stands in the text for an inline element with nothing in it, whose edges or line height its line has all the same: a
+/// letter that isn't drawn and has no width, which a line may break before and after as if it wasn't there.
+pub const EMPTY: char = '\u{200c}';
+
+/// Whether `c` is in the text for the elements in it, not for what they say.
+pub fn is_unsaid(c: char) -> bool {
+    is_control(c) || c == EMPTY
 }
 
 /// The controls around the text of a block, which are its own lines': only what says every letter's direction.
@@ -150,14 +163,37 @@ impl InlineBuilder {
     /// Whether nothing is on the text's last line yet, but for controls.
     fn starts_line(&self) -> bool {
         matches!(
-            self.text.trim_end_matches(is_control).as_bytes().last(),
+            self.text.trim_end_matches(is_unsaid).as_bytes().last(),
             None | Some(b'\n')
         )
     }
 
-    /// Whether there's no text but controls.
+    /// Whether there's no text but controls, and nothing that needs a line.
     pub(crate) fn is_blank(&self) -> bool {
-        self.text.trim_end_matches(is_control).is_empty()
+        !self.edged_empty && self.text.trim_end_matches(is_control).is_empty()
+    }
+
+    /// An inline element with nothing in it, in style `s`: with edges of its own if `edged`, or only as tall a line.
+    pub(crate) fn empty(&mut self, mut s: (InlineStyle, f32), edged: bool) {
+        s.0.letter_spacing = 0.0;
+        self.begin(s);
+        self.open();
+        if edged {
+            self.edged_empty = true;
+        } else {
+            self.fillers.push(self.text.len());
+        }
+        self.text.push(EMPTY);
+    }
+
+    /// Takes out what stands for empty elements on the last line, if that has nothing else: it's no line then (CSS 2.2
+    /// 9.4.2).
+    fn end_fillers(&mut self) {
+        let at = self.text.rfind('\n').map_or(0, |i| i + 1);
+        let on = self.fillers.len() - self.fillers.partition_point(|&f| f < at);
+        if on > 0 && self.text[at..].chars().filter(|&c| !is_control(c)).count() == on {
+            self.text.truncate(at);
+        }
     }
 
     /// Writes the controls after the text of the innermost element that has any.
@@ -317,11 +353,21 @@ impl InlineBuilder {
         for start in &mut self.starts {
             start.0 = moved(start.0);
         }
+        for filler in &mut self.fillers {
+            *filler = moved(*filler);
+        }
         for edge in &mut self.edges {
             edge.0 = moved(edge.0);
         }
+        for float in &mut self.floats {
+            let flag = float.1 & BLOCK_LEVEL;
+            float.1 = moved((float.1 & !BLOCK_LEVEL) as usize) as u32 | flag;
+        }
         for span in &mut self.spans {
             span.range = moved(span.range.start)..moved(span.range.end);
+        }
+        for m in &mut self.moves {
+            m.range = moved(m.range.start)..moved(m.range.end);
         }
     }
 
@@ -342,6 +388,8 @@ impl InlineBuilder {
         self.tabs.clear();
         self.edges.clear();
         self.sided.clear();
+        self.fillers.clear();
+        self.edged_empty = false;
         self.cuts.clear();
         self.moves.clear();
     }
@@ -403,6 +451,9 @@ impl InlineBuilder {
         self.trim_collapsible_tail();
         while self.opened > 0 {
             self.close();
+        }
+        if !self.fillers.is_empty() {
+            self.end_fillers();
         }
         let len = self.text.len();
         for float in &mut self.floats {

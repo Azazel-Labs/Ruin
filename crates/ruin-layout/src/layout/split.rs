@@ -145,6 +145,7 @@ impl Run {
 /// An inline element whose text is being read.
 pub(crate) struct Open {
     pub(crate) node: NodeId,
+    parent: NodeId,
     /// Its place in the text's spans.
     pub(crate) span: usize,
     start: usize,
@@ -416,6 +417,7 @@ impl Builder<'_> {
         }
         Some(Open {
             node,
+            parent,
             span,
             start,
             outer,
@@ -430,12 +432,34 @@ impl Builder<'_> {
         })
     }
 
+    /// Has inline element `o`, with nothing in it and its end edge `after` wide, on its line where that shows: by its
+    /// edges, or by a line height, font or `vertical-align` that isn't its parent's (CSS 2.2 10.8.1).
+    fn empty(&mut self, o: &Open, after: f32, b: &mut InlineBuilder) {
+        let from = self.styling(o.node);
+        let Some(own) = self.styles.get(from) else { return };
+        let mut s = self.run_style(from, own);
+        s.0.align = b.align;
+        let edged = o.before != 0.0 || after != 0.0;
+        if !edged {
+            let from = self.styling(o.parent);
+            let Some(parent) = self.styles.get(from) else { return };
+            let p = self.run_style(from, parent);
+            if (s.0.font, s.0.line_height, s.1) == (p.0.font, p.0.line_height, p.1) && b.align == o.outer {
+                return;
+            }
+        }
+        b.empty(s, edged);
+    }
+
     /// Ends the inline element that [`Builder::open`] started: with its end edge, if it `ends` there.
     pub(crate) fn close(&mut self, o: Open, ends: bool, b: &mut InlineBuilder) {
         if o.holds {
             b.holders.pop();
         }
         let after = if ends { o.after } else { 0.0 };
+        if b.spans[o.span].range.start.max(o.start) >= b.text.len() {
+            self.empty(&o, after, b);
+        }
         if after != 0.0 {
             b.edge(true, after);
         }

@@ -86,7 +86,7 @@ use convert::*;
 use first_line::FirstLine;
 pub use font_features::font_features;
 pub use frame::Frame;
-pub use inline_builder::is_control;
+pub use inline_builder::{EMPTY, is_control, is_unsaid};
 use inline_builder::{InlineBuilder, Sided, block_embed, embed, reads_from_right};
 pub use layouter::*;
 use leaf::*;

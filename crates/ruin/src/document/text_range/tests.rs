@@ -156,3 +156,16 @@ fn a_ranges_rectangles_are_its_lines() {
     assert_eq!(rects[1].y, 40.0);
     assert!(doc.text_rects(&TextRange::new(p, 3..3)).is_empty());
 }
+
+#[test]
+fn empty_elements_arent_in_what_text_says() {
+    let doc =
+        open("<p id=p>nee<i style='padding: 0 4px'></i>dle <b style='line-height: 3'></b>and mi\u{200c}ravad</p>");
+    let found = doc.find_text("needle and");
+    assert_eq!(found.len(), 1);
+    assert_eq!(doc.range_text(&found[0]), "needle and");
+    // The same letter is one of the text's own in Persian.
+    let found = doc.find_text("mi\u{200c}ravad");
+    assert_eq!(found.len(), 1);
+    assert_eq!(doc.range_text(&found[0]), "mi\u{200c}ravad");
+}

@@ -12,7 +12,7 @@ use crate::text::{Paragraph, paragraph_id};
 pub(crate) struct Move {
     node: NodeId,
     /// Its bytes in the text.
-    range: Range<usize>,
+    pub(crate) range: Range<usize>,
     /// Those of the leaf's floats and positioned boxes that are in it, by their place among them.
     floats: Range<usize>,
     /// `top`, `right`, `bottom` and `left`: `None` for `auto`.
