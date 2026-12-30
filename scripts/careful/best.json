@@ -1,16 +1,17 @@
 {
- "until": "0.220.0",
+ "until": "0.221.0",
  "counted": {
   "crate": {
    "ruin": 2700819,
-   "ruin-css": 677083,
-   "ruin-layout": 1365697,
+   "ruin-css": 677069,
+   "ruin-layout": 1365667,
    "ruin-macros": 29606,
-   "ruin-paint": 735451,
+   "ruin-paint": 735439,
    "ruin-precompiled": 65711
   },
   "web": {
-   "ruin_web_bg.wasm": 13962080
+   "ruin_web_bg.wasm": 13962080,
+   "ruin_web.js": 86734
   },
   "library": {
    "libruin_capi.so": 20056272
@@ -30,35 +31,35 @@
    "Hover (Ruin), bytes": 35,
    "Hover (Ruin im), allocations": 30,
    "Hover (Ruin im), bytes": 1723,
-   "Live numbers (Ruin), allocations": 5,
+   "Live numbers (Ruin), allocations": 4,
    "Live numbers (Ruin), bytes": 255264,
-   "Live numbers (Ruin im), allocations": 5,
+   "Live numbers (Ruin im), allocations": 4,
    "Live numbers (Ruin im), bytes": 255264,
    "Restyle (Ruin), allocations": 5,
    "Restyle (Ruin), bytes": 156472,
-   "Restyle (Ruin im), allocations": 11290,
+   "Restyle (Ruin im), allocations": 11289,
    "Restyle (Ruin im), bytes": 2367704,
-   "Resize (Ruin), allocations": 5,
+   "Resize (Ruin), allocations": 4,
    "Resize (Ruin), bytes": 1346944,
-   "Resize (Ruin im), allocations": 5,
+   "Resize (Ruin im), allocations": 4,
    "Resize (Ruin im), bytes": 1346944,
    "Startup (Ruin), allocations": 13547,
    "Startup (Ruin), bytes": 1888760,
    "Startup (Ruin im), allocations": 24723,
    "Startup (Ruin im), bytes": 1888760,
-   "Spinners (Ruin), allocations": 5,
+   "Spinners (Ruin), allocations": 4,
    "Spinners (Ruin), bytes": 6400,
-   "Spinners (Ruin im), allocations": 5,
+   "Spinners (Ruin im), allocations": 4,
    "Spinners (Ruin im), bytes": 6400,
-   "Scrolling (Ruin), allocations": 8,
+   "Scrolling (Ruin), allocations": 7,
    "Scrolling (Ruin), bytes": 2426,
    "Scrolling (Ruin im), allocations": 19,
    "Scrolling (Ruin im), bytes": 14992,
-   "Long list (Ruin), allocations": 5,
+   "Long list (Ruin), allocations": 4,
    "Long list (Ruin), bytes": 2349,
    "Long list (Ruin im), allocations": 19,
    "Long list (Ruin im), bytes": 14992,
-   "Feed (Ruin), allocations": 5,
+   "Feed (Ruin), allocations": 4,
    "Feed (Ruin), bytes": 2336,
    "Feed (Ruin im), allocations": 17,
    "Feed (Ruin im), bytes": 13650
@@ -72,24 +73,24 @@
    "hover (ruin), peak": 4383052,
    "hover (ruin-im), held": 5484950,
    "hover (ruin-im), peak": 5548043,
-   "live-numbers (ruin), held": 6646079,
+   "live-numbers (ruin), held": 6541984,
    "live-numbers (ruin), peak": 6420267,
-   "live-numbers (ruin-im), held": 7240396,
+   "live-numbers (ruin-im), held": 7217767,
    "live-numbers (ruin-im), peak": 7196678,
    "restyle (ruin), held": 18722999,
    "restyle (ruin), peak": 18390250,
-   "restyle (ruin-im), held": 36078539,
-   "restyle (ruin-im), peak": 39440694,
+   "restyle (ruin-im), held": 35410439,
+   "restyle (ruin-im), peak": 37916447,
    "resize (ruin), held": 19610887,
    "resize (ruin), peak": 19266206,
-   "resize (ruin-im), held": 24337510,
-   "resize (ruin-im), peak": 23963589,
+   "resize (ruin-im), held": 23544306,
+   "resize (ruin-im), peak": 23578290,
    "spinners (ruin), held": 1594484,
    "spinners (ruin), peak": 1638335,
    "spinners (ruin-im), held": 2232289,
    "spinners (ruin-im), peak": 2298426,
    "scrolling (ruin), held": 50690558,
-   "scrolling (ruin), peak": 59614471,
+   "scrolling (ruin), peak": 59427848,
    "scrolling (ruin-im), held": 3208721,
    "scrolling (ruin-im), peak": 3223280,
    "long-list (ruin), held": 1928041,
@@ -111,10 +112,12 @@
    "release": "0.180.0"
   },
   "hover (ruin)": {
-   "release": "0.170.0"
+   "release": "0.221.0",
+   "times": 0.684
   },
   "hover (ruin-im)": {
-   "release": "0.180.0"
+   "release": "0.221.0",
+   "times": 0.945
   },
   "live-numbers (ruin)": {
    "release": "0.180.0"
@@ -123,13 +126,16 @@
    "release": "0.180.0"
   },
   "restyle (ruin)": {
-   "release": "0.180.0"
+   "release": "0.221.0",
+   "times": 0.92
   },
   "restyle (ruin-im)": {
-   "release": "0.180.0"
+   "release": "0.221.0",
+   "times": 0.897
   },
   "resize (ruin)": {
-   "release": "0.180.0"
+   "release": "0.221.0",
+   "times": 0.92
   },
   "resize (ruin-im)": {
    "release": "0.180.0"
@@ -150,16 +156,20 @@
    "release": "0.180.0"
   },
   "scrolling (ruin-im)": {
-   "release": "0.220.1"
+   "release": "0.221.0",
+   "times": 0.825
   },
   "long-list (ruin)": {
-   "release": "0.220.1"
+   "release": "0.221.0",
+   "times": 0.743
   },
   "long-list (ruin-im)": {
-   "release": "0.220.1"
+   "release": "0.221.0",
+   "times": 0.825
   },
   "feed (ruin)": {
-   "release": "0.220.1"
+   "release": "0.221.0",
+   "times": 0.746
   },
   "feed (ruin-im)": {
    "release": "0.180.0"
