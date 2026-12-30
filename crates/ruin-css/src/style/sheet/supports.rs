@@ -2,6 +2,7 @@
 
 use crate::dom::{Atoms, SourceId};
 
+use crate::style::WEB;
 use crate::style::selector;
 use crate::style::token::{Tok, Token, name_eq};
 
@@ -20,7 +21,7 @@ pub(super) fn evaluate(text: &str, toks: &[Token<'_>], atoms: &mut Atoms, web: b
                 values[i] = condition(toks, i + 1, ends[i], &ends, &values)
                     .unwrap_or_else(|| supported_declaration(text, &inner[..inner.len() - 1]));
             }
-            Tok::Function(f) if name_eq(f, "selector") && web && selector::has_web_parts(inner) => {
+            Tok::Function(f) if name_eq(f, "selector") && WEB && web && selector::has_web_parts(inner) => {
                 values[i] = selector::web_supported(&inner[..inner.len() - 1], atoms);
             }
             Tok::Function(f) if name_eq(f, "selector") => {

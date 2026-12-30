@@ -48,6 +48,9 @@ pub mod transition;
 pub mod values;
 pub mod view_transition;
 
+/// Whether what only pages written for browsers have is compiled: a program that shows none is smaller without it.
+pub(crate) const WEB: bool = cfg!(any(test, feature = "web"));
+
 pub use bend::Bend;
 #[doc(hidden)]
 pub use cascade::Player;

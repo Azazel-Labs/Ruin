@@ -103,7 +103,7 @@ script = ["bind"]
 components = ["dep:ruin-macros"]
 # Experimental: the browser component, which shows web pages written for browsers (`ruin::components::browser`).
 # Its API may change in any release.
-browser = ["components"]
+browser = ["components", "ruin-css/web"]
 # The browser component reads `http:` and `https:` pages (`ruin::components::browser::Web`), with ureq.
 web = ["browser", "dep:ureq"]
 # Retained widgets: a tree built once that follows values in Rust, with events that bubble, and the ui! macro

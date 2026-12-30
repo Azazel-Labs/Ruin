@@ -4,6 +4,7 @@ use super::rollback::Scope;
 use super::*;
 use crate::dom::{LETTER, LINE};
 use crate::sort::Sort as _;
+use crate::style::WEB;
 use crate::style::layers::Placement;
 use crate::style::only_colors_differ;
 
@@ -1285,7 +1286,8 @@ impl<'a> Cascader<'a> {
         self.scratch.siblings = memo;
         self.scratch.inline = inline_decls;
         // Whether the rules for scroll bars are the same for another isn't in what styles are shared by.
-        let bars = !self.index.scrollbars.is_empty()
+        let bars = WEB
+            && !self.index.scrollbars.is_empty()
             && style.display.has_box()
             && (style.overflow_x.user_scrolls() || style.overflow_y.user_scrolls());
         let slot = slot.filter(|_| !bars);

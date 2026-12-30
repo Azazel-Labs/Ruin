@@ -29,6 +29,7 @@ pub use shared::{SharedSheet, parse_sheet_in, parse_sheet_shared};
 
 use crate::dom::{Atoms, Diagnostic, SourceId, Span};
 
+use crate::style::WEB;
 use crate::style::animation::Keyframes;
 use crate::style::props::{self, Decl, DeclError};
 use crate::style::selector::{self, Selector};
@@ -960,7 +961,7 @@ pub fn parse_inline_into(
 ) -> bool {
     let mut toks = reuse_tokens(&mut scratch.toks);
     tokenize_into(text, &mut toks);
-    if scratch.web {
+    if WEB && scratch.web {
         toks = web::standard(toks);
     }
     parse_block_into(text, &toks, source, base, diags, &mut scratch.decls, out);
