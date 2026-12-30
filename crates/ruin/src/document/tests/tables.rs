@@ -180,3 +180,19 @@ fn changes_to_tables_are_as_fresh_pages_have_them() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// A column shows its background and nothing else of its own: the outline is the cell's, not the columns'.
+#[test]
+fn a_column_has_no_outline() {
+    let outlines = |on: &str| {
+        let html = format!(
+            "<html><head><style>{on} {{ outline: 2px solid green }}</style></head><body><table><colgroup><col></colgroup>\
+             <tr><td>cell</td></tr></table></body></html>"
+        );
+        let mut doc = Document::from_html("tables.html", &html);
+        step(&mut doc, |_| {});
+        let cmds = &doc.current().unwrap().display_list.cmds;
+        cmds.iter().filter(|c| matches!(c, Cmd::Border { .. })).count()
+    };
+    assert_eq!(["col", "colgroup", "td"].map(outlines), [0, 0, 1]);
+}

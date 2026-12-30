@@ -961,7 +961,7 @@ impl<'a> Builder<'a> {
         self.table_lines(b);
         if style.visibility == Visibility::Visible
             && style.outline_style != BorderStyle::None
-            && !matches!(self.table_mark(b.node), Some(crate::layout::TableMark::Split))
+            && self.outlined(b, style)
         {
             let ctx = self.ctx(style);
             self.outline(style, &ctx, self.decor_shape(b, style, &ctx));
