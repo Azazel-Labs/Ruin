@@ -209,37 +209,50 @@ impl Document {
                 // What a repeat does is the next frame's, as it comes in with the clock.
                 self.events.carry = true;
                 let r = self.nav_key_down(user, key, false, true);
-                if let KeyOutcome::Edited(node) = r.outcome {
-                    self.trigger_edit(user, node);
-                }
-                // The focus moves on, or a slider steps on.
-                let did = match r.outcome {
-                    KeyOutcome::Focused(node) => Some((node, crate::document::EventKind::Focused)),
-                    KeyOutcome::Edited(node) => Some((node, crate::document::EventKind::Edited)),
-                    _ => None,
-                };
-                if let Some((node, kind)) = did
-                    && self.events.enabled()
-                {
-                    self.emit_event(crate::document::Event::new(user, node, kind));
-                }
+                self.tell_step(user, r.outcome);
                 self.events.carry = false;
             }
             if pad.scroll != (0.0, 0.0) {
                 let speed = |v: f32| v.signum() * v * v * SCROLL_SPEED * dt;
                 let delta = (speed(pad.scroll.0), speed(pad.scroll.1));
-                let from = self.focused(user).or(self.hovered(user));
-                let rest = match self.scroller_from(from, delta) {
-                    (Some(n), reach) => {
-                        let rest = self.scroll_taking(n, reach, true);
-                        self.past_scrollers(n, rest)
-                    }
-                    (None, reach) => reach,
-                };
-                let page = &mut self.input.pointers.unscrolled;
-                page.0 += rest.0;
-                page.1 += rest.1;
+                let rest = self.scroll_focused(user, delta);
+                self.leave_unscrolled(rest);
             }
         }
+    }
+
+    /// Tells event triggers and the log what a step of `user`'s did that no [`Document::input`] answers for (one taken
+    /// with the clock, or before the last of an input's): the focus moved on, or a slider stepped on.
+    pub(super) fn tell_step(&mut self, user: User, out: KeyOutcome) {
+        let (node, kind) = match out {
+            KeyOutcome::Focused(node) => (node, crate::document::EventKind::Focused),
+            KeyOutcome::Edited(node) => {
+                self.trigger_edit(user, node);
+                (node, crate::document::EventKind::Edited)
+            }
+            _ => return,
+        };
+        if self.events.enabled() {
+            self.emit_event(crate::document::Event::new(user, node, kind));
+        }
+    }
+
+    /// Scrolls what `user` has focused, or points at, by `delta`; returns what's left for the host's view of the page.
+    pub(super) fn scroll_focused(&mut self, user: User, delta: (f32, f32)) -> (f32, f32) {
+        let from = self.focused(user).or(self.hovered(user));
+        match self.scroller_from(from, delta) {
+            (Some(n), reach) => {
+                let rest = self.scroll_taking(n, reach, true);
+                self.past_scrollers(n, rest)
+            }
+            (None, reach) => reach,
+        }
+    }
+
+    /// Leaves `rest` of a scroll with the clock for [`Document::take_unscrolled`].
+    pub(super) fn leave_unscrolled(&mut self, rest: (f32, f32)) {
+        let page = &mut self.input.pointers.unscrolled;
+        page.0 += rest.0;
+        page.1 += rest.1;
     }
 }

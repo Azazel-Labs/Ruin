@@ -331,6 +331,7 @@ impl InspectorInput {
             | Input::Compose { .. }
             | Input::Pad { .. }
             | Input::Axis { .. }
+            | Input::Swipe(_)
                 if overlay.is_some() && self.keyboard =>
             {
                 self.deliver(overlay, Owner::Panel, input)

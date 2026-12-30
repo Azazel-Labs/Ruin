@@ -95,8 +95,8 @@ impl Document {
     /// Whom `user`'s `input` is taken as, following a press into another player's UI
     /// ([`PlayerInput::Follow`]), or refusing what reaches into one ([`PlayerInput::Owner`]).
     pub(crate) fn route_player(&mut self, user: User, input: &Input<'_>) -> Routed {
-        // A gamepad plays as its own player.
-        if matches!(input, Input::Pad { .. } | Input::Axis { .. }) {
+        // A gamepad, or a remote, plays as its own player.
+        if matches!(input, Input::Pad { .. } | Input::Axis { .. } | Input::Swipe(_)) {
             return Routed::As(user);
         }
         let mode = self.input.players.mode;

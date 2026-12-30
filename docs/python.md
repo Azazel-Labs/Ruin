@@ -140,6 +140,7 @@ itself.
 | `page.mouse_moved(x, y)`, `mouse_button(x, y, down, button)`, `mouse_left()`, `wheel(dx, dy)` | The mouse, in the target's pixels |
 | `page.key(key, down)`, `page.type(text)` | The keyboard, with a browser's names for keys: `"Enter"`, `"ArrowLeft"` |
 | `page.pad_button(index, down)`, `page.pad_axis(index, value)` | A gamepad |
+| `page.swipe(x, y)`, `page.swipe_end()` | A finger on a remote's or a gamepad's touch surface |
 | `page.update(width, height, scale, time)` | Calls the handlers, shows the values and lays the page out. Returns whether it looks different |
 | `page.is_animating` | Whether it changes by itself as time goes on |
 | `page.next_frame_at` | When it next does, in seconds on its clock, or `None`: sleep until then, or until there's input |

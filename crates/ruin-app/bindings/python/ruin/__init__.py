@@ -593,6 +593,15 @@ class Page:
         """A gamepad's stick moved, from -1 to 1: axes 0 and 1 are the left stick's."""
         return _ask(self._page.pad_axis, index, float(value))
 
+    def swipe(self, x: float, y: float) -> bool:
+        """A finger is at this place on a touch surface that isn't the screen, such as a TV remote's: from its middle, right
+        and down positive, 1 at half its shorter side. Tell each move, and then `swipe_end`."""
+        return _ask(self._page.swipe, float(x), float(y))
+
+    def swipe_end(self) -> bool:
+        """The finger is off the touch surface: a flick goes on by itself."""
+        return _ask(self._page.swipe_end)
+
 
 _open = open
 
