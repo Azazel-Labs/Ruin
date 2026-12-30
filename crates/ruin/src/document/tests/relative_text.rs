@@ -113,3 +113,34 @@ fn all_of_a_new_text_is_moved() {
         assert_eq!(layout.texts[0].moved(4 + text.len()), (0.0, 0.0));
     }
 }
+
+/// A score's badge goes around a longer score, where that is.
+#[test]
+fn a_badges_box_stays_around_its_text_when_that_grows() {
+    let html =
+        "<style>b { position: relative; left: 5px; top: -6px; background: #0000ff; border: 2px solid #00ff00 }</style>
+        <p>Score <b id='b'>9</b> points</p>";
+    let mut doc = Document::from_html("relative_text.html", html);
+    step(&mut doc, |_| {});
+    let b = doc.element_by_id("b").unwrap();
+    let blue = crate::style::values::Color::from_hex(0x0000ff);
+    let ground = |doc: &Document| {
+        let cmds = &doc.current().unwrap().display_list.cmds;
+        let mut fills = cmds.iter().filter_map(|c| match c {
+            Cmd::Fill {
+                shape,
+                paint: crate::paint::Paint::Solid(c),
+                ..
+            } if *c == blue => Some(shape.rect),
+            _ => None,
+        });
+        fills.next().unwrap()
+    };
+    let one = ground(&doc);
+    for text in ["250", "9", "1,000,000", "31"] {
+        step(&mut doc, |doc| _ = doc.set_text(b, text));
+        let now = ground(&doc);
+        assert_eq!((now.x, now.y, now.h), (one.x, one.y, one.h), "{text}");
+        assert!(text.len() == 1 || now.w > one.w, "{text}");
+    }
+}
