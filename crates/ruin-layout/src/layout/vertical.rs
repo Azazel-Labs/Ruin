@@ -1,7 +1,7 @@
 //! Vertical text: a leaf's lines laid out across its frame, as any are, then turned onto the page (see
 //! [`TextLayout::turn`]), with the glyphs that stand upright placed on the page as they are.
 
-use crate::text::{Form, Glyph, Standing, joins};
+use crate::text::{Form, Glyph, Standing, takes_share};
 use ruin_css::sort::Sort as _;
 
 use super::*;
@@ -117,7 +117,7 @@ impl Walk<'_> {
                     .iter()
                     .find(|r| r.range.contains(&(g.cluster as usize)))
                     .and_then(|r| content.text.get(r.range.clone()))
-                    .map_or(0, |s| s.chars().filter(|&c| !joins(c)).count());
+                    .map_or(0, |s| s.chars().filter(|&c| takes_share(c)).count());
                 let form = Form::combined(count);
                 // As wide as they are across the page, side by side, squeezed into the cell if that's wider.
                 let mut pen = 0.0;
