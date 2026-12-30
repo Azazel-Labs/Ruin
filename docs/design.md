@@ -1793,6 +1793,13 @@ whatever goes by the glyphs has them where they're drawn, and the text keeps how
 (`TextLayout::moved`) for what goes by the lines instead: fragments, decoration lines, highlights, carets and hits.
 A paragraph in which nothing moves is shared as ever and keeps nothing more.
 
+**A text's backgrounds are drawn first, all of them, and then its letters,** in as few commands as there are colors and
+fonts. CSS draws a text line by line, and each line's elements in order, so a background or border can be over letters
+before it: a tall padding over the line above, a negative margin over what's beside it. Where one is, by the letters'
+own outlines, the text is drawn in parts (`paint/text_order.rs`): what's over the letters before it starts a new one, of
+its fragments and then its glyphs. Text on one line with no negative margin and nothing moved isn't looked at, nor is
+an element with no background or border.
+
 **Clips that can't cut are skipped.** The vertex shader already cuts every quad to its clip's bounds, rounded out
 to whole pixels, and a clip's bounds lie inside those around it. So a clip with no corners whose rectangle has
 whole-pixel edges on the page, through a transform that only moves by whole pixels and no transition moves, covers

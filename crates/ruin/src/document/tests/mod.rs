@@ -174,6 +174,7 @@ mod text_decor;
 mod text_fields;
 mod text_fill;
 mod text_fit;
+mod text_order;
 mod text_shadow_animation;
 mod text_spacing;
 mod text_stroke;
