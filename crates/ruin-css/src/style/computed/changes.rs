@@ -41,6 +41,23 @@ pub fn may_fade(s: &ComputedStyle) -> bool {
         || (s.transitions.as_ref()).is_some_and(|t| t.covers(crate::style::transition::Animatable::Opacity))
 }
 
+/// Whether what's in a box with this style is drawn with it, or may come to be with its style as it is, though it's no
+/// stacking context by it: it fades, or a transition moves, blurs or clips it, or its background shows through its text,
+/// or the host draws it, or it has a name in a view transition.
+pub fn drawn_whole(s: &ComputedStyle) -> bool {
+    use crate::style::transition::Animatable::{ClipPath, Filter, OffsetDistance, Place, Transform};
+    may_fade(s)
+        || (s.transitions.as_ref()).is_some_and(|t| {
+            [Transform, Filter, ClipPath, Place, OffsetDistance]
+                .into_iter()
+                .any(|a| t.covers(a))
+        })
+        || s.host_look.is_some()
+        || (s.background_layers.as_ref())
+            .is_some_and(|l| l.clip.iter().flat_map(|c| c.iter()).any(|&c| c == BgClip::Text))
+        || *s.view_transition_name() != crate::style::view_transition::ViewName::None
+}
+
 /// Whether a box with this style, positioned or not, is the containing block of the absolute and fixed boxes in it: a
 /// transform, a perspective, `transform-style: preserve-3d`, a filter, an effect, or layout or paint containment
 /// makes it one, and so does a `will-change` that names one of these. A perspective and `preserve-3d` don't apply to
@@ -87,6 +104,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.overlay != b.overlay
         || stacks(a) != stacks(b)
         || may_fade(a) != may_fade(b)
+        || (!a.position.positioned() && !stacks(a) && drawn_whole(a) != drawn_whole(b))
         || (a.has_transform() != b.has_transform())
         || (a.effect.is_some() != b.effect.is_some())
         || holds_fixed(a) != holds_fixed(b)

@@ -20,11 +20,12 @@ fn boxes_with_a_z_index_of_0_are_drawn_in_tree_order_as_the_page_changes() {
     doc.update(viewport());
     let [abs, z, after, late] = ["abs", "z", "after", "late"].map(|id| doc.element_by_id(id).unwrap());
     let top = |doc: &Document| doc.hit_test(50.0, 50.0);
-    // The absolute box is the page's, drawn before those of its body that come after it. The card's stay in the card.
+    // The absolute box is the page's, drawn before those of its body that come after it. So are the card's, as the boxes
+    // are pulled over one another.
     assert_eq!(top(&doc), Some(late));
     step(&mut doc, |d| _ = d.set_class(late, "flat", true));
-    assert_eq!(top(&doc), Some(abs));
-    // One of 0 puts the card's among them too.
+    assert_eq!(top(&doc), Some(after));
+    // One of 0 changes nothing there.
     step(&mut doc, |d| _ = d.set_class(z, "zero", true));
     assert_eq!(top(&doc), Some(after));
     step(&mut doc, |d| _ = d.set_class(z, "zero", false));

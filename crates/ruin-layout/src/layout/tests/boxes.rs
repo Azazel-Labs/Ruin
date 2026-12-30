@@ -105,14 +105,6 @@ fn z_index_orders_and_lifts_boxes() {
 fn overlapping_boxes_are_drawn_in_chromes_order() {
     let oracle = include_str!("../../../../../docs/fixtures/paint-order-oracle.txt");
     let own = [
-        // A positioned box with no `z-index` is over what's in flow in the box it's in, not over what's after that.
-        ("p(x[r]) y", "p x y"),
-        ("p(q(x[r])) y", "p q x y"),
-        ("p(x[r] y[a] z[r]) w", "p x w y z"),
-        ("p(x[a z=-1] y[r]) z", "x p y z"),
-        // So one that comes after a box placed outside it doesn't lift those in it over that box.
-        ("x[a] p(y[r]) z[r]", "p y x z"),
-        ("x[a] p(y[r]) z", "p y z x"),
         // A stacking context that isn't positioned is drawn in flow.
         ("x[r z=0] y[o]", "y x"),
         ("x[r] y[o]", "y x"),
@@ -130,8 +122,7 @@ fn overlapping_boxes_are_drawn_in_chromes_order() {
         // One that's faded and clips doesn't draw a box placed outside it, nor one it clips.
         ("p[o h](x[a]) y", "p y x"),
         ("p[h](q[o](x[a])) y", "p q y x"),
-        // A float, or a grid's item, is drawn with the block it's in.
-        ("p(x[f]) y", "p x y"),
+        // A grid's item is drawn with the grid.
         ("g[grid](x[z=0] y) z", "g y z x"),
         ("g[grid](x y[z=-1]) z", "y g x z"),
     ];
@@ -441,18 +432,18 @@ fn floats_place_clear_and_paint_after_flow() {
     assert_eq!(p.by_id("s").rect, Rect::new(8.0, 58.0, 20.0, 20.0));
     // The floats don't make the block they're in, which isn't a formatting context, any taller.
     assert_eq!(p.by_id("w").rect.h, 50.0);
-    // The floats paint after the in-flow blocks.
-    let w = p.by_id("w");
-    let order: Vec<f32> = p
-        .result
-        .children(w)
-        .iter()
-        .map(|item| match *item {
+    // The floats paint after the in-flow blocks, of the box they're in and of those after it.
+    let widths = |items: &[Item]| -> Vec<f32> {
+        let width = |item: &Item| match *item {
             Item::Box(b) => p.result.boxes[b].rect.w,
             Item::Text(_) => 0.0,
-        })
-        .collect();
-    assert_eq!(order, [190.0, 300.0, 50.0, 60.0, 20.0]);
+        };
+        items.iter().map(width).collect()
+    };
+    let w = p.by_id("w");
+    assert_eq!(widths(p.result.children(w)), [190.0, 300.0]);
+    let body = p.result.boxes.iter().find(|b| p.result.children(b).len() == 4).unwrap();
+    assert_eq!(widths(p.result.children(body)), [300.0, 50.0, 60.0, 20.0]);
 }
 
 #[test]

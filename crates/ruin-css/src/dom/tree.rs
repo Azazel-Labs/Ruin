@@ -399,6 +399,9 @@ pub struct Node {
     pub state: ElementState,
     /// Which users have the states in `state` that users have.
     pub users: UserStates,
+    /// Whether the host moves the element's box, with all that's drawn in it, from where it's laid out, or ever did.
+    #[doc(hidden)]
+    pub placed: bool,
     pub(super) parent: Option<NodeId>,
     first_child: Option<NodeId>,
     last_child: Option<NodeId>,
@@ -582,6 +585,7 @@ impl Tree {
             dirty: Dirty::ALL,
             state: ElementState::default(),
             users: UserStates::default(),
+            placed: false,
             parent: None,
             first_child: None,
             last_child: None,

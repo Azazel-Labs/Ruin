@@ -1002,13 +1002,20 @@ impl Built {
             from: again::FROM_PAGE,
             steps: steps.as_deref_mut(),
             plain: self.boxes.read_plainly(),
+            tree: Some(tree),
+            phased: None,
+            climbs: false,
         };
         let top = match again {
             Some(steps) => {
                 walk.again(steps, last_boxes);
                 None
             }
-            None => Some(walk.collect(self.doc, (0.0, 0.0), Holds::All)),
+            None => {
+                walk.phased = walk.pulled(self.doc).then_some(self.doc);
+                walk.climbs = walk.phased.is_some();
+                Some(walk.collect(self.doc, (0.0, 0.0), Holds::All))
+            }
         };
         let bottom = walk.bottom;
         let texts = walk.texts;
