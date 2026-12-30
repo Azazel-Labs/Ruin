@@ -129,3 +129,24 @@ fn a_block_pulled_out_of_its_box_does_not_cover_the_text_before_it() {
     let last = |f: fn(&Cmd) -> bool| cmds.iter().rposition(f).unwrap();
     assert!(last(|c| matches!(c, Cmd::Glyphs { .. })) > last(|c| matches!(c, Cmd::Fill { .. })));
 }
+
+/// An item of a grid or a flex row is drawn whole, with the floats in it: the next one, over it, covers them.
+#[test]
+fn an_item_covers_the_floats_in_the_one_before() {
+    for around in ["display: grid", "display: flex"] {
+        let html = format!(
+            "<html><head><style>b {{ float: left; width: 20px; height: 20px; background: red }}
+             .in {{ width: 40px; height: 20px }} #over {{ background: blue; grid-area: 1 / 1; margin-left: -40px }}
+             </style></head><body><div style='{around}'><div class='in' style='grid-area: 1 / 1'><b></b></div>\
+             <div class='in' id='over'></div></div></body></html>"
+        );
+        let mut doc = Document::from_html("items.html", &html);
+        step(&mut doc, |_| {});
+        let cmds = &doc.current().unwrap().display_list.cmds;
+        let last = cmds.iter().rev().find_map(|c| match c {
+            Cmd::Fill { shape, .. } => Some(shape.rect.w),
+            _ => None,
+        });
+        assert_eq!(last, Some(40.0), "{around}");
+    }
+}

@@ -115,7 +115,9 @@ impl Walk<'_> {
             Display::Inline => matches!(boxes.table_mark(child), Some(TableMark::Split)),
             _ => false,
         };
+        // An item of a flex row or a grid is drawn as an inline block is, with all that's in it.
         block
+            && !matches!(boxes.style(node).display, flow::Display::Flex | flow::Display::Grid)
             && s.float == Float::None
             && self.lets_up(child, s, z)
             && boxes.style(child).display == flow::Display::Block
