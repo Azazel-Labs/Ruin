@@ -18,6 +18,8 @@ categories = ["gui", "game-development"]
 inspect = []
 # What only pages written for browsers have, such as rules for `::-webkit-scrollbar`: ruin's feature `browser`.
 web = []
+# JPEG images are read, so `image-set()` picks one: ruin's feature `jpeg`.
+jpeg = []
 
 [lints]
 workspace = true

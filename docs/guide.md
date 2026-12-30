@@ -1244,6 +1244,10 @@ Its default feature `math` lays out `<math>` and has the font it's drawn in, STI
 out (`default-features = false`, with the other defaults named, or `--no-default-features --features
 api,threads,screen,settings` for the C library) and you ship neither; a page with a formula says so in a diagnostic.
 
+Two more defaults are for an app that ships every page and picture it shows: `jpeg` reads JPEG images, and `lottie` plays
+Lottie animations. Leave out the one your pages don't use and what you ship is smaller. An image or an animation that needs
+one that isn't there says so in a diagnostic.
+
 The feature `settings` lets a program with a window of its own, such as a game engine, keep its pages to what the user set in
 their system: `doc.follow_user_settings()`, each frame ([more](engines.md#what-the-player-set-in-their-system)). Ruin's
 window has it already.

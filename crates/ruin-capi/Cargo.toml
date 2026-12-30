@@ -19,7 +19,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 default = ["api", "math", "screen", "settings", "threads"]
 # Everything ruin.h declares, but for what's experimental. These five add functions: a library without one of them doesn't
 # have its functions. `cargo xtask wrappers` makes a header and wrappers with only what a library has.
-api = ["bind", "components", "gpu", "im", "views3d"]
+api = ["bind", "components", "gpu", "im", "jpeg", "lottie", "views3d"]
 # Values, lists and functions that a page's markup reads and calls (`ruin_model_*`).
 bind = ["ruin/bind"]
 # The look of Ruin's own components, for markup that uses their classes (`ruin_document_set_theme`).
@@ -31,6 +31,10 @@ gpu = []
 im = ["components", "ruin/im"]
 # 3D views in a page, with their meshes, models and voxels (`ruin_view3d_*`).
 views3d = []
+# JPEG images. Without it, one that a page shows is a diagnostic.
+jpeg = ["ruin/jpeg"]
+# Lottie animations, which `<lottie>` plays. Without it, `ruin_document_set_animation` fails, saying so.
+lottie = ["ruin/lottie"]
 # MathML, with its font built in (400 KB).
 math = ["ruin/math"]
 # `ruin_screen_density_for_window` measures a window's screen, on Windows. Without it, it says it doesn't know.

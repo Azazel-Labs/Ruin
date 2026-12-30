@@ -138,7 +138,9 @@ fn what_is_not_an_image_says_why() {
         Err(Error::Malformed(why)) => assert!(why.starts_with(kind), "{why}"),
         other => panic!("{other:?}"),
     };
-    malformed(&[0xff, 0xd8, 0xff, 0xe0], "JPEG: ");
+    if cfg!(feature = "jpeg") {
+        malformed(&[0xff, 0xd8, 0xff, 0xe0], "JPEG: ");
+    }
     assert!(matches!(
         Image::decode(b"hello there, not an image"),
         Err(Error::Unsupported(_))
@@ -186,6 +188,11 @@ fn lossy_files_decode_within_a_few_levels_of_pillow() {
         let (bytes, want) = fixture(name, name);
         let image = match Image::decode(&bytes) {
             Ok(image) => image,
+            // Left out of this build, which it says.
+            Err(Error::Unsupported(e)) if cfg!(not(feature = "jpeg")) && name.ends_with(".jpg") => {
+                assert!(e.contains("jpeg"), "{e}");
+                continue;
+            }
             Err(e) => {
                 wrong.push(format!("{name}: {e}"));
                 continue;

@@ -441,6 +441,8 @@ pub extern "C" fn ruin_build() -> RuinStr {
         feature!("gpu"),
         feature!("im"),
         feature!("inspector"),
+        feature!("jpeg"),
+        feature!("lottie"),
         feature!("math"),
         feature!("screen"),
         feature!("settings"),

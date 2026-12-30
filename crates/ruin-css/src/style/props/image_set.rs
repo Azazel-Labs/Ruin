@@ -93,6 +93,10 @@ fn options(i: &mut Input<'_, '_>) -> Parsed<Arc<[ImageOption]>> {
 /// Whether Ruin reads images of MIME type `mime`.
 fn reads(mime: &str) -> bool {
     let name = mime.split(';').next().unwrap_or_default().trim();
+    let jpeg = ["image/jpeg", "image/jpg"];
+    if cfg!(not(feature = "jpeg")) && jpeg.iter().any(|j| name.eq_ignore_ascii_case(j)) {
+        return false;
+    }
     [
         "image/png",
         "image/apng",

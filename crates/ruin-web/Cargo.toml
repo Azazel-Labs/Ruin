@@ -22,7 +22,7 @@ inspector = []
 webgl = ["ruin/webgl"]
 
 [dependencies]
-ruin = { workspace = true, features = ["wgpu", "math", "im", "widgets", "reflector"] }
+ruin = { workspace = true, features = ["wgpu", "math", "jpeg", "lottie", "im", "widgets", "reflector"] }
 # The notebook sample reads LaTeX with it.
 katex-rs = { workspace = true, optional = true }
 

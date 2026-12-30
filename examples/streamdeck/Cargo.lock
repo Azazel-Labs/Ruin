@@ -1395,7 +1395,6 @@ dependencies = [
  "image-webp",
  "png",
  "ruzstd",
- "zune-jpeg",
 ]
 
 [[package]]

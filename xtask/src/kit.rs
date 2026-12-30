@@ -127,7 +127,7 @@ const FORMAT: u32 = 1;
 const FEATURES: [&str; 5] = ["emoji", "math", "screen", "settings", "threads"];
 
 /// The features that `api` in ruin-capi's Cargo.toml stands for: a kit's header declares the functions of all of them.
-const API: [&str; 5] = ["bind", "components", "gpu", "im", "views3d"];
+const API: [&str; 7] = ["bind", "components", "gpu", "im", "jpeg", "lottie", "views3d"];
 
 #[derive(Debug, Default, PartialEq)]
 struct Args {

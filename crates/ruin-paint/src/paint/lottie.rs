@@ -105,8 +105,11 @@ pub struct Animation {
 static NEXT_ID: crate::atomic::AtomicU64 = crate::atomic::AtomicU64::new(0);
 
 impl Animation {
-    /// Parses a Lottie JSON file (Composition § Animation).
+    /// Parses a Lottie JSON file (Composition § Animation). Without the feature `lottie`, it always fails.
     pub fn parse(text: &str) -> Result<Animation, String> {
+        if cfg!(not(feature = "lottie")) {
+            return Err("this program was built without Ruin's feature `lottie`, which plays them".into());
+        }
         let v = json::parse(text).map_err(|e| format!("not JSON: {e}"))?;
         let num = |k: &str| v.at(k).as_f32().filter(|n| n.is_finite());
         let (Some(width), Some(height), Some(fps)) = (num("w"), num("h"), num("fr")) else {
@@ -294,6 +297,13 @@ impl Animation {
     /// The index in `scratch` of frame `frame` drawn through `to_page` without its translation, drawn now unless
     /// it's the one kept for this animation.
     fn drawn(&self, frame: f32, to_page: &Transform, scratch: &mut Scratch) -> usize {
+        // There's no animation to draw then (see [`Animation::parse`]), and what draws one is left out of the program.
+        if cfg!(not(feature = "lottie")) {
+            if scratch.drawn.is_empty() {
+                scratch.drawn.push(Drawn::default());
+            }
+            return 0;
+        }
         let (w, h) = (self.width, self.height);
         let linear = [to_page[0], to_page[1], to_page[2], to_page[3], 0.0, 0.0];
         let key = [frame, w, h, linear[0], linear[1], linear[2], linear[3]].map(f32::to_bits);
@@ -469,7 +479,14 @@ impl Animation {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "lottie"))]
 mod coverage;
-#[cfg(test)]
+#[cfg(all(test, feature = "lottie"))]
 mod tests;
+
+#[cfg(all(test, not(feature = "lottie")))]
+#[test]
+fn a_build_without_lottie_says_so() {
+    let why = Animation::parse(r#"{"v":"5.7.0","fr":30,"ip":0,"op":30,"w":40,"h":40,"layers":[]}"#).err();
+    assert!(why.is_some_and(|w| w.contains("`lottie`")));
+}

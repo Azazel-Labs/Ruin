@@ -52,10 +52,9 @@ glyphux-gpu = { version = "0.24.3", default-features = false, features = ["shapi
 png = "0.18"
 image-webp = "0.2"
 # Reads every kind of image file (ruin::image): the kinds the web has, and the ones games keep textures in. An app that
-# turns on more of its features, such as `tiff`, has those too.
+# turns on more of its features, such as `tiff`, has those too. JPEG is ruin's feature `jpeg`.
 pixelsmelt = { version = "0.1.5", default-features = false, features = [
     "png",
-    "jpeg",
     "webp",
     "gif",
     "bmp",
