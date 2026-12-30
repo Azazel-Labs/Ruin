@@ -91,6 +91,15 @@ Come - join me, let's *Ruin* UI forever.
 
 Wait, one more - Don't fix it in UI, *Ruin* it.
 
+**What's new**, in pictures. The newest three, and [all the release notes](https://azazel-labs.github.io/Ruin/notes/).
+
+<!-- The site makes these three from the newest release notes (scripts/menu.py), so nobody changes them here. -->
+<p align="center">
+  <a href="https://azazel-labs.github.io/Ruin/notes/newest/1/"><img alt="The newest release notes" src="https://azazel-labs.github.io/Ruin/notes/newest/1.svg" width="32%"></a>
+  <a href="https://azazel-labs.github.io/Ruin/notes/newest/2/"><img alt="The release notes before those" src="https://azazel-labs.github.io/Ruin/notes/newest/2.svg" width="32%"></a>
+  <a href="https://azazel-labs.github.io/Ruin/notes/newest/3/"><img alt="The release notes before those two" src="https://azazel-labs.github.io/Ruin/notes/newest/3.svg" width="32%"></a>
+</p>
+
 ## Why Ruin
 
 One UI system for the HUD, the debug panels, the editor and the app, on whatever you ship to:
