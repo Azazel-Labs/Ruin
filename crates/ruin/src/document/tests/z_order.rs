@@ -150,3 +150,28 @@ fn an_item_covers_the_floats_in_the_one_before() {
         assert_eq!(last, Some(40.0), "{around}");
     }
 }
+
+/// In vertical text the sides that blocks are pulled by are others than on the page: one that's pulled on its left there
+/// comes, changes and goes.
+#[test]
+fn a_block_pulled_sideways_in_vertical_text_comes_and_goes() {
+    for mode in ["vertical-rl", "vertical-lr", "sideways-lr", "horizontal-tb"] {
+        for side in ["left", "right", "top", "bottom"] {
+            let mut doc = Document::from_html(
+                "pulled.html",
+                &format!(
+                    "<style>.red {{ color: #cc0000 }} .far {{ margin-{side}: -9px }} p {{ background: #ddeeff }}</style>
+                     <div id='d' style='writing-mode: {mode}'><p>one</p><p id='p' style='margin-{side}: -4px'>text</p></div>"
+                ),
+            );
+            step(&mut doc, |_| {});
+            let [d, p] = ["d", "p"].map(|id| doc.element_by_id(id).unwrap());
+            for class in ["red", "far"] {
+                step(&mut doc, |d| _ = d.set_class(p, class, true));
+                step(&mut doc, |d| _ = d.set_class(p, class, false));
+            }
+            step(&mut doc, |d| d.remove(p).unwrap());
+            step(&mut doc, |doc| _ = doc.insert_html(d, None, "<p>two</p>").unwrap());
+        }
+    }
+}

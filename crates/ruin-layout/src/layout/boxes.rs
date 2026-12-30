@@ -958,17 +958,22 @@ impl Boxes {
         self.regrow_tables(n, &style);
         self.floaters -= usize::from(floats_matter(self.style_at(n)));
         self.floaters += usize::from(floats_matter(&style));
-        self.pulls -= usize::from(pulls(self.style_at(n)));
-        self.pulls += usize::from(pulls(&style));
         // Kept before the old is let go of, so that the same style stays where it is.
         let s = self.intern(style);
         if self.nodes[index(n)].page != NONE {
             self.restyle_page(n, s);
         } else {
-            let old = std::mem::replace(&mut self.style_of[index(n)], s);
-            self.release(old);
+            self.lay_out_as(n, s);
         }
         self.mark_dirty(n);
+    }
+
+    /// Has box `n` laid out with style `s`, which may turn which way its margins pull it.
+    pub(super) fn lay_out_as(&mut self, n: NodeId, s: u32) {
+        let old = std::mem::replace(&mut self.style_of[index(n)], s);
+        self.pulls += usize::from(pulls(&self.styles[s as usize]));
+        self.pulls -= usize::from(pulls(&self.styles[old as usize]));
+        self.release(old);
     }
 
     /// Has box `n`, which nothing will reach again, no longer count among those that float or clear floats, or are pulled over another: while any

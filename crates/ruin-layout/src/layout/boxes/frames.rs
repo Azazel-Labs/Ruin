@@ -80,8 +80,7 @@ impl Boxes {
             t.size.width = crate::flow::Dimension::fit_content();
         }
         let s = self.intern(t);
-        let old = std::mem::replace(&mut self.style_of[i], s);
-        self.release(old);
+        self.lay_out_as(n, s);
         let inner = if frame != outer {
             let t = frame.style(&self.styles[page as usize]);
             self.intern(t)
