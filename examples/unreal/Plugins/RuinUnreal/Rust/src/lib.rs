@@ -202,12 +202,13 @@ impl RuinView {
         }
     }
 
-    /// Resolves a markup ID in the current page; zero means missing. IDs must be resolved again after reload.
+    /// The node of the element with this `id`, or 0 without one: ask again when the page was opened again. Everywhere a view takes
+    /// an `id`, the row of a list has a name too: the list's `id`, a space and the row's `data-key`, as `shop potion`.
     #[uoverride]
     fn find_element(&self, id: &str) -> u64 {
         self.page
             .as_ref()
-            .and_then(|p| p.doc.element_by_id(id))
+            .and_then(|p| named(&p.doc, id))
             .map_or(0, |n| n.to_bits())
     }
 
@@ -317,7 +318,7 @@ impl RuinView {
     fn scene_node_at(&self, id: &str, x: f32, y: f32) -> String {
         self.page
             .as_ref()
-            .and_then(|p| scenes::node_at(&p.doc, p.doc.element_by_id(id)?, x, y))
+            .and_then(|p| scenes::node_at(&p.doc, named(&p.doc, id)?, x, y))
             .unwrap_or_default()
     }
 
@@ -387,7 +388,7 @@ impl RuinView {
     #[uoverride]
     fn focus_element(&mut self, id: &str) -> bool {
         let Some(page) = &mut self.page else { return false };
-        let node = page.doc.element_by_id(id);
+        let node = named(&page.doc, id);
         (id.is_empty() || node.is_some()) && page.doc.focus(User::FIRST, node, FocusFrom::Keyboard).changed()
     }
 
@@ -397,7 +398,7 @@ impl RuinView {
     fn drawn_rect(&self, id: &str) -> Vec<f32> {
         self.page
             .as_ref()
-            .and_then(|p| p.doc.drawn_rect(p.doc.element_by_id(id)?))
+            .and_then(|p| p.doc.drawn_rect(named(&p.doc, id)?))
             .map_or_else(Vec::new, |r| vec![r.x, r.y, r.w, r.h])
     }
 
@@ -475,7 +476,7 @@ impl RuinView {
     #[uoverride]
     fn point_on(&mut self, id: &str, across: f32, down: f32, phase: i32, button: i32) -> bool {
         let Some(page) = &mut self.page else { return false };
-        let node = page.doc.element_by_id(id);
+        let node = named(&page.doc, id);
         let button = button_of(button);
         let what = match phase {
             1 => Pointing::Press(button),
@@ -516,7 +517,7 @@ impl RuinView {
     #[uoverride]
     fn place_control(&mut self, id: &str, x: f32, y: f32, width: f32, height: f32) {
         if let Some(page) = &mut self.page
-            && let Some(node) = page.doc.element_by_id(id)
+            && let Some(node) = named(&page.doc, id)
         {
             page.doc.place_control(node, Some(Rect::new(x, y, width, height)));
         }
@@ -899,7 +900,7 @@ impl RuinView {
 
     fn change(&mut self, id: &str, change: impl FnOnce(&mut Document, NodeId)) -> bool {
         let Some(page) = &mut self.page else { return false };
-        let Some(node) = page.doc.element_by_id(id) else {
+        let Some(node) = named(&page.doc, id) else {
             return false;
         };
         change(&mut page.doc, node);
@@ -927,6 +928,14 @@ fn use_gamepad(doc: &mut Document, device: &str) {
     }
     playing.use_pad();
     doc.set_playing(User::FIRST, playing);
+}
+
+/// The element with an `id`, or the row of a list by the list's `id`, a space and its `data-key`.
+pub(crate) fn named(doc: &Document, name: &str) -> Option<NodeId> {
+    doc.element_by_id(name).or_else(|| {
+        let (list, key) = name.split_once(' ')?;
+        doc.row_by_key(list, key)
+    })
 }
 
 /// Sets an element's text, giving it some when it had none.

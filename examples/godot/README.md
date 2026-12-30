@@ -122,7 +122,26 @@ Its signals say what the user did, each with the element's `id`:
 | `scene_clicked(id, node)` | A node of the 3D scene in an element was clicked: its name, or that of the nearest group around it that has one. |
 | `page_loaded()` | The page opened, or opened again: write the game's state into it here. |
 
-Its methods read and change the page's elements, by `id`:
+`get_element` gives an element to keep in a variable, and `get_row` a row of a list by its `data-key`:
+
+```gdscript
+@onready var hud: RuinView = $Hud
+@onready var play := hud.get_element("play")
+@onready var potion := hud.get_row("shop", "potion") # <ul id="shop"><li data-for="item in shop" data-key="item.name">
+
+func pause() -> void:
+	play.text = "Resume"
+	play.set_class("paused")
+	if potion.exists():
+		potion.scroll_into_view()
+```
+
+It's a name that's looked up each time it's used: it's still good when the page was opened again, and a row is found wherever its item is
+by now. `text`, `value` and `rect` are properties, and what else the methods below do to an element is a method of it, such as `set_style`,
+`append_html`, `focus` and `activate`. Using one that the page doesn't have is an error in Godot's output that names it.
+
+Its methods read and change the page's elements, by `id`. A row has a name there too, its list's `id`, a space and its key:
+`set_element_class("shop potion", "sold", true)`.
 
 - Text and markup: `set_element_text`, `get_element_text`, `set_element_html`, `append_element_html`,
   `remove_element`, `has_element`.
@@ -426,6 +445,8 @@ Reading a list of a thousand rows every frame takes time and makes garbage, so p
 - `page["count"]` is an element, with `Text`, `Value`, `Checked`, `Rect`, `SetClass`, `SetStyle` and the rest. With a
   wrong `id` they throw, and `Exists` is false. The methods are there as well: `SetElementText("count", "3")` returns
   false.
+- `page["shop", "potion"]` is the row with that `data-key` in the list `#shop`, wherever it is by now.
+- Keep either in a field. It's looked up each time it's used, so it's still good when the page was opened again.
 - In the inspector, and to GDScript, its names are C#'s: `Page`, `Activated`, `SetElementText`.
 
 See [Demo.cs](project/Demo.cs) and `csharp.tscn`.

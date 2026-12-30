@@ -5,6 +5,8 @@ use ruin::document::{AccessAction, ControlTrack, KeyOutcome, User};
 use ruin::dom::ElementState;
 use ruin::{Document, NodeId};
 
+use crate::named;
+
 /// The elements the game draws, by their ids, and how many components draw each.
 #[derive(Default)]
 pub(crate) struct Controls(Vec<(String, u32)>);
@@ -25,7 +27,7 @@ impl Controls {
         if self.0.is_empty() {
             return false;
         }
-        let look = |doc: &Document, id: &str| Some(doc.look_of(doc.element_by_id(id)?)?.to_owned());
+        let look = |doc: &Document, id: &str| Some(doc.look_of(named(doc, id)?)?.to_owned());
         let mut changed = false;
         for (id, _) in self.0.iter().filter(|(_, count)| *count == 0) {
             let Some(name) = look(doc, id) else { continue };
@@ -46,7 +48,7 @@ impl Controls {
 
 /// See `URuinView::control_state`.
 pub(crate) fn state(doc: &Document, id: &str) -> Option<[f32; 2]> {
-    let node = doc.element_by_id(id)?;
+    let node = named(doc, id)?;
     let control = doc.host_control(node)?;
     let on = |state, bit: u8| if control.state.contains(state) { bit } else { 0 };
     let bits = on(ElementState::HOVER, 1)
@@ -66,7 +68,7 @@ fn slides(doc: &Document, node: NodeId) -> bool {
 
 /// See `URuinView::slide_control`.
 pub(crate) fn slide(doc: &mut Document, id: &str, share: f32) -> Option<KeyOutcome> {
-    let node = doc.element_by_id(id)?;
+    let node = named(doc, id)?;
     let (min, max, ..) = doc.range(node)?;
     let to = min + (max - min) * f64::from(share.clamp(0.0, 1.0));
     // As a screen reader moves it: fitted to its step, with the events of a user's change, and the focus left alone.
@@ -75,7 +77,7 @@ pub(crate) fn slide(doc: &mut Document, id: &str, share: f32) -> Option<KeyOutco
 
 /// See `URuinView::custom_value`.
 pub(crate) fn custom(doc: &Document, id: &str, name: &str) -> Vec<f32> {
-    let Some(node) = doc.element_by_id(id) else {
+    let Some(node) = named(doc, id) else {
         return Vec::new();
     };
     if let Some(number) = doc.custom_number(node, name) {
@@ -188,5 +190,18 @@ mod tests {
         assert!((at[0] - 0.25).abs() < 0.001);
         assert_eq!(track_at(&fader[..5], &[0.0; 8]), None);
         assert_eq!(track_at(&[0.0; 11], &[0.0; 8]), None);
+    }
+
+    #[test]
+    fn a_row_has_a_name() {
+        let doc = Document::from_html(
+            "t",
+            "<body><ul id=shop><li id=lamp data-key=lamp>1<li data-key='lamp oil'>2</ul>",
+        );
+        let text = |name| crate::named(&doc, name).map(|n| doc.text_content(n));
+        assert_eq!(text("shop lamp").as_deref(), Some("1"));
+        assert_eq!(text("shop lamp oil").as_deref(), Some("2"));
+        assert_eq!(text("lamp").as_deref(), Some("1"));
+        assert_eq!((text("shop rope"), text("lamp oil"), text("shop ")), (None, None, None));
     }
 }

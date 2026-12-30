@@ -109,7 +109,8 @@ adds 5 MB, and leaves with the crate's feature `emoji`. The font is under the SI
 `set_text`, `set_class`, `set_style` and `set_attr` change an element by its `id`, and `doc_mut()` gives the whole
 [`Document`](../../docs/guide.md). A change made in `Update` shows in the same frame. `doc_mut()` is `None` until an
 asset has loaded; `RuinReady` is triggered on the page's entity when it has, and again after a reload, whose elements
-have new `NodeId`s.
+have new `NodeId`s. To keep an element in a component or a resource, keep an [`ElementRef`](../../docs/guide.md#an-element-by-its-name) in place of a
+`NodeId`: `ElementRef::id("play")`, or `ElementRef::row("shop", "potion")` for a list's row, finds it again.
 
 `doc_mut()?.shapes()` lists each letter, box, border and vector path the page drew, with its place, its color and the curves
 around it: make meshes, particles or splines of them that [follow the page](../../docs/guide.md#a-pages-shapes).

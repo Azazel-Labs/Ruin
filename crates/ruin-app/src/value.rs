@@ -73,6 +73,8 @@ pub enum PageError {
     Markup { reason: String },
     /// No element has this id.
     NoElement { id: String },
+    /// No row of the list with this id has this key.
+    NoRow { list: String, key: String },
     /// It was asked for something it can't do now.
     NotNow { reason: String },
     /// Something it was given can't be used.
@@ -85,6 +87,7 @@ impl fmt::Display for PageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             PageError::NoElement { id } => write!(f, "the page has no element with the id {id:?}"),
+            PageError::NoRow { list, key } => write!(f, "the list {list:?} has no row with the key {key:?}"),
             PageError::Unreadable { reason }
             | PageError::Markup { reason }
             | PageError::NotNow { reason }
