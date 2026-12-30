@@ -38,9 +38,13 @@ pub(crate) struct DrawnBy {
 
 /// The root element and the `body`, as far as the page has them. A page may leave out its `html` tag, which a browser
 /// would put around the body.
-fn root_and_body(tree: &Tree, atoms: &Atoms) -> (Option<NodeId>, Option<NodeId>) {
-    let tag = |n: NodeId, name: &str| tree.element(n).is_some_and(|e| Some(e.tag) == atoms.get(name));
-    let child = |of: NodeId, name: &str| tree.children(of).find(|&n| tag(n, name));
+pub(super) fn root_and_body(tree: &Tree, atoms: &Atoms) -> (Option<NodeId>, Option<NodeId>) {
+    // Without the name, no element of the page has it: many made in code have neither.
+    let child = |of: NodeId, name: &str| {
+        let tag = atoms.get(name)?;
+        tree.children(of)
+            .find(|&n| tree.element(n).is_some_and(|e| e.tag == tag))
+    };
     let html = child(tree.root(), "html");
     let body = child(html.unwrap_or(tree.root()), "body");
     (html.or(body), body)
@@ -68,7 +72,15 @@ impl PageCanvas {
         let Some(root_style) = styles.get(root).filter(|s| s.display != Display::None) else {
             return PageCanvas::EMPTY;
         };
-        let runs = |n: NodeId, p: Animatable| media.track(n, p);
+        // Looked for once: this runs for every change to a page, and few have an animated canvas.
+        let animated = [Some(root), body].map(|n| n.filter(|&n| media.has_tracks(n)));
+        let runs = |n: NodeId, p: Animatable| {
+            if animated.contains(&Some(n)) {
+                media.track(n, p)
+            } else {
+                None
+            }
+        };
         let color_of = |n: NodeId, s: &ComputedStyle| {
             let color = s.background_color.resolve(s.color);
             (!color.is_transparent() || runs(n, Animatable::BackgroundColor).is_some()).then_some(color)
@@ -96,10 +108,11 @@ impl PageCanvas {
             || !root_style.filter.is_empty()
             || !matches!(root_style.clip_path, ClipPathValue::None)
             || root_style.mask_image.is_some()
-            || [Animatable::Opacity, Animatable::Filter, Animatable::ClipPath]
-                .iter()
-                .chain(&MASK)
-                .any(|&p| runs(root, p).is_some());
+            || animated[0].is_some()
+                && [Animatable::Opacity, Animatable::Filter, Animatable::ClipPath]
+                    .iter()
+                    .chain(&MASK)
+                    .any(|&p| runs(root, p).is_some());
         let layers = style.background_layers.as_deref();
         let count = style.background_image.as_ref().map_or(0, |l| l.len());
         let blends = (0..count).any(|k| BackgroundLayers::blend(layers, k) != BlendMode::Normal);
@@ -107,13 +120,14 @@ impl PageCanvas {
         // Under a color that hides what's under it all the way, the one it goes to may stay: a target that's cleared to
         // a color is drawn in fewer steps.
         let under = !fills || !one_picture && !blends && moving.is_some_and(|k| media.tracks[k].opaque());
+        let drawn = fills || images(from, style);
         PageCanvas {
             color: color.filter(|_| under).unwrap_or(Color::TRANSPARENT),
             by: DrawnBy {
                 from: Some(from),
-                root: (fills || images(from, style)).then_some(root),
+                root: drawn.then_some(root),
                 fills,
-                ahead: !one_picture && may_move(root_style, media, root),
+                ahead: drawn && !one_picture && may_move(root_style, media, root),
                 bare_body: body == Some(root),
             },
         }
