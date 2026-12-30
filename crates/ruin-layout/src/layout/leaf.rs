@@ -149,6 +149,8 @@ pub(crate) struct Rare {
     floats: Option<Arc<[u32]>>,
     /// See [`LeafContent::held`].
     held: Option<Arc<[u32]>>,
+    /// See [`LeafContent::sides`].
+    sides: Option<Arc<[Side]>>,
     /// Where floats beside it narrow its lines, as the last pass laid it out: then it's laid out afresh, past
     /// what's kept of it, each time.
     bands: Option<Arc<[Band]>>,
@@ -163,14 +165,16 @@ impl Rare {
         fit: Option<crate::text::TextFit>,
         floats: Option<Arc<[u32]>>,
         held: Option<Arc<[u32]>>,
+        sides: Option<Arc<[Side]>>,
         first: Option<Box<FirstLine>>,
     ) -> Option<Box<Rare>> {
-        let any = fit.is_some() || floats.is_some() || held.is_some() || first.is_some();
+        let any = fit.is_some() || floats.is_some() || held.is_some() || sides.is_some() || first.is_some();
         any.then(|| {
             Box::new(Rare {
                 fit,
                 floats,
                 held,
+                sides,
                 first,
                 ..Rare::default()
             })
@@ -356,6 +360,8 @@ pub(crate) struct LeafContent {
     /// For each of `floats`, the index in its text's spans of the inline element that is the positioned box's
     /// containing block, or `u32::MAX`. `None` when no inline element in it holds one.
     pub(crate) held: Option<Arc<[u32]>>,
+    /// The edges of its inline elements, when some of its text may go another way than they do (see [`visual`]).
+    pub(crate) sides: Option<Arc<[Side]>>,
     /// Its text in its block's `::first-line`, if it starts one: then it's laid out in that and its own (see
     /// [`FirstLine`]).
     pub(crate) first: Option<Box<FirstLine>>,
@@ -370,6 +376,19 @@ impl Leaf {
     /// See [`LeafContent::floats`].
     pub(crate) fn floats(&self) -> Option<&Arc<[u32]>> {
         self.rare.as_ref()?.floats.as_ref()
+    }
+
+    /// See [`LeafContent::sides`].
+    pub(crate) fn sides(&self) -> Option<&Arc<[Side]>> {
+        self.rare.as_ref()?.sides.as_ref()
+    }
+
+    /// Its paragraph `p`, just laid out, with the edges of its inline elements where they go.
+    fn sided(&self, p: Arc<Paragraph>) -> Arc<Paragraph> {
+        match self.sides() {
+            Some(sides) => visual::place(p, &self.content.text, &self.content.runs, self.base_rtl, sides),
+            None => p,
+        }
     }
 
     /// See [`LeafContent::held`].
@@ -393,11 +412,12 @@ impl Leaf {
             return p;
         }
         let (text, runs) = (&self.content.text, &self.content.runs);
-        if bands.is_empty() {
+        let p = if bands.is_empty() {
             engine.layout_unaligned(text, runs, params).0
         } else {
             engine.layout_around(text, runs, params, bands)
-        }
+        };
+        self.sided(p)
     }
 
     pub(crate) fn params(&self, width: Option<f32>, align: crate::text::TextAlign) -> ParagraphParams {
@@ -429,6 +449,12 @@ impl Leaf {
                 return (p, crate::text::TextAlign::Left);
             }
         }
+        let (p, align) = self.set_in(engine, rect, width);
+        (self.sided(p), align)
+    }
+
+    /// [`Leaf::paragraph`] `width` wide, as the line breaker has it.
+    fn set_in(&mut self, engine: &mut TextEngine, rect: Rect, width: f32) -> (Arc<Paragraph>, crate::text::TextAlign) {
         if let Some(bands) = self.bands() {
             let params = self.params(Some(width), self.align);
             let p = engine.layout_around(&self.content.text, &self.content.runs, &params, bands);
@@ -543,7 +569,7 @@ impl Leaf {
         self.wrap_style = c.wrap_style;
         // Where its box had room for it and where floats left it stay until it's laid out again.
         let old = self.rare.take();
-        self.rare = Rare::of(c.fit, c.floats, c.held, c.first);
+        self.rare = Rare::of(c.fit, c.floats, c.held, c.sides, c.first);
         if let Some(old) = old
             && (old.room.is_some() || old.bands.is_some())
         {

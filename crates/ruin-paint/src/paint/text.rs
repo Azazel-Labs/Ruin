@@ -303,60 +303,93 @@ pub(crate) struct SpanEdges {
     pub(crate) border: [f32; 4],
 }
 
-/// Inline element `span`'s fragment on `line` of text `t`, which starts at `at`: around its glyphs there, as tall as its font, out to
-/// its border edge and rounded by its radii, and its border widths there. Broken over lines, it's sliced: its
-/// start edge (padding, border and rounded corners) is only on the line it starts on, its end edge only on the
-/// line it ends on. None if it has no glyphs on that line.
-pub(crate) fn span_fragment(
-    t: &TextLayout,
+/// A stretch of a line of text that's an inline element's: see [`span_fragments`].
+pub(crate) struct SpanFragment {
+    /// Out to its border edge.
+    pub(crate) shape: RRect,
+    pub(crate) border: [f32; 4],
+    pub(crate) padding: [f32; 4],
+    /// Whether the element's left and right edges are its own.
+    pub(crate) left: bool,
+    pub(crate) right: bool,
+    /// The paragraph's glyphs from its first to its last.
+    pub(crate) glyphs: Range<usize>,
+}
+
+/// Inline element `span`'s fragments on `line` of text `t`, which starts at `at`, from the left: around its glyphs there, as
+/// tall as its font, out to its border edge and rounded by its radii. Broken over lines, it's sliced: its start edge
+/// (padding, border and rounded corners) is only on the line it starts on, its end edge only on the line it ends on.
+/// There's one, unless text around it goes between its letters (bidirectional text does): then its left edge is only on
+/// the first and its right only on the last. None if it has no glyphs on that line.
+pub(crate) fn span_fragments<'a>(
+    t: &'a TextLayout,
     at: (f32, f32),
-    line: &Line,
-    span: &InlineSpan,
-    style: &ComputedStyle,
-    ctx: &LengthCtx,
-    edges: &SpanEdges,
-) -> Option<(RRect, [f32; 4])> {
-    let p = &t.paragraph;
+    line: &'a Line,
+    span: &'a InlineSpan,
+    style: &'a ComputedStyle,
+    ctx: &'a LengthCtx,
+    edges: &'a SpanEdges,
+) -> impl Iterator<Item = SpanFragment> + 'a {
+    let glyphs = &t.paragraph.glyphs[line.glyphs.clone()];
     let shift = t.shift(line);
-    let mut x0 = f32::INFINITY;
-    let mut x1 = f32::NEG_INFINITY;
-    for g in &p.glyphs[line.glyphs.clone()] {
-        if span.range.contains(&(g.cluster as usize)) {
-            let x = g.x + shift;
-            x0 = x0.min(x);
-            x1 = x1.max(x + g.advance);
-        }
-    }
-    if x0 >= x1 {
-        return None;
-    }
-    let (mut outer, mut border) = (edges.outer, edges.border);
     let starts = line.range.contains(&span.range.start);
     let ends = span.range.end > 0 && line.range.contains(&(span.range.end - 1));
-    let (left, right) = if style.direction == crate::style::computed::TextDirection::Rtl {
+    let (starts, ends) = if style.direction == crate::style::computed::TextDirection::Rtl {
         (ends, starts)
     } else {
         (starts, ends)
     };
-    for (side, kept) in [(3, left), (1, right)] {
-        if !kept {
-            (outer[side], border[side]) = (0.0, 0.0);
+    let mut pieces = crate::text::pieces(glyphs, &span.range).peekable();
+    let mut first = true;
+    std::iter::from_fn(move || {
+        loop {
+            let piece = pieces.next()?;
+            let left = starts && std::mem::take(&mut first);
+            let right = ends && pieces.peek().is_none();
+            let mut x0 = f32::INFINITY;
+            let mut x1 = f32::NEG_INFINITY;
+            for g in &glyphs[piece.clone()] {
+                if span.range.contains(&(g.cluster as usize)) {
+                    let x = g.x + shift;
+                    x0 = x0.min(x);
+                    x1 = x1.max(x + g.advance);
+                }
+            }
+            // Letters set closer than they're wide.
+            if x0 >= x1 {
+                continue;
+            }
+            let mut border = edges.border;
+            let mut padding = [0, 1, 2, 3].map(|s| edges.outer[s] - edges.border[s]);
+            let mut outer = edges.outer;
+            for (side, kept) in [(3, left), (1, right)] {
+                if !kept {
+                    (outer[side], border[side], padding[side]) = (0.0, 0.0, 0.0);
+                }
+            }
+            let rect = Rect::new(
+                at.0 + x0 - outer[3],
+                at.1 + line.baseline - edges.ascent * style.font_size - outer[0],
+                x1 - x0 + outer[1] + outer[3],
+                (edges.ascent + edges.descent) * style.font_size + outer[0] + outer[2],
+            );
+            // Top-left, top-right, bottom-right, bottom-left.
+            let mut r = radii(style, rect, ctx);
+            for (corner, kept) in [left, right, right, left].into_iter().enumerate() {
+                if !kept {
+                    r[corner] = 0.0;
+                }
+            }
+            return Some(SpanFragment {
+                shape: RRect::new(rect, r),
+                border,
+                padding,
+                left,
+                right,
+                glyphs: line.glyphs.start + piece.start..line.glyphs.start + piece.end,
+            });
         }
-    }
-    let rect = Rect::new(
-        at.0 + x0 - outer[3],
-        at.1 + line.baseline - edges.ascent * style.font_size - outer[0],
-        x1 - x0 + outer[1] + outer[3],
-        (edges.ascent + edges.descent) * style.font_size + outer[0] + outer[2],
-    );
-    // Top-left, top-right, bottom-right, bottom-left.
-    let mut r = radii(style, rect, ctx);
-    for (corner, kept) in [left, right, right, left].into_iter().enumerate() {
-        if !kept {
-            r[corner] = 0.0;
-        }
-    }
-    Some((RRect::new(rect, r), border))
+    })
 }
 
 /// Whether an inline element draws a background, border or outline around its text.
@@ -583,35 +616,22 @@ impl<'a> Builder<'a> {
             let ctx = self.ctx(style);
             let edges = self.span_edges(p, span, style, &ctx);
             for line in &p.lines {
-                if let Some((shape, border)) = span_fragment(t, (ox, oy), line, span, style, &ctx, &edges) {
+                for part in span_fragments(t, (ox, oy), line, span, style, &ctx, &edges) {
                     let start = (self.cmds.len() - first_cmd) as u32;
-                    let starts = line.range.contains(&span.range.start);
-                    let ends = span.range.end > 0 && line.range.contains(&(span.range.end - 1));
-                    let (left, right) = if style.direction == crate::style::computed::TextDirection::Rtl {
-                        (ends, starts)
-                    } else {
-                        (starts, ends)
-                    };
-                    // Its padding, sliced as its border is.
-                    let mut padding = [0, 1, 2, 3].map(|s| edges.outer[s] - edges.border[s]);
-                    for (side, kept) in [(3, left), (1, right)] {
-                        if !kept {
-                            padding[side] = 0.0;
-                        }
-                    }
+                    let (shape, left, right) = (part.shape, part.left, part.right);
                     let glyphs = Some(SpanGlyphs {
                         text: i,
                         clusters: span.range.clone(),
-                        line: line.glyphs.clone(),
+                        line: part.glyphs,
                     });
                     let from = self.cmds.len();
                     let edges = BgEdges {
-                        padding,
+                        padding: part.padding,
                         glyphs,
                         bordered: true,
                         placed: None,
                     };
-                    let (radius_end, _) = self.decorate_shaped(span.node, style, &ctx, shape, border, &edges);
+                    let (radius_end, _) = self.decorate_shaped(span.node, style, &ctx, shape, part.border, &edges);
                     if radius_end > from && Animatable::FRAGMENT.iter().any(|&p| self.track(span.node, p).is_some()) {
                         self.text_runs.push(TextRun::Fragment {
                             node: span.node,
@@ -779,8 +799,8 @@ impl<'a> Builder<'a> {
             let ctx = self.ctx(style);
             let edges = self.span_edges(p, span, style, &ctx);
             for line in &p.lines {
-                if let Some((shape, _)) = span_fragment(t, (ox, oy), line, span, style, &ctx, &edges) {
-                    self.outline(style, &ctx, shape);
+                for part in span_fragments(t, (ox, oy), line, span, style, &ctx, &edges) {
+                    self.outline(style, &ctx, part.shape);
                 }
             }
         }

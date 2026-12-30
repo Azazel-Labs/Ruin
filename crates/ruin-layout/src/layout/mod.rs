@@ -61,6 +61,7 @@ mod spacing;
 mod table;
 mod text_box;
 mod vertical;
+mod visual;
 mod walk;
 
 pub(crate) use gaps::{ColumnGaps, ColumnSet};
@@ -84,10 +85,11 @@ use first_line::FirstLine;
 pub use font_features::font_features;
 pub use frame::Frame;
 pub use inline_builder::is_control;
-use inline_builder::{InlineBuilder, block_embed, embed, reads_from_right};
+use inline_builder::{InlineBuilder, Sided, block_embed, embed, reads_from_right};
 pub use layouter::*;
 use leaf::*;
 use sizing::*;
+use visual::Side;
 pub use walk::*;
 
 pub use crate::dom::SmallString;

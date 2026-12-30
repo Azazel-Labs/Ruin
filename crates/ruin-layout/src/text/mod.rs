@@ -413,6 +413,35 @@ pub struct Line {
     pub rtl: bool,
 }
 
+/// The stretches of a line's `glyphs` that are of bytes `range` of the text, from the left, as their places in `glyphs`:
+/// one, unless bidirectional reordering put others among them. What has no width (a mark, a control) is in the stretch
+/// it's beside, and none of its own.
+pub fn pieces<'a>(glyphs: &'a [Glyph], range: &'a Range<usize>) -> impl Iterator<Item = Range<usize>> + 'a {
+    let mut at = 0;
+    std::iter::from_fn(move || {
+        let (mut start, mut wide) = (None, false);
+        while let Some(g) = glyphs.get(at) {
+            let within = range.contains(&(g.cluster as usize));
+            if within {
+                start.get_or_insert(at);
+                wide |= g.advance != 0.0;
+            } else if g.advance != 0.0 {
+                if wide {
+                    break;
+                }
+                start = None;
+            }
+            at += 1;
+        }
+        let mut end = at;
+        // Without what comes after its last.
+        while wide && !range.contains(&(glyphs[end - 1].cluster as usize)) {
+            end -= 1;
+        }
+        start.filter(|_| wide).map(|start| start..end)
+    })
+}
+
 impl Line {
     /// How far aligning the line in `width` moves its glyphs: what [`TextEngine::layout_unaligned`] leaves to
     /// add to their x. A line too long for its room starts at its start edge, the left or (in right-to-left text)

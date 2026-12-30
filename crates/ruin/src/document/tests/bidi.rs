@@ -75,3 +75,22 @@ fn text_put_in_order_by_unicode_bidi_reads_as_written() {
     let copied = doc.page_selection(User::FIRST).unwrap();
     assert_eq!(copied, "one two three\nfour\n\u{202e}five");
 }
+
+/// An inline element whose letters others' go between is drawn as a box around each part, its left border on the
+/// leftmost and its right one on the rightmost.
+#[test]
+fn an_inline_element_in_parts_is_drawn_as_its_parts() {
+    let html = "<style>p{margin:0;font-size:20px;color:transparent}
+        b{background:#00ff00;border:solid #ff0000;border-width:0 0 0 4px;border-right:6px solid #0000ff}</style>
+        <p>x<b>abc \u{5d0}\u{5d1}</b> \u{5d2}\u{5d3}\u{5d4} <i>z</i></p>";
+    let mut doc = Document::from_html("bidi.html", html);
+    step(&mut doc, |_| {});
+    let frame = doc.current().unwrap().clone();
+    let image = doc.render_on_white(&frame, 1.0);
+    // The colors across the line, but for a pixel two of them share.
+    let mut seen: Vec<[u8; 4]> = (0..200).map(|x| image.pixel(x, 14)).collect();
+    seen.retain(|c| c[..3].iter().all(|&v| v == 0 || v == 255));
+    seen.dedup();
+    let [white, red, green, blue] = [[255; 4], [255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]];
+    assert_eq!(seen, [white, red, green, white, green, blue, white]);
+}

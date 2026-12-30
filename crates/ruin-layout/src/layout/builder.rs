@@ -656,7 +656,7 @@ impl Builder<'_> {
             metrics: c.metrics,
             base_rtl: c.base_rtl,
             max_lines: c.max_lines,
-            rare: Rare::of(c.fit, c.floats, c.held, c.first),
+            rare: Rare::of(c.fit, c.floats, c.held, c.sides, c.first),
             wrap_style: c.wrap_style,
             min_content: None,
             unwrapped: None,
@@ -783,12 +783,7 @@ impl Builder<'_> {
         } else {
             self.leaf_trim(owner, run, choice.font)
         };
-        // DEBT(until a line can have a direction of its own): the lines after a break go as the first do.
-        let rtl = if style.unicode_bidi == UnicodeBidi::Plaintext {
-            reads_from_right(&read.content.text)
-        } else {
-            style.used_direction() == TextDirection::Rtl
-        };
+        let (rtl, fit) = (read.rtl, text_fit(style));
         let c = LeafContent {
             content: read.content,
             wrap: read.wrap && !token,
@@ -805,12 +800,15 @@ impl Builder<'_> {
             },
             base_rtl: rtl,
             max_lines: style.line_clamp,
-            fit: text_fit(style),
+            fit,
             floats: read.floats,
             held: read.held,
+            // DEBT(until fitting lines says how far it scaled each): edges in text fitted to its box go where the line
+            // breaker has them.
+            sides: read.sides.filter(|_| fit.is_none()),
             first: None,
         };
-        if let Some(key) = alike {
+        if let Some(key) = alike.filter(|_| c.sides.is_none()) {
             self.keep_alike(key, c.clone());
             return Some(c);
         }
@@ -868,6 +866,13 @@ impl Builder<'_> {
         }
         let first = self.indents(owner, run.0, style);
         spacing::indent(&mut c.runs, &b.text, style, first);
+        // DEBT(until a line can have a direction of its own): the lines after a break go as the first do.
+        let rtl = if style.unicode_bidi == UnicodeBidi::Plaintext {
+            reads_from_right(&b.text)
+        } else {
+            style.used_direction() == TextDirection::Rtl
+        };
+        let sides = b.sides(style, first, rtl);
         // The text wraps if any of it does, each run that doesn't staying on its line.
         let wrap = c.runs.iter().any(|r| !r.spacing.nowrap) || c.runs.is_empty() && style.white_space.wrap;
         if !wrap {
@@ -909,6 +914,8 @@ impl Builder<'_> {
             wrap,
             floats,
             held,
+            sides,
+            rtl,
         })
     }
 
@@ -941,6 +948,7 @@ impl Builder<'_> {
         let old = &leaf.content;
         if first != last
             || leaf.first().is_some()
+            || leaf.sides().is_some()
             || self.tree.letter_len(first) != 0
             || old.runs.len() != 1
             || old.run_styles.len() != 1
@@ -997,6 +1005,7 @@ impl Builder<'_> {
             wrap_style,
             floats,
             held: None,
+            sides: None,
             first: None,
         })
     }
@@ -1138,6 +1147,7 @@ impl Builder<'_> {
                         b.open();
                     }
                 }
+                let first_edge = b.edges.len();
                 if before != 0.0 {
                     b.edge(false, before);
                 }
@@ -1168,6 +1178,14 @@ impl Builder<'_> {
                 b.align = outer;
                 let start = b.spans[span].range.start.max(start);
                 b.spans[span].range = start.min(b.text.len())..b.text.len();
+                if before != 0.0 || after != 0.0 {
+                    b.sided.push(Sided {
+                        span,
+                        first: (before != 0.0).then_some(first_edge),
+                        last: (after != 0.0).then(|| b.edges.len() - 1),
+                        rtl: style.used_direction() == TextDirection::Rtl,
+                    });
+                }
                 if embed.is_some() {
                     b.end_embed();
                 }
@@ -1284,6 +1302,10 @@ pub(crate) struct Read {
     /// See [`LeafContent::floats`] and [`LeafContent::held`].
     pub(crate) floats: Option<Arc<[u32]>>,
     pub(crate) held: Option<Arc<[u32]>>,
+    /// See [`LeafContent::sides`].
+    pub(crate) sides: Option<Arc<[Side]>>,
+    /// Whether its lines start at the right.
+    pub(crate) rtl: bool,
 }
 
 /// See [`Builder::holds`].
