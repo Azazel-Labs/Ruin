@@ -78,7 +78,14 @@ impl Gpu {
                         };
                         self.draw_layer(&mut pen, core, *instance, (layer, self.empty));
                     }
-                    // A filter's passes composite the passes before them, and nothing else.
+                    PassItem::Masked(content, mask, instance) => {
+                        let Some(layer) = self.pass_texture(core, *content) else {
+                            continue;
+                        };
+                        let mask = mask.and_then(|m| self.pass_texture(core, m)).unwrap_or(self.empty);
+                        self.draw_layer(&mut pen, core, *instance, (layer, mask));
+                    }
+                    // A filter's passes composite the passes before them, and an element's own layers what they hold.
                     _ => {}
                 }
             }

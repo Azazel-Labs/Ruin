@@ -140,7 +140,20 @@ impl Renderer {
                         rp.draw(0..4, *instance..*instance + 1);
                         rp.set_bind_group(1, &self.no_layer, &[]);
                     }
-                    // A filter's passes composite the passes before them, and nothing else.
+                    PassItem::Masked(content, Some(mask), instance) => {
+                        let (Some(c), Some(m)) = (self.pass_textures[*content], self.pass_textures[*mask]) else {
+                            continue;
+                        };
+                        let id = self.pool[m].id;
+                        let Some((_, bind)) = self.pool[c].masked.iter().find(|(was, _)| *was == id) else {
+                            continue;
+                        };
+                        self.shared.bind_for(&mut rp, &mut bound, &self.core, *instance);
+                        rp.set_bind_group(1, bind, &[]);
+                        rp.draw(0..4, *instance..*instance + 1);
+                        rp.set_bind_group(1, &self.no_layer, &[]);
+                    }
+                    // A filter's passes composite the passes before them, and an element's own layers what they hold.
                     _ => {}
                 }
             }

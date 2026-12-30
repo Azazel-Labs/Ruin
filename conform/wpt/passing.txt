@@ -6231,13 +6231,21 @@ css/css-anchor-position/position-try-tree-scoped-pseudo.html
 css/css-anchor-position/position-visibility-anchor-visible-both-position-fixed.html
 css/css-anchor-position/position-visibility-anchor-visible-clip.html
 css/css-anchor-position/position-visibility-anchor-visible-inline-cb.html
+css/css-anchor-position/position-visibility-no-overflow.html
 css/css-anchor-position/transform-005.html
 css/css-anchor-position/under-invalidation.html
 css/css-anchor-position/vertical-aligned-table-cell.html
+css/css-animations/animate-font-size-with-margin-override.html
+css/css-animations/animation-delay-011.html
+css/css-animations/animation-delay-012.html
 css/css-animations/animation-duration-infinite.html
+css/css-animations/animation-name-in-shadow-part-inner-match.html
 css/css-animations/inheritance-pseudo-element.html
+css/css-animations/svg-transform-animation.html
 css/css-animations/transform-animation-under-large-scale.html
 css/css-animations/translation-animation-on-important-property.html
+css/css-backgrounds/animations/background-color-animation-in-body.html
+css/css-backgrounds/animations/background-color-animation-with-images.html
 css/css-backgrounds/animations/background-color-animation-with-table1.html
 css/css-backgrounds/animations/background-color-animation-with-table2.html
 css/css-backgrounds/animations/background-color-animation-with-table3.html
@@ -6778,7 +6786,6 @@ css/css-borders/corner-shape/corner-shape-fill.html
 css/css-borders/corner-shape/corner-shape-img-border.html
 css/css-borders/corner-shape/corner-shape-img.html
 css/css-borders/corner-shape/corner-shape-inset-shadow.html
-css/css-borders/corner-shape/corner-shape-noop-keyframe.html
 css/css-borders/corner-shape/corner-shape-notch-mixed.html
 css/css-borders/corner-shape/corner-shape-notch-squircle-outset.html
 css/css-borders/corner-shape/corner-shape-notch.html
@@ -6982,6 +6989,7 @@ css/css-cascade/all-prop-unset-color.html
 css/css-cascade/all-prop-unset-visited.html
 css/css-cascade/import-conditional-001.html
 css/css-cascade/import-conditional-002.html
+css/css-cascade/important-prop.html
 css/css-cascade/initial-background-color.html
 css/css-cascade/initial-color-background-001.html
 css/css-cascade/layer-stylesheet-sharing-important.html
@@ -6993,6 +7001,8 @@ css/css-cascade/revert-layer-005.html
 css/css-cascade/revert-layer-006.html
 css/css-cascade/revert-layer-007.html
 css/css-cascade/revert-layer-009.html
+css/css-cascade/revert-layer-010.html
+css/css-cascade/revert-layer-011.html
 css/css-cascade/revert-layer-012.html
 css/css-cascade/revert-layer-015.html
 css/css-cascade/revert-val-001.html
@@ -7007,6 +7017,7 @@ css/css-color/a98rgb-001.html
 css/css-color/a98rgb-002.html
 css/css-color/a98rgb-003.html
 css/css-color/a98rgb-004.html
+css/css-color/animation/contrast-color-interpolation.html
 css/css-color/background-color-hsl-001.html
 css/css-color/background-color-hsl-002.html
 css/css-color/background-color-hsl-003.html
@@ -7224,6 +7235,7 @@ css/css-conditional/at-media-001.html
 css/css-conditional/at-media-002.html
 css/css-conditional/at-media-content-001.html
 css/css-conditional/at-media-content-002.html
+css/css-conditional/at-media-content-003.html
 css/css-conditional/at-media-content-004.html
 css/css-conditional/at-media-whitespace-optional-001.html
 css/css-conditional/at-media-whitespace-optional-002.html
@@ -7274,6 +7286,7 @@ css/css-conditional/at-supports-at-rule-004.html
 css/css-conditional/at-supports-at-rule-005.html
 css/css-conditional/at-supports-content-001.html
 css/css-conditional/at-supports-content-002.html
+css/css-conditional/at-supports-content-003.html
 css/css-conditional/at-supports-content-004.html
 css/css-conditional/at-supports-selector-001.html
 css/css-conditional/at-supports-selector-002.html
@@ -11128,6 +11141,7 @@ css/css-lists/outside-marker-with-hr-content.html
 css/css-lists/outside-marker-with-relpos-block-content.html
 css/css-lists/outside-marker-with-text-indent.html
 css/css-logical/cascading-001.html
+css/css-masking/animations/clip-path-interpolation-shape-arc-direction-agnostic-radius.html
 css/css-masking/clip-path/clip-path-borderBox-1a.html
 css/css-masking/clip-path/clip-path-borderBox-1b.html
 css/css-masking/clip-path/clip-path-borderBox-1c.html
@@ -11271,6 +11285,7 @@ css/css-masking/clip/clip-rect-comma-003.html
 css/css-masking/clip/clip-rect-comma-004.html
 css/css-masking/clip/clip-transform-order-2.html
 css/css-masking/clip/clip-transform-order.html
+css/css-masking/mask-image/backdrop-filter-good-and-bad-mask-image.html
 css/css-masking/mask-image/bad-mask-image-svg-2.html
 css/css-masking/mask-image/bad-mask-image-svg-3.html
 css/css-masking/mask-image/mask-clip-1.html
@@ -11928,6 +11943,8 @@ css/css-overflow/scroll-markers/scroll-marker-group-015.html
 css/css-overflow/scroll-markers/scroll-marker-group-layout-parent.html
 css/css-overflow/scroll-markers/scroll-marker-selection-in-2d.html
 css/css-overflow/scroll-markers/scroll-markers-under-content-visibility-auto.html
+css/css-overflow/scroll-markers/scroll-target-group-001.html
+css/css-overflow/scroll-markers/scroll-target-group-004.html
 css/css-overflow/scrollbar-empty-001.html
 css/css-overflow/scrollbar-empty-002.html
 css/css-overflow/scrollbar-gutter-abspos-001.html
@@ -13845,6 +13862,7 @@ css/css-transforms/3d-rendering-context-and-z-ordering-002.html
 css/css-transforms/3d-rendering-context-and-z-ordering-003.html
 css/css-transforms/3dtransform-and-position-sticky-001.html
 css/css-transforms/3dtransform-and-position-sticky-002.html
+css/css-transforms/animation/rotate-animation-with-will-change-transform-001.html
 css/css-transforms/backface-visibility-001.html
 css/css-transforms/backface-visibility-hidden-001.html
 css/css-transforms/backface-visibility-hidden-002.html
@@ -13955,7 +13973,7 @@ css/css-transforms/group/svg-transform-nested-027.html
 css/css-transforms/group/svg-transform-nested-028.html
 css/css-transforms/group/svg-transform-nested-029.html
 css/css-transforms/huge-length-tiny-scale.html
-css/css-transforms/individual-transform/animation/individual-transform-ordering.html
+css/css-transforms/individual-transform/animation/individual-transform-combine.html
 css/css-transforms/individual-transform/individual-transform-1.html
 css/css-transforms/individual-transform/individual-transform-2a.html
 css/css-transforms/individual-transform/individual-transform-2b.html
@@ -14037,6 +14055,7 @@ css/css-transforms/rotate/svg-rotate-angle-90-021.html
 css/css-transforms/rotateY-180deg-with-overflow-scroll.html
 css/css-transforms/rotateY.html
 css/css-transforms/rotated-clip-under-opacity.html
+css/css-transforms/scale-animation-with-var-001.html
 css/css-transforms/scale-optional-second-001.html
 css/css-transforms/scale-transform-filtered-text.html
 css/css-transforms/scale-transform-overlap.html
@@ -14551,6 +14570,9 @@ css/css-values/vh-calc-support-pct.html
 css/css-values/vh-calc-support.html
 css/css-values/vh-em-inherit.html
 css/css-values/vh-inherit.html
+css/css-values/vh-interpolate-pct.html
+css/css-values/vh-interpolate-px.html
+css/css-values/vh-interpolate-vh.html
 css/css-values/vh-support-margin.html
 css/css-values/vh-support.html
 css/css-values/vh-zero-support.html
@@ -15358,8 +15380,28 @@ css/css-writing-modes/writing-mode-vertical-lr-002.xht
 css/css-writing-modes/writing-mode-vertical-rl-001.xht
 css/css-writing-modes/writing-mode-vertical-rl-002.xht
 css/css-writing-modes/writing-mode-vertical-rl-003.htm
+css/filter-effects/animation/css-backdrop-filters-animation-blur.html
+css/filter-effects/animation/css-backdrop-filters-animation-brightness.html
+css/filter-effects/animation/css-backdrop-filters-animation-combined.html
+css/filter-effects/animation/css-backdrop-filters-animation-contrast.html
 css/filter-effects/animation/css-backdrop-filters-animation-drop-shadow.html
+css/filter-effects/animation/css-backdrop-filters-animation-grayscale.html
+css/filter-effects/animation/css-backdrop-filters-animation-hue-rotate.html
+css/filter-effects/animation/css-backdrop-filters-animation-invert.html
 css/filter-effects/animation/css-backdrop-filters-animation-opacity.html
+css/filter-effects/animation/css-backdrop-filters-animation-saturate.html
+css/filter-effects/animation/css-backdrop-filters-animation-sepia.html
+css/filter-effects/animation/css-filters-animation-blur.html
+css/filter-effects/animation/css-filters-animation-brightness.html
+css/filter-effects/animation/css-filters-animation-combined-001.html
+css/filter-effects/animation/css-filters-animation-contrast.html
+css/filter-effects/animation/css-filters-animation-drop-shadow.html
+css/filter-effects/animation/css-filters-animation-grayscale.html
+css/filter-effects/animation/css-filters-animation-hue-rotate.html
+css/filter-effects/animation/css-filters-animation-invert.html
+css/filter-effects/animation/css-filters-animation-opacity.html
+css/filter-effects/animation/css-filters-animation-saturate.html
+css/filter-effects/animation/css-filters-animation-sepia.html
 css/filter-effects/azimuth-and-elevation.html
 css/filter-effects/backdrop-filter-basic-opacity-2.html
 css/filter-effects/backdrop-filter-basic-opacity.html
@@ -15388,6 +15430,7 @@ css/filter-effects/backdrop-filter-opacity-rounded-clip.html
 css/filter-effects/backdrop-filter-over-earlier-backdrop-filter.html
 css/filter-effects/backdrop-filter-paint-order.html
 css/filter-effects/backdrop-filter-plus-filter-2.html
+css/filter-effects/backdrop-filter-plus-filter.html
 css/filter-effects/backdrop-filter-plus-mask-large.html
 css/filter-effects/backdrop-filter-plus-mask.html
 css/filter-effects/backdrop-filter-plus-opacity.html
@@ -15397,6 +15440,7 @@ css/filter-effects/backdrop-filter-svg-background-image-blur.html
 css/filter-effects/backdrop-filter-transform.html
 css/filter-effects/backdrop-filter-with-background-clip-content-box.html
 css/filter-effects/backdrop-filter-with-background-clip-padding-box.html
+css/filter-effects/backdrop-filter-with-mix-blend-mode-same-element.html
 css/filter-effects/backdrop-filter-zero-size.html
 css/filter-effects/backdrop-filters-blur-large.html
 css/filter-effects/backdrop-filters-brightness.html

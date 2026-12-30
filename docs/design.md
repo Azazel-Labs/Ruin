@@ -1951,7 +1951,11 @@ the host clears to); a layer's insides when the element is in one. Its pass cove
 far as the steps reach, and is late: it and the steps' passes are drawn when the pass under it reaches a
 `PassItem::Backdrop`, which ends the render pass, copies that rectangle of the target into the backdrop's pass,
 draws the steps' passes, and goes on drawing over what the target holds. The result composites into the pass,
-inside the box's clip and fades. The target has to allow copies out (`COPY_SRC`); a host's that doesn't shows
+inside the box's clip and fades. An element with a mask, a filter or a blend mode of its own is drawn in layers, and what
+its glass reads is under them all (`Cmd::Backdrop`'s `own` says how many). A layer is drawn before the pass that composites
+it, and the glass can't be yet, so when the innermost of them closes, what it drew becomes a layer over the glass in a late
+pass, and the element's other layers are late passes after it (`render/glass.rs`); the CPU reference puts the glass under
+the innermost layer when that closes. The target has to allow copies out (`COPY_SRC`); a host's that doesn't shows
 nothing under the glass. The CPU reference reads its own drawing, the backdrop color and the host's canvas
 images in it.
 
@@ -3822,8 +3826,8 @@ differences, not a claim of complete browser compatibility. The
   clip-path clipping and non-shape uses inside clip paths are incomplete. A `clip-path` doesn't clip an inline element
   (a warning says so), its `margin-box` counts an `auto` margin as 0, and one that is a box alone keeps the corners a
   `border-radius` had before it animates. One around a box at a part of a pixel fades the box's edge a second time. A mask
-  names a `mask` element of the page only, not another file's (`file.svg#id` is the file as a picture), an element's own
-  `backdrop-filter` shows nothing under its mask, and `mask-border` is not implemented. On an HTML
+  names a `mask` element of the page only, not another file's (`file.svg#id` is the file as a picture), and
+  `mask-border` is not implemented. On an HTML
   box, `fill-box` is the content box and `stroke-box` and `view-box` the border box. Path coverage masks (paths too busy to cover from their edges, dashed strokes, clips of
   more than 8 parts) are capped at 2048 pixels per dimension, so larger ones can be cut off even when the overall
   atlas can grow larger. `vector-effect: non-scaling-stroke` undoes the svg's own scaling (its viewBox and its

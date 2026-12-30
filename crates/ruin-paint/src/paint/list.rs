@@ -555,6 +555,11 @@ pub enum Cmd {
     Backdrop {
         rect: Rect,
         steps: Arc<[FilterStep]>,
+        /// How many of the layers it's in are its own element's: what a blend mode, a mask and a filter draw in. The
+        /// element shows through each of them as a whole, its glass with it, so what the glass reads is what's drawn
+        /// under them all so far. It's the first thing drawn in the innermost; what comes after it there is
+        /// grouped, then drawn over it.
+        own: u8,
     },
     /// Masks what comes between the matching [`Cmd::MaskContent`] and [`Cmd::PopMask`] by what comes before
     /// `MaskContent`: each pixel shows as much as the mask's alpha there, or its luminance (times its alpha),
@@ -1385,9 +1390,10 @@ impl Cmd {
             Cmd::PushProjection([a, b, c, d, e, f, g, h, i]) => {
                 Cmd::PushProjection([*a, *b, *c, *d, e * s, f * s, g / s, h / s, *i])
             }
-            Cmd::Backdrop { rect, steps } => Cmd::Backdrop {
+            Cmd::Backdrop { rect, steps, own } => Cmd::Backdrop {
                 rect: r(*rect),
                 steps: steps.iter().map(|f| f.scaled(s)).collect(),
+                own: *own,
             },
             other => other.clone(),
         }

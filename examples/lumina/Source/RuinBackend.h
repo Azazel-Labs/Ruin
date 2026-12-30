@@ -905,9 +905,9 @@ namespace RuinLumina
             BeginPass(CL, Into.Texture, Into.Width, Into.Height, RHI::ELoadOp::Clear, nullptr);
             RHI::CmdSetScissor(CL, ScissorOf(Late));
             RHI::CmdSetPipeline(CL, Paint.For(EFormat::RGBA8_UNORM));
-            auto Args = [&](uint32 Layer)
+            auto Args = [&](uint32 Layer, uint32 Mask)
             {
-                return PaintRoots.Get(MakeArgs(GlobalsOf(Late), Layer, Empty.Slot),
+                return PaintRoots.Get(MakeArgs(GlobalsOf(Late), Layer, Mask),
                                       [](const FRuinArgs& RootArgs) { return RHI::CopyTransient(RootArgs); });
             };
             size_t LateCount = 0;
@@ -917,13 +917,19 @@ namespace RuinLumina
             {
                 const RuinPassItem& Item = LateItems[I];
                 uint32 Layer = 0;
+                uint32 Mask = Empty.Slot;
                 if (Item.kind == RUIN_ITEM_INSTANCES && Item.end > Item.first)
                 {
-                    RHI::CmdDraw(CL, Args(Empty.Slot), 4, Item.end - Item.first, 0, Item.first);
+                    RHI::CmdDraw(CL, Args(Empty.Slot, Mask), 4, Item.end - Item.first, 0, Item.first);
                 }
                 else if (Item.kind == RUIN_ITEM_LAYER && PassTexture(Core, Item.pass, Layer))
                 {
-                    RHI::CmdDraw(CL, Args(Layer), 4, 1, 0, Item.first);
+                    RHI::CmdDraw(CL, Args(Layer, Mask), 4, 1, 0, Item.first);
+                }
+                else if (Item.kind == RUIN_ITEM_MASKED && PassTexture(Core, Item.pass, Layer))
+                {
+                    PassTexture(Core, Item.mask_pass, Mask);
+                    RHI::CmdDraw(CL, Args(Layer, Mask), 4, 1, 0, Item.first);
                 }
             }
             RHI::CmdEndRenderPass(CL);

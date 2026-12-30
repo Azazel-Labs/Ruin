@@ -729,6 +729,8 @@ fn draw(root: &Path, path: &str, fonts: &Fonts, how: bool) -> Result<Drawn, Stri
     fonts.add_to(&mut doc);
     doc.load_fonts_with(file);
     doc.set_scrollbar_width(15.0);
+    // Its animations start, one with a negative delay part of the way.
+    doc.update(VIEWPORT);
     let frame = doc.frame(VIEWPORT);
     let mut diagnostics: Vec<String> = doc
         .diagnostics()

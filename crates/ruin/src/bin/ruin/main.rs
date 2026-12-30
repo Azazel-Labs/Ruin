@@ -733,9 +733,10 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
             doc.update(args.viewport);
         }
     }
-    // Loaded at 0 s, when its animations start, and drawn `--time` seconds on.
+    // Loaded at 0 s, when its animations start (one with a negative delay is part of the way then), and drawn `--time`
+    // seconds on.
+    doc.update(args.viewport);
     if args.time > 0.0 {
-        doc.update(args.viewport);
         doc.set_time(args.time);
     }
     let frame = doc.frame(args.viewport);

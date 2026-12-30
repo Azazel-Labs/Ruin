@@ -29,6 +29,7 @@ mod moved_clips;
 mod moved_masks;
 mod occlusion;
 mod overlay;
+mod own_glass;
 mod path_pieces;
 mod pictures;
 mod plain_clips;

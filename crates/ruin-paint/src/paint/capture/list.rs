@@ -437,8 +437,12 @@ pub(crate) fn write_cmd(w: &mut Writer, cmd: &Cmd, list: &DisplayList, tables: &
             filter_steps(w, steps);
         }
         Cmd::PopFilter => w.u8(14),
-        Cmd::Backdrop { rect: r, steps } => {
-            w.u8(15);
+        Cmd::Backdrop { rect: r, steps, own } => {
+            // One in no layer of its own is as it was before there was a count of them.
+            w.u8(if *own == 0 { 15 } else { 29 });
+            if *own > 0 {
+                w.u8(*own);
+            }
             rect(w, *r);
             filter_steps(w, steps);
         }
@@ -869,7 +873,8 @@ pub(crate) fn read_cmd(
         12 => Cmd::PopOpacity,
         13 => Cmd::PushFilter(read_steps(r)?),
         14 => Cmd::PopFilter,
-        15 => Cmd::Backdrop {
+        tag @ (15 | 29) => Cmd::Backdrop {
+            own: if tag == 29 { r.u8()? } else { 0 },
             rect: read_rect(r)?,
             steps: read_steps(r)?,
         },

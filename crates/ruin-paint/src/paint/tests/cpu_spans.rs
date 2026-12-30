@@ -762,7 +762,11 @@ fn layers_in_kept_memory_draw_as_fresh() {
                     let open = [vec![push], mask, vec![Cmd::MaskContent]].concat();
                     (open, vec![Cmd::PopMask])
                 }
-                4 => (Vec::new(), vec![Cmd::Backdrop { rect, steps: blur }]),
+                4 => {
+                    // Of some of the layers around it, or none.
+                    let own = rng.below(3) as u8;
+                    (Vec::new(), vec![Cmd::Backdrop { rect, steps: blur, own }])
+                }
                 _ => (Vec::new(), Vec::new()),
             };
             cmds.extend(open.into_iter().chain(inner).chain(close));

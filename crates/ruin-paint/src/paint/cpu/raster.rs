@@ -335,6 +335,9 @@ pub(crate) struct Raster {
     pub(crate) drawn: std::cell::Cell<Option<Region>>,
     /// Layers' memory, to open more in ([`spare`]).
     pub(crate) spare: Vec<spare::Memory>,
+    /// The glass of elements whose layers are open, each to go under what the layer at that depth holds
+    /// ([`Raster::draw_over_glass`]).
+    pub(crate) glass: Vec<(usize, spare::Memory)>,
     /// What the alpha of what's drawn is multiplied by: the `PushOpacity`s open (a mask's source starts again
     /// from 1).
     pub(crate) alpha: f32,
@@ -571,6 +574,7 @@ impl Raster {
     /// Closes everything, to start drawing.
     pub(crate) fn reset(&mut self) {
         self.drawn.set(None);
+        self.glass.clear();
         self.clips.clear();
         self.xfs.clear();
         self.xfs.push(Xf::IDENTITY);
@@ -831,7 +835,7 @@ impl Raster {
                 }
             }
             Cmd::PushFilter(steps) => self.push_filter(steps),
-            Cmd::Backdrop { rect, steps } => self.backdrop(rect, steps),
+            Cmd::Backdrop { rect, steps, own } => self.backdrop(rect, steps, *own),
             Cmd::PopFilter => self.pop_filter(),
             Cmd::PushTransform(t) => {
                 let xf = self.xf().then(t);
@@ -954,6 +958,7 @@ impl Raster {
     }
 
     pub(crate) fn pop_layer(&mut self) {
+        self.draw_over_glass();
         let top = self.layers.pop().expect("layer");
         let (w, l, space) = (self.w, self.limit, self.space);
         // It shows only where it isn't transparent.

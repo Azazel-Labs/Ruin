@@ -147,6 +147,16 @@ impl Builder<'_> {
         style.mask_image.is_some() || self.track(node, Animatable::MaskImage).is_some()
     }
 
+    /// Whether box `node` has a mask now, one with layers.
+    pub(crate) fn masks(&self, node: NodeId, style: &ComputedStyle) -> bool {
+        let now = self.mask_now(node);
+        let layers = Layers {
+            now: now.as_deref(),
+            style,
+        };
+        layers.len() > 0
+    }
+
     /// Opens a box's `mask`, if it has one: see [`Self::open_mask`]. An svg `mask`'s user space is the border box's, in
     /// pixels from its corner, as a clip path's is. An element with a CSS box has no svg boxes: its `fill-box` is its
     /// content box, and the others its border box.

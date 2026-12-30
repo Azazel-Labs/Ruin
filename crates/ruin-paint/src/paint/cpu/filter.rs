@@ -62,6 +62,7 @@ impl Raster {
         if self.layers.len() < 2 || !matches!(self.layers.last(), Some(l) if l.filter.is_some()) {
             return;
         }
+        self.draw_over_glass();
         let mut top = self.layers.pop().expect("a filter's layer");
         let f = top.filter.take().expect("a filter");
         self.clips = f.clips;
@@ -105,7 +106,9 @@ impl Raster {
     /// outside every filter, the page: past the page's edges they read transparent pixels, as the GPU's copy of
     /// its target has, whatever the page's canvas is or what's drawn there for filters to read. Faded to nothing
     /// (a hover card kept drawn at opacity 0 for its fade), it composites nothing, so it reads and filters nothing.
-    pub(crate) fn backdrop(&mut self, rect: &crate::paint::Rect, steps: &[FilterStep]) {
+    /// In `own` layers of its element's it reads what's under them all, and what the innermost holds then is drawn over
+    /// it once that's all drawn ([`Self::draw_over_glass`]), as the GPU has it.
+    pub(crate) fn backdrop(&mut self, rect: &crate::paint::Rect, steps: &[FilterStep], own: u8) {
         if self.alpha <= 0.0 {
             return;
         }
@@ -114,7 +117,8 @@ impl Raster {
         };
         let scale = self.xf().scale;
         let (w, h, l) = (self.w, self.h, self.limit);
-        let l = match self.layers.iter().any(|l| l.filter.is_some()) {
+        let under = (self.layers.len() - 1).saturating_sub(own.into());
+        let l = match self.layers[..=under].iter().any(|l| l.filter.is_some()) {
             true => l,
             false => l.meet(self.page).unwrap_or(Region::NONE),
         };
@@ -132,10 +136,39 @@ impl Raster {
             Region::NONE
         };
         let (src, written) = self.new_layer();
-        let src = copy_region(src, &self.layers.last().expect("base layer").px, w, read);
+        let src = copy_region(src, &self.layers[under].px, w, read);
         let (cur, _, m) = self.run_steps((src, spare::add(written, read)), read, out, steps, scale);
         self.composite(&cur.0, out, m);
         self.give(cur);
+        if own > 0 && self.layers.len() > 1 {
+            let (px, written) = self.new_layer();
+            let depth = self.layers.len();
+            let top = self.layers.last_mut().expect("the element's own layer");
+            let glass = (std::mem::replace(&mut top.px, px), top.written.replace(written));
+            self.glass.push((depth, glass));
+        }
+    }
+
+    /// Puts the glass of the element whose layer closes, if that's what the layer began with, under what it holds.
+    pub(crate) fn draw_over_glass(&mut self) {
+        let Some((_, (mut px, written))) = self.glass.pop_if(|(depth, _)| *depth == self.layers.len()) else {
+            return;
+        };
+        let (w, l) = (self.w, self.limit);
+        let top = self.layers.last_mut().expect("the element's own layer");
+        let over = top.written.get().and_then(|r| r.meet(l));
+        for y in over.map_or(0..0, |r| r.y0..r.y1) {
+            let r = over.unwrap_or(Region::NONE);
+            let row = y * w + r.x0..y * w + r.x1;
+            for (d, s) in px[row.clone()].iter_mut().zip(&top.px[row]) {
+                if s[3] > 0.0 {
+                    blend(d, *s, 1.0);
+                }
+            }
+        }
+        let written = over.map_or(written, |r| spare::add(written, r));
+        let drawn = (std::mem::replace(&mut top.px, px), top.written.replace(written));
+        self.give(drawn);
     }
 
     /// `px`, run through `color` steps first and `m` last, over the layer below in `area`, through the clips

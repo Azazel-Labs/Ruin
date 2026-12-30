@@ -197,6 +197,92 @@ fn what_draws_after_a_backdrop_is_not_in_it() {
     assert_eq!(img.pixel(20, 20), [0, 0, 0, 255]);
 }
 
+/// The ways an element draws in layers of its own, each with what makes it one.
+const OWN_LAYERS: [&str; 8] = [
+    "mask: linear-gradient(#000, #000)",
+    "mask: linear-gradient(90deg, #000, transparent)",
+    "filter: blur(1px)",
+    "mix-blend-mode: difference",
+    "isolation: isolate; opacity: 0.5",
+    "mask: linear-gradient(#000, transparent); filter: invert(1)",
+    "mask: linear-gradient(#000, transparent); mix-blend-mode: difference",
+    "mask: linear-gradient(#000, transparent); filter: hue-rotate(90deg) blur(1px); mix-blend-mode: multiply",
+];
+
+/// Glass on an element that draws in layers of its own shows what's under them all, and its mask, filter and blend mode
+/// are done to it too.
+#[test]
+fn a_backdrop_filter_reads_what_is_under_the_elements_own_layers() {
+    let (_, plain) = backdrop("invert(1)", "");
+    let (_, same) = backdrop("invert(1)", "#g { mask: linear-gradient(#000, #000) }");
+    assert!(plain.pixels == same.pixels, "a mask that hides nothing changes nothing");
+    let (_, same) = backdrop("invert(1)", "#g { isolation: isolate }");
+    assert!(plain.pixels == same.pixels, "a group of its own changes nothing");
+    // Black, inverted, then inverted by the element's own filter: black again.
+    let (list, twice) = backdrop("invert(1)", "#g { filter: invert(1) }");
+    assert!(list.cmds.iter().any(|c| matches!(c, Cmd::Backdrop { own: 1, .. })));
+    assert_eq!(twice.pixel(20, 30), [0, 0, 0, 255]);
+    assert_eq!(twice.pixel(40, 30), [255, 255, 255, 255]);
+    // White glass over black, half there.
+    let (_, half) = backdrop(
+        "invert(1)",
+        "#g { mask: linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5)) }",
+    );
+    let p = half.pixel(20, 30);
+    assert!(near(p[0], 128, 2) && p[3] == 255, "{p:?}");
+    // The difference of white glass and the black under it is white, and of black glass and white white too.
+    let (_, blended) = backdrop("invert(1)", "#g { mix-blend-mode: difference }");
+    assert_eq!(blended.pixel(20, 30), [255, 255, 255, 255]);
+    assert_eq!(blended.pixel(40, 30), [255, 255, 255, 255]);
+    // What the element holds is over its glass, and masked with it.
+    let css = format!(
+        "{BASE} html {{ background: #000 }} #g {{ width: 40px; height: 40px; backdrop-filter: invert(1); mask: linear-gradient(90deg, #000 50%, transparent 50%) }} #i {{ width: 40px; height: 20px; background: #f00 }}"
+    );
+    let (_, img) = draw("<div id=\"g\"><div id=\"i\"></div></div>", &css, 60.0, 60.0);
+    assert_eq!(img.pixel(10, 10), [255, 0, 0, 255]);
+    assert_eq!(img.pixel(10, 30), [255, 255, 255, 255]);
+    assert_eq!(img.pixel(30, 10), [0, 0, 0, 255]);
+    assert_eq!(img.pixel(30, 30), [0, 0, 0, 255]);
+}
+
+/// Glass on an element that draws in layers of its own redraws in parts, and on several threads, as it does whole.
+#[test]
+fn redrawing_under_glass_in_its_own_layers_matches_a_fresh_drawing() {
+    for own in OWN_LAYERS {
+        let css = format!(
+            "{BASE} html {{ background: #fff }} i {{ display: block; height: 10px; background: #f00 }} #b {{ background: #0a0 }} #g {{ position: absolute; left: 6px; top: 4px; width: 30px; height: 20px; backdrop-filter: blur(2px) invert(1); {own} }} #h {{ width: 12px; height: 9px; background: #08f }}"
+        );
+        let html = "<i id=\"a\"></i><i id=\"b\"></i><i></i><div id=\"g\"><div id=\"h\"></div></div>";
+        let (list, _) = draw(html, &css, 64.0, 64.0);
+        for (old, new) in [("#00aa00", 0x0000ff), ("#0088ff", 0xffee00)] {
+            let mut engine = TextEngine::new();
+            let mut live = cpu::Renderer::new();
+            live.render(&list, &mut engine, None);
+            let mut changed = list.clone();
+            let at = changed
+                .cmds
+                .iter()
+                .position(|c| matches!(c, Cmd::Fill { paint: Paint::Solid(c), .. } if c.to_hex() == old))
+                .expect("the box recolored");
+            if let Cmd::Fill { paint, .. } = &mut changed.cmds[at] {
+                *paint = Paint::Solid(Color::from_hex(new));
+            }
+            let redrawn = live
+                .render(&changed, &mut engine, Some(std::slice::from_ref(&(at..at + 1))))
+                .clone();
+            let fresh = cpu::render(&changed, &mut engine);
+            assert!(
+                redrawn.pixels == fresh.pixels,
+                "{own}: {old} redrawn differs from fresh"
+            );
+            let mut threaded = cpu::Renderer::new();
+            threaded.set_jobs(crate::jobs::Pool::new(crate::jobs::Scoped(4)));
+            let threaded = threaded.render(&changed, &mut engine, None).clone();
+            assert!(threaded.pixels == fresh.pixels, "{own}: four threads differ from one");
+        }
+    }
+}
+
 /// Changing what's under a backdrop redraws it as far as it carries the change: the same as drawing anew.
 #[test]
 fn redrawing_under_a_backdrop_matches_a_fresh_drawing() {

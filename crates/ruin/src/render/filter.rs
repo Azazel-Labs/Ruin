@@ -538,7 +538,8 @@ impl Build {
     /// when it's drawn ([`PassItem::Backdrop`]), the steps run over that as late passes, and the result
     /// composites into the pass. So it's everything drawn under it: the page, canvases, effects, and in the root
     /// pass what was in the target before the page (an engine's frame, or the backdrop it was cleared to).
-    pub(crate) fn backdrop(&mut self, steps: &Arc<[FilterStep]>, animation: Option<FilterAnimationOpen>) {
+    /// The element's `own` layers around it are drawn with it as they close ([`Build::own_glass`]).
+    pub(crate) fn backdrop(&mut self, steps: &Arc<[FilterStep]>, own: u8, animation: Option<FilterAnimationOpen>) {
         if self.patch.is_some() {
             return;
         }
@@ -553,6 +554,10 @@ impl Build {
         let reach = animation
             .as_ref()
             .map_or_else(|| steps_reach(steps, scale), |a| a.reach(scale));
+        if own > 0 && self.open.len() > usize::from(own) {
+            self.own_glass(own.into(), steps, animation, reach);
+            return;
+        }
         let unit = backdrop_unit(steps, scale);
         let within = self.pass_bounds();
         let placed =
@@ -597,16 +602,7 @@ impl Build {
             end: copy + 1,
             through,
         });
-        if let Some(animation) = animation {
-            self.animated_filter_passes(copy, b.map(|v| v as f32), view, scale, animation);
-        } else {
-            self.layer_texels += texels(b);
-            // A backdrop isn't patched: its log is left.
-            let mut log = FilterLog::new(self.index, steps, scale);
-            if let Some((cur, m)) = self.run_steps(copy, b, steps, scale, 1.0, view, &mut log) {
-                self.layer_composite(cur, rect_of(cur.bounds), m);
-            }
-        }
+        self.backdrop_passes(copy, steps, animation, (b, view, scale));
         let end = self.passes.len();
         for p in &mut self.passes[copy..end] {
             p.late = true;
@@ -625,6 +621,27 @@ impl Build {
                 steps: steps.clone(),
                 reshaped: false,
             });
+        }
+    }
+
+    /// Runs `steps` over pass `copy`, what's under a backdrop in pixels `b`, for a result that shows in `view`, and
+    /// composites it into the current pass. Their lengths are `scale` times theirs.
+    pub(crate) fn backdrop_passes(
+        &mut self,
+        copy: usize,
+        steps: &Arc<[FilterStep]>,
+        animation: Option<FilterAnimationOpen>,
+        (b, view, scale): ([i32; 4], [i32; 4], f32),
+    ) {
+        if let Some(animation) = animation {
+            self.animated_filter_passes(copy, b.map(|v| v as f32), view, scale, animation);
+            return;
+        }
+        self.layer_texels += texels(b);
+        // A backdrop isn't patched: its log is left.
+        let mut log = FilterLog::new(self.index, steps, scale);
+        if let Some((cur, m)) = self.run_steps(copy, b, steps, scale, 1.0, view, &mut log) {
+            self.layer_composite(cur, rect_of(cur.bounds), m);
         }
     }
 

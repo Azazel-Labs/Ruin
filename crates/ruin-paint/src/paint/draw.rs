@@ -89,10 +89,10 @@ impl<'a> Builder<'a> {
         // A blend mode draws it into a layer too, mixed with what's under it as the layer's composited.
         let (opacity, faded, boxed_parent) = self.fade_around(layout.boxes[i].node, style);
         let blend = style.mix_blend_mode;
-        // A view transition's two pictures of one thing add up in a layer of their own.
-        let pair = (self.media.view_transition.as_ref()).is_some_and(|v| v.pairs.contains(&layout.boxes[i].node));
-        let layer = opacity < 1.0 || faded || blend != BlendMode::Normal || pair;
-        let isolated = style.isolation == Isolation::Isolate || blend != BlendMode::Normal || pair;
+        // So are a view transition's two pictures of one thing, which add up in one.
+        let mixed = self.mixed(layout.boxes[i].node, style);
+        let layer = opacity < 1.0 || faded || mixed;
+        let isolated = style.isolation == Isolation::Isolate || mixed;
         let layer_at = self.cmds.len();
         if layer {
             self.cmds.push(match isolated {
@@ -642,7 +642,36 @@ impl<'a> Builder<'a> {
             return None;
         }
         let steps = filter_steps(&style.backdrop_filter, &self.ctx(style), style.color);
-        (animated || !steps.is_empty()).then_some(Cmd::Backdrop { rect, steps })
+        (animated || !steps.is_empty()).then(|| Cmd::Backdrop {
+            rect,
+            steps,
+            own: self.own_layers(node, style),
+        })
+    }
+
+    /// Whether box `node` draws into a layer of its own whatever its opacity: it has a blend mode, or is one of a view
+    /// transition's two pictures of a thing.
+    fn mixed(&self, node: NodeId, style: &ComputedStyle) -> bool {
+        style.mix_blend_mode != BlendMode::Normal
+            || (self.media.view_transition.as_ref()).is_some_and(|v| v.pairs.contains(&node))
+    }
+
+    /// How many layers box `node` opens around its decor for itself, between its transform and what it draws: one each
+    /// for a blend mode (or `isolation: isolate` where it fades), a mask and a filter.
+    fn own_layers(&self, node: NodeId, style: &ComputedStyle) -> u8 {
+        // The page's canvas is drawn in the root's, before its glass.
+        if page_canvas::root_and_body(self.tree, self.atoms).0 == Some(node) {
+            return 0;
+        }
+        let faded = || {
+            let (opacity, faded, _) = self.fade_around(node, style);
+            opacity < 1.0 || faded
+        };
+        let layer = self.mixed(node, style) || (style.isolation == Isolation::Isolate && faded());
+        [layer, self.masks(node, style), self.box_filter(node, style).is_some()]
+            .into_iter()
+            .map(u8::from)
+            .sum()
     }
 
     /// Whether box `node` draws nothing of its own however it's laid out: no background, border, shadow or

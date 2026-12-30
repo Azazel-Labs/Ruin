@@ -118,6 +118,8 @@ i { display: block; }
 #dropshadow i { position: absolute; left: 20px; top: 20px; width: 30px; height: 30px; filter: drop-shadow(10px 10px 0 #00aa00); }
 #backdrop { background: #f00; }
 #backdrop i { position: absolute; inset: 0; backdrop-filter: invert(1); }
+#maskedglass { background: #f00; }
+#maskedglass i { position: absolute; inset: 0; backdrop-filter: invert(1); mask-image: linear-gradient(#000, #000); }
 #blend i { position: absolute; inset: 10px; background: #f00; }
 #blend i i { inset: 0; mix-blend-mode: difference; }
 #opacity { background: #0000ff; opacity: 0.5; }
@@ -280,6 +282,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="blur"><i class="g" data-color="c #06ac06~24; 24 10 #d7f2d7~24"></i></div>
 <div class="t" id="dropshadow"><i class="u" data-color="c #0000ff; 35 35 #00aa00"></i></div>
 <div class="t" id="backdrop" data-color="c #00ffff"><i></i></div>
+<div class="t" id="maskedglass" data-color="c #00ffff"><i></i></div>
 <div class="t" id="blend"><i><i data-color="c #000000"></i></i></div>
 <div class="t" id="opacity" data-color="c #7474f4~4"></div>
 <!-- Red for half a second, then green, once. It plays while it's in view, so it's near the top. -->

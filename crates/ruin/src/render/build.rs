@@ -103,6 +103,10 @@ pub(crate) struct Build {
     pub(crate) filter_logs: Vec<FilterLog>,
     /// The backdrops drawn, for [`PassItem::Backdrop`].
     pub(crate) backdrops: Vec<BackdropPasses>,
+    /// The glass of the elements whose own layers are open, innermost last ([`Build::own_glass`]), and the instance
+    /// after what the last drew as a layer closed.
+    pub(crate) glass: Vec<glass::Glass>,
+    pub(crate) glass_until: u32,
     /// The clips opened inside a transform, in order, each with whether its bounds were worked out through that
     /// transform (a clip's) or are those around it (a fade's, or a clip's in a transform that moves): a patch that
     /// moves a transform works them out again ([`RenderCore::move_clips`]) instead of building everything again.
@@ -398,6 +402,8 @@ impl Build {
             animated_filters: Vec::new(),
             filter_logs: Vec::new(),
             backdrops: Vec::new(),
+            glass: Vec::new(),
+            glass_until: 0,
             clips_through,
             masks_through: Vec::new(),
             backdrops_through: Vec::new(),
@@ -505,8 +511,9 @@ impl Build {
         let filter = filter_of(list, i);
         match (motion, filter) {
             (_, Some(k)) => match cmd {
-                Cmd::Backdrop { steps, .. } => {
-                    self.backdrop(steps, Some(FilterAnimationOpen::new(k, &list.tracks[k], list.time)))
+                Cmd::Backdrop { steps, own, .. } => {
+                    let open = FilterAnimationOpen::new(k, &list.tracks[k], list.time);
+                    self.backdrop(steps, *own, Some(open));
                 }
                 _ => self.push_animated_filter(k, &list.tracks[k], list.time),
             },
@@ -520,10 +527,12 @@ impl Build {
         }
         self.moving = false;
         self.close_sheet();
+        // A layer's transition isn't its glass's, which is drawn as it closes.
+        let first_tagged = first.max(std::mem::take(&mut self.glass_until));
         let track = if filter.is_some() { 0 } else { track_of(list, owner) };
         if track != 0 {
             let end = self.hot.len();
-            tag(&mut self.hot[first as usize..end], track);
+            tag(&mut self.hot[first_tagged as usize..end], track);
         }
         // A `PushOpacity` fades by the transition tied to it.
         if let (Cmd::PushOpacity { .. }, true) = (cmd, track != 0) {

@@ -293,43 +293,31 @@ impl Build {
         true
     }
 
-    /// Closes the innermost layer and composites it into its parent.
-    pub(crate) fn pop_layer(&mut self) {
-        let (index, opacity, drawn, cmd) = self.open.pop().expect("a layer is open");
-        let blend = self.blends.pop().unwrap_or_default();
+    /// The whole pixels of a layer that drew in `drawn`, inside the current pass, or `None` when there are none.
+    pub(crate) fn drawn_pixels(&self, drawn: Bounds) -> Option<[i32; 4]> {
         if is_empty(drawn) {
-            return;
+            return None;
         }
-        let parent_bounds = self.pass_bounds();
         // Inside a transform that moves, what it draws can be anywhere in its clips.
-        let b = if self.in_motion() {
-            match self.clip_pass_bounds() {
-                Some(b) => b,
-                None => return,
-            }
-        } else {
-            [
-                (drawn[0].floor() as i32).max(parent_bounds[0]),
-                (drawn[1].floor() as i32).max(parent_bounds[1]),
-                (drawn[2].ceil() as i32).min(parent_bounds[2]),
-                (drawn[3].ceil() as i32).min(parent_bounds[3]),
-            ]
-        };
-        if b[2] <= b[0] || b[3] <= b[1] {
-            return;
+        if self.in_motion() {
+            return self.clip_pass_bounds();
         }
-        self.passes[index].bounds = b;
-        self.passes[index].composited = true;
-        self.layer_texels += texels(b);
-        if blend != BlendMode::Normal {
-            self.blended_composite(index, opacity, blend, b, cmd);
-            return;
-        }
-        // The composite isn't clipped: the layer's contents were, as they were drawn (as in cpu.rs).
-        let saved = self.clip;
-        self.clip = 0;
+        let b = [
+            drawn[0].floor() as i32,
+            drawn[1].floor() as i32,
+            drawn[2].ceil() as i32,
+            drawn[3].ceil() as i32,
+        ];
+        let b = intersect_px(b, self.pass_bounds());
+        (b[2] > b[0] && b[3] > b[1]).then_some(b)
+    }
+
+    /// Composites layer pass `index`, over pixels `b`, into the current pass, and returns its instance if it's drawn at
+    /// all. It isn't clipped: the layer's contents were, as they were drawn (as in cpu.rs).
+    pub(crate) fn whole_layer(&mut self, index: usize, b: [i32; 4], opacity: f32) -> Option<u32> {
+        let saved = std::mem::take(&mut self.clip);
         let instance = self.hot.len() as u32;
-        let rect = [b[0] as f32, b[1] as f32, (b[2] - b[0]) as f32, (b[3] - b[1]) as f32];
+        let rect = rect_of(b);
         self.push(
             Instance {
                 kind: LAYER,
@@ -337,12 +325,31 @@ impl Build {
                 param: opacity,
                 ..Instance::default()
             },
-            [rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]],
+            b.map(|v| v as f32),
         );
         self.clip = saved;
-        if !self.composite(PassItem::Layer(index, instance), instance) {
+        self.composite(PassItem::Layer(index, instance), instance)
+            .then_some(instance)
+    }
+
+    /// Closes the innermost layer and composites it into its parent.
+    pub(crate) fn pop_layer(&mut self) {
+        let (index, opacity, drawn, cmd) = self.open.pop().expect("a layer is open");
+        let blend = self.blends.pop().unwrap_or_default();
+        if is_empty(drawn) {
             return;
         }
+        let Some(b) = self.drawn_pixels(drawn) else { return };
+        self.passes[index].bounds = b;
+        self.passes[index].composited = true;
+        self.layer_texels += texels(b);
+        if blend != BlendMode::Normal {
+            self.blended_composite(index, opacity, blend, b, cmd);
+            return;
+        }
+        let Some(instance) = self.whole_layer(index, b, opacity) else {
+            return;
+        };
         if let Some(r) = self.records.get_mut(cmd) {
             r.first = instance;
             r.count = 1;

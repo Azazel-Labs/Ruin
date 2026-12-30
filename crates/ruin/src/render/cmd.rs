@@ -459,10 +459,10 @@ impl Build {
                 self.blends.push(*blend);
             }
             Cmd::PushFilter(steps) => self.push_filter(steps),
-            Cmd::PopFilter => self.pop_filter(),
+            Cmd::PopFilter => self.close_filter(),
             Cmd::PushProjection(h) => self.push_projection(h),
             Cmd::PopProjection => self.pop_projection(),
-            Cmd::Backdrop { steps, .. } => self.backdrop(steps, None),
+            Cmd::Backdrop { steps, own, .. } => self.backdrop(steps, *own, None),
             Cmd::PushOpacity { opacity } => {
                 // A record of its own, that the shader multiplies the alpha of what's inside by (`ruin_vertex` in
                 // paint.wgsl): no pass. Its transition is the one tied to it, which `build` gives it.
@@ -533,11 +533,13 @@ impl Build {
                 self.mask_content();
             }
             Cmd::PopMask => {
+                self.close_over_glass();
                 self.end_mask_fade();
                 self.pop_mask();
             }
             Cmd::PopLayer => {
                 if self.open.len() > 1 {
+                    self.close_over_glass();
                     self.pop_layer();
                 }
             }
