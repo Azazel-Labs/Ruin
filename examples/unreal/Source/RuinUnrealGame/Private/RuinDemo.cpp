@@ -102,9 +102,11 @@ void URuinDemo::Tick(float DeltaTime)
 	if (FParse::Param(FCommandLine::Get(), TEXT("RuinPanels")))
 	{
 		// What needs no picture, so it runs with -nullrhi too.
-		FString Pages;
-		if (!CheckRuinPages(GetWorld(), Pages)) { return; }
-		const FString Wrong = Pages + CheckRuinBinding(GetWorld()) + CheckRuinControls(GetWorld()) + CheckRuinPanels(GetWorld())
+		static FString Pages, Reload;
+		static bool bPages = false;
+		bPages = bPages || CheckRuinPages(GetWorld(), Pages);
+		if (!bPages || !CheckRuinReload(GetWorld(), Reload)) { return; }
+		const FString Wrong = Pages + Reload + CheckRuinBinding(GetWorld()) + CheckRuinControls(GetWorld()) + CheckRuinPanels(GetWorld())
 			+ CheckRuinReader(GetWorld());
 		UE_LOG(LogRuinDemo, Display, TEXT("RUIN PANELS: %s"), Wrong.IsEmpty() ? TEXT("PASS") : *(TEXT("FAIL: ") + Wrong));
 		ExitAfterChecks(Wrong.IsEmpty());

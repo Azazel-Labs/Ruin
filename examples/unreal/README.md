@@ -671,7 +671,7 @@ It binds a page to an object with a member and a function of every kind, points 
 and presses their buttons with the pointer and a gamepad, and works a lever, a button and a gauge that the game draws.
 `-RuinPanels` does only that, and needs no graphics card: run it with `-nullrhi`, and look for `RUIN PANELS: PASS` and an exit
 status of 0. Without `-nullrhi` it also lays pages over one another and over a widget of Unreal's, and clicks and presses keys to
-see whose each is.
+see whose each is, and saves a page twice with the inspector open over it, which has to stay as it was.
 
 All but the inspector's comparisons also replay each page into larger RGBA8 and BGRA8 surfaces with an offset, an interior
 host clip and existing background pixels. They compare against a replay with the same clip/background at the

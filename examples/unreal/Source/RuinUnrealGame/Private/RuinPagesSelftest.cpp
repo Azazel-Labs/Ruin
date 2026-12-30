@@ -135,6 +135,117 @@ struct FRuinPagesCheck
 	int32 Frame = 0;
 	FString Wrong;
 };
+
+#if RUIN_INSPECTOR
+/** The inspector over a page whose file is saved twice: it looks just as it did, with what was picked and the row that was folded. */
+struct FRuinReloadCheck
+{
+	explicit FRuinReloadCheck(UGameViewportClient* Viewport)
+		: File(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("RuinReload.html"))), View(NewObject<URuinView>())
+	{
+		Save(TEXT("red"));
+		View->OpenPage(File);
+		View->OnReloaded.AddLambda([this] { ++Reloads; });
+		View->AddToViewport(Viewport, 30);
+	}
+	~FRuinReloadCheck()
+	{
+		View->OnReloaded.Clear();
+		View->RemoveFromViewport();
+		IFileManager::Get().Delete(*File);
+	}
+
+	void Save(const TCHAR* Color)
+	{
+		Saved = FPlatformTime::Seconds();
+		FFileHelper::SaveStringToFile(FString::Printf(TEXT("<style>body { margin: 0 } button { width: 100px; height: 40px }</style>")
+			TEXT("<div id=\"menu\"><button id=\"play\">Play</button></div><p style=\"color: %s\">A line</p>"), Color), *File);
+	}
+
+	void Press(const FKey& Key, int32 Mods = 0)
+	{
+		View->KeyOrPadInput(Key, FString(), ERuinPress::Down, Mods);
+		View->KeyOrPadInput(Key, FString(), ERuinPress::Up, 0);
+	}
+
+	void Need(bool bGood, const TCHAR* What)
+	{
+		if (!bGood) { Wrong += FString::Printf(TEXT("a reload with the inspector: %s; "), What); }
+	}
+
+	/** Whether it's done. */
+	bool Step()
+	{
+		const int32 Inspector = 1;
+		switch (++At)
+		{
+		case 1: Press(EKeys::W, 3); break;
+		case 2:
+			Seen = View->ReadPixels(Inspector);
+			Need(!Seen.IsEmpty(), TEXT("it doesn't open"));
+			// It opens picking.
+			View->PointerInput(1, 10.0f, 10.0f, 0);
+			View->PointerInput(2, 10.0f, 10.0f, 0);
+			break;
+		case 3:
+		{
+			const TArray<uint8> Now = View->ReadPixels(Inspector);
+			Need(Now != Seen, TEXT("nothing is picked"));
+			Seen = Now;
+			// To the row that this one is in, and that one folded.
+			Press(EKeys::Left);
+			Press(EKeys::Left);
+			break;
+		}
+		case 4:
+		case 5:
+		{
+			const TArray<uint8> Now = View->ReadPixels(Inspector), Page = View->ReadPixels(0);
+			Need(At == 4 ? Now != Seen : Now == Seen, At == 4 ? TEXT("no row is folded") : TEXT("it looks different after the first"));
+			Need(At == 4 || Page != SeenPage, TEXT("the page is as it was"));
+			Seen = Now;
+			SeenPage = Page;
+			Save(At == 4 ? TEXT("blue") : TEXT("green"));
+			break;
+		}
+		case 6:
+			Need(View->ReadPixels(Inspector) == Seen, TEXT("it looks different after the second"));
+			Press(EKeys::Escape);
+			break;
+		default:
+			Need(View->GetTarget(Inspector) == nullptr, TEXT("it doesn't close"));
+			return true;
+		}
+		return false;
+	}
+
+	/** Each frame. */
+	bool Tick()
+	{
+		const double Since = FPlatformTime::Seconds() - Saved;
+		// The page looks at its files twice a second.
+		if (Reloads < At - 3 && At <= 5)
+		{
+			Frame = 0;
+			if (Since < 10.0) { return false; }
+			Need(false, TEXT("the page isn't opened again"));
+			return true;
+		}
+		// Unreal has the time of a file in whole seconds: two saves in one look like one.
+		if ((At == 3 || At == 4) && Since < 1.1) { return false; }
+		return ++Frame % 4 == 0 && Step();
+	}
+
+	FString File;
+	TStrongObjectPtr<URuinView> View;
+	TArray<uint8> Seen, SeenPage;
+	int32 At = 0;
+	int32 Frame = 0;
+	int32 Reloads = 0;
+	double Saved = 0.0;
+	FString Wrong;
+};
+#endif
 }
 
 bool CheckRuinPages(UWorld* World, FString& Wrong)
@@ -150,5 +261,18 @@ bool CheckRuinPages(UWorld* World, FString& Wrong)
 	if (Frame < Each * Steps) { return false; }
 	Wrong = Check->Wrong;
 	Check.Reset();
+	return true;
+}
+
+bool CheckRuinReload(UWorld* World, FString& Wrong)
+{
+#if RUIN_INSPECTOR
+	if (!FApp::CanEverRender()) { return true; }
+	static TUniquePtr<FRuinReloadCheck> Check;
+	if (!Check) { Check = MakeUnique<FRuinReloadCheck>(World->GetGameViewport()); }
+	if (!Check->Tick()) { return false; }
+	Wrong = Check->Wrong;
+	Check.Reset();
+#endif
 	return true;
 }
