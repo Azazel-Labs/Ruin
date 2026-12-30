@@ -6850,7 +6850,7 @@ namespace Ruin
         /// <summary>
         /// Whether the page has the pointer at (`x`, `y`), in target pixels, or lets it by to what's behind it, as
         /// `ruin_document_set_takes` says: for an engine that looks for the topmost control under the mouse before it sends it
-        /// anything. Before the page's first frame it's there as a whole.
+        /// anything. Beside the page it's false. Before the page's first frame it's there as a whole.
         ///
         /// Safety:
         /// `doc` is null or a live document.

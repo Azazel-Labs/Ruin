@@ -135,8 +135,9 @@ impl Document {
     /// doesn't take here, to each of the others: so they hear their keys as one page would. It does nothing else with it, so
     /// a HUD that leaves the keyboard to the game has its keys this way too.
     pub fn access_key(&mut self, user: User, input: Input<'_>) -> Response {
+        let kept = self.keeps(user, &input);
         let r = self.press_access_key(user, &input).unwrap_or(Response::IGNORED);
-        self.as_taken(&input, r)
+        self.as_taken(kept, r)
     }
 
     /// What `input` pressed by an `accesskey`, if there is one it's of.

@@ -91,6 +91,8 @@ struct Track {
     user: User,
     pointer: Pointer,
     down: bool,
+    /// The buttons it holds down in a press that began on the page rather than beside it, by [`button_bit`].
+    on_page: u8,
     /// Where it went down, what it went down on, and what `touch-action` allows there.
     start: (f32, f32),
     origin: Option<NodeId>,
@@ -116,6 +118,11 @@ struct Track {
     /// Its last places while down, with their times, for its speed.
     samples: [(f64, f32, f32); SAMPLES],
     sampled: usize,
+}
+
+/// `button`'s bit among those a pointer holds.
+fn button_bit(button: Button) -> u8 {
+    1 << button as u8
 }
 
 /// A touch lying on text.
@@ -253,6 +260,7 @@ impl Document {
             user,
             pointer: p,
             down: false,
+            on_page: 0,
             start: (p.x, p.y),
             origin: None,
             allowed: TouchAction::AUTO,
@@ -329,6 +337,14 @@ impl Document {
     fn find_track(&self, user: User, p: &Pointer) -> Option<usize> {
         let tracks = &self.input.pointers.tracks;
         tracks.iter().position(|t| t.user == user && t.pointer.same(p))
+    }
+
+    /// Whether `user`'s pointer `p` holds `button` down, or any with `None`, in a press that began on the page.
+    pub(super) fn pressed_on_page(&self, user: User, p: &Pointer, button: Option<Button>) -> bool {
+        let held = self
+            .find_track(user, p)
+            .map_or(0, |i| self.input.pointers.tracks[i].on_page);
+        held & button.map_or(!0, button_bit) != 0
     }
 
     /// Records track `i`'s place now, if it moved, for its speed.
@@ -545,7 +561,7 @@ impl Document {
             Drag::None => {
                 let (dx, dy) = (p.x - t.start.0, p.y - t.start.1);
                 if dx.hypot(dy) < self.density.slop_px {
-                    return Response::over(self.shows_at(t.target));
+                    return Response::over(self.on_element(t.target));
                 }
                 // A touch moving along a slider moves it; one moving across it scrolls.
                 if dx.abs() > dy.abs()
@@ -761,6 +777,9 @@ impl Document {
         let i = self.track(user, p);
         let at = (p.x, p.y);
         let touch = p.kind == PointerKind::Touch;
+        if self.is_on_page(p.x, p.y) {
+            self.input.pointers.tracks[i].on_page |= button_bit(button);
+        }
         if button != Button::Primary {
             // Not the page's: no autoscroll. Taken over its elements.
             if !touch {
@@ -771,7 +790,7 @@ impl Document {
             // But a field's, with the native style: not one the app draws, whose place isn't the page's to put a menu.
             let opens = button == Button::Secondary && !self.aims(user);
             let menu = !touch && self.press_edit_menu(user, over, at, opens);
-            return Response::over(menu || self.shows_at(over));
+            return Response::over(menu || self.on_element(over));
         }
         let origin = self.under(user, p.x, p.y);
         // One aimed at an element is on nothing else drawn there: no scrollbar, handle or text.
@@ -939,9 +958,10 @@ impl Document {
             return Response::IGNORED;
         };
         self.input.pointers.tracks[i].pointer = p;
+        self.input.pointers.tracks[i].on_page &= !button_bit(button);
         if button != Button::Primary {
             let over = self.under(user, p.x, p.y);
-            return Response::over(self.shows_at(over));
+            return Response::over(self.on_element(over));
         }
         if !self.input.pointers.tracks[i].down {
             return Response::IGNORED;
@@ -1256,6 +1276,7 @@ impl Document {
             .retain(|t| t.user != user || t.pointer.kind != PointerKind::Touch);
         for t in p.tracks.iter_mut().filter(|t| t.user == user) {
             t.down = false;
+            t.on_page = 0;
             t.drag = Drag::None;
             t.list = None;
             t.list_started = false;
@@ -1285,7 +1306,7 @@ impl Document {
                 _ => KeyOutcome::Ignored,
             };
             return Response {
-                taken: focused.is_some() || self.shows_at(hovered),
+                taken: focused.is_some() || self.on_element(hovered),
                 outcome,
                 ..Response::IGNORED
             };
@@ -1297,12 +1318,12 @@ impl Document {
             Some(n) => {
                 let outcome = self.activate(user, n);
                 Response {
-                    taken: outcome != KeyOutcome::Ignored || self.shows_at(Some(n)),
+                    taken: outcome != KeyOutcome::Ignored || self.on_element(Some(n)),
                     outcome,
                     ..Response::IGNORED
                 }
             }
-            None => Response::over(self.is_backed()),
+            None => Response::IGNORED,
         }
     }
 

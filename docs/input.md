@@ -115,8 +115,13 @@ It's what `taken` says, so nothing else changes for the host. `Document::covers(
 keep a pointer there, for an engine that looks for the topmost control under the mouse before it sends anything. With
 `Everywhere`, keys and gamepad buttons that the page had no use for are still yours, so Escape can close the window.
 
+**Beside the page is yours.** A page smaller than your window, a panel in its corner say, leaves you the pointer past its edges,
+whatever its background and with a modal dialog open too. Only a press that began on the page is the page's until it's let go,
+wherever the pointer goes with it. For a dialog that nothing in the window may be clicked beside, give its page the whole window.
+
 **A row of text takes clicks beside its words too,** as in a browser: a heading is a block, as wide as what it's in. In a HUD,
-put `pointer-events: none` on what's only looked at, or on `body`, and `pointer-events: auto` on the panels.
+put `pointer-events: none` on what's only looked at, or on `body`, and `pointer-events: auto` on the panels. For a page with a
+background that clicks should go through, put it on the element that has the background: on `html`, if that's the one.
 
 From C they're `ruin_document_set_takes(doc, RUIN_TAKES_EVERYWHERE)` and `ruin_document_covers`.
 

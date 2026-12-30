@@ -694,8 +694,10 @@ impl Document {
     /// Takes an input event of `user`'s: see [`Input`] for each. The live frame (from the last
     /// [`Document::update`]) is what's hit; update again to see what changed.
     pub fn input(&mut self, user: User, input: Input<'_>) -> Response {
+        // Before it does anything: a click can close the dialog that keeps it.
+        let kept = self.keeps(user, &input);
         if self.types_access_key(user, &input) {
-            return self.as_taken(&input, Response::taken(KeyOutcome::Ignored));
+            return self.as_taken(kept, Response::taken(KeyOutcome::Ignored));
         }
         let mut r = self.take_input(user, input);
         if !r.taken
@@ -704,7 +706,7 @@ impl Document {
         {
             r = pressed;
         }
-        self.as_taken(&input, r)
+        self.as_taken(kept, r)
     }
 
     fn take_input(&mut self, user: User, input: Input<'_>) -> Response {
@@ -1007,7 +1009,12 @@ impl Document {
                 self.set_pressed(user, target);
             }
         }
-        Response::over(self.shows_at(target))
+        Response::over(self.on_element(target))
+    }
+
+    /// Whether `hit`, what the pointer's on, is an element that sits on the page.
+    fn on_element(&self, hit: Option<NodeId>) -> bool {
+        hit.is_some_and(|n| !self.fills_page(n))
     }
 
     /// Whether `node` is the root element or the body, which fill the page rather than sit on it.

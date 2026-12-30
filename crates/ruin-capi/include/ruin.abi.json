@@ -3186,7 +3186,7 @@
     {
      "kind": "function",
      "name": "ruin_document_covers",
-     "docs": "Whether the page has the pointer at (`x`, `y`), in target pixels, or lets it by to what's behind it, as\n`ruin_document_set_takes` says: for an engine that looks for the topmost control under the mouse before it sends it\nanything. Before the page's first frame it's there as a whole.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Whether the page has the pointer at (`x`, `y`), in target pixels, or lets it by to what's behind it, as\n`ruin_document_set_takes` says: for an engine that looks for the topmost control under the mouse before it sends it\nanything. Beside the page it's false. Before the page's first frame it's there as a whole.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "x", "type": "f32"},
