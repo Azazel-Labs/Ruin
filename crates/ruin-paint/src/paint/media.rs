@@ -464,6 +464,13 @@ impl Media {
         !self.looks.is_empty() && style.look().is_some_and(|name| self.looks.contains(name))
     }
 
+    /// Whether any transition of `node`'s is in `tracks`.
+    #[inline]
+    pub(crate) fn has_tracks(&self, node: NodeId) -> bool {
+        let at = self.tracks.partition_point(|t| t.node < node);
+        self.tracks.get(at).is_some_and(|t| t.node == node)
+    }
+
     /// Where `node`'s transition of `p` is in `tracks`, if it has one running.
     #[inline]
     pub fn track(&self, node: NodeId, p: Animatable) -> Option<usize> {
@@ -775,8 +782,9 @@ pub(crate) fn attach_tracks(
             .into_iter()
             .chain(
                 bc.filter(|_| t.property.radius_corner().is_some())
-                    .into_iter()
-                    .map(|bc| bc.outline.range()),
+                    .map(|bc| bc.outline.range())
+                    // (No corner's: one more link in this chain would cost every track.)
+                    .or_else(|| on_canvas.then(|| index.canvas_ahead.clone())),
             )
             .chain(
                 // SVG and Lottie content has its own geometry and viewport clips. Only an
@@ -795,8 +803,7 @@ pub(crate) fn attach_tracks(
                 texts_of(t.node)
                     .filter(|_| t.property != Animatable::BoxShadow && t.property.radius_corner().is_none())
                     .flat_map(|i| index.fragments_of(i, t.node)),
-            )
-            .chain(on_canvas.then(|| index.canvas_ahead.clone()));
+            );
         // One lowered track per shadow slot, shared by its inline fragments and inset/outset draws.
         // Visit the animated node's ranges only; other animations must not scan the entire display list.
         let mut shadow_tracks = Vec::new();
