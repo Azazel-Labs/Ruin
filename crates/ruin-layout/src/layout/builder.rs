@@ -1061,6 +1061,11 @@ impl Builder<'_> {
         }) {
             return None;
         }
+        // One with a `unicode-bidi` has controls around it, or goes the way that its text says.
+        let owner = self.styles.get(leaf.owner);
+        if owner.is_none_or(|s| s.unicode_bidi != UnicodeBidi::Normal) {
+            return None;
+        }
         let (wrap, words, align, metrics, base_rtl, max_lines, wrap_style) = (
             leaf.wrap,
             leaf.words,

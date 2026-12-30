@@ -59,6 +59,22 @@ fn unicode_bidi_changes_in_place_and_match_fresh_pixels() {
     assert!(doc.diagnostics().is_empty());
 }
 
+/// A block's own `unicode-bidi` is in how its text is laid out, whatever that's changed to.
+#[test]
+fn a_block_keeps_its_unicode_bidi_when_its_text_changes() {
+    let html = "<style>.o{unicode-bidi:bidi-override;direction:rtl} .p{unicode-bidi:plaintext}</style>\
+        <p class='o' id='o'>one</p><p class='p' id='p'>one</p>";
+    let mut doc = Document::from_html("bidi.html", html);
+    for id in ["o", "p"] {
+        let block = doc.element_by_id(id).unwrap();
+        for text in ["two", "שלום, 12!", "a longer one", "אב cd"] {
+            step(&mut doc, |d| {
+                d.set_text(block, text);
+            });
+        }
+    }
+}
+
 /// The controls that order an element's text are the layout's: they're in nothing that's read from the page.
 #[test]
 fn text_put_in_order_by_unicode_bidi_reads_as_written() {
