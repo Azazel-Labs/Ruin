@@ -103,7 +103,6 @@ impl Built {
             restyled: true,
             viewport_boxes,
             marked,
-            splits: Vec::new(),
             inline: InlineBuilder::default(),
             alikes: Vec::new(),
             dead: 0,
@@ -326,11 +325,6 @@ impl Built {
             if u64::from(flow) as usize >= existing_boxes {
                 continue;
             }
-            // What's in an inline element split around a block may be in the text around it.
-            if b.built.boxes.split(flow) {
-                ok = false;
-                break;
-            }
             // An inline element that was a box for the block in it is text again without one.
             if style.display.is_inline() && b.holds(p) != Among::Blocks {
                 ok = false;
@@ -496,9 +490,6 @@ impl Built {
                 let (Some(style), Some(t)) = (styles.get(n), self.info.get(n.index()).and_then(|i| i.flow)) else {
                     return false;
                 };
-                if self.boxes.split(t) {
-                    return false;
-                }
                 let ctx = style.length_ctx(styles.root, (viewport.width, viewport.height));
                 rel.calcs.clear();
                 let mut ts = replaced.style(tree, n, styles, style, &ctx, &mut rel);
@@ -572,8 +563,6 @@ impl Built {
                         || info.trim_chain
                         || (info.clips != clips(style) && info.flow.is_some_and(|t| self.text_alone(t)))
                         || info.skipped != styles.skips.skips(n, style)
-                        // It's in the text before its blocks and after them, too.
-                        || info.flow.is_some_and(|t| self.boxes.split(t))
                         || info.flow.is_some_and(|t| {
                             !self.boxes.anchor_names_are(t, style.anchor_names())
                                 || !self.boxes.anchor_scope_is(t, style.anchor_scope())
@@ -692,10 +681,10 @@ impl Built {
         };
         for &l in &dirty {
             let leaf = &b.built.leaves[l as usize];
-            let (owner, run) = (leaf.owner, leaf.run());
+            let (owner, run) = (leaf.owner, leaf.run);
             let content = match b.retexted(l as usize) {
                 Some(c) => Some(c),
-                None => b.leaf_content(owner, &run),
+                None => b.leaf_content(owner, run),
             };
             let leaf = &mut b.built.leaves[l as usize];
             // A leaf that's now only collapsible whitespace goes away: that's a new tree.
@@ -1002,20 +991,13 @@ impl Built {
             from: again::FROM_PAGE,
             steps: steps.as_deref_mut(),
             plain: self.boxes.read_plainly(),
-            tree: Some(tree),
-            phased: None,
-            climbs: false,
         };
         let top = match again {
             Some(steps) => {
                 walk.again(steps, last_boxes);
                 None
             }
-            None => {
-                walk.phased = walk.pulled(self.doc).then_some(self.doc);
-                walk.climbs = walk.phased.is_some();
-                Some(walk.collect(self.doc, (0.0, 0.0), Holds::All))
-            }
+            None => Some(walk.collect(self.doc, (0.0, 0.0), Holds::All)),
         };
         let bottom = walk.bottom;
         let texts = walk.texts;
@@ -1023,7 +1005,6 @@ impl Built {
         if let Some(top) = top {
             out.top = top;
         }
-        self.splits_fade(tree, styles, &mut out.faded);
         out.faded.sort_unstable();
         if let Some(steps) = steps {
             steps.finish(&out);
@@ -1137,11 +1118,7 @@ impl boxes::Measure for Measurer<'_> {
             [run] if run.range.len() == leaf.content.text.len() => run,
             _ => return None,
         };
-        let alone = run.inline_box.is_some()
-            && leaf.fit().is_none()
-            && leaf.first().is_none()
-            && leaf.moves().is_none()
-            && leaf.place.is_none();
+        let alone = run.inline_box.is_some() && leaf.fit().is_none() && leaf.first().is_none() && leaf.place.is_none();
         alone.then_some(run.edges[0] + run.edges[1])
     }
 
@@ -1156,11 +1133,9 @@ impl boxes::Measure for Measurer<'_> {
         inputs: &crate::flow::LayoutInput,
         style: &crate::flow::Style,
     ) -> f32 {
-        // Lines aligned anywhere but the left move their boxes with the width, and so may `position: relative`.
+        // Lines aligned anywhere but the left move their boxes with the width.
         match self.of(kind) {
-            Some((leaf, _))
-                if leaf.bands().is_none() && leaf.moves().is_none() && leaf.align == crate::text::TextAlign::Left =>
-            {
+            Some((leaf, _)) if leaf.bands().is_none() && leaf.align == crate::text::TextAlign::Left => {
                 stretch_from(self.leaves, self.engine, inputs, kind, style)
             }
             _ => f32::INFINITY,
@@ -1217,13 +1192,11 @@ impl boxes::Measure for Measurer<'_> {
         i: usize,
     ) -> Option<crate::flow::Rect<f32>> {
         let (leaf, engine) = self.sized(kind, boxes)?;
-        let holds = leaf.held()?.by(i)?;
-        leaf.held_area(engine, width, bands, &holds)
-    }
-
-    fn moved_by(&mut self, kind: Kind, width: f32, i: usize) -> crate::flow::Point<f32> {
-        self.of(kind)
-            .map_or(crate::flow::Point::ZERO, |(leaf, _)| leaf.float_moved(width, i))
+        let span = *leaf.held()?.get(i)?;
+        if span == u32::MAX {
+            return None;
+        }
+        leaf.span_area(engine, width, bands, span as usize)
     }
 
     fn clear_bands(&mut self, kind: Kind) {

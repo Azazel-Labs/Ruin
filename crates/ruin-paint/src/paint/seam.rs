@@ -67,7 +67,7 @@ impl Builder<'_> {
             return false;
         }
         let pad = shape.inset(b.border);
-        let clips = style.clip_axes() == [true; 2] && self.clips(b, style);
+        let clips = style.clip_axes() == [true; 2];
         let hole = pad.outset(-1.0);
         let bound = shape.outset(-1.0);
         let layout = self.layout;
@@ -137,7 +137,7 @@ impl Builder<'_> {
             BgImage::Gradient(g) => {
                 g.stops.iter().all(|s| s.color.resolve(current).a >= 1.0)
                     && Tiling::of_layer(style, k, &Moved::default(), area)
-                        .place(area, &ctx, NaturalSize::default())
+                        .place(area, &ctx, None)
                         .is_some_and(|(rect, tile)| !tile.has_gaps() && (rect == area || tile.repeat == [true; 2]))
             }
             BgImage::Url(_) | BgImage::Set(_) => false,

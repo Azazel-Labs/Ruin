@@ -111,14 +111,6 @@ impl Boxes {
     }
 }
 
-/// The widths that are by a box's content.
-const BY_CONTENT: [Dimension; 4] = [
-    Dimension::auto(),
-    Dimension::fit_content(),
-    Dimension::min_content(),
-    Dimension::max_content(),
-];
-
 impl<M: Measure> View<'_, M> {
     /// Lays out leaf `n`, which has inline boxes in its text: they're its children, in the text's order. Each is
     /// sized as CSS sizes an inline box, as wide as its content but no wider than the room the text has (shrink to
@@ -202,8 +194,6 @@ impl<M: Measure> View<'_, M> {
         } else {
             crate::flow::compute_leaf_layout(inputs, style, |_, _| 0.0, measure)
         };
-        // A line keeps the margins above and below it apart, however low it is.
-        output.margins_can_collapse_through = false;
         if count > 0 && inputs.known_dimensions.width.is_none() {
             output.size.width = self.width_with_floats(n, count, &inputs, output.size.width);
         }
@@ -252,8 +242,6 @@ impl<M: Measure> View<'_, M> {
                 positioned,
             } = &mut objects;
             let mut positioned = positioned.drain(..).peekable();
-            // Those in its inline boxes, by which.
-            let mut inner = Vec::new();
             self.measure.places(kind, boxes, width, bands, places);
             // Its text may sit elsewhere beside boxes that are where they were, on another baseline of theirs.
             if self.measure.rebanded() || !boxes.is_empty() {
@@ -293,28 +281,19 @@ impl<M: Measure> View<'_, M> {
                 self.set_unrounded_layout(k, &layout);
                 if let Some((_, mut found)) = positioned.next_if(|p| p.0 == i) {
                     found.translate(layout.location);
-                    inner.push((count + i, found));
+                    output.oof_candidates.append(&mut found);
                 }
             }
             drop(positioned);
-            let first = self.node(n).len - count as u32;
-            let mut held = Vec::new();
-            for (i, found) in inner {
-                self.held_in_text(kind, boxes, width, bands, i, (left, top), found, &mut held, &mut output);
-            }
-            for (k, mut layout, mut found) in floated {
-                // Moved by the inline elements it's in, which the text beside it doesn't go by.
-                let by = self.measure.moved_by(kind, width, (layout.order - first) as usize);
-                layout.location.x += by.x;
-                layout.location.y += by.y;
+            for (k, layout, mut found) in floated {
                 self.set_unrounded_layout(k, &layout);
                 found.translate(layout.location);
-                let i = (layout.order - first) as usize;
-                self.held_in_text(kind, boxes, width, bands, i, (left, top), found, &mut held, &mut output);
+                output.oof_candidates.append(&mut found);
             }
-            if let Some(at) = &floats {
-                self.positioned_in_text(n, at, boxes, width, bands, (left, top), &mut held, &mut output);
-            }
+            let held = match &floats {
+                Some(at) => self.positioned_in_text(n, at, boxes, width, bands, (left, top), &mut output),
+                None => Vec::new(),
+            };
             // Those this box holds are placed in it, and the rest go on up.
             output.oof_positioning_area = Some(OofPositioningArea {
                 size: Size {
@@ -388,7 +367,7 @@ impl<M: Measure> View<'_, M> {
     /// `width` wide beside `bands` in its content box (at `left` and `top` in it): each where it is in the text, which
     /// is where it goes unless its insets place it (CSS 2.2 10.3.7). One that was inline goes just after the text
     /// before it, and one that was a block goes at the start of the line under that text. Those an inline element in
-    /// the text holds go to `held` with that element's box, to be placed in it, and the rest go on in `output`.
+    /// the text holds are returned with that element's box, to be placed in it, and the rest go on in `output`.
     #[allow(clippy::too_many_arguments)]
     fn positioned_in_text(
         &mut self,
@@ -398,33 +377,30 @@ impl<M: Measure> View<'_, M> {
         width: f32,
         bands: &[crate::text::Band],
         (left, top): (f32, f32),
-        held: &mut Vec<(OofPositioningArea, crate::flow::OofCandidate)>,
         output: &mut LayoutOutput,
-    ) {
+    ) -> Vec<(OofPositioningArea, crate::flow::OofCandidate)> {
         use crate::flow::{AxisStaticEdge, AxisStaticPosition};
-        use crate::layout::{BLOCK_LEVEL, EDGED};
         let kind = self.boxes.nodes[index(n)].kind;
         let first = self.node(n).len as usize - at.len();
+        let mut held = Vec::new();
         for (i, &at) in at.iter().enumerate() {
             let k = self.boxes.kids_of(n)[first + i];
             let position = self.boxes.style_at(k).position;
             if !position.is_out_of_flow() {
                 continue;
             }
-            let (block, edged) = (at & BLOCK_LEVEL != 0, at & EDGED != 0);
+            let block = at & crate::layout::BLOCK_LEVEL != 0;
             let line = self
                 .measure
-                .line_at(kind, boxes, width, bands, (at & !(BLOCK_LEVEL | EDGED)) as usize);
+                .line_at(kind, boxes, width, bands, (at & !crate::layout::BLOCK_LEVEL) as usize);
             let (x, y, rtl) = match line {
                 Some(line) if block => {
                     let x = if line.rtl { width } else { 0.0 };
-                    (x, if line.fresh && !edged { line.top } else { line.bottom }, line.rtl)
+                    (x, if line.fresh { line.top } else { line.bottom }, line.rtl)
                 }
                 Some(line) => (line.x, line.top, line.rtl),
                 None => (0.0, 0.0, false),
             };
-            let by = self.measure.moved_by(kind, width, i);
-            let (x, y) = (x + by.x, y + by.y);
             let edge = if rtl {
                 AxisStaticEdge::End
             } else {
@@ -440,53 +416,26 @@ impl<M: Measure> View<'_, M> {
                     y: AxisStaticPosition::from_edge(top + y, AxisStaticEdge::Start),
                 },
             };
-            let mut found = OofCandidates::new();
-            found.push(candidate);
-            self.held_in_text(kind, boxes, width, bands, i, (left, top), found, held, output);
-        }
-    }
-
-    /// Puts the positioned boxes `found` in box `i` in leaf `kind`'s text (as [`Measure::held_by`] counts them), or that
-    /// box itself, in `held` with the box of the inline element in the text that is their containing block, if one is,
-    /// and else in `output`. A fixed box's is the viewport, or a transformed box, never an inline element, and nothing in
-    /// the text holds one in the top layer.
-    #[allow(clippy::too_many_arguments)]
-    fn held_in_text(
-        &mut self,
-        kind: Kind,
-        boxes: &[InlineBox],
-        width: f32,
-        bands: &[crate::text::Band],
-        i: usize,
-        (left, top): (f32, f32),
-        mut found: OofCandidates,
-        held: &mut Vec<(OofPositioningArea, crate::flow::OofCandidate)>,
-        output: &mut LayoutOutput,
-    ) {
-        let holds = |c: &crate::flow::OofCandidate| c.position == crate::flow::Position::Absolute && !c.top_layer;
-        let by = found.as_slice().iter().any(holds);
-        let by = by.then(|| self.measure.held_by(kind, boxes, width, bands, i)).flatten();
-        let Some(r) = by else {
-            output.oof_candidates.append(&mut found);
-            return;
-        };
-        let area = OofPositioningArea {
-            size: Size {
-                width: r.right - r.left,
-                height: r.bottom - r.top,
-            },
-            offset: Point {
-                x: left + r.left,
-                y: top + r.top,
-            },
-        };
-        for &c in found.as_slice() {
-            if holds(&c) {
-                held.push((area, c));
-            } else {
-                output.oof_candidates.push(c);
+            // Nothing in the text holds one in the top layer.
+            let held_by = (!candidate.top_layer).then(|| self.measure.held_by(kind, boxes, width, bands, i));
+            match held_by.flatten() {
+                Some(r) => {
+                    let area = OofPositioningArea {
+                        size: Size {
+                            width: r.right - r.left,
+                            height: r.bottom - r.top,
+                        },
+                        offset: Point {
+                            x: left + r.left,
+                            y: top + r.top,
+                        },
+                    };
+                    held.push((area, candidate));
+                }
+                None => output.oof_candidates.push(candidate),
             }
         }
+        held
     }
 
     /// Places the floats in leaf `n`'s text, laid out `width` wide in formatting context `ctx`, one after the other: each
@@ -657,31 +606,13 @@ impl<M: Measure> View<'_, M> {
             .margin
             .resolve_or_zero(parent_size, |v, b| self.boxes.resolve_calc(v, b));
         let across = margin.left + margin.right;
-        let own = ks.size.width;
-        let width = self.width_by_content(k, own, room, across, parent_size);
-        let room = room.map_definite_value(|r| r - across);
-        across + width.unwrap_or_else(|| self.asked_width(k, room, parent_size))
-    }
-
-    /// How wide inline box `k` is, whose `width` is `own`, when that's by its content: in `room` less its margins
-    /// (`across`) if it's `auto` or `fit-content`, a button's own width.
-    fn width_by_content(
-        &mut self,
-        k: NodeId,
-        own: Dimension,
-        room: AvailableSpace,
-        across: f32,
-        parent_size: Size<Option<f32>>,
-    ) -> Option<f32> {
-        if own == Dimension::auto() || own == Dimension::fit_content() {
-            Some(self.shrunk_width(k, room, across, parent_size))
-        } else if own == Dimension::min_content() {
-            Some(self.asked_width(k, AvailableSpace::MinContent, parent_size))
-        } else if own == Dimension::max_content() {
-            Some(self.asked_width(k, AvailableSpace::MaxContent, parent_size))
+        let auto = ks.size.width == Dimension::auto() || ks.size.width == Dimension::fit_content();
+        let width = if auto {
+            self.shrunk_width(k, room, across, parent_size)
         } else {
-            None
-        }
+            self.asked_width(k, room.map_definite_value(|r| r - across), parent_size)
+        };
+        across + width
     }
 
     /// How wide inline box `k` is as wide as its content but no wider than `room` less its margins (`across`), unless
@@ -768,19 +699,20 @@ impl<M: Measure> View<'_, M> {
                 .margin
                 .resolve_or_zero(parent_size, |v, b| self.boxes.resolve_calc(v, b));
             let across = margin.left + margin.right;
-            let own = ks.size.width;
+            // `fit-content`, a button's own width, is what `auto` is here.
+            let auto = ks.size.width == Dimension::auto() || ks.size.width == Dimension::fit_content();
             let leaf = self.node(k).len == 0;
             // Whether it's as wide laid out as when asked its width: one with a ratio may be as wide as its height makes
             // it, and so may one with lines the other way, or one as wide as what's in it says.
             let sure = (ks.aspect_ratio.is_none() || self.boxes.is_table(k))
                 && !self.boxes.turned(k)
-                && (BY_CONTENT.contains(&own)
+                && (auto
                     || ks
                         .size
                         .width
                         .maybe_resolve(basis, |v, b| self.boxes.resolve_calc(v, b))
                         .is_some());
-            let width = self.width_by_content(k, own, room, across, parent_size);
+            let width = auto.then(|| self.shrunk_width(k, room, across, parent_size));
             let input = LayoutInput {
                 run_mode: RunMode::PerformLayout,
                 sizing_mode: SizingMode::InherentSize,

@@ -77,12 +77,6 @@ fn parts(styles: &Styles, node: NodeId, which: usize) -> Option<(&ComputedStyle,
             .any(|p| matches!(p, ContentPart::Quote(_) | ContentPart::Counter(_))))
     .then_some((style, parts))
 }
-/// The language `node` says it's in: its `lang`, or for what's outermost, the page's own.
-fn language<'a>(tree: &'a Tree, atoms: &Atoms, node: NodeId) -> Option<&'a str> {
-    let outermost = || tree.node(node).parent() == Some(tree.root());
-    attribute(tree, atoms, node, "lang").or_else(|| tree.language().filter(|_| outermost()))
-}
-
 impl Snapshot {
     fn read(tree: &Tree, atoms: &Atoms, styles: &Styles, node: NodeId) -> Self {
         let style = styles.get(node);
@@ -90,7 +84,7 @@ impl Snapshot {
             list_item: style.is_some_and(|s| s.display.is_list_item()),
             hidden: style.is_some_and(|s| s.display == Display::None),
             contained: style.is_some_and(|s| s.containment().style),
-            language: language(tree, atoms, node).map(str::to_owned),
+            language: attribute(tree, atoms, node, "lang").map(str::to_owned),
             operations: style.and_then(|s| s.counters.clone()),
             parts: std::array::from_fn(|which| {
                 parts(styles, node, which).map(|(style, content)| Part {
@@ -122,7 +116,7 @@ impl Snapshot {
             || self.operations.as_deref() != style.and_then(|s| s.counters.as_deref())
             || self.hidden != style.is_some_and(|s| s.display == Display::None)
             || self.contained != style.is_some_and(|s| s.containment().style)
-            || self.language.as_deref() != language(tree, atoms, node)
+            || self.language.as_deref() != attribute(tree, atoms, node, "lang")
         {
             return false;
         }

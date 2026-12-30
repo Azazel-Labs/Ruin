@@ -598,11 +598,9 @@ impl Document {
     /// Gives each node of `tree` its language.
     fn name_languages(&self, tree: &mut AccessTree) {
         // Most pages have a language in one place, or in none.
-        let page = self.tree.language();
-        if self.atoms.get("lang").is_none() && page.is_none() {
+        if self.atoms.get("lang").is_none() {
             return;
         }
-        let page = page.map(Arc::<str>::from);
         let mut known: FastMap<NodeId, Option<Arc<str>>> = FastMap::default();
         let root = self.tree.root();
         for n in &mut tree.nodes {
@@ -619,8 +617,6 @@ impl Document {
             if let Some((at, lang)) = said {
                 let lang = || (!lang.is_empty()).then(|| Arc::from(lang));
                 n.language = known.entry(at).or_insert_with(lang).clone();
-            } else {
-                n.language.clone_from(&page);
             }
         }
     }

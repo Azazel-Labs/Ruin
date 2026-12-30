@@ -61,15 +61,7 @@ impl Spacing {
             Spacing::WordSpacing(l) => t.word_spacing = l.resolve(font_size, ctx),
             Spacing::TabSize(TabSizeValue::Spaces(n)) => t.tab_size = TabSize::Spaces(n),
             Spacing::TabSize(TabSizeValue::Length(l)) => t.tab_size = TabSize::Px(l.resolve(font_size, ctx)),
-            Spacing::TextIndent(l, each) => {
-                (t.indent, t.indent_each_line) = (l.resolve(0.0, ctx), each);
-                t.indent_fraction = match l {
-                    Length::Percent(p) => p / 100.0,
-                    // Pixels and a fraction of the width: no other math with a percentage is taken.
-                    Length::Calc(c) if c.has_percent() => (c.resolve(100.0, ctx) - t.indent) / 100.0,
-                    _ => 0.0,
-                };
-            }
+            Spacing::TextIndent(l, each) => (t.indent, t.indent_each_line) = (l.resolve(0.0, ctx), each),
             Spacing::AlignLast(v) => t.align_last = v,
             Spacing::Justify(v) => t.justify = v,
             Spacing::WrapStyle(v) => t.wrap_style = v,
@@ -88,9 +80,7 @@ pub(super) fn copy(name: &str, s: &mut ComputedStyle, p: &ComputedStyle) -> bool
     let copy: fn(&mut TextSpacing, &TextSpacing) = match name {
         "word-spacing" => |t, p| t.word_spacing = p.word_spacing,
         "tab-size" => |t, p| t.tab_size = p.tab_size,
-        "text-indent" => |t, p| {
-            (t.indent, t.indent_each_line, t.indent_fraction) = (p.indent, p.indent_each_line, p.indent_fraction);
-        },
+        "text-indent" => |t, p| (t.indent, t.indent_each_line) = (p.indent, p.indent_each_line),
         "text-align-last" => |t, p| t.align_last = p.align_last,
         "text-justify" => |t, p| t.justify = p.justify,
         "text-wrap-style" => |t, p| t.wrap_style = p.wrap_style,
@@ -210,9 +200,9 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
                     reason: "hanging indents aren't supported",
                 }));
             }
-            if matches!(length, Length::Calc(c) if c.has_percent() && !c.is_linear()) {
+            if length.has_percent() {
                 return Err(Some(DeclError::UnsupportedValue {
-                    reason: "an indent is a length, a percentage or a sum of them, not a comparison of them",
+                    reason: "a percentage indent isn't supported: lines are built before their block's width is known",
                 }));
             }
             spacing(out, Spacing::TextIndent(length, each));
@@ -281,8 +271,8 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
                 limits[n] = if i.eat_ident("auto") {
                     None
                 } else {
-                    let v = i.integer().filter(|v| *v >= 1).ok_or(None)?;
-                    Some(v.min(i32::from(u16::MAX)) as u16)
+                    let v = i.number().filter(|v| v.fract() == 0.0 && *v >= 1.0).ok_or(None)?;
+                    Some(v.min(u16::MAX as f32) as u16)
                 };
                 n += 1;
             }

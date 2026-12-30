@@ -424,17 +424,9 @@ impl<'a> Cascader<'a> {
         Some(crate::style::transition::AnimatedValues::of(&style))
     }
 
-    /// The page's own language ([`Tree::language`]), which what's outermost in it has without a `lang`.
-    fn page_language(&self, node: NodeId) -> Option<&'a str> {
-        let tree = self.tree;
-        tree.language()
-            .filter(|_| tree.node(node).parent() == Some(tree.root()))
-    }
-
     /// Whether HTML attributes of `node`, `element`, are declarations: its language, a list's, or a table's or its cell's.
     fn hinted(&self, node: NodeId, element: &crate::dom::Element) -> bool {
         element.attr(self.lang_attr).is_some()
-            || self.page_language(node).is_some()
             || self.list_hints.applies(element)
             || self
                 .table_hints
@@ -817,7 +809,6 @@ impl<'a> Cascader<'a> {
             );
             found.into_iter().for_each(|d| ctx.report(d));
         }
-        let page_language = self.page_language(node);
         let Scratch {
             matched,
             presentation,
@@ -855,11 +846,10 @@ impl<'a> Cascader<'a> {
         // Keep their origin through rollback; applying them directly would make `revert` unable to remove them.
         let mut presentation_decls = Vec::new();
         if let Some(e) = element {
-            let own = e.attr(self.lang_attr).map(|a| (&*a.value, a.value_span));
-            if let Some((tag, span)) = own.or(page_language.map(|l| (l, crate::dom::Span::default()))) {
+            if let Some(a) = e.attr(self.lang_attr) {
                 presentation_decls.push(Declaration {
-                    decl: Decl::Spacing(props::Spacing::Language(Language::new(tag))),
-                    span,
+                    decl: Decl::Spacing(props::Spacing::Language(Language::new(&a.value))),
+                    span: a.value_span,
                     important: false,
                 });
             }
@@ -1023,15 +1013,7 @@ impl<'a> Cascader<'a> {
                         c => c.clone(),
                     };
                     // Marker boxes apply text properties, not arbitrary box layout/paint or counter operations.
-                    let mark = matches!(pseudo.content, Content::Normal) && parent.list_style_type.is_mark();
                     pseudo = crate::style::lists::marker_style(pseudo);
-                    if mark {
-                        // A picture of a bullet, not text to be spaced out.
-                        pseudo.letter_spacing = 0.0;
-                        if pseudo.text_spacing().word_spacing != 0.0 {
-                            pseudo.set_text_spacing(|s| s.word_spacing = 0.0);
-                        }
-                    }
                     pseudo.content = content;
                     pseudo.marker_image = image;
                     pseudo.marker = Some(if parent.display.is_inline() {
@@ -1039,12 +1021,6 @@ impl<'a> Cascader<'a> {
                     } else {
                         parent.list_style_position
                     });
-                    // One in a box of its own has no text to be set apart from, and a bullet reads the same either way.
-                    if pseudo.unicode_bidi == crate::style::computed::UnicodeBidi::Isolate
-                        && (mark || pseudo.marker == Some(crate::style::lists::Position::Outside))
-                    {
-                        pseudo.unicode_bidi = crate::style::computed::UnicodeBidi::Normal;
-                    }
                 }
                 self.index.counter_styles.compute(&mut pseudo);
                 self.index.font_rules.compute(&mut pseudo);

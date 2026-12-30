@@ -1,5 +1,4 @@
 use super::*;
-use crate::style::values::Color;
 
 const HTML: &str = r#"<style>
 .row { width:90px; height:25px; background:white; color:blue }
@@ -97,47 +96,4 @@ fn language_filters_match_with_serial_and_worker_cascades() {
             workers.current().unwrap().display_list
         );
     }
-}
-
-/// A page's `<meta http-equiv="content-language">` is the language of what has no `lang` around it.
-#[test]
-fn a_page_says_its_language_in_a_meta() {
-    let open = |meta: &str, lang: &str| {
-        let html = format!(
-            "<html{lang}><head>{meta}<style>p:lang(fr) {{ color: red }} p:lang('') {{ color: blue }}</style></head>\
-             <body><p id='p'><q>x</q></p><div id='d'></div></body></html>"
-        );
-        let mut doc = Document::from_html("meta.html", &html);
-        step(&mut doc, |_| {});
-        doc
-    };
-    let is = |doc: &Document| {
-        let p = doc.element_by_id("p").unwrap();
-        let style = doc.current().unwrap().styles.get(p).unwrap();
-        (style.color, style.text_spacing().language.primary().to_owned())
-    };
-    let (red, blue, black) = (Color::from_hex(0xff0000), Color::from_hex(0x0000ff), Color::from_hex(0));
-    let meta = |content: &str| format!("<meta http-equiv='Content-Language' content='{content}'>");
-    let mut doc = open(&meta(" fr-CA x"), "");
-    assert_eq!(is(&doc), (red, "fr".to_owned()));
-    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
-    assert_eq!(is(&open(&meta("fr"), " lang='en'")), (black, "en".to_owned()));
-    for none in ["fr,en", "", " "] {
-        let doc = open(&meta(none), "");
-        assert_eq!(is(&doc), (blue, String::new()), "{none:?}");
-        assert_eq!(doc.diagnostics()[0].code, "unsupported-meta");
-    }
-    // As `lang` changes, and what has it moves.
-    let (html, p, d) = (
-        doc.tree().node(doc.element_by_id("p").unwrap()).parent().unwrap(),
-        doc.element_by_id("p").unwrap(),
-        doc.element_by_id("d").unwrap(),
-    );
-    step(&mut doc, |doc| _ = doc.set_attr(html, "lang", Some("de")));
-    assert_eq!(is(&doc), (black, "de".to_owned()));
-    step(&mut doc, |doc| _ = doc.set_attr(html, "lang", None));
-    assert_eq!(is(&doc), (red, "fr".to_owned()));
-    step(&mut doc, |doc| _ = doc.set_attr(d, "lang", Some("en")));
-    step(&mut doc, |doc| doc.move_node(p, d, None).unwrap());
-    assert_eq!(is(&doc), (black, "en".to_owned()));
 }

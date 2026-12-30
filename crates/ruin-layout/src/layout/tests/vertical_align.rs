@@ -199,22 +199,3 @@ fn restyled_alignment_lays_out_as_fresh() {
         assert_same_layout(&last, &fresh, &format!("step {f}"));
     }
 }
-
-/// An inline element's box is as tall as its lines, so its line height sets where its middle, top and bottom are.
-#[test]
-fn text_is_aligned_by_its_lines_not_its_letters() {
-    let low = |align: &str, height: &str| {
-        let p = page(
-            r#"<div id="p">a<span id="s">b</span></div>"#,
-            &format!("{CSS} #s {{ vertical-align: {align}; line-height: {height} }}"),
-            fixed(400.0, 300.0),
-        );
-        let (_, b, line) = glyph(&p, "ab", 1);
-        b.y - line.baseline
-    };
-    // Lines 20px taller have 10px more over the letters and 10px more under them.
-    for (align, by) in [("text-top", 10.0), ("middle", 0.0), ("text-bottom", -10.0)] {
-        let (short, tall) = (low(align, "20px"), low(align, "40px"));
-        assert!(close(tall - short, by), "{align}: {short} {tall}");
-    }
-}

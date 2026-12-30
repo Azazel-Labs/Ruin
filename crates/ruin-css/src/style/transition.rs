@@ -1137,7 +1137,7 @@ impl AnimatedValues {
             stroke_dashoffset: style.svg.stroke_dashoffset,
             offset_distance: style.motion().distance,
             offset_rotate: style.motion().rotate,
-            clip_path: style.clip_path.path().clone(),
+            clip_path: style.clip_path.clone(),
             host_bend: style.host_bend,
             background_image: style.background_image.clone(),
             background_position: style.background_position.clone(),

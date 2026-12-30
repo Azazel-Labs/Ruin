@@ -5,7 +5,6 @@ use crate::style::{CascadeInput, Origin, RuleIndex, USER_AGENT_CSS, compute, par
 mod again;
 mod anchors;
 mod bidi;
-mod blocks_in_inline;
 mod boxes;
 mod boxes_in_boxes;
 mod breaking;
@@ -20,7 +19,6 @@ mod inline_boxes;
 mod inline_edges;
 mod lanes;
 mod leaves;
-mod moves;
 mod multicol;
 mod nested;
 mod nowrap;

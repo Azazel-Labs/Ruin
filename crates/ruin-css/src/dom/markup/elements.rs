@@ -30,10 +30,7 @@ pub const ELEMENTS: &[ElementSpec] = &[
     el("head", "Metadata; not rendered"),
     el("body", "The page's content"),
     el("title", "Document title; not rendered"),
-    el(
-        "meta",
-        "Metadata; ignored but for the page's language, `http-equiv=\"content-language\"`",
-    ),
+    el("meta", "Metadata; ignored"),
     el("link", "`rel=\"stylesheet\" href=\"...\"` loads a style sheet"),
     el("style", "An embedded style sheet"),
     el("div", "Block container"),
@@ -114,14 +111,6 @@ pub const ELEMENTS: &[ElementSpec] = &[
     el("rt", "Ruby annotation: half-size text over the base before it"),
     el("rp", "Ruby fallback parenthesis, for readers without ruby: not shown"),
     el("rb", "Ruby base: inline text, part of the base its `rt` annotates"),
-    el(
-        "bdi",
-        "Inline text run that reads in its own direction, its first letter's unless `dir` says, and leaves the text around it alone",
-    ),
-    el(
-        "bdo",
-        "Inline text run every letter of which goes the way its `dir` says",
-    ),
     el("time", "Inline text run"),
     el("label", "Inline text run"),
     el("br", "Line break"),

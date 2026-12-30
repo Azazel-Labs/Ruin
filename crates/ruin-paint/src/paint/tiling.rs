@@ -134,17 +134,29 @@ impl<'a> Tiling<'a> {
     }
 
     /// Where the image is drawn: the rect of its first tile, and on which axes it repeats; `None` when it's empty.
-    /// `natural` is what an image says of its size: nothing, for a gradient.
-    pub(crate) fn place(&self, area: Rect, ctx: &LengthCtx, natural: NaturalSize) -> Option<(Rect, Tile)> {
+    /// `natural` is an image's size, `None` for a gradient's.
+    pub(crate) fn place(&self, area: Rect, ctx: &LengthCtx, natural: Option<(f32, f32)>) -> Option<(Rect, Tile)> {
         let (size, repeat) = (self.size, self.repeat);
-        let room = (area.w, area.h);
-        let (w0, h0) = match size {
-            BgSize::Size(w, h) => {
-                let (w, h) = (w.map(|l| l.resolve(area.w, ctx)), h.map(|l| l.resolve(area.h, ctx)));
-                natural.sized(w, h, room)
+        // A gradient has no size of its own: auto, cover and contain are the area's. An image's auto is its natural
+        // size, or its shape when the other side is set, and cover and contain scale it to the area.
+        let (w0, h0) = match (size, natural.filter(|&(w, h)| w > 0.0 && h > 0.0)) {
+            (BgSize::Size(w, h), natural) => {
+                let w = w.map(|l| l.resolve(area.w, ctx));
+                let h = h.map(|l| l.resolve(area.h, ctx));
+                match (w, h, natural) {
+                    (Some(w), Some(h), _) => (w, h),
+                    (Some(w), None, Some((nw, nh))) => (w, w * nh / nw),
+                    (None, Some(h), Some((nw, nh))) => (h * nw / nh, h),
+                    (None, None, Some(n)) => n,
+                    (w, h, None) => (w.unwrap_or(area.w), h.unwrap_or(area.h)),
+                }
             }
-            BgSize::Cover => natural.fitted(true, room),
-            BgSize::Contain => natural.fitted(false, room),
+            (BgSize::Cover | BgSize::Contain, Some((nw, nh))) => {
+                let (sx, sy) = (area.w / nw, area.h / nh);
+                let s = if size == BgSize::Cover { sx.max(sy) } else { sx.min(sy) };
+                (nw * s, nh * s)
+            }
+            (BgSize::Cover | BgSize::Contain, None) => (area.w, area.h),
         };
         // `round` fits a whole number of tiles; when it's on one axis, an auto size on the other keeps the shape.
         let round = repeat.map(|r| r == BgRepeat::Round);

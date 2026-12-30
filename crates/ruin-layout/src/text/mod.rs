@@ -35,7 +35,6 @@ mod field;
 mod fonts;
 mod glyphs;
 mod ink;
-mod joined;
 mod kept;
 #[cfg(feature = "math")]
 mod math;
@@ -67,7 +66,7 @@ use kept::*;
 #[cfg(feature = "math")]
 pub(crate) use math::{MathConstants, MathShape};
 pub use standing::Standing;
-pub(crate) use standing::{Form, takes_share};
+pub(crate) use standing::{Form, joins};
 pub use system::describe_font;
 pub use trim::{FontEdges, LineTrim, TrimEdge};
 pub use woff2::font_file;
@@ -205,13 +204,6 @@ pub(crate) fn in_ranges(ranges: &Option<Ranges>, c: char) -> bool {
         let i = r.partition_point(|&(_, hi)| hi < c);
         r.get(i).is_some_and(|&(lo, _)| lo <= c)
     })
-}
-
-/// Whether text in `font` has its `c` from it. A space of a set width that it lacks is its own space, made that wide as
-/// it's shaped, rather than another font's.
-pub(crate) fn sets(font: &ShapingFont, c: char) -> bool {
-    let set = matches!(c, '\u{2000}'..='\u{200a}' | '\u{202f}' | '\u{205f}');
-    font.has_glyph(c) || (set && font.has_glyph(' '))
 }
 
 /// The font chosen for a run of text.
@@ -419,35 +411,6 @@ pub struct Line {
     pub inset: [f32; 2],
     /// Whether its paragraph runs right to left: a line too long for its room starts at the right then.
     pub rtl: bool,
-}
-
-/// The stretches of a line's `glyphs` that are of bytes `range` of the text, from the left, as their places in `glyphs`:
-/// one, unless bidirectional reordering put others among them. What has no width (a mark, a control) is in the stretch
-/// it's beside, and none of its own.
-pub fn pieces<'a>(glyphs: &'a [Glyph], range: &'a Range<usize>) -> impl Iterator<Item = Range<usize>> + 'a {
-    let mut at = 0;
-    std::iter::from_fn(move || {
-        let (mut start, mut wide) = (None, false);
-        while let Some(g) = glyphs.get(at) {
-            let within = range.contains(&(g.cluster as usize));
-            if within {
-                start.get_or_insert(at);
-                wide |= g.advance != 0.0;
-            } else if g.advance != 0.0 {
-                if wide {
-                    break;
-                }
-                start = None;
-            }
-            at += 1;
-        }
-        let mut end = at;
-        // Without what comes after its last.
-        while wide && !range.contains(&(glyphs[end - 1].cluster as usize)) {
-            end -= 1;
-        }
-        start.filter(|_| wide).map(|start| start..end)
-    })
 }
 
 impl Line {
@@ -979,7 +942,7 @@ impl SharedFonts<'_> {
             strut: metrics.strut,
             base_rtl,
         };
-        let has = sets;
+        let has = |f: &ShapingFont, c| f.has_glyph(c);
         run.features.append_to(&mut worker.shaper, run.range.clone());
         paragraph::layout_into(&mut worker.shaper, text, &spans, &[list], &style, has, &mut worker.laid);
         worker.shaper.features.clear();

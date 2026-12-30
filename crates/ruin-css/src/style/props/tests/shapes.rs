@@ -150,39 +150,6 @@ fn shape_commands_end_and_curve_where_they_say() {
 }
 
 #[test]
-fn a_clip_takes_four_edges_with_commas_or_without() {
-    let clip = |v: &str| match &parse_str("clip", v).ok()?[..] {
-        [Decl::Clip(v)] => Some(v.as_deref().copied()),
-        other => panic!("{v}: {other:?}"),
-    };
-    let px = |v| LengthAuto::Length(Length::Px(v));
-    let em = LengthAuto::Length(Length::Em(2.0));
-    let edges = Some(Some([px(-1.0), LengthAuto::Auto, em, px(0.0)]));
-    assert_eq!(clip("auto"), Some(None));
-    for v in [
-        "rect(-1px, auto, 2em, 0)",
-        "rect(-1px auto 2em 0)",
-        "RECT( -1px ,auto,2em , 0 )",
-    ] {
-        assert_eq!(clip(v), edges, "{v}");
-    }
-    for v in [
-        "none",
-        "rect()",
-        "rect(1px, 2px, 3px)",
-        "rect(1px, 2px, 3px, 4px, 5px)",
-        "rect(1px, 2px, 3px, 4px,)",
-        "rect(1px, 2px 3px, 4px)",
-        "rect(1px 2px, 3px 4px)",
-        "rect(1, 2, 3, 4)",
-        "rect(10%, auto, auto, auto)",
-        "inset(1px)",
-    ] {
-        assert_eq!(clip(v), None, "{v}");
-    }
-}
-
-#[test]
 fn a_clip_path_takes_a_box_or_a_shape_in_one() {
     let clip = |v: &str| match &parse_str("clip-path", v).ok()?[..] {
         [Decl::ClipPath(v)] => Some(v.clone()),

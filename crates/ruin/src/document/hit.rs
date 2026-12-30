@@ -78,9 +78,7 @@ impl Document {
                 [Item::Text(t)] => {
                     let t = &frame.layout.texts[t];
                     let (_, y) = t.from_page(x - t.rect.x, y - t.rect.y);
-                    !t.is_moved()
-                        && t.paragraph.lines.iter().all(|l| y < l.top || y >= l.top + l.height)
-                        && !t.rect.contains(x, y)
+                    t.paragraph.lines.iter().all(|l| y < l.top || y >= l.top + l.height) && !t.rect.contains(x, y)
                 }
                 _ => false,
             }
@@ -98,7 +96,7 @@ impl Document {
             let line = p.lines.iter().find(|l| y >= l.top && y < l.top + l.height);
             // Beside every line and outside its box nothing of it is hit, which is so of most texts a pointer
             // passes over: they're passed over without reading their spans.
-            if line.is_none() && !inside && !t.is_moved() {
+            if line.is_none() && !inside {
                 return None;
             }
             let spans = &t.content.spans;
@@ -116,16 +114,11 @@ impl Document {
             let g = p
                 .lines
                 .iter()
-                .filter(|l| t.is_moved() || (y >= l.top && y < l.top + l.height))
+                .filter(|l| y >= l.top && y < l.top + l.height)
                 .find_map(|line| {
                     let shift = t.shift(line);
                     p.glyphs[line.glyphs.clone()]
                         .iter()
-                        .filter(|g| {
-                            // Off its line, where `position: relative` moves it.
-                            let y = y - t.moved(g.cluster as usize).1;
-                            y >= line.top && y < line.top + line.height
-                        })
                         .find(|g| x >= g.x + shift && x < g.x + shift + g.advance)
                 })?;
             let at = g.cluster as usize;
@@ -416,14 +409,6 @@ impl Document {
         // A fixed box the host starts or stops placing is on the page, or holds its place in the window.
         if was.is_some() != offset.is_some() && self.page_scroll != (0.0, 0.0) {
             self.follow_page();
-        }
-        // What's in it is drawn with it from now on.
-        if let Some(n) = self.tree.get_mut(node)
-            && offset.is_some()
-            && !n.placed
-        {
-            n.placed = true;
-            self.layouter.read_anew();
         }
         self.tree.touch(node, crate::dom::Touch::Changed);
         // Each node once: the list is sorted and deduplicated as the update takes it.

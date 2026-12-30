@@ -487,16 +487,3 @@ fn restyled_word_breaking_lays_out_as_fresh() {
         assert_same_layout(&last, &fresh, &format!("step {f}"));
     }
 }
-
-/// The margins above and below a line stay apart, however low it is, and those around a block with no line meet.
-#[test]
-fn a_line_of_no_height_keeps_margins_apart() {
-    let p = page(
-        r#"<div id="a"></div><p>text</p><div id="b"></div><p><i style="display: inline-block; vertical-align: top"></i></p><div id="c"></div><p></p>
-        <div id="d"></div>"#,
-        "body { margin: 0 } div { height: 5px } p { margin: 10px 0; line-height: 0; font-size: 10px }",
-        fixed(400.0, 300.0),
-    );
-    let y = |id| p.by_id(id).rect.y;
-    assert_eq!((y("a"), y("b"), y("c"), y("d")), (0.0, 25.0, 50.0, 65.0));
-}

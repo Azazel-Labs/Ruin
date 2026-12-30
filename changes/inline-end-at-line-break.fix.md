@@ -1,1 +1,0 @@
-An inline element whose text ends with a line break ends on the line that it breaks: its end padding and border are drawn there, and no longer make an empty line after it. Preserved spaces at the end of a line are in the background of the element around them.

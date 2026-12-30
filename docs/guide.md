@@ -442,7 +442,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   a drop cap, the lines beside it going around it. It takes `color`, `opacity`, `float`, and the font, text, background,
   margin, padding and border properties; anything else is a warning.
   `::first-line` styles a block's first line of text, wherever it breaks. It takes `color`, the font, text and
-  background properties, `letter-spacing`, `word-spacing`, `line-height` and `vertical-align`.
+  background properties, `letter-spacing`, `word-spacing` and `line-height`.
   `::placeholder` styles a text field's placeholder (`input::placeholder { color: #8a8a8a; font-style: italic }`), and
   `::selection` the text a user selected, on the page or in a field. With its `color` or `background-color` set, a
   selection shows only what the page says; with neither, it's in the user's own color. `::highlight(name)` styles text
@@ -480,13 +480,12 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   Marker text paint transitions/keyframes and nested `::before::marker` / `::after::marker` work. See [status and browser differences](lists.md).
 - **Tables:** `<table>` with its captions, columns, row groups, `colspan` and `rowspan`, or `display: table` and the rest
   of its family on any element; `border-collapse`, `border-spacing`, `caption-side`, `empty-cells`,
-  `table-layout: auto | fixed` and `visibility: collapse`. Columns are as wide as what's in them needs. A table's
-  `overflow` cuts what's in its cells, not its captions, and never scrolls it: put it in a box that does. See
+  `table-layout: auto | fixed` and `visibility: collapse`. Columns are as wide as what's in them needs. See
   [tables](tables.md).
 - **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | ruby | ruby-text | math | none` and `display: -ruin-layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
   flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), `order` for flex and grid items, grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`, `grid`,
   `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
-  grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering), `unicode-bidi`,
+  grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering),
   logical properties (`margin-inline`, `padding-block`, `inset-inline-start`, `border-inline-end`, `inline-size`,
   `border-start-end-radius` and the rest), whose sides follow `writing-mode` and `direction`, `writing-mode`
   (`vertical-rl` and `vertical-lr` columns for Chinese, Japanese and Korean, with `text-orientation` standing
@@ -523,7 +522,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `float: left | right` and `clear` (blocks and formatting contexts
   go around floats, and text wraps around them: around a float's whole box, or with `shape-outside` its shape, which is
   a circle, a polygon, a path, the box's rounded corners or what's opaque of a gradient, an image or an `image-set()`, `shape-margin`
-  away; one in the middle of text goes beside the line it's met in; a `br` with `clear` has what's after it go on under them), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers),
+  away; one in the middle of text goes beside the line it's met in), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers),
   and `content-visibility: visible | auto | hidden` with `contain-intrinsic-size` (and `-width`, `-height`, `-inline-size` and `-block-size`), which
   leave what's in a box out of layout and drawing while nobody sees it (see [Long pages](#long-pages)). A change inside an absolutely positioned box with a set width and
   height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
@@ -563,7 +562,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `luminosity`, and `plus-lighter`, the sum of the two) draws an element as a layer and mixes it with what's under it, on the CPU and GPU alike
   (`examples/blend.html` shows every mode). On an inline element (a `span` in a paragraph) it fades
   its text, decorations, line fragments, the inline elements in it and the boxes it holds, still or animated. What
-  such an element can't use (a transform, a size, a filter, a clip path or mask, `isolation`)
+  such an element can't use (a transform, a size, a filter, a clip path or mask, `isolation`, relative insets)
   `ruin check` reports; make it `display: inline-block` to give it a box. `filter` (blur, drop shadows, and the color functions, run
   together as one matrix) draws into a pass the size of the element, a blur in two more (a big blur, four pixels or more, in four, at
   a fraction of the size, animated or not). `backdrop-filter` runs the
@@ -794,8 +793,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `view-box`. A box alone clips to that box, with its `border-radius`. They're evaluated exactly per
   pixel, sharp at any zoom, with no atlas memory (a clip of more than 8 parts is drawn as a mask, and so is a
   `path()` or svg `clipPath` that isn't zoomed in, which is as sharp). See
-  `examples/achievements.html`, whose badges morph between shapes. The older `clip: rect(0, 40px, 20px, 0)` works on
-  boxes that are `absolute` or `fixed`, as in a browser, beside a `clip-path` if there is one. It doesn't animate.
+  `examples/achievements.html`, whose badges morph between shapes.
 - **Masks:** `mask` or `mask-image` on boxes, with a gradient or `url(#id)` of an svg `mask`, one layer of it:
   a gradient is placed and tiled by `mask-position`, `mask-size` and `mask-repeat` in its `mask-origin` box,
   cut to its `mask-clip` box (or not, with `no-clip`), and masks by its alpha or, with `mask-mode: luminance`,
@@ -828,14 +826,13 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   ones included: BC1–BC5 and BC7 stay compressed on a GPU that reads them, and BC6H, ETC2, EAC, ASTC and PVRTC are
   decoded on load; KTX2 compressed with Zstandard or zlib too, but not Basis Universal; a camera's EXIF orientation turned upright, as browsers show it, unless
   `image-orientation: none` asks for the pixels as the file stores them), sized by its `width` and `height` attributes, its CSS size or the image's own,
-  keeping the image's shape when only one is given, or when `max-width` and the like limit it. `object-fit` (`fill`, `contain`, `cover`, `none`,
+  keeping the image's shape when only one is given. `object-fit` (`fill`, `contain`, `cover`, `none`,
   `scale-down`, and `cover scale-down`, which covers at most at the image's own size), `object-position`
   (including `right 10px bottom 5px` edge offsets) and `border-radius` work. `image-rendering` scales smoothly
   (`auto`), with no blending at any size (`crisp-edges`), or for pixel art (`pixelated`: each pixel a square a
   whole number of pixels wide, blended only where two squares meet, so they stay one size); an image drawn
-  smaller draws from a smaller mip level. An SVG file draws as shapes, not pixels, sharp at any size: its `width` and `height` give its own size, one of
-  them and its `viewBox` both, and a `viewBox` alone its shape, as wide as there's room for (see
-  [the SVG images example](../examples/vector-images.html)).
+  smaller draws from a smaller mip level. An SVG file draws as shapes, not pixels, sharp at any size: its `width` and `height`, or
+  its `viewBox` fitted in 300 by 150, give its own size (see [the SVG images example](../examples/vector-images.html)).
   An animated GIF, WebP or PNG plays wherever a page shows it, as often as its file says, and stands still while it's out of
   view. A page that has nothing else to draw rests between its frames: `Document::next_frame_at` says when the next
   is due. `background-image: url(tile.png)` draws one as a background layer, with
@@ -911,8 +908,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   near the same width; `pretty` keeps a paragraph's last line from being a lone word. A `white-space: nowrap`
   element in a paragraph that wraps keeps its own words on one line. A `<br>`, or a kept newline, at the end of a
   block adds no empty line: write two for one. A preserved tab reaches
-  the next stop of `tab-size` (a number of spaces or a length). `text-indent` (a length, or a percentage of
-  the block's width, with `each-line`) indents a block's first line, `word-spacing` widens the spaces between words, `text-align: justify` spreads
+  the next stop of `tab-size` (a number of spaces or a length). `text-indent` (a length, with `each-line`)
+  indents a block's first line, `word-spacing` widens the spaces between words, `text-align: justify` spreads
   lines to fill their width (`text-justify`: `auto`, `none`, `inter-word`, `inter-character`) and
   `text-align-last` aligns the last line and those before a forced break. A line broken at a soft hyphen
   (`&shy;`) ends in `hyphenate-character` (a hyphen unless one is named) unless `hyphens: none`.
@@ -922,8 +919,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   it), and `word-break: keep-all` breaks Korean at its spaces only. These count toward a box's min- and max-content
   widths; see the design for what they leave out.
   Inline elements' padding, borders and margins (room in the line before and after
-  their text, sliced where lines break; one with a block in it, as a link around a card, is split around the block, its
-  text before and after on lines with the text around it), and `text-decoration`
+  their text, sliced where lines break), and `text-decoration`
   (`underline`, `overline`, `line-through`, in any color) with its `-line`, `-color` and `-style` (`solid`, `double`, `dotted`, `dashed`, `wavy`)
   longhands, plus `text-decoration-thickness` (lengths, percentages, `auto`, `from-font` and draft width keywords),
   `text-underline-offset` (`auto`, lengths, percentages of the font size), `text-underline-position` (`auto`,
@@ -954,7 +950,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   among the installed fonts as a browser does: by family name and weight, with italic faces and variable
   weight axes, `serif`, `monospace` and `system-ui` standing for the platform's own, and characters the chosen
   font lacks (CJK, Hangul, Devanagari, Bengali, Tamil, Ethiopic, symbols) drawn from the platform's fallback fonts.
-  Say a text's language with `lang`, or a whole page's with `<meta http-equiv="content-language">`: a font can have shapes of its own for one, as Urdu's digits have, and Urdu
+  Say a text's language with `lang`: a font can have shapes of its own for one, as Urdu's digits have, and Urdu
   (`lang="ur"`) is drawn in the sloping Nastaliq style where the machine has such a font. Fonts the host adds
   come before installed ones of the same name. A host can add fallback fonts of its own
   (`Document::add_fallback_font`), looked in before the platform's: the CLI and the playground give every page
@@ -1008,7 +1004,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   inherited or initial value, with a warning; an invalid rule is dropped with an error. Hosts register them too
   (`Document::register_property`, as `CSS.registerProperty()`). `<image>`, `<url>` and
   `<transform-function>`/`<transform-list>` syntaxes aren't supported yet (an error says so). Every supported
-  property accepts `inherit`, `initial`, `unset`, `revert` (origin rollback), `revert-layer` and `revert-rule` (as if this rule didn't set it), including shorthands. The `all` shorthand resets supported properties while preserving direction, `unicode-bidi`
+  property accepts `inherit`, `initial`, `unset`, `revert` (origin rollback), `revert-layer` and `revert-rule` (as if this rule didn't set it), including shorthands. The `all` shorthand resets supported properties while preserving direction
   and custom properties.
   Style rules nest as CSS nesting writes them: `.card { color: red; &:hover { ... } .title { ... } > img { ... } }`,
   with `&` standing for the parent's selectors (as `:is()`, so with its specificity), a selector without `&` relative

@@ -833,9 +833,9 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 | `p`, `h1`–`h6`, `pre` | Text blocks; `pre` preserves whitespace and ignores its initial newline |
 | `q` | Inline quotation, with language-aware generated marks and optional `cite` metadata |
 | `ruby`, `rt`, `rp`, `rb` | Ruby annotation: `rt` sets its half-size text over (or under) the base before it; `rp`, the fallback parentheses, is hidden; `rb` is inline text in the base. `rt`, `rp` and `rb` end themselves |
-| `span`, `a`, `b`, `strong`, `i`, `em`, `small`, `sub`, `sup`, `code`, `kbd`, `samp`, `var`, `cite`, `dfn`, `mark`, `s`, `del`, `u`, `ins`, `abbr`, `bdi`, `bdo`, `time`, `label` | Inline elements, with typography/control behavior where supplied by the user-agent sheet and input system |
+| `span`, `a`, `b`, `strong`, `i`, `em`, `small`, `sub`, `sup`, `code`, `kbd`, `samp`, `var`, `cite`, `dfn`, `mark`, `s`, `del`, `u`, `ins`, `abbr`, `time`, `label` | Inline elements, with typography/control behavior where supplied by the user-agent sheet and input system |
 | `table`, `caption`, `colgroup`, `col`, `thead`, `tbody`, `tfoot`, `tr`, `td`, `th` | CSS tables, with HTML's `colspan`, `rowspan` and `span`, and its older `border`, `cellpadding`, `cellspacing`, `width`, `height`, `align`, `valign`, `bgcolor` and `nowrap` as declarations any rule overrides. No `tbody` is added around a table's own rows |
-| `br`, `hr`, `button` | Line break (with `clear`, in CSS or as its attribute, what's after it goes under the floats), thematic rule, focusable button |
+| `br`, `hr`, `button` | Line break, thematic rule, focusable button |
 | `input`, `textarea` | Text/password editing, checkbox, radio and range; multiline editing through `textarea`. Specialized browser validation/input types are not complete. |
 | `select`, `option`, `optgroup` | Drop-down and single/multiple list selection |
 | `img`, `canvas`, `lottie` | Images, host drawing and the implemented Lottie subset; canvas/Lottie children are fallback and not rendered |
@@ -954,10 +954,8 @@ normalized tags are cached within each immutable cascade pass, with iterative an
 
 Ranges and tags use RFC 5646 canonical aliases, extension ordering and extlang form from a pinned IANA registry;
 for example `iw` and `he`, or `cmn` and `zh-cmn`, compare consistently. Private-use and extension payloads stay
-opaque. Where nothing around an element has a `lang`, the page's `<meta http-equiv="content-language" content="fr">` says
-its language, for everything `lang` does, as HTML's pragma-set default language does. No locale negotiation, default
-language from an HTTP header or XML attribute-namespace interpretation is provided; set `lang` on the page/container and
-on translated overrides. `lang` does not set writing direction,
+opaque. No locale negotiation, HTTP/meta default-language inference or XML attribute-namespace interpretation is
+provided; set `lang` on the page/container and on translated overrides. `lang` does not set writing direction,
 change the translator's locale, or enable locale-specific casing/shaping. See [localization](localization.md).
 Chrome 158.0.8127.108's captured queries use older identifier/prefix behavior: quoted/list/wildcard ranges,
 canonical aliases and implicit intermediate-subtag matching differ. Tests distinguish that browser subset from
@@ -1023,8 +1021,8 @@ has only the accepted value subset shown by `ruin spec`.
 | Gap decorations | `column-rule` and `row-rule` (each a list, with `repeat(<integer> \| auto, ...)`), their `-width`/`-style`/`-color`, `-break` (`normal`, `none`, `intersection`), `-visibility-items` (`normal`, `all`, `around`, `between`) and `-inset` with `-inset-cap`, `-inset-junction` (and the `-start`/`-end` of each), `-inset-start` and `-inset-end` (a length, a percentage or `overlap-join`); `rule` and `rule-*` for both; `rule-overlap` (`row-over-column`, `column-over-row`). On grids, flex boxes and multi-column boxes |
 | Grid | `grid-template-columns`, `grid-template-rows` (with `[line names]`), `grid-template-areas`, `grid-template`, `grid`, `grid-auto-columns`, `grid-auto-rows`, `grid-area`, `grid-column`, `grid-row` (by number, name or span), `grid-auto-flow` |
 | Tables | `border-collapse`, `border-spacing` (one or two lengths), `caption-side` (`top`, `bottom`), `empty-cells`, `table-layout` (`auto`, `fixed`); on a table's parts, `visibility: collapse` (rows, columns and groups of them), `vertical-align` and the border style `hidden` |
-| Paint | `background` / `background-image` (any number of layers) / `background-color`, `background-size` (lengths, `auto`, `cover`, `contain`), `background-position` (one to four values, including edge offsets), `background-repeat` (`repeat`, `no-repeat`, `round`, `space`, `repeat-x`, `repeat-y`), `background-position-x`/`-y` (with edge offsets), `background-clip` (`border-box`, `padding-box`, `content-box`, `text`), `background-origin`, `background-attachment` (`scroll`, `fixed`, `local`), `background-blend-mode` (all sixteen modes), `linear-gradient()`, `radial-gradient()` (`circle`/`ellipse`, an extent keyword or explicit radii: one length for a circle, two lengths or percentages for an ellipse), `repeating-linear-gradient()`, `repeating-radial-gradient()`, `conic-gradient()` (`from`, `at`, stops at angles or percentages), `repeating-conic-gradient()`, `url()` images (loaded as an `img`'s `src` is; `image-rendering` applies), `image-set()` of those and gradients (also in `border-image-source` and `list-style-image`), `border`, `border-width`/`-color`/`-style` (`solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`) per side, `border-radius` per corner, with one radius or two (`50% / 60% 40%`), `corner-shape` and its longhands by corner, side and writing direction (`round`, `squircle`, `square`, `bevel`, `scoop`, `notch`, `superellipse()`), `box-shadow` (outer and inset), `outline`, `outline-width`/`-style`/`-color`/`-offset`, `opacity`, `isolation` (`auto`, `isolate`; see Opacity), `mix-blend-mode` (all sixteen modes; see Blend modes), `filter` (`blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`, `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`; see Filters), `color`, `clip` (`rect()`, on boxes out of flow), `clip-path` (`url()`, or `inset()`, `xywh()`, `rect()`, `circle()`, `ellipse()`, `polygon()`, `path()` or `shape()` in any geometry box, or a box alone) |
-| Text | `font` (style, small caps, weight, width, size, line height and family; resets feature settings, kerning, variants, optical sizing, size adjustment and variation settings), `font-family`, `font-size`, `font-weight`, `font-style` (`oblique` with an angle too), `font-width` (and `font-stretch`: a percentage or a keyword), `font-variation-settings`, `font-optical-sizing` (`auto`, `none`), `font-size-adjust` (`none`, or a number or `from-font`, by `ex-height`, `cap-height`, `ch-width`, `ic-width` or `ic-height`), `font-synthesis` and its `-weight`, `-style`, `-small-caps` and `-position` longhands (the last two read, with no effect: neither is synthesized), `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; sets the containing block's paragraph base as well as box order and start/end alignment), `unicode-bidi` (`normal`, `embed`, `isolate`, `bidi-override`, `isolate-override`, `plaintext`), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`, `break-spaces`, or a `white-space-collapse` and `text-wrap-mode` pair), `white-space-collapse` (`collapse`, `discard`, `preserve`, `preserve-breaks`, `preserve-spaces`, `break-spaces`), `text-wrap` and its `text-wrap-mode` (`wrap`, `nowrap`) and `text-wrap-style` (`auto`, `balance`, `pretty`, `stable`) longhands, `tab-size` (a number or a length), `text-indent` (a length or a percentage, `each-line`; not `hanging`), `word-spacing` (a length), `text-align: justify`, `text-align-last` (not `match-parent`), `text-justify` (`auto`, `none`, `inter-word`, `inter-character`, `distribute`), `hyphens` (`none`, `manual`, `auto` as `manual`), `hyphenate-character` (`auto` or one character), `hyphenate-limit-chars` (read, with no effect), `line-break` (`auto` as `strict`, `loose`, `normal`, `strict`, `anywhere`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `keep-all`, `break-all`, `break-word`), `text-overflow: ellipsis`, `line-clamp` (and `-webkit-line-clamp`: `none` or a number of lines), `text-fit` (`none`, `grow`, `shrink`; `consistent`, `per-line`, `per-line-all`, or Ruin's `box`; a percentage limit), `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `font-feature-settings` (four printable ASCII characters per tag, optional on/off or integer value; overrides variants), `font-kerning` (`auto`, `normal`, `none`), `font-variant` and its `-ligatures`, `-caps`, `-position`, `-east-asian`, `-alternates` (`historical-forms`, `stylistic()`, `styleset()`, `character-variant()`, `swash()`, `ornaments()`, `annotation()`, named by `@font-feature-values`) longhands, `font-palette` (`normal`, `light`, `dark`, a name of `@font-palette-values`, `palette-mix()`), `font-variant-numeric` (`normal`, `lining-nums`, `oldstyle-nums`, `proportional-nums`, `tabular-nums`, `diagonal-fractions`, `stacked-fractions`, `ordinal`, `slashed-zero`: OpenType features the font may lack), `-webkit-text-fill-color`, `-webkit-text-stroke` (`-width`, `-color`), `vertical-align`, `text-decoration` (`-line`, `-color`, `-thickness`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-underline-offset`, `text-underline-position`, `text-decoration-skip-ink`, `text-emphasis` (`-style`, `-color`, `-position`), `text-shadow`, `ruby-position` (`over`, `under`, `alternate`), `ruby-align` (`start`, `center`, `space-between`, `space-around`), `ruby-merge` (`separate`, `merge`, `auto`), `text-box`, `text-box-trim` (`none`, `trim-start`, `trim-end`, `trim-both`) and `text-box-edge` (`auto` and every `text-edge` pair, plus Ruin's `ink`), `@font-face` (`font-family`, `src` with TrueType, OpenType and WOFF2 files, `font-weight`, `font-style`, `font-width` (and `font-stretch`), `font-variation-settings`, `font-feature-settings`, `size-adjust`, `ascent-override`, `descent-override`, `line-gap-override`, `unicode-range`, `font-display`), `@font-palette-values` (`font-family`, `base-palette`, `override-colors`), `@font-feature-values`; `writing-mode` (`horizontal-tb`, `vertical-rl`, `vertical-lr`, `sideways-rl`, `sideways-lr`), `text-orientation` (`mixed`, `upright`, `sideways`) and `text-combine-upright` (`none`, `all`) |
+| Paint | `background` / `background-image` (any number of layers) / `background-color`, `background-size` (lengths, `auto`, `cover`, `contain`), `background-position` (one to four values, including edge offsets), `background-repeat` (`repeat`, `no-repeat`, `round`, `space`, `repeat-x`, `repeat-y`), `background-position-x`/`-y` (with edge offsets), `background-clip` (`border-box`, `padding-box`, `content-box`, `text`), `background-origin`, `background-attachment` (`scroll`, `fixed`, `local`), `background-blend-mode` (all sixteen modes), `linear-gradient()`, `radial-gradient()` (`circle`/`ellipse`, an extent keyword or explicit radii: one length for a circle, two lengths or percentages for an ellipse), `repeating-linear-gradient()`, `repeating-radial-gradient()`, `conic-gradient()` (`from`, `at`, stops at angles or percentages), `repeating-conic-gradient()`, `url()` images (loaded as an `img`'s `src` is; `image-rendering` applies), `image-set()` of those and gradients (also in `border-image-source` and `list-style-image`), `border`, `border-width`/`-color`/`-style` (`solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`) per side, `border-radius` per corner, with one radius or two (`50% / 60% 40%`), `corner-shape` and its longhands by corner, side and writing direction (`round`, `squircle`, `square`, `bevel`, `scoop`, `notch`, `superellipse()`), `box-shadow` (outer and inset), `outline`, `outline-width`/`-style`/`-color`/`-offset`, `opacity`, `isolation` (`auto`, `isolate`; see Opacity), `mix-blend-mode` (all sixteen modes; see Blend modes), `filter` (`blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`, `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`; see Filters), `color`, `clip-path` (`url()`, or `inset()`, `xywh()`, `rect()`, `circle()`, `ellipse()`, `polygon()`, `path()` or `shape()` in any geometry box, or a box alone) |
+| Text | `font` (style, small caps, weight, width, size, line height and family; resets feature settings, kerning, variants, optical sizing, size adjustment and variation settings), `font-family`, `font-size`, `font-weight`, `font-style` (`oblique` with an angle too), `font-width` (and `font-stretch`: a percentage or a keyword), `font-variation-settings`, `font-optical-sizing` (`auto`, `none`), `font-size-adjust` (`none`, or a number or `from-font`, by `ex-height`, `cap-height`, `ch-width`, `ic-width` or `ic-height`), `font-synthesis` and its `-weight`, `-style`, `-small-caps` and `-position` longhands (the last two read, with no effect: neither is synthesized), `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; sets the containing block's paragraph base as well as box order and start/end alignment), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`, `break-spaces`, or a `white-space-collapse` and `text-wrap-mode` pair), `white-space-collapse` (`collapse`, `discard`, `preserve`, `preserve-breaks`, `preserve-spaces`, `break-spaces`), `text-wrap` and its `text-wrap-mode` (`wrap`, `nowrap`) and `text-wrap-style` (`auto`, `balance`, `pretty`, `stable`) longhands, `tab-size` (a number or a length), `text-indent` (a length, `each-line`; not `hanging` or a percentage), `word-spacing` (a length), `text-align: justify`, `text-align-last` (not `match-parent`), `text-justify` (`auto`, `none`, `inter-word`, `inter-character`, `distribute`), `hyphens` (`none`, `manual`, `auto` as `manual`), `hyphenate-character` (`auto` or one character), `hyphenate-limit-chars` (read, with no effect), `line-break` (`auto` as `strict`, `loose`, `normal`, `strict`, `anywhere`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `keep-all`, `break-all`, `break-word`), `text-overflow: ellipsis`, `line-clamp` (and `-webkit-line-clamp`: `none` or a number of lines), `text-fit` (`none`, `grow`, `shrink`; `consistent`, `per-line`, `per-line-all`, or Ruin's `box`; a percentage limit), `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `font-feature-settings` (four printable ASCII characters per tag, optional on/off or integer value; overrides variants), `font-kerning` (`auto`, `normal`, `none`), `font-variant` and its `-ligatures`, `-caps`, `-position`, `-east-asian`, `-alternates` (`historical-forms`, `stylistic()`, `styleset()`, `character-variant()`, `swash()`, `ornaments()`, `annotation()`, named by `@font-feature-values`) longhands, `font-palette` (`normal`, `light`, `dark`, a name of `@font-palette-values`, `palette-mix()`), `font-variant-numeric` (`normal`, `lining-nums`, `oldstyle-nums`, `proportional-nums`, `tabular-nums`, `diagonal-fractions`, `stacked-fractions`, `ordinal`, `slashed-zero`: OpenType features the font may lack), `-webkit-text-fill-color`, `-webkit-text-stroke` (`-width`, `-color`), `vertical-align`, `text-decoration` (`-line`, `-color`, `-thickness`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-underline-offset`, `text-underline-position`, `text-decoration-skip-ink`, `text-emphasis` (`-style`, `-color`, `-position`), `text-shadow`, `ruby-position` (`over`, `under`, `alternate`), `ruby-align` (`start`, `center`, `space-between`, `space-around`), `ruby-merge` (`separate`, `merge`, `auto`), `text-box`, `text-box-trim` (`none`, `trim-start`, `trim-end`, `trim-both`) and `text-box-edge` (`auto` and every `text-edge` pair, plus Ruin's `ink`), `@font-face` (`font-family`, `src` with TrueType, OpenType and WOFF2 files, `font-weight`, `font-style`, `font-width` (and `font-stretch`), `font-variation-settings`, `font-feature-settings`, `size-adjust`, `ascent-override`, `descent-override`, `line-gap-override`, `unicode-range`, `font-display`), `@font-palette-values` (`font-family`, `base-palette`, `override-colors`), `@font-feature-values`; `writing-mode` (`horizontal-tb`, `vertical-rl`, `vertical-lr`, `sideways-rl`, `sideways-lr`), `text-orientation` (`mixed`, `upright`, `sideways`) and `text-combine-upright` (`none`, `all`) |
 | Motion | `transform` (`translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms, and the 3D functions), `perspective`, Ruin's `-ruin-spatial` (`page`, for a page in a 3D scene), `perspective-origin`, `backface-visibility`, `transform-style`, the `translate`, `rotate` and `scale` properties (applied in that order before `transform`), `transform-origin`, `transform-box`, CSS Motion Path's `offset-path` (`none`, `path()`, `shape()`, `ray()`, `circle()`, `ellipse()`, `inset()`, `xywh()`, `rect()`, `polygon()`, a `<coord-box>`), `offset-distance`, `offset-rotate`, `offset-anchor`, `offset-position` and `offset` (2D; `url()` paths are an error that says so), `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on the properties [Animation](#animation) lists, and on custom properties registered with `@property`, which move whatever reads them (gradient stops included) by restyling; `@keyframes` animations with `animation-timeline` (`auto`, `none`, `scroll()`, `view()`, named timelines), `animation-range` (and `-start`, `-end`), `scroll-timeline`, `view-timeline` (with their `-name`, `-axis` and `-inset` longhands), `timeline-scope` and `animation-composition` (see Animation's Scroll-driven animations and Composition), `animation-trigger`, `timeline-trigger` (`-name`, `-source`, `-range`, `-activation-range` and `-active-range` with `-start`/`-end`), `event-trigger` (`-name`, `-source`), `trigger-scope` |
 | Art and effects | `border-image` nine-slice, `image-tint`, `image-rendering` (`auto`, `smooth`, `high-quality`, `crisp-edges`, `pixelated`), `image-orientation`, `mask` and its longhands (one layer), `mask-type`, `backdrop-filter`, SVG fill/stroke properties, and the Ruin `effect` registry with typed inputs |
 | Generated content and navigation | `content` on `::before`/`::after` (strings, `attr()`, the four quotation tokens, `counter()` and `counters()`), and on `::scroll-button()` and `::scroll-marker` (with alternative text after a `/`), `scroll-marker-group` (`none`, `before`, `after`, with `links` or `tabs`), `scroll-target-group` (`none`, `auto`), `scroll-initial-target` (`none`, `nearest`), `counter-reset`, `counter-increment`, `counter-set`, inherited `quotes` (`auto`, `none`, string pairs), `nav-up`, `nav-right`, `nav-down`, `nav-left` (local directional focus routes) |
@@ -1062,8 +1060,8 @@ These rules follow [CSS Cascade](https://www.w3.org/TR/css-cascade-5/#importance
 [CSS Animations](https://www.w3.org/TR/css-animations-1/#animations).
 
 The standard [`all` shorthand](https://www.w3.org/TR/css-cascade-5/#all-shorthand) accepts `initial`, `inherit`,
-`unset`, `revert`, `revert-layer` and `revert-rule`. It resets supported longhands, including Ruin additions, while preserving `direction`,
-`unicode-bidi` and custom properties. Its longhand set is derived
+`unset`, `revert`, `revert-layer` and `revert-rule`. It resets supported longhands, including Ruin additions, while preserving `direction`
+and custom properties (`unicode-bidi`, also excepted by CSS, is not implemented). Its longhand set is derived
 once from the property registry, deduplicating aliases and overlapping shorthands. Priority, origin rollback
 and later declarations apply per longhand. `all: initial` also removes user-agent defaults such as a div's
 block display; use `all: revert` to retain lower-origin defaults.
@@ -1786,21 +1784,8 @@ text's drawing pushes a `PushOpacity` around each stretch belonging to a fading 
 elements are, recorded in the paint index (`TextRun::Fade`) so a patch rewrites them and a transition or keyframes
 on the element tie to each. Boxes it holds (an inline-block, an image) fold the fading ancestors' opacity into
 their own layer command; an animated one ties its track there, scaled by any other opacity folded in. What an
-inline element can't use (transforms, sizes, filters, clip paths, masks, isolation) is a
+inline element can't use (transforms, sizes, filters, clip paths, masks, isolation, relative insets) is a
 `ruin check` warning at its declaration.
-
-**Text that `position: relative` moves is moved in its paragraph** (`layout/moves.rs`). Lines are broken, sized and
-aligned as if it stayed. Then the leaf hands out a copy with the glyphs of each such inline element moved, so that
-whatever goes by the glyphs has them where they're drawn, and the text keeps how far each was moved
-(`TextLayout::moved`) for what goes by the lines instead: fragments, decoration lines, highlights, carets and hits.
-A paragraph in which nothing moves is shared as ever and keeps nothing more.
-
-**A text's backgrounds are drawn first, all of them, and then its letters,** in as few commands as there are colors and
-fonts. CSS draws a text line by line, and each line's elements in order, so a background or border can be over letters
-before it: a tall padding over the line above, a negative margin over what's beside it. Where one is, by the letters'
-own outlines, the text is drawn in parts (`paint/text_order.rs`): what's over the letters before it starts a new one, of
-its fragments and then its glyphs. Text on one line with no negative margin and nothing moved isn't looked at, nor is
-an element with no background or border.
 
 **Clips that can't cut are skipped.** The vertex shader already cuts every quad to its clip's bounds, rounded out
 to whole pixels, and a clip's bounds lie inside those around it. So a clip with no corners whose rectangle has
@@ -2046,11 +2031,6 @@ is furthest in, so the others are asked only for where they stick out above or b
 an image for a shape, all of them are looked at less closely: in half as many pixels across and down, and half again for
 each four times as many floats. A paragraph with floats among its text keeps each one's strips as it places the next. A
 page whose floats have no shapes lays them out as before. [Chrome's lines](fixtures/shape-outside-oracle.txt) for 92 floats are laid out beside Ruin's by a test.
-
-**`clip`.** A `clip: rect()` is kept with the `clip-path` in one field of the computed style (`ClipPathValue::Clipped`), as
-hardly any element has either, so no style grows for it. Each is set, inherited and unset alone. A box that's out of flow
-draws the two as one clip: the rectangle alone, or as the last part of the `clip-path`, intersected. Unlike in CSS, a box with a `clip`
-is a stacking context, as one with a `clip-path` is.
 
 **Clip paths and reuse.** `clip-path` clips a box, or an svg element, to a shape in one of its boxes, or to one of
 them with its corners, round or shaped. On a box, a box alone, `inset()` and `circle()` use rounded-rectangle clip records, as does `overflow: hidden`. `ellipse()`, `polygon()`,
@@ -3147,9 +3127,7 @@ formatter such as Fluent isn't a dependency ([localization](localization.md), [v
 
 Glyphux does the Unicode bidi analysis and reordering. The containing block's `direction` is the paragraph's base, as
 [CSS Writing Modes](https://www.w3.org/TR/css-writing-modes-3/#direction) says, and is part of what the shaping cache
-keys by. `unicode-bidi` puts Unicode's own controls (embeddings, overrides and isolates) around an element's text as it's
-laid out, as that standard describes it: they draw nothing, and the text that's copied, found or named by a range has
-none of them. An element without the property adds nothing.
+keys by.
 
 ## Status
 
@@ -3222,12 +3200,7 @@ differences, not a claim of complete browser compatibility. The
   as clipping the anchor (not `clip-path` or the viewport). While a page has anchors, a changed text lays its page out
   through the boxes holding it rather than in place, so the boxes placed against it move with it.
 - **Paint order:** boxes with a `z-index` are drawn as CSS 2.2's appendix E says, one of 0 in tree order among the
-  positioned boxes around it. Floats go over the backgrounds of all the blocks around them. And where a negative margin (of
-  more than a pixel, up or down, or any way in a page with floats) has blocks overlap, all of what's in them is drawn in
-  CSS's order: the blocks' backgrounds, then floats, then text and what's in its lines, then what's positioned. The one thing
-  that isn't is a block's outline, which browsers draw over the text of the others. A block that scrolls, clips, fades or has a
-  transition of its transform, or that the host moves, is drawn whole. Where boxes with no `z-index` overlap for another reason
-  (`position: relative` with an offset, a height less than what's in it), these differ, so that a row or a card keeps what's in
+  positioned boxes around it. Where boxes without one overlap, these differ, so that a row or a card keeps what's in
   it and can be drawn, scrolled and updated by itself. A positioned box with no `z-index` is drawn over what's in flow
   in the box it's in, but under a later box after that one. When it comes after a box that's placed against one further
   out (a light behind a bar, say, both in `body`), it's drawn over that box, as in CSS, unless it's in a box of its own
@@ -3239,8 +3212,8 @@ differences, not a claim of complete browser compatibility. The
   It draws that box, faded and cut as it is itself, but not when it, or a box between it and the containing block,
   clips or scrolls what's in it, or in columns: the box is then drawn outside it, and fades with it, but its
   `clip-path`, mask, filter and `mix-blend-mode` don't reach it, where a browser's do. Nor does a flex or grid item that
-  only a `z-index` makes a stacking context draw a box in it that's placed against one further out. A flex or grid item is drawn with the block it's in. In each case browsers draw the box over all
-  that's in flow in the stacking context (an item over the backgrounds alone); `position: relative; z-index: 0` does that here.
+  only a `z-index` makes a stacking context draw a box in it that's placed against one further out. A float, or a flex or grid item, is drawn with the block it's in. In each case browsers draw the box over all
+  that's in flow in the stacking context (a float, or an item, over the backgrounds alone); `position: relative; z-index: 0` does that here.
   A positioned inline box in a line (an inline block, a button) is drawn among the positioned boxes of the block the
   line is in. The text of an inline element with `position: relative` isn't: it's drawn with its line, in flow, so a
   positioned box before it that overlaps it covers it, where browsers draw the text over that box.
@@ -3304,13 +3277,11 @@ differences, not a claim of complete browser compatibility. The
   `margin-box` have them, the margin below a path, a `url()` stretched over the content box (as in Firefox), and the line that a float
   after some text is met in, which Chrome runs over the shape.
 - **Inline spacing:** start/end margin, border and padding consume line space, but percentage inline edges have
-  no resolved basis. In an element at the top or bottom of its line, each run is put there by itself: CSS puts the
-  element there with all that's in it.
+  no resolved basis. Raised text's backgrounds, borders and decorations remain on the original line baseline.
   `display: inline` is not a general browser inline formatting implementation for arbitrary element kinds. An
   absolutely positioned box whose containing block is an inline element (one with `position: relative`, say) is placed
-  in the box its text takes, from its first line's part to its last's, as tall as its font and out to its padding, without
-  the edges of the elements in it. In vertical text it's as tall as its lines, without the padding. When the inline
-  element has a block in it, it's placed in the box of those blocks and what's between them, without the element's text before and after.
+  in the box its text takes, from its first line's part to its last's across those lines' heights: without the
+  element's padding and border, and with the lines' height rather than its font's.
 - **Defaults:** fragments do not acquire a body or its margin, nor a body with no `html` tag an `html` element: its
   background fills the page as a browser's does, but `:root` is the body, and `rem` its font size. Buttons, fields and
   selects take the page's font family, weight, style, spacing, `text-transform` and `text-shadow`, and buttons its
@@ -3443,9 +3414,7 @@ differences, not a claim of complete browser compatibility. The
   end of a block's text adds no line, but in a text field. An ideographic space at the end of a line that doesn't
   wrap hangs, where CSS keeps it, and one at a wrap in `pre-wrap` can start the next line. The space a line ends with
   inside an inline element's border or padding isn't taken out. Full bidi whitespace trimming also needs work.
-  `dir="auto"` isn't supported. A tab between two words that both read against their block's direction is in order with
-  them, where each side of it should be put in order by itself. With `unicode-bidi:
-  plaintext` every paragraph of a block goes as its first does, and in a text field `unicode-bidi` does nothing. A line read from the right ends in its ellipsis at the left. In
+  `unicode-bidi` and `dir="auto"` aren't supported. A line read from the right ends in its ellipsis at the left. In
   a field, Left and Right move the way they point along a line of one direction; in a line of both, by the line's own.
   A selection over both directions lights only what's in it, but an inline element's background there is one box, from
   its leftmost letter to its rightmost, and an input method's underline in a text area covers its first line alone.
@@ -3462,8 +3431,7 @@ differences, not a claim of complete browser compatibility. The
   right-to-left paragraphs or text fitted with `text-fit: box`. `hyphenate-character` takes one character.
   `hyphens: none` makes each soft hyphen a combining grapheme joiner, which neither breaks nor draws. `text-wrap: balance` balances a paragraph of up to ten
   lines (it searches for the narrowest width that keeps its line count), and `pretty` only keeps a last line
-  from being one word; `stable` wraps as `auto` does. `text-indent` doesn't take `hanging`, or a
-  percentage in a comparison (`min()`, `max()`, `clamp()`),
+  from being one word; `stable` wraps as `auto` does. `text-indent` doesn't take `hanging` or a percentage,
   and indents a block's first line only when that line is the block's own text, not a nested block's or one
   after a line of an inline-block. `text-align-last: match-parent` isn't supported. Justified lines widen
   their word separators (`inter-character`: their characters; `auto`: their spaces, and between CJK
@@ -3471,7 +3439,7 @@ differences, not a claim of complete browser compatibility. The
 - **Tables:** laid out as CSS Tables 3 says, and as browsers do where it leaves things open; see
   [Tables](tables.md) for how, and [how they're built](tables-plan.md). Borders that cells share are drawn over what's in the cells, not under it, and a
   transition of one's color jumps to its end. A table with no element of its own (cells put straight in a block) never
-  shares borders. Corners aren't rounded on a table whose borders
+  shares borders. A caption is clipped with its table's `overflow`, and corners aren't rounded on a table whose borders
   collapse. A table in a multi-column box is moved whole into a column, like a grid, and not broken between its rows.
   HTML's `rules` and `frame` attributes aren't taken.
 - **Images in variables:** an image that only a variable names (`background: var(--picture)`) isn't loaded by itself; name
@@ -3517,7 +3485,7 @@ differences, not a claim of complete browser compatibility. The
   It contributes after the final character; ellipsis itself is not spaced.
 - **Decorations:** `text-decoration-thickness` and its shorthand component support lengths, percentages, `auto`,
   `from-font` and draft width keywords. Explicit thickness and from-font metrics propagate from the declaring
-  element, and so do auto thickness and placement. Geometry rounds to CSS pixels before device
+  element; auto thickness and placement use the first decorated run. Geometry rounds to CSS pixels before device
   scaling; line-through uses an ascent estimate. Same-kind nested lines keep the innermost one. Thickness animation
   remains unsupported. See [text decoration contracts and browser differences](text-decorations.md). SVG text
   decorations are unsupported. Text shadows cover glyphs, not decoration lines or emphasis marks, and paint
@@ -3627,11 +3595,8 @@ differences, not a claim of complete browser compatibility. The
   An inline element always fades per draw: `isolation: isolate` doesn't group it (`ruin check` says so), and
   its overlapping fragments, shadows and text show through one another. When opacity animates on more than one
   of an inline box's fading inline ancestors at once, or on the box itself too, the box follows only one track.
-  Filters, clip paths and masks aren't drawn on inline elements (each a `ruin check` warning).
-- **Relative insets of inline elements:** a percentage across the lines (`top` or `bottom`, in text across the page) is
-  `auto`, where browsers take a share of the containing block's height when it's a definite one. The moved text is
-  drawn, and found by a pointer, with its paragraph, so what comes after the paragraph is over it, where browsers put
-  positioned text over all that isn't.
+  Relative insets don't move inline elements, and filters, clip paths and masks aren't drawn on them (each a
+  `ruin check` warning).
 - **Blend modes:** a blended element mixes with what the nearest layer below it holds (an isolated or masked
   ancestor, a filter's pass) or the page, where browsers mix it with the nearest stacking context: a `z-index`
   or a transform makes a stacking context but no layer, so it doesn't isolate what's blended in it. Give such an
@@ -3751,8 +3716,8 @@ differences, not a claim of complete browser compatibility. The
   a few levels of rounding.
 - **SVG files as images:** an `<img>` or `url()` naming an SVG file draws its shapes, built once at load as a
   standalone page and replayed at each place it's shown, so it stays sharp at any size and scale. One
-  with a `viewBox` and no width or height is as wide as there's room for in an `img`, in its `viewBox`'s shape (300 by
-  150 without a `viewBox` too, and so for a side it doesn't give), fits the area as a background and fits 1em as a list marker, as CSS's default sizing says. Only `preserveAspectRatio` `none` or the default (`xMidYMid meet`) is honored; other alignments center. Fragment
+  without a width and height of its own is 300 by 150 in an `img` (its `viewBox` fitted in that), fits the area
+  as a background and fits 1em as a list marker, as CSS's default sizing says. Only `preserveAspectRatio` `none` or the default (`xMidYMid meet`) is honored; other alignments center. Fragment
   identifiers (`#id` views) are ignored, its text is drawn as outlines without text blur, and a border image
   doesn't use an SVG file yet (it draws the border's own style). What the file has that Ruin doesn't draw is an
   `svg-image` warning on the element or rule that names it.

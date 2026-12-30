@@ -16,21 +16,10 @@ pub fn stacks(s: &ComputedStyle) -> bool {
         || s.perspective.is_some()
         || s.transform_style == TransformStyle::Preserve3d
         || s.effect.is_some()
-        || clips(s)
+        || s.clip_path != ClipPathValue::None
         || !matches!(s.mask, MaskValue::None)
         || s.animations.is_some()
         || s.will_change.stacks()
-}
-
-/// Whether a box with this style is clipped by its `clip-path` or its `clip`, which is for positioned boxes only.
-/// DEBT(until a clip holds what a box above draws of it): in CSS a `clip` makes no stacking context, so a box in it with a
-/// `z-index` can be over one that comes after it.
-fn clips(s: &ComputedStyle) -> bool {
-    match &s.clip_path {
-        ClipPathValue::None => false,
-        ClipPathValue::Clipped(c) => c.path != ClipPathValue::None || s.position.out_of_flow(),
-        _ => true,
-    }
 }
 
 /// Whether a box with this style is faded, or may come to be with its style as it is: its opacity is below 1, or
@@ -39,23 +28,6 @@ pub fn may_fade(s: &ComputedStyle) -> bool {
     s.opacity < 1.0
         || s.animations.is_some()
         || (s.transitions.as_ref()).is_some_and(|t| t.covers(crate::style::transition::Animatable::Opacity))
-}
-
-/// Whether what's in a box with this style is drawn with it, or may come to be with its style as it is, though it's no
-/// stacking context by it: it fades, or a transition moves, blurs or clips it, or its background shows through its text,
-/// or the host draws it, or it has a name in a view transition.
-pub fn drawn_whole(s: &ComputedStyle) -> bool {
-    use crate::style::transition::Animatable::{ClipPath, Filter, OffsetDistance, Place, Transform};
-    may_fade(s)
-        || (s.transitions.as_ref()).is_some_and(|t| {
-            [Transform, Filter, ClipPath, Place, OffsetDistance]
-                .into_iter()
-                .any(|a| t.covers(a))
-        })
-        || s.host_look.is_some()
-        || (s.background_layers.as_ref())
-            .is_some_and(|l| l.clip.iter().flat_map(|c| c.iter()).any(|&c| c == BgClip::Text))
-        || *s.view_transition_name() != crate::style::view_transition::ViewName::None
 }
 
 /// Whether a box with this style, positioned or not, is the containing block of the absolute and fixed boxes in it: a
@@ -104,7 +76,6 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.overlay != b.overlay
         || stacks(a) != stacks(b)
         || may_fade(a) != may_fade(b)
-        || (!a.position.positioned() && !stacks(a) && drawn_whole(a) != drawn_whole(b))
         || (a.has_transform() != b.has_transform())
         || (a.effect.is_some() != b.effect.is_some())
         || holds_fixed(a) != holds_fixed(b)
@@ -168,7 +139,6 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.line_height != b.line_height
         || a.text_align != b.text_align
         || a.direction != b.direction
-        || a.unicode_bidi != b.unicode_bidi
         || a.writing_mode != b.writing_mode
         || a.text_orientation != b.text_orientation
         || a.text_combine != b.text_combine

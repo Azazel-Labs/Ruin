@@ -20,22 +20,18 @@ pub(crate) struct Alike {
 const KEPT: usize = 8;
 
 impl Builder<'_> {
-    /// The key of `owner`'s leaf of `node` alone, when that's one plain text or an inline box and the leaf depends
+    /// The key of `owner`'s leaf of `run`, when the run is one plain text or an inline box alone and the leaf depends
     /// on nothing else.
-    pub(crate) fn alike_key(&mut self, owner: NodeId, node: NodeId) -> Option<AlikeKey> {
-        if self.math.is_some() || self.tree.generated(owner)[crate::dom::LINE].is_some() {
+    pub(crate) fn alike_key(&mut self, owner: NodeId, run: (NodeId, NodeId)) -> Option<AlikeKey> {
+        if run.0 != run.1 || self.math.is_some() || self.tree.generated(owner)[crate::dom::LINE].is_some() {
             return None;
         }
         let block = self.styles.get(owner)?;
-        // Its first line is as its width has it (see `FirstLine`).
-        if block.text_spacing().indent_fraction != 0.0 {
-            return None;
-        }
         let at = |s: &ComputedStyle| std::ptr::from_ref(s) as usize;
-        let inline = match &self.tree.node(node).kind {
+        let inline = match &self.tree.node(run.0).kind {
             // Text that no white-space rule or case changes, so it's in the leaf as it's written.
             NodeKind::Text(t) => {
-                let as_written = self.tree.letter_len(node) == 0
+                let as_written = self.tree.letter_len(run.0) == 0
                     && block.text_transform == TextTransform::None
                     && block.white_space.collapse != WhiteSpaceCollapse::Discard
                     && plain_text(t.as_bytes());
@@ -45,7 +41,7 @@ impl Builder<'_> {
                 0
             }
             _ => {
-                let inline = self.styles.get(node)?;
+                let inline = self.styles.get(run.0)?;
                 if !inline.display.is_inline_box() || !joins_runs(inline) {
                     return None;
                 }
@@ -55,7 +51,7 @@ impl Builder<'_> {
         if !self.asks_no_trim(owner) {
             return None;
         }
-        Some((at(block), inline, self.indents(owner, &Run::of(node), block)))
+        Some((at(block), inline, self.indents(owner, run.0, block)))
     }
 
     /// The leaf of `node` alone, as [`Builder::leaf_content`] would make it, when one of the last few was alike:
@@ -99,9 +95,42 @@ impl Builder<'_> {
         self.alikes.push(Alike { key, leaf });
     }
 
-    /// [`own_align`], with the fonts being laid out with.
+    /// An element's own `vertical-align` (`style`), against its parent's baseline and font (`parent`): for an
+    /// inline box (`boxed`), with the shares of its height left to when it's sized; for an element of text, worked
+    /// out in its own font.
     pub(crate) fn own_align(&mut self, style: &ComputedStyle, parent: &ComputedStyle, boxed: bool) -> RunAlign {
-        own_align(self.engine, style, parent, boxed)
+        let size = parent.font_size;
+        let mut a = RunAlign::default();
+        match style.vertical_align {
+            VerticalAlign::Baseline => {}
+            VerticalAlign::Sub => a.raise = -size / 5.0,
+            VerticalAlign::Super => a.raise = size / 3.0,
+            VerticalAlign::Px(px) => a.raise = px,
+            VerticalAlign::Percent(p) => a.raise = p / 100.0 * self.line_metrics(style).2,
+            // Half an x-height of the parent's font above the baseline.
+            VerticalAlign::Middle => {
+                let font = self.engine.choose_for(parent).font;
+                a.raise = self.engine.font_edges(font).x_height / 2.0 * size;
+                a.ascent = -0.5;
+                a.descent = 0.5;
+            }
+            VerticalAlign::TextTop => {
+                a.raise = self.line_metrics(parent).0;
+                a.ascent = -1.0;
+            }
+            VerticalAlign::TextBottom => {
+                a.raise = -self.line_metrics(parent).1;
+                a.descent = 1.0;
+            }
+            VerticalAlign::Top => a.edge = Edge::Top,
+            VerticalAlign::Bottom => a.edge = Edge::Bottom,
+        }
+        if !boxed && (a.ascent != 0.0 || a.descent != 0.0) {
+            let (ascent, descent, _) = self.line_metrics(style);
+            a.raise += a.ascent * ascent + a.descent * descent;
+            (a.ascent, a.descent) = (0.0, 0.0);
+        }
+        a
     }
 
     /// Notes what the box `n` just built for element `node` is, beside its layout style. `ordinary` when it's styled as
@@ -164,52 +193,4 @@ impl Builder<'_> {
         self.like.rotate_right(1);
         self.like[0] = Some(((std::ptr::from_ref(style) as usize, fits), (n, ordinary)));
     }
-}
-
-/// An element's own `vertical-align` (`style`), against its parent's baseline and font (`parent`): for an
-/// inline box (`boxed`), with the shares of its height left to when it's sized; for an element of text, worked
-/// out in its own font.
-#[doc(hidden)]
-pub fn own_align(engine: &mut TextEngine, style: &ComputedStyle, parent: &ComputedStyle, boxed: bool) -> RunAlign {
-    let size = parent.font_size;
-    let mut a = RunAlign::default();
-    match style.vertical_align {
-        VerticalAlign::Baseline => {}
-        VerticalAlign::Sub => a.raise = -size / 5.0,
-        VerticalAlign::Super => a.raise = size / 3.0,
-        VerticalAlign::Px(px) => a.raise = px,
-        VerticalAlign::Percent(p) => a.raise = p / 100.0 * line_metrics(engine, style).2,
-        // Half an x-height of the parent's font above the baseline.
-        VerticalAlign::Middle => {
-            let font = engine.choose_for(parent).font;
-            a.raise = engine.font_edges(font).x_height / 2.0 * size;
-            a.ascent = -0.5;
-            a.descent = 0.5;
-        }
-        VerticalAlign::TextTop => {
-            a.raise = line_metrics(engine, parent).0;
-            a.ascent = -1.0;
-        }
-        VerticalAlign::TextBottom => {
-            a.raise = -line_metrics(engine, parent).1;
-            a.descent = 1.0;
-        }
-        VerticalAlign::Top => a.edge = Edge::Top,
-        VerticalAlign::Bottom => a.edge = Edge::Bottom,
-    }
-    if !boxed && (a.ascent != 0.0 || a.descent != 0.0) {
-        // Its box is as tall as its lines, not its letters.
-        let (ascent, descent, height) = line_metrics(engine, style);
-        let own = crate::text::LineStrut::new(ascent, descent, height);
-        a.raise += a.ascent * own.above + a.descent * own.below;
-        (a.ascent, a.descent) = (0.0, 0.0);
-    }
-    a
-}
-
-/// The ascent, descent and line height of `s`'s text, in pixels.
-pub(crate) fn line_metrics(engine: &mut TextEngine, s: &ComputedStyle) -> (f32, f32, f32) {
-    let font = engine.choose_for(s).font;
-    let (ascent, descent, line) = engine.metrics(font);
-    (ascent * s.font_size, descent * s.font_size, s.line_height_px(line))
 }

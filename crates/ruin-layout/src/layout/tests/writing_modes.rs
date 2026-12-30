@@ -110,27 +110,6 @@ fn vertical_text_runs_down_its_box() {
     assert_eq!(t.from_page(x, y), (0.0, 0.0));
 }
 
-/// A combined cell is one em long whichever way its text reads: what says so isn't drawn, and has no share of it.
-#[test]
-fn combined_text_with_its_own_direction_takes_one_cell() {
-    let ends = |how: &str| {
-        let html = format!(r#"<p id="t">ab<span style="{how}">12</span>cd</p>"#);
-        let css = "body { margin: 0 } p { margin: 0; writing-mode: vertical-rl; height: 200px }
-             span { text-combine-upright: all }";
-        let p = page(&html, css, fixed(400.0, 300.0));
-        let g = &p.result.texts[0].paragraph.glyphs;
-        g[g.len() - 1].x
-    };
-    let plain = ends("");
-    for how in [
-        "unicode-bidi: isolate",
-        "unicode-bidi: bidi-override; direction: ltr",
-        "unicode-bidi: embed",
-    ] {
-        assert!((ends(how) - plain).abs() < 0.01, "{how}: {} for {plain}", ends(how));
-    }
-}
-
 /// Vertical-lr text's first line is at the left.
 #[test]
 fn vertical_lr_text_starts_at_the_left() {

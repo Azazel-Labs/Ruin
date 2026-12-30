@@ -239,8 +239,6 @@ pub(crate) struct Built {
     /// The elements given an outside marker (see [`NodeInfo::marker`]) since the last layout, with some that may have
     /// lost it since, more than once: a layout looks at these rather than at every element.
     pub(crate) marked: Vec<u32>,
-    /// The inline elements split around blocks (see [`Builder::split`]), with some that may not be any more.
-    pub(crate) splits: Vec<NodeId>,
     /// The buffers an update gathers leaves' new text in, kept for the next.
     pub(crate) inline: InlineBuilder,
     /// The list of leaves others may be like, empty between updates (see [`Builder::alike`]).
@@ -362,19 +360,6 @@ impl Layouter {
     pub fn set_opaque_rows(&mut self, rows: Arc<dyn OpaqueRows>) -> Change {
         self.opaque = Some(rows);
         Change::Changed
-    }
-
-    /// Has the next update read the page out whole, if what's in a box may be drawn apart from it: the host moves one now
-    /// ([`crate::dom::Node::placed`]), which what's in it goes with.
-    #[doc(hidden)]
-    pub fn read_anew(&mut self) {
-        self.spliced |= (self.built.as_ref()).is_some_and(|b| b.boxes.has_floats() || b.boxes.has_pulls());
-    }
-
-    /// Whether [`Layouter::read_anew`] asks for an update.
-    #[doc(hidden)]
-    pub fn reads_anew(&self) -> bool {
-        self.spliced
     }
 
     /// The custom layouts it lays out with.
@@ -641,9 +626,6 @@ impl Layouter {
             from: again::FROM_PAGE,
             steps: None,
             plain: b.boxes.read_plainly(),
-            tree: None,
-            phased: None,
-            climbs: false,
         };
         ok = ok
             && tops.iter().all(|top| {

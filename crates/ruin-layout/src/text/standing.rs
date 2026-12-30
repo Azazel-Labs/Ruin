@@ -61,11 +61,6 @@ pub(crate) fn joins(c: char) -> bool {
         | 0xe0100..=0xe01ef)
 }
 
-/// Whether `c` is one of the characters a combined cell is shared by: one that's drawn, on its own.
-pub(crate) fn takes_share(c: char) -> bool {
-    !joins(c) && !invisible(c)
-}
-
 /// A form a font may have for a character: the feature that asks for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Form {
@@ -149,10 +144,10 @@ impl TextEngine {
             }
             if standing == Standing::Combined {
                 let all = text.get(run.range.clone()).unwrap_or(t);
-                let n = all.chars().filter(|&c| takes_share(c)).count().max(1);
+                let n = all.chars().filter(|&c| !joins(c)).count().max(1);
                 let form = Form::combined(n);
                 let mut wide = 0.0;
-                for c in all.chars().filter(|&c| takes_share(c)) {
+                for c in all.chars().filter(|&c| !joins(c)) {
                     let font = self.font_of(c, ids[span.fonts], text, ids, nastaliq, &mut extra);
                     wide += self.formed(font, c, form).wide * span.size;
                 }

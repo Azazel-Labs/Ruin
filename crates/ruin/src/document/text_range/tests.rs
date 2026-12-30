@@ -156,32 +156,3 @@ fn a_ranges_rectangles_are_its_lines() {
     assert_eq!(rects[1].y, 40.0);
     assert!(doc.text_rects(&TextRange::new(p, 3..3)).is_empty());
 }
-
-#[test]
-fn empty_elements_arent_in_what_text_says() {
-    let doc =
-        open("<p id=p>nee<i style='padding: 0 4px'></i>dle <b style='line-height: 3'></b>and mi\u{200c}ravad</p>");
-    let found = doc.find_text("needle and");
-    assert_eq!(found.len(), 1);
-    assert_eq!(doc.range_text(&found[0]), "needle and");
-    // The same letter is one of the text's own in Persian.
-    let found = doc.find_text("mi\u{200c}ravad");
-    assert_eq!(found.len(), 1);
-    assert_eq!(doc.range_text(&found[0]), "mi\u{200c}ravad");
-}
-
-/// What lets a line break between a picture and a comma isn't text.
-#[test]
-fn text_beside_an_inline_box_is_what_the_page_says() {
-    let doc = open("<p>red (<i style='display: inline-block; width: 9px'></i>), blue</p>");
-    let found = doc.find_text("), blue");
-    assert_eq!(found.len(), 1);
-    assert_eq!(doc.range_text(&found[0]), "), blue");
-    let all = doc.find_text("red")[0].start.node;
-    let whole = TextRange {
-        start: TextPosition { node: all, at: 0 },
-        end: found[0].end,
-    };
-    let text = doc.range_text(&whole);
-    assert!(!text.contains('\u{200b}'), "{text:?}");
-}

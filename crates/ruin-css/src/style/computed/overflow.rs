@@ -91,22 +91,13 @@ impl TouchAction {
 impl ComputedStyle {
     /// Computes `overflow-x` and `overflow-y` together, as CSS has it: beside an axis that's `hidden` or scrolls,
     /// `visible` is `auto` and `clip` is `hidden`, so a list that scrolls down scrolls sideways too when a row is
-    /// too wide. A table's don't scroll.
+    /// too wide.
     pub fn finish_overflow(&mut self) {
         // One inherited is held only if this box's own style scrolls it (see `hold_overflow`).
         for o in [&mut self.overflow_x, &mut self.overflow_y] {
             if *o == Overflow::Held {
                 *o = Overflow::Hidden;
             }
-        }
-        // A table cuts what's in it or it doesn't, but it never scrolls (CSS 2.2, 11.1.1).
-        if self.display.inner() == Display::Table {
-            for o in [&mut self.overflow_x, &mut self.overflow_y] {
-                if o.scrolls() {
-                    *o = Overflow::Visible;
-                }
-            }
-            return;
         }
         let contains = |o: Overflow| !matches!(o, Overflow::Visible | Overflow::Clip);
         let beside = |o: Overflow| match o {
@@ -146,15 +137,8 @@ impl ComputedStyle {
     /// alone.
     #[inline]
     pub fn clip_axes(&self) -> [bool; 2] {
-        let contained = self.contains_paint();
-        [self.overflow_x, self.overflow_y].map(|o| o != Overflow::Visible || contained)
-    }
-
-    /// Whether the box has paint containment, by `contain` or `content-visibility`.
-    #[doc(hidden)]
-    #[inline]
-    pub fn contains_paint(&self) -> bool {
         let skips = || self.content_visibility() != ContentVisibility::Visible;
-        self.contain.paint || (self.skipping.is_some() && skips())
+        let contained = self.contain.paint || (self.skipping.is_some() && skips());
+        [self.overflow_x, self.overflow_y].map(|o| o != Overflow::Visible || contained)
     }
 }

@@ -272,7 +272,6 @@ impl Replaced {
             skipping::skipped_size(styles, node, style, &mut t);
         }
         if self.is_img(tree, node) {
-            t.contain |= crate::flow::Contain::REPLACED;
             self.img_size(tree, node, styles.natural_sizes.get(&node).copied(), &mut t);
             return t;
         }
@@ -293,14 +292,12 @@ impl Replaced {
             .element(node)
             .filter(|e| self.canvas.is_some() && Some(e.tag) == self.canvas)
         {
-            t.contain |= crate::flow::Contain::REPLACED;
             self.canvas_size(e, &mut t);
             return t;
         }
         let Some(e) = tree.element(node).filter(|_| self.sized_by_attributes(tree, node)) else {
             return t;
         };
-        t.contain |= crate::flow::Contain::REPLACED;
         let attr = |a: Option<Atom>| a.and_then(|a| e.attr(a)).map(|a| a.value.as_str());
         let ratio = attr(self.viewbox).filter(|_| Some(e.tag) == self.svg).and_then(|v| {
             let n: Vec<f32> = v
@@ -323,22 +320,19 @@ impl Replaced {
             }
         }
         // With neither, its width is 100% (SVG 2's `auto`), and its viewBox gives its height: in a line too.
-        // One with size containment is as big as `contain-intrinsic-size` says instead.
-        let contained = t.contain.contains(crate::flow::Contain::INLINE_SIZE);
-        if ratio.is_some() && !contained && t.size.width.is_auto() && t.size.height.is_auto() {
+        if ratio.is_some() && t.size.width.is_auto() && t.size.height.is_auto() {
             t.size.width = crate::flow::Dimension::percent(1.0);
-            t.item_is_natural_size = true;
         }
-        if t.aspect_ratio.is_none() && !(fixed(t.size.width) && fixed(t.size.height)) {
+        if t.aspect_ratio.is_none() && !(definite(t.size.width) && definite(t.size.height)) {
             t.aspect_ratio = ratio;
         }
         t
     }
 }
 
-/// Whether a `ruin::flow` size is a length, which is known whatever it's in.
-pub(crate) fn fixed(d: crate::flow::Dimension) -> bool {
-    d.into_raw().tag() == crate::flow::CompactLength::LENGTH_TAG
+/// Whether a `ruin::flow` size is given (a length or a percentage), not auto.
+pub(crate) fn definite(d: crate::flow::Dimension) -> bool {
+    !d.is_auto()
 }
 
 /// An svg's `width` or `height`: a number of pixels, with or without `px`, or a percentage.
@@ -386,7 +380,7 @@ impl Builder<'_> {
         let holds_cells = part.is_some_and(Part::holds_parts);
         let place = flex_place(style).filter(|_| !self.built.plain_flex);
         let base = self.kids.len();
-        let mut run: Option<Run> = None;
+        let mut run: Option<(NodeId, NodeId)> = None;
         let mut blocks = false;
         for child in self.tree.rendered(node) {
             if replaced || skipped || part == Some(Part::Column) {
@@ -406,24 +400,16 @@ impl Builder<'_> {
             } else {
                 Among::Text
             };
-            let floated = inline_runs && child_style.is_some_and(beside_lines) && run.is_some_and(|r| !self.blank(&r));
+            let floated = inline_runs && child_style.is_some_and(beside_lines) && run.is_some_and(|r| !self.blank(r));
             if is_text || floated || (is_inline && inline_runs && holds != Among::Blocks) {
-                run = Some(Run::and(run, child));
+                run = Some((run.map_or(child, |r| r.0), child));
                 blocks |= floated || holds == Among::Floats;
-                if is_inline && self.clears(child, child_style) {
-                    blocks = true;
-                    self.break_under(node, child_style, &mut run);
-                }
                 continue;
             }
             if child_style.is_none_or(|s| s.display == Display::None) {
                 continue;
             }
             blocks = true;
-            if is_inline && inline_runs {
-                self.split(node, child, &mut run);
-                continue;
-            }
             self.flush(node, run.take());
             if let Some(n) = self.element(child) {
                 self.kids.push(n);
@@ -469,7 +455,7 @@ impl Builder<'_> {
             && visible
             && frag.columns.is_none()
             && let Some(run) = run
-            && let Some(c) = self.leaf_content(node, &run)
+            && let Some(c) = self.leaf_content(node, run)
         {
             // A box whose layout is animated has a style of its own, shared with none.
             let samples = self.styles.layout_samples.of(node);
@@ -574,30 +560,27 @@ impl Builder<'_> {
         Some(n)
     }
 
-    /// Turns a run of inline content into an anonymous text leaf, unless it is only collapsible whitespace. Returns
-    /// whether it did.
-    pub(crate) fn flush(&mut self, owner: NodeId, run: Option<Run>) -> bool {
-        let Some(run) = run else { return false };
+    /// Turns a run of inline content into an anonymous text leaf, unless it is only collapsible whitespace.
+    pub(crate) fn flush(&mut self, owner: NodeId, run: Option<(NodeId, NodeId)>) {
+        let Some(run) = run else { return };
         // Between a table's parts, white space is dropped however it's kept in text.
-        if self.styles.get(owner).is_some_and(|s| s.display.holds_cells()) && self.only_space(&run) {
-            return false;
+        if self.styles.get(owner).is_some_and(|s| s.display.holds_cells()) && self.only_space(run) {
+            return;
         }
-        let Some(c) = self.leaf_content(owner, &run) else {
+        let Some(c) = self.leaf_content(owner, run) else {
             // No text for its floats to be beside: they're boxes of the block, in their inline elements' own if they're
             // in some, which `position: relative` and the like apply to.
             if !std::mem::take(&mut self.scratch.floats).is_empty() {
-                let mut next = Some(run.start());
-                while let Some(step) = next {
-                    next = self.step(&run, step);
-                    let (at, n) = step;
-                    let floated = at == At::Whole
-                        && (self.styles.get(n).is_some_and(beside_lines) || self.holds(n) == Among::Floats);
+                let mut next = Some(run.0);
+                while let Some(n) = next {
+                    next = (n != run.1).then(|| self.tree.next_rendered(n)).flatten();
+                    let floated = self.styles.get(n).is_some_and(beside_lines) || self.holds(n) == Among::Floats;
                     if floated && let Some(n) = self.element(n) {
                         self.kids.push(n);
                     }
                 }
             }
-            return false;
+            return;
         };
         let styled = match self.anonymous {
             Some(like) => Styled::Like(like),
@@ -606,27 +589,6 @@ impl Builder<'_> {
         let n = self.new_leaf(owner, run, c, styled, Kind::Text);
         self.objects(n);
         self.anonymous.get_or_insert(n);
-        self.kids.push(n);
-        true
-    }
-
-    /// Whether `node`, styled `style`, is a `br` with a `clear`: what's after it goes under the floats before it, as
-    /// browsers have it.
-    pub(crate) fn clears(&self, node: NodeId, style: Option<&ComputedStyle>) -> bool {
-        style.is_some_and(|s| matches!(lifted_out(s), LiftedOut::Clearing(_)))
-            && self.tree.element(node).is_some_and(|e| Some(e.tag) == self.br)
-    }
-
-    /// Ends `run`, whose last node is a `br` that [clears](Self::clears) floats, styled `style`: a box with nothing in
-    /// it goes under those, and what's next after that.
-    pub(crate) fn break_under(&mut self, owner: NodeId, style: Option<&ComputedStyle>, run: &mut Option<Run>) {
-        self.flush(owner, run.take());
-        let style = crate::flow::Style {
-            display: crate::flow::Display::Block,
-            clear: style.map_or(crate::flow::Clear::None, clear),
-            ..crate::flow::Style::default()
-        };
-        let n = self.built.boxes.node(style, Kind::Anon, &[]);
         self.kids.push(n);
     }
 
@@ -657,29 +619,23 @@ impl Builder<'_> {
     pub(crate) fn new_leaf(
         &mut self,
         owner: NodeId,
-        run: Run,
-        mut c: LeafContent,
+        run: (NodeId, NodeId),
+        c: LeafContent,
         style: Styled,
         kind: impl FnOnce(u32) -> Kind,
     ) -> crate::flow::NodeId {
         let leaf = self.built.leaves.len();
-        let (nodes, how) = run.parts();
-        if let Some(line) = c.first.as_ref().and_then(|f| f.node) {
+        if let Some(first) = &c.first {
             // The line's style, and what the text itself has of it.
-            self.mark(line, leaf as u32);
+            self.mark(first.node, leaf as u32);
             if let Some(own) = self.tree.generated(owner)[crate::dom::LINE] {
                 self.mark(own, leaf as u32);
             }
         }
-        let mut next = Some(run.start());
-        while let Some(step) = next {
-            next = self.step(&run, step);
-            let (at, n) = step;
-            let owner = match self.tree.node(n).parent() {
-                Some(p) if run.is_cut() => p,
-                _ => owner,
-            };
-            if at == At::Whole && (self.in_run(owner, n) || run.is_cut() && self.stray_part(n)) {
+        let mut next = Some(run.0);
+        while let Some(n) = next {
+            next = (n != run.1).then(|| self.tree.next_rendered(n)).flatten();
+            if self.in_run(owner, n) {
                 self.mark(n, leaf as u32);
             }
         }
@@ -688,11 +644,10 @@ impl Builder<'_> {
             Styled::Like(like) => self.built.boxes.leaf_like(like, kind(leaf as u32)),
         };
         boxes::grow(&mut self.built.leaves);
-        let rare = Rare::of(&mut c, how);
         self.built.leaves.push(Leaf {
             owner,
             node: n,
-            nodes,
+            run,
             content: c.content,
             stale: false,
             wrap: c.wrap,
@@ -701,7 +656,7 @@ impl Builder<'_> {
             metrics: c.metrics,
             base_rtl: c.base_rtl,
             max_lines: c.max_lines,
-            rare,
+            rare: Rare::of(c.fit, c.floats, c.held, c.first),
             wrap_style: c.wrap_style,
             min_content: None,
             unwrapped: None,
@@ -739,7 +694,9 @@ impl Builder<'_> {
     }
 
     /// What inline element `node` holds among the inline content in it, in it or in an inline element in it. One
-    /// with a block is split around it (see [`Builder::split`]). Floats and positioned boxes in it are boxes of their own beside the text, which stays on its lines.
+    /// with a block is laid out as a block of its own, the text before and after the block on lines of their own
+    /// around it, as browsers split an inline box around a block in it. Read as text, the block would get no box at
+    /// all. Floats and positioned boxes in it are boxes of their own beside the text, which stays on its lines.
     pub(crate) fn holds(&self, node: NodeId) -> Among {
         let Some(style) = self.styles.get(node) else {
             return Among::Text;
@@ -753,10 +710,7 @@ impl Builder<'_> {
                 continue;
             };
             let found = match self.styles.get(child) {
-                Some(s) if s.display == Display::None => Among::Text,
-                // What's after it goes in a block of its own.
-                Some(_) if self.clears(child, self.styles.get(child)) => Among::Blocks,
-                Some(_) if Some(e.tag) == self.br => Among::Text,
+                Some(s) if s.display == Display::None || Some(e.tag) == self.br => Among::Text,
                 Some(s) if beside_lines(s) => Among::Floats,
                 // Those are in an inline table there.
                 Some(_) if self.stray_part(child) => Among::Text,
@@ -774,12 +728,11 @@ impl Builder<'_> {
         holds
     }
 
-    /// Whether `run` is nothing but white space that collapses.
-    pub(crate) fn blank(&self, run: &Run) -> bool {
-        let mut next = Some(run.start());
-        while let Some(step) = next {
-            next = self.step(run, step);
-            let (At::Whole, n) = step else { continue };
+    /// Whether the run of siblings `run` is nothing but white space that collapses.
+    fn blank(&self, run: (NodeId, NodeId)) -> bool {
+        let mut next = Some(run.0);
+        while let Some(n) = next {
+            next = (n != run.1).then(|| self.tree.next_rendered(n)).flatten();
             let collapses = || {
                 let owner = self.tree.node(n).parent().and_then(|p| self.styles.get(p));
                 owner.is_none_or(|s| {
@@ -807,9 +760,9 @@ impl Builder<'_> {
     }
 
     /// The text and settings of a leaf made of `run`, or `None` if it's only collapsible whitespace.
-    pub(crate) fn leaf_content(&mut self, owner: NodeId, run: &Run) -> Option<LeafContent> {
-        let alike = run.single().and_then(|n| Some((self.alike_key(owner, n)?, n)));
-        if let Some(c) = alike.and_then(|(key, n)| self.alike(key, n)) {
+    pub(crate) fn leaf_content(&mut self, owner: NodeId, run: (NodeId, NodeId)) -> Option<LeafContent> {
+        let alike = self.alike_key(owner, run);
+        if let Some(c) = alike.and_then(|key| self.alike(key, run.0)) {
             return Some(c);
         }
         let style = self.styles.get(owner).expect("owner style");
@@ -830,14 +783,13 @@ impl Builder<'_> {
         } else {
             self.leaf_trim(owner, run, choice.font)
         };
-        let (rtl, fit) = (read.rtl, text_fit(style));
         let c = LeafContent {
             content: read.content,
             wrap: read.wrap && !token,
             words: Words::of(style),
             // Lines are set left to right: a right-to-left line starts at the right. A ruby's bases and its
             // annotations are placed in their columns by `ruby-align` (see `boxes::ruby`).
-            align: ruby_align(style).unwrap_or_else(|| spacing::line_align(style, rtl)),
+            align: ruby_align(style).unwrap_or_else(|| spacing::line_align(style)),
             wrap_style: spacing::wrap_style(style),
             metrics: crate::text::LineMetrics {
                 // Each run has its own, or its fonts' for `normal`.
@@ -845,26 +797,18 @@ impl Builder<'_> {
                 strut: Some(strut),
                 trim,
             },
-            base_rtl: rtl,
+            base_rtl: style.used_direction() == TextDirection::Rtl,
             max_lines: style.line_clamp,
-            fit,
+            fit: text_fit(style),
             floats: read.floats,
             held: read.held,
-            // DEBT(until fitting lines says how far it scaled each): edges in text fitted to its box go where the line
-            // breaker has them.
-            sides: read.sides.filter(|_| fit.is_none()),
-            moves: read.moves,
             first: None,
         };
-        if let Some((key, _)) = alike.filter(|_| c.sides.is_none() && c.moves.is_none() && read.wide.is_empty()) {
+        if let Some(key) = alike {
             self.keep_alike(key, c.clone());
             return Some(c);
         }
-        Some(if token {
-            c
-        } else {
-            self.with_first_line(owner, run, c, read.wide)
-        })
+        Some(if token { c } else { self.with_first_line(owner, run, c) })
     }
 
     /// The strut of lines in a block styled `style`, whose font is `font`.
@@ -877,50 +821,17 @@ impl Builder<'_> {
         )
     }
 
-    /// Sets the tab stops of `styles` that count spaces as far apart as spaces of their block (styled `block`) are, with
-    /// its letter and word spacing, whatever inline element a tab is in.
-    fn space_tabs(&mut self, block: &ComputedStyle, styles: &mut [InlineStyle]) {
-        let font = self.engine.choose_for(block).font;
-        let word = spacing::run_spacing(block).word;
-        let space = self.engine.space_advance(font, block.font_size) + block.letter_spacing + word;
-        for tab in styles.iter_mut().filter_map(|s| s.spacing.tab.as_mut()) {
-            if let crate::text::TabSize::Spaces(n) = *tab {
-                *tab = crate::text::TabSize::Px(n * space);
-            }
-        }
-    }
-
     /// The text of a leaf made of `run`, or `None` if it's only collapsible whitespace. `token` is what part of a formula
     /// `owner` is, if it's one that holds text.
-    pub(crate) fn read(&mut self, owner: NodeId, run: &Run, token: Option<Tag>) -> Option<Read> {
+    pub(crate) fn read(&mut self, owner: NodeId, run: (NodeId, NodeId), token: Option<Tag>) -> Option<Read> {
         let style = self.styles.get(owner).expect("owner style");
         let mut b = std::mem::take(&mut self.scratch);
         b.clear();
-        b.goes = (
-            Frame::of(style.writing_mode),
-            style.used_direction() == TextDirection::Rtl,
-        );
-        // DEBT(until a field's caret knows of letters it can't be between): one in a field does nothing.
-        let around = if style.unicode_bidi == UnicodeBidi::Normal || self.replaced.is_field_text(self.tree, owner) {
-            None
-        } else {
-            block_embed(style.unicode_bidi, style.used_direction() == TextDirection::Rtl)
-        };
-        if let Some(e) = around {
-            b.embed(e);
-        }
-        if self.first_line.is_some() {
-            b.align = self.line_align(owner);
-        }
-        if run.is_cut() {
-            self.read_cut(owner, run, &mut b);
-        } else {
-            let mut next = Some(run.start());
-            while let Some(step) = next {
-                next = self.step(run, step);
-                if self.in_run(owner, step.1) {
-                    self.inline(step.1, owner, &mut b);
-                }
+        let mut next = Some(run.0);
+        while let Some(n) = next {
+            next = (n != run.1).then(|| self.tree.next_rendered(n)).flatten();
+            if self.in_run(owner, n) {
+                self.inline(n, owner, &mut b);
             }
         }
         if style.writing_mode.is_vertical() {
@@ -930,9 +841,6 @@ impl Builder<'_> {
                 }
             }
         }
-        if !b.tabs.is_empty() {
-            self.space_tabs(style, &mut b.styles);
-        }
         // Copied into a spare content: the builder keeps its buffers for the next leaf.
         let mut content = self.spare_content();
         let c = Arc::get_mut(&mut content).expect("not shared");
@@ -941,17 +849,8 @@ impl Builder<'_> {
         if (italic || token == Some(Tag::Operator)) && c.runs.len() == 1 {
             math_letter(&mut b, &mut c.runs[0], italic);
         }
-        let first = self.indents(owner, run, style);
-        let spacing = style.text_spacing();
-        spacing::indent(&mut c.runs, &b.text, spacing.indent, first, spacing.indent_each_line);
-        // DEBT(until a line can have a direction of its own): the lines after a break go as the first do.
-        let rtl = if style.unicode_bidi == UnicodeBidi::Plaintext {
-            reads_from_right(&b.text)
-        } else {
-            style.used_direction() == TextDirection::Rtl
-        };
-        let sides = b.sides(style, first, rtl);
-        let moves = (!b.moves.is_empty()).then(|| b.moves.drain(..).collect());
+        let first = self.indents(owner, run.0, style);
+        spacing::indent(&mut c.runs, &b.text, style, first);
         // The text wraps if any of it does, each run that doesn't staying on its line.
         let wrap = c.runs.iter().any(|r| !r.spacing.nowrap) || c.runs.is_empty() && style.white_space.wrap;
         if !wrap {
@@ -963,21 +862,26 @@ impl Builder<'_> {
             && !self.replaced.is_field_text(self.tree, owner)
             && let Some(last) = c.runs.last_mut()
         {
-            let wide = b
-                .edges
-                .iter()
-                .any(|&(at, end, w)| end && w.of != 0.0 && at >= b.text.len());
-            last.spacing.ends_at_break = last.edges[1] == 0.0 && !wide;
+            last.spacing.ends_at_break = last.edges[1] == 0.0;
         }
-        let blank = b.is_blank();
+        let blank = b.text.is_empty();
         c.text.clear();
         c.text.push_str(&b.text);
         c.run_styles.clear();
         c.run_styles.extend(b.styles.iter().map(|s| s.kept(owner)));
-        c.set_spans(&mut b);
+        c.spans.clear();
+        c.spans.extend_from_slice(&b.spans);
         let floats = (!b.floats.is_empty()).then(|| b.floats.iter().map(|f| f.1).collect());
-        let held = self.held(&b, &c.spans);
-        let wide = b.wide_edges();
+        // Which of its spans holds each positioned box, if one does.
+        let span = |f: &(NodeId, u32, Option<NodeId>)| {
+            let found = f.2.and_then(|h| b.spans.iter().position(|s| s.node == h));
+            found.map_or(u32::MAX, |i| i as u32)
+        };
+        let held = b
+            .floats
+            .iter()
+            .any(|f| f.2.is_some())
+            .then(|| b.floats.iter().map(span).collect());
         self.scratch = b;
         if blank {
             self.built.spare.push_front(content);
@@ -988,10 +892,6 @@ impl Builder<'_> {
             wrap,
             floats,
             held,
-            sides,
-            moves,
-            wide,
-            rtl,
         })
     }
 
@@ -1017,14 +917,13 @@ impl Builder<'_> {
             return None;
         }
         let leaf = &self.built.leaves[l];
-        let first = leaf.run().single()?;
+        let (first, last) = leaf.run;
         let NodeKind::Text(t) = &self.tree.node(first).kind else {
             return None;
         };
         let old = &leaf.content;
-        if leaf.first().is_some()
-            || leaf.sides().is_some()
-            || leaf.moves().is_some()
+        if first != last
+            || leaf.first().is_some()
             || self.tree.letter_len(first) != 0
             || old.runs.len() != 1
             || old.run_styles.len() != 1
@@ -1081,8 +980,6 @@ impl Builder<'_> {
             wrap_style,
             floats,
             held: None,
-            sides: None,
-            moves: None,
             first: None,
         })
     }
@@ -1157,18 +1054,13 @@ impl Builder<'_> {
                     return;
                 }
                 if floats(style) {
-                    // What's positioned in it may have the inline element as its containing block, as it does itself.
-                    b.floats.push((node, b.text.len() as u32, b.holders.last().copied()));
+                    b.floats.push((node, b.text.len() as u32, None));
                     return;
                 }
                 if positioned(style) {
                     // Where a block would go, if it was one: under the line (see `View::inline_layout`).
                     let block = !(style.display.is_inline() || style.display.is_inline_box());
-                    let flag = match block {
-                        true if b.edged_line() => BLOCK_LEVEL | EDGED,
-                        true => BLOCK_LEVEL,
-                        false => 0,
-                    };
+                    let flag = if block { BLOCK_LEVEL } else { 0 };
                     // A fixed box's containing block is the viewport's, or a transformed box's, never an inline's.
                     let holder = b
                         .holders
@@ -1192,40 +1084,51 @@ impl Builder<'_> {
                     let parent_style = self.styles.get(around).expect("parent style");
                     let mut s = self.run_style(around, parent_style);
                     s.0.align = b.align.within(self.own_align(style, parent_style, true));
-                    // An image and the like that has a `unicode-bidi` goes as a letter of its `direction` does.
-                    let embed = (style.unicode_bidi != UnicodeBidi::Normal && style.display.is_inline())
-                        .then(|| embed(style.unicode_bidi, style.used_direction() == TextDirection::Rtl))
-                        .flatten();
-                    if let Some(e) = embed {
-                        b.embed(e);
-                    }
                     b.inline_box(node, s);
-                    if let Some(&holder) = b.holders.last()
-                        && !self.replaced.is(self.tree, node)
-                    {
-                        b.boxes_held.push((b.objects.len() - 1, holder));
-                    }
-                    if embed.is_some() {
-                        b.end_embed();
-                    }
                     return;
                 }
-                let Some(open) = self.open(node, parent, true, b) else {
-                    return;
-                };
+                let (start, outer) = (b.text.len(), b.align);
+                let own = self.styles.get(self.styling(node)).unwrap_or(style);
+                if own.vertical_align != VerticalAlign::Baseline {
+                    let parent_style = self.styles.get(around).expect("parent style");
+                    b.align = outer.within(self.own_align(own, parent_style, false));
+                }
+                let [before, after] = self.inline_edges(node, style);
+                // Before those of the elements in it, whose backgrounds go over its own.
+                let span = b.spans.len();
+                b.spans.push(InlineSpan {
+                    node,
+                    range: start..start,
+                });
+                if before != 0.0 {
+                    b.edge(false, before);
+                }
+                let holds = style.position.positioned() || style.will_change.position();
+                if holds {
+                    b.holders.push(node);
+                }
                 let mut next = self.tree.rendered(node).next();
                 while let Some(child) = next {
                     let mut last = child;
                     if self.stray_part(child) {
                         // An anonymous inline table, of these and those after them.
                         last = self.strays_after(child);
-                        self.anonymous_table(child, node, b);
+                        let mut s = self.run_style(self.styling(node), own);
+                        s.0.align = b.align;
+                        b.inline_box(child, s);
                     } else {
                         self.inline(child, node, b);
                     }
                     next = self.tree.next_rendered(last);
                 }
-                self.close(open, true, b);
+                if holds {
+                    b.holders.pop();
+                }
+                if after != 0.0 {
+                    b.edge(true, after);
+                }
+                b.align = outer;
+                b.spans[span].range = start.min(b.text.len())..b.text.len();
             }
             NodeKind::Document => {}
         }
@@ -1262,16 +1165,34 @@ impl Builder<'_> {
     }
 
     /// What an inline element (`style`) puts before and after its text, in logical order: its margin, border and
-    /// padding at its inline start and end.
-    pub(crate) fn inline_edges(&self, node: NodeId, style: &ComputedStyle) -> [OfWidth; 2] {
+    /// padding at its inline start and end. Percentages are of nothing, as the text is built before its width is
+    /// known.
+    fn inline_edges(&self, node: NodeId, style: &ComputedStyle) -> [f32; 2] {
         let ctx = style.length_ctx(self.styles.root, (self.viewport.width, self.viewport.height));
-        let side = |i: usize| inline_side(node, style, i, &ctx, &self.styles.layout_samples);
+        let samples = &self.styles.layout_samples;
+        let side = |i: usize| {
+            let margin = match style.margin[i] {
+                LengthAuto::Length(l) => l.resolve(0.0, &ctx),
+                LengthAuto::Auto => 0.0,
+            };
+            let margin = samples.px(node, MARGINS[i], Some(margin), 0.0, &ctx).unwrap_or(0.0);
+            let padding = style.padding[i].resolve(0.0, &ctx);
+            let padding = samples.px(node, PADDINGS[i], Some(padding), 0.0, &ctx).unwrap_or(0.0);
+            margin + style.border_px(i, &ctx) + padding
+        };
         let (left, right) = (side(3), side(1));
         if style.used_direction() == TextDirection::Rtl {
             [right, left]
         } else {
             [left, right]
         }
+    }
+
+    /// The ascent, descent and line height of `s`'s text, in pixels.
+    pub(crate) fn line_metrics(&mut self, s: &ComputedStyle) -> (f32, f32, f32) {
+        let font = self.engine.choose_for(s).font;
+        let (ascent, descent, line) = self.engine.metrics(font);
+        (ascent * s.font_size, descent * s.font_size, s.line_height_px(line))
     }
 }
 
@@ -1320,15 +1241,7 @@ pub(crate) struct Read {
     pub(crate) wrap: bool,
     /// See [`LeafContent::floats`] and [`LeafContent::held`].
     pub(crate) floats: Option<Arc<[u32]>>,
-    pub(crate) held: Option<Arc<Holders>>,
-    /// See [`LeafContent::sides`].
-    pub(crate) sides: Option<Arc<[Side]>>,
-    /// See [`LeafContent::moves`].
-    pub(crate) moves: Option<Arc<[Move]>>,
-    /// The edges in it that are a part of its block's width.
-    pub(crate) wide: Vec<WideEdge>,
-    /// Whether its lines start at the right.
-    pub(crate) rtl: bool,
+    pub(crate) held: Option<Arc<[u32]>>,
 }
 
 /// See [`Builder::holds`].

@@ -225,27 +225,6 @@ fn outside_marker_geometry_keeps_suffix_spaces_and_stays_outside_padding() {
 }
 
 #[test]
-fn a_bullet_isnt_spaced_out_as_its_items_text_is() {
-    let width = |css: &str| {
-        let html = format!("<style>li {{ {css} }}</style><ul><li id=a>one two</li></ul>");
-        let mut d = Document::from_html("bullet.html", &html);
-        step(&mut d, |_| {});
-        let marker = d.tree().generated(id(&d, "a"))[2].unwrap();
-        let texts = &d.current().unwrap().layout.texts;
-        texts.iter().find(|t| t.owner == marker).unwrap().rect.w
-    };
-    let bullet = width("");
-    assert_eq!(width("letter-spacing: 20px; word-spacing: 30px"), bullet);
-    assert_eq!(
-        width("letter-spacing: 20px; list-style-type: square"),
-        width("list-style-type: square")
-    );
-    // A number is text.
-    let number = width("list-style-type: decimal");
-    assert!(width("letter-spacing: 20px; list-style-type: decimal") > number + 20.0);
-}
-
-#[test]
 fn empty_list_items_keep_their_strut_when_viewport_lengths_resize() {
     let mut d = Document::from_html(
         "lists.html",

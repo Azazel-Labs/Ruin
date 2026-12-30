@@ -98,10 +98,6 @@ fn an_import_after_a_rule_is_an_error() {
     }
     let (sheet, diags) = at("a.css", r#"@layer a, b; @import "a.css"; p { color: red }"#);
     assert_eq!((sheet.imports.len(), codes(&diags)), (1, vec![]));
-    // What isn't a rule at all isn't one before it.
-    let (sheet, diags) = at("a.css", r#"@media; @font-face; @import "a.css"; p { color: red }"#);
-    assert_eq!(sheet.imports.len(), 1);
-    assert!(!codes(&diags).contains(&"misplaced-import"));
 }
 
 #[test]

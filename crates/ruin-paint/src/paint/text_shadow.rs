@@ -54,16 +54,9 @@ impl Builder<'_> {
             Some((Color::rgba(1.0, 1.0, 1.0, 1.0), offset, 0.0, true))
         }
     }
-    /// The shadows of text `t`, or of these of its `glyphs`, under all of it: each glyph run's shadows, the last first
-    /// since the first is on top, drawn even where the text's color is transparent.
-    pub(crate) fn text_shadows(
-        &mut self,
-        t: &TextLayout,
-        glyphs: Option<&[Range<usize>]>,
-        cuts: &[Cut],
-        first_cmd: usize,
-        fades: &mut Fades,
-    ) {
+    /// The shadows of text `t`, under all of it: each glyph run's shadows, the last first since the first is on
+    /// top, drawn even where the text's color is transparent.
+    pub(crate) fn text_shadows(&mut self, t: &TextLayout, first_cmd: usize, fades: &mut Fades) {
         let p = &t.paragraph;
         let (ox, oy) = self.text_at(t);
         let styles = self.styles;
@@ -84,9 +77,10 @@ impl Builder<'_> {
         {
             return;
         }
+        let cuts = std::mem::take(&mut self.cuts);
         let mut line = 0;
         let mut shift = p.lines.first().map_or(0.0, |l| t.shift(l));
-        for (i, j) in glyph_runs_of(p, glyphs) {
+        for (i, j) in glyph_runs(p) {
             let first = p.glyphs[i];
             let (Some(style), Some(node)) = (style_of(first.style), t.node_of(first.style)) else {
                 continue;
@@ -109,7 +103,7 @@ impl Builder<'_> {
                         line += 1;
                         shift = t.shift(&p.lines[line]);
                     }
-                    (!Cut::hides(cuts, line, i + k)).then_some(GlyphPos {
+                    (!Cut::hides(&cuts, line, i + k)).then_some(GlyphPos {
                         glyph: g.glyph,
                         x: g.x + shift,
                         y: g.y,
@@ -126,11 +120,7 @@ impl Builder<'_> {
                 }
             }
         }
-        for c in cuts {
-            let ends = p.lines[c.line].glyphs.end;
-            if glyphs.is_some_and(|g| !g.iter().any(|r| r.contains(&(ends - 1)))) {
-                continue;
-            }
+        for c in &cuts {
             let (Some(style), Some(node)) = (style_of(c.style), t.node_of(c.style)) else {
                 continue;
             };
@@ -156,6 +146,7 @@ impl Builder<'_> {
                 }
             }
         }
+        self.cuts = cuts;
     }
 }
 

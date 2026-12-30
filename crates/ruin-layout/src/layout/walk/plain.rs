@@ -34,17 +34,6 @@ impl Walk<'_> {
             && self.claims.is_empty()
             && self.boxes.hoisted_of(node).is_empty()
             && !matches!(self.boxes.kind(node), Kind::Document)
-            && !(self.boxes.has_pulls() && self.pulls_in(node))
-    }
-
-    /// Whether what's in `node` is read in CSS's phases, or a box in it is one whose own is (see [`phases`]).
-    fn pulls_in(&self, node: flow::NodeId) -> bool {
-        let kids = |n| self.boxes.kids_of(n).iter();
-        self.climbs
-            || kids(node).any(|&k| match self.boxes.kind(k) {
-                Kind::Text(_) => kids(k).any(|&k| self.pulled(k)),
-                _ => self.pulled(k),
-            })
     }
 
     /// [`Walk::collect`], when `node` [reads plainly](Walk::reads_plainly).
@@ -178,7 +167,7 @@ impl Walk<'_> {
             self.collect(child, content, Holds::of(style, z.is_some()))
         };
         let items = if self.info[dom.index()].marker.is_some() {
-            self.marker((dom, child), rect.inset(border).inset(padding), rect, items)
+            self.marker(dom, rect.inset(border).inset(padding), rect.inset(border), items)
         } else {
             items
         };

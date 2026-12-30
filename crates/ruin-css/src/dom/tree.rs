@@ -9,7 +9,6 @@ use crate::{Change, SetError};
 use std::cell::Cell;
 use std::hash::{Hash, Hasher};
 use std::num::NonZeroU32;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::letter::{LETTER, Letter};
@@ -399,9 +398,6 @@ pub struct Node {
     pub state: ElementState,
     /// Which users have the states in `state` that users have.
     pub users: UserStates,
-    /// Whether the host moves the element's box, with all that's drawn in it, from where it's laid out, or ever did.
-    #[doc(hidden)]
-    pub placed: bool,
     pub(super) parent: Option<NodeId>,
     first_child: Option<NodeId>,
     last_child: Option<NodeId>,
@@ -485,8 +481,6 @@ pub struct Tree {
     pub(crate) states: FastMap<NodeId, Packed<Atom, 2>>,
     /// The elements over the page and their places there ([`Tree::top_layer`]), from the lowest.
     top_layer: Vec<(NodeId, u32)>,
-    /// The page's own language ([`Tree::language`]).
-    pub(super) language: Option<Arc<str>>,
     /// The tags the app defined ([`Tree::is_defined`]), for `:defined`.
     defined: Vec<Atom>,
     /// The elements a definition has filled in ([`Tree::is_upgraded`]): nothing until one is.
@@ -529,7 +523,6 @@ impl Tree {
             letters: FastMap::default(),
             states: FastMap::default(),
             top_layer: Vec::new(),
-            language: None,
             defined: Vec::new(),
             upgraded: FastMap::default(),
             sites: Sites::default(),
@@ -585,7 +578,6 @@ impl Tree {
             dirty: Dirty::ALL,
             state: ElementState::default(),
             users: UserStates::default(),
-            placed: false,
             parent: None,
             first_child: None,
             last_child: None,
@@ -926,13 +918,6 @@ impl Tree {
             }
         }
         Change::Changed
-    }
-
-    /// The language the page says it's in for what has no `lang` on it or around it: its
-    /// `<meta http-equiv="content-language">`'s.
-    #[inline]
-    pub fn language(&self) -> Option<&str> {
-        self.language.as_deref()
     }
 
     /// Whether the app defined elements named `tag` (`Document::define_element`): `:defined` matches them.

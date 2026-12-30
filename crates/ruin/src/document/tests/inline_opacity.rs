@@ -196,7 +196,7 @@ fn boxes_faded_by_ancestors_that_change_display_match_a_fresh_frame() {
     step(&mut doc, |doc| _ = doc.set_class(db, "none", false));
 }
 
-/// What a plain inline element sets but doesn't use (a transform, a size, a filter) is
+/// What a plain inline element sets but doesn't use (a transform, a size, a filter, relative insets) is
 /// reported at its declaration; the same on an inline-block, a flex item or an image isn't.
 #[test]
 fn unused_inline_properties_warn() {
@@ -214,8 +214,8 @@ fn unused_inline_properties_warn() {
     doc.update(viewport());
     let d = &doc.current().unwrap().diagnostics;
     let codes: Vec<_> = d.iter().map(|d| (d.code, d.message.as_str())).collect();
-    assert_eq!(d.len(), 4, "{codes:?}");
-    for m in ["transform", "width", "filter", "clip-path"] {
+    assert_eq!(d.len(), 5, "{codes:?}");
+    for m in ["transform", "width", "filter", "insets", "clip-path"] {
         assert!(d.iter().any(|d| d.message.contains(m)), "no {m}: {codes:?}");
     }
 }

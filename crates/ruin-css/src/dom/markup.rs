@@ -5,7 +5,6 @@
 //! going with the most likely reading, so one typo yields one diagnostic.
 
 use std::borrow::Cow;
-use std::sync::Arc;
 
 use crate::dom::atom::{Atom, Atoms};
 use crate::dom::diag::{Diagnostic, SourceId, Span, suggest};
@@ -81,10 +80,8 @@ fn start_closes(open: &str, start: &str) -> bool {
         "optgroup" => start == "optgroup",
         "dt" | "dd" => matches!(start, "dt" | "dd"),
         "caption" | "colgroup" => {
-            matches!(
-                start,
-                "caption" | "colgroup" | "thead" | "tbody" | "tfoot" | "tr" | "td" | "th"
-            ) || (open, start) == ("caption", "col")
+            matches!(start, "caption" | "colgroup" | "thead" | "tbody" | "tfoot" | "tr")
+                || (open, start) == ("caption", "col")
         }
         "thead" | "tbody" | "tfoot" => matches!(start, "thead" | "tbody" | "tfoot"),
         "tr" => matches!(start, "tr" | "thead" | "tbody" | "tfoot"),
@@ -560,10 +557,8 @@ impl<'a> Parser<'a> {
         let node = self.tree.create(NodeKind::Element(element), span);
         self.tree.get_mut(node).expect("new markup node").source = Some(self.src);
         self.tree.append(parent, node);
-        match &*name {
-            "link" => self.link(node, span),
-            "meta" => self.meta(node, span),
-            _ => {}
+        if name == "link" {
+            self.link(node, span);
         }
 
         if is_void(&name) || self_closing {
@@ -574,41 +569,6 @@ impl<'a> Parser<'a> {
             return;
         }
         self.stack.push(Open { node, name, span });
-    }
-
-    /// The language that `<meta http-equiv="content-language">` says the page is in, which HTML has go by it where
-    /// nothing has a `lang`: only one, and no list of them.
-    fn meta(&mut self, node: NodeId, span: Span) {
-        let (equiv, content) = (self.atoms.intern("http-equiv"), self.atoms.intern("content"));
-        let element = self.tree.element(node).expect("meta element");
-        let says = |a| element.attr(a).map(|a| &*a.value);
-        let Some(what) = says(equiv) else { return };
-        if !what.eq_ignore_ascii_case("content-language") {
-            // Every page is UTF-8 here, and the other says which old browser to be.
-            if !["content-type", "x-ua-compatible"]
-                .iter()
-                .any(|w| what.eq_ignore_ascii_case(w))
-            {
-                let msg = format!("`<meta http-equiv=\"{what}\">` does nothing: the page's app loads it, not Ruin");
-                self.warn("unsupported-meta", span, msg);
-            }
-            return;
-        }
-        let language = says(content)
-            .filter(|c| !c.contains(','))
-            .and_then(|c| c.split_ascii_whitespace().next())
-            .map(Arc::from);
-        match language {
-            Some(_) => self.tree.language = language,
-            None => {
-                self.warn(
-                    "unsupported-meta",
-                    span,
-                    "a page's language is one, such as `content=\"fr\"`",
-                )
-                .help = Some("write one language, or say each part's with `lang`".into());
-            }
-        }
     }
 
     fn link(&mut self, node: NodeId, span: Span) {

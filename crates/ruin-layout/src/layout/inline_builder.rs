@@ -1,7 +1,5 @@
 //! The text of a run of inline content as it's put together, node by node.
 
-use unicode_bidi::BidiClass;
-
 use super::*;
 
 /// Collects the text of an inline run, collapsing whitespace the way `white-space` asks.
@@ -17,221 +15,25 @@ pub(crate) struct InlineBuilder {
     /// Its inline boxes' elements, in order, for the builder to make their boxes.
     pub(crate) objects: Vec<NodeId>,
     /// The floats and positioned boxes in it, in order, and the byte offset of each in the text, with
-    /// [`BLOCK_LEVEL`] set for a positioned box that was a block, and the inline element in it that is the containing
-    /// block of a positioned box, or of those in a float, if one is.
-    pub(crate) floats: Vec<(NodeId, u32, Option<Holder>)>,
+    /// [`BLOCK_LEVEL`] set for a positioned box that was a block, and the inline element in it that is a positioned
+    /// box's containing block, if one is.
+    pub(crate) floats: Vec<(NodeId, u32, Option<NodeId>)>,
     /// The positioned inline elements being read, innermost last: the containing blocks of absolutely positioned
     /// boxes in them.
-    pub(crate) holders: Vec<Holder>,
-    /// Which of `objects` are in one of those, and which it is.
-    pub(crate) boxes_held: Vec<(usize, Holder)>,
+    pub(crate) holders: Vec<NodeId>,
     /// Where its preserved tabs are: the byte offset of the space standing for each, in order.
     pub(crate) tabs: Vec<usize>,
     /// Whether a letter or digit came since the last whitespace, for `text-transform: capitalize`.
     pub(crate) in_word: bool,
-    /// The byte of the last space when it's one a line that ends there loses. Only a collapsible one can be removed:
-    /// preserved spaces in adjacent inlines stay.
-    tail: Option<usize>,
-    /// The Unicode controls that put the text of the inline elements it's in in order (`unicode-bidi`), innermost last:
-    /// those before an element's text and those after it.
-    embeds: Vec<Embed>,
-    /// How many of `embeds` have theirs in the text. Each is written with the first letter in it.
-    opened: usize,
+    /// Only a collapsible trailing space can be removed. Preserved spaces in adjacent inlines stay.
+    collapsible_tail: bool,
     /// Where the inline elements it's in put its text up and down (`vertical-align`), added up.
     pub(crate) align: RunAlign,
     /// The inline elements' edges ([`TextRun::edges`]): at which byte, whether it's an end edge, and how wide.
-    pub(crate) edges: Vec<(usize, bool, OfWidth)>,
-    /// The inline elements that have edges.
-    pub(crate) sided: Vec<Sided>,
-    /// The inline elements that don't both start and end in it.
-    pub(crate) cuts: Vec<Cut>,
-    /// The inline elements that `position: relative` moves.
-    pub(crate) moves: Vec<Move>,
-    /// Where [`EMPTY`] stands for inline elements with nothing in them that only make a line taller: each byte offset.
-    pub(crate) fillers: Vec<usize>,
-    /// Whether an inline element with nothing in it has edges, so its line is there whatever else is on it.
-    edged_empty: bool,
-    /// How the lines of the block it's in go, and whether they start at the right.
-    pub(crate) goes: (Frame, bool),
-}
-
-/// An inline element split around a block, by its place in [`InlineBuilder::spans`]: whether it started before the text, and
-/// whether it goes on after it.
-pub(crate) struct Cut {
-    pub(crate) node: NodeId,
-    pub(crate) span: usize,
-    pub(crate) sides: [bool; 2],
-}
-
-/// An inline element with edges, by its place in [`InlineBuilder::spans`] and theirs in [`InlineBuilder::edges`].
-pub(crate) struct Sided {
-    pub(crate) span: usize,
-    pub(crate) first: Option<usize>,
-    pub(crate) last: Option<usize>,
-    /// Whether it starts at the right.
-    pub(crate) rtl: bool,
-}
-
-/// The controls before and after a text that `unicode-bidi` puts in an order of its own.
-pub(crate) type Embed = (&'static str, &'static str);
-
-/// The controls `unicode-bidi: how` writes around the text of an inline element, as CSS Writing Modes has them, for one
-/// that reads from the right (`rtl`) or the left.
-pub(crate) fn embed(how: UnicodeBidi, rtl: bool) -> Option<Embed> {
-    Some(match (how, rtl) {
-        (UnicodeBidi::Normal, _) => return None,
-        (UnicodeBidi::Embed, false) => ("\u{202a}", "\u{202c}"),
-        (UnicodeBidi::Embed, true) => ("\u{202b}", "\u{202c}"),
-        (UnicodeBidi::Isolate, false) => ("\u{2066}", "\u{2069}"),
-        (UnicodeBidi::Isolate, true) => ("\u{2067}", "\u{2069}"),
-        (UnicodeBidi::BidiOverride, false) => ("\u{202d}", "\u{202c}"),
-        (UnicodeBidi::BidiOverride, true) => ("\u{202e}", "\u{202c}"),
-        (UnicodeBidi::IsolateOverride, false) => ("\u{2068}\u{202d}", "\u{202c}\u{2069}"),
-        (UnicodeBidi::IsolateOverride, true) => ("\u{2068}\u{202e}", "\u{202c}\u{2069}"),
-        (UnicodeBidi::Plaintext, _) => ("\u{2068}", "\u{2069}"),
-    })
-}
-
-/// Whether `c` is one of the controls [`embed`] writes.
-pub fn is_control(c: char) -> bool {
-    matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-}
-
-/// Stands in the text for an inline element with nothing in it, whose edges or line height its line has all the same: a
-/// letter that isn't drawn and has no width, which a line may break before and after as if it wasn't there.
-pub const EMPTY: char = '\u{200c}';
-
-/// Stands in the text between an inline box and a character that Unicode keeps on its line, where a line may break all the
-/// same: it has no width.
-pub const MAY_BREAK: char = '\u{200b}';
-
-/// Whether `c` is in the text for the elements in it, not for what they say, or may be.
-pub fn is_unsaid(c: char) -> bool {
-    is_control(c) || c == EMPTY || c == MAY_BREAK
-}
-
-/// The controls around the text of a block, which are its own lines': only what says every letter's direction.
-pub(crate) fn block_embed(how: UnicodeBidi, rtl: bool) -> Option<Embed> {
-    match how {
-        UnicodeBidi::BidiOverride | UnicodeBidi::IsolateOverride => embed(UnicodeBidi::BidiOverride, rtl),
-        _ => None,
-    }
-}
-
-/// Whether the first letter of `text` that has a direction reads from the right, for `unicode-bidi: plaintext`.
-pub(crate) fn reads_from_right(text: &str) -> bool {
-    let mut apart = 0u32;
-    for c in text.chars() {
-        match unicode_bidi::bidi_class(c) {
-            // What's isolated has a direction of its own.
-            BidiClass::LRI | BidiClass::RLI | BidiClass::FSI => apart += 1,
-            BidiClass::PDI => apart = apart.saturating_sub(1),
-            BidiClass::L if apart == 0 => return false,
-            BidiClass::R | BidiClass::AL if apart == 0 => return true,
-            _ => {}
-        }
-    }
-    false
-}
-
-/// Whether Unicode keeps `c` on the line of an inline box beside it, where CSS lets the line break (CSS Text 3, 5.1). It may
-/// say so of a character that a line breaks beside anyway.
-fn sticks_to_boxes(c: char) -> bool {
-    c.is_ascii_punctuation()
-        || matches!(c, '\u{a0}' | '\u{a1}' | '\u{ab}' | '\u{bb}' | '\u{bf}')
-        || matches!(c, '\u{2012}'..='\u{2027}' | '\u{2030}'..='\u{205e}')
-        || matches!(c, '\u{3001}'..='\u{301f}' | '\u{ff01}'..='\u{ff0f}' | '\u{ff1a}'..='\u{ff20}')
-        || matches!(c, '\u{ff3b}'..='\u{ff3d}' | '\u{ff5b}'..='\u{ff65}')
-}
-
-/// Whether Unicode keeps `c` on the line of what's after it even with spaces between them: what opens brackets and quotes.
-fn sticks_past_spaces(c: char) -> bool {
-    matches!(
-        c,
-        '(' | '[' | '{' | '\u{a1}' | '\u{ab}' | '\u{bf}' | '\u{2018}' | '\u{201a}'..='\u{201c}'
-    ) || matches!(
-        c,
-        '\u{201e}' | '\u{201f}' | '\u{2039}' | '\u{3008}' | '\u{300a}' | '\u{300c}' | '\u{300e}' | '\u{3010}'
-    ) || matches!(c, '\u{ff08}' | '\u{ff3b}' | '\u{ff5b}' | '\u{ff5f}' | '\u{ff62}')
+    pub(crate) edges: Vec<(usize, bool, f32)>,
 }
 
 impl InlineBuilder {
-    /// Starts an element whose text is put in order by `embed`.
-    pub(crate) fn embed(&mut self, embed: Embed) {
-        self.embeds.push(embed);
-    }
-
-    /// Ends the innermost element [`InlineBuilder::embed`] started.
-    pub(crate) fn end_embed(&mut self) {
-        if self.opened == self.embeds.len() {
-            self.close();
-        }
-        self.embeds.pop();
-    }
-
-    /// Writes the controls that go before what comes next, of the elements that hadn't any of their text yet.
-    pub(crate) fn open(&mut self) {
-        if self.opened == self.embeds.len() {
-            return;
-        }
-        let at = self.text.len();
-        for (before, _) in &self.embeds[self.opened..] {
-            self.text.push_str(before);
-        }
-        self.opened = self.embeds.len();
-        // Those are in no element's box.
-        for span in &mut self.spans {
-            if span.range.start == at {
-                span.range = self.text.len()..self.text.len();
-            }
-        }
-    }
-
-    /// Whether nothing is on the text's last line yet, but for controls.
-    fn starts_line(&self) -> bool {
-        matches!(
-            self.text
-                .trim_end_matches(|c| is_control(c) || c == EMPTY)
-                .as_bytes()
-                .last(),
-            None | Some(b'\n')
-        )
-    }
-
-    /// Whether there's no text but controls, and nothing that needs a line.
-    pub(crate) fn is_blank(&self) -> bool {
-        !self.edged_empty && self.text.trim_end_matches(is_control).is_empty()
-    }
-
-    /// An inline element with nothing in it, in style `s`: with edges of its own if `edged`, or only as tall a line.
-    pub(crate) fn empty(&mut self, mut s: (InlineStyle, f32), edged: bool) {
-        s.0.letter_spacing = 0.0;
-        self.begin(s);
-        self.open();
-        if edged {
-            self.edged_empty = true;
-        } else {
-            self.fillers.push(self.text.len());
-        }
-        self.text.push(EMPTY);
-    }
-
-    /// Takes out what stands for empty elements on the last line, if that has nothing else: it's no line then (CSS 2.2
-    /// 9.4.2).
-    fn end_fillers(&mut self) {
-        let at = self.text.rfind('\n').map_or(0, |i| i + 1);
-        let on = self.fillers.len() - self.fillers.partition_point(|&f| f < at);
-        if on > 0 && self.text[at..].chars().filter(|&c| !is_control(c)).count() == on {
-            self.text.truncate(at);
-        }
-    }
-
-    /// Writes the controls after the text of the innermost element that has any.
-    fn close(&mut self) {
-        self.opened -= 1;
-        self.text.push_str(self.embeds[self.opened].1);
-    }
-
     pub(crate) fn begin(&mut self, (s, size): (InlineStyle, f32)) {
         let i = match self.styles.iter().position(|x| *x == s) {
             Some(i) => i,
@@ -256,10 +58,6 @@ impl InlineBuilder {
             c => case.push(c, &mut b.in_word, &mut b.text),
         };
         self.begin(style.clone());
-        if ws.wrap && self.text.ends_with(OBJECT) && t.starts_with(sticks_to_boxes) {
-            self.open();
-            self.text.push(MAY_BREAK);
-        }
         match ws.collapse {
             WhiteSpaceCollapse::Collapse | WhiteSpaceCollapse::PreserveBreaks | WhiteSpaceCollapse::Discard => {
                 for c in t.chars() {
@@ -267,20 +65,19 @@ impl InlineBuilder {
                         self.line_break(style.clone());
                     } else if matches!(c, ' ' | '\t' | '\n' | '\r') {
                         self.in_word = false;
-                        if ws.collapse != WhiteSpaceCollapse::Discard && self.tail.is_none() && !self.starts_line() {
-                            self.open();
-                            self.tail = Some(self.text.len());
+                        if ws.collapse != WhiteSpaceCollapse::Discard
+                            && !self.text.is_empty()
+                            && !self.text.ends_with('\n')
+                            && !self.collapsible_tail
+                        {
                             self.text.push(' ');
-                        } else if ws.wrap && self.tail.is_some() {
+                            self.collapsible_tail = true;
+                        } else if ws.wrap && self.collapsible_tail {
                             self.wrap_after_tail();
                         }
                     } else {
-                        self.open();
                         letter(self, c);
-                        // Spaces collapse as if the controls between them weren't there (CSS Text 3, 4.1.1).
-                        if !is_control(c) && !matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}') {
-                            self.tail = None;
-                        }
+                        self.collapsible_tail = false;
                     }
                 }
             }
@@ -297,30 +94,23 @@ impl InlineBuilder {
                     };
                     match c {
                         '\n' => {
-                            self.end_line();
+                            self.trim_collapsible_tail();
+                            self.in_word = false;
+                            self.text.push('\n');
                         }
                         // A space that is a run of its own, as wide as its tab stops are apart (see `finish_into`).
                         '\t' => {
-                            // It goes in the block's own order, whatever its element's is (Unicode's rule L1), and what's
-                            // after it in the element is in order by itself.
-                            while self.opened > 0 {
-                                self.close();
-                            }
                             self.in_word = false;
                             self.tabs.push(self.text.len());
                             self.text.push(' ');
                         }
                         c if c.is_whitespace() => {
-                            self.open();
                             self.in_word = false;
                             self.text.push(c);
                         }
-                        c => {
-                            self.open();
-                            letter(self, c);
-                        }
+                        c => letter(self, c),
                     }
-                    self.tail = None;
+                    self.collapsible_tail = false;
                 }
             }
         }
@@ -329,46 +119,25 @@ impl InlineBuilder {
     /// An inline box, in the font and size of the text it's in (its line is at least as tall as that text's): a
     /// U+FFFC that is a run of its own.
     pub(crate) fn inline_box(&mut self, node: NodeId, style: (InlineStyle, f32)) {
-        if !style.0.spacing.nowrap {
-            if self.text.ends_with(sticks_to_boxes) {
-                self.text.push(MAY_BREAK);
-            } else if let Some(at) = self.tail.filter(|&at| self.text[..at].ends_with(sticks_past_spaces)) {
-                // Before the space, which still ends its line and so has no width there.
-                self.text.insert(at, MAY_BREAK);
-                self.shift(|i| if i > at { i + MAY_BREAK.len_utf8() } else { i });
-            }
-        }
         self.begin(style);
-        self.open();
         self.objects.push(node);
         self.boxes.push(self.text.len());
         self.text.push(OBJECT);
-        self.tail = None;
+        self.collapsible_tail = false;
         self.in_word = false;
     }
 
     pub(crate) fn line_break(&mut self, style: (InlineStyle, f32)) {
         self.trim_collapsible_tail();
         self.begin(style);
-        self.end_line();
-    }
-
-    /// A line break in the text. The controls end with their line, and start again with the next.
-    fn end_line(&mut self) {
-        self.trim_collapsible_tail();
-        while self.opened > 0 {
-            self.close();
-        }
-        self.in_word = false;
         self.text.push('\n');
+        self.in_word = false;
     }
 
     /// A space that wraps was collapsed into the one the text ends with. A line may break at it still, even when the
     /// one that stays is in an element that doesn't wrap: then that one is a run of its own.
     fn wrap_after_tail(&mut self) {
-        let Some(at) = self.tail else {
-            return;
-        };
+        let at = self.text.len() - 1;
         let Some(k) = self.starts.iter().rposition(|s| s.0 <= at) else {
             return;
         };
@@ -390,43 +159,26 @@ impl InlineBuilder {
     }
 
     fn trim_collapsible_tail(&mut self) {
-        let Some(at) = self.tail.take() else {
+        if !std::mem::take(&mut self.collapsible_tail) {
             return;
-        };
-        debug_assert_eq!(self.text.as_bytes()[at], b' ');
-        // It's the last byte, but for controls after it.
-        self.text.remove(at);
-        self.shift(|i| if i > at { i - 1 } else { i });
-    }
-
-    /// Has all it knows by its place in the text where `moved` says that place is now.
-    fn shift(&mut self, moved: impl Fn(usize) -> usize) {
-        for start in &mut self.starts {
-            start.0 = moved(start.0);
         }
-        for filler in &mut self.fillers {
-            *filler = moved(*filler);
+        debug_assert!(self.text.ends_with(' '));
+        self.text.pop();
+        let len = self.text.len();
+        for start in &mut self.starts {
+            start.0 = start.0.min(len);
         }
         for edge in &mut self.edges {
-            edge.0 = moved(edge.0);
-        }
-        for float in &mut self.floats {
-            let flag = float.1 & (BLOCK_LEVEL | EDGED);
-            float.1 = moved((float.1 & !(BLOCK_LEVEL | EDGED)) as usize) as u32 | flag;
+            edge.0 = edge.0.min(len);
         }
         for span in &mut self.spans {
-            span.range = moved(span.range.start)..moved(span.range.end);
-        }
-        for m in &mut self.moves {
-            m.range = moved(m.range.start)..moved(m.range.end);
+            span.range = span.range.start.min(len)..span.range.end.min(len);
         }
     }
 
     pub(crate) fn clear(&mut self) {
         self.in_word = false;
-        self.tail = None;
-        self.embeds.clear();
-        self.opened = 0;
+        self.collapsible_tail = false;
         self.align = RunAlign::default();
         self.text.clear();
         self.starts.clear();
@@ -436,34 +188,13 @@ impl InlineBuilder {
         self.objects.clear();
         self.floats.clear();
         self.holders.clear();
-        self.boxes_held.clear();
         self.tabs.clear();
         self.edges.clear();
-        self.sided.clear();
-        self.fillers.clear();
-        self.edged_empty = false;
-        self.cuts.clear();
-        self.moves.clear();
-    }
-
-    /// Whether an inline element's edge is on the line that the text is at the end of, which then is a line even before
-    /// there's text on it.
-    pub(crate) fn edged_line(&self) -> bool {
-        let start = self.text.rfind('\n').map_or(0, |i| i + 1);
-        self.edges.last().is_some_and(|e| e.0 >= start)
     }
 
     /// An inline element's start (or `end`) edge, `width` wide, where the text is: a run starts (or ends) there.
-    pub(crate) fn edge(&mut self, end: bool, width: OfWidth) {
-        let mut at = self.text.len();
-        // One that ends with a line break ends on the line that it breaks, not on the next.
-        if end
-            && let Some(line) = self.text.strip_suffix('\n')
-            && !line.is_empty()
-            && !line.ends_with('\n')
-        {
-            at = line.len();
-        }
+    pub(crate) fn edge(&mut self, end: bool, width: f32) {
+        let at = self.text.len();
         self.edges.push((at, end, width));
         if let Some(&last) = self.starts.last()
             && last.0 < at
@@ -472,77 +203,13 @@ impl InlineBuilder {
         }
     }
 
-    /// The edges in its text, now that it's ended, in a block styled `style` that starts at the right if `rtl` and whose
-    /// `text-indent` indents its first line if `first`: `None` when they're where the line breaker puts them.
-    pub(crate) fn sides(&self, style: &ComputedStyle, first: bool, rtl: bool) -> Option<Arc<[Side]>> {
-        let spacing = style.text_spacing();
-        let indent = spacing.indent != 0.0 && (first || spacing.indent_each_line);
-        if self.sided.is_empty() && !indent {
-            return None;
-        }
-        if !rtl && self.sided.iter().all(|s| !s.rtl) && !visual::may_turn(&self.text) {
-            return None;
-        }
-        let len = self.text.len();
-        let mut sides = Vec::with_capacity(self.sided.len() + 1);
-        for s in &self.sided {
-            let range = self.spans[s.span].range.clone();
-            // One with no text is where it is in the text.
-            if range.is_empty() {
-                continue;
-            }
-            let edge = |k: Option<usize>| {
-                k.map_or((usize::MAX, OfWidth::ZERO), |k| {
-                    (self.edges[k].0.min(len), self.edges[k].2)
-                })
-            };
-            let (start, end) = (edge(s.first), edge(s.last));
-            sides.push(Side {
-                range,
-                at: [start.0, end.0],
-                edges: [start.1.px, end.1.px],
-                of_width: [start.1.of, end.1.of],
-                rtl: s.rtl,
-            });
-        }
-        if indent {
-            visual::indents(
-                &self.text,
-                spacing.indent,
-                first,
-                spacing.indent_each_line,
-                rtl,
-                &mut sides,
-            );
-        }
-        (!sides.is_empty()).then(|| sides.into())
-    }
-
-    /// The edges in its text, now that it's ended, that are a part of its block's width.
-    pub(crate) fn wide_edges(&self) -> Vec<WideEdge> {
-        let len = self.text.len();
-        let wide = self.edges.iter().filter(|e| e.2.of != 0.0);
-        wide.map(|&(at, end, width)| WideEdge {
-            at: at.min(len),
-            end,
-            of: width.of,
-        })
-        .collect()
-    }
-
     /// Ends the text (only collapsible trailing spaces are removed) and writes its runs into `runs`.
     pub(crate) fn finish_into(&mut self, runs: &mut Few<TextRun>) {
         self.trim_collapsible_tail();
-        while self.opened > 0 {
-            self.close();
-        }
-        if !self.fillers.is_empty() {
-            self.end_fillers();
-        }
         let len = self.text.len();
         for float in &mut self.floats {
-            let flag = float.1 & (BLOCK_LEVEL | EDGED);
-            float.1 = (float.1 & !(BLOCK_LEVEL | EDGED)).min(len as u32) | flag;
+            let flag = float.1 & BLOCK_LEVEL;
+            float.1 = (float.1 & !BLOCK_LEVEL).min(len as u32) | flag;
         }
         runs.clear();
         let mut boxes = self.boxes.iter().copied().peekable();
@@ -553,7 +220,7 @@ impl InlineBuilder {
             let mut e = [0.0; 2];
             for &(at, end, width) in edges {
                 if (!end && at == range.start) || (end && at.min(len) == range.end) {
-                    e[end as usize] += width.px;
+                    e[end as usize] += width;
                 }
             }
             e

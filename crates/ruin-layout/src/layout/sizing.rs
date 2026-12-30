@@ -2,7 +2,6 @@
 
 use super::edged::{Edged, Edges, edged_leaf_layout};
 use super::*;
-use crate::style::NaturalSize;
 
 /// Lays out a box with no children: a text leaf, measured, or an empty element.
 pub(crate) fn measure_box(
@@ -15,18 +14,9 @@ pub(crate) fn measure_box(
 ) -> crate::flow::LayoutOutput {
     let width_only =
         inputs.run_mode == crate::flow::RunMode::ComputeSize && inputs.axis == crate::flow::RequestedAxis::Horizontal;
-    let measure = |known, avail: crate::flow::Size<AvailableSpace>| match kind {
+    let measure = |known, avail| match kind {
         Kind::Text(leaf) | Kind::TextBox(_, leaf) => {
             leaves[leaf as usize].measure(engine, known, avail, width_only, bands)
-        }
-        // An image whose size is a share of one that isn't known (see `may_be_auto`). One as wide as a share of its box
-        // doesn't keep the box from getting narrow.
-        _ if style.contain.contains(crate::flow::Contain::REPLACED) => {
-            let narrow = matches!(avail.width, AvailableSpace::MinContent) && !style.size.width.is_auto();
-            crate::flow::Size {
-                width: if narrow { 0.0 } else { style.contain_intrinsic.width },
-                height: style.contain_intrinsic.height,
-            }
         }
         _ => crate::flow::Size::ZERO,
     };
@@ -55,8 +45,6 @@ pub(crate) fn measure_box(
             },
         }
     };
-    // A line keeps the margins above and below it apart, however low it is.
-    output.margins_can_collapse_through &= !matches!(kind, Kind::TextBox(..));
     // Laid out, its first and last baselines are its text's, which a flex or grid container lines it up by.
     if inputs.run_mode == crate::flow::RunMode::PerformLayout
         && let Kind::Text(leaf) | Kind::TextBox(_, leaf) = kind
@@ -306,26 +294,9 @@ pub(crate) fn shared_column(boxes: &Boxes, grid: crate::flow::NodeId) -> Option<
     (given && widest - narrowest <= COLUMN_SLACK && (end - start - content).abs() <= COLUMN_SLACK).then_some(narrowest)
 }
 
-/// Keeps how big a replaced element's content is by itself in its style `t`, if CSS gives it a share of a size that may
-/// not be known (`height: 100%` in a box as tall as what's in it), which is `auto` there. One with a shape (`ratio`)
-/// needs its width alone: its height follows. The style of a box that isn't size-contained has no other use for
-/// `contain_intrinsic`.
-fn may_be_auto(t: &mut crate::flow::Style, [width, height]: [Option<f32>; 2], ratio: bool) {
-    let share = |d: crate::flow::Dimension| !d.is_auto() && !fixed(d);
-    if (share(t.size.width) || share(t.size.height)) && !t.contain.contains(crate::flow::Contain::INLINE_SIZE) {
-        t.contain_intrinsic = crate::flow::Size {
-            width: width.unwrap_or(0.0),
-            height: height.filter(|_| !ratio).unwrap_or(0.0),
-        };
-    }
-}
-
-/// How big CSS has a replaced element whose content says nothing of it.
-const DEFAULT_SIZE: (f32, f32) = (300.0, 150.0);
-
 impl Replaced {
     /// An img's size where CSS leaves it auto (see [`Replaced::style`]).
-    pub(crate) fn img_size(&self, tree: &Tree, node: NodeId, natural: Option<NaturalSize>, t: &mut crate::flow::Style) {
+    pub(crate) fn img_size(&self, tree: &Tree, node: NodeId, natural: Option<(f32, f32)>, t: &mut crate::flow::Style) {
         let value = |a: Option<Atom>| {
             let e = tree.element(node)?;
             a.and_then(|a| e.attr(a)).map(|a| a.value.as_str())
@@ -338,9 +309,10 @@ impl Replaced {
                 .and_then(|v| v.trim().trim_end_matches("px").trim().parse::<f32>().ok())
         };
         let ratio = natural
-            .and_then(|n| n.ratio)
-            .or_else(|| match (natural, px(vw), px(vh)) {
-                (None, Some(w), Some(h)) if w > 0.0 && h > 0.0 => Some(w / h),
+            .filter(|&(w, h)| w > 0.0 && h > 0.0)
+            .map(|(w, h)| w / h)
+            .or_else(|| match (px(vw), px(vh)) {
+                (Some(w), Some(h)) if w > 0.0 && h > 0.0 => Some(w / h),
                 _ => None,
             });
         if t.size.width.is_auto()
@@ -353,40 +325,12 @@ impl Replaced {
         {
             t.size.height = h;
         }
-        let length = crate::flow::Dimension::length;
-        match (t.size.width.is_auto(), t.size.height.is_auto()) {
-            (true, true) => {
-                let n = natural.unwrap_or(NaturalSize::of(0.0, 0.0));
-                let (w, h) = match (n.width, n.height, n.ratio) {
-                    // A shape without a size fills the width there is.
-                    (None, None, Some(ratio)) => {
-                        t.size.width = crate::flow::Dimension::percent(1.0);
-                        t.aspect_ratio.get_or_insert(ratio);
-                        t.item_is_natural_size = true;
-                        return;
-                    }
-                    (Some(w), None, Some(ratio)) => (w, w / ratio),
-                    (None, Some(h), Some(ratio)) => (h * ratio, h),
-                    (w, h, _) => (w.unwrap_or(DEFAULT_SIZE.0), h.unwrap_or(DEFAULT_SIZE.1)),
-                };
-                (t.size.width, t.size.height) = (length(w), length(h));
-                t.item_is_natural_size = n.ratio.is_some();
-            }
-            // Without a shape, a side left out is the image's own whatever the other is.
-            (auto_width, _) if ratio.is_none() && t.aspect_ratio.is_none() => {
-                let Some(n) = natural else { return };
-                if auto_width {
-                    t.size.width = length(n.width.unwrap_or(DEFAULT_SIZE.0));
-                } else if t.size.height.is_auto() {
-                    t.size.height = length(n.height.unwrap_or(DEFAULT_SIZE.1));
-                }
-            }
-            _ => {}
+        if t.size.width.is_auto() && t.size.height.is_auto() {
+            let (w, h) = natural.unwrap_or((0.0, 0.0));
+            t.size.width = crate::flow::Dimension::length(w);
+            t.size.height = crate::flow::Dimension::length(h);
         }
-        if let Some(n) = natural {
-            may_be_auto(t, [n.width, n.height], n.ratio.is_some());
-        }
-        if t.aspect_ratio.is_none() && !(fixed(t.size.width) && fixed(t.size.height)) {
+        if t.aspect_ratio.is_none() && !(definite(t.size.width) && definite(t.size.height)) {
             t.aspect_ratio = ratio;
         }
     }
@@ -404,10 +348,9 @@ impl Replaced {
         if t.size.width.is_auto() && t.size.height.is_auto() {
             t.size.width = crate::flow::Dimension::length(w);
             t.size.height = crate::flow::Dimension::length(h);
-            t.item_is_natural_size = true;
-        } else if w > 0.0 && h > 0.0 && !(fixed(t.size.width) && fixed(t.size.height)) {
-            may_be_auto(t, [Some(w), Some(h)], true);
-            t.aspect_ratio.get_or_insert(w / h);
+        } else if t.aspect_ratio.is_none() && w > 0.0 && h > 0.0 && (t.size.width.is_auto() || t.size.height.is_auto())
+        {
+            t.aspect_ratio = Some(w / h);
         }
     }
 }

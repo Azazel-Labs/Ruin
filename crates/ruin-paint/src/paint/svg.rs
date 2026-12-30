@@ -1049,11 +1049,11 @@ impl Builder<'_> {
         via: Option<&Through>,
         depth: u32,
     ) -> bool {
-        if matches!(style.clip_path.path(), ClipPathValue::None) && self.track(node, Animatable::ClipPath).is_none() {
+        if matches!(style.clip_path, ClipPathValue::None) && self.track(node, Animatable::ClipPath).is_none() {
             return false;
         }
         // The bounds, for what needs them: nothing in the viewport's box does, and only the stroke's box has strokes.
-        let needs = match style.clip_path.path() {
+        let needs = match &style.clip_path {
             _ if self.track(node, Animatable::ClipPath).is_some() => Needs::Stroke,
             ClipPathValue::Shape(_, b) | ClipPathValue::Box(b) => match b.of_svg() {
                 GeometryBox::View => Needs::Nothing,
@@ -1073,8 +1073,7 @@ impl Builder<'_> {
         };
         let size = |b| reference(b).map_or([0.0; 2], |r| [r.w, r.h]);
         let clip = match &*self.clip_path_now(node, style, size).0 {
-            // `clip` is for CSS boxes.
-            ClipPathValue::None | ClipPathValue::Clipped(_) => return false,
+            ClipPathValue::None => return false,
             ClipPathValue::Url(id) => {
                 let bbox = self.svg_bbox(root, node, p, basis, depth);
                 match self.svg_clip(root, id, *t, bbox, basis) {

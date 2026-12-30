@@ -101,7 +101,10 @@ pub(crate) fn easing(i: &mut Input<'_, '_>) -> Result<Easing, Option<DeclError>>
                     Easing::CubicBezier(v)
                 }
                 "steps" => {
-                    let n = a.integer().filter(|n| *n >= 1).ok_or(None)?;
+                    let n = a.number().ok_or(None)?;
+                    if n < 1.0 || n.fract() != 0.0 {
+                        return Err(None);
+                    }
                     let position = if a.eat(Tok::Comma) {
                         match a.ident().map(lowercase).as_deref() {
                             Some("jump-start" | "start") => StepPosition::Start,
@@ -113,7 +116,7 @@ pub(crate) fn easing(i: &mut Input<'_, '_>) -> Result<Easing, Option<DeclError>>
                     } else {
                         StepPosition::End
                     };
-                    if position == StepPosition::None && n < 2 {
+                    if position == StepPosition::None && n < 2.0 {
                         return Err(None);
                     }
                     Easing::Steps(n as u32, position)

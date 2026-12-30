@@ -161,7 +161,7 @@ fn first_lines_are_fitted_to_their_width() {
 }
 
 /// An inline element around a block starts its block's first line, whose background is behind it, and what comes after
-/// that block doesn't.
+/// that block, or in one after other text, doesn't.
 #[test]
 fn a_first_line_goes_into_an_inline_element_around_a_block() {
     let css = "div::first-line { background: #ffff00; font-size: 30px } .on::first-line { background: #00ff00; color: #0000ff }";
@@ -194,7 +194,8 @@ fn a_first_line_goes_into_an_inline_element_around_a_block() {
         is("One", 30.0, 1),
         is("three", 30.0, 1),
         is("five", 20.0, 0),
-        is("seven eight", 30.0, 1),
+        is("seven", 30.0, 1),
+        is("eight", 20.0, 0),
         is("nine", 30.0, 1),
         is("ten", 20.0, 0),
     ];
@@ -249,50 +250,4 @@ fn first_lines_go_with_floats_letters_and_boxes() {
     let layout = &doc.current().unwrap().layout;
     let t = layout.texts.iter().find(|t| t.owner == e).unwrap();
     assert_eq!((t.paragraph.lines.len(), t.paragraph.clamped), (2, true));
-}
-
-/// The line's text is up by its own `vertical-align`, with what's in it, and so are the backgrounds behind both.
-#[test]
-fn a_first_line_moves_up_or_down_in_its_block() {
-    let css = "p { margin: 0; font: 20px/30px inter } .up::first-line { vertical-align: 8px; background: #ffff00 }\
-               .top::first-line { vertical-align: top; background: #ffff00 } b { background: #00ff00 } i { vertical-align: 5px; background: #00ffff }";
-    let mut doc = page(
-        css,
-        "<p id='p'>one <b>two</b> <i>three</i><br>four <b>five</b> <i>six</i></p>",
-    );
-    doc.update(viewport());
-    let p = doc.element_by_id("p").unwrap();
-    // How far up each word is from its line's baseline.
-    let up = |doc: &Document| -> Vec<f32> {
-        let t = &doc.current().unwrap().layout.texts[0];
-        let words = ["one", "two", "three", "four", "five", "six"].map(|w| t.content.text.find(w).unwrap());
-        let of = |at: usize| {
-            let line = t.paragraph.lines.iter().find(|l| l.range.contains(&at)).unwrap();
-            let glyph = t.paragraph.glyphs.iter().find(|g| g.cluster as usize == at).unwrap();
-            line.baseline - glyph.y
-        };
-        words.map(of).to_vec()
-    };
-    let tops = |doc: &Document| -> Vec<f32> {
-        let list = &doc.current().unwrap().display_list;
-        (list.cmds.iter())
-            .filter_map(|i| match i {
-                Cmd::Fill { shape, .. } => Some(shape.rect.y),
-                _ => None,
-            })
-            .collect()
-    };
-    assert_eq!(up(&doc), [0.0, 0.0, 5.0, 0.0, 0.0, 5.0]);
-    let before = tops(&doc);
-    step(&mut doc, |d| assert!(d.set_class(p, "up", true).changed()));
-    assert_eq!(up(&doc), [8.0, 8.0, 13.0, 0.0, 0.0, 5.0]);
-    let after = tops(&doc);
-    assert_eq!((before.len(), after.len()), (4, 5), "{before:?} {after:?}");
-    // The line's own is behind the word at its baseline, and the raised one is 5 pixels over both.
-    assert_eq!((after[0], after[2]), (after[1], after[1] - 5.0));
-    step(&mut doc, |d| assert!(d.set_class(p, "up", false).changed()));
-    assert_eq!(tops(&doc), before);
-    step(&mut doc, |d| assert!(d.set_class(p, "top", true).changed()));
-    let after = tops(&doc);
-    assert_eq!((after[0], after[2]), (after[1], after[1] - 5.0));
 }

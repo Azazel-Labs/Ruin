@@ -1,6 +1,6 @@
 //! Changing one declaration of a `style` attribute, with the others left as they're written.
 
-use super::{blocks, declaration_end, parse_inline};
+use super::{declaration_end, parse_inline};
 use crate::dom::{Diagnostic, SourceId, Span};
 use crate::style::props;
 use crate::style::token::{Tok, Token, lowercase, name_value, tokenize};
@@ -99,34 +99,28 @@ pub fn with_declaration(style: &str, property: &str, value: Option<&str>) -> Res
 /// `style` with what it leaves open at its end closed, as the end closes it for its own declarations: a parenthesis or
 /// a string would take in what's added after it. `None` when nothing is open.
 fn closed(style: &str) -> Option<String> {
+    let mut open = Vec::new();
     let toks = tokenize(style);
-    let open = blocks::closed(&toks).map(|(whole, _)| whole[toks.len()..].to_vec());
-    let brackets = open.iter().flatten().map(|t| match t.tok {
-        Tok::RBracket => ']',
-        Tok::RBrace => '}',
-        _ => ')',
+    for t in &toks {
+        match t.tok {
+            Tok::LParen | Tok::Function(_) => open.push(')'),
+            Tok::LBracket => open.push(']'),
+            Tok::LBrace => open.push('}'),
+            Tok::RParen | Tok::RBracket | Tok::RBrace => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    let last = toks
+        .last()
+        .filter(|t| t.tok == Tok::BadString && t.span.end as usize == style.len());
+    let quote = last.and_then(|t| match style.as_bytes()[t.span.start as usize] {
+        q @ (b'"' | b'\'') => Some(q as char),
+        // An address without its closing parenthesis.
+        _ => (!style.ends_with(')')).then_some(')'),
     });
-    let last = toks.last().filter(|t| t.span.end as usize == style.len());
-    let quote = last.and_then(|t| {
-        let written = &style[t.span.start as usize..];
-        let end = match t.tok {
-            Tok::Str(_) | Tok::BadString => written.as_bytes()[0],
-            // An address without its closing parenthesis.
-            Tok::Url(_) => b')',
-            _ => return None,
-        };
-        (!ends_with_its(written, end)).then_some(end as char)
-    });
-    (quote.is_some() || open.is_some()).then(|| style.chars().chain(quote).chain(brackets).collect())
-}
-
-/// Whether a string or an address, as it's written, ends with its own `end`: not with an escaped one, nor with the quote
-/// that opens it.
-fn ends_with_its(written: &str, end: u8) -> bool {
-    let Some(inside) = written.as_bytes()[1..].strip_suffix(&[end]) else {
-        return false;
-    };
-    inside.iter().rev().take_while(|b| **b == b'\\').count() % 2 == 0
+    (quote.is_some() || !open.is_empty()).then(|| style.chars().chain(quote).chain(open.into_iter().rev()).collect())
 }
 
 /// `name: value`, when that's one declaration and nothing else.
@@ -266,8 +260,6 @@ mod tests {
             ("color: red; --x: (", "color: red; --x: ()"),
             ("--x: f([{", "--x: f([{}])"),
             ("--x: 'a", "--x: 'a'"),
-            ("--x: '", "--x: ''"),
-            ("--x: 'a\\'", "--x: 'a\\''"),
             ("--x: f(\"a", "--x: f(\"a\")"),
             ("--x: url(a", "--x: url(a)"),
         ] {
@@ -370,8 +362,8 @@ mod tests {
         assert!(refused("width", "4px; nonsense").contains("more than one"));
         assert!(refused("width", "4px; }").contains("more than one"));
         assert!(refused("--a: 1; width", "4px").contains("more than one"));
-        assert!(refused("--a", "calc(1px").contains("isn't closed"));
-        assert!(refused("--a", "\"open").contains("isn't closed"));
+        assert!(refused("--a", "calc(1px").contains("invalid"));
+        assert!(refused("--a", "\"open").contains("invalid"));
         assert!(refused("--a", "1 /* open").contains("isn't closed"));
         assert!(refused("widht", "4px").contains("widht"));
         assert!(refused("width", "wide").contains("wide"));

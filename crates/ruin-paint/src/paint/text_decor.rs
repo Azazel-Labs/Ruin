@@ -81,7 +81,7 @@ fn takes_mark(c: char) -> bool {
             | 0x303d | 0x30fb | 0xfe10..=0xfe19 | 0xfe30..=0xfe52 | 0xfe54..=0xfe61 | 0xfe63 | 0xfe68 | 0xfe6a
             | 0xfe6b | 0xff01..=0xff03 | 0xff05..=0xff0a | 0xff0c..=0xff0f | 0xff1a | 0xff1b | 0xff1f | 0xff20
             | 0xff3b..=0xff3d | 0xff3f | 0xff5b | 0xff5d | 0xff5f..=0xff65);
-    let format = matches!(u, 0xad | 0x600..=0x605 | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f | 0xfeff);
+    let format = matches!(u, 0xad | 0x600..=0x605 | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x2064 | 0xfeff);
     !(c.is_whitespace() || c.is_control() || punctuation || format)
 }
 
@@ -92,26 +92,6 @@ fn cjk(c: char) -> bool {
         0x1100..=0x11ff | 0x2e80..=0x2fdf | 0x3005..=0x3007 | 0x3021..=0x3029 | 0x3038..=0x303b
         | 0x3040..=0x318f | 0x31a0..=0x31bf | 0x31f0..=0x31ff | 0x3400..=0x4dbf | 0x4e00..=0x9fff
         | 0xa960..=0xa97f | 0xac00..=0xd7ff | 0xf900..=0xfaff | 0xff66..=0xffdc | 0x20000..=0x3ffff)
-}
-
-/// What of a decoration line across `x0..x1` is under text, into `out`: all but the pictures, controls and inline blocks
-/// among `glyphs`, which aren't decorated.
-pub(crate) fn beside_boxes(glyphs: &[crate::text::Glyph], [x0, x1]: [f32; 2], out: &mut Vec<[f32; 2]>) {
-    out.clear();
-    let mut from = x0;
-    // Left to right, as a line's glyphs are.
-    for g in glyphs
-        .iter()
-        .filter(|g| g.glyph == crate::text::INLINE_BOX && g.advance > 0.0)
-    {
-        if g.x > from {
-            out.push([from, g.x.min(x1)]);
-        }
-        from = from.max(g.x + g.advance);
-    }
-    if from < x1 {
-        out.push([from, x1]);
-    }
 }
 
 impl Builder<'_> {

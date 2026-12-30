@@ -1,7 +1,6 @@
 //! `::first-line`: a text's first line in the styles it has there, over the rest in its own. Which text that is
 //! depends on where the line breaks, so both are kept: the text is laid out in the first line's styles for its first
-//! line, and what's after it in its own. And `text-indent`, and paddings and margins of inline elements, that are a part of
-//! the block's width, known only then.
+//! line, and what's after it in its own.
 
 use super::*;
 use crate::text::{Band, LineTrim, TextAlign, paragraph_id};
@@ -18,38 +17,9 @@ pub(crate) struct FirstLine {
     pub(crate) rest: Arc<InlineText>,
     /// The first line's own strut.
     pub(crate) metrics: crate::text::LineMetrics,
-    /// What the line itself is styled by, whose background is behind its text: `None` when it's as the others are, and
-    /// `line` is `rest`.
-    pub(crate) node: Option<NodeId>,
-    pub(crate) indent: Indent,
-    /// The edges in it that are a part of the block's width.
-    wide: Vec<WideEdge>,
+    /// What the line itself is styled by, whose background is behind its text.
+    pub(crate) node: NodeId,
     laid: Vec<Laid>,
-}
-
-/// `text-indent` that's a part of the block's width, beside its pixels, which the runs have.
-#[derive(Clone, Copy, Default)]
-pub(crate) struct Indent {
-    /// How much of the width: a fraction.
-    of_width: f32,
-    /// Whether the text starts with its block's first line.
-    first: bool,
-    /// Whether the lines after a forced break are indented too.
-    each: bool,
-}
-
-impl Indent {
-    /// The indent in a text as wide as `params` says: 0 where its width isn't known yet, as CSS has it.
-    fn px(self, params: &ParagraphParams) -> f32 {
-        in_64ths(self.of_width * params.width.unwrap_or(0.0))
-    }
-
-    fn within(self, content: &Arc<InlineText>, by: f32, wide: &[WideEdge], width: f32) -> Arc<InlineText> {
-        let mut c = InlineText::clone(content);
-        widen(&mut c.runs, wide, width);
-        spacing::indent(&mut c.runs, &c.text, by, self.first, self.each);
-        Arc::new(c)
-    }
 }
 
 /// The text laid out one way.
@@ -68,17 +38,13 @@ impl FirstLine {
         line: Arc<InlineText>,
         rest: Arc<InlineText>,
         metrics: crate::text::LineMetrics,
-        node: Option<NodeId>,
-        indent: Indent,
-        wide: Vec<WideEdge>,
+        node: NodeId,
     ) -> FirstLine {
         FirstLine {
             line,
             rest,
             metrics,
             node,
-            indent,
-            wide,
             laid: Vec::new(),
         }
     }
@@ -112,44 +78,6 @@ impl FirstLine {
         if let Some(l) = self.laid.iter().find(|l| kept(l)) {
             return (l.paragraph.clone(), l.content.clone());
         }
-        let by = self.indent.px(params);
-        let width = params.width.unwrap_or(0.0);
-        let (p, content) = if by == 0.0 && (self.wide.is_empty() || width == 0.0) {
-            self.fresh(engine, params, bands)
-        } else {
-            let line = self.indent.within(&self.line, by, &self.wide, width);
-            let rest = match self.node {
-                Some(_) => self.indent.within(&self.rest, by, &self.wide, width),
-                None => line.clone(),
-            };
-            let laid = FirstLine::new(line, rest, self.metrics, self.node, Indent::default(), Vec::new());
-            laid.fresh(engine, params, bands)
-        };
-        if self.laid.len() == KEPT {
-            self.laid.remove(0);
-        }
-        self.laid.push(Laid {
-            width: params.width,
-            align: params.align,
-            breaks: params.break_words,
-            bands: bands.to_vec(),
-            paragraph: p.clone(),
-            content: content.clone(),
-        });
-        (p, content)
-    }
-
-    /// [`FirstLine::lay`] of its runs as they are, laid out afresh.
-    fn fresh(
-        &self,
-        engine: &mut TextEngine,
-        params: &ParagraphParams,
-        bands: &[Band],
-    ) -> (Arc<Paragraph>, Arc<InlineText>) {
-        if self.node.is_none() {
-            let p = engine.layout_around(&self.line.text, &self.line.runs, params, bands);
-            return (p, self.line.clone());
-        }
         // Lines fitted to their width are first broken as they are, then fitted together.
         let fitted = params.fit.is_some() && params.width.is_some() && bands.is_empty();
         let mut each = *params;
@@ -172,7 +100,19 @@ impl FirstLine {
         if fitted {
             p = Arc::new(engine.fitted(&p, &self.rest.text, params));
         }
-        (p, Arc::new(self.content(end)))
+        let content = Arc::new(self.content(end));
+        if self.laid.len() == KEPT {
+            self.laid.remove(0);
+        }
+        self.laid.push(Laid {
+            width: params.width,
+            align: params.align,
+            breaks: params.break_words,
+            bands: bands.to_vec(),
+            paragraph: p.clone(),
+            content: content.clone(),
+        });
+        (p, content)
     }
 
     /// `first`'s first line, which ends at byte `end` of the text, with the rest of the text laid out under it.
@@ -257,11 +197,11 @@ impl FirstLine {
         c.run_styles
             .extend(line.run_styles.iter().chain(rest.run_styles.iter()).cloned());
         // Behind the inline elements in it.
-        c.spans.extend(self.node.map(|node| InlineSpan {
-            node,
+        c.spans.push(InlineSpan {
+            node: self.node,
             // Not under the space the line was broken at.
             range: 0..line.text[..end].trim_end().len(),
-        }));
+        });
         c.spans.extend_from_slice(&rest.spans);
         c
     }
@@ -303,26 +243,7 @@ impl Leaf {
     ) -> Option<Arc<Paragraph>> {
         let first = self.rare.as_mut()?.first.as_mut()?;
         let bands = if params.wrap { bands } else { &[] };
-        let (mut p, content) = first.lay(engine, params, bands);
-        let (indent, by) = (first.indent, first.indent.px(params));
-        let sides = self.sides();
-        let turns = || sides.is_some() || self.base_rtl || visual::may_turn(&content.text);
-        let widened = |s: &Side| s.of_width != [0.0; 2];
-        if (by != 0.0 || sides.is_some_and(|s| s.iter().any(widened))) && params.fit.is_none() && turns() {
-            let mut sides = sides.map_or_else(Vec::new, |s| s.to_vec());
-            for s in &mut sides {
-                for (px, of) in s.edges.iter_mut().zip(s.of_width) {
-                    *px += in_64ths(of * params.width.unwrap_or(0.0));
-                }
-            }
-            visual::indents(&content.text, by, indent.first, indent.each, self.base_rtl, &mut sides);
-            p = visual::place(p, &content.text, &content.runs, self.base_rtl, &sides);
-        } else if let Some(sides) = sides {
-            p = visual::place(p, &content.text, &content.runs, self.base_rtl, sides);
-        }
-        if let Some(moves) = self.moves() {
-            p = moves::place(p, moves, moves::room(params));
-        }
+        let (p, content) = first.lay(engine, params, bands);
         if keep {
             self.content = content;
         }
@@ -332,49 +253,30 @@ impl Leaf {
 
 impl Builder<'_> {
     /// Leaf content `c`, made of `run` in `owner`, with the first line `owner`'s `::first-line` styles, if it has one
-    /// and this text starts it, and with the lines `owner` indents by a part of its width and the edges `wide` that are one.
-    pub(crate) fn with_first_line(
-        &mut self,
-        owner: NodeId,
-        run: &Run,
-        mut c: LeafContent,
-        wide: Vec<WideEdge>,
-    ) -> LeafContent {
-        let mut indent = Indent::default();
-        if let Some(style) = self.styles.get(owner)
-            && style.text_spacing().indent_fraction != 0.0
-        {
-            indent = Indent {
-                of_width: style.text_spacing().indent_fraction,
-                first: self.indents(owner, run, style),
-                each: style.text_spacing().indent_each_line,
-            };
-        }
-        if !wide.is_empty() || indent.first || indent.each && c.content.text.contains('\n') {
-            let content = c.content.clone();
-            c.first = Some(Box::new(FirstLine::new(
-                content.clone(),
-                content,
-                c.metrics,
-                None,
-                indent,
-                wide.clone(),
-            )));
-        }
+    /// and this text starts it.
+    pub(crate) fn with_first_line(&mut self, owner: NodeId, run: (NodeId, NodeId), mut c: LeafContent) -> LeafContent {
         let Some(node) = self.tree.generated(owner)[crate::dom::LINE] else {
             return c;
         };
         let boxed = c.fit.is_some_and(|f| f.lines == crate::text::FitLines::Box);
-        let (Some(style), true) = (self.styles.get(node), !boxed && self.run_leads(owner, run, false)) else {
+        let (Some(style), true) = (self.styles.get(node), !boxed && self.leads(owner, run.0, false)) else {
             return c;
         };
+        // An inline element with a block in it is laid out as a block, but the line is still its block's: only what comes
+        // first there is in it, and the background behind it is that line's.
+        let (mut behind, mut at) = (node, owner);
+        while self.styles.get(at).is_some_and(|s| s.display.is_inline())
+            && let Some(around) = self.tree.node(at).parent()
+            && let Some(line) = self.tree.generated(around)[crate::dom::LINE]
+        {
+            if !self.leads(around, at, false) {
+                return c;
+            }
+            (behind, at) = (line, around);
+        }
         let font = self.engine.choose_for(style).font;
         let metrics = crate::text::LineMetrics {
-            // One that's moved up or down is a box in the block's line, which is still there.
-            strut: match style.vertical_align {
-                VerticalAlign::Baseline => Some(self.strut(style, font)),
-                _ => c.metrics.strut,
-            },
+            strut: Some(self.strut(style, font)),
             ..c.metrics
         };
         // Broken by the first line's styles, the text goes on in the others': each byte of one is that of the other.
@@ -393,27 +295,9 @@ impl Builder<'_> {
             }
         }
         if let Some(line) = line {
-            c.first = Some(Box::new(FirstLine::new(
-                line,
-                c.content.clone(),
-                metrics,
-                Some(node),
-                indent,
-                wide,
-            )));
+            c.first = Some(Box::new(FirstLine::new(line, c.content.clone(), metrics, behind)));
         }
         c
-    }
-
-    /// Where the first line's text is by its own `vertical-align`, in block `owner`.
-    pub(crate) fn line_align(&mut self, owner: NodeId) -> RunAlign {
-        let styles = self.styles;
-        match (styles.get(self.styling(owner)), styles.get(owner)) {
-            (Some(line), Some(block)) if line.vertical_align != VerticalAlign::Baseline => {
-                self.own_align(line, block, false)
-            }
-            _ => RunAlign::default(),
-        }
     }
 
     /// The element whose style the text in inline element (or block) `node` has: its own, or what stands for it in the

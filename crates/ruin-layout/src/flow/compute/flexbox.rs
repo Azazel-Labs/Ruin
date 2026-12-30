@@ -24,7 +24,6 @@ use crate::flow::util::{MaybeResolve, ResolveOrZero};
 use crate::flow::{BoxGenerationMode, BoxSizing, Dimension, Direction, RequestedAxis};
 
 use super::common::alignment::apply_alignment_fallback;
-use super::common::proportion::ratio_in_use;
 use super::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
 
 mod balance;
@@ -365,11 +364,7 @@ fn compute_any_flexbox_layout(
 
     // Pull these out earlier to avoid borrowing issues
     let contain = style.contain();
-    let aspect_ratio = ratio_in_use(style.aspect_ratio(), || {
-        style
-            .size()
-            .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-    });
+    let aspect_ratio = style.aspect_ratio();
     let padding = style
         .padding()
         .resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));

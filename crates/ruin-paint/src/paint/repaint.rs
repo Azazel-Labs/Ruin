@@ -479,11 +479,6 @@ pub(crate) fn patch_with(
         }
         // Restyled in its colors alone, it may take them in place, below.
         let colors_alone = in_recolored.contains(recolored, node);
-        // A table whose parts clip what's in them for it, or did, is drawn again whole, with them.
-        if layout.has_tables() && !colors_alone && !only_moved && tables::clips_by_parts(layout, styles, index, i) {
-            redraw::queue(redraws, index, layout, i)?;
-            continue;
-        }
         // Most of the boxes a theme or a resize changes: a card, with its background and border.
         let plainly = if colors_alone {
             b.plainly_recolored(list, &index.boxes[i], &layout.boxes[i], decor_colors)
@@ -603,7 +598,7 @@ pub(crate) fn patch_with(
         }
         // One that changed what clips it is drawn again whole, but for a clip path that only changed its shape.
         if !b.patch_clip_path(list, bc, &outer, style, edits)
-            || bc.clip().is_some() != b.clips(&layout.boxes[i], style)
+            || bc.clip().is_some() != tables::clips(layout, &layout.boxes[i], style)
             || bc.clip().is_some_and(|c| {
                 // Along shaped corners that move, it's clipped to where they are now.
                 let clip = b.overflow_clip(&outer, style);
@@ -646,7 +641,7 @@ pub(crate) fn patch_with(
         }
         // A group moves to where it is now, and draws in its own coordinates.
         let group = transform.is_none() && !layered && bc.clip_path().is_none() && !masked && bc.filter().is_none();
-        if (group && b.groups(&outer, style)) != bc.group().is_some() {
+        if (group && groups(layout, &outer, style)) != bc.group().is_some() {
             redraw::queue(redraws, index, layout, i)?;
             continue;
         }

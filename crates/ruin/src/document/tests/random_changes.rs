@@ -1,5 +1,5 @@
-//! Random changes to a live page (classes that place, float, pull, size and hide its boxes, the host's moves, text,
-//! attributes, the window's width): each live frame draws what a fresh one does. One that doesn't says the fewest changes that show it.
+//! Random changes to a live page (classes that place, float, size and hide its boxes, text, attributes, the window's
+//! width): each live frame draws what a fresh one does. One that doesn't says the fewest changes that show it.
 //!
 //! The changes come from a number, the seed, so that a run finds what the last one did. A test run tries a few, and the
 //! checks before a release thousands: `RUIN_SEEDS=0..5000 cargo test -p ruin --lib random_changes`.
@@ -15,7 +15,6 @@ const CSS: &str = "body { margin: 6px; font-size: 14px; background: #eef }
     .tall { height: 60px } .h100 { height: 100% } .h60 { height: 60% } .mh { min-height: 50% } .xh { max-height: 40% }
     .bb { box-sizing: border-box; height: 50px; padding: 6px } .cen { text-align: center }
     .top5 { top: 5px } .r5 { right: 5px } .t10 { top: 10% } .vt { vertical-align: top } .z1 { z-index: 1 }
-    .up { margin-top: -25px } .dn { margin-bottom: -1.5em } .lf { margin-left: -30% } .fade { transition: opacity 1s }
     .oh { overflow: hidden } .op { opacity: .5 } .tr { transform: rotate(5deg) }
     [data-k] { background: #fc8 } [data-k='2'][title] { color: #c00 } :is([data-k], [lang]) b { color: #06c }
     [title] > [data-k] { letter-spacing: 1px } [lang]::before { content: '>' }
@@ -38,10 +37,9 @@ const PAGE: &str =
     <div class='box flex' id='e30'><div id='e31'>one <b id='e32' class='ib h100'><span class='flex' id='e33'><span>two <i
       id='e34' class='ib h100'>three <u id='e35'>in</u></i> on</span></span></b> end</div><div id='e36'>last</div></div>";
 const ELEMENTS: usize = 37;
-const CLASSES: [&str; 34] = [
+const CLASSES: [&str; 29] = [
     "abs", "rel", "fix", "fl", "fr", "blk", "ib", "none", "flex", "grid", "col", "wide", "big", "tall", "h100", "h60",
-    "mh", "xh", "pad", "bb", "w60", "cen", "top5", "r5", "t10", "oh", "op", "tr", "z1", "up", "dn", "lf", "fade",
-    "box",
+    "mh", "xh", "pad", "bb", "w60", "cen", "top5", "r5", "t10", "oh", "op", "tr", "z1",
 ];
 /// The elements that hold text alone, whose text can change.
 const TEXTS: [usize; 11] = [1, 8, 11, 18, 21, 22, 26, 27, 29, 35, 36];
@@ -69,8 +67,6 @@ enum Op {
     Class(usize, &'static str, bool),
     Text(usize, &'static str),
     Attr(usize, &'static str, Option<&'static str>),
-    /// Moves it, as the host does, or puts it back.
-    Move(usize, bool),
     Width(f32),
     Update,
 }
@@ -96,14 +92,13 @@ fn changes(seed: u64) -> Vec<Op> {
     let mut ops = vec![Op::Update];
     for _ in 0..12 {
         for _ in 0..1 + r.below(2) {
-            ops.push(match r.below(13) {
+            ops.push(match r.below(12) {
                 0..=6 => Op::Class(r.below(ELEMENTS), r.of(&CLASSES), r.below(3) > 0),
                 7 | 8 => Op::Text(r.of(&TEXTS), r.of(&WORDS)),
                 9 | 10 => {
                     let (name, value) = r.of(&ATTRS);
                     Op::Attr(r.below(ELEMENTS), name, value)
                 }
-                11 => Op::Move(r.below(ELEMENTS), r.below(3) > 0),
                 _ => Op::Width(r.of(&[300.0, 220.0, 420.0])),
             });
         }
@@ -159,11 +154,6 @@ fn differs(ops: &[Op]) -> Option<(usize, usize)> {
                     doc.set_attr(n, name, value);
                 }
             }
-            Op::Move(i, on) => {
-                if let Some(n) = element(&doc, i) {
-                    doc.set_translate(n, on.then_some((9.0, 12.0)));
-                }
-            }
             Op::Width(w) => size.width = w,
             Op::Update => {
                 let count = unlike_fresh(&mut doc, size);
@@ -212,40 +202,4 @@ fn a_live_page_draws_as_a_fresh_one_after_random_changes() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-/// What's drawn apart from the block it's in, as it's over the block after, is drawn with it once the host moves it: a
-/// float, or anything where a negative margin has blocks overlap.
-#[test]
-fn a_block_the_host_starts_to_move_takes_what_is_in_it() {
-    for (css, over) in [
-        ("#in { float: left }", "a float"),
-        (
-            "#in { display: inline-block } #b { margin-top: -20px }",
-            "an inline block",
-        ),
-        (
-            "#in { position: relative } #b { margin-top: -20px }",
-            "a positioned box",
-        ),
-    ] {
-        let mut doc = Document::from_html(
-            "moved.html",
-            &format!(
-                "<style>#in {{ width: 30px; height: 40px; background: #c00 }} #a {{ height: 40px; background: #08c }}
-                 #b {{ height: 40px; background: #fc0 }} {css}</style><div id='a'><div id='in'></div></div><div id='b'></div>"
-            ),
-        );
-        let size = Viewport {
-            width: 200.0,
-            height: 200.0,
-            auto_height: false,
-        };
-        assert_eq!(unlike_fresh(&mut doc, size), 0);
-        let a = doc.element_by_id("a").unwrap();
-        for offset in [Some((50.0, 30.0)), Some((60.0, 20.0)), None, Some((5.0, 10.0))] {
-            doc.set_translate(a, offset);
-            assert_eq!(unlike_fresh(&mut doc, size), 0, "{over}, moved by {offset:?}");
-        }
-    }
 }

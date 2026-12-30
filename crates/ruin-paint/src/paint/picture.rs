@@ -14,7 +14,6 @@ use crate::text::{GlyphSource, OutlineSegment, TextEngine};
 use crate::paint::cpu::Emoji;
 use crate::paint::vector::{FillRule, Path, PathBuilder, PathStyle, Stroke};
 use crate::paint::{Brush, Cmd, DisplayList, GlyphPos, RRect, Rect, Rgba8, Tile};
-use crate::style::NaturalSize;
 
 /// How many tiles of a repeated picture are drawn at most, in one box: past that, the box's far side is left
 /// empty rather than its commands growing without bound.
@@ -23,15 +22,17 @@ pub const MAX_PICTURE_TILES: usize = 4096;
 /// A vector image: commands that draw it from `(0, 0)` to its natural `size`, in CSS pixels.
 #[derive(Debug)]
 pub struct Picture {
-    /// The size it's drawn at to begin with: its natural size, with 300 by 150, or its `viewBox` fitted in that, for
-    /// what the file doesn't give.
+    /// Its natural size: what an `img` showing it is sized by, as an image's pixels are.
     pub size: (f32, f32),
     /// Whether it keeps its proportions in a box of others (an SVG with a `viewBox`, whose `preserveAspectRatio`
     /// isn't `none`): drawn as big as fits, centered, rather than stretched.
     pub uniform: bool,
-    /// What the file gives of its size, which is what an `img` showing it is sized by. A background or list marker
-    /// fits what's missing to the area or the marker's 1em square.
-    pub natural: NaturalSize,
+    /// Whether the file gives its width and height (or one and a `viewBox`). One that doesn't is drawn as big as
+    /// where it's shown: an `img` sizes it by `size` (300 by 150, or its `viewBox` fitted in that), and a
+    /// background or list marker fits it in the area or the marker's 1em square.
+    pub sized: bool,
+    /// Whether it has a shape of its own to keep where only one side is given (its `viewBox`'s).
+    pub proportional: bool,
     pub cmds: Vec<Cmd>,
     /// What in the file it doesn't draw, or drew otherwise than a browser would: for the page's diagnostics.
     pub warnings: Vec<String>,
@@ -107,7 +108,8 @@ impl Picture {
         Picture {
             size,
             uniform: false,
-            natural: NaturalSize::of(size.0, size.1),
+            sized: true,
+            proportional: true,
             cmds,
             warnings,
             id: NEXT_PICTURE.fetch_add(1, Ordering::Relaxed),
@@ -115,10 +117,17 @@ impl Picture {
     }
 
     /// Its size in `room`, where CSS sizes an image by its natural size: its own when the file gives one, or
-    /// else as big as fits keeping its shape, or without a shape, the room's for each side it doesn't give. `None`, to
-    /// fill the room, when it gives nothing.
+    /// else as big as fits keeping its shape, or `None`, to fill the room, when it has no shape either.
     pub fn size_in(&self, room: (f32, f32)) -> Option<(f32, f32)> {
-        (self.natural != NaturalSize::default()).then(|| self.natural.sized(None, None, room))
+        if self.sized {
+            return Some(self.size);
+        }
+        if !self.proportional {
+            return None;
+        }
+        let (w, h) = (self.size.0.max(f32::MIN_POSITIVE), self.size.1.max(f32::MIN_POSITIVE));
+        let s = (room.0 / w).min(room.1 / h);
+        Some((w * s, h * s))
     }
 
     /// The transform that draws it in `dest`: stretched to fill it, or for a uniform one, as big as fits,

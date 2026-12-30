@@ -628,11 +628,6 @@ pub const PROPERTIES: &[PropSpec] = &[
         "none | url(#id) | <basic-shape> || <geometry-box>: inset(), xywh(), rect(), circle(), ellipse(), polygon(), path() or shape(), in the margin-, border-, half-border-, padding-, content-, fill-, stroke- or view-box, or that box alone",
     ),
     p(
-        "clip",
-        "paint",
-        "auto | rect(<top>, <right>, <bottom>, <left>): each a <length> or auto, of a box that's absolute or fixed",
-    ),
-    p(
         "mask",
         "paint",
         "<image> || <position> [/ <size>]? || <repeat> || <box> [<box> | no-clip]? || <composite> || <mode>, one layer",
@@ -737,11 +732,6 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     inh("text-justify", "text", "auto | none | inter-word | inter-character"),
     inh("direction", "text", "ltr | rtl"),
-    p(
-        "unicode-bidi",
-        "text",
-        "normal | embed | isolate | bidi-override | isolate-override | plaintext",
-    ),
     inh(
         "writing-mode",
         "text",
@@ -765,7 +755,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh("text-wrap-style", "text", "auto | balance | pretty | stable"),
     inh("tab-size", "text", "<number [0,∞]> | <length [0,∞]>"),
     // Percentages aren't: a leaf's runs are built before its block's width is known.
-    inh("text-indent", "text", "<length-percentage> && each-line?"),
+    inh("text-indent", "text", "<length> && each-line?"),
     // `auto` is `manual`: there are no hyphenation dictionaries.
     inh("hyphens", "text", "none | manual | auto"),
     inh("hyphenate-character", "text", "auto | <string>"),

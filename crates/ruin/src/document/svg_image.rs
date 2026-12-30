@@ -7,7 +7,6 @@
 use std::sync::Arc;
 
 use crate::paint::Picture;
-use crate::style::NaturalSize;
 
 use crate::document::{Document, Origin, Viewport};
 
@@ -138,6 +137,7 @@ pub(crate) fn picture(src: &str, text: &str) -> Result<Picture, crate::image::Er
         doc.attr(node, "height").and_then(length),
     );
     let (w, h) = natural_size(width, height, view);
+    let sized = (width.is_some() && height.is_some()) || ((width.is_some() || height.is_some()) && view.is_some());
     let uniform = view.is_some()
         && doc
             .attr(node, "preserveaspectratio")
@@ -158,14 +158,8 @@ pub(crate) fn picture(src: &str, text: &str) -> Result<Picture, crate::image::Er
     warnings.dedup();
     let mut picture = Picture::from_list(&frame.display_list, doc.engine_mut(), (w, h), warnings);
     picture.uniform = uniform;
-    picture.natural = match (width, height) {
-        (Some(w), Some(h)) => NaturalSize::of(w, h),
-        _ => NaturalSize {
-            width,
-            height,
-            ratio: view.map(|(vw, vh)| vw / vh),
-        },
-    };
+    picture.sized = sized;
+    picture.proportional = view.is_some() || sized;
     Ok(picture)
 }
 

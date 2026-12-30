@@ -256,11 +256,10 @@ pub(crate) trait Measure {
         at: usize,
     ) -> Option<crate::layout::leaf::LineAt>;
 
-    /// The containing block of the positioned box that is leaf `kind`'s `i`th of [`Measure::floats`], or of those in
-    /// the float that is, if an inline element in its text is that: see [`Leaf::held_area`]. Its inline boxes come
-    /// after those.
+    /// The containing block of the positioned box that is leaf `kind`'s `i`th of [`Measure::floats`], if an inline
+    /// element in its text is that: see [`Leaf::span_area`].
     ///
-    /// [`Leaf::held_area`]: crate::layout::leaf::Leaf::held_area
+    /// [`Leaf::span_area`]: crate::layout::leaf::Leaf::span_area
     fn held_by(
         &mut self,
         kind: Kind,
@@ -269,9 +268,6 @@ pub(crate) trait Measure {
         bands: &[crate::text::Band],
         i: usize,
     ) -> Option<crate::flow::Rect<f32>>;
-
-    /// How far the inline elements that leaf `kind`'s `i`th of [`Measure::floats`] is in move it, by `position: relative`.
-    fn moved_by(&mut self, kind: Kind, width: f32, i: usize) -> Point<f32>;
 
     /// Clears exclusions retained for painting before reusing a layout without surrounding floats.
     fn clear_bands(&mut self, kind: Kind);

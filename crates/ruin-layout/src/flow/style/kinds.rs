@@ -282,10 +282,6 @@ impl Contain {
     pub const BOTH_GUTTERS: Contain = Contain(1 << 7);
     /// Nor this: the box is in the top layer, so the initial containing block holds it, whatever it's in.
     pub const TOP_LAYER: Contain = Contain(1 << 8);
-    /// Nor this: shares of the box's height are of the height its parent gives, as it's an anonymous box in CSS.
-    pub const SHARES_THROUGH: Contain = Contain(1 << 9);
-    /// Nor this: the box is a picture or a drawing of its own (a replaced element), so floats are beside it.
-    pub const REPLACED: Contain = Contain(1 << 10);
     /// The containment implied by `contain: content` (`layout paint`, ignoring style containment)
     pub const CONTENT: Contain = Contain(Contain::LAYOUT.0 | Contain::PAINT.0);
 
@@ -311,10 +307,10 @@ impl Contain {
     }
 
     /// Whether this containment causes the box to establish an independent formatting context
-    /// (both layout and paint containment do, and a replaced element has nothing in it)
+    /// (both layout and paint containment do)
     #[inline(always)]
     pub const fn establishes_independent_formatting_context(self) -> bool {
-        self.intersects(Contain::CONTENT.union(Contain::REPLACED))
+        self.intersects(Contain::LAYOUT.union(Contain::PAINT))
     }
 
     /// Whether this containment suppresses the box's baseline for baseline-alignment purposes

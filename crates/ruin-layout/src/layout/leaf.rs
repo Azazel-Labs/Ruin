@@ -88,8 +88,8 @@ pub(crate) struct Leaf {
     pub(crate) owner: NodeId,
     /// Its `ruin::flow` node: its own, or its owner's when the owner is a [`Kind::TextBox`].
     pub(crate) node: crate::flow::NodeId,
-    /// The first and last of the nodes it was made from (see [`Leaf::run`]).
-    pub(crate) nodes: (NodeId, NodeId),
+    /// The first and last of the inline-level children of `owner` it was made from (see [`Builder::run_nodes`]).
+    pub(crate) run: (NodeId, NodeId),
     pub(crate) content: Arc<InlineText>,
     /// Whether the lane left it without its content, which is in its layout (see [`Lane`]).
     pub(crate) stale: bool,
@@ -148,40 +148,30 @@ pub(crate) struct Rare {
     /// See [`LeafContent::floats`].
     floats: Option<Arc<[u32]>>,
     /// See [`LeafContent::held`].
-    held: Option<Arc<Holders>>,
-    /// See [`LeafContent::sides`].
-    sides: Option<Arc<[Side]>>,
-    /// See [`LeafContent::moves`].
-    moves: Option<Arc<[Move]>>,
+    held: Option<Arc<[u32]>>,
     /// Where floats beside it narrow its lines, as the last pass laid it out: then it's laid out afresh, past
     /// what's kept of it, each time.
     bands: Option<Arc<[Band]>>,
     /// See [`LeafContent::first`]. The leaf's content is then what the first line and the others have, as they were
     /// last laid out.
     pub(crate) first: Option<Box<FirstLine>>,
-    /// How it comes by its nodes, when it goes into or out of an element split around a block.
-    how: How,
 }
 
 impl Rare {
-    /// What's rare of new leaf content `c`, if anything is, and of how the leaf comes by it.
-    pub(crate) fn of(c: &mut LeafContent, how: How) -> Option<Box<Rare>> {
-        let any = c.fit.is_some()
-            || c.floats.is_some()
-            || c.held.is_some()
-            || c.sides.is_some()
-            || c.moves.is_some()
-            || c.first.is_some()
-            || how.is_cut();
+    /// What's rare of a new leaf's content, if anything is.
+    pub(crate) fn of(
+        fit: Option<crate::text::TextFit>,
+        floats: Option<Arc<[u32]>>,
+        held: Option<Arc<[u32]>>,
+        first: Option<Box<FirstLine>>,
+    ) -> Option<Box<Rare>> {
+        let any = fit.is_some() || floats.is_some() || held.is_some() || first.is_some();
         any.then(|| {
             Box::new(Rare {
-                fit: c.fit,
-                floats: c.floats.take(),
-                held: c.held.take(),
-                sides: c.sides.take(),
-                moves: c.moves.take(),
-                first: c.first.take(),
-                how,
+                fit,
+                floats,
+                held,
+                first,
                 ..Rare::default()
             })
         })
@@ -363,23 +353,15 @@ pub(crate) struct LeafContent {
     pub(crate) wrap_style: crate::text::WrapStyle,
     /// The byte offset in the text of each float or positioned box in it (see [`Leaf::line_at`]).
     pub(crate) floats: Option<Arc<[u32]>>,
-    /// The inline elements in its text that are the containing block of a box in it. `None` when none is.
-    pub(crate) held: Option<Arc<Holders>>,
-    /// The edges of its inline elements, when some of its text may go another way than they do (see [`visual`]).
-    pub(crate) sides: Option<Arc<[Side]>>,
-    /// Its inline elements that `position: relative` moves, if any (see [`moves`]).
-    pub(crate) moves: Option<Arc<[Move]>>,
-    /// Its text in its block's `::first-line`, if it starts one: then it's laid out in that and its own. Or how much of its
-    /// width its first line is indented (see [`FirstLine`]).
+    /// For each of `floats`, the index in its text's spans of the inline element that is the positioned box's
+    /// containing block, or `u32::MAX`. `None` when no inline element in it holds one.
+    pub(crate) held: Option<Arc<[u32]>>,
+    /// Its text in its block's `::first-line`, if it starts one: then it's laid out in that and its own (see
+    /// [`FirstLine`]).
     pub(crate) first: Option<Box<FirstLine>>,
 }
 
 impl Leaf {
-    /// The inline content it was made from.
-    pub(crate) fn run(&self) -> Run {
-        Run::kept(self.nodes, self.rare.as_ref().map_or(How::WHOLE, |r| r.how))
-    }
-
     /// Its owner's `text-fit`: how its lines are scaled to their width.
     pub(crate) fn fit(&self) -> Option<crate::text::TextFit> {
         self.rare.as_ref()?.fit
@@ -390,31 +372,9 @@ impl Leaf {
         self.rare.as_ref()?.floats.as_ref()
     }
 
-    /// See [`LeafContent::sides`].
-    pub(crate) fn sides(&self) -> Option<&Arc<[Side]>> {
-        self.rare.as_ref()?.sides.as_ref()
-    }
-
-    /// See [`LeafContent::moves`].
-    pub(crate) fn moves(&self) -> Option<&Arc<[Move]>> {
-        self.rare.as_ref()?.moves.as_ref()
-    }
-
-    /// Its paragraph `p`, just laid out in lines with `room`, with the edges of its inline elements where they go, and what
-    /// moves off its line moved.
-    fn sided(&self, mut p: Arc<Paragraph>, room: f32) -> Arc<Paragraph> {
-        if let Some(sides) = self.sides() {
-            p = visual::place(p, &self.content.text, &self.content.runs, self.base_rtl, sides);
-        }
-        match self.moves() {
-            Some(moves) => moves::place(p, moves, room),
-            None => p,
-        }
-    }
-
     /// See [`LeafContent::held`].
-    pub(crate) fn held(&self) -> Option<&Holders> {
-        self.rare.as_ref()?.held.as_deref()
+    pub(crate) fn held(&self) -> Option<&Arc<[u32]>> {
+        self.rare.as_ref()?.held.as_ref()
     }
 
     /// Where floats beside it narrow its lines, as the last pass laid it out.
@@ -433,12 +393,11 @@ impl Leaf {
             return p;
         }
         let (text, runs) = (&self.content.text, &self.content.runs);
-        let p = if bands.is_empty() {
+        if bands.is_empty() {
             engine.layout_unaligned(text, runs, params).0
         } else {
             engine.layout_around(text, runs, params, bands)
-        };
-        self.sided(p, moves::room(params))
+        }
     }
 
     pub(crate) fn params(&self, width: Option<f32>, align: crate::text::TextAlign) -> ParagraphParams {
@@ -470,12 +429,6 @@ impl Leaf {
                 return (p, crate::text::TextAlign::Left);
             }
         }
-        let (p, align) = self.set_in(engine, rect, width);
-        (self.sided(p, rect.w), align)
-    }
-
-    /// [`Leaf::paragraph`] `width` wide, as the line breaker has it.
-    fn set_in(&mut self, engine: &mut TextEngine, rect: Rect, width: f32) -> (Arc<Paragraph>, crate::text::TextAlign) {
         if let Some(bands) = self.bands() {
             let params = self.params(Some(width), self.align);
             let p = engine.layout_around(&self.content.text, &self.content.runs, &params, bands);
@@ -579,17 +532,7 @@ impl Leaf {
     }
 
     /// Takes new content, dropping what was measured of the old, and keeping the old in `spare` to fill again.
-    pub(crate) fn set(&mut self, mut c: LeafContent, spare: &mut VecDeque<Arc<InlineText>>) {
-        // Where its box had room for it and where floats left it stay until it's laid out again.
-        let old = self.rare.take();
-        let how = old.as_ref().map_or(How::WHOLE, |r| r.how);
-        self.rare = Rare::of(&mut c, how);
-        if let Some(old) = old
-            && (old.room.is_some() || old.bands.is_some())
-        {
-            let rare = self.rare.get_or_insert_default();
-            (rare.room, rare.bands) = (old.room, old.bands);
-        }
+    pub(crate) fn set(&mut self, c: LeafContent, spare: &mut VecDeque<Arc<InlineText>>) {
         keep_spare(spare, std::mem::replace(&mut self.content, c.content));
         self.wrap = c.wrap;
         self.words = c.words;
@@ -598,6 +541,15 @@ impl Leaf {
         self.base_rtl = c.base_rtl;
         self.max_lines = c.max_lines;
         self.wrap_style = c.wrap_style;
+        // Where its box had room for it and where floats left it stay until it's laid out again.
+        let old = self.rare.take();
+        self.rare = Rare::of(c.fit, c.floats, c.held, c.first);
+        if let Some(old) = old
+            && (old.room.is_some() || old.bands.is_some())
+        {
+            let rare = self.rare.get_or_insert_default();
+            (rare.room, rare.bands) = (old.room, old.bands);
+        }
         self.min_content = None;
         if let Some(Some((_, p))) = self.unwrapped.take() {
             self.retired.rotate_right(1);
@@ -660,12 +612,6 @@ impl Leaf {
         // In the text's order, which is the lines' unless right-to-left text reorders them: only then are they sorted,
         // so that laying out again allocates nothing.
         let start = out.len();
-        let down = self.down();
-        let moved = if down < 0.0 { self.moved(width) } else { Vec::new() };
-        let at = |g: &crate::text::Glyph, shift: f32| crate::flow::Point {
-            x: g.x + shift,
-            y: g.y - 2.0 * moves::moved_at(&moved, g.cluster as usize).1,
-        };
         let mut last = None;
         let mut sorted = true;
         for line in &p.lines {
@@ -673,7 +619,7 @@ impl Leaf {
             for g in &p.glyphs[line.glyphs.clone()] {
                 if g.glyph == crate::text::INLINE_BOX {
                     sorted &= last.replace(g.cluster) <= Some(g.cluster);
-                    out.push(at(g, shift));
+                    out.push(crate::flow::Point { x: g.x + shift, y: g.y });
                 }
             }
         }
@@ -684,13 +630,54 @@ impl Leaf {
                 let shift = line.shift(width + 1e-3, align);
                 for g in &p.glyphs[line.glyphs.clone()] {
                     if g.glyph == crate::text::INLINE_BOX {
-                        found.push((g.cluster, at(g, shift)));
+                        found.push((g.cluster, crate::flow::Point { x: g.x + shift, y: g.y }));
                     }
                 }
             }
             found.order_by_key(|f| f.0);
             out.extend(found.iter().map(|f| f.1));
         }
+    }
+
+    /// The box that span `span` of its text takes, laid out `width` wide beside `bands`, as the containing block
+    /// of an absolutely positioned box in it: from where its first line's part starts to where its last line's
+    /// ends, across its lines' heights. `None` for one with no text, which has no box to hold anything.
+    pub(crate) fn span_area(
+        &mut self,
+        engine: &mut TextEngine,
+        width: f32,
+        bands: &[Band],
+        span: usize,
+    ) -> Option<crate::flow::Rect<f32>> {
+        // Of its own spans, without what styles its first line.
+        let own = self.first().map_or(&self.content, |f| &f.rest);
+        let range = own.spans.get(span)?.range.clone();
+        let params = self.params(Some(width + 1e-3), crate::text::TextAlign::Left);
+        let p = self.laid(engine, &params, bands);
+        // Each line it's on, and how far across that line its part reaches.
+        let mut parts = p.lines.iter().filter_map(|line| {
+            let shift = line.shift(width + 1e-3, self.align);
+            let glyphs = p.glyphs[line.glyphs.clone()].iter();
+            let mine = glyphs.filter(|g| range.contains(&(g.cluster as usize)));
+            let (left, right) = mine.fold((f32::INFINITY, f32::NEG_INFINITY), |(l, r), g| {
+                (l.min(g.x + shift), r.max(g.x + g.advance + shift))
+            });
+            (left <= right).then_some((line, left, right))
+        });
+        let (first, start, first_end) = parts.next()?;
+        let (last, last_start, end) = parts.next_back().unwrap_or((first, start, first_end));
+        // Its start is the first part's, and its end the last's, at the right in right-to-left text.
+        let (left, right) = if first.rtl {
+            (last_start, first_end)
+        } else {
+            (start, end)
+        };
+        Some(crate::flow::Rect {
+            left,
+            right: right.max(left),
+            top: first.top,
+            bottom: last.top + last.height,
+        })
     }
 
     /// The line a float or a positioned box at byte `at` of the text is met in, laid out `width` wide beside
@@ -736,14 +723,11 @@ impl Leaf {
             // What comes after the float is on its line too.
             line.width
         } else {
-            // So is what comes after it in an element whose text doesn't wrap.
-            let runs = self.content.runs.iter().skip_while(|r| r.range.end <= at);
-            let end = runs
-                .take_while(|r| r.spacing.nowrap)
-                .last()
-                .map_or(before.len(), |r| r.range.end);
             let glyphs = p.glyphs[line.glyphs.clone()].iter();
-            glyphs.filter(|g| (g.cluster as usize) < end).map(|g| g.advance).sum()
+            glyphs
+                .filter(|g| (g.cluster as usize) < before.len())
+                .map(|g| g.advance)
+                .sum()
         };
         LineAt {
             top: line.top,
@@ -821,9 +805,7 @@ impl Leaf {
             && let (Some(w), _) | (None, AvailableSpace::Definite(w)) = (known.width, avail.width)
         {
             // Most text fits as it is, unwrapped.
-            let outdented = known.width.is_none() && self.outdented();
-            let fits = |p: &&Arc<Paragraph>| p.content_width <= w && !outdented;
-            if let Some(p) = self.fitting(engine, Some(w)).filter(fits) {
+            if let Some(p) = self.fitting(engine, Some(w)).filter(|p| p.content_width <= w) {
                 return crate::flow::Size {
                     width: known.width.unwrap_or(p.content_width),
                     height: known.height.unwrap_or(p.height),
@@ -862,7 +844,7 @@ impl Leaf {
         };
         let (mut w, h) = self.measured(engine, limit);
         // Shrunk to fit room narrower than its longest word, it's as wide as that word, which overflows the room.
-        if known.width.is_none() && self.wrap && (limit.is_some_and(|l| w >= l) || self.outdented()) {
+        if known.width.is_none() && self.wrap && limit.is_some_and(|l| w >= l) {
             w = w.max(self.min_content(engine));
         }
         crate::flow::Size {
@@ -874,21 +856,11 @@ impl Leaf {
     /// How wide the text is where there's room for `width` (CSS fit-content): its max-content width, shrunk to the
     /// room but not past its min-content width.
     pub(crate) fn flex_width(&mut self, engine: &mut TextEngine, width: f32) -> f32 {
-        let mut max = self.measured(engine, None).0;
-        if self.outdented() {
-            max = max.max(self.min_content(engine));
-        }
+        let max = self.measured(engine, None).0;
         if max <= width {
             return max;
         }
         width.max(self.min_content(engine)).min(max)
-    }
-
-    /// Whether its first line starts before its box does, by a negative `text-indent` or margin: a later line can be wider
-    /// than all of the text on one.
-    fn outdented(&self) -> bool {
-        let content = self.first().map_or(&self.content, |f| &f.rest);
-        content.runs.first().is_some_and(|r| r.edges[0] < 0.0)
     }
 
     /// The size of the text wrapped at `limit` (or not wrapped), remembering the last few.
@@ -934,8 +906,7 @@ impl Leaf {
                 || r.inline_box.is_some()
         };
         let plain = !self.wrap
-            || !self.outdented()
-                && !content.runs.iter().any(grows)
+            || !content.runs.iter().any(grows)
                 && crate::text::breaks_as_one(&content.runs)
                 && (content.text.is_ascii() || !content.text.contains('\u{ad}'));
         if !plain || self.fit().is_some() {
@@ -957,21 +928,6 @@ impl Leaf {
             let p = self.first_lines(engine, &params, &[], false).unwrap_or_default();
             self.min_content = Some(p.content_width);
             return p.content_width;
-        }
-        // A line that starts before the box may hold more than one word in no room at all: each word is taken by itself,
-        // and the first is as much narrower.
-        if self.wrap && self.outdented() {
-            let mut runs = self.content.runs.clone();
-            let by = std::mem::take(&mut runs[0].edges[0]);
-            let mut params = self.params(Some(0.0), crate::text::TextAlign::Left);
-            if self.words.clusters {
-                params.break_words = crate::text::BreakWords::Anywhere;
-            }
-            let p = engine.layout_shared(&self.content.text, &runs, &params);
-            let wide = |(i, l): (usize, &Line)| if i == 0 { l.width + by } else { l.width };
-            let w = p.lines.iter().enumerate().map(wide).fold(0.0, f32::max);
-            self.min_content = Some(w);
-            return w;
         }
         // One box and nothing else is as wide as it is.
         if let [run] = &self.content.runs[..]

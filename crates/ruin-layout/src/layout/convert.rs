@@ -408,7 +408,10 @@ pub(crate) fn to_flow(
     if !samples.is_empty() {
         let mut l = Lengths { ctx, owner, out };
         l.animate(&mut t, samples, s.is_multicol());
-        t.aspect_ratio = s.aspect_ratio.filter(|_| ratio_matters(t.size));
+        // CSS ignores the ratio when both sizes are given, as they are now.
+        t.aspect_ratio = s
+            .aspect_ratio
+            .filter(|_| !(definite(t.size.width) && definite(t.size.height)));
     }
     t
 }
@@ -467,12 +470,6 @@ fn gap_normal(ctx: &LengthCtx, multicol: bool) -> crate::flow::LengthPercentage 
     crate::flow::LengthPercentage::length(if multicol { ctx.font_size } else { 0.0 })
 }
 
-/// Whether a box of `size` has a use for its `aspect-ratio`: CSS ignores it when both sides are given. One that's a
-/// share of a size that isn't known is `auto`, and so left out after all.
-fn ratio_matters(size: crate::flow::Size<crate::flow::Dimension>) -> bool {
-    !(fixed(size.width) && fixed(size.height))
-}
-
 pub(crate) fn style_to_flow(
     s: &ComputedStyle,
     ctx: &LengthCtx,
@@ -527,7 +524,12 @@ pub(crate) fn style_to_flow(
             | Display::RubyText => unreachable!("inner display strips what a box is outside"),
         },
         item_is_table: s.display.inner() == Display::Table,
-        text_align: split::legacy_align(s),
+        text_align: match s.text_align {
+            TextAlign::LegacyLeft => crate::flow::TextAlign::LegacyLeft,
+            TextAlign::LegacyRight => crate::flow::TextAlign::LegacyRight,
+            TextAlign::LegacyCenter => crate::flow::TextAlign::LegacyCenter,
+            _ => crate::flow::TextAlign::Auto,
+        },
         direction: match s.used_direction() {
             TextDirection::Ltr => crate::flow::Direction::Ltr,
             TextDirection::Rtl => crate::flow::Direction::Rtl,
@@ -572,7 +574,10 @@ pub(crate) fn style_to_flow(
             width: l.limit(p.sizes[4]),
             height: l.limit(p.sizes[5]),
         },
-        aspect_ratio: s.aspect_ratio.filter(|_| ratio_matters(size)),
+        // CSS ignores the ratio when both sizes are given; `ruin::flow` would stretch the height to it.
+        aspect_ratio: s
+            .aspect_ratio
+            .filter(|_| !(definite(size.width) && definite(size.height))),
         margin: sides(p.margin, |v| l.lpa(v)),
         padding: sides(s.padding, |v| l.lp(v)),
         border: sides([0, 1, 2, 3], |side| {
@@ -685,17 +690,12 @@ pub(crate) fn style_to_flow(
             (Float::Left, _) => crate::flow::Float::Left,
             (Float::Right, _) => crate::flow::Float::Right,
         },
-        clear: clear(s),
+        clear: match s.clear {
+            Clear::None => crate::flow::Clear::None,
+            Clear::Left => crate::flow::Clear::Left,
+            Clear::Right => crate::flow::Clear::Right,
+            Clear::Both => crate::flow::Clear::Both,
+        },
         ..Default::default()
-    }
-}
-
-/// The floats a box styled `s` goes under.
-pub(crate) fn clear(s: &ComputedStyle) -> crate::flow::Clear {
-    match s.clear {
-        Clear::None => crate::flow::Clear::None,
-        Clear::Left => crate::flow::Clear::Left,
-        Clear::Right => crate::flow::Clear::Right,
-        Clear::Both => crate::flow::Clear::Both,
     }
 }

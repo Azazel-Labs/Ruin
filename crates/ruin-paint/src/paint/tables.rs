@@ -5,7 +5,6 @@
 
 use super::*;
 use crate::layout::TableMark;
-use crate::style::computed::Display;
 
 impl<'a> Builder<'a> {
     /// What drawing `node`'s box goes by if it's a table or a part of one, drawn otherwise than other boxes are.
@@ -16,83 +15,6 @@ impl<'a> Builder<'a> {
             return None;
         }
         layout.table_mark(layout.box_index(node)?)
-    }
-
-    /// Whether box `b`, whose style has an outline, may draw it: a table's column shows its background and its borders and
-    /// nothing else (CSS 2.2, 17.3), and an inline element's text has what goes around the blocks in it.
-    pub(crate) fn outlined(&self, b: &BoxLayout, style: &ComputedStyle) -> bool {
-        match self.table_mark(b.node) {
-            Some(TableMark::Split) => false,
-            Some(TableMark::Part { .. }) => !matches!(style.display, Display::TableColumn | Display::TableColumnGroup),
-            _ => true,
-        }
-    }
-
-    /// Whether box `b` clips what overflows it: by its style, as a cell of a table with some of its room collapsed, or as
-    /// a part of a table that clips what's in it but not its captions ([`Builder::clipping_table`]).
-    pub(crate) fn clips(&self, b: &BoxLayout, style: &ComputedStyle) -> bool {
-        if !self.layout.has_tables() {
-            return style.clips();
-        }
-        match self.table_mark(b.node) {
-            Some(TableMark::Split) => false,
-            Some(TableMark::Cell { clipped: true, .. }) => true,
-            // The parts in it do, and its captions stay out of that, unless what's in the whole of it is contained.
-            Some(TableMark::Table { captions, .. }) if *captions != [0.0; 4] => style.contains_paint(),
-            _ => style.clips() || self.clipping_table(b, style).is_some(),
-        }
-    }
-
-    /// The table with captions whose `overflow` clips `b`, a part of it that isn't one, with its style: `overflow` on a
-    /// table is its grid's (CSS 2.2, 17.4), so each part in it is cut at the grid's edge.
-    fn clipping_table(&self, b: &BoxLayout, style: &ComputedStyle) -> Option<(&'a BoxLayout, &'a ComputedStyle)> {
-        if !style.display.is_table_part() || style.display == Display::TableCaption {
-            return None;
-        }
-        let table = (self.tree.ancestors(b.node)).find_map(|n| self.layout.box_of(n))?;
-        let styled = self.styles.get(table.node).filter(|s| s.clips())?;
-        match self.table_mark(table.node)? {
-            TableMark::Table { captions, .. } if *captions != [0.0; 4] => Some((table, styled)),
-            _ => None,
-        }
-    }
-
-    /// What clips what's in box `b`, which [clips](Builder::clips): the inside of its border, or of its table's. Around a
-    /// table with captions it's the edge of them all, as the border is the grid's.
-    pub(crate) fn overflow_clip(&self, b: &BoxLayout, style: &ComputedStyle) -> Cmd {
-        if let Some(TableMark::Table { captions, .. }) = self.table_mark(b.node)
-            && *captions != [0.0; 4]
-        {
-            return Cmd::PushClip(RRect::new(b.rect, [0.0; 4]));
-        }
-        if self.layout.has_tables()
-            && !style.clips()
-            && let Some((table, style)) = self.clipping_table(b, style)
-        {
-            let table = self.local(table);
-            let ctx = self.ctx(style);
-            return Self::clip_inside(self.decor_shape(&table, style, &ctx), table.border, style);
-        }
-        let ctx = self.ctx(style);
-        Self::clip_inside(RRect::new(b.rect, radii(style, b.rect, &ctx)), b.border, style)
-    }
-
-    /// The inside of `border` along `shape`, cut the ways `style` says.
-    fn clip_inside(shape: RRect, border: [f32; 4], style: &ComputedStyle) -> Cmd {
-        let inner = shape.inset(border);
-        let axes = style.clip_axes();
-        if axes == [false; 2] {
-            // A cell of a table that's cut (see [`Builder::clips`]).
-            return Cmd::PushClip(RRect::new(inner.rect, [0.0; 4]));
-        }
-        if axes != [true; 2] {
-            // Cut one way alone, the other goes on past anything drawn, and the corners aren't rounded.
-            return Cmd::PushClip(RRect::new(clip_window(inner.rect, axes), [0.0; 4]));
-        }
-        match Shaped::of(style, shape) {
-            Some(s) if inner.rect.w > 0.0 && inner.rect.h > 0.0 => s.clip(inner.rect),
-            _ => Cmd::PushClip(inner),
-        }
     }
 
     /// The shape the outline and the decor of box `b` go around: its border box, but a table's without its captions,
@@ -123,8 +45,7 @@ impl<'a> Builder<'a> {
             ..BgEdges::of(b)
         };
         match mark {
-            // The text of an inline element has what it draws.
-            TableMark::Unseen | TableMark::Split | TableMark::Cell { drawn: false, .. } => return 0,
+            TableMark::Unseen | TableMark::Cell { drawn: false, .. } => return 0,
             &TableMark::Cell { bordered, .. } => {
                 self.decorate_shaped(b.node, style, &ctx, shape, b.border, &edges(bordered));
             }
@@ -272,14 +193,13 @@ impl Run {
     }
 }
 
-/// Whether box `i` is a table with captions whose parts clip what's in them for it ([`Builder::clips`]), or did when
-/// they were last drawn.
-pub(crate) fn clips_by_parts(layout: &LayoutResult, styles: &Styles, index: &PaintIndex, i: usize) -> bool {
-    let b = &layout.boxes[i];
-    let captioned = matches!(layout.table_mark(i), Some(TableMark::Table { captions, .. }) if *captions != [0.0; 4]);
-    captioned
-        && (styles.get(b.node).is_some_and(ComputedStyle::clips)
-            || (layout.children(b).iter()).any(|c| matches!(*c, Item::Box(c) if index.boxes[c].clip().is_some())))
+/// Whether box `b` clips what overflows it, by its style or as a cell of a table with some of its room collapsed.
+pub(crate) fn clips(layout: &LayoutResult, b: &BoxLayout, style: &ComputedStyle) -> bool {
+    style.clips()
+        || layout.has_tables()
+            && layout
+                .box_index(b.node)
+                .is_some_and(|i| matches!(layout.table_mark(i), Some(TableMark::Cell { clipped: true, .. })))
 }
 
 /// `nodes` with the tables that draw the borders of the parts among them, in order, or `None` when there are none.

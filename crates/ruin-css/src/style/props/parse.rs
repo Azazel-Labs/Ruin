@@ -124,12 +124,14 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             let z = if i.eat_ident("auto") {
                 None
             } else {
-                Some(i.integer().ok_or(None)?)
+                let n = i.number().filter(|v| v.fract() == 0.0).ok_or(None)?;
+                Some(n.clamp(i32::MIN as f32, i32::MAX as f32) as i32)
             };
             push(out, Decl::ZIndex(z));
         }
         "order" => {
-            push(out, Decl::Order(i.integer().ok_or(None)?));
+            let n = i.number().filter(|v| v.fract() == 0.0).ok_or(None)?;
+            push(out, Decl::Order(n.clamp(i32::MIN as f32, i32::MAX as f32) as i32));
         }
         "inset" => four(i, Input::length_auto)?
             .into_iter()
@@ -343,8 +345,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             }
         }
         "flex-line-count" => {
-            let n = i.integer().filter(|v| *v >= 1).ok_or(None)?;
-            push(out, Decl::FlexLineCount(n.min(i32::from(u16::MAX)) as u16));
+            let n = i.number().filter(|v| *v >= 1.0 && v.fract() == 0.0).ok_or(None)?;
+            push(out, Decl::FlexLineCount(n.min(f32::from(u16::MAX)) as u16));
         }
         "flex-grow" => push(out, Decl::FlexGrow(i.number().filter(|v| *v >= 0.0).ok_or(None)?)),
         "flex-shrink" => push(out, Decl::FlexShrink(i.number().filter(|v| *v >= 0.0).ok_or(None)?)),
@@ -922,7 +924,6 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::FloatShape(shapes::parse(name, i)?))
         }
         "clip-path" => push(out, Decl::ClipPath(clip_path(i).ok_or(None)?)),
-        "clip" => push(out, Decl::Clip(shapes::clip(i).ok_or(None)?)),
         "mask" | "mask-image" | "mask-type" | "mask-position" | "mask-size" | "mask-repeat" | "mask-origin"
         | "mask-clip" | "mask-mode" | "mask-composite" => mask::parse(name, i, out)?,
         // A bare number is user units, as SVG allows.
@@ -1177,9 +1178,27 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             "justify" => TextAlign::Justify),
             ),
         ),
-        "direction" | "unicode-bidi" | "writing-mode" | "text-orientation" | "text-combine-upright" => {
-            push(out, writing::parse(name, i).ok_or(None)?)
-        }
+        "direction" => push(
+            out,
+            Decl::Direction(kw!("ltr" => TextDirection::Ltr, "rtl" => TextDirection::Rtl)),
+        ),
+        "writing-mode" => push(
+            out,
+            Decl::WritingMode(kw!("horizontal-tb" => WritingMode::HorizontalTb,
+            "vertical-rl" => WritingMode::VerticalRl, "vertical-lr" => WritingMode::VerticalLr,
+            "sideways-rl" => WritingMode::SidewaysRl, "sideways-lr" => WritingMode::SidewaysLr)),
+        ),
+        "text-orientation" => push(
+            out,
+            Decl::TextOrientation(
+                kw!("mixed" => TextOrientation::Mixed, "upright" => TextOrientation::Upright,
+            "sideways" => TextOrientation::Sideways, "sideways-right" => TextOrientation::Sideways),
+            ),
+        ),
+        "text-combine-upright" => push(
+            out,
+            Decl::TextCombine(kw!("none" => TextCombine::None, "all" => TextCombine::All)),
+        ),
         "letter-spacing" => {
             let v = if i.eat_ident("normal") {
                 Length::ZERO
@@ -1341,8 +1360,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             let clamp = if i.eat_ident("none") {
                 None
             } else {
-                let n = i.integer().filter(|v| *v >= 1).ok_or(None)?;
-                Some(n.min(i32::from(u16::MAX)) as u16)
+                let n = i.number().filter(|v| v.fract() == 0.0 && *v >= 1.0).ok_or(None)?;
+                Some(n.min(f32::from(u16::MAX)) as u16)
             };
             push(out, Decl::LineClamp(clamp));
         }

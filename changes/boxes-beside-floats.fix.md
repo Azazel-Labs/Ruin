@@ -1,1 +1,0 @@
-Tables and pictures that don't fit beside a float go under it instead of over it, a float with no width takes no room, and a float in `white-space: nowrap` text goes under the whole of that text when there's no room beside it.

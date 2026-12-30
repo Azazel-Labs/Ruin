@@ -274,7 +274,7 @@ impl Built {
         let before = last.texts.get(index as usize).filter(|t| t.owner == leaf.owner)?;
         let old = &before.content;
         if (!leaf.stale && !old.is(&leaf.content))
-            || leaf.run() != Run::of(n)
+            || leaf.run != (n, n)
             || leaf.place.is_some()
             || leaf.first().is_some()
             || leaf.align.distributes()

@@ -105,6 +105,14 @@ fn z_index_orders_and_lifts_boxes() {
 fn overlapping_boxes_are_drawn_in_chromes_order() {
     let oracle = include_str!("../../../../../docs/fixtures/paint-order-oracle.txt");
     let own = [
+        // A positioned box with no `z-index` is over what's in flow in the box it's in, not over what's after that.
+        ("p(x[r]) y", "p x y"),
+        ("p(q(x[r])) y", "p q x y"),
+        ("p(x[r] y[a] z[r]) w", "p x w y z"),
+        ("p(x[a z=-1] y[r]) z", "x p y z"),
+        // So one that comes after a box placed outside it doesn't lift those in it over that box.
+        ("x[a] p(y[r]) z[r]", "p y x z"),
+        ("x[a] p(y[r]) z", "p y z x"),
         // A stacking context that isn't positioned is drawn in flow.
         ("x[r z=0] y[o]", "y x"),
         ("x[r] y[o]", "y x"),
@@ -122,7 +130,8 @@ fn overlapping_boxes_are_drawn_in_chromes_order() {
         // One that's faded and clips doesn't draw a box placed outside it, nor one it clips.
         ("p[o h](x[a]) y", "p y x"),
         ("p[h](q[o](x[a])) y", "p q y x"),
-        // A grid's item is drawn with the grid.
+        // A float, or a grid's item, is drawn with the block it's in.
+        ("p(x[f]) y", "p x y"),
         ("g[grid](x[z=0] y) z", "g y z x"),
         ("g[grid](x y[z=-1]) z", "y g x z"),
     ];
@@ -432,18 +441,18 @@ fn floats_place_clear_and_paint_after_flow() {
     assert_eq!(p.by_id("s").rect, Rect::new(8.0, 58.0, 20.0, 20.0));
     // The floats don't make the block they're in, which isn't a formatting context, any taller.
     assert_eq!(p.by_id("w").rect.h, 50.0);
-    // The floats paint after the in-flow blocks, of the box they're in and of those after it.
-    let widths = |items: &[Item]| -> Vec<f32> {
-        let width = |item: &Item| match *item {
+    // The floats paint after the in-flow blocks.
+    let w = p.by_id("w");
+    let order: Vec<f32> = p
+        .result
+        .children(w)
+        .iter()
+        .map(|item| match *item {
             Item::Box(b) => p.result.boxes[b].rect.w,
             Item::Text(_) => 0.0,
-        };
-        items.iter().map(width).collect()
-    };
-    let w = p.by_id("w");
-    assert_eq!(widths(p.result.children(w)), [190.0, 300.0]);
-    let body = p.result.boxes.iter().find(|b| p.result.children(b).len() == 4).unwrap();
-    assert_eq!(widths(p.result.children(body)), [300.0, 50.0, 60.0, 20.0]);
+        })
+        .collect();
+    assert_eq!(order, [190.0, 300.0, 50.0, 60.0, 20.0]);
 }
 
 #[test]
@@ -495,12 +504,7 @@ fn blocks_in_inline_elements_are_laid_out_between_their_lines() {
     );
     let (s, d) = (p.by_id("s").rect, p.by_id("d").rect);
     assert_eq!((d.x, d.w, d.h), (0.0, 400.0, 10.0));
-    let after = p.result.texts.last().unwrap().rect;
-    assert!(
-        d.y > 0.0 && after.y == d.y + d.h,
-        "between two lines: {d:?}, then {after:?}"
-    );
-    assert_eq!(s, d, "the element's box is its blocks'");
+    assert!(d.y > 0.0 && s.y + s.h > d.y + d.h, "between two lines: {d:?} in {s:?}");
 
     // An absolutely positioned box in an inline element gets one too.
     let p = page(
@@ -558,28 +562,4 @@ fn form_controls_stretch_as_auto_widths_do() {
         w("bc"),
         w("bb")
     );
-}
-
-/// A box given both its sides doesn't use its `aspect-ratio` for the limits on them either: one as wide as its container
-/// lets it be, up to 380px, is as tall as it says.
-#[test]
-fn a_box_with_both_sides_given_keeps_them_whatever_its_ratio() {
-    let boxes = ["block", "flex", "grid"].map(|d| format!(r#"<div id="{d}" class="x" style="display: {d}">a</div>"#));
-    for around in [
-        "display: block",
-        "display: flex",
-        "display: flex; flex-direction: column",
-        "display: grid; justify-items: start",
-        "position: absolute",
-        "float: left",
-    ] {
-        for b in &boxes {
-            let html = format!(r#"<div style="width: 600px; {around}">{b}</div>"#);
-            let css = ".x { aspect-ratio: 2; width: 100%; max-width: 380px; height: 300px }";
-            let p = page(&html, css, fixed(800.0, 600.0));
-            let id = &b[9..b.find("\" class").unwrap()];
-            let r = p.by_id(id).rect;
-            assert_eq!((r.w, r.h), (380.0, 300.0), "{id} in {around}");
-        }
-    }
 }

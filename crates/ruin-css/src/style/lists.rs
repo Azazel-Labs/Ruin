@@ -17,9 +17,6 @@ impl Default for Type {
     }
 }
 impl Type {
-    pub(crate) fn is_mark(&self) -> bool {
-        matches!(self, Self::Counter(style) if style.is_mark())
-    }
     pub fn content(&self) -> Content {
         match self {
             Self::String(s) => Content::Parts(Arc::from([ContentPart::Text(s.clone())])),
@@ -52,7 +49,6 @@ pub(crate) fn marker_style(source: crate::style::ComputedStyle) -> crate::style:
     marker.text_stroke_set = source.text_stroke_set;
     marker.text_stroke_width_set = source.text_stroke_width_set;
     marker.text_shadow_set = source.text_shadow_set;
-    marker.unicode_bidi = source.unicode_bidi;
     marker.animations = source.animations;
     marker.transitions = source.transitions;
     marker.animation_origin = source.animation_origin;

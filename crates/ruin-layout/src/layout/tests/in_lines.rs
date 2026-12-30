@@ -156,7 +156,7 @@ fn positioned_boxes_in_a_line_are_drawn_in_tree_order() {
 <div id="d" class="w">X <b id="d1" class="r ib">B</b><i id="d2"></i></div>
 <div id="e" class="w"><i id="e1"></i>X <b id="e2" class="ib">B</b></div>
 <div id="f" class="w">X <i id="f1"></i><b id="f2" class="r ib">B</b> Y <b id="f3" class="r ib">B</b><i id="f4"></i></div>
-<div id="g" class="w" style="z-index: 0">X <i id="g1" class="z"></i><b id="g2" class="r ib z">B</b> Y</div>"#,
+<div id="g" class="w">X <i id="g1" class="z"></i><b id="g2" class="r ib z">B</b> Y</div>"#,
         ".z { z-index: 1 } .w { position: absolute; width: 240px; height: 40px } i { position: absolute; inset: 0 }
          .r { position: relative } .ib { display: inline-block } p { margin: 0 }",
     );
@@ -169,7 +169,7 @@ fn positioned_boxes_in_a_line_are_drawn_in_tree_order() {
     assert_eq!(drawn("b"), ["text", "b1", "b2", "text"]);
     assert_eq!(drawn("c"), ["text", "c3", "text", "c1", "c2", "text"]);
     assert_eq!(drawn("d"), ["text", "d1", "text", "d2"]);
-    // After other text too, and with a `z-index`, in a stacking context.
+    // After other text too, and with a `z-index`.
     assert_eq!(drawn("f"), ["text", "f1", "f2", "text", "f3", "text", "f4"]);
     assert_eq!(drawn("g"), ["text", "g1", "g2", "text"]);
     // One that isn't positioned is drawn in flow, under them.
@@ -369,64 +369,4 @@ fn a_textarea_sits_on_its_bottom_edge_and_a_table_on_its_first_row() {
         let b = p.by_id("b").rect;
         assert_eq!(*seen.get_or_insert(b), b, "{overflow}");
     }
-}
-
-#[test]
-fn a_picture_as_tall_as_a_share_of_no_known_height_is_its_own_size() {
-    let html = r#"<div class="none"><div class="auto"><div class="share"><canvas id="a" width="40" height="20"></canvas></div></div></div>
-        <div class="tall"><canvas id="b" width="40" height="20"></canvas></div>
-        <div class="auto"><canvas id="c" class="wide" width="40" height="20"></canvas></div>
-        <div class="auto"><i id="d"></i></div>"#;
-    let css = "canvas, .share { height: 100% } .none { height: 0 } .tall { height: 100px } .wide { width: 60px }
-        i { display: block; width: 50px; height: 50%; aspect-ratio: 2 }";
-    let p = page(html, css, fixed(400.0, 300.0));
-    let size = |id| {
-        let r = p.by_id(id).rect;
-        (r.w, r.h)
-    };
-    assert_eq!(size("a"), (40.0, 20.0));
-    assert_eq!(size("b"), (200.0, 100.0), "a share of a height that's known");
-    assert_eq!(size("c"), (60.0, 30.0));
-    assert_eq!(size("d"), (50.0, 25.0), "in its aspect ratio");
-}
-
-/// Where the glyphs of the text `s` that aren't spaces are drawn from its left.
-fn letters(p: &Page, s: &str) -> Vec<f32> {
-    let t = (p.result.texts.iter())
-        .find(|t| t.content.text.as_str() == s)
-        .expect("the text");
-    let lines = t.paragraph.lines.iter();
-    lines
-        .flat_map(|l| t.paragraph.glyphs[l.glyphs.clone()].iter().map(|g| t.shift(l) + g.x))
-        .zip(t.paragraph.glyphs.iter())
-        .filter(|(_, g)| !s[g.cluster as usize..].starts_with(char::is_whitespace))
-        .map(|(x, _)| x.round())
-        .collect()
-}
-
-#[test]
-fn justified_text_from_the_right_shares_nothing_with_the_space_a_line_ends_in() {
-    let css = "div { width: 180px; direction: rtl; text-align: justify }";
-    let p = laid("<div>XXX XXX XXX</div>", css);
-    let line = [0.0, 20.0, 40.0, 120.0, 140.0, 160.0];
-    assert_eq!(letters(&p, "XXX XXX XXX"), [&line[..], &[120.0, 140.0, 160.0]].concat());
-}
-
-#[test]
-fn a_tab_stop_is_as_wide_as_its_blocks_spaces() {
-    let css = "div { white-space: pre; tab-size: 4; letter-spacing: 1px; word-spacing: 2px }
-        span { font-size: 40px; letter-spacing: 9px; word-spacing: 8px } i { display: inline-block; width: 5px }";
-    let p = laid(
-        "<div>\t<i id='a'></i></div><div><span>\t</span><i id='b'></i></div>",
-        css,
-    );
-    let x = |id| p.by_id(id).rect.x;
-    assert_eq!((x("a"), x("b")), (92.0, 92.0));
-}
-
-#[test]
-fn a_space_of_a_set_width_that_a_font_lacks_is_that_wide() {
-    // Ahem has an en space and an em space, but no quads.
-    let p = laid("<div>X\u{2000}X\u{2001}X</div>", "");
-    assert_eq!(letters(&p, "X\u{2000}X\u{2001}X"), [0.0, 30.0, 70.0]);
 }

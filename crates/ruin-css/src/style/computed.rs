@@ -9,7 +9,6 @@ mod decor;
 mod float_shape;
 mod font_details;
 mod font_features;
-mod generated;
 mod image;
 mod language;
 mod look;
@@ -35,7 +34,7 @@ mod window_drag;
 mod writing;
 pub use background::{BackgroundLayers, BgAttachment, BgBox, BgClip};
 pub use blend::BlendMode;
-pub use changes::{affects_layout, drawn_whole, holds_absolute, holds_fixed, may_fade, stacks};
+pub use changes::{affects_layout, holds_absolute, holds_fixed, may_fade, stacks};
 pub use color_adjust::{ColorAdjust, ColorSchemes, DEFAULT_ACCENT, ForcedColorAdjust};
 pub use custom_layout::CustomLayoutUse;
 pub use decor::*;
@@ -45,7 +44,6 @@ pub use font_details::{
     StyleSynthesis,
 };
 pub use font_features::*;
-pub use generated::{Content, ContentPart, Generated, ScrollParts};
 pub use image::{ImageOrientation, ImageRendering, ObjectFit};
 pub use language::Language;
 pub use look::HostLook;
@@ -59,8 +57,8 @@ pub use rules::{GapRule, GapRules, RuleAxis, RuleBreak, RuleInset, RuleItems, Ru
 pub use skipping::{ContentVisibility, IntrinsicSize, Skipping, Skips};
 pub use snap::{MarkerGroup, ScrollSnap, SnapAlign, SnapAxis, scroll_sides};
 pub use svg::{
-    BasicShape, ClipPathValue, ClipRect, DominantBaseline, FillRule, Geometry, GeometryBox, LineCap, LineJoin,
-    MaskType, MaskValue, PaintLayer, PaintOrder, ShapeRadius, SvgFill, SvgGeometry, SvgPaint, TextAnchor,
+    BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, GeometryBox, LineCap, LineJoin, MaskType,
+    MaskValue, PaintLayer, PaintOrder, ShapeRadius, SvgFill, SvgGeometry, SvgPaint, TextAnchor,
 };
 pub use table::{CaptionSide, TableStyle};
 pub use text_box::{TextBox, TextBoxEdge, TextBoxTrim, TextEdge};
@@ -462,24 +460,6 @@ pub enum TextDirection {
     Rtl,
 }
 
-/// `unicode-bidi`: how the text in an inline element is put in order with the text around it, where some of it reads
-/// from the right. Not inherited.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum UnicodeBidi {
-    #[default]
-    Normal,
-    /// In the element's `direction`, as part of the text around it.
-    Embed,
-    /// In the element's `direction`, apart from the text around it, which goes around it as around an image.
-    Isolate,
-    /// Every letter in the element's `direction`, whichever way it's usually read.
-    BidiOverride,
-    /// `isolate` and `bidi-override`.
-    IsolateOverride,
-    /// Apart from the text around it, in the direction of its first letter that has one.
-    Plaintext,
-}
-
 /// `vertical-align`: where an inline element, inline box or image sits up and down in its line, against its
 /// parent's baseline and font. Not inherited, but what's in the element moves with it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -506,6 +486,89 @@ pub enum VerticalAlign {
     Percent(f32),
 }
 
+/// A part of `content`: a string, an attribute lookup, a quotation instruction, or a counter reference.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ContentPart {
+    /// The `/` in `"→" / "Next"`: the parts after it aren't shown, but what a screen reader says in place of those
+    /// before it.
+    Alt,
+    Quote(crate::style::quotes::Quote),
+    Counter(crate::style::counters::Reference),
+    Text(Arc<str>),
+    /// `attr(name)`: the attribute's value, or nothing without one.
+    Attr(Arc<str>),
+}
+
+/// `content`: what an element's `::before` or `::after` holds. With `normal` or `none` it isn't made.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Content {
+    #[default]
+    Normal,
+    None,
+    /// Its parts, one after the other (`""` is none, an empty box).
+    Parts(Arc<[ContentPart]>),
+}
+
+/// Generated `::before`, `::after`, `::marker`, `::backdrop`, `::first-letter` and `::first-line` styles. A
+/// before/after list item holds its own marker here too. Kept in the originating style so that restyling it updates
+/// all generated boxes.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct Generated {
+    pub before: Option<ComputedStyle>,
+    pub after: Option<ComputedStyle>,
+    pub marker: Option<ComputedStyle>,
+    pub backdrop: Option<ComputedStyle>,
+    /// Its scroll buttons, marker group and scroll marker.
+    pub scroll: Option<Box<ScrollParts>>,
+    /// The element's `::first-letter`, as a child of the element is styled; what its letter is in may be deeper
+    /// ([`ComputedStyle::rebased`]).
+    pub first_letter: Option<Box<ComputedStyle>>,
+    /// The element's `::first-line`, likewise.
+    pub first_line: Option<Box<ComputedStyle>>,
+}
+
+/// The styles of `::scroll-button()`, `::scroll-marker-group` and `::scroll-marker`: boxes that aren't in their
+/// element's, but beside it, or in the group beside the scroll container it's in.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ScrollParts {
+    /// The buttons to its block start, inline start, inline end and block end.
+    pub buttons: [Option<ComputedStyle>; 4],
+    pub group: Option<ComputedStyle>,
+    pub marker: Option<ComputedStyle>,
+}
+
+impl ScrollParts {
+    /// The style of the box that is pseudo-element `pseudo`.
+    pub fn of(&self, pseudo: crate::style::selector::PseudoElement) -> Option<&ComputedStyle> {
+        use crate::style::selector::PseudoElement;
+        match pseudo {
+            PseudoElement::ScrollMarkerGroup => self.group.as_ref(),
+            PseudoElement::ScrollMarker => self.marker.as_ref(),
+            button => {
+                let slot = PseudoElement::SCROLL_BUTTONS.iter().position(|b| *b == button)?;
+                self.buttons[slot].as_ref()
+            }
+        }
+    }
+}
+
+impl Generated {
+    /// Whether the boxes in the element itself are styled alike: those beside it are laid out, and change, by
+    /// themselves.
+    pub(crate) fn same_inside(a: Option<&Self>, b: Option<&Self>) -> bool {
+        fn inside(g: Option<&Generated>) -> [Option<&ComputedStyle>; 6] {
+            g.map_or([None; 6], |g| {
+                let [before, after, marker, backdrop] =
+                    [&g.before, &g.after, &g.marker, &g.backdrop].map(Option::as_ref);
+                let (letter, line) = (g.first_letter.as_deref(), g.first_line.as_deref());
+                [before, after, marker, backdrop, letter, line]
+            })
+        }
+        inside(a) == inside(b)
+    }
+}
+
 /// `text-transform`: the case text is drawn in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextTransform {
@@ -519,12 +582,11 @@ pub enum TextTransform {
 }
 
 impl TextTransform {
-    /// Pushes `c`, which isn't whitespace that collapses, to `out` in this case. `in_word` says whether a letter or digit
-    /// came since the last whitespace, which `Capitalize` needs; it's updated, and whitespace should clear it.
+    /// Pushes `c`, which isn't whitespace, to `out` in this case. `in_word` says whether a letter or digit came
+    /// since the last whitespace, which `Capitalize` needs; it's updated, and whitespace should clear it.
     pub fn push(self, c: char, in_word: &mut bool, out: &mut String) {
         let first = !*in_word;
-        // A no-break space ends a word as well.
-        *in_word = (*in_word || c.is_alphanumeric()) && !c.is_whitespace();
+        *in_word |= c.is_alphanumeric();
         match self {
             TextTransform::None | TextTransform::MathAuto => out.push(c),
             TextTransform::Uppercase => out.extend(c.to_uppercase()),
@@ -837,8 +899,6 @@ pub struct ComputedStyle {
     pub line_height: LineHeight,
     pub text_align: TextAlign,
     pub direction: TextDirection,
-    /// `unicode-bidi` (not inherited).
-    pub unicode_bidi: UnicodeBidi,
     /// `writing-mode` (inherited): applied before the declarations that resolve against it, as `direction` is.
     pub writing_mode: WritingMode,
     pub text_orientation: TextOrientation,
@@ -1189,7 +1249,6 @@ impl ComputedStyle {
             line_height: LineHeight::Normal,
             text_align: TextAlign::Start,
             direction: TextDirection::Ltr,
-            unicode_bidi: UnicodeBidi::Normal,
             writing_mode: WritingMode::HorizontalTb,
             text_orientation: TextOrientation::Mixed,
             text_combine: TextCombine::None,

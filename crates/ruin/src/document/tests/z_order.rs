@@ -20,12 +20,11 @@ fn boxes_with_a_z_index_of_0_are_drawn_in_tree_order_as_the_page_changes() {
     doc.update(viewport());
     let [abs, z, after, late] = ["abs", "z", "after", "late"].map(|id| doc.element_by_id(id).unwrap());
     let top = |doc: &Document| doc.hit_test(50.0, 50.0);
-    // The absolute box is the page's, drawn before those of its body that come after it. So are the card's, as the boxes
-    // are pulled over one another.
+    // The absolute box is the page's, drawn before those of its body that come after it. The card's stay in the card.
     assert_eq!(top(&doc), Some(late));
     step(&mut doc, |d| _ = d.set_class(late, "flat", true));
-    assert_eq!(top(&doc), Some(after));
-    // One of 0 changes nothing there.
+    assert_eq!(top(&doc), Some(abs));
+    // One of 0 puts the card's among them too.
     step(&mut doc, |d| _ = d.set_class(z, "zero", true));
     assert_eq!(top(&doc), Some(after));
     step(&mut doc, |d| _ = d.set_class(z, "zero", false));
@@ -115,38 +114,5 @@ fn boxes_after_one_placed_against_the_page_are_drawn_over_it_as_the_page_changes
         let glow = doc.element_by_id("glow").unwrap();
         assert_eq!(top(&doc), Some(if over { glow } else { bar }));
         step(&mut doc, |d| d.remove(glow).unwrap());
-    }
-}
-
-/// A block pulled up past all that's over it in its own box is under the text of the block before that box.
-#[test]
-fn a_block_pulled_out_of_its_box_does_not_cover_the_text_before_it() {
-    let html = "<html><head><style>div > div { height: 20px; background: blue } div > div + div { margin-top: -40px }</style>\
-        </head><body><p style='margin: 0'>Text</p><div><div></div><div></div></div></body></html>";
-    let mut doc = Document::from_html("pulled.html", html);
-    step(&mut doc, |_| {});
-    let cmds = &doc.current().unwrap().display_list.cmds;
-    let last = |f: fn(&Cmd) -> bool| cmds.iter().rposition(f).unwrap();
-    assert!(last(|c| matches!(c, Cmd::Glyphs { .. })) > last(|c| matches!(c, Cmd::Fill { .. })));
-}
-
-/// An item of a grid or a flex row is drawn whole, with the floats in it: the next one, over it, covers them.
-#[test]
-fn an_item_covers_the_floats_in_the_one_before() {
-    for around in ["display: grid", "display: flex"] {
-        let html = format!(
-            "<html><head><style>b {{ float: left; width: 20px; height: 20px; background: red }}
-             .in {{ width: 40px; height: 20px }} #over {{ background: blue; grid-area: 1 / 1; margin-left: -40px }}
-             </style></head><body><div style='{around}'><div class='in' style='grid-area: 1 / 1'><b></b></div>\
-             <div class='in' id='over'></div></div></body></html>"
-        );
-        let mut doc = Document::from_html("items.html", &html);
-        step(&mut doc, |_| {});
-        let cmds = &doc.current().unwrap().display_list.cmds;
-        let last = cmds.iter().rev().find_map(|c| match c {
-            Cmd::Fill { shape, .. } => Some(shape.rect.w),
-            _ => None,
-        });
-        assert_eq!(last, Some(40.0), "{around}");
     }
 }

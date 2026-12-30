@@ -44,8 +44,6 @@ smallvec = { version = "1.13", default-features = false }
 rayon-core = "1.13"
 # Where one character ends and the next starts, as people count them (ruin_css::grapheme); winit uses it too.
 unicode-segmentation = "1.13"
-# Which way a letter reads, for `unicode-bidi: plaintext`; glyphux-gpu orders text with it.
-unicode-bidi = "0.3.18"
 # The app API for other languages (ruin-app), and nothing else: it's under the MPL-2.0 (see deny.toml).
 uniffi = "0.33"
 glyphux-gpu = { version = "0.24.3", default-features = false, features = ["shaping"] }

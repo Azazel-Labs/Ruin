@@ -143,8 +143,7 @@ mod computed {
         AlignSafety, BackfaceVisibility, BorderStyle, BoxSizing, Clear, Contain, Content, ContentAlign, ContentPart,
         Display, FitLines, FitMode, FlexDirection, FlexWrap, Float, FontStyle, GridAutoFlow, Isolation, ItemAlign,
         Overflow, OverscrollBehavior, PointerEvents, Position, ScrollbarGutter, ScrollbarWidth, TextAlign,
-        TextDirection, TextFit, TextOverflow, TextTransform, TouchAction, TransformStyle, UnicodeBidi, VerticalAlign,
-        Visibility,
+        TextDirection, TextFit, TextOverflow, TextTransform, TouchAction, TransformStyle, VerticalAlign, Visibility,
     };
 
     wire! {
@@ -172,7 +171,6 @@ mod computed {
         enum FontStyle { Normal, Italic, Oblique(a) }
         enum TextAlign { Start, End, Left, Right, Center, LegacyLeft, LegacyRight, LegacyCenter, Justify }
         enum TextDirection { Ltr, Rtl }
-        enum UnicodeBidi { Normal, Embed, Isolate, BidiOverride, IsolateOverride, Plaintext }
         enum TextOverflow { Clip, Ellipsis }
         struct TextFit { mode, lines, limit }
         enum TextTransform { None, Uppercase, Lowercase, Capitalize, MathAuto }
@@ -416,8 +414,8 @@ mod computed_snap {
 mod computed_svg {
     use super::wire;
     use crate::style::computed::{
-        BasicShape, ClipPathValue, ClipRect, DominantBaseline, FillRule, Geometry, GeometryBox, LineCap, LineJoin,
-        MaskType, MaskValue, PaintLayer, PaintOrder, ShapeRadius, SvgFill, TextAnchor,
+        BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, GeometryBox, LineCap, LineJoin, MaskType,
+        MaskValue, PaintLayer, PaintOrder, ShapeRadius, SvgFill, TextAnchor,
     };
 
     wire! {
@@ -427,8 +425,7 @@ mod computed_svg {
         enum TextAnchor { Start, Middle, End }
         enum DominantBaseline { Alphabetic, Middle, Central, Hanging, TextTop, TextBottom }
         enum LineJoin { Miter, Round, Bevel }
-        enum ClipPathValue { None, Url(a), Shape(a, b), Box(a), Clipped(a) }
-        struct ClipRect { edges, path }
+        enum ClipPathValue { None, Url(a), Shape(a, b), Box(a) }
         enum GeometryBox { Margin, Border, HalfBorder, Padding, Content, Fill, Stroke, View }
         enum MaskValue { None, Url(a), Image(a) }
         enum MaskType { Luminance, Alpha }
@@ -743,7 +740,7 @@ mod props_decl {
             ScrollBehavior(a), ScrollPadding(a, b), ScrollMargin(a, b), Column(a), VectorEffect(a), Custom(a, b),
             CustomWide(a, b), FontDetail(a), HostBend(a), Spatial(a), SpatialNavigationContain(a), TextAlignHeading, WindowDrag(a), FloatShape(a), WillChange(a), ScrollbarGutter(a), Overlay(a),
             FieldSizing(a), ViewTransitionName(a), ViewTransitionClass(a), BorderCollapse(a),
-            BorderSpacing(a, b), CaptionSide(a), EmptyCells(a), TableLayout(a), Rule(a), Pending { name, value }, Clip(a), UnicodeBidi(a),
+            BorderSpacing(a, b), CaptionSide(a), EmptyCells(a), TableLayout(a), Rule(a), Pending { name, value },
         }
         enum CssWide { Inherit, Initial, Unset, Revert, RevertLayer, RevertRule }
         enum FontSizeValue { Length(a), Px(a), Smaller, Larger, Math }

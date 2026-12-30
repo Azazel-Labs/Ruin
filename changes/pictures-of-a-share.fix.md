@@ -1,1 +1,0 @@
-A picture with `height: 100%` in a box that's as tall as what's in it shows at its own size, as if it had no `height`: it came out empty. So does one that has a `width` too, in its shape, and a box with an `aspect-ratio` keeps to that there.

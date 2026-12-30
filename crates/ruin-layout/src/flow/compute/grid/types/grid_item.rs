@@ -1,7 +1,6 @@
 //! Contains GridItem used to represent a single grid item during layout
 use super::GridTrack;
 use crate::flow::compute::common::alignment::child_first_baseline;
-use crate::flow::compute::common::proportion::{Proportion, limits_ratio};
 use crate::flow::compute::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
 use crate::flow::compute::grid::OriginZeroLine;
 use crate::flow::geometry::AbstractAxis;
@@ -44,8 +43,6 @@ pub(in super::super) struct GridItem {
     pub is_compressible_replaced: bool,
     /// Whether the item is a replaced element. Such items are not stretched by `normal` alignment.
     pub is_replaced: bool,
-    /// Is its size its image's own?
-    pub is_natural_size: bool,
     /// Whether its width is a form control's own, stretched as `auto` would be (see
     /// [`CoreStyle::stretches_auto_width`](crate::flow::style::CoreStyle::stretches_auto_width))
     pub stretches_auto_width: bool,
@@ -138,7 +135,6 @@ impl GridItem {
             column: UNPLACED,
             is_compressible_replaced: style.is_compressible_replaced(),
             is_replaced: style.is_replaced(),
-            is_natural_size: style.is_natural_size(),
             stretches_auto_width: style.stretches_auto_width(),
             overflow: style.overflow(),
             box_sizing: style.box_sizing(),
@@ -381,23 +377,15 @@ impl GridItem {
         } else {
             Size::ZERO
         };
-        let given = self
+        let inherent_size = self
             .size
-            .maybe_resolve(grid_area_size, |val, basis| tree.calc(val, basis));
-        let limits_ratio = limits_ratio(aspect_ratio, given);
-        let inherent_size = Proportion {
-            ratio: aspect_ratio,
-            natural: self.is_natural_size,
-            box_sizing: self.box_sizing,
-            padding_border: padding_border_size,
-        }
-        .size(given, || {
-            [self.min_size, self.max_size].map(|s| s.maybe_resolve(grid_area_size, |val, basis| tree.calc(val, basis)))
-        });
+            .maybe_resolve(grid_area_size, |val, basis| tree.calc(val, basis))
+            .maybe_apply_aspect_ratio(aspect_ratio)
+            .maybe_add(box_sizing_adjustment);
         let min_size = self
             .min_size
             .maybe_resolve(grid_area_size, |val, basis| tree.calc(val, basis))
-            .maybe_apply_aspect_ratio(limits_ratio)
+            .maybe_apply_aspect_ratio(aspect_ratio)
             .maybe_add(box_sizing_adjustment)
             // The size of the item is floored by its padding and border
             .or(padding_border_size.map(Some))
@@ -405,7 +393,7 @@ impl GridItem {
         let max_size = self
             .max_size
             .maybe_resolve(grid_area_size, |val, basis| tree.calc(val, basis))
-            .maybe_apply_aspect_ratio(limits_ratio)
+            .maybe_apply_aspect_ratio(aspect_ratio)
             .maybe_add(box_sizing_adjustment);
 
         let grid_area_minus_item_margins_size = grid_area_size.maybe_sub(margins).maybe_max(Size::ZERO);

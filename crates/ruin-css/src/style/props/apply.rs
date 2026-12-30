@@ -359,7 +359,6 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
             }
         }
         Decl::Direction(v) => s.direction = *v,
-        Decl::UnicodeBidi(v) => s.unicode_bidi = *v,
         Decl::WritingMode(v) => s.writing_mode = *v,
         Decl::TextOrientation(v) => s.text_orientation = *v,
         Decl::TextCombine(v) => s.text_combine = *v,
@@ -477,8 +476,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::StopColor(v) => Arc::make_mut(&mut s.svg).stop_color = *v,
         Decl::StopOpacity(v) => Arc::make_mut(&mut s.svg).stop_opacity = *v,
         Decl::ClipRule(v) => Arc::make_mut(&mut s.svg).clip_rule = *v,
-        Decl::ClipPath(v) => s.clip_path.set_path(v.clone()),
-        Decl::Clip(v) => s.clip_path.set_rect(v.as_deref().copied()),
+        Decl::ClipPath(v) => s.clip_path = v.clone(),
         Decl::Mask(v) => s.mask = v.clone(),
         Decl::MaskType(v) => s.mask_type = *v,
         Decl::MaskPosition(v) => s.set_mask_layer(|m| m.position = *v),

@@ -688,7 +688,7 @@ impl TextKey {
                 t.align_width.to_bits()
             },
             frame: t.frame,
-            upright: t.upright.iter().fold(t.upright.moved_bits(), |h: u64, u| {
+            upright: t.upright.iter().fold(0, |h: u64, u| {
                 let at = u64::from(u.glyph) << 32 | u64::from(u.x.to_bits() ^ u.y.to_bits().rotate_left(16));
                 (h.rotate_left(5) ^ at).wrapping_mul(0x9e37_79b9_7f4a_7c15)
             }),
@@ -1134,6 +1134,14 @@ impl PaintIndex {
             _ => None,
         })
     }
+}
+
+/// Whether a box, styled `style`, draws what's under it in coordinates of its own, moved to its place by a
+/// translation (see [`group_origin`]): one that holds more than a single item, opening no transform, layer,
+/// clip or mask, and not scrolled. When the box moves, its group's transform is all that changes in what it
+/// holds: a resize that moves every card in a grid rewrites each card's transform and border, not its text.
+pub(crate) fn groups(layout: &LayoutResult, b: &BoxLayout, style: &ComputedStyle) -> bool {
+    layout.children(b).len() >= 2 && !tables::clips(layout, b, style) && !scrolls(style)
 }
 
 /// The origin of the group last asked about, kept for the boxes after it in the same one.

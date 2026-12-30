@@ -399,9 +399,6 @@ pub enum Decl {
         name: &'static str,
         value: Arc<str>,
     },
-    /// `clip`: a `rect()`'s top, right, bottom and left, or `None` for `auto`.
-    Clip(Option<Arc<[LengthAuto; 4]>>),
-    UnicodeBidi(UnicodeBidi),
 }
 
 /// A CSS-wide defaulting keyword. The cascade resolves origin and layer rollback before computing values.

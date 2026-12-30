@@ -27,11 +27,12 @@ pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
     /// Is it a replaced element like an image or video? Implies `is_compressible_replaced`.
     /// <https://html.spec.whatwg.org/multipage/rendering.html#replaced-elements>
     pub item_is_replaced: bool,
+    /// Is it a compressible replaced element that is not a replaced element (a form control with
+    /// an intrinsic size)? <https://drafts.csswg.org/css-sizing-3/#compressible>
+    pub item_is_compressible_replaced: bool,
     /// Is its width a form control's own, standing in for `auto` (see
     /// [`CoreStyle::stretches_auto_width`])?
     pub item_stretches_auto_width: bool,
-    /// Is its size its image's own (see [`CoreStyle::is_natural_size`])?
-    pub item_is_natural_size: bool,
     /// Where it sits on a line of text as an inline box
     pub line_baseline: LineBaseline,
     /// Should size styles apply to the content box or the border box of the node
@@ -164,8 +165,8 @@ impl<S: CheapCloneStr> Style<S> {
         display: Display::DEFAULT,
         item_is_table: false,
         item_is_replaced: false,
+        item_is_compressible_replaced: false,
         item_stretches_auto_width: false,
-        item_is_natural_size: false,
         line_baseline: LineBaseline::Content,
         box_sizing: BoxSizing::BorderBox,
         direction: Direction::Ltr,
@@ -247,15 +248,11 @@ impl<S: CheapCloneStr> CoreStyle for Style<S> {
     }
     #[inline(always)]
     fn is_compressible_replaced(&self) -> bool {
-        self.item_is_replaced
+        self.item_is_replaced || self.item_is_compressible_replaced
     }
     #[inline(always)]
     fn is_replaced(&self) -> bool {
         self.item_is_replaced
-    }
-    #[inline(always)]
-    fn is_natural_size(&self) -> bool {
-        self.item_is_natural_size
     }
     #[inline(always)]
     fn stretches_auto_width(&self) -> bool {
@@ -382,10 +379,6 @@ impl<T: CoreStyle> CoreStyle for &'_ T {
     #[inline(always)]
     fn is_replaced(&self) -> bool {
         (*self).is_replaced()
-    }
-    #[inline(always)]
-    fn is_natural_size(&self) -> bool {
-        (*self).is_natural_size()
     }
     #[inline(always)]
     fn stretches_auto_width(&self) -> bool {

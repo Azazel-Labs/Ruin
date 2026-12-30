@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-mod blocks;
 pub(crate) mod components;
 mod functions;
 mod imports;
@@ -16,7 +15,6 @@ mod scrollbars;
 mod shared;
 mod supports;
 
-use blocks::{at_rule_header_end, declaration_end, matching_brace, prelude_end, skip_statement};
 pub use imports::layer_name;
 pub use imports::{Import, MOST_IMPORTS, Place};
 #[doc(hidden)]
@@ -31,9 +29,7 @@ use crate::dom::{Atoms, Diagnostic, SourceId, Span};
 use crate::style::animation::Keyframes;
 use crate::style::props::{self, Decl, DeclError};
 use crate::style::selector::{self, Selector};
-use crate::style::token::{
-    COMMENT_MARK, Tok, Token, lowercase, reuse_tokens, spare_tokens, tokenize, tokenize_into, tokenize_sheet,
-};
+use crate::style::token::{Tok, Token, lowercase, reuse_tokens, spare_tokens, tokenize, tokenize_into, tokenize_sheet};
 
 /// Where a sheet comes from; author sheets win over the user-agent sheet whatever the specificity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -237,11 +233,9 @@ fn parse_any_sheet(
             continue;
         }
         match toks[i].tok {
-            Tok::Whitespace => i += 1,
-            // In a block a `;` ends nothing; between a sheet's rules it's the start of the next one.
-            Tok::Semicolon if !stack.is_empty() => i += 1,
-            // What hid a page's sheet from the browsers before there were any.
-            COMMENT_MARK if stack.is_empty() => i += 1,
+            Tok::Whitespace | Tok::Semicolon => {
+                i += 1;
+            }
             Tok::AtKeyword(name) => {
                 let span = toks[i].span;
                 // The prelude's end and its block's `}` (`limit` for a block never closed), each found once.
@@ -275,8 +269,7 @@ fn parse_any_sheet(
                     i = end;
                     continue;
                 }
-                // Without its block it's no rule of the sheet, or (`@layer`) one that may be before them.
-                if AT_RULES.contains(&&*lower) && block_close.is_some() {
+                if AT_RULES.contains(&&*lower) && (lower != "layer" || block_close.is_some()) {
                     imports.close();
                 }
                 if lower == "media" {
@@ -604,39 +597,25 @@ fn parse_any_sheet(
                 );
                 i = end;
             }
+            Tok::RBrace => {
+                diags.push(
+                    Diagnostic::error("stray-brace", source, at(toks[i].span), "`}` without a matching `{`")
+                        .with_help("remove it"),
+                );
+                i += 1;
+            }
             _ => {
                 let start = i;
-                let open = prelude_end(&toks[..limit], i, stack.is_empty());
-                // A rule starts with what isn't one's: it's ignored with it, as in every browser.
-                let stray = match toks[i].tok {
-                    Tok::RBrace => Some((
-                        "stray-brace",
-                        "`}` without a matching `{`; the rule after it is ignored",
-                    )),
-                    Tok::Semicolon => Some(("stray-semicolon", "`;` between two rules; the rule after it is ignored")),
-                    _ => None,
-                };
-                if let Some((code, message)) = stray {
-                    // (A `;` after the last rule takes nothing with it.)
-                    if toks[i].tok == Tok::RBrace || toks[i + 1..].iter().any(|t| t.tok != Tok::Whitespace) {
-                        diags.push(Diagnostic::error(code, source, at(toks[i].span), message).with_help("remove it"));
-                    }
-                    i = match open < limit {
-                        true => matching_brace(&toks[..limit], open) + 1,
-                        false => limit,
-                    };
-                    continue;
-                }
-                if open >= limit || toks[open].tok != Tok::LBrace {
+                let Some(open) = (i..limit).find(|&k| matches!(toks[k].tok, Tok::LBrace)) else {
                     diags.push(Diagnostic::error(
                         "expected-block",
                         source,
                         at(toks[i].span),
                         "selector without a `{ ... }` block",
                     ));
-                    i = open + 1;
+                    i = limit;
                     continue;
-                }
+                };
                 let close = matching_brace(&toks[..limit], open);
                 let span = Span {
                     start: toks[start].span.start,
@@ -933,6 +912,47 @@ fn unclosed_rule(source: SourceId, span: Span) -> Diagnostic {
     Diagnostic::error("unclosed-block", source, span, "`{` is never closed").with_help("add `}` where the rule ends")
 }
 
+fn matching_brace(toks: &[Token<'_>], open: usize) -> usize {
+    let mut depth = 0;
+    for (k, t) in toks.iter().enumerate().skip(open) {
+        match t.tok {
+            Tok::LBrace => depth += 1,
+            Tok::RBrace => {
+                depth -= 1;
+                if depth == 0 {
+                    return k;
+                }
+            }
+            _ => {}
+        }
+    }
+    toks.len()
+}
+
+/// The index after an at-rule: past its `;` or its block.
+fn skip_statement(toks: &[Token<'_>], start: usize) -> usize {
+    let end = at_rule_header_end(toks, start);
+    match toks.get(end).map(|t| t.tok) {
+        Some(Tok::LBrace) => matching_brace(toks, end) + 1,
+        Some(_) => end + 1,
+        None => end,
+    }
+}
+
+/// A semicolon or block nested in a query's component value is part of its prelude.
+fn at_rule_header_end(toks: &[Token<'_>], start: usize) -> usize {
+    let mut depth = 0usize;
+    for (k, t) in toks.iter().enumerate().skip(start + 1) {
+        match t.tok {
+            Tok::Semicolon | Tok::LBrace if depth == 0 => return k,
+            Tok::Function(_) | Tok::LParen | Tok::LBracket | Tok::LBrace => depth += 1,
+            Tok::RParen | Tok::RBracket | Tok::RBrace => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    toks.len()
+}
+
 fn parse_block(
     text: &str,
     toks: &[Token<'_>],
@@ -958,18 +978,23 @@ fn parse_block_into(
     let mut i = 0;
     while i < toks.len() {
         let end = declaration_end(toks, i);
-        let one = &toks[i..end];
+        declaration(text, &toks[i..end], source, base, diags, decls, out);
         i = end + 1;
-        // The last one can end inside a bracket, which is closed there.
-        if end == toks.len()
-            && let Some((whole, open)) = blocks::closed(one)
-        {
-            diags.push(blocks::unclosed_bracket(source, open.tok, open.span.offset(base)));
-            declaration(text, &whole, source, base, diags, decls, out);
-            continue;
-        }
-        declaration(text, one, source, base, diags, decls, out);
     }
+}
+
+/// Where the declaration from token `start` ends: at the next top-level `;`, or with the tokens.
+fn declaration_end(toks: &[Token<'_>], start: usize) -> usize {
+    let mut depth = 0i32;
+    for (k, t) in toks.iter().enumerate().skip(start) {
+        match t.tok {
+            Tok::LParen | Tok::Function(_) | Tok::LBrace | Tok::LBracket => depth += 1,
+            Tok::RParen | Tok::RBrace | Tok::RBracket => depth -= 1,
+            Tok::Semicolon if depth <= 0 => return k,
+            _ => {}
+        }
+    }
+    toks.len()
 }
 
 fn declaration(
@@ -1167,7 +1192,7 @@ pub fn decl_error(
             name_span,
             format!("`{name}` isn't supported yet and is ignored"),
         )
-        .with_help(props::INSTEAD),
+        .with_help(props::instead(name)),
         DeclError::Unknown { suggestion } => Diagnostic::error(
             "unknown-property",
             source,

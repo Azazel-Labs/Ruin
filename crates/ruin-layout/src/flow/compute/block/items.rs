@@ -1,7 +1,6 @@
 //! The block's items: generating them, and the sizes they're known to have.
 
 use super::*;
-use crate::flow::compute::common::proportion::limits_ratio;
 
 /// Create a `Vec` of `BlockItem` structs where each item in the `Vec` represents a child of the current node
 #[inline]
@@ -85,11 +84,6 @@ pub(crate) fn generate_item_list(
                 && !contain.establishes_independent_formatting_context()
                 && child_style.align_content().keyword == AlignContentKeyword::Normal;
 
-            let style_size = child_style
-                .size()
-                .maybe_resolve(node_inner_size, |val, basis| tree.calc(val, basis));
-            let limits_ratio = limits_ratio(aspect_ratio, style_size);
-
             BlockItem {
                 node_id: child_node_id,
                 order,
@@ -100,19 +94,20 @@ pub(crate) fn generate_item_list(
                 float,
                 clear: child_style.clear(),
                 size_style: child_style.size(),
-                size: child_style.proportion(pb_sum).size(style_size, || {
-                    [child_style.min_size(), child_style.max_size()]
-                        .map(|s| s.maybe_resolve(node_inner_size, |val, basis| tree.calc(val, basis)))
-                }),
+                size: child_style
+                    .size()
+                    .maybe_resolve(node_inner_size, |val, basis| tree.calc(val, basis))
+                    .maybe_apply_aspect_ratio(aspect_ratio)
+                    .maybe_add(box_sizing_adjustment),
                 min_size: child_style
                     .min_size()
                     .maybe_resolve(node_inner_size, |val, basis| tree.calc(val, basis))
-                    .maybe_apply_aspect_ratio(limits_ratio)
+                    .maybe_apply_aspect_ratio(aspect_ratio)
                     .maybe_add(box_sizing_adjustment),
                 max_size: child_style
                     .max_size()
                     .maybe_resolve(node_inner_size, |val, basis| tree.calc(val, basis))
-                    .maybe_apply_aspect_ratio(limits_ratio)
+                    .maybe_apply_aspect_ratio(aspect_ratio)
                     .maybe_add(box_sizing_adjustment),
                 overflow,
                 scrollbar_size: child_style.scrollbar_gutter().sum_axes(),

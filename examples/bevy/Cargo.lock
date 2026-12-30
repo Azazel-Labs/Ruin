@@ -5064,7 +5064,6 @@ dependencies = [
  "rayon-core",
  "ruin-css",
  "smallvec",
- "unicode-bidi",
 ]
 
 [[package]]

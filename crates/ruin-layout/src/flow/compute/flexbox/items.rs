@@ -77,11 +77,7 @@ pub(crate) fn compute_constants(
         None
     };
 
-    let aspect_ratio = ratio_in_use(style.aspect_ratio(), || {
-        style
-            .size()
-            .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-    });
+    let aspect_ratio = style.aspect_ratio();
     let padding = style
         .padding()
         .resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
@@ -244,11 +240,7 @@ pub(crate) fn generate_anonymous_flex_items(
         .filter(|(_, _, style)| !style.position().is_out_of_flow())
         .filter(|(_, _, style)| style.box_generation_mode() != BoxGenerationMode::None)
         .map(|(index, child, child_style)| {
-            let aspect_ratio = ratio_in_use(child_style.aspect_ratio(), || {
-                child_style
-                    .size()
-                    .maybe_resolve(percent_resolution_size, |val, basis| tree.calc(val, basis))
-            });
+            let aspect_ratio = child_style.aspect_ratio();
             let padding = child_style
                 .padding()
                 .resolve_or_zero(constants.node_inner_size.width, |val, basis| tree.calc(val, basis));
@@ -263,15 +255,11 @@ pub(crate) fn generate_anonymous_flex_items(
             FlexItem {
                 node: child,
                 order: index as u32,
-                size: child_style.proportion((padding + border).sum_axes()).size(
-                    child_style
-                        .size()
-                        .maybe_resolve(percent_resolution_size, |val, basis| tree.calc(val, basis)),
-                    || {
-                        [child_style.min_size(), child_style.max_size()]
-                            .map(|s| s.maybe_resolve(percent_resolution_size, |val, basis| tree.calc(val, basis)))
-                    },
-                ),
+                size: child_style
+                    .size()
+                    .maybe_resolve(percent_resolution_size, |val, basis| tree.calc(val, basis))
+                    .maybe_apply_aspect_ratio(aspect_ratio)
+                    .maybe_add(box_sizing_adjustment),
                 size_style: child_style.size(),
                 min_size: child_style
                     .min_size()

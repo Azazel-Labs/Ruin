@@ -165,7 +165,7 @@ impl ClipValue {
     pub fn of(value: &ClipPathValue, ctx: &LengthCtx) -> ClipValue {
         let within = match value {
             ClipPathValue::Shape(_, b) | ClipPathValue::Box(b) => *b,
-            ClipPathValue::None | ClipPathValue::Url(_) | ClipPathValue::Clipped(_) => GeometryBox::default(),
+            ClipPathValue::None | ClipPathValue::Url(_) => GeometryBox::default(),
         };
         let of = |form, lengths: &[Length]| ClipValue {
             form,

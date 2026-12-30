@@ -84,12 +84,7 @@ fn spacing_lengths_parse() {
         spacing("text-indent", "each-line -10px"),
         Spacing::TextIndent(Length::Px(-10.0), true)
     );
-    assert_eq!(
-        spacing("text-indent", "5% each-line"),
-        Spacing::TextIndent(Length::Percent(5.0), true)
-    );
-    assert!(parse_str("text-indent", "calc(5% + 1em)").is_ok());
-    for v in ["10px hanging", "min(5%, 10px)"] {
+    for v in ["10px hanging", "5%"] {
         assert!(
             matches!(parse_str("text-indent", v), Err(DeclError::UnsupportedValue { .. })),
             "{v}"

@@ -95,15 +95,10 @@ pub enum Tok<'a> {
     RParen,
     LBracket,
     RBracket,
-    /// Any other character, or [`COMMENT_MARK`].
     Delim(char),
-    /// A string with a line end before its closing quote.
+    /// A string without its closing quote.
     BadString,
 }
-
-/// `<!--` or `-->`, which a sheet may have between its rules: old pages hid theirs in an HTML comment. It's this rather than
-/// two kinds of their own, as the NUL character is part of a name and so never a [`Tok::Delim`].
-pub(crate) const COMMENT_MARK: Tok<'static> = Tok::Delim('\0');
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Token<'a> {
@@ -114,8 +109,8 @@ pub struct Token<'a> {
 }
 
 /// The unquoted `url(` whose body starts at `from` (just past the parenthesis): its token and where the token
-/// ends, past the `)` or with the text. `None` when the body is quoted, which is a function and a string. One with a quote,
-/// a parenthesis or whitespace inside is a bad string.
+/// ends, past the `)`. `None` when the body is quoted, which is a function and a string. One with a quote, a
+/// parenthesis or whitespace inside, or no `)`, is a bad string.
 fn unquoted_url(text: &str, from: usize) -> Option<(Tok<'_>, usize)> {
     let b = text.as_bytes();
     if b.get(from - 1) != Some(&b'(') {
@@ -138,19 +133,12 @@ fn unquoted_url(text: &str, from: usize) -> Option<(Tok<'_>, usize)> {
     }
     let j = j.min(b.len());
     let close = j + b[j..].iter().take_while(|c| escape::whitespace(**c)).count();
-    if close == b.len() || b[close] == b')' {
-        Some((Tok::Url(&text[body..j]), (close + 1).min(b.len())))
+    if b.get(close) == Some(&b')') {
+        Some((Tok::Url(&text[body..j]), close + 1))
     } else {
         // Up to the `)`, or the end, so what follows tokenizes as it would after a whole url.
-        let mut end = j;
-        while end < b.len() && b[end] != b')' {
-            end = if escape::valid(b, end) {
-                escape::end(b, end)
-            } else {
-                end + 1
-            };
-        }
-        Some((Tok::BadString, (end + 1).min(b.len())))
+        let end = b[j..].iter().position(|&c| c == b')').map_or(b.len(), |k| j + k + 1);
+        Some((Tok::BadString, end))
     }
 }
 
@@ -214,9 +202,8 @@ fn tokenize_from<'a>(text: &'a str, mut i: usize, out: &mut Vec<Token<'a>>) {
                     j = if b[j] == b'\\' { escape::end(b, j) } else { j + 1 };
                 }
                 let j = j.min(b.len());
-                // The end of the text closes it too.
-                if j == b.len() || b[j] == c {
-                    i = (j + 1).min(b.len());
+                if j < b.len() && b[j] == c {
+                    i = j + 1;
                     Tok::Str(&text[body..j])
                 } else {
                     i = j;
@@ -226,14 +213,6 @@ fn tokenize_from<'a>(text: &'a str, mut i: usize, out: &mut Vec<Token<'a>>) {
             b'#' if b.get(i + 1).is_some_and(|&n| is_name(n)) || escape::valid(b, i + 1) => {
                 i = name_end(b, i + 1);
                 Tok::Hash(&text[start + 1..i])
-            }
-            b'<' if b[i..].starts_with(b"<!--") => {
-                i += 4;
-                COMMENT_MARK
-            }
-            b'-' if b[i..].starts_with(b"-->") => {
-                i += 3;
-                COMMENT_MARK
             }
             b'@' if starts_ident(&b[i + 1..]) => {
                 i = name_end(b, i + 1);
@@ -478,11 +457,7 @@ mod tests {
                 Tok::Number(3.0)
             ]
         );
-        assert_eq!(
-            toks("'a b' \"c\n"),
-            [Tok::Str("a b"), Tok::Whitespace, Tok::BadString, Tok::Whitespace]
-        );
-        assert_eq!(toks("'a b' \"c"), [Tok::Str("a b"), Tok::Whitespace, Tok::Str("c")]);
+        assert_eq!(toks("'a b' \"c"), [Tok::Str("a b"), Tok::Whitespace, Tok::BadString]);
         assert_eq!(toks("url( a/b.png )"), [Tok::Url("a/b.png")]);
         assert_eq!(
             toks("URL(#x) red"),
@@ -496,25 +471,7 @@ mod tests {
             toks("url(a b) red"),
             [Tok::BadString, Tok::Whitespace, Tok::Ident("red")]
         );
-        assert_eq!(
-            toks("url(a b\\) c) red"),
-            [Tok::BadString, Tok::Whitespace, Tok::Ident("red")]
-        );
-        assert_eq!(toks("url(a"), [Tok::Url("a")]);
-        assert_eq!(toks("url( a "), [Tok::Url("a")]);
-        assert_eq!(toks("<!---->"), [COMMENT_MARK, COMMENT_MARK]);
-        assert_eq!(
-            toks("<!--a--> <!-"),
-            [
-                COMMENT_MARK,
-                Tok::Ident("a--"),
-                Tok::Delim('>'),
-                Tok::Whitespace,
-                Tok::Delim('<'),
-                Tok::Delim('!'),
-                Tok::Delim('-')
-            ]
-        );
+        assert_eq!(toks("url(a"), [Tok::BadString]);
         assert_eq!(toks("url()"), [Tok::Url("")]);
         assert_eq!(
             toks("-x @media"),

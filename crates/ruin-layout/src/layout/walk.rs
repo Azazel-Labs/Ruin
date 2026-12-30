@@ -4,7 +4,6 @@ use super::*;
 use crate::hash::FastMap;
 use ruin_css::sort::Sort as _;
 
-pub(crate) mod phases;
 pub(crate) mod plain;
 
 /// Reads the computed `ruin::flow` tree back out into page coordinates.
@@ -58,13 +57,6 @@ pub(crate) struct Walk<'a> {
     pub(crate) steps: Option<&'a mut Steps>,
     /// Whether no box has any of what few do (see [`Boxes::read_plainly`]).
     pub(crate) plain: bool,
-    /// The document, for a whole readout to find which boxes the host moves.
-    pub(crate) tree: Option<&'a Tree>,
-    /// The box being read that holds what's drawn in each of CSS's phases, if there's one: all but the blocks in it goes up
-    /// to it (see [`phases`]).
-    pub(crate) phased: Option<crate::flow::NodeId>,
-    /// Whether what's positioned goes up from the box being read, as it's in such a box and nothing between draws it.
-    pub(crate) climbs: bool,
 }
 
 /// A box on its way up to the one it's drawn in (see [`Walk::collect`]).
@@ -156,8 +148,7 @@ pub(crate) enum Holds {
     /// `z-index` of 0, or one placed against a box further out. A box in flow that's no stacking context.
     Nothing,
     /// None: a run of text, whose positioned inline boxes are the block's that it's in, drawn among the block's
-    /// positioned boxes in tree order, over what's in flow there; or a box they go up from, to be drawn over the
-    /// blocks beside it too (see [`phases`]).
+    /// positioned boxes in tree order, over what's in flow there.
     Through,
     /// Those with no `z-index`, or one of 0: a positioned box, which draws them as a stacking context would.
     Positioned,
@@ -254,8 +245,7 @@ impl Walk<'_> {
     /// appendix E says (`holds` says which of them `node` holds). A positioned box with none stays in the box it's
     /// in, though CSS draws it over what comes after that one too: each would be drawn, and updated, apart from the
     /// row or card it's in. Not one that comes after an out-of-flow box there that's read further out: it goes up with
-    /// that one, to be drawn over it. Nor where a negative margin has blocks overlap: what's drawn after them all goes up
-    /// from them there, as floats do everywhere (see [`phases`]).
+    /// that one, to be drawn over it.
     ///
     /// A box between an out-of-flow one and its containing block may be a stacking context, faded say, and then
     /// draws it (see [`Walk::claims_of`]).
@@ -364,11 +354,7 @@ impl Walk<'_> {
                 Kind::Anon => {
                     self.part();
                     self.cols = placed.cols;
-                    let holds = match self.climbs {
-                        true => Holds::Through,
-                        false => Holds::Nothing,
-                    };
-                    let r = self.collect(child, inner, holds);
+                    let r = self.collect(child, inner, Holds::Nothing);
                     for k in r.clone() {
                         let item = self.out.items[k as usize];
                         self.flow.push(item);
@@ -444,17 +430,6 @@ impl Walk<'_> {
                         self.out.tables.push((index as u32, mark));
                     }
                     let mut holds_page = false;
-                    // What of it is drawn after the blocks beside it (see [`phases`]).
-                    let (around, climbs) = (self.phased, self.climbs);
-                    let climbing = climbs && style.is_some_and(|s| self.lets_up(child, s, z.is_some()));
-                    let plain = (around.is_some() || boxes.has_floats())
-                        && self.is_plain_block(node, child, style, z.is_some());
-                    self.phased = match around {
-                        Some(_) if plain => around,
-                        _ => self.pulled(child).then_some(child),
-                    };
-                    self.climbs = climbing || self.phased.is_some();
-                    let sheds = plain && (around.is_some() || self.phased.is_none());
                     let items = if let Kind::TextBox(_, leaf) = kind {
                         let leaf = leaf as usize;
                         // The text fills the content box's width, as an anonymous block child would, and is as
@@ -476,26 +451,15 @@ impl Walk<'_> {
                             at..at + 1
                         } else {
                             // The text, then its inline boxes over it.
-                            let holds = match climbing {
-                                true => Holds::Through,
-                                false => Holds::of(style, z.is_some()),
-                            };
-                            let r = self.collect(child, inner, holds);
-                            let at = match self.phased == Some(child) {
-                                true => self.text_place(r.clone()),
-                                false => r.start as usize,
-                            };
-                            self.out.items.insert(at, Item::Text(text));
+                            let r = self.collect(child, inner, Holds::of(style, z.is_some()));
+                            self.out.items.insert(r.start as usize, Item::Text(text));
                             r.start..r.end + 1
                         }
                     } else {
                         // The root element is the page's stacking context.
                         let holds = match boxes.kind(node) {
-                            Kind::Document if from == Read::Flow => match self.root_holds_page(child, style) {
-                                true => Holds::WithPage,
-                                false => Holds::All,
-                            },
-                            _ if climbing => Holds::Through,
+                            Kind::Document if self.root_holds_page(child, style) => Holds::WithPage,
+                            Kind::Document => Holds::All,
                             // What's in it fades with it.
                             _ if self.claims.apart(child) => Holds::All,
                             _ if holds == Holds::WithPage && self.body == Some(dom) => {
@@ -508,12 +472,7 @@ impl Walk<'_> {
                             && (self.positioned.len() > positioned || self.lifted.len() > lifted);
                         r
                     };
-                    let items = self.marker((dom, child), rect.inset(border).inset(padding), rect, items);
-                    let items = match sheds {
-                        true => self.shed(items, around.is_some()),
-                        false => items,
-                    };
-                    (self.phased, self.climbs) = (around, climbs);
+                    let items = self.marker(dom, rect.inset(border).inset(padding), rect.inset(border), items);
                     (self.depth, self.clipped) = back;
                     if holds_page {
                         self.cols = outer;
@@ -541,12 +500,6 @@ impl Walk<'_> {
         // Children are done (theirs went out first): this node's go out together.
         let start = self.out.items.len() as u32;
         self.hoisted = was_hoisted;
-        if self.phased == Some(node) {
-            self.order_phases(flow);
-        }
-        if boxes.is_table(node) {
-            self.columns_first(flow);
-        }
         if holds == Holds::WithPage && (self.positioned.len() > positioned || self.lifted.len() > lifted) {
             return start..start;
         }
@@ -588,9 +541,8 @@ impl Walk<'_> {
         } else {
             self.lifted.len()
         };
-        if boxes.has_floats() && self.phased.is_none() {
-            // Floats paint over the in-flow blocks beside them (CSS 2.2 appendix E), so they go after them, those that
-            // came up from the blocks too.
+        if boxes.has_floats() {
+            // Floats paint over the in-flow blocks beside them (CSS 2.2 appendix E), so they go after them.
             let out = &mut *self.out;
             let styles = self.styles;
             let floated = |item: &Item| match *item {
@@ -883,15 +835,8 @@ impl Walk<'_> {
                 self.clipped |= fixed;
                 let ok = if let Kind::TextBox(_, leaf) = boxes.kind(node) {
                     let leaf = leaf as usize;
-                    // A flex row's isn't walked: it's the first in its box.
-                    let first = || {
-                        let items = self.out.boxes[index].children.clone();
-                        match self.out.items.get(items.start as usize) {
-                            Some(&Item::Text(t)) if !items.is_empty() => Some(t),
-                            _ => None,
-                        }
-                    };
-                    let Some(t) = (self.leaves[leaf].walked.get().map(|(t, _)| t as usize)).or_else(first) else {
+                    let at = self.out.boxes[index].children.start as usize;
+                    let Some(&Item::Text(t)) = self.out.items.get(at) else {
                         return false;
                     };
                     if check
@@ -1034,7 +979,6 @@ impl Walk<'_> {
         if let Some(old) = self.out.texts.get_mut(index)
             && old.owner == leaf.owner
             && old.content.is(&leaf.content)
-            && leaf.moves().is_none()
             && leaf
                 .fitting(self.engine, Some(rect.w + 1e-3))
                 .is_some_and(|p| old.paragraph.is(p))
@@ -1055,7 +999,6 @@ impl Walk<'_> {
         if let Some(old) = self.last.get_mut(was as usize)
             && old.owner == leaf.owner
             && old.content.is(&leaf.content)
-            && leaf.moves().is_none()
             && leaf
                 .fitting(self.engine, Some(rect.w + 1e-3))
                 .is_some_and(|p| old.paragraph.is(p))
@@ -1098,7 +1041,7 @@ impl Walk<'_> {
             align,
             align_width: rect.w + 1e-3,
             frame: Frame::Page,
-            upright: Uprights::of(Vec::new(), leaf.moved(rect.w)),
+            upright: Uprights::default(),
         };
         match self.out.texts.get_mut(index) {
             Some(old) => *old = t,
@@ -1133,8 +1076,6 @@ pub(crate) enum LiftedOut {
     Floated,
     /// It's inline or floated, but out of flow.
     Positioned,
-    /// Nothing: it's inline, but a `br` like it goes on under the floats ([`Builder::clears`]).
-    Clearing(Clear),
 }
 
 /// Whether an element with style `s` is block-level whatever its display, and so in no text.
@@ -1144,8 +1085,6 @@ pub(crate) fn lifted_out(s: &ComputedStyle) -> LiftedOut {
         LiftedOut::Positioned
     } else if floated {
         LiftedOut::Floated
-    } else if s.clear != Clear::None && s.display.is_inline() {
-        LiftedOut::Clearing(s.clear)
     } else {
         LiftedOut::No
     }
@@ -1182,9 +1121,6 @@ pub(crate) fn beside_lines(s: &ComputedStyle) -> bool {
 ///
 /// [`Measure::floats`]: crate::layout::boxes::Measure::floats
 pub(crate) const BLOCK_LEVEL: u32 = 1 << 31;
-
-/// Marks one of those with an inline element's edge before it on its line: it goes under that line even with no text there.
-pub(crate) const EDGED: u32 = 1 << 30;
 
 /// Adds `a` and `b`, each in tree order, to `out` in tree order. Where the next of `b` goes in `a` is looked for from
 /// where the last went, further each time, so a few among thousands compare with few of them.
@@ -1257,7 +1193,7 @@ fn in_tree_order(
         && let Some(beside) = leaf.floats()
     {
         let first = kids.len() - beside.len();
-        let at = |i: usize| (beside[i - first] & !(BLOCK_LEVEL | EDGED)) as usize;
+        let at = |i: usize| (beside[i - first] & !BLOCK_LEVEL) as usize;
         let boxes_before = |at: usize| {
             let boxes = leaf.content.runs.iter().filter(|r| r.inline_box.is_some());
             boxes.take_while(|r| r.range.start < at).count()

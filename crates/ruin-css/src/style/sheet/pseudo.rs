@@ -44,7 +44,7 @@ const FIRST_LETTER: [&str; 17] = [
 
 /// What `::first-line` takes besides `color`, or those they're the longhands of: what a line's text has, and the
 /// background behind it.
-const FIRST_LINE: [&str; 13] = [
+const FIRST_LINE: [&str; 12] = [
     "background",
     "font",
     "letter-spacing",
@@ -54,7 +54,6 @@ const FIRST_LINE: [&str; 13] = [
     "text-shadow",
     "text-transform",
     "text-underline",
-    "vertical-align",
     "word-spacing",
     "-webkit-text-fill-color",
     "-webkit-text-stroke",
@@ -165,7 +164,7 @@ pub(super) fn push(
                 ),
                 PseudoElement::FirstLine => (
                     "::first-line",
-                    "it takes color, and the font, text and background properties, letter-spacing, word-spacing, line-height and vertical-align",
+                    "it takes color, and the font, text and background properties, letter-spacing, word-spacing and line-height",
                 ),
                 highlight => (
                     match highlight {

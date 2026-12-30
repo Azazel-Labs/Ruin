@@ -51,7 +51,6 @@ use crate::style::values::{Calc, LengthCtx};
 use crate::hash::FastMap;
 use crate::layout::Kind;
 use crate::layout::frame::Frame;
-use crate::layout::walk::phases::pulls;
 
 /// A box's bookkeeping; its style (in [`Boxes::styles`], by [`Boxes::style_of`]) and layout are at its index in
 /// [`Boxes::style_of`] and [`Boxes::layouts`], and its cache, if it has one, at [`Node::cache`] in
@@ -385,8 +384,6 @@ pub(crate) struct Boxes {
     /// formatting context is laid out afresh each time it's asked, and no block is laid out from its
     /// [`Elastic`] record.
     floaters: usize,
-    /// How many boxes have a margin that may pull them over another (see [`walk::phases::pulls`]).
-    pub(crate) pulls: usize,
     /// Where floats narrow a leaf's lines, as it's laid out: grown into once and kept.
     pub(crate) bands: Vec<crate::text::Band>,
     caches: Vec<Cache>,
@@ -535,7 +532,6 @@ impl Default for Boxes {
             recent_styles: [NONE; RECENT_STYLES],
             style_of: Vec::new(),
             floaters: 0,
-            pulls: 0,
             bands: Vec::new(),
             caches: Vec::new(),
             measured: FastMap::default(),
@@ -703,7 +699,6 @@ impl Boxes {
         self.recent_styles = [NONE; RECENT_STYLES];
         self.style_of.clear();
         self.floaters = 0;
-        self.pulls = 0;
         self.caches.clear();
         self.measured.clear();
         self.known_lines.clear();
@@ -815,7 +810,6 @@ impl Boxes {
     /// A new node without children.
     pub(crate) fn leaf(&mut self, style: Style, kind: Kind) -> NodeId {
         self.floaters += usize::from(floats_matter(&style));
-        self.pulls += usize::from(pulls(&style));
         let s = self.intern(style);
         self.push_node(kind, s)
     }
@@ -824,7 +818,6 @@ impl Boxes {
     pub(crate) fn leaf_like(&mut self, like: NodeId, kind: Kind) -> NodeId {
         let s = self.style_of[index(like)];
         self.floaters += usize::from(floats_matter(&self.styles[s as usize]));
-        self.pulls += usize::from(pulls(&self.styles[s as usize]));
         self.style_refs[s as usize] += 1;
         self.push_node(kind, s)
     }
@@ -957,8 +950,6 @@ impl Boxes {
         self.regrow_tables(n, &style);
         self.floaters -= usize::from(floats_matter(self.style_at(n)));
         self.floaters += usize::from(floats_matter(&style));
-        self.pulls -= usize::from(pulls(self.style_at(n)));
-        self.pulls += usize::from(pulls(&style));
         // Kept before the old is let go of, so that the same style stays where it is.
         let s = self.intern(style);
         if self.nodes[index(n)].page != NONE {
@@ -970,10 +961,10 @@ impl Boxes {
         self.mark_dirty(n);
     }
 
-    /// Has box `n`, which nothing will reach again, no longer count among those that float or clear floats, or are pulled over another: while any
-    /// does, layout keeps less, or a page is read out in more parts (see [`Boxes::floaters`]).
+    /// Has box `n`, which nothing will reach again, no longer count among those that float or clear floats: while any
+    /// does, layout keeps less (see [`Boxes::floaters`]).
     pub(crate) fn retire(&mut self, n: NodeId) {
-        if floats_matter(self.style_at(n)) || pulls(self.style_at(n)) {
+        if floats_matter(self.style_at(n)) {
             self.set_style(n, Style::default());
         }
     }

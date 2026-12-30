@@ -253,10 +253,6 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     ("charset", "Encoding of a meta element (always UTF-8)"),
     ("content", "Value of a meta element"),
-    (
-        "http-equiv",
-        "What a meta element's `content` is: `content-language`, the language of a page without a `lang`, is used",
-    ),
     ("xmlns", "XML namespace of an svg or math; ignored"),
     ("version", "SVG version; ignored"),
     (
@@ -530,12 +526,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "bgcolor",
-        "The background of `body`, a table or a part of one: `background-color` says it in CSS",
-    ),
-    ("text", "The color of `body`'s text: `color` says it in CSS"),
-    (
-        "clear",
-        "Which floats what's after a `br` goes under, `left`, `right` or `all`: `clear` says it in CSS",
+        "The background of a table or a part of one: `background-color` says it in CSS",
     ),
     (
         "nowrap",

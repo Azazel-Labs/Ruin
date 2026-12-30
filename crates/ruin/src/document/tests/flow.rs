@@ -308,7 +308,7 @@ fn text_transform_changes_case() {
         .low b { text-transform: lowercase }
         svg { display: block }
     </style></head><body>
-        <p id="t" class="cap">hello <b id="b">wor</b>ld and&nbsp;more</p>
+        <p id="t" class="cap">hello <b id="b">wor</b>ld and more</p>
         <p id="u">quiet</p>
         <svg viewBox="0 0 100 20" width="100" height="20">
             <text id="s" x="0" y="15" class="up">abc</text><text id="r" x="50" y="15">ABC</text>
@@ -322,21 +322,21 @@ fn text_transform_changes_case() {
         layout.texts.iter().map(|t| t.content.text.to_string()).collect()
     };
     // A word goes on through the `b`: "world" has one capital.
-    assert_eq!(texts(&doc), ["Hello World And\u{a0}More", "quiet"]);
+    assert_eq!(texts(&doc), ["Hello World And More", "quiet"]);
     let id = |d: &Document, s| d.element_by_id(s).unwrap();
     let (t, u, b) = (id(&doc, "t"), id(&doc, "u"), id(&doc, "b"));
     step(&mut doc, |d| assert!(d.set_class(t, "low", true).changed()));
-    assert_eq!(texts(&doc)[0], "Hello world And\u{a0}More");
+    assert_eq!(texts(&doc)[0], "Hello world And More");
     step(&mut doc, |d| assert!(d.set_class(t, "cap", false).changed()));
     step(&mut doc, |d| assert!(d.set_class(u, "up", true).changed()));
-    assert_eq!(texts(&doc), ["hello world and\u{a0}more", "QUIET"]);
+    assert_eq!(texts(&doc), ["hello world and more", "QUIET"]);
     // New text in a transformed element is read again, not copied as it's written.
     let quiet = doc.tree().children(u).next().unwrap();
     step(&mut doc, |d| _ = d.set_text(quiet, "loud now"));
     assert_eq!(texts(&doc)[1], "LOUD NOW");
     let wor = doc.tree().children(b).next().unwrap();
     step(&mut doc, |d| _ = d.set_text(wor, "WOR"));
-    assert_eq!(texts(&doc)[0], "hello world and\u{a0}more");
+    assert_eq!(texts(&doc)[0], "hello world and more");
     // The svg's two texts draw the same glyphs: "abc" in upper case is "ABC".
     let list = &doc.current().unwrap().display_list;
     let glyphs: Vec<Vec<u32>> = list
@@ -779,34 +779,4 @@ fn text_after_an_inline_block_moves_when_its_text_changes() {
     step(&mut doc, |d| {
         _ = d.set_text(text, "a far wider inline block than before")
     });
-}
-
-#[test]
-fn a_line_breaks_beside_an_inline_box_whatever_is_next_to_it() {
-    let tall = |inner: &str| {
-        let html = format!(
-            "<style>body {{ margin: 0; font-size: 16px; line-height: 20px }} div {{ width: 0 }}
-             i {{ display: inline-block; width: 30px; height: 10px }}</style><body><div id=d>{inner}</div>"
-        );
-        let mut doc = Document::from_html("beside.html", &html);
-        doc.update(viewport());
-        let div = doc.element_by_id("d").unwrap();
-        (doc.element_rect(div).unwrap().h / 20.0).round()
-    };
-    for next in [":", ".", ")", "\"", "\u{a0}", "\u{3002}"] {
-        assert_eq!(tall(&format!("<i></i>{next}")), 2.0, "after {next:?}");
-        assert_eq!(tall(&format!("<i></i><b>{next}</b>")), 2.0, "after {next:?} of its own");
-        assert_eq!(
-            tall(&format!("<b style='white-space: nowrap'><i></i>{next}</b>")),
-            1.0,
-            "after {next:?} kept on it"
-        );
-    }
-    for last in ["(", "\"", "\u{a0}"] {
-        assert_eq!(tall(&format!("{last}<i></i>")), 2.0, "before {last:?}");
-    }
-    // But what's there to join two things joins them.
-    for joined in ["\u{202f}", "\u{2060}", "\u{200d}"] {
-        assert_eq!(tall(&format!("<i></i>{joined}<i></i>")), 1.0, "{joined:?}");
-    }
 }

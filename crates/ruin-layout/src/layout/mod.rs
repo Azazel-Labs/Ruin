@@ -24,11 +24,10 @@ use crate::style::Styles;
 use crate::style::computed::{
     AlignSafety, Aligned, BoxSizing, Clear, ComputedStyle, ContentAlign, Display, FlexDirection, FlexWrap, Float,
     GridAutoFlow, ItemAlign, Language, LineBreak, Overflow, OverflowWrap, Position, TextAlign, TextDirection,
-    TextTransform, UnicodeBidi, VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, holds_fixed, may_fade,
-    stacks,
+    TextTransform, VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, holds_fixed, may_fade, stacks,
 };
 use crate::style::corner;
-use crate::style::transition::layout::{LayoutSamples, MARGINS, PADDINGS, non_negative};
+use crate::style::transition::layout::{MARGINS, PADDINGS, non_negative};
 use crate::style::transition::{Animatable, LayoutSample, LayoutValue};
 use crate::style::values::{
     Breadth, Calc, GridAreas, GridLine, Length, LengthAuto, LengthCtx, Repeat, Root, Size, Track, TrackSize,
@@ -50,22 +49,17 @@ mod first_line;
 mod font_features;
 mod frame;
 mod gaps;
-mod held;
 mod inline_builder;
 mod lanes;
 mod layouter;
 mod leaf;
 mod markers;
-mod moves;
-mod of_width;
 mod sizing;
 mod skipping;
 mod spacing;
-mod split;
 mod table;
 mod text_box;
 mod vertical;
-mod visual;
 mod walk;
 
 pub(crate) use gaps::{ColumnGaps, ColumnSet};
@@ -82,27 +76,16 @@ pub(crate) use boxes::MathSpec;
 
 use again::Steps;
 use alike::Alike;
-#[doc(hidden)]
-pub use alike::own_align;
 pub use boxes::Anchored;
 use builder::*;
 use convert::*;
 use first_line::FirstLine;
 pub use font_features::font_features;
 pub use frame::Frame;
-use held::{Holder, Holders};
-pub use inline_builder::{EMPTY, MAY_BREAK, is_control, is_unsaid};
-use inline_builder::{InlineBuilder, Sided, block_embed, embed, reads_from_right};
+use inline_builder::InlineBuilder;
 pub use layouter::*;
 use leaf::*;
-use moves::Move;
-pub use moves::Moved;
-use of_width::{OfWidth, WideEdge, in_64ths, widen};
-#[doc(hidden)]
-pub use of_width::{inline_padding, inline_side};
 use sizing::*;
-use split::{At, How, Run};
-use visual::Side;
 pub use walk::*;
 
 pub use crate::dom::SmallString;
@@ -409,46 +392,23 @@ pub struct TextLayout {
     pub upright: Uprights,
 }
 
-/// The upright glyphs of a vertical text ([`TextLayout::upright`]), and what of a text is moved off its lines
-/// ([`TextLayout::moved`]), of which most texts have neither: as small as it can be then, as every text on a page is
-/// kept with one.
+/// The upright glyphs of a vertical text ([`TextLayout::upright`]), of which most texts have none: as small as it can
+/// be then, as every text on a page is kept with one.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Uprights(Option<Arc<(Vec<Upright>, Vec<Moved>)>>);
-
-impl Uprights {
-    fn of(upright: Vec<Upright>, moved: Vec<Moved>) -> Uprights {
-        Uprights((!upright.is_empty() || !moved.is_empty()).then(|| Arc::new((upright, moved))))
-    }
-
-    /// What inline elements with `position: relative` move.
-    #[inline]
-    fn moved(&self) -> &[Moved] {
-        self.0.as_ref().map_or(&[], |u| &u.1)
-    }
-
-    /// Bits that differ, as good as always, when what's moved does.
-    #[doc(hidden)]
-    pub fn moved_bits(&self) -> u64 {
-        self.moved().iter().fold(0, |h: u64, m| {
-            let at = (m.range.start as u64) << 32 ^ m.range.end as u64;
-            let by = u64::from(m.by.0.to_bits()) << 32 | u64::from(m.by.1.to_bits());
-            (h.rotate_left(5) ^ at.rotate_left(17) ^ by).wrapping_mul(0x9e37_79b9_7f4a_7c15)
-        })
-    }
-}
-
-impl From<Vec<Upright>> for Uprights {
-    fn from(u: Vec<Upright>) -> Uprights {
-        Uprights::of(u, Vec::new())
-    }
-}
+pub struct Uprights(Option<Arc<Vec<Upright>>>);
 
 impl std::ops::Deref for Uprights {
     type Target = [Upright];
 
     #[inline]
     fn deref(&self) -> &[Upright] {
-        self.0.as_ref().map_or(&[], |u| &u.0)
+        self.0.as_ref().map_or(&[], |u| u)
+    }
+}
+
+impl From<Vec<Upright>> for Uprights {
+    fn from(u: Vec<Upright>) -> Uprights {
+        Uprights((!u.is_empty()).then(|| Arc::new(u)))
     }
 }
 

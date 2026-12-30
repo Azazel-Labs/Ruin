@@ -1,15 +1,14 @@
 //! Stretches of a page's text, named by the document's own text nodes: found by what they say, and placed in what's
 //! laid out, whose white space is collapsed and whose letters `text-transform` may have changed.
 
-use std::borrow::Cow;
 use std::ops::Range;
 
 use crate::SetError;
 use crate::dom::{NodeId, NodeKind, Tree};
 use crate::hash::FastMap;
-use crate::layout::{EMPTY, LayoutResult, MAY_BREAK, Rect, TextLayout, is_control, is_unsaid};
+use crate::layout::{LayoutResult, Rect, TextLayout};
 use crate::style::Styles;
-use crate::style::computed::{Display, UnicodeBidi, Visibility};
+use crate::style::computed::{Display, Visibility};
 use crate::style::lists::Position as ListPosition;
 
 use crate::document::{Document, Frame};
@@ -19,33 +18,6 @@ mod tests;
 
 /// The character an inline box takes in the text it's in.
 const OBJECT: char = '\u{fffc}';
-
-/// Bytes `range` of what `t` says, without what's in it for its elements: the controls that `unicode-bidi` lays out around
-/// their text, and what stands for those that are empty or lets a line break beside a box.
-pub(crate) fn said<'a>(t: &'a TextLayout, styles: &Styles, range: Range<usize>) -> Cow<'a, str> {
-    let text = &t.content.text[range.clone()];
-    if !text.contains(is_unsaid) {
-        return Cow::Borrowed(text);
-    }
-    let spans = &t.content.spans;
-    let ordered = |n: NodeId| styles.get(n).is_some_and(|s| s.unicode_bidi != UnicodeBidi::Normal);
-    let ordered = ordered(t.owner) || spans.iter().any(|s| ordered(s.node));
-    // A letter like the one for an empty element may be the text's own: Persian is written with it.
-    let empty = |at: usize| spans.iter().any(|s| s.range == (at..at + EMPTY.len_utf8()));
-    let own = |(i, c): (usize, char)| {
-        let unsaid = if c == EMPTY {
-            empty(range.start + i)
-        } else if c == MAY_BREAK {
-            // One beside an inline box is there for it.
-            let (before, after) = t.content.text.split_at(range.start + i);
-            before.ends_with(OBJECT) || after[c.len_utf8()..].starts_with(OBJECT)
-        } else {
-            ordered && is_control(c)
-        };
-        (!unsaid).then_some(c)
-    };
-    Cow::Owned(text.char_indices().filter_map(own).collect())
-}
 
 /// A place in a document's text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -237,8 +209,6 @@ impl Cursor<'_> {
                         self.at = 0;
                     }
                     Some(OBJECT) if c != OBJECT => self.at += OBJECT.len_utf8(),
-                    // One `unicode-bidi` put there, or that stands for an empty element or beside a box.
-                    Some(l) if is_unsaid(l) && c != l => self.at += l.len_utf8(),
                     Some(l) if space => break if l.is_whitespace() { l.len_utf8() } else { 0 },
                     // A line break's, or a space the document doesn't have.
                     Some(l) if l.is_whitespace() => self.at += l.len_utf8(),
@@ -491,7 +461,7 @@ impl Folded {
                 continue;
             }
             // What isn't drawn (a soft hyphen, and what stands for one that doesn't break) isn't looked for.
-            if matches!(c, '\u{ad}' | '\u{34f}' | '\u{200b}') || is_unsaid(c) {
+            if matches!(c, '\u{ad}' | '\u{34f}' | '\u{200b}') {
                 continue;
             }
             for l in c.to_lowercase() {
@@ -733,18 +703,14 @@ impl Document {
             for line in lines[first..].iter().take_while(|l| l.range.start < r.end) {
                 let shift = t.shift(line);
                 let (mut x0, mut x1) = (f32::INFINITY, f32::NEG_INFINITY);
-                // As tall as it takes for what `position: relative` moves off its line.
-                let (mut up, mut down) = (f32::INFINITY, f32::NEG_INFINITY);
                 for g in &t.paragraph.glyphs[line.glyphs.clone()] {
                     if r.contains(&(g.cluster as usize)) {
-                        let (_, dy) = t.moved(g.cluster as usize);
-                        (up, down) = (up.min(dy), down.max(dy));
                         x0 = x0.min(g.x + shift);
                         x1 = x1.max(g.x + shift + g.advance);
                     }
                 }
                 if x0 < x1 {
-                    let r = t.rect_to_page(Rect::new(x0, line.top + up, x1 - x0, line.height + down - up));
+                    let r = t.rect_to_page(Rect::new(x0, line.top, x1 - x0, line.height));
                     out.push(Rect::new(at.x + r.x, at.y + r.y, r.w, r.h));
                 }
             }
@@ -767,7 +733,7 @@ impl Document {
             }
             last = Some(i);
             goes_on = self.starts_next(t.owner);
-            out.push_str(&said(t, &frame.styles, r));
+            out.push_str(&t.content.text[r]);
         }
         out
     }

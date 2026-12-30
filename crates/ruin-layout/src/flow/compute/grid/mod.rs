@@ -1,6 +1,5 @@
 //! This module is a partial implementation of the CSS Grid Level 1 specification
 //! <https://www.w3.org/TR/css-grid-1>
-use crate::flow::compute::common::proportion::ratio_in_use;
 use crate::flow::geometry::{AbsoluteAxis, AbstractAxis, InBothAbsAxis};
 use crate::flow::geometry::{Line, Point, Rect, Size};
 use crate::flow::style::{AlignContent, AlignItems, AvailableSpace, Contain, ContainingBlockClaims};
@@ -111,11 +110,7 @@ fn compute_container_constants<Tree: LayoutGridContainer>(
 
     // 1. Compute "available grid space"
     // https://www.w3.org/TR/css-grid-1/#available-grid-space
-    let aspect_ratio = ratio_in_use(style.aspect_ratio(), || {
-        style
-            .size()
-            .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-    });
+    let aspect_ratio = style.aspect_ratio();
     let padding = style
         .padding()
         .resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
@@ -144,7 +139,7 @@ fn compute_container_constants<Tree: LayoutGridContainer>(
         style
             .size()
             .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-            .maybe_apply_aspect_ratio(aspect_ratio)
+            .maybe_apply_aspect_ratio(style.aspect_ratio())
             .maybe_add(box_sizing_adjustment)
     } else {
         Size::NONE
