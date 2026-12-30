@@ -193,6 +193,21 @@ impl Walk<'_> {
         *self.flow = items;
     }
 
+    /// Puts a table's columns, read in flow from `from` on, before its rows, whose backgrounds and text are drawn over
+    /// theirs wherever they are in it.
+    pub(super) fn columns_first(&mut self, from: usize) {
+        let (styles, out) = (self.styles, &*self.out);
+        let after = |item: &Item| match *item {
+            Item::Box(b) => !(styles.get(out.boxes[b].node))
+                .is_some_and(|s| matches!(s.display, Display::TableColumn | Display::TableColumnGroup)),
+            Item::Text(_) => true,
+        };
+        let items = &mut self.flow[from..];
+        if !items.is_sorted_by_key(after) {
+            items.order_by_key(after);
+        }
+    }
+
     /// Where a box's own text goes among its `items`, whose blocks and floats are drawn under it.
     pub(super) fn text_place(&self, items: Range<u32>) -> usize {
         let list = &self.out.items[items.start as usize..items.end as usize];

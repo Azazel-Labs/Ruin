@@ -15,13 +15,14 @@ const STYLE: &str = "body { margin: 0; font-size: 14px } td, th { padding: 2px 4
     .clip { overflow: hidden } .faded { opacity: 0.5 } .half { width: 50% } .padded { padding: 9px }
     .outlined { outline: 2px solid green } .rtl { direction: rtl } .abs { position: absolute } .float { float: left }
     .fill { background: linear-gradient(red, blue) } .turned { writing-mode: vertical-rl } .sized { contain: size }
-    .round { border-radius: 8px } .stands { text-orientation: upright } .columns { columns: 2; width: 300px }";
+    .round { border-radius: 8px } .stands { text-orientation: upright } .columns { columns: 2; width: 300px }
+    .column { display: table-column } .held { contain: paint }";
 
 fn page(body: &str) -> String {
     format!("<html><head><style>{STYLE}</style></head><body><p>Above</p>{body}<p>Below</p></body></html>")
 }
 
-const PAGES: [&str; 6] = [
+const PAGES: [&str; 7] = [
     "<table><caption>What it's about</caption><colgroup><col><col class='red'><col></colgroup><thead><tr><th>One</th>\
      <th>Two</th><th>Three</th></tr></thead><tbody><tr><td>a</td><td>some more words</td><td></td></tr><tr>\
      <td rowspan='2'>b</td><td colspan='2'>c d e f</td></tr><tr><td>g</td><td>h</td></tr></tbody></table>",
@@ -37,13 +38,16 @@ const PAGES: [&str; 6] = [
     "<div class='columns'><p>some words before</p><table class='collapse'><tr><td>a</td><td class='turned tall'>b c</td></tr>\
      <tr class='red'><td>d</td><td>e</td></tr></table><p>and some after</p></div><table class='turned'><tr class='red'><td>f\
      </td><td>g h</td></tr><tr><td colspan='2'>i</td></tr></table>",
+    "<table class='held'><caption>Its name</caption><tr><td>a</td><td>b</td></tr></table>\
+     <div><div class='row'><div class='cell'>c</div><div class='cell'>d</div></div><div class='column red'></div>\
+     <div class='column fill'></div></div>",
 ];
 
-const CLASSES: [&str; 40] = [
+const CLASSES: [&str; 42] = [
     "collapse", "loose", "fixed", "wide", "tall", "under", "thick", "dash", "hidden", "red", "blue", "big", "middle",
     "bottom", "base", "gone", "none", "block", "row", "cell", "noempty", "rel", "clip", "faded", "half", "padded",
     "outlined", "rtl", "abs", "float", "fill", "red", "blue", "shown", "turned", "sized", "stands", "columns", "clip",
-    "round",
+    "round", "column", "held",
 ];
 
 /// Every element in the body.
@@ -225,4 +229,34 @@ fn a_column_has_no_outline() {
         cmds.iter().filter(|c| matches!(c, Cmd::Border { .. })).count()
     };
     assert_eq!(["col", "colgroup", "td"].map(outlines), [0, 0, 1]);
+}
+
+/// `contain: paint` on a table is all of its box's, its captions with it.
+#[test]
+fn a_table_that_contains_its_paint_cuts_its_caption_too() {
+    let html = "<html><body><table id='t' style='contain: paint; width: 40px; table-layout: fixed'><caption style='width: 40px; \
+        white-space: nowrap'>Wider than its table is</caption></table></body></html>";
+    let mut doc = Document::from_html("tables.html", html);
+    step(&mut doc, |_| {});
+    let frame = doc.current().unwrap();
+    let table = frame.layout.box_of(doc.element_by_id("t").unwrap()).unwrap().rect;
+    let clip = frame.display_list.cmds.iter().find_map(|c| match c {
+        Cmd::PushClip(r) => Some(r.rect),
+        _ => None,
+    });
+    assert_eq!(clip.map(|c| (c.w, c.h)), Some((40.0, table.h)));
+}
+
+/// A column's background is under its cells' text, wherever the column is among the rows.
+#[test]
+fn a_column_after_the_rows_is_drawn_under_them() {
+    let html = "<html><head><style>div > div { display: table-row } i { display: table-cell } \
+        div > b { display: table-column; background: yellow }</style></head><body><div style='display: table'><div><i>one</i>\
+        </div><b></b></div></body></html>";
+    let mut doc = Document::from_html("tables.html", html);
+    step(&mut doc, |_| {});
+    let cmds = &doc.current().unwrap().display_list.cmds;
+    let fill = cmds.iter().position(|c| matches!(c, Cmd::Fill { .. })).unwrap();
+    let text = cmds.iter().position(|c| matches!(c, Cmd::Glyphs { .. })).unwrap();
+    assert!(fill < text);
 }

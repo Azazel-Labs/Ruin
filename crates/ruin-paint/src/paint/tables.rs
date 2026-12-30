@@ -37,8 +37,8 @@ impl<'a> Builder<'a> {
         match self.table_mark(b.node) {
             Some(TableMark::Split) => false,
             Some(TableMark::Cell { clipped: true, .. }) => true,
-            // The parts in it do, and its captions stay out of that.
-            Some(TableMark::Table { captions, .. }) if *captions != [0.0; 4] => false,
+            // The parts in it do, and its captions stay out of that, unless what's in the whole of it is contained.
+            Some(TableMark::Table { captions, .. }) if *captions != [0.0; 4] => style.contains_paint(),
             _ => style.clips() || self.clipping_table(b, style).is_some(),
         }
     }
@@ -57,8 +57,14 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// What clips what's in box `b`, which [clips](Builder::clips): the inside of its border, or of its table's.
+    /// What clips what's in box `b`, which [clips](Builder::clips): the inside of its border, or of its table's. Around a
+    /// table with captions it's the edge of them all, as the border is the grid's.
     pub(crate) fn overflow_clip(&self, b: &BoxLayout, style: &ComputedStyle) -> Cmd {
+        if let Some(TableMark::Table { captions, .. }) = self.table_mark(b.node)
+            && *captions != [0.0; 4]
+        {
+            return Cmd::PushClip(RRect::new(b.rect, [0.0; 4]));
+        }
         if self.layout.has_tables()
             && !style.clips()
             && let Some((table, style)) = self.clipping_table(b, style)

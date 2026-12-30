@@ -544,6 +544,9 @@ impl Walk<'_> {
         if self.phased == Some(node) {
             self.order_phases(flow);
         }
+        if boxes.is_table(node) {
+            self.columns_first(flow);
+        }
         if holds == Holds::WithPage && (self.positioned.len() > positioned || self.lifted.len() > lifted) {
             return start..start;
         }
