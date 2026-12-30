@@ -104,12 +104,20 @@ namespace Ruin.Unity
             return !elsewhere;
         }
 
-        // Whether a key is the one that opens the inspector, and another overlay's to open: the shortcut is for the page
-        // under the mouse, or the one in front.
-        bool OpensAnother(string key, bool down, uint mods)
+        // Whether the inspector over this page has the input.
+        bool Inspected => inspected == this && inspectedFrame >= Time.frameCount - 1;
+
+        // Whether a key is the one that opens the inspector.
+        bool OpensInspector(string key, bool down, uint mods)
         {
             const uint chord = RuinNative.RUIN_MOD_CTRL | RuinNative.RUIN_MOD_SHIFT;
-            if (!down || !inspectorEnabled || mods != chord || !string.Equals(key, "w", StringComparison.OrdinalIgnoreCase))
+            return down && inspectorEnabled && mods == chord && string.Equals(key, "w", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Whether that's another overlay's to open: the shortcut is for the page under the mouse, or the one in front.
+        bool OpensAnother(string key, bool down, uint mods)
+        {
+            if (!OpensInspector(key, down, mods))
             {
                 return false;
             }

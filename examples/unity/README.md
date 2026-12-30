@@ -11,6 +11,8 @@ uses Ruin's C API through the generated C# bindings ([docs/csharp.md](../../docs
     log before each update (activations, presses, keys); its `Model` gives the page's markup its values;
     `PointerTaken` and `KeyboardTaken` say whether the page
     took the last input, so the game leaves it alone.
+    `RuinOverlay.Pages.cs` says which of several pages an input is for, and `UI/RuinRaycaster.cs` keeps Unity's own UI from a
+    page's clicks.
     `RuinOverlay.InputSystem.cs` reads Unity's Input System package, and `RuinOverlay.InputManager.cs` the old Input
     Manager.
   - `Runtime/RuinPainter.cs`: draws a page on the GPU (see [Drawing](#drawing)), with the shaders in
@@ -83,6 +85,11 @@ release](https://github.com/Azazel-Labs/Ruin/releases/latest), unpack it, close 
 a Mac or Linux) with your project's folder. It installs Rust if you say so, builds Ruin's library with [Ruin from
 crates.io](https://crates.io/crates/ruin), and puts the package in the project's `Packages`. From a checkout of Ruin, copy
 `Packages/com.azazel-labs.ruin` there yourself, after `sync.py`.
+
+It puts a first page in the project too: open the scene `Assets/FirstPage/FirstPage` and press Play. That's `first_page.html`
+with its script `FirstPage.cs` beside it. Press its button, and change the HTML while the game runs. For the page over a game of
+yours, add the script to any GameObject: the page fills the screen, and clicks go to it where it shows something and by it
+everywhere else.
 
 ### Your class is the page
 
@@ -242,6 +249,27 @@ cover it, and before bloom and tonemapping. In a pipeline of your own, call `Rui
 ([Drawing](#drawing)), there's no panel, and the console says why.
 
 ## Input
+
+`takesInput` on the overlay says what the page keeps from what's behind it: the game, Unity's own UI and other pages.
+
+- **`Shown`**, the default: the mouse and touches where the page shows something, and all over it when its `html` or `body` has a
+  background or a modal dialog is open.
+- **`Everywhere`**: the mouse and touches anywhere, and every key from the pages behind it, for a page that's a window.
+- **`Nothing`**: the page hears everything and keeps none of it, for one that only watches.
+
+An element that lets clicks by has `pointer-events: none`. A heading is as wide as what it's in, so a HUD wants that on `body`,
+and `pointer-events: auto` on its panels.
+
+A button of Unity's own UI isn't pressed through a page, and `EventSystem.current.IsPointerOverGameObject()` is true over one:
+each overlay tells Unity's `EventSystem` where it is. UI Toolkit hears of it from there too, in a scene that has an
+`EventSystem`. For your own scripts, `RuinOverlay.AnyPointerTaken` and `AnyKeyboardTaken` say whether any page took the last input,
+and `overlay.Covers(position)` whether one would take a click there. Unity's `OnMouseDown` asks nobody, so check in it.
+
+**Several pages** share the player's input. The one in front has the mouse, by `Gui Depth` and then the newest. Keys go to the page
+with the player's focus, and what it has no use for presses the other pages' buttons with an `accesskey`:
+`<button accesskey="m pad:select">Map</button>` is pressed with M and with Select. So a HUD made of three pages hears its keys as one
+would, with nothing to set up. With `Gamepad` off, a page still hears those. [docs/input.md](../../docs/input.md#a-key-for-a-button-accesskey)
+has the names of the keys.
 
 - The mouse: moves, the left, right and middle buttons, and the wheel (in notches, `ruin_document_wheel_lines`).
 - Touches, as touches, each finger its own pointer. The old Input Manager's mouse simulation of them is turned off.

@@ -27,6 +27,12 @@ namespace Ruin.Unity
                 // sheets it links aren't read from there; keep its style in its own <style> elements.
                 owner.StartCoroutine(LoadText(path, page, opened));
             }
+            else if (!File.Exists(path))
+            {
+                Debug.LogError($"Ruin: {owner.name} has no page to show: there's no {page} in Assets/StreamingAssets. Set " +
+                    "Page to an HTML file there, or make a script that inherits RuinPage with an HTML file of its name " +
+                    "beside it, and add that instead.", owner);
+            }
             else
             {
                 Opened(Document.Open(path), page, opened);

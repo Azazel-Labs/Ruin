@@ -150,6 +150,7 @@ namespace Ruin.Unity
             }
             StartInput();
             Open();
+            Started?.Invoke(this);
         }
 
         void Open()
@@ -197,7 +198,8 @@ namespace Ruin.Unity
 
         float Scale => scale > 0 ? scale : Screen.dpi > 0 ? Screen.dpi / 96f : 1f;
 
-        unsafe void Update()
+        // What comes before the frame's input.
+        void BeginFrame()
         {
             if (own != null)
             {
@@ -213,8 +215,7 @@ namespace Ruin.Unity
             {
                 return;
             }
-            uint width = (uint)Mathf.Max(Screen.width, 1);
-            uint height = (uint)Mathf.Max(Screen.height, 1);
+            TellPage(doc);
             // Real time, so that a page over a paused game still moves. A recording has its own.
             var now = Time.realtimeSinceStartupAsDouble;
             clock += Time.captureDeltaTime > 0 ? Time.captureDeltaTime : now - lastUpdate;
@@ -222,10 +223,19 @@ namespace Ruin.Unity
             doc.SetTime(clock);
             ChooseKeyboard(doc);
             EnableInspector();
-            if (HasInput(doc))
+        }
+
+        unsafe void Update()
+        {
+            ReadPages();
+            var doc = Document;
+            // One that was made in this frame has its first in the next.
+            if (doc == null || doc != told)
             {
-                ReadInput(doc, height);
+                return;
             }
+            uint width = (uint)Mathf.Max(Screen.width, 1);
+            uint height = (uint)Mathf.Max(Screen.height, 1);
             PlayTouch(doc);
 
             SyncKeyboard(doc);
@@ -258,20 +268,12 @@ namespace Ruin.Unity
 
         void OnGUI()
         {
-            var doc = Document;
-            if (doc == null)
-            {
-                return;
-            }
             Event e = Event.current;
             if (e.type == EventType.KeyDown || e.type == EventType.KeyUp)
             {
-                if (!InspectedElsewhere)
-                {
-                    ReadKey(doc, e);
-                }
+                ReadKeyOnPages(e);
             }
-            else if (e.type == EventType.Repaint)
+            else if (e.type == EventType.Repaint && Document != null)
             {
                 GUI.depth = guiDepth;
                 var screen = new Rect(0, 0, Screen.width, Screen.height);
@@ -295,33 +297,47 @@ namespace Ruin.Unity
         // The mouse at `at`, from the bottom left as Unity has it. Ruin's positions are from the top left.
         Vector2 MouseAt(Document doc, Vector2 at, uint height)
         {
+            // What a page has pressed, it has until it's let go.
+            bool elsewhere = mouseDown == 0 && IsBehindAt(at);
             at.y = height - at.y;
-            if (at != lastPointer)
+            if (elsewhere)
+            {
+                if (!mouseElsewhere)
+                {
+                    doc.PointerLeave();
+                }
+                PointerTaken = false;
+                lastPointer = new Vector2(float.NaN, float.NaN);
+            }
+            else if (at != lastPointer)
             {
                 lastPointer = at;
                 PointerTaken = doc.PointerMove(at.x, at.y).taken != 0;
             }
+            mouseElsewhere = elsewhere;
             return at;
         }
 
         void MouseButton(Document doc, Vector2 at, uint button, bool pressed, bool released)
         {
             // Both in one frame are a quick click.
-            if (pressed)
+            if (pressed && !mouseElsewhere)
             {
+                mouseDown |= 1u << (int)button;
                 PointerTaken = doc.PointerDown(at.x, at.y, button).taken != 0;
             }
-            if (released)
+            if (released && (mouseDown & 1u << (int)button) != 0)
             {
+                mouseDown &= ~(1u << (int)button);
                 PointerTaken = doc.PointerUp(at.x, at.y, button).taken != 0;
                 tapped = true;
             }
         }
 
         // A wheel's notches: Unity counts one up as positive; Ruin scrolls down for positive.
-        static void Wheel(Document doc, Vector2 notches)
+        void Wheel(Document doc, Vector2 notches)
         {
-            if (notches != Vector2.zero)
+            if (notches != Vector2.zero && !mouseElsewhere)
             {
                 doc.WheelLines(notches.x, -notches.y);
             }
@@ -329,6 +345,19 @@ namespace Ruin.Unity
 
         unsafe void TouchAt(Document doc, uint phase, int finger, Vector2 at, float pressure, uint height)
         {
+            if (phase == RuinNative.RUIN_PHASE_DOWN && IsBehindAt(at))
+            {
+                fingersElsewhere.Add(finger);
+            }
+            if (fingersElsewhere.Contains(finger))
+            {
+                PointerTaken = false;
+                if (phase == RuinNative.RUIN_PHASE_UP || phase == RuinNative.RUIN_PHASE_CANCEL)
+                {
+                    fingersElsewhere.Remove(finger);
+                }
+                return;
+            }
             var e = new RuinPointerEvent
             {
                 phase = phase,
@@ -345,7 +374,7 @@ namespace Ruin.Unity
             GC.KeepAlive(doc);
         }
 
-        bool SendKey(Document doc, string key, string code, RuinPress press, uint mods)
+        bool SendKey(Document doc, int place, string key, string code, RuinPress press, uint mods)
         {
             if (systemKeyboard != null)
             {
@@ -356,7 +385,7 @@ namespace Ruin.Unity
             {
                 return false;
             }
-            var response = doc.Key(key, code, press, mods);
+            var response = KeyIn(doc, place, key, code, press, mods);
             KeyboardTaken = response.taken != 0;
             Clipboard(doc, response);
             return KeyboardTaken;
@@ -368,7 +397,7 @@ namespace Ruin.Unity
         {
             bool command = (mods & RuinNative.RUIN_MOD_META) != 0
                 || (mods & (RuinNative.RUIN_MOD_CTRL | RuinNative.RUIN_MOD_ALT)) == RuinNative.RUIN_MOD_CTRL;
-            if (c == '\0' || char.IsControl(c) || command || systemKeyboard != null)
+            if (c == '\0' || char.IsControl(c) || command || systemKeyboard != null || !HearsAll)
             {
                 return false;
             }

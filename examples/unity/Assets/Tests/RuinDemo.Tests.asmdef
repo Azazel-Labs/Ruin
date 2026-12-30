@@ -3,6 +3,7 @@
   "references": [
     "Ruin.Runtime",
     "Unity.InputSystem",
+    "UnityEngine.UI",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],
