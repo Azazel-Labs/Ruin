@@ -1,5 +1,6 @@
 //! The boxes of inline elements: a stretch of each line their text is on, out to their padding and borders.
 
+use super::raised::Raised;
 use super::*;
 use crate::style::values::LengthAuto;
 
@@ -14,6 +15,7 @@ pub(crate) struct SpanEdges {
     /// The edges of the elements in it that start or end where it does, or have nothing in them, which are in its box:
     /// the glyph each is beside, by the text it's of and in its order, and how wide it is on that one's left and right.
     inner: Vec<(usize, [f32; 2])>,
+    raised: Raised,
 }
 
 impl SpanEdges {
@@ -118,7 +120,7 @@ pub(crate) fn span_fragments<'a>(
             }
             let rect = Rect::new(
                 at.0 + x0 - outer[3],
-                at.1 + line.baseline + dy - edges.ascent * style.font_size - outer[0],
+                at.1 + line.baseline - edges.raised.on(line) + dy - edges.ascent * style.font_size - outer[0],
                 x1 - x0 + outer[1] + outer[3],
                 (edges.ascent + edges.descent) * style.font_size + outer[0] + outer[2],
             );
@@ -144,7 +146,7 @@ pub(crate) fn span_fragments<'a>(
 impl Builder<'_> {
     /// What inline element `span`'s line fragments are measured with: the ascent and descent of the font its
     /// first glyph is in, and its padding and border widths.
-    pub(crate) fn span_edges(&self, t: &TextLayout, k: usize, style: &ComputedStyle, ctx: &LengthCtx) -> SpanEdges {
+    pub(crate) fn span_edges(&mut self, t: &TextLayout, k: usize, style: &ComputedStyle, ctx: &LengthCtx) -> SpanEdges {
         let (p, span) = (&t.paragraph, &t.content.spans[k]);
         let font = p
             .glyphs
@@ -169,6 +171,7 @@ impl Builder<'_> {
             outer: map4([0, 1, 2, 3], |i| padding[i] + border[i]),
             border,
             inner: self.inner_edges(t, k),
+            raised: self.raised(t, span.node),
         }
     }
 

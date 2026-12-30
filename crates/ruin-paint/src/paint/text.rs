@@ -585,9 +585,6 @@ impl<'a> Builder<'a> {
             self.fade_to(t, &mut fades, None, first_cmd);
             self.highlight_under(t, lit, &cuts);
         }
-        // The font and size the text's decoration lines are placed by: its first decorated run's, so one line
-        // stays one line through bold or smaller words.
-        let mut placed_by = None;
         for n in 0..parts.len().max(1) {
             let part = parts.get(n);
             if let Some(part) = part {
@@ -608,8 +605,7 @@ impl<'a> Builder<'a> {
                     .filter(|s| s.visibility == Visibility::Visible && decorated(s))
                     .map(|s| s.decorations.clone());
                 if let Some(d) = &decorations {
-                    let by = *placed_by.get_or_insert((first.font, first.size));
-                    self.decoration(t, i..j, by, [d.underline.clone(), d.overline.clone(), None], &cuts);
+                    self.decoration(t, i..j, None, [d.underline.clone(), d.overline.clone(), None], &cuts);
                 }
                 // The run whole, or where marked text has a color of its own, the pieces of one color. One of nothing but
                 // inline boxes, such as a button alone on its line, has no glyph to draw.
@@ -677,8 +673,8 @@ impl<'a> Builder<'a> {
                     }
                     from = to;
                 }
-                if let Some((d, by)) = decorations.zip(placed_by) {
-                    self.decoration(t, i..j, by, [None, None, d.line_through], &cuts);
+                if let Some(d) = decorations {
+                    self.decoration(t, i..j, None, [None, None, d.line_through], &cuts);
                 }
             }
         }
@@ -1001,20 +997,31 @@ impl<'a> Builder<'a> {
     }
 
     /// Draws decoration lines (underline, overline, line-through, each in its color and style if drawn) through
-    /// the glyphs `glyphs` of text `t`, placed by the metrics of font `by` at its size, on each line they're on:
+    /// the glyphs `glyphs` of text `t`, placed by the metrics of font `by` at its size, or else by those of the element
+    /// that has them, so one line stays one line through bold, smaller or raised words, on each line they're on:
     /// from the first glyph's start to the last's end, without the spaces that end a line, and with gaps where
     /// an underline or overline skips the glyphs' ink. Each is snapped to whole pixels, so a thin line is crisp.
     pub(crate) fn decoration(
         &mut self,
         t: &TextLayout,
         glyphs: Range<usize>,
-        by: (FontId, f32),
+        by: Option<(FontId, f32)>,
         lines: [Option<Arc<Decoration>>; 3],
         cuts: &[Cut],
     ) {
         let p = &t.paragraph;
         let (ox, oy) = self.text_at(t);
-        let (font, size) = by;
+        let Some(node) = p.glyphs.get(glyphs.start).and_then(|g| t.node_of(g.style)) else {
+            return;
+        };
+        let from = self.decorating(node, &lines);
+        let raised = self.raised(t, from);
+        let Some((font, size)) = by.or_else(|| {
+            let style = self.styles.get(from)?;
+            Some((self.engine.choose_for(style).font, style.font_size))
+        }) else {
+            return;
+        };
         let (under_y, thickness) = self.engine.underline(font);
         let (ascent, descent, _) = self.engine.metrics(font);
         let heights = lines.each_ref().map(|line| {
@@ -1058,9 +1065,20 @@ impl<'a> Builder<'a> {
                 continue;
             }
             let shift = t.shift(line);
+            // To whole pixels where the line goes on over the text beside this, so that there's no seam.
+            let joined = |x: f32, beside: Option<usize>| {
+                let beside = beside.filter(|k| line.glyphs.contains(k)).map(|k| p.glyphs[k].style);
+                let on = beside
+                    .and_then(|s| t.node_of(s))
+                    .is_some_and(|n| self.has_lines(n, &lines));
+                if on { (ox + x + shift).round() - ox - shift } else { x }
+            };
+            let (x0, x1) = (joined(x0, a.checked_sub(1)), joined(x1, Some(b)));
             for (kind, (d, h)) in lines.iter().zip(heights).enumerate() {
                 let Some(d) = d.as_deref() else { continue };
-                let top = (oy + line.baseline + dy + text_decor::line_top(kind, d, h, &placing, vertical)).round();
+                let top =
+                    (oy + line.baseline - raised.on(line) + dy + text_decor::line_top(kind, d, h, &placing, vertical))
+                        .round();
                 if kind == 2 {
                     self.decoration_line(d, Rect::new(ox + x0 + shift, top, x1 - x0, h), ox + x0 + shift);
                     continue;
