@@ -1015,6 +1015,23 @@ impl<'a> Builder<'a> {
             return;
         };
         let from = self.decorating(node, &lines);
+        // Lines of different elements each go where theirs is.
+        if lines.iter().flatten().count() > 1 {
+            let each: [_; 3] = std::array::from_fn(|kind| {
+                let mut one = [None, None, None];
+                one[kind].clone_from(&lines[kind]);
+                one
+            });
+            let drawn = |l: &&[Option<Arc<Decoration>>; 3]| l.iter().any(Option::is_some);
+            if each.iter().filter(drawn).any(|l| self.decorating(node, l) != from) {
+                for one in each {
+                    if one.iter().any(Option::is_some) {
+                        self.decoration(t, glyphs.clone(), by, one, cuts);
+                    }
+                }
+                return;
+            }
+        }
         let raised = self.raised(t, from);
         let Some((font, size)) = by.or_else(|| {
             let style = self.styles.get(from)?;
