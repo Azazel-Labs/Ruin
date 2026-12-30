@@ -383,9 +383,9 @@ to `Ui` beside the macro.
   still compiles, and now means that the call failed. Write `!= RUIN_CHANGE_FAILED`. `ruin_view3d_end` and
   `ruin_gizmos_end` no longer take `out_changed`: they return `RUIN_CHANGED` or `RUIN_UNCHANGED`.
 - Breaking: `Live` gains `Off`, for `aria-live="off"` and timers in a live region, and `AccessNode` gains `atomic` and
-  `relevant`. A `match` on `Live` needs an arm for `Off`, which announces nothing, and code that makes an `AccessNode`
-  needs the two fields (`None`). `AccessNode` also gains `text` (`None` but for a text field) and `language` (`None`
-  when nothing says), and `AccessAction` gains `Select`: a `match` on it needs an arm, which can do nothing.
+  `relevant`. A `match` on `Live` needs an arm for `Off`, which announces nothing. `AccessNode` also gains `text`
+  (`None` but for a text field) and `language` (`None` when nothing says), and `AccessAction` gains `Select`: a
+  `match` on it needs an arm, which can do nothing.
 - Breaking: a bend is a `ruin::render::Bend` (`Bend::Y(40.0)`, `Bend::X` or `Bend::Dome`) and no longer a number of
   degrees. `Document::curve` is `Document::host_bend`, and the `curve` of `WorldView`, `WorldPanel` and Bevy's
   `RuinPanel` is `bend`: write `view.bend = doc.host_bend().unwrap_or_default()`. `Decl::HostBend`,
@@ -427,25 +427,24 @@ to `Ui` beside the macro.
   animation triggers need. A `match` on one needs an arm for them, or `_`. The parts of a `content` after
   `ContentPart::Alt` are its alternative text, not shown,
   and `Overflow::Held` is a `hidden` that its style scrolls, which clips as `Hidden` does.
-- Breaking: `Generated`, `ScrollSnap`, `Animations`, `Timing`, `Timelines` and `Selector` gain fields. Where you write one
-  out, add them: empty lists, `None`, or the type's `Default` leave everything as it was.
+- Breaking: `Animations`, `Timing` and `Selector` gain fields. Where you write one out, add them: empty lists, `None`, or
+  the type's `Default` leave everything as it was.
 - Breaking: `ClipPathValue::Shape` holds the box its shape is in beside the shape, and `ClipPathValue::Box` is a box
   alone; `BasicShape::Polygon` has `round`, how round its corners are, and `ShapeRadius` has `ClosestCorner` and
   `FarthestCorner`. A shape in Rust that named no box is in `GeometryBox::Border`, and a polygon with sharp corners
   has `round: Length::ZERO`. A basic shape on an svg element is in its stroke's bounds, as the standard has it, and
   not its fill's: write `fill-box` after the shape for those.
-- Breaking: in Rust, `ComputedStyle` gains `skipping`, `None` for a style you build yourself, and `Splice` gains
-  `turned`, `&[]` when no box's content is left out or put back. `Decl` has `ContentVisibility`, `ContainIntrinsic`
-  and `OverflowAnchor`, which a `match` on every declaration needs arms for.
+- Breaking: in Rust, `ComputedStyle` gains `skipping`, and `Splice` gains `turned`, `&[]` when no box's content is
+  left out or put back. `Decl` has `ContentVisibility`, `ContainIntrinsic` and `OverflowAnchor`, which a `match` on
+  every declaration needs arms for.
 - Breaking: `Animatable` gains `CornerTopLeftShape` and the other three corners', `AnimatedValue` gains `CornerShape`, and `AnimatedValues` gains `corner_shape`. A `match` on every one needs an arm for them: a renderer that reads tracks can ignore them, as the display list already has their values.
-- Breaking: in ruin-css, `ComputedStyle` gains `corner_shape` and `Decl` gains `CornerShape`. Code that builds a `ComputedStyle` field by field names it too (`None`), and a `match` on every `Decl` needs another arm.
+- Breaking: in ruin-css, `ComputedStyle` gains `corner_shape` and `Decl` gains `CornerShape`. A `match` on every `Decl` needs another arm.
 - Breaking: in Rust, `StyleSheet` gains `functions`, `scopes` and `owner`, `Rule` gains `scope`, `Pseudo` gains
   `ScopeRoot`, which `:scope` is parsed to, `CssWide` gains `RevertRule`, `Component` and `Item` in `style::property`
-  gain `String`, and `Track` there gains `told`. Code that builds a sheet or a rule by its fields names the new ones
-  (`Vec::new()` or `None`), and a `match` on every variant of these enums needs an arm.
+  gain `String`, and `Track` there gains `told`. A `match` on every variant of these enums needs an arm.
 - Breaking: `Timelines` gains the field `events`, the event triggers an element names, and `Decl` the variants
-  `EventTriggerName` and `EventTriggerSource`. Where you write a `Timelines` out, add `EventTriggers::default()`, and
-  where you match on a `Decl`, an arm for them, or `_`.
+  `EventTriggerName` and `EventTriggerSource`. Where you match on a `Decl`,
+  add an arm for them, or `_`.
 - Breaking: in Rust, an `Event` is made with `Event::new(user, node, kind)`, not `Event { user, node, kind }`, and a
   pattern that takes one apart ends in `..`. A later release can then add to what an event says without breaking your
   code.
@@ -469,10 +468,9 @@ to `Ui` beside the macro.
   `FontFaceRule`, `style` takes the place of `italic`, `width` and `variations` are new, and `weight` is `None` when a
   rule doesn't give one. `Decl` has `FontDetail`, which a `match` on every one of them needs an arm for.
 - Breaking: `ruin::layout::font_features` takes the text engine and the font too, as a font's `@font-face` rule has a
-  say in its features. `Decl::FontVariantAlternates` has the names as well, `FontFaceRule` has `features` (give it
-  `None` where you make one), and `StyleSheet` has `font_values`.
-- Breaking: `FontFaceRule` has `metrics`, for `size-adjust` and the metric overrides: give it `FaceMetrics::default()`
-  where you make one.
+  say in its features. `Decl::FontVariantAlternates` has the names as well, `FontFaceRule` has `features`, and
+  `StyleSheet` has `font_values`.
+- Breaking: `FontFaceRule` has `metrics`, for `size-adjust` and the metric overrides.
 - Breaking: `PseudoElement` gains `ControlPart`, for a selector that ends in a form control's part, such as
   `::checkmark`. A `match` on every one needs an arm for it. The rule is the part's element's own, as with
   `Placeholder`.
@@ -484,8 +482,8 @@ to `Ui` beside the macro.
 - Breaking: `TransitionProperty` gains `Display` and `Visibility`: code that matches on every one needs an arm for
   them. `transition: all` now takes in `visibility`, as in browsers: what turns `hidden` is visible until the end
   (name the properties you mean to leave it out). `ComputedStyle` has `own` in place of `font_size_base`, which is a
-  method: `style.font_size_base()`. `AnimatedValues` gains `shown` and `Styles` gains `leaving`: `Shown::of(style)`
-  and `false` where one is built by its fields.
+  method: `style.font_size_base()`. `AnimatedValues` gains `shown` and `Styles` gains `leaving`: `false` where you
+  build a `Styles` by its fields.
 - Breaking: `Decl::Bend`, `AnimatedValue::Bend`, `Animatable::Bend` and the `bend` of `ComputedStyle` and
   `AnimatedValues` are `HostBend` and `host_bend`, as the property they're for is `-ruin-host-bend` now. In a page,
   write `-ruin-host-bend` where you had `-ruin-bend`. The old name still works in this release and goes in the next
@@ -516,11 +514,9 @@ to `Ui` beside the macro.
 - Breaking: `ruin::paint::edges::covers` takes the path's transform after the path and its style after that, as a stroke too long for a mask is covered from its edges now. Pass the `transform` and `style` of the `Cmd::Path` you ask about.
 - Breaking: `PseudoElement` gains `Highlight`, `TargetText`, `SpellingError` and `GrammarError`. A `match` on it needs an
   arm for each; none of them is ever a box.
-- Breaking: `paint::Highlight` has a `style`, a `HighlightStyle`, in place of `color`, `ink` and `field`: its
+- Breaking: `paint::Highlight` has a `style`, a `HighlightStyle`, in place of `color`: its
   `background`, `ink`, `lines` and `shadow` are what's drawn. List only the text that shows it, as the painter no longer
   looks at `user-select`.
-- Breaking: `SelectionColors` is now `HighlightStyle`, and `selection_colors` is `highlight_styles`, which takes which
-  kind of highlight is asked for with each element.
 - Breaking: a `Draw3d::mesh` with a color at each corner draws in them when nothing is said about its fill. It took a
   fill of white to see them, and without one the mesh wasn't drawn at all. If you hid such a mesh by giving it no
   fill, leave it out instead.
@@ -578,10 +574,6 @@ to `Ui` beside the macro.
   box answers scroll-state queries. Where you make or match one, add `false`, and `ScrollState::default()` for the state.
 - Breaking: `PseudoElement` gains `Selection` and `Placeholder`. A `match` on it needs an arm for each; neither is ever a
   box of its own.
-- Breaking: `paint::Highlight` gains `ink`, the color of the text it covers (`None` keeps the text's own), and `field`,
-  whether it's in a text field (`false` for text on the page). Code that makes one sets both.
-- Breaking: `sheet::Rule` gains `starting`, whether the rule is in `@starting-style`. Code that makes a `Rule` sets it to
-  `false`.
 - Breaking: in C, the functions that set something return `RuinChange`, not `RuinStatus` or `bool`:
   `RUIN_CHANGE_FAILED` is 0, `RUIN_CHANGED` 1 and `RUIN_UNCHANGED` 2. **Look for `== RUIN_OK` and `!= RUIN_OK` on a
   `ruin_..._set_...` call: C still compiles them, and they now mean the opposite**, as `RUIN_OK` is 0 too. Write `if
@@ -605,11 +597,11 @@ to `Ui` beside the macro.
 - Breaking: `BasicShape` has a `BasicShape::Shape`, for `shape()`, and `Decl` a `Decl::FloatShape`. A `match` on every
   one of either needs an arm for it, or a `_`: `ShapePath::resolve` gives a shape's path data in a box of a size.
 - Breaking: `Decl` gains `Spatial` and `SpatialNavigationContain`, so a `match` on every one needs an arm for each,
-  and `ComputedStyle` gains `spatial`. Code that names every field gives it `Spatial::default()`.
-- Breaking: `DisplayList` and `Media` gain `text_fields`, which text is drawn from distance fields. Written out in
-  full, they need it: `TextFields::default()` is what a page has. `Xf` gains `motion` and `keeps_pixels`: make one
-  with `Xf::new`. `Xf::draws_from_fields` takes the list's text fields, and `cpu::field_corner` takes the place of the
-  letter's origin, which a renderer of your own that draws text as Ruin does gets from `cpu::field_at`.
+  and `ComputedStyle` gains `spatial`.
+- Breaking: `DisplayList` and `Media` gain `text_fields`, which text is drawn from distance fields. A `DisplayList`
+  written out in full needs it: `TextFields::default()` is what a page has. `Xf` gains `motion` and `keeps_pixels`:
+  make one with `Xf::new`. `Xf::draws_from_fields` takes the list's text fields, and `cpu::field_corner` takes the
+  place of the letter's origin, which a renderer of your own that draws text as Ruin does gets from `cpu::field_at`.
 - Breaking: `TextRun` and `TextSpacing` have a `language`, which the text's nearest `lang` sets. If you make either
   yourself, add `language: Language::UNKNOWN`. `TextSpacing::chinese_or_japanese` is now
   `language.chinese_or_japanese()`, and `Spacing::ChineseOrJapanese` is `Spacing::Language`.
@@ -642,9 +634,8 @@ to `Ui` beside the macro.
 - Breaking: `BlendMode` gains `PlusLighter`, `Decl` gains `ViewTransitionName` and `ViewTransitionClass`, and
   `Fallback` gains `ViewTransition`: code that matches on every one needs an arm for it. A renderer's `PlusLighter` is
   the sum of what's drawn and what's under it, clamped. `ComputedStyle` and `Media` gain `view_transition`, `Media`
-  gains `leaving`, and `Rule` has `moment` in place of `starting`: what builds one by its fields gives them `None`, an
-  empty map or `Moment::Always` (`Moment::Starting` for `true`). `Position` gains `Held`, for boxes of Ruin's own that
-  are out of the flow: lay it out as `Absolute`, always in its parent.
+  gains `leaving`, and `Rule` gains `moment`, which is `Moment::Starting` in `@starting-style`. `Position` gains
+  `Held`, for boxes of Ruin's own that are out of the flow: lay it out as `Absolute`, always in its parent.
 - Breaking: `SHADERS` in `ruin::render::shaders` has 8 shader sets, where it had 7: the new one is for 3D views over a
   game's own scene. Code that writes its length out, as in `[ShaderSet; 7]`, needs the new one, or `SHADERS.len()`.
 - Breaking: a release build of `ruin-web` with `--no-default-features`, as an app of your own has it, leaves out the
@@ -1216,8 +1207,8 @@ to `Ui` beside the macro.
 - Ruin with no features builds one crate fewer: `twox-hash`, which worked out a checksum that nothing compared.
 - Hovering over buttons that fade, on a page of many, takes less work each frame: what they hide isn't looked for
   again for each one.
-- The C library is about 0.5 MB smaller on Windows and 0.3 MB on Linux: what its functions do when a call fails is in
-  it once, not again in each of them.
+- What the C library's functions do when a call fails is in it once, not again in each of them. Without that it would
+  be about 0.5 MB larger on Windows and 0.3 MB on Linux.
 - A program that draws with Ruin's GPU renderer is about 0.9 MB smaller, as it carries the text of Ruin's shaders once
   instead of six times.
 - A page with an `@starting-style` or `@-ruin-exit-style` rule opens and changes with less work: an element that no
