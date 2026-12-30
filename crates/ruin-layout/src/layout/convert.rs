@@ -685,12 +685,17 @@ pub(crate) fn style_to_flow(
             (Float::Left, _) => crate::flow::Float::Left,
             (Float::Right, _) => crate::flow::Float::Right,
         },
-        clear: match s.clear {
-            Clear::None => crate::flow::Clear::None,
-            Clear::Left => crate::flow::Clear::Left,
-            Clear::Right => crate::flow::Clear::Right,
-            Clear::Both => crate::flow::Clear::Both,
-        },
+        clear: clear(s),
         ..Default::default()
+    }
+}
+
+/// The floats a box styled `s` goes under.
+pub(crate) fn clear(s: &ComputedStyle) -> crate::flow::Clear {
+    match s.clear {
+        Clear::None => crate::flow::Clear::None,
+        Clear::Left => crate::flow::Clear::Left,
+        Clear::Right => crate::flow::Clear::Right,
+        Clear::Both => crate::flow::Clear::Both,
     }
 }

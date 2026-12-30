@@ -835,7 +835,7 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 | `ruby`, `rt`, `rp`, `rb` | Ruby annotation: `rt` sets its half-size text over (or under) the base before it; `rp`, the fallback parentheses, is hidden; `rb` is inline text in the base. `rt`, `rp` and `rb` end themselves |
 | `span`, `a`, `b`, `strong`, `i`, `em`, `small`, `sub`, `sup`, `code`, `kbd`, `samp`, `var`, `cite`, `dfn`, `mark`, `s`, `del`, `u`, `ins`, `abbr`, `time`, `label` | Inline elements, with typography/control behavior where supplied by the user-agent sheet and input system |
 | `table`, `caption`, `colgroup`, `col`, `thead`, `tbody`, `tfoot`, `tr`, `td`, `th` | CSS tables, with HTML's `colspan`, `rowspan` and `span`, and its older `border`, `cellpadding`, `cellspacing`, `width`, `height`, `align`, `valign`, `bgcolor` and `nowrap` as declarations any rule overrides. No `tbody` is added around a table's own rows |
-| `br`, `hr`, `button` | Line break, thematic rule, focusable button |
+| `br`, `hr`, `button` | Line break (with `clear`, in CSS or as its attribute, what's after it goes under the floats), thematic rule, focusable button |
 | `input`, `textarea` | Text/password editing, checkbox, radio and range; multiline editing through `textarea`. Specialized browser validation/input types are not complete. |
 | `select`, `option`, `optgroup` | Drop-down and single/multiple list selection |
 | `img`, `canvas`, `lottie` | Images, host drawing and the implemented Lottie subset; canvas/Lottie children are fallback and not rendered |

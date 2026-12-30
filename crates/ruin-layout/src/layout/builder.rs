@@ -410,6 +410,10 @@ impl Builder<'_> {
             if is_text || floated || (is_inline && inline_runs && holds != Among::Blocks) {
                 run = Some(Run::and(run, child));
                 blocks |= floated || holds == Among::Floats;
+                if is_inline && self.clears(child, child_style) {
+                    blocks = true;
+                    self.break_under(node, child_style, &mut run);
+                }
                 continue;
             }
             if child_style.is_none_or(|s| s.display == Display::None) {
@@ -606,6 +610,26 @@ impl Builder<'_> {
         true
     }
 
+    /// Whether `node`, styled `style`, is a `br` with a `clear`: what's after it goes under the floats before it, as
+    /// browsers have it.
+    pub(crate) fn clears(&self, node: NodeId, style: Option<&ComputedStyle>) -> bool {
+        style.is_some_and(|s| matches!(lifted_out(s), LiftedOut::Clearing(_)))
+            && self.tree.element(node).is_some_and(|e| Some(e.tag) == self.br)
+    }
+
+    /// Ends `run`, whose last node is a `br` that [clears](Self::clears) floats, styled `style`: a box with nothing in
+    /// it goes under those, and what's next after that.
+    pub(crate) fn break_under(&mut self, owner: NodeId, style: Option<&ComputedStyle>, run: &mut Option<Run>) {
+        self.flush(owner, run.take());
+        let style = crate::flow::Style {
+            display: crate::flow::Display::Block,
+            clear: style.map_or(crate::flow::Clear::None, clear),
+            ..crate::flow::Style::default()
+        };
+        let n = self.built.boxes.node(style, Kind::Anon, &[]);
+        self.kids.push(n);
+    }
+
     /// Makes the boxes of the inline boxes in the text of leaf `n`, just made, its children, and after them those of
     /// the floats in it.
     pub(crate) fn objects(&mut self, n: crate::flow::NodeId) {
@@ -729,7 +753,10 @@ impl Builder<'_> {
                 continue;
             };
             let found = match self.styles.get(child) {
-                Some(s) if s.display == Display::None || Some(e.tag) == self.br => Among::Text,
+                Some(s) if s.display == Display::None => Among::Text,
+                // What's after it goes in a block of its own.
+                Some(_) if self.clears(child, self.styles.get(child)) => Among::Blocks,
+                Some(_) if Some(e.tag) == self.br => Among::Text,
                 Some(s) if beside_lines(s) => Among::Floats,
                 // Those are in an inline table there.
                 Some(_) if self.stray_part(child) => Among::Text,

@@ -1078,6 +1078,8 @@ pub(crate) enum LiftedOut {
     Floated,
     /// It's inline or floated, but out of flow.
     Positioned,
+    /// Nothing: it's inline, but a `br` like it goes on under the floats ([`Builder::clears`]).
+    Clearing(Clear),
 }
 
 /// Whether an element with style `s` is block-level whatever its display, and so in no text.
@@ -1087,6 +1089,8 @@ pub(crate) fn lifted_out(s: &ComputedStyle) -> LiftedOut {
         LiftedOut::Positioned
     } else if floated {
         LiftedOut::Floated
+    } else if s.clear != Clear::None && s.display.is_inline() {
+        LiftedOut::Clearing(s.clear)
     } else {
         LiftedOut::No
     }

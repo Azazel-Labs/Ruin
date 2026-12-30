@@ -450,3 +450,60 @@ fn what_is_positioned_in_a_float_in_an_inline_element_draws_as_a_fresh_frame() {
         }
     }
 }
+
+/// A `br` that starts and stops clearing floats, in a block and in an inline element, and comes and goes.
+#[test]
+fn a_break_that_clears_floats_draws_as_a_fresh_frame() {
+    let html = r#"<html><head><style>
+        body { margin: 8px; width: 300px; font-size: 16px; background: white }
+        i { float: left; width: 14px; height: 54px; background: #08a }
+        .under { clear: left } .off { display: none } .big { font-size: 24px }
+        u { background: #fd8 }
+    </style></head><body>
+        <div id="d"><i id="i"></i>one <br id="a">two <u id="u">three <i></i> four<br id="b">five</u> six</div>
+        <p>after</p>
+    </body></html>"#;
+    let mut doc = Document::from_html("clears.html", html);
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let [a, b, i, u, d] = ["a", "b", "i", "u", "d"].map(|id| doc.element_by_id(id).unwrap());
+    let two = doc.tree().children(u).next().unwrap();
+    for (node, name) in [
+        (a, "under"),
+        (b, "under"),
+        (u, "big"),
+        (i, "off"),
+        (a, "off"),
+        (b, "off"),
+    ] {
+        for on in [true, false, true] {
+            step(&mut doc, |doc| _ = doc.set_class(node, name, on));
+            step(&mut doc, |doc| {
+                _ = doc.set_text(two, if on { "a longer three " } else { "3" })
+            });
+        }
+    }
+    for name in ["off", "under"] {
+        for node in [a, b, i] {
+            step(&mut doc, |doc| _ = doc.set_class(node, name, false));
+        }
+    }
+    for value in ["left", "right", "all", "none"] {
+        step(&mut doc, |doc| _ = doc.set_attr(a, "clear", Some(value)));
+        step(&mut doc, |doc| _ = doc.set_attr(b, "clear", Some(value)));
+    }
+    step(&mut doc, |doc| _ = doc.set_attr(a, "clear", Some("all")));
+    step(&mut doc, |doc| _ = doc.remove(a));
+    step(&mut doc, |doc| _ = doc.remove(u));
+    // `body`'s own colors, the background's with no `#`.
+    let body = doc.tree().node(d).parent().unwrap();
+    for (name, value) in [
+        ("bgcolor", "ffff00"),
+        ("text", "green"),
+        ("bgcolor", "#fff"),
+        ("text", "nothing"),
+    ] {
+        step(&mut doc, |doc| _ = doc.set_attr(body, name, Some(value)));
+    }
+    step(&mut doc, |doc| _ = doc.set_class(d, "big", true));
+}

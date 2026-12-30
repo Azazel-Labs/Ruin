@@ -166,3 +166,44 @@ fn a_float_with_no_width_takes_no_room() {
     );
     assert_eq!(p.by_id("t").rect.y, 30.0);
 }
+
+#[test]
+fn a_break_that_clears_goes_on_under_the_floats() {
+    let css = "i { float: left } b { float: right; width: 20px; height: 70px } #o { margin: 0 }";
+    let y = |html: &str, id: &str| laid(html, css).by_id(id).rect.y;
+    // The attribute, and the property.
+    let html = |br: &str| format!(r#"<div id="p"><i></i><b></b>one{br}<em id="x">two</em></div><p id="o">on</p>"#);
+    for (br, top) in [
+        ("<br>", 20.0),
+        ("<br clear='left'>", 30.0),
+        ("<br clear='RIGHT'>", 70.0),
+        ("<br clear='all'>", 70.0),
+        ("<br style='clear: both'>", 70.0),
+        ("<br clear='all' style='clear: none'>", 20.0),
+    ] {
+        let p = laid(&html(br), css);
+        let line = p.result.texts.iter().find(|t| t.content.text.contains("two")).unwrap();
+        let y = line.rect.y
+            + line
+                .paragraph
+                .lines
+                .iter()
+                .find(|l| line.content.text[l.range.clone()].contains("two"))
+                .unwrap()
+                .top;
+        assert_eq!(y, top, "{br}");
+    }
+    // At the end of its box, which is as tall as the floats then, and in an inline element, which is split around it.
+    assert_eq!(y(r#"<div id="p">one<br></div><i></i><p id="o">on</p>"#, "o"), 20.0);
+    assert_eq!(
+        y(r#"<div id="p"><i></i>one<br clear="all"></div><p id="o">on</p>"#, "o"),
+        30.0
+    );
+    let html = r#"<div id="p"><i></i><u>one<br clear="all">two <s>three<br clear="all"></s></u></div><p id="o">on</p>"#;
+    assert_eq!(y(html, "o"), 50.0);
+    // On a line of its own, it's as tall as one.
+    assert_eq!(
+        y(r#"<div id="p">one<br><br clear="all"></div><p id="o">on</p>"#, "o"),
+        40.0
+    );
+}

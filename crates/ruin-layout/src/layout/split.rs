@@ -242,6 +242,10 @@ impl Builder<'_> {
                 || child_style.is_some_and(|s| beside_lines(s) || self.replaced.joins_runs(self.tree, child, s))
             {
                 *run = Some(Run::and_in(run.take(), child));
+                if self.clears(child, child_style) {
+                    self.break_under(owner, child_style, run);
+                    base.get_or_insert(self.kids.len().saturating_sub(1));
+                }
             } else {
                 let at = self.kids.len();
                 let texts = self.flush(owner, run.take());
