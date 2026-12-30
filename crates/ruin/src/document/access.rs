@@ -277,7 +277,7 @@ pub struct AccessNode {
     /// The language it's in, a tag such as `pt-BR`: its `lang`, or the nearest around it that has one. `None` when nothing
     /// says.
     pub language: Option<Arc<str>>,
-    /// The keys that act on it (`aria-keyshortcuts`), as `Control+S`.
+    /// The keys that act on it (`aria-keyshortcuts`, or its `accesskey`), as `Control+S`.
     pub key_shortcuts: Option<String>,
     /// Which of a set is current (`aria-current`): `page`, `step`, `location`, `date`, `time` or `true`.
     pub current: Option<String>,
@@ -906,7 +906,8 @@ impl Document {
         n.role_description = aria("aria-roledescription")
             .map(name::collapse)
             .filter(|v| !v.is_empty());
-        n.key_shortcuts = aria("aria-keyshortcuts").map(name::collapse).filter(|v| !v.is_empty());
+        let said = aria("aria-keyshortcuts").map(name::collapse).filter(|v| !v.is_empty());
+        n.key_shortcuts = said.or_else(|| self.access_key_shortcuts(node));
         n.current = token("aria-current").filter(|v| v != "false");
         if n.current.is_none() && scrolled_to && role == Role::Link {
             n.current = Some("true".to_owned());

@@ -38,6 +38,7 @@ typedef struct RuinBytes RuinBytes;
 typedef struct RuinProblem RuinProblem;
 typedef struct RuinPointerEvent RuinPointerEvent;
 typedef uint32_t RuinPress;
+typedef uint32_t RuinTakes;
 typedef struct RuinDragItem RuinDragItem;
 typedef struct RuinUpdateTimings RuinUpdateTimings;
 typedef uint32_t RuinColorScheme;
@@ -408,6 +409,10 @@ RuinResponse ruin_document_key(RuinDocument *doc, RuinStr key, RuinStr code, Rui
 RuinResponse ruin_document_text(RuinDocument *doc, RuinStr text);
 RuinResponse ruin_document_blur(RuinDocument *doc);
 RuinResponse ruin_document_pad_button(RuinDocument *doc, uint32_t index, RuinPress press);
+RuinResponse ruin_document_access_key(RuinDocument *doc, RuinStr key, RuinStr code, uint32_t mods);
+RuinResponse ruin_document_access_pad_button(RuinDocument *doc, uint32_t index);
+RuinChange ruin_document_set_takes(RuinDocument *doc, RuinTakes takes);
+bool ruin_document_covers(RuinDocument *doc, float x, float y);
 RuinResponse ruin_document_pad_axis(RuinDocument *doc, uint32_t index, float value);
 RuinResponse ruin_document_swipe(RuinDocument *doc, float x, float y);
 RuinResponse ruin_document_swipe_end(RuinDocument *doc);
@@ -2352,6 +2357,9 @@ local K = {
     RUIN_PRESS_UP = 0,
     RUIN_PRESS_DOWN = 1,
     RUIN_PRESS_HELD = 2,
+    RUIN_TAKES_SHOWN = 0,
+    RUIN_TAKES_EVERYWHERE = 1,
+    RUIN_TAKES_NOTHING = 2,
     RUIN_DRAG_ENTER = 0,
     RUIN_DRAG_OVER = 1,
     RUIN_DRAG_LEAVE = 2,

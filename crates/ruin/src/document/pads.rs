@@ -6,6 +6,7 @@
 
 mod draw;
 pub(crate) mod pictures;
+pub(crate) use pictures::by_label as button_by_label;
 mod playing;
 
 pub use playing::PlayingWith;

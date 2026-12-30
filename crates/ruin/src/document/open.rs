@@ -86,6 +86,7 @@ impl Document {
             .any(|name| atoms.get(name).is_some_and(|tag| markup.read_tag(tag)));
         let has = |name: &str| atoms.get(name).is_some_and(|name| markup.read_attribute(name));
         let read_drops = has("drop-action");
+        let read_keys = has(input::ACCESS_KEY);
         let read_touch = input::TOUCH_CHECKED.iter().any(|name| has(name));
         let tree = markup.tree;
         let lotties = if read_lottie {
@@ -218,6 +219,10 @@ impl Document {
         }
         if read_touch {
             doc.check_touch_controls(doc.tree.root());
+        }
+        if read_keys {
+            let found = doc.access_key_problems(doc.tree.root());
+            doc.parse_diagnostics.extend(found);
         }
         let mut found = Vec::new();
         field::hint_problems(&doc.tree, &doc.atoms, doc.tree.root(), doc.page, &mut found);
