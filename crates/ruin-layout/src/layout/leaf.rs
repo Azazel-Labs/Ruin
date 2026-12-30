@@ -151,6 +151,8 @@ pub(crate) struct Rare {
     held: Option<Arc<[u32]>>,
     /// See [`LeafContent::sides`].
     sides: Option<Arc<[Side]>>,
+    /// See [`LeafContent::moves`].
+    moves: Option<Arc<[Move]>>,
     /// Where floats beside it narrow its lines, as the last pass laid it out: then it's laid out afresh, past
     /// what's kept of it, each time.
     bands: Option<Arc<[Band]>>,
@@ -162,24 +164,23 @@ pub(crate) struct Rare {
 }
 
 impl Rare {
-    /// What's rare of a new leaf's content, if anything is.
-    pub(crate) fn of(
-        fit: Option<crate::text::TextFit>,
-        floats: Option<Arc<[u32]>>,
-        held: Option<Arc<[u32]>>,
-        sides: Option<Arc<[Side]>>,
-        first: Option<Box<FirstLine>>,
-        how: How,
-    ) -> Option<Box<Rare>> {
-        let any =
-            fit.is_some() || floats.is_some() || held.is_some() || sides.is_some() || first.is_some() || how.is_cut();
+    /// What's rare of new leaf content `c`, if anything is, and of how the leaf comes by it.
+    pub(crate) fn of(c: &mut LeafContent, how: How) -> Option<Box<Rare>> {
+        let any = c.fit.is_some()
+            || c.floats.is_some()
+            || c.held.is_some()
+            || c.sides.is_some()
+            || c.moves.is_some()
+            || c.first.is_some()
+            || how.is_cut();
         any.then(|| {
             Box::new(Rare {
-                fit,
-                floats,
-                held,
-                sides,
-                first,
+                fit: c.fit,
+                floats: c.floats.take(),
+                held: c.held.take(),
+                sides: c.sides.take(),
+                moves: c.moves.take(),
+                first: c.first.take(),
                 how,
                 ..Rare::default()
             })
@@ -367,6 +368,8 @@ pub(crate) struct LeafContent {
     pub(crate) held: Option<Arc<[u32]>>,
     /// The edges of its inline elements, when some of its text may go another way than they do (see [`visual`]).
     pub(crate) sides: Option<Arc<[Side]>>,
+    /// Its inline elements that `position: relative` moves, if any (see [`moves`]).
+    pub(crate) moves: Option<Arc<[Move]>>,
     /// Its text in its block's `::first-line`, if it starts one: then it's laid out in that and its own (see
     /// [`FirstLine`]).
     pub(crate) first: Option<Box<FirstLine>>,
@@ -393,10 +396,19 @@ impl Leaf {
         self.rare.as_ref()?.sides.as_ref()
     }
 
-    /// Its paragraph `p`, just laid out, with the edges of its inline elements where they go.
-    fn sided(&self, p: Arc<Paragraph>) -> Arc<Paragraph> {
-        match self.sides() {
-            Some(sides) => visual::place(p, &self.content.text, &self.content.runs, self.base_rtl, sides),
+    /// See [`LeafContent::moves`].
+    pub(crate) fn moves(&self) -> Option<&Arc<[Move]>> {
+        self.rare.as_ref()?.moves.as_ref()
+    }
+
+    /// Its paragraph `p`, just laid out in lines with `room`, with the edges of its inline elements where they go, and what
+    /// moves off its line moved.
+    fn sided(&self, mut p: Arc<Paragraph>, room: f32) -> Arc<Paragraph> {
+        if let Some(sides) = self.sides() {
+            p = visual::place(p, &self.content.text, &self.content.runs, self.base_rtl, sides);
+        }
+        match self.moves() {
+            Some(moves) => moves::place(p, moves, room),
             None => p,
         }
     }
@@ -427,7 +439,7 @@ impl Leaf {
         } else {
             engine.layout_around(text, runs, params, bands)
         };
-        self.sided(p)
+        self.sided(p, moves::room(params))
     }
 
     pub(crate) fn params(&self, width: Option<f32>, align: crate::text::TextAlign) -> ParagraphParams {
@@ -460,7 +472,7 @@ impl Leaf {
             }
         }
         let (p, align) = self.set_in(engine, rect, width);
-        (self.sided(p), align)
+        (self.sided(p, rect.w), align)
     }
 
     /// [`Leaf::paragraph`] `width` wide, as the line breaker has it.
@@ -568,7 +580,17 @@ impl Leaf {
     }
 
     /// Takes new content, dropping what was measured of the old, and keeping the old in `spare` to fill again.
-    pub(crate) fn set(&mut self, c: LeafContent, spare: &mut VecDeque<Arc<InlineText>>) {
+    pub(crate) fn set(&mut self, mut c: LeafContent, spare: &mut VecDeque<Arc<InlineText>>) {
+        // Where its box had room for it and where floats left it stay until it's laid out again.
+        let old = self.rare.take();
+        let how = old.as_ref().map_or(How::WHOLE, |r| r.how);
+        self.rare = Rare::of(&mut c, how);
+        if let Some(old) = old
+            && (old.room.is_some() || old.bands.is_some())
+        {
+            let rare = self.rare.get_or_insert_default();
+            (rare.room, rare.bands) = (old.room, old.bands);
+        }
         keep_spare(spare, std::mem::replace(&mut self.content, c.content));
         self.wrap = c.wrap;
         self.words = c.words;
@@ -577,16 +599,6 @@ impl Leaf {
         self.base_rtl = c.base_rtl;
         self.max_lines = c.max_lines;
         self.wrap_style = c.wrap_style;
-        // Where its box had room for it and where floats left it stay until it's laid out again.
-        let old = self.rare.take();
-        let how = old.as_ref().map_or(How::WHOLE, |r| r.how);
-        self.rare = Rare::of(c.fit, c.floats, c.held, c.sides, c.first, how);
-        if let Some(old) = old
-            && (old.room.is_some() || old.bands.is_some())
-        {
-            let rare = self.rare.get_or_insert_default();
-            (rare.room, rare.bands) = (old.room, old.bands);
-        }
         self.min_content = None;
         if let Some(Some((_, p))) = self.unwrapped.take() {
             self.retired.rotate_right(1);
@@ -649,6 +661,12 @@ impl Leaf {
         // In the text's order, which is the lines' unless right-to-left text reorders them: only then are they sorted,
         // so that laying out again allocates nothing.
         let start = out.len();
+        let down = self.down();
+        let moved = if down < 0.0 { self.moved(width) } else { Vec::new() };
+        let at = |g: &crate::text::Glyph, shift: f32| crate::flow::Point {
+            x: g.x + shift,
+            y: g.y - 2.0 * moves::moved_at(&moved, g.cluster as usize).1,
+        };
         let mut last = None;
         let mut sorted = true;
         for line in &p.lines {
@@ -656,7 +674,7 @@ impl Leaf {
             for g in &p.glyphs[line.glyphs.clone()] {
                 if g.glyph == crate::text::INLINE_BOX {
                     sorted &= last.replace(g.cluster) <= Some(g.cluster);
-                    out.push(crate::flow::Point { x: g.x + shift, y: g.y });
+                    out.push(at(g, shift));
                 }
             }
         }
@@ -667,7 +685,7 @@ impl Leaf {
                 let shift = line.shift(width + 1e-3, align);
                 for g in &p.glyphs[line.glyphs.clone()] {
                     if g.glyph == crate::text::INLINE_BOX {
-                        found.push((g.cluster, crate::flow::Point { x: g.x + shift, y: g.y }));
+                        found.push((g.cluster, at(g, shift)));
                     }
                 }
             }
@@ -689,15 +707,19 @@ impl Leaf {
         // Of its own spans, without what styles its first line.
         let own = self.first().map_or(&self.content, |f| &f.rest);
         let range = own.spans.get(span)?.range.clone();
+        let moved = self.moved(width);
+        let by = moves::moved_span(&moved, &own.spans, span);
         let params = self.params(Some(width + 1e-3), crate::text::TextAlign::Left);
         let p = self.laid(engine, &params, bands);
         // Each line it's on, and how far across that line its part reaches.
+        // Its glyphs' own `position: relative` doesn't move its box, but its own and that of those around it do.
         let mut parts = p.lines.iter().filter_map(|line| {
-            let shift = line.shift(width + 1e-3, self.align);
+            let shift = line.shift(width + 1e-3, self.align) + by.0;
             let glyphs = p.glyphs[line.glyphs.clone()].iter();
             let mine = glyphs.filter(|g| range.contains(&(g.cluster as usize)));
             let (left, right) = mine.fold((f32::INFINITY, f32::NEG_INFINITY), |(l, r), g| {
-                (l.min(g.x + shift), r.max(g.x + g.advance + shift))
+                let x = g.x + shift - moves::moved_at(&moved, g.cluster as usize).0;
+                (l.min(x), r.max(x + g.advance))
             });
             (left <= right).then_some((line, left, right))
         });
@@ -712,8 +734,8 @@ impl Leaf {
         Some(crate::flow::Rect {
             left,
             right: right.max(left),
-            top: first.top,
-            bottom: last.top + last.height,
+            top: first.top + by.1 * self.down(),
+            bottom: last.top + last.height + by.1 * self.down(),
         })
     }
 

@@ -269,6 +269,9 @@ pub(crate) trait Measure {
         i: usize,
     ) -> Option<crate::flow::Rect<f32>>;
 
+    /// How far the inline elements that leaf `kind`'s `i`th of [`Measure::floats`] is in move it, by `position: relative`.
+    fn moved_by(&mut self, kind: Kind, width: f32, i: usize) -> Point<f32>;
+
     /// Clears exclusions retained for painting before reusing a layout without surrounding floats.
     fn clear_bands(&mut self, kind: Kind);
 

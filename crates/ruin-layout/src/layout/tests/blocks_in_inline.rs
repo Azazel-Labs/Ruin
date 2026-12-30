@@ -115,3 +115,14 @@ fn shares_of_a_height_are_of_the_block_containers() {
     );
     assert_eq!(p.by_id("b").rect.h, 20.0);
 }
+/// CSS 2.2, 9.2.1.1: the blocks in an element that `position: relative` moves are moved with it, by shares of the block
+/// container's size.
+#[test]
+fn its_insets_move_its_blocks() {
+    let p = laid_out(
+        r#"<div>a<span>b<i>c<b id="b">x</b></i></span></div><p id="p">y</p>"#,
+        "b { display: block } p { margin: 0 } span { position: relative; left: 10%; top: -100px } i { position: relative; right: 5px }",
+    );
+    assert_eq!(p.by_id("b").rect, Rect::new(35.0, -80.0, 400.0, 20.0));
+    assert_eq!(p.by_id("p").rect.y, 40.0);
+}

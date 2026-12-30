@@ -39,6 +39,7 @@ impl Walk<'_> {
         } else {
             paragraph
         };
+        let moved = leaf.moved(across.w);
         let mut t = TextLayout {
             owner: leaf.owner,
             rect,
@@ -49,7 +50,7 @@ impl Walk<'_> {
             frame,
             upright: Uprights::default(),
         };
-        t.upright = self.upright(&t).into();
+        t.upright = Uprights::of(self.upright(&t), moved);
         match self.out.texts.get_mut(index) {
             Some(old) => *old = t,
             None => self.out.texts.push(t),

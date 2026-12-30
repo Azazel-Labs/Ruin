@@ -562,7 +562,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `luminosity`, and `plus-lighter`, the sum of the two) draws an element as a layer and mixes it with what's under it, on the CPU and GPU alike
   (`examples/blend.html` shows every mode). On an inline element (a `span` in a paragraph) it fades
   its text, decorations, line fragments, the inline elements in it and the boxes it holds, still or animated. What
-  such an element can't use (a transform, a size, a filter, a clip path or mask, `isolation`, relative insets)
+  such an element can't use (a transform, a size, a filter, a clip path or mask, `isolation`)
   `ruin check` reports; make it `display: inline-block` to give it a box. `filter` (blur, drop shadows, and the color functions, run
   together as one matrix) draws into a pass the size of the element, a blur in two more (a big blur, four pixels or more, in four, at
   a fraction of the size, animated or not). `backdrop-filter` runs the

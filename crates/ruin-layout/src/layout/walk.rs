@@ -979,6 +979,7 @@ impl Walk<'_> {
         if let Some(old) = self.out.texts.get_mut(index)
             && old.owner == leaf.owner
             && old.content.is(&leaf.content)
+            && leaf.moves().is_none()
             && leaf
                 .fitting(self.engine, Some(rect.w + 1e-3))
                 .is_some_and(|p| old.paragraph.is(p))
@@ -999,6 +1000,7 @@ impl Walk<'_> {
         if let Some(old) = self.last.get_mut(was as usize)
             && old.owner == leaf.owner
             && old.content.is(&leaf.content)
+            && leaf.moves().is_none()
             && leaf
                 .fitting(self.engine, Some(rect.w + 1e-3))
                 .is_some_and(|p| old.paragraph.is(p))
@@ -1041,7 +1043,7 @@ impl Walk<'_> {
             align,
             align_width: rect.w + 1e-3,
             frame: Frame::Page,
-            upright: Uprights::default(),
+            upright: Uprights::of(Vec::new(), leaf.moved(rect.w)),
         };
         match self.out.texts.get_mut(index) {
             Some(old) => *old = t,

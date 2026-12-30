@@ -1130,7 +1130,11 @@ impl boxes::Measure for Measurer<'_> {
             [run] if run.range.len() == leaf.content.text.len() => run,
             _ => return None,
         };
-        let alone = run.inline_box.is_some() && leaf.fit().is_none() && leaf.first().is_none() && leaf.place.is_none();
+        let alone = run.inline_box.is_some()
+            && leaf.fit().is_none()
+            && leaf.first().is_none()
+            && leaf.moves().is_none()
+            && leaf.place.is_none();
         alone.then_some(run.edges[0] + run.edges[1])
     }
 
@@ -1145,9 +1149,11 @@ impl boxes::Measure for Measurer<'_> {
         inputs: &crate::flow::LayoutInput,
         style: &crate::flow::Style,
     ) -> f32 {
-        // Lines aligned anywhere but the left move their boxes with the width.
+        // Lines aligned anywhere but the left move their boxes with the width, and so may `position: relative`.
         match self.of(kind) {
-            Some((leaf, _)) if leaf.bands().is_none() && leaf.align == crate::text::TextAlign::Left => {
+            Some((leaf, _))
+                if leaf.bands().is_none() && leaf.moves().is_none() && leaf.align == crate::text::TextAlign::Left =>
+            {
                 stretch_from(self.leaves, self.engine, inputs, kind, style)
             }
             _ => f32::INFINITY,
@@ -1209,6 +1215,11 @@ impl boxes::Measure for Measurer<'_> {
             return None;
         }
         leaf.span_area(engine, width, bands, span as usize)
+    }
+
+    fn moved_by(&mut self, kind: Kind, width: f32, i: usize) -> crate::flow::Point<f32> {
+        self.of(kind)
+            .map_or(crate::flow::Point::ZERO, |(leaf, _)| leaf.float_moved(width, i))
     }
 
     fn clear_bands(&mut self, kind: Kind) {
