@@ -370,3 +370,22 @@ fn a_textarea_sits_on_its_bottom_edge_and_a_table_on_its_first_row() {
         assert_eq!(*seen.get_or_insert(b), b, "{overflow}");
     }
 }
+
+#[test]
+fn a_picture_as_tall_as_a_share_of_no_known_height_is_its_own_size() {
+    let html = r#"<div class="none"><div class="auto"><div class="share"><canvas id="a" width="40" height="20"></canvas></div></div></div>
+        <div class="tall"><canvas id="b" width="40" height="20"></canvas></div>
+        <div class="auto"><canvas id="c" class="wide" width="40" height="20"></canvas></div>
+        <div class="auto"><i id="d"></i></div>"#;
+    let css = "canvas, .share { height: 100% } .none { height: 0 } .tall { height: 100px } .wide { width: 60px }
+        i { display: block; width: 50px; height: 50%; aspect-ratio: 2 }";
+    let p = page(html, css, fixed(400.0, 300.0));
+    let size = |id| {
+        let r = p.by_id(id).rect;
+        (r.w, r.h)
+    };
+    assert_eq!(size("a"), (40.0, 20.0));
+    assert_eq!(size("b"), (200.0, 100.0), "a share of a height that's known");
+    assert_eq!(size("c"), (60.0, 30.0));
+    assert_eq!(size("d"), (50.0, 25.0), "in its aspect ratio");
+}

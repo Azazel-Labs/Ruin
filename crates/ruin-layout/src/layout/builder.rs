@@ -329,16 +329,16 @@ impl Replaced {
             t.size.width = crate::flow::Dimension::percent(1.0);
             t.item_is_natural_size = true;
         }
-        if t.aspect_ratio.is_none() && !(definite(t.size.width) && definite(t.size.height)) {
+        if t.aspect_ratio.is_none() && !(fixed(t.size.width) && fixed(t.size.height)) {
             t.aspect_ratio = ratio;
         }
         t
     }
 }
 
-/// Whether a `ruin::flow` size is given (a length or a percentage), not auto.
-pub(crate) fn definite(d: crate::flow::Dimension) -> bool {
-    !d.is_auto()
+/// Whether a `ruin::flow` size is a length, which is known whatever it's in.
+pub(crate) fn fixed(d: crate::flow::Dimension) -> bool {
+    d.into_raw().tag() == crate::flow::CompactLength::LENGTH_TAG
 }
 
 /// An svg's `width` or `height`: a number of pixels, with or without `px`, or a percentage.
