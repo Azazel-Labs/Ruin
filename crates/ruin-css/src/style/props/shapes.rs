@@ -4,6 +4,7 @@
 use super::*;
 use crate::style::computed::{BasicShape, GeometryBox, ShapeBox, ShapeOutside, ShapeRadius};
 use crate::style::shape::{ArcRadii, Control, ControlFrom, End, Pair, ShapeCommand, ShapePath};
+use crate::style::token::name_eq;
 
 /// A shape longhand's value (see [`FloatShape`](crate::style::computed::FloatShape)).
 #[derive(Clone, Debug, PartialEq)]
@@ -102,6 +103,32 @@ pub(super) fn geometry_box(i: &mut Input<'_, '_>) -> Option<GeometryBox> {
     ]
     .into_iter()
     .find_map(|(name, b)| i.eat_ident(name).then_some(b))
+}
+
+/// A `clip` value: `None` for `auto`, or the edges of its `rect()`, with commas between all of them or none.
+pub(super) fn clip(i: &mut Input<'_, '_>) -> Option<Option<Arc<[LengthAuto; 4]>>> {
+    if i.eat_ident("auto") {
+        return Some(None);
+    }
+    if !matches!(i.next(), Some(Tok::Function(f)) if name_eq(f, "rect")) {
+        return None;
+    }
+    let mut a = i.args()?;
+    let mut edges = [LengthAuto::Auto; 4];
+    let mut commas = false;
+    for (k, e) in edges.iter_mut().enumerate() {
+        if k > 0 {
+            let comma = a.eat(Tok::Comma);
+            if k > 1 && comma != commas {
+                return None;
+            }
+            commas = comma;
+        }
+        if !a.eat_ident("auto") {
+            *e = LengthAuto::Length(a.length_no_percent()?);
+        }
+    }
+    a.at_end().then(|| Some(Arc::new(edges)))
 }
 
 /// A `<basic-shape>`.

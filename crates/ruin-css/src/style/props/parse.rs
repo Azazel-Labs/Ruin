@@ -924,6 +924,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::FloatShape(shapes::parse(name, i)?))
         }
         "clip-path" => push(out, Decl::ClipPath(clip_path(i).ok_or(None)?)),
+        "clip" => push(out, Decl::Clip(shapes::clip(i).ok_or(None)?)),
         "mask" | "mask-image" | "mask-type" | "mask-position" | "mask-size" | "mask-repeat" | "mask-origin"
         | "mask-clip" | "mask-mode" | "mask-composite" => mask::parse(name, i, out)?,
         // A bare number is user units, as SVG allows.

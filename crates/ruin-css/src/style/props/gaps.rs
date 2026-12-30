@@ -9,7 +9,6 @@ pub const NOT_YET: &[&str] = &[
     "baseline-source",
     "border-shape",
     "caret-shape",
-    "clip",
     "color-adjust",
     "color-interpolation",
     "color-interpolation-filters",
@@ -69,7 +68,6 @@ pub fn not_yet(name: &str) -> bool {
 /// What to do in place of the `name`d property, one of [`NOT_YET`].
 pub(crate) fn instead(name: &str) -> &'static str {
     match name {
-        "clip" => "use clip-path",
         _ => "a browser reads it; `ruin spec` lists the properties Ruin supports",
     }
 }

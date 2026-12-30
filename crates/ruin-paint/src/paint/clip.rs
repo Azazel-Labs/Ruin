@@ -26,7 +26,7 @@ use crate::paint::fallback::Fallback;
 use crate::paint::index::{BoxCmds, Edit};
 use crate::paint::tiling::Tiling;
 use crate::paint::vector::{self, FillRule, IDENTITY, Point};
-use crate::paint::{Builder, ClipPart, ClipPath, Cmd, DisplayList, ExactShape, RRect};
+use crate::paint::{Builder, ClipOp, ClipPart, ClipPath, Cmd, DisplayList, ExactShape, RRect};
 
 /// How far past its box a `mask-clip: no-clip` mask reaches.
 const NO_CLIP: f32 = 1.0e5;
@@ -265,7 +265,7 @@ impl Builder<'_> {
                 let [w, h] = size(v.within());
                 (Cow::Owned(v.resolve(w, h)), true)
             }
-            _ => (Cow::Borrowed(&style.clip_path), false),
+            _ => (Cow::Borrowed(style.clip_path.path()), false),
         }
     }
 
@@ -301,16 +301,55 @@ impl Builder<'_> {
         }
     }
 
-    /// The clip a box's `clip-path` makes, around everything it draws: `None` without one, or when its `url()`
-    /// names no `clipPath` (which, as in CSS, clips nothing).
+    /// The clip a box's `clip-path` and `clip` make, around everything it draws: `None` without one.
     pub(crate) fn box_clip(&mut self, b: &BoxLayout, style: &ComputedStyle) -> Option<Cmd> {
+        let path = self.path_clip(b, style);
+        // Only a box out of flow has a `clip`.
+        let Some(edges) = style.clip_path.rect().filter(|_| style.position.out_of_flow()) else {
+            return path;
+        };
+        let ctx = self.ctx(style);
+        let r = b.rect;
+        let at = |edge: usize, auto: f32| match edges[edge] {
+            LengthAuto::Auto => auto,
+            LengthAuto::Length(l) => l.resolve(0.0, &ctx),
+        };
+        let (top, left) = (at(0, 0.0), at(3, 0.0));
+        let (w, h) = ((at(1, r.w) - left).max(0.0), (at(2, r.h) - top).max(0.0));
+        let rect = RRect::new(Rect::new(r.x + left, r.y + top, w, h), [0.0; 4]);
+        let part = |r| ClipPart::exact(ExactShape::Rounded(r), FillRule::NonZero);
+        let (mut parts, transform) = match path {
+            None => return Some(Cmd::PushClip(rect)),
+            Some(Cmd::PushClipPath(c)) => (c.parts.to_vec(), c.transform),
+            Some(Cmd::PushClip(shape)) => (vec![part(shape)], IDENTITY),
+            path => return path,
+        };
+        // In the units of the `clip-path`, which are the page's but for a `clipPath`'s.
+        let mut within = part(rect);
+        if transform != IDENTITY {
+            let Some(back) = vector::invert(&transform) else {
+                return Some(Cmd::PushClip(RRect::new(Rect::new(r.x, r.y, 0.0, 0.0), [0.0; 4])));
+            };
+            within = ClipPart::new(Arc::new(within.path.transformed(&back)), FillRule::NonZero);
+        }
+        within.op = ClipOp::Intersect;
+        parts.push(within);
+        Some(Cmd::PushClipPath(ClipPath {
+            parts: parts.into(),
+            transform,
+        }))
+    }
+
+    /// The clip a box's `clip-path` makes: `None` without one, or when its `url()` names no `clipPath` (which, as in
+    /// CSS, clips nothing).
+    fn path_clip(&mut self, b: &BoxLayout, style: &ComputedStyle) -> Option<Cmd> {
         let (clip_path, animated) = self.clip_path_now(b.node, style, |within| {
             let which = within.of_css_box();
             let r = self.edges(b, style, which).rect(b.rect, which);
             [r.w, r.h]
         });
         match &*clip_path {
-            ClipPathValue::None => None,
+            ClipPathValue::None | ClipPathValue::Clipped(_) => None,
             ClipPathValue::Box(which) => {
                 let which = which.of_css_box();
                 let edges = self.edges(b, style, which);

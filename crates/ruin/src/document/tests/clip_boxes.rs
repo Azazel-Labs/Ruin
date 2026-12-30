@@ -248,6 +248,137 @@ fn a_polygon_with_round_corners_draws_as_the_box_with_them() {
     }
 }
 
+/// `clip`'s edges are from the border box's top and left, and it clips only a box that's out of flow, with all it holds.
+#[test]
+fn a_clip_shows_a_rectangle_of_a_positioned_box() {
+    for (css, want) in [
+        ("clip: rect(10px, 90px, 50px, 20px)", [70, 50, 140, 90]),
+        ("clip: rect(10px 90px 50px 20px)", [70, 50, 140, 90]),
+        // `auto` is the border box's edge, and an edge can be past it.
+        ("clip: rect(auto, auto, auto, auto)", [50, 40, 150, 120]),
+        ("clip: rect(-10px, auto, 90px, -20px)", [30, 30, 150, 130]),
+        (
+            "clip: rect(1em, 200px, auto, auto); font-size: 20px",
+            [50, 60, 240, 120],
+        ),
+        // Its size is the edges' distance, and never below nothing.
+        ("clip: rect(50px, 90px, 10px, 20px)", [u32::MAX, u32::MAX, 0, 0]),
+        ("clip: rect(0, 0, 0, 0)", [u32::MAX, u32::MAX, 0, 0]),
+        // Beside a `clip-path`, both clip, whichever comes first.
+        (
+            "clip: rect(auto, 60px, auto, auto); clip-path: inset(10px)",
+            [60, 50, 110, 110],
+        ),
+        (
+            "clip-path: inset(10px); clip: rect(auto, 60px, auto, auto)",
+            [60, 50, 110, 110],
+        ),
+        (
+            "clip-path: polygon(0 0, 100% 0, 100% 50%, 0 50%); clip: rect(auto, 60px, auto, auto)",
+            [50, 40, 110, 80],
+        ),
+        (
+            "clip-path: url(#c); clip: rect(auto, 60px, auto, auto)",
+            [60, 50, 110, 90],
+        ),
+        (
+            "clip: rect(auto, 60px, auto, auto); clip: auto; clip-path: inset(10px)",
+            [60, 50, 140, 110],
+        ),
+        (
+            "clip-path: inset(10px); clip-path: none; clip: rect(auto, 60px, auto, auto)",
+            [50, 40, 110, 120],
+        ),
+    ] {
+        let body = "<div id='a'></div><svg width='0' height='0'><clipPath id='c'><rect x='10' y='10' width='80' height='40'/></clipPath></svg>";
+        let mut doc = open(&format!("{BOX} #a {{ {css} }}"), body);
+        assert_eq!(drawn(&mut doc), want, "{css}");
+    }
+    let held = "#a { width: 100px; height: 80px; clip: rect(0, 50px, 50px, 0) }
+        #b { position: absolute; left: 20px; top: 20px; width: 200px; height: 90px; background: #000 }";
+    for (position, want) in [
+        ("absolute", [20, 20, 50, 50]),
+        ("fixed", [20, 20, 50, 50]),
+        ("relative", [20, 20, 220, 110]),
+        ("static", [20, 20, 220, 110]),
+    ] {
+        let mut doc = open(
+            &format!("{held} #a {{ position: {position} }}"),
+            "<div id='a'><div id='b'></div></div>",
+        );
+        assert_eq!(drawn(&mut doc), want, "{position}");
+    }
+}
+
+/// Each of `clip` and `clip-path` is inherited, unset and set again on its own.
+#[test]
+fn a_clip_and_a_clip_path_are_two_properties() {
+    let css = |own: &str| {
+        format!(
+            "#p {{ position: absolute; width: 100px; height: 100px; clip: rect(auto, 5em, auto, auto); clip-path: inset(0 0 10px) }}
+             #a {{ position: absolute; width: 100px; height: 100px; background: #000; font-size: 32px; {own} }}"
+        )
+    };
+    for (own, want) in [
+        ("", [0, 0, 80, 90]),
+        // The parent's length, not as many of its own ems.
+        ("left: -40px; clip: inherit", [0, 0, 40, 90]),
+        ("left: -40px; clip-path: inherit; top: -20px", [0, 0, 60, 70]),
+        (
+            "clip: rect(auto, 1em, auto, auto); clip-path: inset(20px 0); clip: unset",
+            [0, 20, 80, 80],
+        ),
+        (
+            "clip: rect(auto, 1em, auto, auto); clip-path: inset(20px 0); clip-path: initial",
+            [0, 0, 32, 90],
+        ),
+    ] {
+        let mut doc = open(&css(own), "<div id='p'><div id='a'></div></div>");
+        assert_eq!(drawn(&mut doc), want, "{own}");
+    }
+}
+
+#[test]
+fn a_clip_draws_as_a_fresh_frame_does_after_each_change() {
+    let mut doc = open(
+        "@keyframes in { from { clip-path: circle(10%) } to { clip-path: circle(90%) } }
+         .b { position: absolute; top: 10px; width: 80px; height: 60px; border: 3px solid #063; background: #3366cc }
+         #a { left: 10px; clip: rect(5px, 50px, 50px, 5px) } #s { left: 110px }
+         #in { left: 210px; clip: rect(5px, 50px, 50px, 5px); animation: in 1s linear both }",
+        "<div id=\"a\" class=\"b\">one</div><div id=\"s\" class=\"b\">two</div><div id=\"in\" class=\"b\">three</div>",
+    );
+    doc.update(viewport());
+    for k in 1..=8 {
+        step(&mut doc, |d| d.set_time(f64::from(k) * 0.15));
+    }
+    for (id, styles) in [
+        (
+            "a",
+            &[
+                "clip: rect(10px, 40px, 30px, 0)",
+                "clip: rect(10px, 40px, 30px, 0); clip-path: inset(12px)",
+                "clip: rect(10px, 40px, 30px, 0); clip-path: ellipse(20px 30px)",
+                "clip: rect(10px, 45px, 30px, 0); clip-path: ellipse(20px 30px)",
+                "clip: auto",
+                "clip: rect(0, 0, 0, 0)",
+                "position: relative",
+                "position: absolute",
+                "left: 30px; width: 50px",
+            ][..],
+        ),
+        ("s", &["clip: rect(auto, 30px, auto, auto)", ""]),
+        (
+            "in",
+            &["clip: auto", "clip: rect(auto, 30px, auto, auto); animation: none"],
+        ),
+    ] {
+        let node = doc.element_by_id(id).unwrap();
+        for style in styles {
+            step(&mut doc, |d| _ = d.set_attr(node, "style", Some(style)));
+        }
+    }
+}
+
 /// A clip in a box draws, as what the box is made of changes, as a fresh page does.
 #[test]
 fn each_step_draws_as_a_fresh_frame() {

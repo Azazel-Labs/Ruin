@@ -414,8 +414,8 @@ mod computed_snap {
 mod computed_svg {
     use super::wire;
     use crate::style::computed::{
-        BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, GeometryBox, LineCap, LineJoin, MaskType,
-        MaskValue, PaintLayer, PaintOrder, ShapeRadius, SvgFill, TextAnchor,
+        BasicShape, ClipPathValue, ClipRect, DominantBaseline, FillRule, Geometry, GeometryBox, LineCap, LineJoin,
+        MaskType, MaskValue, PaintLayer, PaintOrder, ShapeRadius, SvgFill, TextAnchor,
     };
 
     wire! {
@@ -425,7 +425,8 @@ mod computed_svg {
         enum TextAnchor { Start, Middle, End }
         enum DominantBaseline { Alphabetic, Middle, Central, Hanging, TextTop, TextBottom }
         enum LineJoin { Miter, Round, Bevel }
-        enum ClipPathValue { None, Url(a), Shape(a, b), Box(a) }
+        enum ClipPathValue { None, Url(a), Shape(a, b), Box(a), Clipped(a) }
+        struct ClipRect { edges, path }
         enum GeometryBox { Margin, Border, HalfBorder, Padding, Content, Fill, Stroke, View }
         enum MaskValue { None, Url(a), Image(a) }
         enum MaskType { Luminance, Alpha }
@@ -740,7 +741,7 @@ mod props_decl {
             ScrollBehavior(a), ScrollPadding(a, b), ScrollMargin(a, b), Column(a), VectorEffect(a), Custom(a, b),
             CustomWide(a, b), FontDetail(a), HostBend(a), Spatial(a), SpatialNavigationContain(a), TextAlignHeading, WindowDrag(a), FloatShape(a), WillChange(a), ScrollbarGutter(a), Overlay(a),
             FieldSizing(a), ViewTransitionName(a), ViewTransitionClass(a), BorderCollapse(a),
-            BorderSpacing(a, b), CaptionSide(a), EmptyCells(a), TableLayout(a), Rule(a), Pending { name, value },
+            BorderSpacing(a, b), CaptionSide(a), EmptyCells(a), TableLayout(a), Rule(a), Pending { name, value }, Clip(a),
         }
         enum CssWide { Inherit, Initial, Unset, Revert, RevertLayer, RevertRule }
         enum FontSizeValue { Length(a), Px(a), Smaller, Larger, Math }

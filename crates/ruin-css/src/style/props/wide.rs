@@ -37,6 +37,7 @@ pub(super) fn freezes_lengths(name: &str) -> bool {
             | "offset-position"
             | "object-position"
             | "clip-path"
+            | "clip"
             | "mask-image"
             | "mask-position"
             | "mask-size"
@@ -702,7 +703,8 @@ pub(super) fn apply(
         "accent-color" => s.set_color_adjust(|c| c.accent_color = p.color_adjust().accent_color),
         "print-color-adjust" => s.set_color_adjust(|c| c.print_exact = p.color_adjust().print_exact),
         "forced-color-adjust" => s.set_color_adjust(|c| c.forced_color_adjust = p.color_adjust().forced_color_adjust),
-        "clip-path" => resolved!(clip_path),
+        "clip-path" => s.clip_path.set_path(value!(p.clip_path.path())),
+        "clip" => s.clip_path.set_rect(value!(p.clip_path.rect().copied())),
         "shape-outside" => {
             let v = value!(p.float_shape().outside);
             s.set_float_shape(|f| f.outside = v);
