@@ -64,7 +64,7 @@ const UNUSED: &[Unused] = &[
     },
     Unused {
         set: |s| s.aspect_ratio.is_some(),
-        declares: |d| matches!(d, Decl::AspectRatio(Some(_))),
+        declares: |d| matches!(d, Decl::AspectRatio(Some(_)) | Decl::AutoAspectRatio(_)),
         code: APPLY,
         message: "`aspect-ratio` doesn't apply to an inline element",
         help: BOXED,

@@ -739,7 +739,8 @@ fn place_oof_box<Tree: LayoutContainingBlock>(
     // Compute known dimensions from min/max/inherent size styles
     let size_style = child_style.size();
     let given = size_style.maybe_resolve(area_size, |val, basis| tree.calc(val, basis));
-    let limits_ratio = limits_ratio(aspect_ratio, given);
+    // A picture works out what one side's limit makes of the other itself.
+    let limits_ratio = limits_ratio(aspect_ratio.filter(|_| !child_style.is_replaced()), given);
     let style_size = child_style.proportion(padding_border_sum).size(given, || {
         [child_style.min_size(), child_style.max_size()]
             .map(|s| s.maybe_resolve(area_size, |val, basis| tree.calc(val, basis)))
@@ -931,7 +932,12 @@ fn place_oof_box<Tree: LayoutContainingBlock>(
                 known_dimensions,
                 area_size.map(Some),
                 available_space,
-                SizingMode::ContentSize,
+                // Its limits hold a picture's two sides at once.
+                if is_replaced {
+                    SizingMode::InherentSize
+                } else {
+                    SizingMode::ContentSize
+                },
                 Line::FALSE,
             );
             known_dimensions.unwrap_or(measured_size)

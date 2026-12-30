@@ -19,17 +19,11 @@ pub(crate) fn measure_box(
         Kind::Text(leaf) | Kind::TextBox(_, leaf) => {
             leaves[leaf as usize].measure(engine, known, avail, width_only, bands)
         }
-        // An image whose size is a share of one that isn't known (see `may_be_auto`). One as wide as a share of its box
-        // doesn't keep the box from getting narrow.
-        _ if style.contain.contains(crate::flow::Contain::REPLACED) => {
-            let narrow = matches!(avail.width, AvailableSpace::MinContent) && !style.size.width.is_auto();
-            crate::flow::Size {
-                width: if narrow { 0.0 } else { style.contain_intrinsic.width },
-                height: style.contain_intrinsic.height,
-            }
-        }
         _ => crate::flow::Size::ZERO,
     };
+    if style.item == crate::flow::ItemKind::Replaced {
+        return crate::flow::compute_replaced_layout(&inputs, style, |_, _| 0.0);
+    }
     // Its padding and border, where they're known without resolving them.
     let mut edges = Some(Edges::NONE);
     let mut output = if let Kind::Text(_) = kind {
@@ -306,128 +300,122 @@ pub(crate) fn shared_column(boxes: &Boxes, grid: crate::flow::NodeId) -> Option<
     (given && widest - narrowest <= COLUMN_SLACK && (end - start - content).abs() <= COLUMN_SLACK).then_some(narrowest)
 }
 
-/// Keeps how big a replaced element's content is by itself in its style `t`, if CSS gives it a share of a size that may
-/// not be known (`height: 100%` in a box as tall as what's in it), which is `auto` there. One with a shape (`ratio`)
-/// needs its width alone: its height follows. The style of a box that isn't size-contained has no other use for
-/// `contain_intrinsic`.
-fn may_be_auto(t: &mut crate::flow::Style, [width, height]: [Option<f32>; 2], ratio: bool) {
-    let share = |d: crate::flow::Dimension| !d.is_auto() && !fixed(d);
-    if (share(t.size.width) || share(t.size.height)) && !t.contain.contains(crate::flow::Contain::INLINE_SIZE) {
-        t.contain_intrinsic = crate::flow::Size {
-            width: width.unwrap_or(0.0),
-            height: height.filter(|_| !ratio).unwrap_or(0.0),
-        };
-    }
-}
-
 /// How big CSS has a replaced element whose content says nothing of it.
 const DEFAULT_SIZE: (f32, f32) = (300.0, 150.0);
 
 impl Replaced {
     /// An img's size where CSS leaves it auto (see [`Replaced::style`]).
-    pub(crate) fn img_size(&self, tree: &Tree, node: NodeId, natural: Option<NaturalSize>, t: &mut crate::flow::Style) {
-        let (vw, vh) = self.img_hints(tree, node, t);
+    pub(crate) fn img_size(
+        &self,
+        tree: &Tree,
+        node: NodeId,
+        natural: Option<NaturalSize>,
+        auto: bool,
+        t: &mut crate::flow::Style,
+    ) {
         // Pixels, not percentages, give a ratio.
-        let px = |v: Option<&str>| {
+        let px = |a: Option<Atom>| {
+            let v = a.and_then(|a| tree.element(node)?.attr(a)).map(|a| a.value.as_str());
             v.filter(|v| !v.trim().ends_with('%'))
                 .and_then(|v| v.trim().trim_end_matches("px").trim().parse::<f32>().ok())
         };
-        let ratio = match (natural, px(vw), px(vh)) {
-            (None, Some(w), Some(h)) if w > 0.0 && h > 0.0 => Some(w / h),
-            _ => None,
-        };
-        image_size(natural, ratio, t);
+        let natural = natural.unwrap_or_else(|| NaturalSize {
+            ratio: px(self.width)
+                .zip(px(self.height))
+                .and_then(|(w, h)| NaturalSize::of(w, h).ratio),
+            ..NaturalSize::of(0.0, 0.0)
+        });
+        content_size(Some(natural), auto, t);
     }
 
     /// A canvas's size where CSS leaves it auto (see [`Replaced::style`]).
-    pub(crate) fn canvas_size(&self, e: &crate::dom::Element, t: &mut crate::flow::Style) {
-        // Its natural size is its bitmap's, `width` by `height`, 300 by 150 unless they say otherwise: a size
-        // CSS gives one side keeps it in proportion.
+    pub(crate) fn canvas_size(&self, e: &crate::dom::Element, auto: bool, t: &mut crate::flow::Style) {
+        // Its natural size is its bitmap's, `width` by `height`, 300 by 150 unless they say otherwise.
         let attr = |a: Option<Atom>, or: f32| {
             a.and_then(|a| e.attr(a))
                 .and_then(|a| a.value.trim().parse::<u32>().ok())
                 .map_or(or, |n| n as f32)
         };
         let (w, h) = (attr(self.width, 300.0), attr(self.height, 150.0));
-        if t.size.width.is_auto() && t.size.height.is_auto() {
-            t.size.width = crate::flow::Dimension::length(w);
-            t.size.height = crate::flow::Dimension::length(h);
-            t.item_is_natural_size = true;
-        } else if w > 0.0 && h > 0.0 && !(fixed(t.size.width) && fixed(t.size.height)) {
-            may_be_auto(t, [Some(w), Some(h)], true);
-            t.aspect_ratio.get_or_insert(w / h);
-        }
-    }
-}
-
-impl Replaced {
-    /// Gives an `img` the size its `width` and `height` attributes say, where CSS leaves it auto. Returns the two.
-    pub(crate) fn img_hints<'t>(
-        &self,
-        tree: &'t Tree,
-        node: NodeId,
-        t: &mut crate::flow::Style,
-    ) -> (Option<&'t str>, Option<&'t str>) {
-        let value = |a: Option<Atom>| {
-            let e = tree.element(node)?;
-            a.and_then(|a| e.attr(a)).map(|a| a.value.as_str())
-        };
-        let (vw, vh) = (value(self.width), value(self.height));
-        for (side, v) in [(&mut t.size.width, vw), (&mut t.size.height, vh)] {
-            if side.is_auto()
-                && let Some(length) = v.and_then(svg_length)
-            {
-                *side = length;
-            }
-        }
-        (vw, vh)
+        content_size(Some(NaturalSize::of(w, h)), auto, t);
     }
 }
 
 /// The size of a box with an image in its place (`content`), where CSS leaves it auto: as an `img`'s, from the image's
 /// `natural` size. An image without one, such as a gradient, is 300 by 150, with no proportions to keep.
-pub(crate) fn content_size(natural: Option<NaturalSize>, t: &mut crate::flow::Style) {
-    image_size(Some(natural.unwrap_or_default()), None, t);
+pub(crate) fn content_size(natural: Option<NaturalSize>, auto: bool, t: &mut crate::flow::Style) {
+    let n = natural.unwrap_or_default();
+    let size = match (n.width, n.height, n.ratio) {
+        // A shape without a size is as wide as there's room.
+        (None, None, Some(_)) => (f32::INFINITY, DEFAULT_SIZE.1),
+        (Some(w), None, Some(ratio)) => (w, w / ratio),
+        (None, Some(h), Some(ratio)) => (h * ratio, h),
+        (w, h, _) => (w.unwrap_or(DEFAULT_SIZE.0), h.unwrap_or(DEFAULT_SIZE.1)),
+    };
+    replace(size, n.ratio, auto, t);
 }
 
-/// The size of a box that shows an image, where CSS leaves it auto, from the image's `natural` size, or none and the
-/// proportions `ratio` until it's there.
-fn image_size(natural: Option<NaturalSize>, ratio: Option<f32>, t: &mut crate::flow::Style) {
-    let ratio = natural.and_then(|n| n.ratio).or(ratio);
-    let length = crate::flow::Dimension::length;
-    match (t.size.width.is_auto(), t.size.height.is_auto()) {
-        (true, true) => {
-            let n = natural.unwrap_or(NaturalSize::of(0.0, 0.0));
-            let (w, h) = match (n.width, n.height, n.ratio) {
-                // A shape without a size fills the width there is.
-                (None, None, Some(ratio)) => {
-                    t.size.width = crate::flow::Dimension::percent(1.0);
-                    t.aspect_ratio.get_or_insert(ratio);
-                    t.item_is_natural_size = true;
-                    return;
-                }
-                (Some(w), None, Some(ratio)) => (w, w / ratio),
-                (None, Some(h), Some(ratio)) => (h * ratio, h),
-                (w, h, _) => (w.unwrap_or(DEFAULT_SIZE.0), h.unwrap_or(DEFAULT_SIZE.1)),
-            };
-            (t.size.width, t.size.height) = (length(w), length(h));
-            t.item_is_natural_size = n.ratio.is_some();
-        }
-        // Without a shape, a side left out is the image's own whatever the other is.
-        (auto_width, _) if ratio.is_none() && t.aspect_ratio.is_none() => {
-            let Some(n) = natural else { return };
-            if auto_width {
-                t.size.width = length(n.width.unwrap_or(DEFAULT_SIZE.0));
-            } else if t.size.height.is_auto() {
-                t.size.height = length(n.height.unwrap_or(DEFAULT_SIZE.1));
-            }
-        }
-        _ => {}
+/// Has layout size a box as a replaced element whose content is `width` by `height` in CSS pixels (as wide as there's room
+/// for an infinite `width`), and `ratio` as wide as it's tall where its style doesn't say, or says `auto` too.
+fn replace((width, height): (f32, f32), ratio: Option<f32>, auto: bool, t: &mut crate::flow::Style) {
+    use crate::flow::Contain;
+    t.item = crate::flow::ItemKind::Replaced;
+    t.contain |= Contain::REPLACED;
+    // One sized as if it had no content has no size and no proportions of its own, but those it's given.
+    if t.contain.intersects(Contain::INLINE_SIZE.union(Contain::BLOCK_SIZE)) {
+        return;
     }
-    if let Some(n) = natural {
-        may_be_auto(t, [n.width, n.height], n.ratio.is_some());
-    }
-    if t.aspect_ratio.is_none() && !(fixed(t.size.width) && fixed(t.size.height)) {
+    t.contain_intrinsic = crate::flow::Size { width, height };
+    if (auto || t.aspect_ratio.is_none()) && ratio.is_some() && ratio_matters(t.size) {
         t.aspect_ratio = ratio;
+        size_content_box(t);
     }
+}
+
+/// Has the sizes of `t` be its content box's, which a picture's own proportions are of whatever `box-sizing` says: when
+/// they and its edges are in pixels, as only then is it known what's left for the content.
+pub(crate) fn size_content_box(t: &mut crate::flow::Style) {
+    use crate::flow::{BoxSizing, CompactLength, Dimension, LengthPercentageAuto, Size};
+    let px = |l: crate::flow::LengthPercentage| {
+        let raw = l.into_raw();
+        (raw.tag() == CompactLength::LENGTH_TAG).then(|| raw.value())
+    };
+    let sum = |sides: [crate::flow::LengthPercentage; 4]| sides.into_iter().map(px).sum::<Option<f32>>();
+    let (p, b) = (t.padding, t.border);
+    let (Some(across), Some(down)) = (
+        sum([p.left, p.right, b.left, b.right]),
+        sum([p.top, p.bottom, b.top, b.bottom]),
+    ) else {
+        return;
+    };
+    if t.box_sizing == BoxSizing::ContentBox || (across, down) == (0.0, 0.0) {
+        return;
+    }
+    let size = |d: Dimension, around: f32| match d.into_raw().tag() {
+        CompactLength::LENGTH_TAG => Some(Dimension::length((d.value() - around).max(0.0))),
+        _ if d.is_auto() || d.is_sizing_keyword() => Some(d),
+        _ => None,
+    };
+    let limit = |l: LengthPercentageAuto, around: f32| match l.into_raw().tag() {
+        CompactLength::LENGTH_TAG => Some(LengthPercentageAuto::length((l.into_raw().value() - around).max(0.0))),
+        _ => l.is_auto().then_some(l),
+    };
+    let limits = |l: Size<LengthPercentageAuto>| {
+        Some(Size {
+            width: limit(l.width, across)?,
+            height: limit(l.height, down)?,
+        })
+    };
+    let (Some(width), Some(height), Some(min), Some(max)) = (
+        size(t.size.width, across),
+        size(t.size.height, down),
+        limits(t.min_size),
+        limits(t.max_size),
+    ) else {
+        return;
+    };
+    t.box_sizing = BoxSizing::ContentBox;
+    t.size = Size { width, height };
+    t.min_size = min;
+    t.max_size = max;
 }

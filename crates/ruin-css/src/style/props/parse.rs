@@ -144,21 +144,29 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "max-width" => push(out, Decl::MaxWidth(i.size(true).ok_or(None)?)),
         "max-height" => push(out, Decl::MaxHeight(i.size(true).ok_or(None)?)),
         "aspect-ratio" => {
-            let v = if i.eat_ident("auto") {
-                None
-            } else {
-                let a = i.number().ok_or(None)?;
-                let b = if i.eat(Tok::Delim('/')) {
-                    i.number().ok_or(None)?
-                } else {
-                    1.0
-                };
-                if a <= 0.0 || b <= 0.0 {
-                    return Err(None);
+            let mut auto = i.eat_ident("auto");
+            let ratio = match i.number() {
+                Some(a) => {
+                    let b = if i.eat(Tok::Delim('/')) {
+                        i.number().ok_or(None)?
+                    } else {
+                        1.0
+                    };
+                    if a < 0.0 || b < 0.0 {
+                        return Err(None);
+                    }
+                    auto = auto || i.eat_ident("auto");
+                    // One with a side of 0 is no ratio, as `auto` is.
+                    Some(a / b).filter(|r| *r > 0.0 && r.is_finite())
                 }
-                Some(a / b)
+                None if auto => None,
+                None => return Err(None),
             };
-            push(out, Decl::AspectRatio(v));
+            let decl = match ratio {
+                Some(ratio) if auto => Decl::AutoAspectRatio(ratio),
+                _ => Decl::AspectRatio(ratio),
+            };
+            push(out, decl);
         }
         "box-sizing" => push(
             out,

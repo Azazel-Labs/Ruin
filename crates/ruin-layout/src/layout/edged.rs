@@ -63,7 +63,7 @@ pub(crate) struct Edged {
 }
 
 impl Edged {
-    /// `style`'s, if they're so, and it has no aspect ratio and hides nothing, nor is an image that a limit cuts.
+    /// `style`'s, if they're so, and it has no aspect ratio and hides nothing.
     #[inline(always)]
     pub(crate) fn of(style: &Style) -> Option<Edged> {
         if style.aspect_ratio.is_some()
@@ -78,15 +78,12 @@ impl Edged {
                 height: pixels(h)?,
             })
         };
-        let edged = Edged {
+        Some(Edged {
             edges: Edges::of(style)?,
             size: set(style.size.width.into_raw(), style.size.height.into_raw())?,
             min: set(style.min_size.width.into_raw(), style.min_size.height.into_raw())?,
             max: set(style.max_size.width.into_raw(), style.max_size.height.into_raw())?,
-        };
-        // An image that a limit scales both sides of isn't sized a side at a time.
-        let limited = style.item_is_natural_size && (edged.min, edged.max) != (Size::NONE, Size::NONE);
-        (!limited).then_some(edged)
+        })
     }
 }
 

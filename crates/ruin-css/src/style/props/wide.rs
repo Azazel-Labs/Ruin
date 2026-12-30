@@ -439,7 +439,10 @@ pub(super) fn apply(
         "min-height" => resolved!(min_height),
         "max-width" => resolved!(max_width),
         "max-height" => resolved!(max_height),
-        "aspect-ratio" => copy!(aspect_ratio),
+        "aspect-ratio" => {
+            copy!(aspect_ratio);
+            copy!(aspect_ratio_auto);
+        }
         "box-sizing" => copy!(box_sizing),
         "float" => copy!(float),
         "clear" => copy!(clear),

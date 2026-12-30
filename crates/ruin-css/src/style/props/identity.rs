@@ -29,7 +29,7 @@ impl Decl {
             Self::MinHeight(..) => "min-height",
             Self::MaxWidth(..) => "max-width",
             Self::MaxHeight(..) => "max-height",
-            Self::AspectRatio(..) => "aspect-ratio",
+            Self::AspectRatio(..) | Self::AutoAspectRatio(..) => "aspect-ratio",
             Self::BoxSizing(..) => "box-sizing",
             Self::Float(..) => "float",
             Self::Clear(..) => "clear",

@@ -665,6 +665,32 @@ impl Size<Option<f32>> {
             None => self,
         }
     }
+
+    /// A box's minimum or maximum, with one that only one side has passed on to the other in the box's proportions:
+    /// unless that side is `given` a size of its own, which only its own limits hold
+    /// (<https://drafts.csswg.org/css-sizing-4/#aspect-ratio-size-transfers>).
+    pub(crate) fn transferred(
+        self,
+        aspect_ratio: Option<f32>,
+        given: impl FnOnce() -> Size<Option<f32>>,
+    ) -> Size<Option<f32>> {
+        if aspect_ratio.is_none() || self.width.is_some() == self.height.is_some() {
+            return self;
+        }
+        let (passed, given) = (self.maybe_apply_aspect_ratio(aspect_ratio), given());
+        Size {
+            width: if given.width.is_some() {
+                self.width
+            } else {
+                passed.width
+            },
+            height: if given.height.is_some() {
+                self.height
+            } else {
+                passed.height
+            },
+        }
+    }
 }
 
 impl<T> Size<Option<T>> {

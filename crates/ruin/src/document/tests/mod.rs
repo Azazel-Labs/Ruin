@@ -132,6 +132,7 @@ mod page_scroll;
 mod paint_memory;
 mod paint_order;
 mod patching;
+mod picture_sizes;
 mod players;
 mod positions;
 mod predefined_counters;

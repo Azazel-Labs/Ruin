@@ -133,12 +133,20 @@ fn compute_container_constants<Tree: LayoutGridContainer>(
     let min_size = style
         .min_size()
         .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
+        .transferred(aspect_ratio, || {
+            style
+                .size()
+                .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
+        })
         .maybe_add(box_sizing_adjustment);
     let max_size = style
         .max_size()
         .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
+        .transferred(aspect_ratio, || {
+            style
+                .size()
+                .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
+        })
         .maybe_add(box_sizing_adjustment);
     let preferred_size = if inputs.sizing_mode == SizingMode::InherentSize {
         style

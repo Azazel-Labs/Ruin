@@ -19,6 +19,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         max_width,
         max_height,
         aspect_ratio,
+        aspect_ratio_auto,
         box_sizing,
         float,
         clear,
@@ -202,6 +203,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *max_width == b.max_width
         && *max_height == b.max_height
         && *aspect_ratio == b.aspect_ratio
+        && *aspect_ratio_auto == b.aspect_ratio_auto
         && *box_sizing == b.box_sizing
         && *float == b.float
         && *clear == b.clear

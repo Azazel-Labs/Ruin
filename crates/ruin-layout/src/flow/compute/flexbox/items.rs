@@ -152,12 +152,20 @@ pub(crate) fn compute_constants(
         min_size: style
             .min_size()
             .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-            .maybe_apply_aspect_ratio(aspect_ratio)
+            .transferred(aspect_ratio, || {
+                style
+                    .size()
+                    .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
+            })
             .maybe_add(box_sizing_adjustment),
         max_size: style
             .max_size()
             .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-            .maybe_apply_aspect_ratio(aspect_ratio)
+            .transferred(aspect_ratio, || {
+                style
+                    .size()
+                    .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
+            })
             .maybe_add(box_sizing_adjustment),
         gap,
         content_box_inset,
@@ -282,6 +290,7 @@ pub(crate) fn generate_anonymous_flex_items(
                     .maybe_resolve(percent_resolution_size, |val, basis| tree.calc(val, basis))
                     .maybe_add(box_sizing_adjustment),
                 aspect_ratio,
+                around_ratio: box_sizing_adjustment,
                 stretches_auto_width: child_style.stretches_auto_width(),
 
                 relative_inset: if child_style.position() == Position::Relative {
@@ -425,8 +434,7 @@ pub(crate) fn determine_flex_base_size(
         // Available space for child sizing (excluding the child's margins)
         // Min/max sizes transferred through the aspect ratio are taken into account here
         // https://github.com/w3c/csswg-drafts/issues/10997
-        let transferred_min_size = child.min_size.maybe_apply_aspect_ratio(child.aspect_ratio);
-        let transferred_max_size = child.max_size.maybe_apply_aspect_ratio(child.aspect_ratio);
+        let [transferred_min_size, transferred_max_size] = child.transferred_limits();
         let child_min_cross = transferred_min_size.cross(dir);
         let child_max_cross = transferred_max_size.cross(dir);
 
@@ -465,12 +473,15 @@ pub(crate) fn determine_flex_base_size(
                 && !child.margin_is_auto.cross_end(constants.dir)
                 && (ckd.cross(dir).is_none() || (child.stretches_auto_width && dir.is_column()))
             {
-                // A form control's own width gives way to the line's, where that is known.
-                ckd.set_cross(dir, cross_axis_available_space.into_option().or(ckd.cross(dir)));
                 // The cross size of a stretched item is definite if the container has a definite
                 // cross size (https://www.w3.org/TR/css-flexbox-1/#definite-sizes)
                 child_cross_size_is_definite =
                     !constants.is_wrap && constants.has_definite_cross_size && cross_axis_parent_size.is_some();
+                // A form control's own width gives way to the line's, where that is known. One with proportions is as big
+                // as its content until then: they'd make it as long as the room across.
+                if child.aspect_ratio.is_none() || child_cross_size_is_definite {
+                    ckd.set_cross(dir, cross_axis_available_space.into_option().or(ckd.cross(dir)));
+                }
             }
             ckd
         };
@@ -576,10 +587,10 @@ pub(crate) fn determine_flex_base_size(
             // is calculated by transferring that cross size through the aspect ratio (case B
             // above), and is therefore definite.
             if child_cross_size_is_definite
-                && let (Some(ratio), Some(cross)) = (child.aspect_ratio, child_known_dimensions.cross(dir))
+                && let Some(main) = child.main_by_ratio(dir, child_known_dimensions.cross(dir))
             {
                 child.flex_basis_is_definite = true;
-                break 'flex_basis if dir.is_row() { cross * ratio } else { cross / ratio };
+                break 'flex_basis main;
             }
 
             // E. Otherwise, size the item into the available space using its used flex basis

@@ -1,5 +1,6 @@
 //! What HTML's attributes that style mean as CSS: a table's (`cellpadding`, `cellspacing`, `border`, `width`, `align`
-//! and the rest), `body`'s `bgcolor` and `text`, and `br`'s `clear`. They're author-origin presentational hints, below author rules, as the HTML standard's rendering section has them. CSS says
+//! and the rest), `body`'s `bgcolor` and `text`, `br`'s `clear`, and an `img`'s `width` and `height`. They're
+//! author-origin presentational hints, below author rules, as the HTML standard's rendering section has them. CSS says
 //! all of them better, but pages and what's pasted from them still say them so.
 
 use super::computed::{BorderStyle, Clear, Float, TextAlign, VerticalAlign};
@@ -24,6 +25,12 @@ pub const ATTRIBUTES: [&str; 11] = [
     "width",
 ];
 
+/// What an attribute's size declares.
+type Sizing = fn(Size) -> Decl;
+
+/// The attributes that size a box, with what they say.
+const SIZES: [(Attribute, Sizing); 2] = [(Attribute::Width, Decl::Width), (Attribute::Height, Decl::Height)];
+
 #[derive(Clone, Copy)]
 enum Attribute {
     Align,
@@ -39,14 +46,14 @@ enum Attribute {
     Width,
 }
 
-const TAGS: [&str; 11] = [
-    "table", "td", "th", "tr", "thead", "tbody", "tfoot", "colgroup", "col", "body", "br",
+const TAGS: [&str; 12] = [
+    "table", "td", "th", "tr", "thead", "tbody", "tfoot", "colgroup", "col", "body", "br", "img",
 ];
 
 /// The names of the tags and attributes, in a document that has any.
 #[derive(Clone, Debug)]
 pub(crate) struct Names {
-    tags: [Option<Atom>; 11],
+    tags: [Option<Atom>; 12],
     attributes: [Option<Atom>; 11],
     /// [`bit`] of each of the tags: an element whose own isn't here is none of them, which most in a page are.
     bits: u64,
@@ -65,6 +72,7 @@ enum On {
     Columns,
     Body,
     Break,
+    Picture,
 }
 
 impl Names {
@@ -75,14 +83,16 @@ impl Names {
             attributes: ATTRIBUTES.map(|a| atoms.get(a)),
             bits: 0,
         };
-        // Most pages have a `body` or a `br`, and none of theirs.
+        // Most pages have a `body`, a `br` or an `img`, and none of theirs.
         let has = |a: Attribute| names.attributes[a as usize].is_some();
-        let (body, br) = (
+        let (body, br, img) = (
             has(Attribute::Background) || has(Attribute::Text),
             has(Attribute::Clear),
+            has(Attribute::Width) || has(Attribute::Height),
         );
         names.tags[9] = names.tags[9].filter(|_| body);
         names.tags[10] = names.tags[10].filter(|_| br);
+        names.tags[11] = names.tags[11].filter(|_| img);
         names.bits = names.tags.iter().flatten().fold(0, |bits, &t| bits | bit(t));
         (names.tags.iter().any(Option::is_some) && names.attributes.iter().any(Option::is_some)).then_some(names)
     }
@@ -97,7 +107,8 @@ impl Names {
             3..=6 => On::Rows,
             7 | 8 => On::Columns,
             9 => On::Body,
-            _ => On::Break,
+            10 => On::Break,
+            _ => On::Picture,
         })
     }
 
@@ -127,6 +138,7 @@ impl Names {
         match on {
             On::Body => return has(Attribute::Background) || has(Attribute::Text),
             On::Break => return has(Attribute::Clear),
+            On::Picture => return has(Attribute::Width) || has(Attribute::Height),
             _ => {}
         }
         self.attributes.iter().flatten().any(|&a| e.attr(a).is_some())
@@ -143,6 +155,16 @@ impl Names {
                 important: false,
             });
         };
+        if on == On::Picture {
+            for (attribute, size) in SIZES {
+                if let Some(a) = self.get(e, attribute)
+                    && let Some(length) = size_of(&a.value)
+                {
+                    push(size(Size::Length(length)), a.value_span);
+                }
+            }
+            return;
+        }
         let table = (on == On::Cell).then(|| self.table_of(tree, node)).flatten();
         if let Some(t) = table {
             if let Some(a) = self.get(t, Attribute::Padding)
@@ -197,10 +219,7 @@ impl Names {
             }
             return;
         }
-        for (attribute, size) in [
-            (Attribute::Width, Decl::Width as fn(Size) -> Decl),
-            (Attribute::Height, Decl::Height),
-        ] {
+        for (attribute, size) in SIZES {
             let used = match attribute {
                 Attribute::Width => on != On::Rows,
                 _ => on != On::Columns,
@@ -282,8 +301,13 @@ fn whole(s: &str) -> Option<f32> {
     s[..digits].parse().ok()
 }
 
-/// HTML's dimensions: a number, a percentage if `%` follows it, more than 0.
+/// A table's or a cell's size, more than 0 (HTML's "rules for parsing nonzero dimension values").
 fn dimension(s: &str) -> Option<Length> {
+    size_of(s).filter(|l| !matches!(l, Length::Px(v) | Length::Percent(v) if *v <= 0.0))
+}
+
+/// HTML's dimensions: a number, a percentage if `%` follows it.
+fn size_of(s: &str) -> Option<Length> {
     let s = s.trim_start();
     let digits = |s: &str| s.len() - s.trim_start_matches(|c: char| c.is_ascii_digit()).len();
     let mut end = digits(s);
@@ -291,12 +315,11 @@ fn dimension(s: &str) -> Option<Length> {
         end += 1 + digits(&s[end + 1..]);
     }
     let value: f32 = s[..end].parse().ok()?;
-    let length = if s[end..].starts_with('%') {
+    Some(if s[end..].starts_with('%') {
         Length::Percent(value)
     } else {
         Length::Px(value)
-    };
-    (value > 0.0).then_some(length)
+    })
 }
 
 #[cfg(test)]
@@ -313,6 +336,7 @@ mod tests {
         assert_eq!(dimension(" 7.5em"), Some(Length::Px(7.5)));
         assert_eq!(dimension("12."), Some(Length::Px(12.0)));
         assert_eq!(dimension("0"), None);
+        assert_eq!(size_of("0"), Some(Length::Px(0.0)));
         assert_eq!(dimension("auto"), None);
     }
 }
