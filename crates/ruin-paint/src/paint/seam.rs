@@ -137,7 +137,7 @@ impl Builder<'_> {
             BgImage::Gradient(g) => {
                 g.stops.iter().all(|s| s.color.resolve(current).a >= 1.0)
                     && Tiling::of_layer(style, k, &Moved::default(), area)
-                        .place(area, &ctx, None)
+                        .place(area, &ctx, NaturalSize::default())
                         .is_some_and(|(rect, tile)| !tile.has_gaps() && (rect == area || tile.repeat == [true; 2]))
             }
             BgImage::Url(_) | BgImage::Set(_) => false,

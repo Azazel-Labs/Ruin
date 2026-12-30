@@ -89,3 +89,45 @@ fn an_svg_that_gives_part_of_its_size_takes_the_rest_from_its_place() {
         assert_eq!(size(&doc, img), want, "{attrs}");
     }
 }
+
+#[test]
+fn a_background_svg_that_gives_part_of_its_size_takes_the_rest_from_its_box() {
+    let tile = |(attrs, drawn): (&str, (f32, f32)), size: &str| {
+        let html = format!(
+            r#"<body style="margin: 0"><div style="width: 100px; height: 300px;
+            background: url(b.svg) no-repeat; background-size: {size}"></div>"#
+        );
+        let mut doc = Document::from_html("image_sizes.html", &html);
+        doc.load_image("b.svg", svg(attrs).as_bytes()).unwrap();
+        step(&mut doc, |_| {});
+        let cmds = &doc.current().unwrap().display_list.cmds;
+        let scale = cmds.iter().find_map(|c| match c {
+            Cmd::PushTransform([x, _, _, y, ..]) => Some((x, y)),
+            _ => None,
+        });
+        let (x, y) = scale.unwrap_or_else(|| panic!("{attrs} {size}: {cmds:?}"));
+        ((x * drawn.0).round(), (y * drawn.1).round())
+    };
+    // Each with the size it's drawn at before it's scaled to its tile.
+    let images = [
+        (r#"width="8""#, (8.0, 150.0)),
+        (r#"height="20""#, (300.0, 20.0)),
+        (
+            r#"width="8" viewBox="0 0 40 10" preserveAspectRatio="none""#,
+            (8.0, 2.0),
+        ),
+    ];
+    for (size, wants) in [
+        ("auto", [(8.0, 300.0), (100.0, 20.0), (8.0, 2.0)]),
+        // With no shape to keep, all of the box is both the most that fits and the least that covers.
+        ("contain", [(100.0, 300.0), (100.0, 300.0), (100.0, 25.0)]),
+        ("cover", [(100.0, 300.0), (100.0, 300.0), (1200.0, 300.0)]),
+        ("12px auto", [(12.0, 300.0), (12.0, 20.0), (12.0, 3.0)]),
+        ("auto 32px", [(8.0, 32.0), (100.0, 32.0), (128.0, 32.0)]),
+        ("12px 32px", [(12.0, 32.0), (12.0, 32.0), (12.0, 32.0)]),
+    ] {
+        for (attrs, want) in images.into_iter().zip(wants) {
+            assert_eq!(tile(attrs, size), want, "{attrs:?} {size}");
+        }
+    }
+}

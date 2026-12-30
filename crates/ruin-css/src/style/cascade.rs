@@ -479,6 +479,44 @@ impl NaturalSize {
             ratio: (width > 0.0 && height > 0.0).then(|| width / height),
         }
     }
+
+    /// The same, with `density` of its pixels for each CSS pixel.
+    pub fn at(self, density: f32) -> NaturalSize {
+        NaturalSize {
+            width: self.width.map(|w| w / density),
+            height: self.height.map(|h| h / density),
+            ratio: self.ratio,
+        }
+    }
+
+    /// How big it is where one side is `width` or `height`, if given, in `room`: a side that isn't keeps its shape, or
+    /// else is as the image says, or the room's. With neither side it's its own size, and one that says only its shape
+    /// is as big as fits.
+    pub fn sized(self, width: Option<f32>, height: Option<f32>, room: (f32, f32)) -> (f32, f32) {
+        match (width, height) {
+            (Some(w), Some(h)) => (w, h),
+            (Some(w), None) => (w, self.ratio.map(|r| w / r).or(self.height).unwrap_or(room.1)),
+            (None, Some(h)) => (self.ratio.map(|r| h * r).or(self.width).unwrap_or(room.0), h),
+            (None, None) if self.width.is_some() || self.height.is_some() => {
+                let w = self.width.or_else(|| Some(self.height? * self.ratio?));
+                let h = self.height.or_else(|| Some(self.width? / self.ratio?));
+                (w.unwrap_or(room.0), h.unwrap_or(room.1))
+            }
+            (None, None) => self.fitted(false, room),
+        }
+    }
+
+    /// As big as fits in `room`, or if it `covers` it, as small as leaves none of it bare: all of it, for one with no
+    /// shape to keep.
+    pub fn fitted(self, covers: bool, room: (f32, f32)) -> (f32, f32) {
+        let Some(ratio) = self.ratio else { return room };
+        let (w, h) = (room.1 * ratio, room.0 / ratio);
+        if (w > room.0) == covers {
+            (w, room.1)
+        } else {
+            (room.0, h)
+        }
+    }
 }
 
 /// The computed styles of a document's elements, indexed by node slot.

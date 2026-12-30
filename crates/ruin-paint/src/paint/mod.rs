@@ -80,6 +80,7 @@ use std::sync::Arc;
 use crate::dom::{Atom, Atoms, Tree};
 pub use crate::layout::RRect;
 use crate::layout::{BoxLayout, Held, Item, LayoutResult, Rect, TextLayout};
+use crate::style::NaturalSize;
 use crate::style::Styles;
 use crate::style::computed::{
     BlendMode, BorderStyle, ClipPathValue, ComputedStyle, Decoration, DecorationStyle, ImageOrientation,

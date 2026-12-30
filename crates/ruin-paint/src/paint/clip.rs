@@ -163,7 +163,9 @@ impl Builder<'_> {
                     inverted: false,
                 });
                 let moved = self.mask_moved(b.node);
-                if let Some((rect, tile)) = Tiling::of_mask(layer, &moved, area).place(area, &ctx, None) {
+                if let Some((rect, tile)) =
+                    Tiling::of_mask(layer, &moved, area).place(area, &ctx, crate::style::NaturalSize::default())
+                {
                     // A gradient that fills its area is drawn without a tile.
                     let tile = (rect != area || area != cut).then_some(tile);
                     let fill = |b: &mut Self, g: &Gradient| {

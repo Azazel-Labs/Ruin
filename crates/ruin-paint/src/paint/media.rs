@@ -197,6 +197,14 @@ impl Sprite {
         }
     }
 
+    /// What it says of its size, in its own pixels.
+    pub(crate) fn natural(&self) -> NaturalSize {
+        match &self.picture {
+            Some(p) => p.natural,
+            None => NaturalSize::of(self.region[2] as f32, self.region[3] as f32),
+        }
+    }
+
     /// Its natural size in CSS pixels where `room` stands in for what a picture doesn't give: see
     /// [`Picture::size_in`].
     pub fn natural_size_in(&self, room: (f32, f32)) -> Option<(f32, f32)> {
