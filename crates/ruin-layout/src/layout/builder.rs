@@ -295,16 +295,11 @@ impl Replaced {
         }
         let natural = || styles.natural_sizes.get(&node).copied();
         if style.content.replacement().is_some() {
-            t.contain |= crate::flow::Contain::REPLACED;
-            if self.is_img(tree, node) {
-                self.img_hints(tree, node, &mut t);
-            }
-            content_size(natural(), &mut t);
+            content_size(natural(), style.aspect_ratio_auto, &mut t);
             return t;
         }
         if self.is_img(tree, node) {
-            t.contain |= crate::flow::Contain::REPLACED;
-            self.img_size(tree, node, natural(), &mut t);
+            self.img_size(tree, node, natural(), style.aspect_ratio_auto, &mut t);
             return t;
         }
         self.control_size(tree, node, style, &mut t);
@@ -324,14 +319,12 @@ impl Replaced {
             .element(node)
             .filter(|e| self.canvas.is_some() && Some(e.tag) == self.canvas)
         {
-            t.contain |= crate::flow::Contain::REPLACED;
-            self.canvas_size(e, &mut t);
+            self.canvas_size(e, style.aspect_ratio_auto, &mut t);
             return t;
         }
         let Some(e) = tree.element(node).filter(|_| self.sized_by_attributes(tree, node)) else {
             return t;
         };
-        t.contain |= crate::flow::Contain::REPLACED;
         let attr = |a: Option<Atom>| a.and_then(|a| e.attr(a)).map(|a| a.value.as_str());
         let ratio = attr(self.viewbox).filter(|_| Some(e.tag) == self.svg).and_then(|v| {
             let n: Vec<f32> = v
@@ -341,28 +334,19 @@ impl Replaced {
                 .collect::<Option<_>>()?;
             (n.len() == 4 && n[2] > 0.0 && n[3] > 0.0).then(|| n[2] / n[3])
         });
-        for (size, a, fallback) in [
-            (&mut t.size.width, self.width, 300.0),
-            (&mut t.size.height, self.height, 150.0),
-        ] {
-            if size.is_auto() {
-                match attr(a).and_then(svg_length) {
-                    Some(d) => *size = d,
-                    None if ratio.is_none() => *size = crate::flow::Dimension::length(fallback),
-                    None => {}
-                }
+        for (size, a) in [(&mut t.size.width, self.width), (&mut t.size.height, self.height)] {
+            if size.is_auto()
+                && let Some(d) = attr(a).and_then(svg_length)
+            {
+                *size = d;
             }
         }
-        // With neither, its width is 100% (SVG 2's `auto`), and its viewBox gives its height: in a line too.
-        // One with size containment is as big as `contain-intrinsic-size` says instead.
-        let contained = t.contain.contains(crate::flow::Contain::INLINE_SIZE);
-        if ratio.is_some() && !contained && t.size.width.is_auto() && t.size.height.is_auto() {
-            t.size.width = crate::flow::Dimension::percent(1.0);
-            t.item_is_natural_size = true;
-        }
-        if t.aspect_ratio.is_none() && !(fixed(t.size.width) && fixed(t.size.height)) {
-            t.aspect_ratio = ratio;
-        }
+        // With neither, it's as wide as there's room, and its viewBox gives its height: in a line too.
+        let natural = crate::style::NaturalSize {
+            ratio,
+            ..crate::style::NaturalSize::default()
+        };
+        content_size(Some(natural), style.aspect_ratio_auto, &mut t);
         t
     }
 }

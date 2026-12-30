@@ -44,8 +44,6 @@ pub(in super::super) struct GridItem {
     pub is_compressible_replaced: bool,
     /// Whether the item is a replaced element. Such items are not stretched by `normal` alignment.
     pub is_replaced: bool,
-    /// Is its size its image's own?
-    pub is_natural_size: bool,
     /// Whether its width is a form control's own, stretched as `auto` would be (see
     /// [`CoreStyle::stretches_auto_width`](crate::flow::style::CoreStyle::stretches_auto_width))
     pub stretches_auto_width: bool,
@@ -138,7 +136,6 @@ impl GridItem {
             column: UNPLACED,
             is_compressible_replaced: style.is_compressible_replaced(),
             is_replaced: style.is_replaced(),
-            is_natural_size: style.is_natural_size(),
             stretches_auto_width: style.stretches_auto_width(),
             overflow: style.overflow(),
             box_sizing: style.box_sizing(),
@@ -387,7 +384,6 @@ impl GridItem {
         let limits_ratio = limits_ratio(aspect_ratio, given);
         let inherent_size = Proportion {
             ratio: aspect_ratio,
-            natural: self.is_natural_size,
             box_sizing: self.box_sizing,
             padding_border: padding_border_size,
         }

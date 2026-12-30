@@ -57,8 +57,7 @@ where
             (node_size, node_min_size, node_max_size, None)
         }
         SizingMode::InherentSize => {
-            // An image that's as big as its file says has both sides already, whatever its limits did to them.
-            let aspect_ratio = style.aspect_ratio().filter(|_| !style.is_natural_size());
+            let aspect_ratio = style.aspect_ratio();
             let given = style.size().maybe_resolve(parent_size, &resolve_calc_value);
             let style_size = style.proportion(pb_sum).size(given, || {
                 [style.min_size(), style.max_size()].map(|s| s.maybe_resolve(parent_size, &resolve_calc_value))

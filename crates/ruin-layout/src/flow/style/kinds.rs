@@ -53,7 +53,7 @@ pub enum ItemKind {
     /// A form control with a size of its own, which can be compressed as a replaced element can but isn't one:
     /// <https://drafts.csswg.org/css-sizing-3/#compressible>
     Compressible,
-    /// A replaced element, like an image or a video:
+    /// A replaced element, like an image or a video, as big as `contain_intrinsic` says where its size is `auto`:
     /// <https://html.spec.whatwg.org/multipage/rendering.html#replaced-elements>
     Replaced,
 }

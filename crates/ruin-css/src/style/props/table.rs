@@ -107,7 +107,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("inset-block-end", "box", LEN_AUTO),
     p("inset-inline-start", "box", LEN_AUTO),
     p("inset-inline-end", "box", LEN_AUTO),
-    p("aspect-ratio", "box", "auto | <number> | <number> / <number>"),
+    p("aspect-ratio", "box", "auto || <number [0,∞]> [/ <number [0,∞]>]?"),
     p("box-sizing", "box", "content-box | border-box"),
     p("field-sizing", "box", "fixed | content"),
     p("float", "box", "none | left | right"),

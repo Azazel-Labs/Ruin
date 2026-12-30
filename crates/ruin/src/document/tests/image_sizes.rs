@@ -56,13 +56,6 @@ fn an_image_keeps_its_shape_under_a_limit_wherever_it_is() {
             .unwrap();
         assert_eq!(size(&doc, img), (200.0, 100.0), "{place}");
         for (class, want) in sizes {
-            // How big a flex item would be is held to the limit of its other side too
-            // (<https://github.com/w3c/csswg-drafts/issues/10997>).
-            let want = if (class, place) == ("set", "flex") {
-                (60.0, 30.0)
-            } else {
-                want
-            };
             step(&mut doc, |d| _ = d.set_class(img, class, true));
             assert_eq!(size(&doc, img), want, "{class} in {place}");
             step(&mut doc, |d| _ = d.set_class(img, class, false));

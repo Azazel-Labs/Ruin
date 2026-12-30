@@ -118,6 +118,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.max_width != b.max_width
         || a.max_height != b.max_height
         || a.aspect_ratio != b.aspect_ratio
+        || a.aspect_ratio_auto != b.aspect_ratio_auto
         || a.box_sizing != b.box_sizing
         || a.float != b.float
         || a.clear != b.clear

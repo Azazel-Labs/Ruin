@@ -410,6 +410,9 @@ pub(crate) fn to_flow(
         l.animate(&mut t, samples, s.is_multicol());
         t.aspect_ratio = s.aspect_ratio.filter(|_| ratio_matters(t.size));
     }
+    if s.aspect_ratio_auto && t.aspect_ratio.is_some() {
+        size_content_box(&mut t);
+    }
     t
 }
 
@@ -469,7 +472,7 @@ fn gap_normal(ctx: &LengthCtx, multicol: bool) -> crate::flow::LengthPercentage 
 
 /// Whether a box of `size` has a use for its `aspect-ratio`: CSS ignores it when both sides are given. One that's a
 /// share of a size that isn't known is `auto`, and so left out after all.
-fn ratio_matters(size: crate::flow::Size<crate::flow::Dimension>) -> bool {
+pub(crate) fn ratio_matters(size: crate::flow::Size<crate::flow::Dimension>) -> bool {
     !(fixed(size.width) && fixed(size.height))
 }
 

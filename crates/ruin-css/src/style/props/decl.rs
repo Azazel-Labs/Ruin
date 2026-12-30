@@ -91,6 +91,8 @@ pub enum Decl {
     MaxWidth(Size),
     MaxHeight(Size),
     AspectRatio(Option<f32>),
+    /// `aspect-ratio: auto <ratio>`.
+    AutoAspectRatio(f32),
     BoxSizing(BoxSizing),
     Float(Float),
     Clear(Clear),

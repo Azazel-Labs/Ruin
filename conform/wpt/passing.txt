@@ -7485,11 +7485,14 @@ css/css-contain/contain-size-010.html
 css/css-contain/contain-size-011.html
 css/css-contain/contain-size-012.html
 css/css-contain/contain-size-012b.html
+css/css-contain/contain-size-013.html
 css/css-contain/contain-size-014.html
 css/css-contain/contain-size-021.html
 css/css-contain/contain-size-023.html
 css/css-contain/contain-size-025.html
 css/css-contain/contain-size-027.html
+css/css-contain/contain-size-041.html
+css/css-contain/contain-size-042.html
 css/css-contain/contain-size-051.html
 css/css-contain/contain-size-052.html
 css/css-contain/contain-size-056.html
@@ -7522,6 +7525,7 @@ css/css-contain/contain-size-inline-flex-001.html
 css/css-contain/contain-size-min-height-margin-001.html
 css/css-contain/contain-size-monolithic-002.html
 css/css-contain/contain-size-multicol-002.html
+css/css-contain/contain-size-replaced-002.html
 css/css-contain/contain-size-scrollbars-004.html
 css/css-contain/contain-size-table-caption-001.html
 css/css-contain/contain-strict-001.html
@@ -7963,6 +7967,7 @@ css/css-flexbox/anonymous-block.html
 css/css-flexbox/anonymous-flex-item-002.html
 css/css-flexbox/anonymous-flex-item-004.html
 css/css-flexbox/aspect-ratio-intrinsic-size-003.html
+css/css-flexbox/aspect-ratio-intrinsic-size-006.html
 css/css-flexbox/aspect-ratio-intrinsic-size-007.html
 css/css-flexbox/aspect-ratio-intrinsic-size-008.html
 css/css-flexbox/aspect-ratio-intrinsic-size-009.html
@@ -8032,6 +8037,8 @@ css/css-flexbox/flex-002.htm
 css/css-flexbox/flex-003.htm
 css/css-flexbox/flex-004.htm
 css/css-flexbox/flex-abspos-inset-cross-size-001.html
+css/css-flexbox/flex-abspos-inset-nested-001.html
+css/css-flexbox/flex-abspos-inset-nested-002.html
 css/css-flexbox/flex-align-content-center.html
 css/css-flexbox/flex-align-content-end.html
 css/css-flexbox/flex-align-content-space-around.html
@@ -8048,6 +8055,7 @@ css/css-flexbox/flex-aspect-ratio-img-column-006.html
 css/css-flexbox/flex-aspect-ratio-img-column-007.html
 css/css-flexbox/flex-aspect-ratio-img-column-008.html
 css/css-flexbox/flex-aspect-ratio-img-column-009.html
+css/css-flexbox/flex-aspect-ratio-img-column-012.html
 css/css-flexbox/flex-aspect-ratio-img-column-013.html
 css/css-flexbox/flex-aspect-ratio-img-column-014.html
 css/css-flexbox/flex-aspect-ratio-img-column-015.html
@@ -8056,12 +8064,16 @@ css/css-flexbox/flex-aspect-ratio-img-column-018.html
 css/css-flexbox/flex-aspect-ratio-img-row-001.html
 css/css-flexbox/flex-aspect-ratio-img-row-002.html
 css/css-flexbox/flex-aspect-ratio-img-row-003.html
+css/css-flexbox/flex-aspect-ratio-img-row-006.html
+css/css-flexbox/flex-aspect-ratio-img-row-007.html
 css/css-flexbox/flex-aspect-ratio-img-row-008.html
+css/css-flexbox/flex-aspect-ratio-img-row-009.html
 css/css-flexbox/flex-aspect-ratio-img-row-010.html
 css/css-flexbox/flex-aspect-ratio-img-row-011.html
 css/css-flexbox/flex-aspect-ratio-img-row-012.html
 css/css-flexbox/flex-aspect-ratio-img-row-014.html
 css/css-flexbox/flex-aspect-ratio-img-row-015.html
+css/css-flexbox/flex-aspect-ratio-img-row-017.html
 css/css-flexbox/flex-aspect-ratio-img-vert-lr.html
 css/css-flexbox/flex-aspect-ratio-intrinsic-padding-001.html
 css/css-flexbox/flex-basis-001.html
@@ -8126,6 +8138,11 @@ css/css-flexbox/flex-margin-no-collapse.html
 css/css-flexbox/flex-minimum-height-flex-items-001.xht
 css/css-flexbox/flex-minimum-height-flex-items-002.xht
 css/css-flexbox/flex-minimum-height-flex-items-003.xht
+css/css-flexbox/flex-minimum-height-flex-items-004.xht
+css/css-flexbox/flex-minimum-height-flex-items-005.xht
+css/css-flexbox/flex-minimum-height-flex-items-006.xht
+css/css-flexbox/flex-minimum-height-flex-items-007.xht
+css/css-flexbox/flex-minimum-height-flex-items-008.xht
 css/css-flexbox/flex-minimum-height-flex-items-011.xht
 css/css-flexbox/flex-minimum-height-flex-items-013.html
 css/css-flexbox/flex-minimum-height-flex-items-014.html
@@ -8133,6 +8150,9 @@ css/css-flexbox/flex-minimum-height-flex-items-015.html
 css/css-flexbox/flex-minimum-height-flex-items-016.html
 css/css-flexbox/flex-minimum-height-flex-items-017.html
 css/css-flexbox/flex-minimum-height-flex-items-018.html
+css/css-flexbox/flex-minimum-height-flex-items-020.html
+css/css-flexbox/flex-minimum-height-flex-items-021.html
+css/css-flexbox/flex-minimum-height-flex-items-022.html
 css/css-flexbox/flex-minimum-height-flex-items-024.html
 css/css-flexbox/flex-minimum-height-flex-items-026.html
 css/css-flexbox/flex-minimum-height-flex-items-027.html
@@ -8141,6 +8161,16 @@ css/css-flexbox/flex-minimum-height-flex-items-030.html
 css/css-flexbox/flex-minimum-width-flex-items-001.xht
 css/css-flexbox/flex-minimum-width-flex-items-002.xht
 css/css-flexbox/flex-minimum-width-flex-items-003.xht
+css/css-flexbox/flex-minimum-width-flex-items-004.xht
+css/css-flexbox/flex-minimum-width-flex-items-005.xht
+css/css-flexbox/flex-minimum-width-flex-items-006.xht
+css/css-flexbox/flex-minimum-width-flex-items-007.xht
+css/css-flexbox/flex-minimum-width-flex-items-008.xht
+css/css-flexbox/flex-minimum-width-flex-items-009.html
+css/css-flexbox/flex-minimum-width-flex-items-010.html
+css/css-flexbox/flex-minimum-width-flex-items-011.html
+css/css-flexbox/flex-minimum-width-flex-items-012.html
+css/css-flexbox/flex-minimum-width-flex-items-015.html
 css/css-flexbox/flex-minimum-width-flex-items-016.html
 css/css-flexbox/flex-order-wrap-reverse-baseline.html
 css/css-flexbox/flex-order.html
@@ -8152,6 +8182,7 @@ css/css-flexbox/flex-shrink-005.html
 css/css-flexbox/flex-shrink-006.html
 css/css-flexbox/flex-shrink-007.html
 css/css-flexbox/flex-shrink-008.html
+css/css-flexbox/flex-svg-no-intrinsic-column-001.html
 css/css-flexbox/flex-vertical-align-effect.html
 css/css-flexbox/flex-wrap-002.html
 css/css-flexbox/flex-wrap-003.html
@@ -8198,6 +8229,7 @@ css/css-flexbox/flexbox-break-request-vert-002b.html
 css/css-flexbox/flexbox-column-row-gap-001.html
 css/css-flexbox/flexbox-column-row-gap-002.html
 css/css-flexbox/flexbox-column-row-gap-003.html
+css/css-flexbox/flexbox-definite-cross-size-constrained-percentage.html
 css/css-flexbox/flexbox-definite-sizes-001.html
 css/css-flexbox/flexbox-definite-sizes-002.html
 css/css-flexbox/flexbox-definite-sizes-005.html
@@ -8246,6 +8278,8 @@ css/css-flexbox/flexbox-mbp-horiz-003v.xhtml
 css/css-flexbox/flexbox-mbp-horiz-004.xhtml
 css/css-flexbox/flexbox-min-width-auto-003.html
 css/css-flexbox/flexbox-min-width-auto-004.html
+css/css-flexbox/flexbox-min-width-auto-005.html
+css/css-flexbox/flexbox-min-width-auto-006.html
 css/css-flexbox/flexbox-order-only-flexitems.html
 css/css-flexbox/flexbox-overflow-horiz-002.html
 css/css-flexbox/flexbox-overflow-horiz-003.html
@@ -8635,9 +8669,11 @@ css/css-flexbox/stretched-child-in-nested-flexbox-001.html
 css/css-flexbox/stretched-child-in-nested-flexbox-002.html
 css/css-flexbox/stretched-child-in-nested-flexbox-003.html
 css/css-flexbox/stretching-orthogonal-flows.html
+css/css-flexbox/svg-no-natural-size-grandchild.html
 css/css-flexbox/svg-root-as-flex-item-001.html
 css/css-flexbox/svg-root-as-flex-item-002.html
 css/css-flexbox/svg-root-as-flex-item-004.html
+css/css-flexbox/svg-root-as-flex-item-005.html
 css/css-flexbox/synthesize-vrl-baseline.html
 css/css-flexbox/table-as-flex-item-max-content.html
 css/css-flexbox/table-as-item-auto-min-width.html
@@ -9273,10 +9309,15 @@ css/css-grid/alignment/grid-inline-axis-alignment-auto-margins-008.html
 css/css-grid/alignment/grid-inline-baseline.html
 css/css-grid/alignment/grid-item-auto-margins-001.html
 css/css-grid/alignment/grid-item-auto-margins-002.html
+css/css-grid/alignment/grid-item-no-aspect-ratio-stretch-1.html
 css/css-grid/alignment/grid-justify-content-end-001.html
 css/css-grid/alignment/grid-justify-content-space-between-001.html
 css/css-grid/alignment/grid-justify-content-start-overflow-001.html
 css/css-grid/alignment/grid-self-alignment-baseline-gfc-001.html
+css/css-grid/alignment/replaced-alignment-with-aspect-ratio-006.html
+css/css-grid/alignment/replaced-alignment-with-aspect-ratio-007.html
+css/css-grid/alignment/replaced-alignment-with-aspect-ratio-008.html
+css/css-grid/alignment/replaced-alignment-with-aspect-ratio-009.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-001.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-changes-grid-area-size-001.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-changes-grid-area-size-002.html
@@ -9348,6 +9389,7 @@ css/css-grid/grid-items/anonymous-grid-item-001.html
 css/css-grid/grid-items/aspect-ratio-001.html
 css/css-grid/grid-items/aspect-ratio-002.html
 css/css-grid/grid-items/aspect-ratio-003.html
+css/css-grid/grid-items/aspect-ratio-004.html
 css/css-grid/grid-items/aspect-ratio-nonreplaced-max-content-contribution-002.html
 css/css-grid/grid-items/explicitly-sized-grid-item-as-table.html
 css/css-grid/grid-items/grid-img-item-percent-max-height-001.html
@@ -9390,6 +9432,8 @@ css/css-grid/grid-items/grid-item-min-height-overrides-fixed-height-001.html
 css/css-grid/grid-items/grid-item-min-size-auto-overflow-001.html
 css/css-grid/grid-items/grid-item-min-size-auto-overflow-002.html
 css/css-grid/grid-items/grid-item-min-width-overrides-fixed-width-001.html
+css/css-grid/grid-items/grid-item-minmax-img-001.html
+css/css-grid/grid-items/grid-item-minmax-img-002.html
 css/css-grid/grid-items/grid-item-overflow-auto-max-height-percentage.html
 css/css-grid/grid-items/grid-item-paddings-and-writing-modes-001.html
 css/css-grid/grid-items/grid-item-percentage-margins-intrinsic-tracks-001.html
@@ -9422,6 +9466,7 @@ css/css-grid/grid-items/grid-items-relative-positioned-containing-block-003.html
 css/css-grid/grid-items/grid-items-relative-positioned-containing-block-004.html
 css/css-grid/grid-items/grid-items-relative-positioned-containing-block-005.html
 css/css-grid/grid-items/grid-items-relative-positioned-containing-block-006.html
+css/css-grid/grid-items/grid-items-sizing-alignment-001.html
 css/css-grid/grid-items/grid-layout-grid-in-grid.html
 css/css-grid/grid-items/grid-layout-z-order-a.html
 css/css-grid/grid-items/grid-layout-z-order-b.html
@@ -9470,6 +9515,7 @@ css/css-grid/grid-items/replaced-element-001.html
 css/css-grid/grid-items/replaced-element-002.html
 css/css-grid/grid-items/replaced-element-007.html
 css/css-grid/grid-items/replaced-element-010.html
+css/css-grid/grid-items/replaced-element-014.html
 css/css-grid/grid-items/table-with-infinite-max-intrinsic-width.html
 css/css-grid/grid-lanes/abspos/column-grid-lanes-intrinsic-sizing-oof.html
 css/css-grid/grid-lanes/abspos/column-grid-lanes-out-of-flow-004.html
@@ -9492,6 +9538,7 @@ css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-005.h
 css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-006.html
 css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-007.html
 css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-008.html
+css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-010.html
 css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-012.html
 css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-013.html
 css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-015.html
@@ -9903,6 +9950,7 @@ css/css-images/object-fit-contain-svg-003i.html
 css/css-images/object-fit-contain-svg-004i.html
 css/css-images/object-fit-contain-svg-005i.html
 css/css-images/object-fit-contain-svg-006i.html
+css/css-images/object-fit-containcontainintrinsicsize-png-001i.tentative.html
 css/css-images/object-fit-containsize-png-001i.tentative.html
 css/css-images/object-fit-cover-png-001i.html
 css/css-images/object-fit-cover-png-002i.html
@@ -10528,6 +10576,7 @@ css/css-overflow/clip-005.html
 css/css-overflow/clip-006.html
 css/css-overflow/clip-007.html
 css/css-overflow/clip-008.html
+css/css-overflow/display-flex-svg-overflow-default.html
 css/css-overflow/fit-content-textarea-with-scrollbar.html
 css/css-overflow/float-with-relpos-and-transform.html
 css/css-overflow/input-scrollable-region-001.html
@@ -11294,6 +11343,10 @@ css/css-sizing/aspect-ratio/auto-margins-001.html
 css/css-sizing/aspect-ratio/block-aspect-ratio-001.html
 css/css-sizing/aspect-ratio/block-aspect-ratio-002.html
 css/css-sizing/aspect-ratio/block-aspect-ratio-003.html
+css/css-sizing/aspect-ratio/block-aspect-ratio-004.html
+css/css-sizing/aspect-ratio/block-aspect-ratio-005.html
+css/css-sizing/aspect-ratio/block-aspect-ratio-006.html
+css/css-sizing/aspect-ratio/block-aspect-ratio-007.html
 css/css-sizing/aspect-ratio/block-aspect-ratio-008.html
 css/css-sizing/aspect-ratio/block-aspect-ratio-010.html
 css/css-sizing/aspect-ratio/block-aspect-ratio-011.html
@@ -11344,6 +11397,7 @@ css/css-sizing/aspect-ratio/flex-aspect-ratio-020.html
 css/css-sizing/aspect-ratio/flex-aspect-ratio-031.html
 css/css-sizing/aspect-ratio/flex-aspect-ratio-032.html
 css/css-sizing/aspect-ratio/flex-aspect-ratio-033.html
+css/css-sizing/aspect-ratio/flex-aspect-ratio-055.html
 css/css-sizing/aspect-ratio/floats-aspect-ratio-001.html
 css/css-sizing/aspect-ratio/grid-aspect-ratio-001.html
 css/css-sizing/aspect-ratio/grid-aspect-ratio-002.html
@@ -11382,6 +11436,8 @@ css/css-sizing/aspect-ratio/intrinsic-size-006.html
 css/css-sizing/aspect-ratio/intrinsic-size-007.html
 css/css-sizing/aspect-ratio/intrinsic-size-009.html
 css/css-sizing/aspect-ratio/intrinsic-size-011.html
+css/css-sizing/aspect-ratio/intrinsic-size-012.html
+css/css-sizing/aspect-ratio/intrinsic-size-013.html
 css/css-sizing/aspect-ratio/intrinsic-size-014.html
 css/css-sizing/aspect-ratio/intrinsic-size-015.html
 css/css-sizing/aspect-ratio/intrinsic-size-016.html
@@ -11407,11 +11463,17 @@ css/css-sizing/aspect-ratio/replaced-element-011.html
 css/css-sizing/aspect-ratio/replaced-element-013.html
 css/css-sizing/aspect-ratio/replaced-element-014.html
 css/css-sizing/aspect-ratio/replaced-element-015.html
+css/css-sizing/aspect-ratio/replaced-element-016.html
 css/css-sizing/aspect-ratio/replaced-element-024.html
 css/css-sizing/aspect-ratio/replaced-element-025.html
 css/css-sizing/aspect-ratio/replaced-element-029.html
 css/css-sizing/aspect-ratio/replaced-element-030.html
 css/css-sizing/aspect-ratio/replaced-element-034.html
+css/css-sizing/aspect-ratio/replaced-element-031.html
+css/css-sizing/aspect-ratio/replaced-element-032.html
+css/css-sizing/aspect-ratio/replaced-element-033.html
+css/css-sizing/aspect-ratio/replaced-element-034.html
+css/css-sizing/aspect-ratio/replaced-element-037.html
 css/css-sizing/aspect-ratio/replaced-element-039.html
 css/css-sizing/aspect-ratio/replaced-element-040.html
 css/css-sizing/aspect-ratio/replaced-element-041.html
@@ -11440,6 +11502,8 @@ css/css-sizing/box-sizing-border-box-003.xht
 css/css-sizing/box-sizing-border-box-004.xht
 css/css-sizing/box-sizing-content-box-001.xht
 css/css-sizing/box-sizing-content-box-003.xht
+css/css-sizing/box-sizing-replaced-001.xht
+css/css-sizing/box-sizing-replaced-002.xht
 css/css-sizing/box-sizing-replaced-003.xht
 css/css-sizing/calc-margins-block.html
 css/css-sizing/calc-margins-fieldset-content.html
@@ -11459,6 +11523,7 @@ css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-007.html
 css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-008.html
 css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-010.html
 css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-011.html
+css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-012.html
 css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-014.html
 css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-015.html
 css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-016.html
@@ -11534,6 +11599,7 @@ css/css-sizing/intrinsic-percent-replaced-011.html
 css/css-sizing/intrinsic-percent-replaced-015.html
 css/css-sizing/intrinsic-percent-replaced-016.html
 css/css-sizing/intrinsic-percent-replaced-017.html
+css/css-sizing/intrinsic-percent-replaced-020.html
 css/css-sizing/intrinsic-percent-replaced-021.html
 css/css-sizing/intrinsic-percent-replaced-022.html
 css/css-sizing/intrinsic-percent-replaced-023.html
@@ -11547,6 +11613,7 @@ css/css-sizing/margin-collapse-with-indefinite-block-size-004.html
 css/css-sizing/margin-collapse-with-indefinite-block-size-005.html
 css/css-sizing/nested-flexbox-image-percentage-max-height-computes-as-none.html
 css/css-sizing/ortho-writing-mode-001.html
+css/css-sizing/orthogonal-writing-mode-float-in-inline.html
 css/css-sizing/replaced-aspect-ratio-intrinsic-size-001.html
 css/css-sizing/replaced-aspect-ratio-intrinsic-size-002.html
 css/css-sizing/replaced-aspect-ratio-stretch-fit-001.html

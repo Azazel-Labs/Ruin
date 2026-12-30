@@ -67,6 +67,8 @@ struct FlexItem {
     max_size: Size<Option<f32>>,
     /// The aspect ratio of this item
     aspect_ratio: Option<f32>,
+    /// What there is of this item around the box its aspect ratio is of: its padding and border, if that's its content box
+    around_ratio: Size<f32>,
     /// The cross-alignment of this item
     align_self: AlignSelf,
     /// Whether its width is a form control's own, stretched as `auto` would be (see
@@ -149,6 +151,33 @@ impl FlexItem {
         } else {
             Size::ZERO
         }
+    }
+
+    /// Its minimum and maximum, each passed on through its proportions to a side it's given no size for: a minimum up to
+    /// that side's own maximum, and a maximum down to its minimum.
+    fn transferred_limits(&self) -> [Size<Option<f32>>; 2] {
+        let given = || Size {
+            width: self.size.width.filter(|_| !self.size_style.width.is_auto()),
+            height: self.size.height.filter(|_| !self.size_style.height.is_auto()),
+        };
+        let (min, max) = (self.min_size, self.max_size);
+        let passed = |limit: Size<Option<f32>>| {
+            (limit.maybe_sub(self.around_ratio))
+                .transferred(self.aspect_ratio, given)
+                .maybe_add(self.around_ratio)
+        };
+        let least = min.zip_map(passed(min).maybe_min(max), |own, passed| own.or(passed));
+        [
+            least,
+            max.zip_map(passed(max).maybe_max(least), |own, passed| own.or(passed)),
+        ]
+    }
+
+    /// Its main size, `cross` across, by its proportions, if it has any.
+    fn main_by_ratio(&self, dir: FlexDirection, cross: Option<f32>) -> Option<f32> {
+        let (ratio, cross) = (self.aspect_ratio?, cross? - self.around_ratio.cross(dir));
+        let main = if dir.is_row() { cross * ratio } else { cross / ratio };
+        Some(main + self.around_ratio.main(dir))
     }
 
     /// Returns true if the item is a <https://www.w3.org/TR/css-overflow-3/#scroll-container>
@@ -386,12 +415,20 @@ fn compute_any_flexbox_layout(
     let min_size = style
         .min_size()
         .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
+        .transferred(aspect_ratio, || {
+            style
+                .size()
+                .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
+        })
         .maybe_add(box_sizing_adjustment);
     let max_size = style
         .max_size()
         .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
+        .transferred(aspect_ratio, || {
+            style
+                .size()
+                .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
+        })
         .maybe_add(box_sizing_adjustment);
     let clamped_style_size = if inputs.sizing_mode == SizingMode::InherentSize {
         style

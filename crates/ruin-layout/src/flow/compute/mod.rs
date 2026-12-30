@@ -34,8 +34,10 @@ pub(crate) mod grid;
 
 pub use leaf::compute_leaf_layout;
 mod containment;
+mod replaced;
 pub use containment::size_contained;
 pub use oof::{OofLayoutResult, compute_oof_layout, compute_oof_layout_for_area, resolve_static_offset};
+pub(crate) use replaced::compute_replaced_layout;
 
 pub use self::block::{
     BlockContext, BlockFormattingContext, FloatMark, compute_block_align_content_offset, compute_block_layout,
@@ -248,12 +250,20 @@ fn compute_in_flow_root_layout(
             let min_size = style
                 .min_size()
                 .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-                .maybe_apply_aspect_ratio(aspect_ratio)
+                .transferred(aspect_ratio, || {
+                    style
+                        .size()
+                        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
+                })
                 .maybe_add(box_sizing_adjustment);
             let max_size = style
                 .max_size()
                 .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-                .maybe_apply_aspect_ratio(aspect_ratio)
+                .transferred(aspect_ratio, || {
+                    style
+                        .size()
+                        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
+                })
                 .maybe_add(box_sizing_adjustment);
             let clamped_style_size = style
                 .size()

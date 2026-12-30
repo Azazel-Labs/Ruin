@@ -41,14 +41,8 @@ pub(crate) fn determine_hypothetical_cross_size(
 
         // Sizes transferred through the aspect ratio clamp the hypothetical cross size
         // https://github.com/w3c/csswg-drafts/issues/10997
-        let transferred_min_cross = child
-            .min_size
-            .maybe_apply_aspect_ratio(child.aspect_ratio)
-            .cross(constants.dir);
-        let transferred_max_cross = child
-            .max_size
-            .maybe_apply_aspect_ratio(child.aspect_ratio)
-            .cross(constants.dir);
+        let [transferred_min_cross, transferred_max_cross] =
+            child.transferred_limits().map(|limit| limit.cross(constants.dir));
 
         let child_cross = child
             .size

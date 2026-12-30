@@ -696,7 +696,7 @@ mod props_decl {
             FontVariantCaps(a), FontVariantPosition(a), FontVariantEastAsian(a), FontVariantAlternates(a, b),
             FontVariantNumeric(a), Translate(a), Rotate(a), Scale(a), Display(a), DisplayLayout(a), Appearance(a),
             Position(a), ZIndex(a), Inset(a, b), Width(a), Height(a), MinWidth(a), MinHeight(a), MaxWidth(a),
-            MaxHeight(a), AspectRatio(a), BoxSizing(a), Float(a), Clear(a), Contain(a), ContainerType(a, b),
+            MaxHeight(a), AspectRatio(a), AutoAspectRatio(a), BoxSizing(a), Float(a), Clear(a), Contain(a), ContainerType(a, b),
             ContainerName(a), OverflowX(a), OverflowY(a), Margin(a, b), Padding(a, b), RowGap(a), ColumnGap(a),
             FlexDirection(a), FlexWrap(a), FlexLineCount(a), FlexGrow(a), FlexShrink(a), FlexBasis(a), Order(a),
             JustifyContent(a), AlignContent(a), AlignItems(a), AlignSelf(a), JustifyItems(a), JustifySelf(a),

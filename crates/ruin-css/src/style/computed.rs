@@ -672,6 +672,9 @@ pub struct ComputedStyle {
     pub max_width: Size,
     pub max_height: Size,
     pub aspect_ratio: Option<f32>,
+    /// `aspect-ratio: auto <ratio>`: a picture has its own proportions, if it has any, and `aspect_ratio` is of the
+    /// content box whatever `box-sizing` says.
+    pub aspect_ratio_auto: bool,
     pub box_sizing: BoxSizing,
     pub float: Float,
     pub clear: Clear,
@@ -1090,6 +1093,7 @@ impl ComputedStyle {
             max_width: Size::None,
             max_height: Size::None,
             aspect_ratio: None,
+            aspect_ratio_auto: false,
             box_sizing: BoxSizing::ContentBox,
             float: Float::None,
             clear: Clear::None,

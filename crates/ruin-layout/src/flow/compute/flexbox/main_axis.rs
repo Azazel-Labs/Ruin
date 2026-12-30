@@ -468,14 +468,17 @@ fn intrinsic_main_size(
                         // Clamp the definite cross size by the cross min/max sizes, as
                         // `determine_flex_base_size` does: an item measured wider than its
                         // max-width wraps onto fewer lines and under-reports its height.
-                        let transferred_min_size = item.min_size.maybe_apply_aspect_ratio(item.aspect_ratio);
-                        let transferred_max_size = item.max_size.maybe_apply_aspect_ratio(item.aspect_ratio);
+                        let [transferred_min_size, transferred_max_size] = item.transferred_limits();
                         ckd.set_cross(
                             dir,
                             ckd.cross(dir)
                                 .maybe_clamp(transferred_min_size.cross(dir), transferred_max_size.cross(dir)),
                         );
-                        if item.align_self == AlignSelf::STRETCH && ckd.cross(dir).is_none() {
+                        let definite = !constants.is_wrap && constants.has_definite_cross_size;
+                        if item.align_self == AlignSelf::STRETCH
+                            && ckd.cross(dir).is_none()
+                            && (item.aspect_ratio.is_none() || definite)
+                        {
                             ckd.set_cross(dir, cross_axis_available_space.into_option());
                         }
                         ckd
@@ -496,10 +499,7 @@ fn intrinsic_main_size(
 
                     // A known cross size is transferred through the item's aspect-ratio
                     // and floors the measured content size
-                    let transferred_main_size = item
-                        .aspect_ratio
-                        .zip(child_known_dimensions.cross(dir))
-                        .map(|(ratio, cross)| if constants.is_row { cross * ratio } else { cross / ratio });
+                    let transferred_main_size = item.main_by_ratio(dir, child_known_dimensions.cross(dir));
 
                     let inner_main_size = measured_main_size.maybe_max(transferred_main_size);
 
