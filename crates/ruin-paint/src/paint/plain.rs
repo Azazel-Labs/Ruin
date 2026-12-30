@@ -175,14 +175,11 @@ impl<'a> Builder<'a> {
         let Plain {
             still, boxes, unset, ..
         } = self.plain;
-        if !still
-            || !boxes
-            || !bc.drawn_plain()
-            || !(unset || !self.media.sets(b.node))
-            || self.canvas.root == Some(b.node)
-        {
+        if !still || !boxes || !bc.drawn_plain() || !(unset || !self.media.sets(b.node)) {
             return None;
         }
+        // What draws the page's canvas is never drawn plain, and another element drawing it now is a rebuild.
+        debug_assert!(self.canvas.root != Some(b.node));
         let (found, style) = self.plain_style(b.node)?;
         (found & BOX != 0).then_some(style)
     }

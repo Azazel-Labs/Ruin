@@ -640,20 +640,19 @@ impl<'a> Cascader<'a> {
             None
         } else if let Some(inline) = inline {
             let mut h = FastHasher::default();
+            let pair = |a: u32, b: u32| (u64::from(a) << 32) | u64::from(b);
             // By the set's index when there's one: hashing and comparing it is cheaper than its rules.
             if set == NO_SET {
                 s.matched.hash(&mut h);
-            } else {
-                set.hash(&mut h);
             }
+            h.write_u64(pair(parent.0, set));
             // Most elements have no `style` attribute: they hash as they did before there was one to hash.
             if !inline.is_empty() {
                 inline.hash(&mut h);
             }
-            parent.0.hash(&mut h);
             let root = (styles.root.font_size.to_bits(), styles.root.line_height.to_bits());
-            root.hash(&mut h);
-            (cq.0.to_bits(), cq.1.to_bits()).hash(&mut h);
+            h.write_u64(pair(root.0, root.1));
+            h.write_u64(pair(cq.0.to_bits(), cq.1.to_bits()));
             let hash = h.finish();
             if s.shared.is_empty() {
                 s.shared.resize(SHARED_SLOTS, Shared::default());
@@ -661,15 +660,16 @@ impl<'a> Cascader<'a> {
             s.shared_clock += 1;
             let ways_at = (hash as usize) % (SHARED_SLOTS / SHARED_WAYS) * SHARED_WAYS;
             // A style of an element's place among its siblings is shared only by elements in the same place.
-            let place = s.shared[ways_at..ways_at + SHARED_WAYS]
-                .iter()
-                .any(|e| e.hash == hash && e.siblings.is_some())
-                .then(|| s.siblings.of(tree, node));
+            let place = (styles.tree_counting
+                && s.shared[ways_at..ways_at + SHARED_WAYS]
+                    .iter()
+                    .any(|e| e.hash == hash && e.siblings.is_some()))
+            .then(|| s.siblings.of(tree, node));
             let ways = &mut s.shared[ways_at..ways_at + SHARED_WAYS];
             let found = ways.iter_mut().find(|e| {
-                e.style.is_some()
-                    && e.hash == hash
-                    && e.siblings.is_none_or(|at| Some(at) == place)
+                e.hash == hash
+                    && e.style.is_some()
+                    && (e.siblings.is_none() || e.siblings == place)
                     && e.parent == Some(parent)
                     && e.root == root
                     && e.cq == cq
@@ -680,8 +680,8 @@ impl<'a> Cascader<'a> {
             });
             // One on its way out has a style of the time, as one with samples does.
             let leaves = |id: &StyleId| {
-                let was = styles.id(node).filter(|_| styles.leaving);
-                was.is_some_and(|was| styles.style(*id).leaves_from(styles.style(was)))
+                let was = |was| styles.style(*id).leaves_from(styles.style(was));
+                styles.leaving && styles.id(node).is_some_and(was)
             };
             // `display: contents` isn't the same for every element.
             let names = self.names;

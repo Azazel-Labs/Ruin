@@ -551,11 +551,9 @@ pub struct Styles {
     /// How many hold each style in `slab`: elements, and what a restyle keeps to share or compare. Counted
     /// plainly: a restyle of thousands of elements takes and lets go of a style for each.
     refs: Vec<u32>,
-    /// Whether each style in `slab` makes an element take part in counters or quotes (see [`counted`]), worked
-    /// out once as it's added rather than read from the style for every element that holds it.
-    counted: Vec<bool>,
-    /// Whether each style in `slab` replaces what it styles with an image, as `counted` says of counters.
-    replaces: Vec<bool>,
+    /// What few of the styles in `slab` do, a bit for each: [`COUNTED`] and [`REPLACES`]. Worked out once as a style is
+    /// added rather than read from it for every element that holds it.
+    rare: Vec<u8>,
     /// Whether any style in `slab` ever did, so that a page with none asks no further.
     replacing: bool,
     free: Vec<u32>,
@@ -796,6 +794,12 @@ enum Styled {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct StyleId(u32);
 
+/// Of a style: it makes an element take part in counters or quotes (see [`counted`]).
+const COUNTED: u8 = 1;
+
+/// Of a style: it replaces what it styles with an image ([`Content::replacement`]).
+const REPLACES: u8 = 2;
+
 /// A node slot without a style.
 const NO_STYLE: u32 = u32::MAX;
 
@@ -864,32 +868,29 @@ impl Styles {
     #[doc(hidden)]
     #[inline]
     pub fn shows_image(&self, node: NodeId) -> bool {
-        self.replacing && self.id(node).is_some_and(|s| self.replaces[s.0 as usize])
+        self.replacing && self.id(node).is_some_and(|s| self.rare[s.0 as usize] & REPLACES != 0)
     }
 
-    /// Whether `style` replaces what it styles with an image, for `replaces`.
-    fn is_replacing(&mut self, style: &ComputedStyle) -> bool {
+    /// What `style` does that few do, for `rare`.
+    fn rare(&mut self, style: &ComputedStyle) -> u8 {
         let replaces = style.content.replacement().is_some();
         self.replacing |= replaces;
-        replaces
+        (u8::from(counted(style)) * COUNTED) | (u8::from(replaces) * REPLACES)
     }
 
     /// Stores `style`, held once.
     fn add(&mut self, style: ComputedStyle) -> StyleId {
         self.skipping |= style.content_visibility() != ContentVisibility::Visible;
+        let rare = self.rare(&style);
         match self.free.pop() {
             Some(i) => {
-                self.counted[i as usize] = counted(&style);
-                let replaces = self.is_replacing(&style);
-                self.replaces[i as usize] = replaces;
+                self.rare[i as usize] = rare;
                 self.slab[i as usize] = style;
                 self.refs[i as usize] = 1;
                 StyleId(i)
             }
             None => {
-                self.counted.push(counted(&style));
-                let replaces = self.is_replacing(&style);
-                self.replaces.push(replaces);
+                self.rare.push(rare);
                 self.slab.push(style);
                 self.refs.push(1);
                 StyleId(self.slab.len() as u32 - 1)
@@ -903,9 +904,7 @@ impl Styles {
         match old {
             Some(id) if self.refs[id.0 as usize] == 1 => {
                 self.skipping |= style.content_visibility() != ContentVisibility::Visible;
-                self.counted[id.0 as usize] = counted(&style);
-                let replaces = self.is_replacing(&style);
-                self.replaces[id.0 as usize] = replaces;
+                self.rare[id.0 as usize] = self.rare(&style);
                 self.slab[id.0 as usize] = style;
                 id
             }
@@ -922,7 +921,7 @@ impl Styles {
     pub fn forget(&mut self, node: NodeId) {
         self.not_contextual(node);
         if let Some(old) = self.take(node) {
-            if self.replacing && self.replaces[old.0 as usize] {
+            if self.rare[old.0 as usize] & REPLACES != 0 {
                 self.natural_sizes.remove(&node);
             }
             self.release(old);
@@ -963,14 +962,24 @@ impl Styles {
     }
 
     /// Takes `node` out of the elements in counters and quotes, looking in the set only when its slot may be there.
+    #[inline(always)]
     fn not_contextual(&mut self, node: NodeId) {
-        let (word, bit) = (node.index() / 64, 1u64 << (node.index() % 64));
-        if let Some(w) = self.contextual_slots.get_mut(word)
-            && *w & bit != 0
+        let bit = 1u64 << (node.index() % 64);
+        if self
+            .contextual_slots
+            .get(node.index() / 64)
+            .is_some_and(|w| w & bit != 0)
         {
-            *w &= !bit;
-            self.contextual.remove(&node);
+            self.leave_context(node);
         }
+    }
+
+    /// Takes `node`, whose slot may be there, out of the elements in counters and quotes.
+    #[cold]
+    #[inline(never)]
+    fn leave_context(&mut self, node: NodeId) {
+        self.contextual_slots[node.index() / 64] &= !(1u64 << (node.index() % 64));
+        self.contextual.remove(&node);
     }
 
     /// Elements that participate in generated counter or quotation evaluation.
@@ -979,24 +988,41 @@ impl Styles {
     }
 
     fn set(&mut self, node: NodeId, style: Option<StyleId>) {
-        if style.is_some_and(|s| self.counted[s.0 as usize]) {
-            let (word, bit) = (node.index() / 64, 1u64 << (node.index() % 64));
-            if word >= self.contextual_slots.len() {
-                self.contextual_slots.resize(word + 1, 0);
-            }
-            self.contextual_slots[word] |= bit;
-            self.contextual.insert(node);
-        } else {
-            self.not_contextual(node);
+        let rare = style.map_or(0, |s| self.rare[s.0 as usize]);
+        if rare != 0 {
+            self.set_rare(node, rare);
         }
-        if self.replacing && style.is_some_and(|s| self.replaces[s.0 as usize]) {
-            self.replaced.push(node);
+        if rare & COUNTED == 0 {
+            self.not_contextual(node);
         }
         let i = node.index();
         if i >= self.by_slot.len() {
-            self.by_slot.resize(i + 1, NO_STYLE);
+            self.grow_slots(i + 1);
         }
         self.by_slot[i] = style.map_or(NO_STYLE, |s| s.0);
+    }
+
+    /// Notes that `node` has a style that does what `rare` says.
+    #[cold]
+    #[inline(never)]
+    fn set_rare(&mut self, node: NodeId, rare: u8) {
+        if rare & COUNTED != 0 {
+            let word = node.index() / 64;
+            if word >= self.contextual_slots.len() {
+                self.contextual_slots.resize(word + 1, 0);
+            }
+            self.contextual_slots[word] |= 1u64 << (node.index() % 64);
+            self.contextual.insert(node);
+        }
+        if rare & REPLACES != 0 {
+            self.replaced.push(node);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn grow_slots(&mut self, len: usize) {
+        self.by_slot.resize(len, NO_STYLE);
     }
 
     /// The style the outermost elements inherit from.
