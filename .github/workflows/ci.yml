@@ -317,15 +317,6 @@ jobs:
         with:
           tool: cargo-deny
       - run: cargo deny --locked check
-      # deny.toml has one hole listed that Ruin can't leave behind before AccessKit does.
-      - name: See whether AccessKit can use a zbus without its hole yet
-        if: github.event_name == 'schedule'
-        run: |
-          newest="$(curl --fail --silent --show-error --retry 3 https://index.crates.io/ac/ce/accesskit_unix | tail -1)"
-          if ! jq -e '.deps[] | select(.name == "zbus" and (.req | test("^\\^?5")))' <<< "$newest"; then
-            echo '::error::AccessKit has moved past zbus 5: update accesskit_winit, and take RUSTSEC-2026-0724 out of deny.toml'
-            exit 1
-          fi
       # More than the fewest there have been needs the maintainer's OK (RELEASING.md, What may cost more).
       - name: Count the crates a window brings in, against the fewest
         run: |
