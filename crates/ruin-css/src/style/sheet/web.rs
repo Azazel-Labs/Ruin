@@ -111,16 +111,25 @@ fn value<'a>(toks: &[Token<'a>]) -> Option<Tok<'a>> {
     (rest.next() == Some(Tok::Colon)).then(|| rest.next()).flatten()
 }
 
-/// Where the declaration at the start of `toks` ends, or `None` when it's the selector of a rule.
-fn end(toks: &[Token<'_>]) -> Option<usize> {
+/// Where the declaration that starts at `from` ends, or `None` when it's the selector of a rule. `rule` is where the `{` of
+/// the last one of those is: all before it is of that rule, and isn't read again.
+fn end(toks: &[Token<'_>], from: usize, rule: &mut usize) -> Option<usize> {
+    if from < *rule {
+        return None;
+    }
     let mut depth = 0i32;
-    for (i, t) in toks.iter().enumerate() {
+    for (i, t) in toks.iter().enumerate().skip(from) {
+        #[cfg(test)]
+        tests::READ.set(tests::READ.get() + 1);
         match t.tok {
             Tok::LParen | Tok::Function(_) | Tok::LBracket => depth += 1,
             Tok::RParen | Tok::RBracket => depth -= 1,
             Tok::Semicolon if depth <= 0 => return Some(i),
             Tok::RBrace => return Some(i),
-            Tok::LBrace => return None,
+            Tok::LBrace => {
+                *rule = i;
+                return None;
+            }
             _ => {}
         }
     }
@@ -142,7 +151,7 @@ pub(super) fn standard(toks: Vec<Token<'_>>) -> Vec<Token<'_>> {
     let mut out = Vec::with_capacity(toks.len());
     let (mut starts, mut depth) = (true, 0u32);
     let mut reading = Value::Plain;
-    let mut i = 0;
+    let (mut i, mut rule) = (0, 0);
     while i < toks.len() {
         let mut t = toks[i];
         match t.tok {
@@ -176,9 +185,9 @@ pub(super) fn standard(toks: Vec<Token<'_>>) -> Vec<Token<'_>> {
                     // One in parentheses is asked for: the answer is that Ruin hasn't got it.
                     if idle
                         && depth == 0
-                        && let Some(n) = end(&toks[i..])
+                        && let Some(n) = end(&toks, i, &mut rule)
                     {
-                        i += n;
+                        i = n;
                         continue;
                     }
                     reading = Value::of(&name);
@@ -208,6 +217,11 @@ pub(super) fn standard(toks: Vec<Token<'_>>) -> Vec<Token<'_>> {
 mod tests {
     use crate::dom::{Atoms, Diagnostic, SourceId};
     use crate::style::sheet::{InlineScratch, Origin, Place, StyleSheet, parse_inline_into, parse_sheet_at};
+
+    thread_local! {
+        /// How many tokens `end` has read.
+        pub(super) static READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
 
     fn read(css: &str, web: bool) -> (StyleSheet, Vec<Diagnostic>) {
         let mut diags = Vec::new();
@@ -384,6 +398,26 @@ mod tests {
             "(-webkit-a:(-webkit-b:(-webkit-c:",
         ] {
             read(css, true);
+        }
+    }
+
+    /// A longer sheet takes work by its length, whatever is in it.
+    #[test]
+    fn a_long_sheet_is_read_once() {
+        for part in [
+            "-webkit-user-drag:[;",
+            "-webkit-user-drag:(;",
+            "-webkit-user-drag:a",
+            "-webkit-user-drag:];",
+            "-webkit-user-drag:x{",
+            "-webkit-user-drag:[;{",
+        ] {
+            for end in ["", "{", "}", "{color:red}"] {
+                let n = 2000;
+                READ.set(0);
+                read(&(part.repeat(n) + end), true);
+                assert!(READ.get() <= 10 * n, "{part} and {end}: {}", READ.get());
+            }
         }
     }
 
