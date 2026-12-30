@@ -251,10 +251,10 @@ fn corner_radius_interpolates_before_overlap_reduction_and_keeps_color_tracks() 
             still.element_by_id("p").unwrap(),
             "style",
             Some(&format!(
-                "border-radius: {}px; background-color: rgb({}% 0% {}%); transition: none",
+                "border-radius: {}px; background-color: color(srgb {} 0 {}); transition: none",
                 64.0 * (1.0 - time),
-                100.0 * (1.0 - time),
-                100.0 * time
+                1.0 - time,
+                time
             )),
         );
         let expected = still.frame(viewport());
