@@ -117,3 +117,15 @@ fn boxes_after_one_placed_against_the_page_are_drawn_over_it_as_the_page_changes
         step(&mut doc, |d| d.remove(glow).unwrap());
     }
 }
+
+/// A block pulled up past all that's over it in its own box is under the text of the block before that box.
+#[test]
+fn a_block_pulled_out_of_its_box_does_not_cover_the_text_before_it() {
+    let html = "<html><head><style>div > div { height: 20px; background: blue } div > div + div { margin-top: -40px }</style>\
+        </head><body><p style='margin: 0'>Text</p><div><div></div><div></div></div></body></html>";
+    let mut doc = Document::from_html("pulled.html", html);
+    step(&mut doc, |_| {});
+    let cmds = &doc.current().unwrap().display_list.cmds;
+    let last = |f: fn(&Cmd) -> bool| cmds.iter().rposition(f).unwrap();
+    assert!(last(|c| matches!(c, Cmd::Glyphs { .. })) > last(|c| matches!(c, Cmd::Fill { .. })));
+}

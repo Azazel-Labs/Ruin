@@ -67,15 +67,22 @@ impl Walk<'_> {
     }
 
     /// Whether the first block in `n`, or the first in that and so on, has a negative margin at its top, which may be `n`'s
-    /// own; or the last ones at their bottoms.
+    /// own; or the last ones at their bottoms. Or any in `n` has one at its top, which may be more than all that's over it.
     fn pulls_out(&self, mut n: flow::NodeId, last: bool) -> bool {
         let boxes = self.boxes;
-        for _ in 0..DEEPEST {
+        for depth in 0..DEEPEST {
             if boxes.style(n).display != flow::Display::Block || matches!(boxes.kind(n), Kind::Text(_)) {
                 return false;
             }
             let kids = boxes.kids_of(n);
             let in_flow = |k: &&flow::NodeId| !boxes.out_of_flow(**k);
+            if depth == 0
+                && !last
+                && (kids.iter().filter(in_flow))
+                    .any(|&k| !matches!(boxes.kind(k), Kind::Text(_)) && negative(boxes.style(k).margin.top))
+            {
+                return true;
+            }
             let next = match last {
                 true => kids.iter().rev().find(in_flow),
                 false => kids.iter().find(in_flow),
