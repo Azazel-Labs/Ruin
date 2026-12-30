@@ -77,7 +77,7 @@ def wrong(name, game):
     if name == "unreal":
         plugin = os.path.join(game, "Plugins", "RuinUnreal")
         if out := missing(plugin, "RuinUnreal.uplugin", "Shaders/Private/RuinPaintMath.ush", "Source/RuinUnreal",
-                          "Rust/ruin-emoji/OFL.txt"):
+                          "Rust/ruin-emoji/OFL.txt") or missing(game, "Pages/first_page.html"):
             return out
         # Unreal's own build does the rest.
         return run("cargo", "check", "--locked", "--quiet", cwd=os.path.join(plugin, "Rust")).returncode and "doesn't compile"
@@ -91,6 +91,7 @@ def wrong(name, game):
     if name == "lumina":
         demo = "Engine/Applications/RuinDemo/"
         return missing(game, demo + "RuinDemo.Build.cs", demo + "NotoColorEmoji-OFL.txt",
+                       demo + "FirstPage/FirstPage.h", demo + "FirstPage/first_page.html",
                        demo + "Ruin/crates/ruin-capi/include/ruin.h",
                        demo + "Ruin/target/release/" + LIBRARY.format("ruin_capi"))
     if name == "godot":

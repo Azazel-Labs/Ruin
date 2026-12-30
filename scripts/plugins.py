@@ -181,6 +181,9 @@ class Bundle:
         elif os.path.exists(example):
             os.makedirs(self.path("first-page"))
             shutil.copyfile(example, self.path("first-page", "first_page.rs"))
+        elif self.name == "unreal":
+            # The page alone: what shows it is a Blueprint, which the readme says how to make.
+            os.makedirs(self.path("first-page"))
         if os.path.isdir(self.path("first-page")):
             shutil.copyfile(os.path.join(ROOT, "plugins", "first-page", "page.html"), self.path("first-page", "page.html"))
         for name, value in {"version": self.version, "rust": self.rust}.items():

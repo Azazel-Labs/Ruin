@@ -115,11 +115,28 @@ file shows at once.
 - **A wrong name is a warning in the log,** with its line and what to write:
   ``shop.html:3:4: `golds`: AShop has no Golds. Did you mean Gold?``
 - **`ERuinPage::Menu`** shows the cursor and takes the mouse, the keyboard and the gamepad until it closes. `ERuinPage::Hud`, the
-  default, leaves them to the game.
+  default, leaves them to the game, and has a click only where it shows something. `ERuinPage::Watch` has not even that.
 
 A page [in the world](#pages-in-the-world) binds the same way, `Panel->GetView()->Bind(this)`, and so does a view of your own. Bind another object
 later, the next shop's say, and the page opens again with that one's values.
 [docs/binding.md](../../docs/binding.md) has everything markup can say. To see the shop, play the project with `-RuinShop`.
+
+## Several pages
+
+A HUD can be as many pages as you like, over one another and over Unreal's own widgets, each as big as the screen. A click goes to
+the one in front that shows something there, and through all of them to what's behind. `SetTakes` says what a page keeps:
+
+- **`ERuinTakes::Shown`**, the default: the mouse and touches where it shows something, and all over it when its `html` or `body`
+  has a background or a modal dialog is open. An element with `pointer-events: none` lets them by.
+- **`ERuinTakes::Everywhere`**: the mouse and touches anywhere on it, and every key from the pages behind it, as a window does.
+  It's a `Menu`'s.
+- **`ERuinTakes::Nothing`**: it hears everything, and keeps none of it from what's behind it.
+
+A button can have a key: `<button accesskey="m pad:select">Map</button>` is pressed with M and with Select. Any page on the screen
+hears its keys while the game has the keyboard, so a HUD of three pages hears them as one page would, and the game doesn't get
+a key that a page had a use for. They come through the viewport's `OnOverrideInputKey`: a handler of your own that's there
+before the first page is asked first, and one that you bind later takes their place, so call the view's `AccessKey` from it.
+[docs/input.md](../../docs/input.md#a-key-for-a-button-accesskey) has the names of the keys.
 
 ## Building
 
@@ -650,9 +667,11 @@ channel. The test logs one line with each frame's numbers, `RUIN SELFTEST: PASS 
 The game leaves with 0 when all passed and 1 when not. A script does well to look for `RUIN SELFTEST: PASS` too: a game that's
 stopped before its checks may leave with 0.
 
-It binds a page to an object with a member and a function of every kind, points at pages on panels in the world, flat and curved, and presses their buttons with the pointer and a gamepad, and
-works a lever, a button and a gauge that the game draws. `-RuinPanels` does only that, and needs no graphics card: run it
-with `-nullrhi`, and look for `RUIN PANELS: PASS` and an exit status of 0.
+It binds a page to an object with a member and a function of every kind, points at pages on panels in the world, flat and curved,
+and presses their buttons with the pointer and a gamepad, and works a lever, a button and a gauge that the game draws.
+`-RuinPanels` does only that, and needs no graphics card: run it with `-nullrhi`, and look for `RUIN PANELS: PASS` and an exit
+status of 0. Without `-nullrhi` it also lays pages over one another and over a widget of Unreal's, and clicks and presses keys to
+see whose each is.
 
 All but the inspector's comparisons also replay each page into larger RGBA8 and BGRA8 surfaces with an offset, an interior
 host clip and existing background pixels. They compare against a replay with the same clip/background at the

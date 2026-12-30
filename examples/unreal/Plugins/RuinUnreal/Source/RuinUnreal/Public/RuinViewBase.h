@@ -43,8 +43,11 @@ enum class ERuinPage : uint8
 {
 	/** Shown over the game, which keeps the mouse, the keyboard and the gamepad. */
 	Hud,
-	/** Shows the cursor, and has the mouse, the keyboard and the gamepad until it's closed. */
+	/** Shows the cursor, and has the mouse, the keyboard and the gamepad until it's closed: a click beside what it shows is
+	 * still the page's. */
 	Menu,
+	/** Shown over the game as Hud is, and keeps nothing from it, not even a click on what it shows. */
+	Watch,
 };
 
 /** What a shape on a page is. */
@@ -246,6 +249,10 @@ public:
 	virtual bool PadInput(int32 Button, bool bDown) { return false; }
 	virtual bool AxisInput(int32 Axis, float Value) { return false; }
 	virtual void PadDevice(const FString& Device) {}
+	/** Which of ERuinTakes the page keeps. */
+	virtual void TakesInput(int32 Which) {}
+	/** Presses the button whose `accesskey` this is, whoever has the focus: a key, or with Button from 0 a gamepad's. */
+	virtual bool AccessKeyInput(const FString& Key, int32 Button, int32 Mods) { return false; }
 	virtual bool TextInput(const FString& Text) { return false; }
 	/** Shows Text at the caret of the field being typed in, not typed yet, as an input method composes it, with the part from
 	 * Start to End selected. TextInput types it, in its place, and an empty Text takes it back. */
@@ -305,6 +312,11 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Ruin", meta = (DefaultToSelf = "Game"))
 	static URuinViewBase* ShowPage(UObject* Game, const FString& Page, ERuinPage Kind = ERuinPage::Hud);
+	/** What the page keeps from the game, from Unreal's own widgets and from the pages behind it. */
+	UFUNCTION(BlueprintCallable, Category = "Ruin")
+	void SetTakes(ERuinTakes InTakes);
+	UFUNCTION(BlueprintPure, Category = "Ruin")
+	ERuinTakes GetTakes() const { return Takes; }
 	/** Takes the page off the screen, and gives the game back the input that a menu took. */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
 	void Close();
@@ -370,6 +382,10 @@ public:
 		return KeyOrPadInput(Key, Character, !bDown ? ERuinPress::Up : bRepeat ? ERuinPress::Held : ERuinPress::Down, Mods);
 	}
 	bool StickInput(const FKey& Key, float Value);
+	/** Presses the button whose `accesskey` is this key or gamepad button, as `<button accesskey="m pad:select">Map</button>`,
+	 * and nothing else. Pages that AddToViewport and ShowPage show hear theirs by themselves; this is for one that's shown another
+	 * way. Returns whether the page has one. */
+	bool AccessKey(const FKey& Key, int32 Mods = 0);
 	/**
 	 * The player has a gamepad in their hands, for a page that isn't sent all they press on it: a HUD, or a menu whose game
 	 * keeps some buttons for itself. Its pictures of buttons (`pad:south`) are that gamepad's until the page gets a key or
@@ -471,6 +487,8 @@ public:
 	/** Shows the page over the game, filling the viewport. */
 	void AddToViewport(UGameViewportClient* Viewport, int32 ZOrder = 10);
 	void RemoveFromViewport();
+	/** The viewport it was added to, or none. */
+	UGameViewportClient* GetShownIn() const { return ShownIn.Get(); }
 	/** The slot's presentation/capture target, if allocated. Ordinary direct Slate drawing needs none. */
 	UTextureRenderTarget2D* GetTarget(int32 Slot = 0) const;
 	EMouseCursor::Type GetCursor() const { return Cursor; }
@@ -488,6 +506,7 @@ private:
 	bool bDirectSlate = false;
 	bool bMipmaps = false;
 	bool bInWorld = false;
+	ERuinTakes Takes = ERuinTakes::Shown;
 	bool bFollowUserSettings = true;
 	float FieldsFrom = 48.0f;
 	float FieldsZoomedFrom = 20.0f;

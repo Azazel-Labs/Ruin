@@ -36,6 +36,19 @@ enum class ERuinAlpha : uint8
 	Transparent,
 };
 
+/** What a page keeps from what's behind it: the game, Unreal's own widgets and other pages. */
+UENUM(BlueprintType)
+enum class ERuinTakes : uint8
+{
+	/** The mouse and touches where it shows something, and all over it when its html or body has a background or a modal
+	 * dialog is open. */
+	Shown,
+	/** The mouse and touches anywhere on it, and every key from the pages behind it, as a window does. */
+	Everywhere,
+	/** Nothing. It hears all that comes to it, and so does what's behind it. */
+	Nothing,
+};
+
 /** What a call that sets something did. */
 UENUM(BlueprintType)
 enum class ERuinChange : uint8

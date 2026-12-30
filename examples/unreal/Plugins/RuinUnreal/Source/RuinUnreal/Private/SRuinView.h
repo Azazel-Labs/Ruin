@@ -15,6 +15,9 @@
 class FRuinInputMethod;
 class URuinViewBase;
 
+/** What a pointer did, for SRuinView::PointedAt. */
+enum class ERuinPointed : uint8 { Moved, Down, Up, Wheel };
+
 class SRuinView : public SPanel
 {
 public:
@@ -53,7 +56,21 @@ public:
 	virtual bool SupportsKeyboardFocus() const override { return true; }
 	virtual FCursorReply OnCursorQuery(const FGeometry& MyGeometry, const FPointerEvent& CursorEvent) const override;
 
+	URuinViewBase* GetView() const { return Owner.Get(); }
+	/** Whether it was drawn in the last frame, over this viewport. */
+	bool IsShownIn(const FViewport* Viewport) const;
+	/** When it was last painted, counting all pages: what's painted later is in front. */
+	uint64 PaintedAt() const { return Painted; }
+	/** Before Slate looks for what's under a pointer: the page is there for it where it takes it. Elsewhere it's told here, unless
+	 * something holds the pointer: a page wants to know of a press beside an open menu, and one that only watches of all of it. */
+	void PointedAt(const FPointerEvent& Event, ERuinPointed What, bool bHeld);
+
 private:
+	/** Whether the page takes a pointer there, on the screen. */
+	bool Takes(const FGeometry& Geometry, const FVector2D& Place) const;
+	bool Tell(int32 Phase, const FVector2D& At, const FKey& Button);
+	static int32 MouseButton(const FKey& Button);
+	bool Wheel(const FVector2D& At, const FPointerEvent& Event);
 	FReply Pointer(int32 Phase, const FGeometry& MyGeometry, const FPointerEvent& MouseEvent);
 	bool Touch(int32 Phase, const FGeometry& MyGeometry, const FPointerEvent& TouchEvent);
 	bool Key(const FKeyEvent& InKeyEvent, bool bDown);
@@ -70,6 +87,16 @@ private:
 	TSharedPtr<FRuinInputMethod> InputMethod;
 	/** The fingers on the page, by Slate's numbers. One it didn't take is the game's. */
 	TSet<int32> Fingers;
+	/** Those a page that keeps nothing is told of all the same. */
+	TSet<int32> Watched;
+	/** Which of the mouse's buttons went down beside what the page takes, a bit each: it's told when they come up. */
+	uint32 PressedBeside = 0;
+	/** How it was last painted, to put it back where it was among what's under a pointer. */
+	mutable FHittestGrid* Grid = nullptr;
+	mutable int32 GridLayer = 0;
+	mutable int32 GridUser = INDEX_NONE;
+	mutable uint64 Painted = 0;
+	mutable uint64 PaintedFrame = 0;
 	double LastTick = -1.0;
 	/** The page's time, in seconds. */
 	double Clock = 0.0;

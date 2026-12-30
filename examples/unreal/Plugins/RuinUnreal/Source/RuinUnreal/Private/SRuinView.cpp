@@ -1,12 +1,16 @@
 #include "SRuinView.h"
 
+#include "Engine/GameViewportClient.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Framework/Application/SlateUser.h"
+#include "Input/HittestGrid.h"
 #include "Layout/ArrangedChildren.h"
 #include "Misc/App.h"
 #include "Rendering/DrawElements.h"
 
 #include "RuinInputMethod.h"
+#include "RuinPages.h"
 #include "RuinViewBase.h"
 #include "RuinSlateDraw.h"
 #include "Widgets/SWindow.h"
@@ -22,6 +26,7 @@ void SRuinView::Construct(const FArguments& InArgs, URuinViewBase* InOwner)
 	SetCanTick(true);
 	ForceVolatile(InOwner->IsDirectSlate());
 	InputMethod = MakeShared<FRuinInputMethod>(InOwner);
+	RuinPages::Add(SharedThis(this));
 }
 
 SRuinView::~SRuinView()
@@ -83,6 +88,18 @@ int32 SRuinView::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeomet
 {
 	URuinViewBase* View = Owner.Get();
 	if (!View) { return LayerId; }
+	static uint64 Paints = 0;
+	Painted = ++Paints;
+	PaintedFrame = GFrameCounter;
+	Grid = &Args.GetHittestGrid();
+	GridLayer = LayerId;
+	GridUser = Grid->GetUserIndex();
+	if (FSlateApplication::IsInitialized() && !HasMouseCapture()
+		&& !Takes(AllottedGeometry, FVector2D(FSlateApplication::Get().GetCursorPos())))
+	{
+		// Slate looks at what's under a mouse that stands still too.
+		Grid->RemoveWidget(this);
+	}
 	const FVector2f Size(AllottedGeometry.GetLocalSize());
 	const FVector2f Origin(AllottedGeometry.LocalToAbsolute(FVector2f::ZeroVector));
 	const FVector2f Right(AllottedGeometry.LocalToAbsolute(FVector2f(Size.X, 0)));
@@ -139,6 +156,114 @@ int32 SRuinView::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeomet
 	return LayerId;
 }
 
+bool SRuinView::Takes(const FGeometry& Geometry, const FVector2D& Place) const
+{
+	URuinViewBase* View = Owner.Get();
+	if (!View || !Geometry.IsUnderLocation(Place)) { return false; }
+	const FVector2D At = Geometry.AbsoluteToLocal(Place);
+	return View->PointerMeets((float)At.X, (float)At.Y);
+}
+
+bool SRuinView::IsShownIn(const FViewport* Viewport) const
+{
+	const URuinViewBase* View = Owner.Get();
+	const UGameViewportClient* Shown = View ? View->GetShownIn() : nullptr;
+	return Shown && Shown->Viewport == Viewport && GFrameCounter - PaintedFrame <= 1;
+}
+
+void SRuinView::PointedAt(const FPointerEvent& Event, ERuinPointed What, bool bHeld)
+{
+	URuinViewBase* View = Owner.Get();
+	// One that's hidden keeps its last place. One that's out of its window has no grid any more.
+	if (!View || !Grid || GFrameCounter - PaintedFrame > 1 || !FSlateApplication::Get().FindWidgetWindow(AsShared())) { return; }
+	const FGeometry& Geometry = GetTickSpaceGeometry();
+	const FVector2D Place(Event.GetScreenSpacePosition());
+	const bool bTakes = Takes(Geometry, Place);
+	if (bTakes != Grid->ContainsWidget(this))
+	{
+		if (bTakes)
+		{
+			const int32 User = Grid->GetUserIndex();
+			Grid->SetUserIndex(GridUser);
+			Grid->AddWidget(this, 0, GridLayer, GetProxyHandle().GetWidgetSortOrder());
+			Grid->SetUserIndex(User);
+		}
+		else { Grid->RemoveWidget(this); }
+	}
+	const FVector2D At = Geometry.AbsoluteToLocal(Place);
+	const bool bWatches = View->GetTakes() == ERuinTakes::Nothing;
+	const bool bThere = !bHeld && !bTakes && Geometry.IsUnderLocation(Place);
+	if (Event.IsTouchEvent())
+	{
+		const int32 Finger = (int32)Event.GetPointerIndex();
+		if (What == ERuinPointed::Down && bThere)
+		{
+			View->TouchInput(1, Finger, (float)At.X, (float)At.Y, Event.GetTouchForce());
+			if (bWatches) { Watched.Add(Finger); }
+			// The game's, wherever it goes from here.
+			else { View->TouchInput(3, Finger, (float)At.X, (float)At.Y, 0.0f); }
+		}
+		else if (Watched.Contains(Finger) && What != ERuinPointed::Down)
+		{
+			View->TouchInput(What == ERuinPointed::Up ? 2 : 0, Finger, (float)At.X, (float)At.Y, Event.GetTouchForce());
+			if (What == ERuinPointed::Up) { Watched.Remove(Finger); }
+		}
+		return;
+	}
+	const uint32 Bit = 1u << MouseButton(Event.GetEffectingButton());
+	switch (What)
+	{
+	case ERuinPointed::Moved:
+		if (bThere) { Tell(0, At, FKey()); }
+		break;
+	case ERuinPointed::Down:
+		if (bThere)
+		{
+			PressedBeside |= Bit;
+			Tell(1, At, Event.GetEffectingButton());
+		}
+		break;
+	case ERuinPointed::Up:
+		// The game may hold the mouse since.
+		if (PressedBeside & Bit)
+		{
+			PressedBeside &= ~Bit;
+			Tell(2, At, Event.GetEffectingButton());
+		}
+		break;
+	case ERuinPointed::Wheel:
+		if (bThere && bWatches) { Wheel(At, Event); }
+		break;
+	}
+}
+
+/** Its number for the page: 0 for the left one, and for none. */
+int32 SRuinView::MouseButton(const FKey& Button)
+{
+	return Button == EKeys::RightMouseButton ? 1
+		: Button == EKeys::MiddleMouseButton ? 2
+		: Button == EKeys::ThumbMouseButton ? 3
+		: Button == EKeys::ThumbMouseButton2 ? 4
+		: 0;
+}
+
+bool SRuinView::Tell(int32 Phase, const FVector2D& At, const FKey& Button)
+{
+	URuinViewBase* View = Owner.Get();
+	return View && View->PointerInput(Phase, (float)At.X, (float)At.Y, MouseButton(Button));
+}
+
+bool SRuinView::Wheel(const FVector2D& At, const FPointerEvent& Event)
+{
+	URuinViewBase* View = Owner.Get();
+	if (!View) { return false; }
+	View->PointerInput(0, (float)At.X, (float)At.Y, 0);
+	// Slate's wheel delta is positive away from the user (scrolling up); Ruin's dy is positive scrolling down.
+	const float Lines = -Event.GetWheelDelta();
+	const bool bSideways = Event.IsShiftDown();
+	return View->WheelInput(bSideways ? Lines : 0.0f, bSideways ? 0.0f : Lines);
+}
+
 FReply SRuinView::Pointer(int32 Phase, const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
 	URuinViewBase* View = Owner.Get();
@@ -148,13 +273,7 @@ FReply SRuinView::Pointer(int32 Phase, const FGeometry& MyGeometry, const FPoint
 		return FReply::Unhandled();
 	}
 	const FVector2D At = MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition());
-	const FKey Button = MouseEvent.GetEffectingButton();
-	const int32 Index = Button == EKeys::RightMouseButton ? 1
-		: Button == EKeys::MiddleMouseButton ? 2
-		: Button == EKeys::ThumbMouseButton ? 3
-		: Button == EKeys::ThumbMouseButton2 ? 4
-		: 0;
-	const bool bTaken = View->PointerInput(Phase, (float)At.X, (float)At.Y, Index);
+	const bool bTaken = Tell(Phase, At, MouseEvent.GetEffectingButton());
 	const bool bCaptured = HasMouseCapture();
 	if (Phase == 1 && bTaken)
 	{
@@ -260,17 +379,7 @@ void SRuinView::OnMouseCaptureLost(const FCaptureLostEvent& CaptureLostEvent)
 
 FReply SRuinView::OnMouseWheel(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
-	URuinViewBase* View = Owner.Get();
-	if (!View)
-	{
-		return FReply::Unhandled();
-	}
-	const FVector2D At = MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition());
-	View->PointerInput(0, (float)At.X, (float)At.Y, 0);
-	// Slate's wheel delta is positive away from the user (scrolling up); Ruin's dy is positive scrolling down.
-	const float Lines = -MouseEvent.GetWheelDelta();
-	const bool bSideways = MouseEvent.IsShiftDown();
-	return View->WheelInput(bSideways ? Lines : 0.0f, bSideways ? 0.0f : Lines) ? FReply::Handled() : FReply::Unhandled();
+	return Wheel(MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition()), MouseEvent) ? FReply::Handled() : FReply::Unhandled();
 }
 
 bool SRuinView::Key(const FKeyEvent& InKeyEvent, bool bDown)

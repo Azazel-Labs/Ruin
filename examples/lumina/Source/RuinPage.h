@@ -7,6 +7,7 @@
 //
 // That's all: the page reads the object each frame, is drawn over the world's finished picture, and closes with the
 // object. As a menu it also has the mouse, the keyboard and the gamepad: `Page.Open(this, "Source/shop.html", ERuinPage::Menu)`.
+// Several pages share the player's input: the one that's opened last is in front.
 // Its pictures of buttons, `<img src="pad:south">`, are those of what the player uses, in a HUD too.
 // Saving the page's file shows at once.
 
@@ -24,22 +25,27 @@
 #include "World/Subsystems/InputSubsystem.h"
 #include "World/World.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace RuinLumina
 {
     enum class ERuinPage : uint8
     {
-        // Shown over the game, which keeps the mouse and the keyboard.
+        // Shown over the game, which keeps the mouse and the keyboard. While the cursor shows, the mouse is the page's where it
+        // shows something. A button with an `accesskey` is pressed with its key and its gamepad button, unless a menu is open.
         Hud,
         // Shows the cursor, and has the mouse, the keyboard and the gamepad while it's open. The game reads them still, as with
         // Lumina's own menus: pause it, or push a layer of actions that blocks its own.
         Menu,
+        // As a Hud, but the mouse is as much that of the pages behind it, and of the game: for one that only watches.
+        Watch,
     };
 
     class FRuinPage
@@ -54,7 +60,7 @@ namespace RuinLumina
         LE_NO_COPYMOVE(FRuinPage);
 
         // Shows the page of an object that has a world: a subsystem's or a script's own, usually `this`. The path is from the
-        // project's folder. False, and an error in the log, when there's no such page. Call it on the game's thread.
+        // project's folder. False, and an error in the log, when there's no such page; false too on a server without a screen. Call it on the game's thread.
         template <typename T>
         bool Open(T* Owner, const char* Path, ERuinPage Kind = ERuinPage::Hud)
         {
@@ -64,6 +70,11 @@ namespace RuinLumina
         bool Open(CWorld* InWorld, CObject* Owner, const char* Path, ERuinPage Kind = ERuinPage::Hud)
         {
             Close();
+            // A server without a screen has no page.
+            if (Global::GIsHeadless)
+            {
+                return false;
+            }
             if (InWorld == nullptr || Owner == nullptr)
             {
                 LOG_ERROR("Ruin: {} has no world to be shown in.", Path);
@@ -87,18 +98,21 @@ namespace RuinLumina
                 return false;
             }
             bMenu = Kind == ERuinPage::Menu;
+            Takes = bMenu ? RUIN_TAKES_EVERYWHERE : Kind == ERuinPage::Watch ? RUIN_TAKES_NOTHING : RUIN_TAKES_SHOWN;
+            Check(ruin_document_set_takes(Document, Takes), "say what the page takes");
             Callback = InWorld->AddRenderCallback(ERenderStage::Overlay, [this](FRenderContext& Context) { Draw(Context); }, "Ruin");
             // After a frame's input has come, and before the game's own update.
             Pumped = FCoreDelegates::Get().OnInputPumped.AddLambda([this] { TakeInput(); });
             // Its textures go before the GPU does, if the game ends with the page open.
             Ending = FCoreDelegates::OnEngineShutdownStarted.AddLambda([this] { Close(); });
             // A button that's down already, such as the one that opened this, isn't pressed here.
-            CInputSubsystem* Input = InWorld->GetInput();
-            Held = bMenu && Input != nullptr ? PadButtons(*Input) : 0;
-            if (bMenu)
+            CInputSubsystem* Devices = InWorld->GetInput();
+            Input.Held = Devices != nullptr ? PadButtons(*Devices) : 0;
+            if (Input.Pages.empty())
             {
                 Listen();
             }
+            Input.Pages.push_back(this);
             return true;
         }
 
@@ -124,7 +138,12 @@ namespace RuinLumina
                 Callback = {};
                 FCoreDelegates::Get().OnInputPumped.Remove(Pumped);
                 FCoreDelegates::OnEngineShutdownStarted.Remove(Ending);
-                Deafen();
+                std::erase(Input.Pages, this);
+                if (Input.Pages.empty())
+                {
+                    Deafen();
+                }
+                Pressed = Told = 0;
             }
             RHI::WaitDeviceIdle();
             Backend.Shutdown();
@@ -137,6 +156,21 @@ namespace RuinLumina
         }
 
         bool IsOpen() const { return Document != nullptr; }
+
+        // Whether the mouse is on something a page shows, or anywhere while a menu is open. Lumina's input is the game's all the
+        // same, so ask before you act on a click.
+        static bool HasPointer()
+        {
+            for (const FRuinPage* Page : Input.Pages)
+            {
+                FVector2 At;
+                if (Page->Pressed != 0 || (Page->Mouse(At) && ruin_document_covers(Page->Document, At.x, At.y)))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
 
         // Gives the focus to the element with an id, from which the arrow keys and the d-pad go on: the first of a menu, say. It
         // may be one that a `data-if` is about to show.
@@ -168,6 +202,7 @@ namespace RuinLumina
                 ruin_document_free(Document);
             }
             Document = New;
+            Check(ruin_document_set_takes(Document, Takes), "say what the page takes");
             PlayingWith = RUIN_PAD_NONE;
             Saved = SavedAt();
             CObject* Owner = Game.Get();
@@ -203,16 +238,18 @@ namespace RuinLumina
                     Load();
                 }
             }
-            CInputSubsystem* Input = World.Get()->GetInput();
-            if (bMenu)
+            CInputSubsystem* Devices = World.Get()->GetInput();
+            if (bMenu && Lease == 0)
             {
-                if (Lease == 0)
-                {
-                    Lease = Input->AcquireInputMode(EInputMode::GameAndUI, EMouseMode::Normal);
-                }
-                TakePad(*Input);
+                Lease = Devices->AcquireInputMode(EInputMode::GameAndUI, EMouseMode::Normal);
             }
-            FollowDevice(*Input);
+            // The first page of a frame does this for all of them: there's nothing new for the next.
+            TakePad(*Devices);
+            if (Keyboard() == this)
+            {
+                TakeSticks(*Devices);
+            }
+            FollowDevice(*Devices);
             // Nothing of this object may be used after it says no.
             if (Binding->take_events() && std::exchange(bBack, false) && OnBack)
             {
@@ -223,10 +260,10 @@ namespace RuinLumina
         }
 
         // The page's pictures of buttons are of the gamepad while the player uses it, and else of keys and the mouse.
-        void FollowDevice(CInputSubsystem& Input)
+        void FollowDevice(CInputSubsystem& Devices)
         {
             uint32 Now = RUIN_PAD_NONE;
-            if (Input.IsGamepadConnected() && Input.GetLastUsedDevice() == EInputDevice::Gamepad)
+            if (Devices.IsGamepadConnected() && Devices.GetLastUsedDevice() == EInputDevice::Gamepad)
             {
                 switch (FInputViewportRegistry::Get().GetGamepads().GetCombined().Family)
                 {
@@ -280,78 +317,156 @@ namespace RuinLumina
                          nullptr);
         }
 
-        // A menu's input, as the window hears of it.
-        void Listen()
+        // What the player does, for all the pages there are, as the window hears of it: the one in front has it first. No code of
+        // the game's runs here, so the list stays as it is.
+        static void Listen()
         {
             FWindow* Window = Windowing::TryGetPrimaryWindowHandle();
             if (Window == nullptr)
             {
                 return;
             }
-            Handles[0] = Window->OnMouseMove.AddLambda([this](FWindow*, const FMouseMoveInput&)
-            {
-                if (FVector2 At; Mouse(At))
-                {
-                    ruin_document_pointer_move(Document, At.x, At.y);
-                }
-                else
-                {
-                    ruin_document_pointer_leave(Document);
-                }
-            });
-            Handles[1] = Window->OnMouseButton.AddLambda([this](FWindow*, const FMouseButtonInput& In)
+            Input.Handles[0] = Window->OnMouseMove.AddLambda([](FWindow*, const FMouseMoveInput&) { Move(); });
+            Input.Handles[1] = Window->OnMouseButton.AddLambda([](FWindow*, const FMouseButtonInput& In)
             {
                 const int Index = int(In.Button);
-                FVector2 At;
-                if (Index > 2 || !Mouse(At))
+                if (Index <= 2)
                 {
-                    return;
+                    Press(Index == 1 ? RUIN_BUTTON_SECONDARY : Index == 2 ? RUIN_BUTTON_MIDDLE : RUIN_BUTTON_PRIMARY, In.bPressed);
                 }
-                const uint32 Button = Index == 1 ? RUIN_BUTTON_SECONDARY : Index == 2 ? RUIN_BUTTON_MIDDLE : RUIN_BUTTON_PRIMARY;
-                In.bPressed ? ruin_document_pointer_down(Document, At.x, At.y, Button)
-                            : ruin_document_pointer_up(Document, At.x, At.y, Button);
             });
-            Handles[2] = Window->OnScroll.AddLambda([this](FWindow*, const FMouseScrollInput& In)
+            Input.Handles[2] = Window->OnScroll.AddLambda([](FWindow*, const FMouseScrollInput& In)
             {
                 // A notch up is positive here and scrolls up, and Ruin's dy is a browser's deltaY.
-                if (FVector2 At; Mouse(At))
+                Front([&](FRuinPage& Page)
                 {
-                    ruin_document_wheel_lines(Document, 0.0f, -In.Delta);
-                }
+                    FVector2 At;
+                    return Page.Mouse(At) && ruin_document_wheel_lines(Page.Document, 0.0f, -In.Delta).taken;
+                });
             });
-            Handles[3] = Window->OnChar.AddLambda([this](FWindow*, uint32 Letter)
+            Input.Handles[3] = Window->OnChar.AddLambda([](FWindow*, uint32 Letter)
             {
-                if (Listening())
+                if (const FRuinPage* Page = Keyboard())
                 {
                     char Text[4];
-                    ruin_document_text(Document, {Text, Utf8(Letter, Text)});
+                    ruin_document_text(Page->Document, {Text, Utf8(Letter, Text)});
                 }
             });
-            Handles[4] = Window->OnKey.AddLambda([this](FWindow*, const FKeyInput& In)
+            Input.Handles[4] = Window->OnKey.AddLambda([](FWindow*, const FKeyInput& In)
             {
                 // Lumina's key codes are GLFW's. What a key types comes through OnChar.
                 const RuinStr Name = ruin_key_name_glfw(int32_t(In.Key));
-                if (Name.len != 0 && Listening())
+                if (Name.len == 0)
                 {
-                    const uint32 Mods = (In.bShift ? RUIN_MOD_SHIFT : 0u) | (In.bCtrl ? RUIN_MOD_CTRL : 0u) |
-                                        (In.bAlt ? RUIN_MOD_ALT : 0u) | (In.bSuper ? RUIN_MOD_META : 0u);
-                    const RuinResponse Did = ruin_document_key(Document, Name, "", !In.bPressed ? RUIN_PRESS_UP : In.bRepeat ? RUIN_PRESS_HELD : RUIN_PRESS_DOWN, Mods);
-                    bBack |= In.Key == EKey::Escape && In.bPressed && !In.bRepeat && !Did.taken;
+                    return;
+                }
+                const uint32 Mods = (In.bShift ? RUIN_MOD_SHIFT : 0u) | (In.bCtrl ? RUIN_MOD_CTRL : 0u) |
+                                    (In.bAlt ? RUIN_MOD_ALT : 0u) | (In.bSuper ? RUIN_MOD_META : 0u);
+                FRuinPage* First = Keyboard();
+                if (First != nullptr)
+                {
+                    const RuinResponse Did = ruin_document_key(First->Document, Name, "", !In.bPressed ? RUIN_PRESS_UP : In.bRepeat ? RUIN_PRESS_HELD : RUIN_PRESS_DOWN, Mods);
+                    First->bBack |= First->bMenu && In.Key == EKey::Escape && In.bPressed && !In.bRepeat && !Did.taken;
+                    if (Did.taken)
+                    {
+                        return;
+                    }
+                }
+                if (In.bPressed && !In.bRepeat)
+                {
+                    Front([&](FRuinPage& Page)
+                    {
+                        return Page.bMenu || (&Page != First && Page.Listening() && ruin_document_access_key(Page.Document, Name, "", Mods).taken);
+                    });
                 }
             });
         }
 
-        void Deafen()
+        static void Deafen()
         {
-            FWindow* Window = Windowing::TryGetPrimaryWindowHandle();
-            if (Window != nullptr && bMenu)
+            if (FWindow* Window = Windowing::TryGetPrimaryWindowHandle())
             {
-                Window->OnMouseMove.Remove(Handles[0]);
-                Window->OnMouseButton.Remove(Handles[1]);
-                Window->OnScroll.Remove(Handles[2]);
-                Window->OnChar.Remove(Handles[3]);
-                Window->OnKey.Remove(Handles[4]);
+                Window->OnMouseMove.Remove(Input.Handles[0]);
+                Window->OnMouseButton.Remove(Input.Handles[1]);
+                Window->OnScroll.Remove(Input.Handles[2]);
+                Window->OnChar.Remove(Input.Handles[3]);
+                Window->OnKey.Remove(Input.Handles[4]);
             }
+        }
+
+        // Asks each page, the one in front first, until one says that it was for it.
+        template <typename F>
+        static void Front(F&& Ask)
+        {
+            for (size_t I = Input.Pages.size(); I > 0 && !Ask(*Input.Pages[I - 1]); --I)
+            {
+            }
+        }
+
+        // The page that's typed in: the menu in front, or a page whose text field the player clicked.
+        static FRuinPage* Keyboard()
+        {
+            FRuinPage* Found = nullptr;
+            Front([&](FRuinPage& Page)
+            {
+                RuinTextInput Field;
+                if (Page.Listening() && (Page.bMenu || ruin_document_text_input(Page.Document, &Field)))
+                {
+                    Found = &Page;
+                }
+                return Found != nullptr;
+            });
+            return Found;
+        }
+
+        static void Move()
+        {
+            bool bTaken = std::any_of(Input.Pages.begin(), Input.Pages.end(), [](const FRuinPage* Page) { return Page->Pressed != 0; });
+            Front([&](FRuinPage& Page)
+            {
+                FVector2 At;
+                // One that has a button down has the mouse wherever it goes.
+                if (Page.Mouse(At) && (!bTaken || Page.Pressed != 0))
+                {
+                    bTaken |= ruin_document_pointer_move(Page.Document, At.x, At.y).taken;
+                }
+                else
+                {
+                    ruin_document_pointer_leave(Page.Document);
+                }
+                return false;
+            });
+        }
+
+        static void Press(uint32 Button, bool bDown)
+        {
+            const uint32 Bit = 1u << Button;
+            bool bTaken = std::any_of(Input.Pages.begin(), Input.Pages.end(), [](const FRuinPage* Page) { return Page->Pressed != 0; });
+            Front([&](FRuinPage& Page)
+            {
+                FVector2 At;
+                if (!Page.Mouse(At))
+                {
+                    return false;
+                }
+                if (!bDown && (Page.Told & Bit) != 0)
+                {
+                    Page.Told &= ~Bit;
+                    Page.Pressed &= ~Bit;
+                    ruin_document_pointer_up(Page.Document, At.x, At.y, Button);
+                }
+                // A page hears of a press beside what it shows too, unless another page had it: that closes its open popover.
+                if (bDown && (!bTaken || Page.Pressed != 0))
+                {
+                    Page.Told |= Bit;
+                    if (ruin_document_pointer_down(Page.Document, At.x, At.y, Button).taken)
+                    {
+                        Page.Pressed |= Bit;
+                        bTaken = true;
+                    }
+                }
+                return false;
+            });
         }
 
         bool Listening() const
@@ -360,10 +475,10 @@ namespace RuinLumina
             return Document != nullptr && Shown != nullptr && Shown->GetInput() != nullptr && Shown->GetInput()->IsReceivingInput();
         }
 
-        // Where the mouse is in the world's picture.
+        // Where the mouse is in the world's picture. Nowhere while the game has it, to look around with.
         bool Mouse(FVector2& At) const
         {
-            if (!Listening())
+            if (!Listening() || World.Get()->GetInput()->GetMouseMode() != EMouseMode::Normal)
             {
                 return false;
             }
@@ -380,33 +495,53 @@ namespace RuinLumina
         };
 
         // Which of them are down, a bit for each.
-        static uint32 PadButtons(CInputSubsystem& Input)
+        static uint32 PadButtons(CInputSubsystem& Devices)
         {
             uint32 Down = 0;
-            for (uint32 I = 0; Input.IsGamepadConnected() && I < std::size(kPadButtons); ++I)
+            for (uint32 I = 0; Devices.IsGamepadConnected() && I < std::size(kPadButtons); ++I)
             {
-                Down |= uint32(Input.IsGamepadButtonDown(kPadButtons[I])) << I;
+                Down |= uint32(Devices.IsGamepadButtonDown(kPadButtons[I])) << I;
             }
             return Down;
         }
 
-        void TakePad(CInputSubsystem& Input)
+        static void TakePad(CInputSubsystem& Devices)
         {
-            const uint32 Down = PadButtons(Input);
-            for (uint32 I = 0; Down != Held; ++I)
+            const uint32 Down = PadButtons(Devices);
+            for (uint32 I = 0; Down != Input.Held; ++I)
             {
-                if ((Down ^ Held) >> I & 1)
+                if (((Down ^ Input.Held) >> I & 1) == 0)
                 {
-                    const bool bDown = (Down >> I & 1) != 0;
-                    Held ^= 1u << I;
-                    const RuinResponse Did = ruin_document_pad_button(Document, I, bDown ? RUIN_PRESS_DOWN : RUIN_PRESS_UP);
+                    continue;
+                }
+                const bool bDown = (Down >> I & 1) != 0;
+                Input.Held ^= 1u << I;
+                FRuinPage* First = Keyboard();
+                if (First != nullptr)
+                {
+                    const RuinResponse Did = ruin_document_pad_button(First->Document, I, bDown ? RUIN_PRESS_DOWN : RUIN_PRESS_UP);
                     const bool bBackButton = kPadButtons[I] == EGamepadButton::FaceRight || kPadButtons[I] == EGamepadButton::Start;
-                    bBack |= bBackButton && bDown && !Did.taken;
+                    First->bBack |= First->bMenu && bBackButton && bDown && !Did.taken;
+                    if (Did.taken)
+                    {
+                        continue;
+                    }
+                }
+                if (bDown)
+                {
+                    Front([&](FRuinPage& Page)
+                    {
+                        return Page.bMenu || (&Page != First && Page.Listening() && ruin_document_access_pad_button(Page.Document, I).taken);
+                    });
                 }
             }
+        }
+
+        void TakeSticks(CInputSubsystem& Devices)
+        {
             const float Sticks[] = {
-                Input.GetGamepadAxis(EGamepadAxis::LeftX), -Input.GetGamepadAxis(EGamepadAxis::LeftY),
-                Input.GetGamepadAxis(EGamepadAxis::RightX), -Input.GetGamepadAxis(EGamepadAxis::RightY),
+                Devices.GetGamepadAxis(EGamepadAxis::LeftX), -Devices.GetGamepadAxis(EGamepadAxis::LeftY),
+                Devices.GetGamepadAxis(EGamepadAxis::RightX), -Devices.GetGamepadAxis(EGamepadAxis::RightY),
             };
             for (uint32 I = 0; I < std::size(Sticks); ++I)
             {
@@ -438,6 +573,15 @@ namespace RuinLumina
         // Where this file is, with the shaders beside it.
         static std::string ShaderFolder() { return std::filesystem::path(__FILE__).parent_path().generic_string(); }
 
+        // What the pages share: which there are, the one opened last at the end, and the gamepad's buttons that are down.
+        struct FInput
+        {
+            std::vector<FRuinPage*> Pages;
+            FDelegateHandle         Handles[5];
+            uint32                  Held = 0;
+        };
+        static inline FInput Input;
+
         FLuminaReflection                 Reflection;
         FRuinBackend                      Backend;
         std::unique_ptr<ruin::ByName>     Binding;
@@ -448,9 +592,11 @@ namespace RuinLumina
         FRenderCallbackHandle             Callback;
         FDelegateHandle                   Pumped;
         FDelegateHandle                   Ending;
-        FDelegateHandle                   Handles[5];
         uint64                            Lease = 0;
-        uint32                            Held = 0;
+        // The mouse's buttons that went down on what this page takes, and all that it was told of.
+        uint32                            Pressed = 0;
+        uint32                            Told = 0;
+        RuinTakes                         Takes = RUIN_TAKES_SHOWN;
         float                             Axes[4] = {};
         uint32                            PlayingWith = RUIN_PAD_NONE;
         bool                              bMenu = false;

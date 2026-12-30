@@ -17,7 +17,7 @@ use ruin::style::Bend;
 use ruin::text::TextFields;
 use ruin::{
     Button, Change, Document, FocusFrom, Input, KeyEvent, KeyOutcome, Modifiers, Narrator, NodeId, PadAxis, PadButton,
-    PadKind, Pointer, Response, Spoken, User, Viewport, WHEEL_LINE,
+    PadKind, Pointer, Response, Spoken, Takes, User, Viewport, WHEEL_LINE,
 };
 use ruin_capi::document::RuinDocument;
 
@@ -31,7 +31,6 @@ mod host;
 #[cfg(feature = "inspector")]
 mod inspector;
 pub mod keys;
-mod pointing;
 mod scenes;
 pub mod selftest;
 pub mod shapes;
@@ -150,6 +149,8 @@ pub struct RuinView {
     opened: u64,
     /// Rust state: whether the C++ gives the page its values, from an object of the game's (`Bind`), and not `data`.
     bound: bool,
+    /// Rust state: what its pages keep of the input, each as it's opened.
+    takes: Takes,
 }
 
 /// An open page and what draws it.
@@ -622,7 +623,13 @@ impl RuinView {
     /// Whether the page has something at a point, in CSS pixels, or lets the pointer through to what's behind it there.
     #[uoverride]
     fn pointer_meets(&self, x: f32, y: f32) -> bool {
-        self.page.as_ref().is_none_or(|p| pointing::meets(&p.doc, x, y))
+        self.page.as_ref().is_none_or(|p| {
+            #[cfg(feature = "inspector")]
+            if p.inspector.visible() {
+                return true;
+            }
+            p.doc.covers(x, y)
+        })
     }
 
     /// A finger, by its number: `phase` 0 moved, 1 went down, 2 lifted, 3 was taken away; at (`x`, `y`) as in
@@ -714,19 +721,39 @@ impl RuinView {
         } else {
             KeyEvent::up(&name, code)
         };
-        let event = event
-            .with_mods(
-                Modifiers::NONE
-                    .with_shift(shift)
-                    .with_ctrl(mods & 2 != 0)
-                    .with_alt(mods & 4 != 0)
-                    .with_meta(mods & 8 != 0),
-            )
-            .repeated(repeat);
+        let event = event.with_mods(modifiers(mods)).repeated(repeat);
         let response = page.input(self, Input::Key(event));
         page.act(response);
         self.page = Some(page);
         response.is_none_or(|r| r.taken)
+    }
+
+    /// What the page keeps from what's behind it, by `ERuinTakes`' number.
+    #[uoverride]
+    fn takes_input(&mut self, takes: i32) {
+        self.takes = usize::try_from(takes)
+            .ok()
+            .and_then(|t| Takes::ALL.get(t).copied())
+            .unwrap_or_default();
+        if let Some(page) = &mut self.page {
+            page.doc.set_takes(self.takes);
+        }
+    }
+
+    /// A key, or with a `button` from 0 a gamepad's, that went down where the page hasn't the focus: it presses the element whose
+    /// `accesskey` it is. Returns whether there's one.
+    #[uoverride]
+    fn access_key_input(&mut self, key: &str, button: i32, mods: i32) -> bool {
+        let Some(mut page) = self.page.take() else { return false };
+        let (name, code) = keys::key_names(key, "", mods & 1 != 0);
+        let input = match usize::try_from(button).ok().and_then(PadButton::standard) {
+            Some(button) => Input::Pad { button, down: true },
+            None => Input::Key(KeyEvent::down(&name, code).with_mods(modifiers(mods))),
+        };
+        let response = page.doc.access_key(User::FIRST, input);
+        page.act(Some(response));
+        self.page = Some(page);
+        response.taken
     }
 
     /// A gamepad's button, by its number on the W3C standard gamepad: the d-pad moves the focus, the bottom face button
@@ -844,7 +871,8 @@ impl RuinView {
     #[allow(clippy::option_option)]
     fn open(&mut self, path: &str) -> Option<Option<Box<Page>>> {
         match Files::open(self, path, prepare) {
-            Ok((doc, files)) => {
+            Ok((mut doc, files)) => {
+                doc.set_takes(self.takes);
                 #[cfg(feature = "inspector")]
                 if self.page.as_ref().is_some_and(|p| p.inspector.visible()) {
                     self.release_slot(inspector::SLOT);
@@ -917,6 +945,15 @@ impl RuinView {
         page.changed = true;
         true
     }
+}
+
+/// The modifiers in Unreal's bits: 1 Shift, 2 Ctrl, 4 Alt, 8 Command.
+fn modifiers(bits: i32) -> Modifiers {
+    Modifiers::NONE
+        .with_shift(bits & 1 != 0)
+        .with_ctrl(bits & 2 != 0)
+        .with_alt(bits & 4 != 0)
+        .with_meta(bits & 8 != 0)
 }
 
 /// A pointer's button by its number, 0 to 4: primary, secondary, middle, back, forward.

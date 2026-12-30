@@ -101,6 +101,7 @@ fn unreal(bundle: &Bundle, _: &Options, game: &Path) -> Result<(), String> {
         return Err(format!("there's no .uproject in {}, and no {ENGINE}", game.display()));
     };
     let plugin = plugins.join("RuinUnreal");
+    let first = !plugin.exists();
     files::replace(&bundle.from.join("RuinUnreal"), &plugin)?;
     // Unreal's build runs Cargo, and shows nothing until it's done: this is where a download is seen to work.
     let rust = plugin.join("Rust");
@@ -113,6 +114,16 @@ fn unreal(bundle: &Bundle, _: &Options, game: &Path) -> Result<(), String> {
              (Tools > New C++ Class), and it does."
         ),
         Some(_) => {}
+    }
+    // One of the project's own pages: an engine has none.
+    let page = game.join("Pages/first_page.html");
+    let starter = bundle.from.join("first-page/page.html");
+    if first && project.is_some() && starter.is_file() && !page.exists() {
+        files::copy(&starter, &page)?;
+        println!(
+            "Pages/first_page.html is a page to start from. README.md, where this setup is, says how a level shows it, in \
+             Blueprint or C++."
+        );
     }
     println!(
         "Build your editor as you always do. Unreal runs Cargo for the plugin, 5 to 10 minutes the first time.\n\
@@ -170,6 +181,8 @@ fn lumina(bundle: &Bundle, options: &Options, game: &Path) -> Result<(), String>
     if import.is_file() {
         files::copy(&import, &ruin.join("target/release").join(name_of(&import)))?;
     }
+    // Beside the demo, as only you know which game it's for. It's there anew each time: the game has its own copy.
+    first_page(bundle, &demo.join("FirstPage"), "first_page.html", |_| true)?;
     println!(
         "\nRuin's demo is in {}. In the engine's folder, build it and run it:",
         shown(&demo)
@@ -177,6 +190,10 @@ fn lumina(bundle: &Bundle, options: &Options, game: &Path) -> Result<(), String>
     println!("  git apply Engine/Applications/RuinDemo/nonuniform-capability.patch   (once)");
     println!("  LuminaBuild.bat Build RuinDemo -Configuration=Development");
     println!("  Binaries\\Windows64\\RuinDemo-Editor-Development.exe");
+    println!(
+        "For your own game, FirstPage in there is a page to start from: README.md, where this setup is, says how your game \
+         shows it."
+    );
     Ok(())
 }
 

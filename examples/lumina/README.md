@@ -88,6 +88,12 @@ what differs. It closes with the object. Saving the page's file shows at once.
   ``shop.html:3:4: `golds`: CShop has no Golds. Did you mean Gold?``
 - **`ERuinPage::Hud`,** the default, leaves the mouse and the keyboard to the game. A `Menu` shows the cursor and takes the
   mouse, the keyboard and the gamepad, which the game reads still: pause it, or push a layer of actions that blocks its own.
+- **A `Hud` can be clicked** while the cursor shows, where it shows something, and what's behind it has the rest: another page, or
+  the game. `FRuinPage::HasPointer()` says whether the mouse is on a page. Several pages work together, the one opened last in
+  front. `ERuinPage::Watch` is a page that keeps no click from what's behind it.
+- **A button can have a key.** `<button accesskey="m pad:select">Map</button>` is pressed with M and with Select, on any page that's
+  open, unless a menu is in front of it: a HUD of three pages hears its keys as one page would.
+  [docs/input.md](../../docs/input.md#a-key-for-a-button-accesskey) has their names.
 
 [docs/binding.md](../../docs/binding.md) has everything markup can say. To put it in your game, add [`Source`](Source) to your
 module's `PrivateIncludePaths`, and Ruin's library as in [`RuinWorld.Build.cs`](World/Source/RuinWorld.Build.cs). A page that

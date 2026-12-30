@@ -1,4 +1,5 @@
 #include "RuinViewBase.h"
+#include "RuinPages.h"
 
 #include "Engine/GameViewportClient.h"
 #include "Engine/Texture2D.h"
@@ -616,6 +617,7 @@ URuinViewBase* URuinViewBase::ShowPage(UObject* Game, const FString& Page, ERuin
 	View->Bind(Game);
 	View->Binding->Shown.Reset(View);
 	View->Binding->Cleanup = FWorldDelegates::OnWorldCleanup.AddUObject(View, &URuinViewBase::WorldGone);
+	View->SetTakes(Kind == ERuinPage::Menu ? ERuinTakes::Everywhere : Kind == ERuinPage::Watch ? ERuinTakes::Nothing : ERuinTakes::Shown);
 	View->AddToViewport(Viewport);
 	if (APlayerController* Player = Kind == ERuinPage::Menu ? World->GetFirstPlayerController() : nullptr)
 	{
@@ -629,6 +631,12 @@ URuinViewBase* URuinViewBase::ShowPage(UObject* Game, const FString& Page, ERuin
 		Player->SetInputMode(Mode);
 	}
 	return View;
+}
+
+void URuinViewBase::SetTakes(ERuinTakes InTakes)
+{
+	Takes = InTakes;
+	TakesInput((int32)InTakes);
 }
 
 void URuinViewBase::Close()
@@ -763,6 +771,18 @@ static FString DeviceInUse()
 	return Id.InputClassName.ToString() + TEXT(" ") + Id.HardwareDeviceIdentifier.ToString();
 }
 
+/** A gamepad button's number in the W3C standard gamepad's order, or INDEX_NONE. */
+static int32 PadButton(const FKey& Key)
+{
+	static const FKey Buttons[] = {
+		EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_FaceButton_Right, EKeys::Gamepad_FaceButton_Left, EKeys::Gamepad_FaceButton_Top,
+		EKeys::Gamepad_LeftShoulder, EKeys::Gamepad_RightShoulder, EKeys::Gamepad_LeftTrigger, EKeys::Gamepad_RightTrigger,
+		EKeys::Gamepad_Special_Left, EKeys::Gamepad_Special_Right, EKeys::Gamepad_LeftThumbstick, EKeys::Gamepad_RightThumbstick,
+		EKeys::Gamepad_DPad_Up, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right,
+	};
+	return MakeArrayView(Buttons).Find(Key);
+}
+
 bool URuinViewBase::KeyOrPadInput(const FKey& Key, const FString& Character, ERuinPress Press, int32 Mods)
 {
 	const bool bDown = Press != ERuinPress::Up, bRepeat = Press == ERuinPress::Held;
@@ -771,19 +791,15 @@ bool URuinViewBase::KeyOrPadInput(const FKey& Key, const FString& Character, ERu
 		return KeyInput(Key.GetFName().ToString(), Character, bDown, bRepeat, Mods);
 	}
 	if (bDown && !bRepeat) { PadDevice(DeviceInUse()); }
-	// In the W3C standard gamepad's order.
-	static const FKey Buttons[] = {
-		EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_FaceButton_Right, EKeys::Gamepad_FaceButton_Left, EKeys::Gamepad_FaceButton_Top,
-		EKeys::Gamepad_LeftShoulder, EKeys::Gamepad_RightShoulder, EKeys::Gamepad_LeftTrigger, EKeys::Gamepad_RightTrigger,
-		EKeys::Gamepad_Special_Left, EKeys::Gamepad_Special_Right, EKeys::Gamepad_LeftThumbstick, EKeys::Gamepad_RightThumbstick,
-		EKeys::Gamepad_DPad_Up, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right,
-	};
-	for (int32 Button = 0; Button < UE_ARRAY_COUNT(Buttons); ++Button)
-	{
-		// Ruin repeats a held direction itself.
-		if (Key == Buttons[Button]) { return bRepeat || PadInput(Button, bDown); }
-	}
-	return false;
+	const int32 Button = PadButton(Key);
+	// Ruin repeats a held direction itself.
+	return Button != INDEX_NONE && (bRepeat || PadInput(Button, bDown));
+}
+
+bool URuinViewBase::AccessKey(const FKey& Key, int32 Mods)
+{
+	const int32 Button = Key.IsGamepadKey() ? PadButton(Key) : INDEX_NONE;
+	return Key.IsGamepadKey() == (Button != INDEX_NONE) && AccessKeyInput(Key.GetFName().ToString(), Button, Mods);
 }
 
 bool URuinViewBase::StickInput(const FKey& Key, float Value)
@@ -821,6 +837,7 @@ void URuinViewBase::AddToViewport(UGameViewportClient* Viewport, int32 ZOrder)
 	RemoveFromViewport();
 	Viewport->AddViewportWidgetContent(TakeWidget(), ZOrder);
 	ShownIn = Viewport;
+	RuinPages::Hear(Viewport);
 }
 
 void URuinViewBase::RemoveFromViewport()

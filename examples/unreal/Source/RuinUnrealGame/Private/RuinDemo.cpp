@@ -3,6 +3,7 @@
 #include "RuinDemoCanvas.h"
 #include "RuinCanvasSelftest.h"
 #include "RuinControlSelftest.h"
+#include "RuinPagesSelftest.h"
 #include "RuinPanelSelftest.h"
 #include "RuinReaderSelftest.h"
 
@@ -101,7 +102,9 @@ void URuinDemo::Tick(float DeltaTime)
 	if (FParse::Param(FCommandLine::Get(), TEXT("RuinPanels")))
 	{
 		// What needs no picture, so it runs with -nullrhi too.
-		const FString Wrong = CheckRuinBinding(GetWorld()) + CheckRuinControls(GetWorld()) + CheckRuinPanels(GetWorld())
+		FString Pages;
+		if (!CheckRuinPages(GetWorld(), Pages)) { return; }
+		const FString Wrong = Pages + CheckRuinBinding(GetWorld()) + CheckRuinControls(GetWorld()) + CheckRuinPanels(GetWorld())
 			+ CheckRuinReader(GetWorld());
 		UE_LOG(LogRuinDemo, Display, TEXT("RUIN PANELS: %s"), Wrong.IsEmpty() ? TEXT("PASS") : *(TEXT("FAIL: ") + Wrong));
 		ExitAfterChecks(Wrong.IsEmpty());
