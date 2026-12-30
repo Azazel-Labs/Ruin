@@ -207,3 +207,18 @@ fn a_break_that_clears_goes_on_under_the_floats() {
         40.0
     );
 }
+
+#[test]
+fn what_clears_a_float_goes_right_under_it_beside_those_on_the_other_side() {
+    let css = "#p { width: 150px; display: flow-root } i { width: 50px; height: 50px } \
+               .l { float: left; clear: left } .r { float: right; clear: right }";
+    // Floats at the right 40 and 90 down leave room at the left from 50 down. A float goes no higher than one before it.
+    let floats = r#"<i class="l"></i><div style="height: 40px"></div><i class="r"></i><i class="r"></i>"#;
+    let below = |html: &str| laid(&format!(r#"<div id="p">{floats}{html}</div>"#), css);
+    let p = below(r#"<i class="l" id="l"></i><i class="r" id="r"></i>"#);
+    assert_eq!((p.by_id("l").rect.x, p.by_id("l").rect.y), (0.0, 90.0));
+    assert_eq!((p.by_id("r").rect.x, p.by_id("r").rect.y), (100.0, 140.0));
+    // A box that keeps clear of floats may.
+    let p = below(r#"<div id="b" style="clear: left; display: flow-root; height: 20px"></div>"#);
+    assert_eq!((p.by_id("b").rect.y, p.by_id("b").rect.w), (50.0, 100.0));
+}
