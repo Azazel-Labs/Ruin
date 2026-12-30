@@ -3443,7 +3443,8 @@ differences, not a claim of complete browser compatibility. The
   end of a block's text adds no line, but in a text field. An ideographic space at the end of a line that doesn't
   wrap hangs, where CSS keeps it, and one at a wrap in `pre-wrap` can start the next line. The space a line ends with
   inside an inline element's border or padding isn't taken out. Full bidi whitespace trimming also needs work.
-  `dir="auto"` isn't supported. With `unicode-bidi:
+  `dir="auto"` isn't supported. A tab between two words that both read against their block's direction is in order with
+  them, where each side of it should be put in order by itself. With `unicode-bidi:
   plaintext` every paragraph of a block goes as its first does, and in a text field `unicode-bidi` does nothing. A line read from the right ends in its ellipsis at the left. In
   a field, Left and Right move the way they point along a line of one direction; in a line of both, by the line's own.
   A selection over both directions lights only what's in it, but an inline element's background there is one box, from

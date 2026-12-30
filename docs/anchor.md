@@ -20,6 +20,9 @@ Components' own popups use `components::place_popup`; this is the same for pages
 - `position-visibility: always | [anchors-valid || anchors-visible || no-overflow]`, `anchors-visible` when not
   set.
 
+An inline element isn't an anchor yet: its text is in its block's lines, with no box to place another against. One with
+a block in it has that block's place alone, without the text beside it. Make it an `inline-block`.
+
 ## Where it's done
 
 An anchored box is out of flow, so nothing else's layout depends on where it goes. It's placed where every
