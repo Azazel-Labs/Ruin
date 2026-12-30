@@ -823,8 +823,9 @@ impl Boxes {
     /// A new node with no children, styled as `like` is: no style is made or compared.
     pub(crate) fn leaf_like(&mut self, like: NodeId, kind: Kind) -> NodeId {
         let s = self.style_of[index(like)];
-        self.floaters += usize::from(floats_matter(&self.styles[s as usize]));
-        self.pulls += usize::from(pulls(&self.styles[s as usize]));
+        let style = &self.styles[s as usize];
+        self.floaters += usize::from(floats_matter(style));
+        self.pulls += usize::from(pulls(style));
         self.style_refs[s as usize] += 1;
         self.push_node(kind, s)
     }

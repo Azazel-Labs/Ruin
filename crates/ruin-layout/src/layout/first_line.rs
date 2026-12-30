@@ -352,7 +352,7 @@ impl Builder<'_> {
         }
         if !wide.is_empty() || indent.first || indent.each && c.content.text.contains('\n') {
             let content = c.content.clone();
-            c.first = Some(Box::new(FirstLine::new(
+            c.rare.get_or_insert_default().first = Some(Box::new(FirstLine::new(
                 content.clone(),
                 content,
                 c.metrics,
@@ -364,7 +364,8 @@ impl Builder<'_> {
         let Some(node) = self.tree.generated(owner)[crate::dom::LINE] else {
             return c;
         };
-        let boxed = c.fit.is_some_and(|f| f.lines == crate::text::FitLines::Box);
+        let fit = c.rare.as_ref().and_then(|r| r.fit);
+        let boxed = fit.is_some_and(|f| f.lines == crate::text::FitLines::Box);
         let (Some(style), true) = (self.styles.get(node), !boxed && self.run_leads(owner, run, false)) else {
             return c;
         };
@@ -393,7 +394,7 @@ impl Builder<'_> {
             }
         }
         if let Some(line) = line {
-            c.first = Some(Box::new(FirstLine::new(
+            c.rare.get_or_insert_default().first = Some(Box::new(FirstLine::new(
                 line,
                 c.content.clone(),
                 metrics,

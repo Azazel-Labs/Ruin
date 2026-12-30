@@ -24,8 +24,8 @@ pub(crate) enum At {
 /// The nodes of a text leaf, from the first to the last as they're rendered.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Run {
-    first: NodeId,
-    last: NodeId,
+    pub(crate) first: NodeId,
+    pub(crate) last: NodeId,
     how: How,
 }
 

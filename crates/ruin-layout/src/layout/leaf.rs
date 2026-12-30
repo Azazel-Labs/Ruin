@@ -138,54 +138,33 @@ pub(crate) struct Leaf {
 const _: () = assert!(size_of::<Leaf>() <= 232, "a page has one for each of its texts");
 
 /// What few leaves have, apart from them: a page has thousands, and each pass reads every one.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Rare {
     /// Its owner's `text-fit`: how its lines are scaled to their width.
-    fit: Option<crate::text::TextFit>,
+    pub(crate) fit: Option<crate::text::TextFit>,
     /// The height text fitted to its box fits, when that isn't its own (an anonymous text alone in a box that
     /// clips: the box's content height), as the last walk found it. Only of text with a `fit`.
     pub(crate) room: Option<f32>,
-    /// See [`LeafContent::floats`].
-    floats: Option<Arc<[u32]>>,
-    /// See [`LeafContent::held`].
-    held: Option<Arc<Holders>>,
-    /// See [`LeafContent::sides`].
-    sides: Option<Arc<[Side]>>,
-    /// See [`LeafContent::moves`].
-    moves: Option<Arc<[Move]>>,
+    /// The byte offset in the text of each float or positioned box in it (see [`Leaf::line_at`]).
+    pub(crate) floats: Option<Arc<[u32]>>,
+    /// The inline elements in its text that are the containing block of a box in it. `None` when none is.
+    pub(crate) held: Option<Arc<Holders>>,
+    /// The edges of its inline elements, when some of its text may go another way than they do (see [`visual`]).
+    pub(crate) sides: Option<Arc<[Side]>>,
+    /// Its inline elements that `position: relative` moves, if any (see [`moves`]).
+    pub(crate) moves: Option<Arc<[Move]>>,
     /// Where floats beside it narrow its lines, as the last pass laid it out: then it's laid out afresh, past
     /// what's kept of it, each time.
-    bands: Option<Arc<[Band]>>,
-    /// See [`LeafContent::first`]. The leaf's content is then what the first line and the others have, as they were
-    /// last laid out.
+    pub(crate) bands: Option<Arc<[Band]>>,
+    /// Its text in its block's `::first-line`, if it starts one: then it's laid out in that and its own. Or how much of its
+    /// width its first line is indented (see [`FirstLine`]). The leaf's content is then what the first line and the others
+    /// have, as they were last laid out.
     pub(crate) first: Option<Box<FirstLine>>,
+    /// Whether its first line starts before its box does, by a negative `text-indent` or margin: a later line can be wider
+    /// than all of the text on one.
+    pub(crate) outdented: bool,
     /// How it comes by its nodes, when it goes into or out of an element split around a block.
-    how: How,
-}
-
-impl Rare {
-    /// What's rare of new leaf content `c`, if anything is, and of how the leaf comes by it.
-    pub(crate) fn of(c: &mut LeafContent, how: How) -> Option<Box<Rare>> {
-        let any = c.fit.is_some()
-            || c.floats.is_some()
-            || c.held.is_some()
-            || c.sides.is_some()
-            || c.moves.is_some()
-            || c.first.is_some()
-            || how.is_cut();
-        any.then(|| {
-            Box::new(Rare {
-                fit: c.fit,
-                floats: c.floats.take(),
-                held: c.held.take(),
-                sides: c.sides.take(),
-                moves: c.moves.take(),
-                first: c.first.take(),
-                how,
-                ..Rare::default()
-            })
-        })
-    }
+    pub(crate) how: How,
 }
 
 /// Where a pass put a leaf's text: at `index` in its texts, laid out in `rect`. [`Walked::NONE`] for text placed by
@@ -357,21 +336,10 @@ pub(crate) struct LeafContent {
     pub(crate) base_rtl: bool,
     /// Its owner's `line-clamp`: the most lines it keeps.
     pub(crate) max_lines: Option<u16>,
-    /// Its owner's `text-fit`: how its lines are scaled to their width.
-    pub(crate) fit: Option<crate::text::TextFit>,
     /// Its owner's `text-wrap-style`: how its wrapped lines are balanced.
     pub(crate) wrap_style: crate::text::WrapStyle,
-    /// The byte offset in the text of each float or positioned box in it (see [`Leaf::line_at`]).
-    pub(crate) floats: Option<Arc<[u32]>>,
-    /// The inline elements in its text that are the containing block of a box in it. `None` when none is.
-    pub(crate) held: Option<Arc<Holders>>,
-    /// The edges of its inline elements, when some of its text may go another way than they do (see [`visual`]).
-    pub(crate) sides: Option<Arc<[Side]>>,
-    /// Its inline elements that `position: relative` moves, if any (see [`moves`]).
-    pub(crate) moves: Option<Arc<[Move]>>,
-    /// Its text in its block's `::first-line`, if it starts one: then it's laid out in that and its own. Or how much of its
-    /// width its first line is indented (see [`FirstLine`]).
-    pub(crate) first: Option<Box<FirstLine>>,
+    /// What few leaves have: made only for one that has some of it, as each new leaf's settings are moved and copied.
+    pub(crate) rare: Option<Box<Rare>>,
 }
 
 impl Leaf {
@@ -385,34 +353,48 @@ impl Leaf {
         self.rare.as_ref()?.fit
     }
 
-    /// See [`LeafContent::floats`].
+    /// See [`Rare::outdented`].
+    #[inline]
+    pub(crate) fn outdented(&self) -> bool {
+        self.rare.as_ref().is_some_and(|r| r.outdented)
+    }
+
+    /// See [`Rare::floats`].
     pub(crate) fn floats(&self) -> Option<&Arc<[u32]>> {
         self.rare.as_ref()?.floats.as_ref()
     }
 
-    /// See [`LeafContent::sides`].
+    /// See [`Rare::sides`].
     pub(crate) fn sides(&self) -> Option<&Arc<[Side]>> {
         self.rare.as_ref()?.sides.as_ref()
     }
 
-    /// See [`LeafContent::moves`].
+    /// See [`Rare::moves`].
     pub(crate) fn moves(&self) -> Option<&Arc<[Move]>> {
         self.rare.as_ref()?.moves.as_ref()
     }
 
     /// Its paragraph `p`, just laid out in lines with `room`, with the edges of its inline elements where they go, and what
     /// moves off its line moved.
-    fn sided(&self, mut p: Arc<Paragraph>, room: f32) -> Arc<Paragraph> {
-        if let Some(sides) = self.sides() {
+    #[inline]
+    fn sided(&self, p: Arc<Paragraph>, room: f32) -> Arc<Paragraph> {
+        match &self.rare {
+            None => p,
+            Some(rare) => self.sided_by(rare, p, room),
+        }
+    }
+
+    fn sided_by(&self, rare: &Rare, mut p: Arc<Paragraph>, room: f32) -> Arc<Paragraph> {
+        if let Some(sides) = &rare.sides {
             p = visual::place(p, &self.content.text, &self.content.runs, self.base_rtl, sides);
         }
-        match self.moves() {
+        match &rare.moves {
             Some(moves) => moves::place(p, moves, room),
             None => p,
         }
     }
 
-    /// See [`LeafContent::held`].
+    /// See [`Rare::held`].
     pub(crate) fn held(&self) -> Option<&Holders> {
         self.rare.as_ref()?.held.as_deref()
     }
@@ -422,7 +404,7 @@ impl Leaf {
         self.rare.as_ref()?.bands.as_ref()
     }
 
-    /// See [`LeafContent::first`].
+    /// See [`Rare::first`].
     pub(crate) fn first(&self) -> Option<&FirstLine> {
         self.rare.as_ref()?.first.as_deref()
     }
@@ -579,16 +561,13 @@ impl Leaf {
     }
 
     /// Takes new content, dropping what was measured of the old, and keeping the old in `spare` to fill again.
-    pub(crate) fn set(&mut self, mut c: LeafContent, spare: &mut VecDeque<Arc<InlineText>>) {
+    pub(crate) fn set(&mut self, c: LeafContent, spare: &mut VecDeque<Arc<InlineText>>) {
         // Where its box had room for it and where floats left it stay until it's laid out again.
-        let old = self.rare.take();
-        let how = old.as_ref().map_or(How::WHOLE, |r| r.how);
-        self.rare = Rare::of(&mut c, how);
-        if let Some(old) = old
-            && (old.room.is_some() || old.bands.is_some())
+        if let Some(old) = std::mem::replace(&mut self.rare, c.rare)
+            && (old.how.is_cut() || old.room.is_some() || old.bands.is_some())
         {
             let rare = self.rare.get_or_insert_default();
-            (rare.room, rare.bands) = (old.room, old.bands);
+            (rare.how, rare.room, rare.bands) = (old.how, old.room, old.bands);
         }
         keep_spare(spare, std::mem::replace(&mut self.content, c.content));
         self.wrap = c.wrap;
@@ -882,13 +861,6 @@ impl Leaf {
             return max;
         }
         width.max(self.min_content(engine)).min(max)
-    }
-
-    /// Whether its first line starts before its box does, by a negative `text-indent` or margin: a later line can be wider
-    /// than all of the text on one.
-    fn outdented(&self) -> bool {
-        let content = self.first().map_or(&self.content, |f| &f.rest);
-        content.runs.first().is_some_and(|r| r.edges[0] < 0.0)
     }
 
     /// The size of the text wrapped at `limit` (or not wrapped), remembering the last few.

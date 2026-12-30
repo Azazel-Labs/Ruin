@@ -191,6 +191,7 @@ impl Default for TextSpacing {
 
 impl ComputedStyle {
     /// The text spacing properties' values.
+    #[inline]
     pub fn text_spacing(&self) -> &TextSpacing {
         static INITIAL: LazyLock<TextSpacing> = LazyLock::new(TextSpacing::default);
         self.spacing.as_deref().unwrap_or(&INITIAL)

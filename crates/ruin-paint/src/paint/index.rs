@@ -678,6 +678,7 @@ impl TextKey {
             && a.upright == b.upright
     }
 
+    #[inline]
     pub(crate) fn of(t: &TextLayout) -> TextKey {
         TextKey {
             paragraph: t.paragraph.id,
@@ -688,10 +689,7 @@ impl TextKey {
                 t.align_width.to_bits()
             },
             frame: t.frame,
-            upright: t.upright.iter().fold(t.upright.moved_bits(), |h: u64, u| {
-                let at = u64::from(u.glyph) << 32 | u64::from(u.x.to_bits() ^ u.y.to_bits().rotate_left(16));
-                (h.rotate_left(5) ^ at).wrapping_mul(0x9e37_79b9_7f4a_7c15)
-            }),
+            upright: t.upright.bits(),
         }
     }
 }

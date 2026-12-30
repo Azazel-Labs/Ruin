@@ -48,6 +48,12 @@ const TAGS: [&str; 11] = [
 pub(crate) struct Names {
     tags: [Option<Atom>; 11],
     attributes: [Option<Atom>; 11],
+    /// [`bit`] of each of the tags: an element whose own isn't here is none of them, which most in a page are.
+    bits: u64,
+}
+
+fn bit(tag: Atom) -> u64 {
+    1 << (tag.index() % 64)
 }
 
 /// What kind of element attributes are read on.
@@ -67,6 +73,7 @@ impl Names {
         let mut names = Names {
             tags: TAGS.map(|t| atoms.get(t)),
             attributes: ATTRIBUTES.map(|a| atoms.get(a)),
+            bits: 0,
         };
         // Most pages have a `body` or a `br`, and none of theirs.
         let has = |a: Attribute| names.attributes[a as usize].is_some();
@@ -76,11 +83,12 @@ impl Names {
         );
         names.tags[9] = names.tags[9].filter(|_| body);
         names.tags[10] = names.tags[10].filter(|_| br);
+        names.bits = names.tags.iter().flatten().fold(0, |bits, &t| bits | bit(t));
         (names.tags.iter().any(Option::is_some) && names.attributes.iter().any(Option::is_some)).then_some(names)
     }
 
     fn on(&self, e: &Element) -> Option<On> {
-        if e.namespace != Namespace::Html {
+        if self.bits & bit(e.tag) == 0 || e.namespace != Namespace::Html {
             return None;
         }
         Some(match self.tags.iter().position(|t| *t == Some(e.tag))? {

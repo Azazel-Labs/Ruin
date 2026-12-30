@@ -426,13 +426,25 @@ impl Uprights {
         self.0.as_ref().map_or(&[], |u| &u.1)
     }
 
-    /// Bits that differ, as good as always, when what's moved does.
+    /// Bits that differ, as good as always, when these do; 0 for none.
     #[doc(hidden)]
-    pub fn moved_bits(&self) -> u64 {
-        self.moved().iter().fold(0, |h: u64, m| {
+    #[inline]
+    pub fn bits(&self) -> u64 {
+        self.0.as_ref().map_or(0, |u| Uprights::hash(&u.0, &u.1))
+    }
+
+    fn hash(upright: &[Upright], moved: &[Moved]) -> u64 {
+        let mix = |h: u64, x: u64| (h.rotate_left(5) ^ x).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let h = moved.iter().fold(0, |h, m| {
             let at = (m.range.start as u64) << 32 ^ m.range.end as u64;
             let by = u64::from(m.by.0.to_bits()) << 32 | u64::from(m.by.1.to_bits());
-            (h.rotate_left(5) ^ at.rotate_left(17) ^ by).wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            mix(h, at.rotate_left(17) ^ by)
+        });
+        upright.iter().fold(h, |h, u| {
+            mix(
+                h,
+                u64::from(u.glyph) << 32 | u64::from(u.x.to_bits() ^ u.y.to_bits().rotate_left(16)),
+            )
         })
     }
 }

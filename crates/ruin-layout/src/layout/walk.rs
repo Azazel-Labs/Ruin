@@ -1098,7 +1098,10 @@ impl Walk<'_> {
             align,
             align_width: rect.w + 1e-3,
             frame: Frame::Page,
-            upright: Uprights::of(Vec::new(), leaf.moved(rect.w)),
+            upright: match &leaf.rare {
+                None => Uprights::default(),
+                Some(_) => Uprights::of(Vec::new(), leaf.moved(rect.w)),
+            },
         };
         match self.out.texts.get_mut(index) {
             Some(old) => *old = t,

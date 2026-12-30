@@ -658,20 +658,25 @@ impl Builder<'_> {
         &mut self,
         owner: NodeId,
         run: Run,
-        mut c: LeafContent,
+        c: LeafContent,
         style: Styled,
         kind: impl FnOnce(u32) -> Kind,
     ) -> crate::flow::NodeId {
         let leaf = self.built.leaves.len();
         let (nodes, how) = run.parts();
-        if let Some(line) = c.first.as_ref().and_then(|f| f.node) {
+        let mut rare = c.rare;
+        if let Some(line) = rare.as_ref().and_then(|r| r.first.as_ref()?.node) {
             // The line's style, and what the text itself has of it.
             self.mark(line, leaf as u32);
             if let Some(own) = self.tree.generated(owner)[crate::dom::LINE] {
                 self.mark(own, leaf as u32);
             }
         }
-        let mut next = Some(run.start());
+        let single = run.single();
+        if let Some(n) = single.filter(|&n| self.in_run(owner, n)) {
+            self.mark(n, leaf as u32);
+        }
+        let mut next = single.is_none().then(|| run.start());
         while let Some(step) = next {
             next = self.step(&run, step);
             let (at, n) = step;
@@ -688,7 +693,9 @@ impl Builder<'_> {
             Styled::Like(like) => self.built.boxes.leaf_like(like, kind(leaf as u32)),
         };
         boxes::grow(&mut self.built.leaves);
-        let rare = Rare::of(&mut c, how);
+        if how.is_cut() {
+            rare.get_or_insert_default().how = how;
+        }
         self.built.leaves.push(Leaf {
             owner,
             node: n,
@@ -831,6 +838,14 @@ impl Builder<'_> {
             self.leaf_trim(owner, run, choice.font)
         };
         let (rtl, fit) = (read.rtl, text_fit(style));
+        let mut rare = read.rare;
+        if fit.is_some() {
+            let rare = rare.get_or_insert_default();
+            rare.fit = fit;
+            // DEBT(until fitting lines says how far it scaled each): edges in text fitted to its box go where the line
+            // breaker has them.
+            rare.sides = None;
+        }
         let c = LeafContent {
             content: read.content,
             wrap: read.wrap && !token,
@@ -847,16 +862,10 @@ impl Builder<'_> {
             },
             base_rtl: rtl,
             max_lines: style.line_clamp,
-            fit,
-            floats: read.floats,
-            held: read.held,
-            // DEBT(until fitting lines says how far it scaled each): edges in text fitted to its box go where the line
-            // breaker has them.
-            sides: read.sides.filter(|_| fit.is_none()),
-            moves: read.moves,
-            first: None,
+            rare,
         };
-        if let Some((key, _)) = alike.filter(|_| c.sides.is_none() && c.moves.is_none() && read.wide.is_empty()) {
+        let same = |r: &Rare| r.sides.is_none() && r.moves.is_none();
+        if let Some((key, _)) = alike.filter(|_| c.rare.as_deref().is_none_or(same) && read.wide.is_empty()) {
             self.keep_alike(key, c.clone());
             return Some(c);
         }
@@ -915,11 +924,12 @@ impl Builder<'_> {
         if run.is_cut() {
             self.read_cut(owner, run, &mut b);
         } else {
-            let mut next = Some(run.start());
-            while let Some(step) = next {
-                next = self.step(run, step);
-                if self.in_run(owner, step.1) {
-                    self.inline(step.1, owner, &mut b);
+            // Siblings, all of them whole.
+            let mut next = Some(run.first);
+            while let Some(n) = next {
+                next = (n != run.last).then(|| self.tree.next_rendered(n)).flatten();
+                if self.in_run(owner, n) {
+                    self.inline(n, owner, &mut b);
                 }
             }
         }
@@ -977,6 +987,18 @@ impl Builder<'_> {
         c.set_spans(&mut b);
         let floats = (!b.floats.is_empty()).then(|| b.floats.iter().map(|f| f.1).collect());
         let held = self.held(&b, &c.spans);
+        let outdented = c.runs.first().is_some_and(|r| r.edges[0] < 0.0);
+        let any = floats.is_some() || held.is_some() || sides.is_some() || moves.is_some() || outdented;
+        let rare = any.then(|| {
+            Box::new(Rare {
+                floats,
+                held,
+                sides,
+                moves,
+                outdented,
+                ..Rare::default()
+            })
+        });
         let wide = b.wide_edges();
         self.scratch = b;
         if blank {
@@ -986,10 +1008,7 @@ impl Builder<'_> {
         Some(Read {
             content,
             wrap,
-            floats,
-            held,
-            sides,
-            moves,
+            rare,
             wide,
             rtl,
         })
@@ -1042,17 +1061,24 @@ impl Builder<'_> {
         }) {
             return None;
         }
-        let (wrap, words, align, metrics, base_rtl, max_lines, fit, wrap_style) = (
+        let (wrap, words, align, metrics, base_rtl, max_lines, wrap_style) = (
             leaf.wrap,
             leaf.words,
             leaf.align,
             leaf.metrics,
             leaf.base_rtl,
             leaf.max_lines,
-            leaf.fit(),
             leaf.wrap_style,
         );
-        let floats = leaf.floats().cloned();
+        let (fit, floats, outdented) = (leaf.fit(), leaf.floats().cloned(), leaf.outdented());
+        let rare = (fit.is_some() || floats.is_some() || outdented).then(|| {
+            Box::new(Rare {
+                fit,
+                floats,
+                outdented,
+                ..Rare::default()
+            })
+        });
         let mut content = self.spare_content();
         let c = Arc::get_mut(&mut content).expect("not shared");
         c.text.clear();
@@ -1077,13 +1103,8 @@ impl Builder<'_> {
             metrics,
             base_rtl,
             max_lines,
-            fit,
             wrap_style,
-            floats,
-            held: None,
-            sides: None,
-            moves: None,
-            first: None,
+            rare,
         })
     }
 
@@ -1318,13 +1339,8 @@ pub(crate) struct Read {
     pub(crate) content: Arc<InlineText>,
     /// Whether its lines wrap.
     pub(crate) wrap: bool,
-    /// See [`LeafContent::floats`] and [`LeafContent::held`].
-    pub(crate) floats: Option<Arc<[u32]>>,
-    pub(crate) held: Option<Arc<Holders>>,
-    /// See [`LeafContent::sides`].
-    pub(crate) sides: Option<Arc<[Side]>>,
-    /// See [`LeafContent::moves`].
-    pub(crate) moves: Option<Arc<[Move]>>,
+    /// See [`LeafContent::rare`].
+    pub(crate) rare: Option<Box<Rare>>,
     /// The edges in it that are a part of its block's width.
     pub(crate) wide: Vec<WideEdge>,
     /// Whether its lines start at the right.
