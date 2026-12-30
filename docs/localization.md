@@ -124,11 +124,12 @@ syntax, so rebinding already-bound text is not a reload strategy. Direct `ruin_d
 CSS `direction` and inherited `dir="ltr"` / `dir="rtl"` set the containing block's paragraph base. HTML `dir`
 values are ASCII-insensitive. Mixed-direction strings retain Unicode bidi behavior, while `text-align:
 left/right` stays physical and `start/end` follows the block direction. Direction changes invalidate shaping
-and layout. Inline `direction` alone does not open an embedding: give the element `unicode-bidi: isolate` (or `embed`)
-as well, so that a name or a number in the other direction keeps its order and leaves that of the text around it alone.
+and layout. `dir` on an inline element sets it apart, so that a name or a number in the other direction keeps its order
+and leaves that of the text around it alone. Put one whose direction you don't know in `<bdi>`: it reads as its first
+letter does. `<bdo dir="rtl">` turns every letter in it. CSS `direction` alone does none of this on an inline element:
+give it `unicode-bidi: isolate` (or `embed`) as well.
 
-Ruin doesn't have `dir="auto"`, inline bidi markup (`bdo`, `bdi`) or locale-aware casing, and it includes no Fluent
-resource loader. Fields put the caret where the letters are in either direction, and a cut line read from the right
+Ruin doesn't have `dir="auto"` or locale-aware casing, and it includes no Fluent resource loader. Fields put the caret where the letters are in either direction, and a cut line read from the right
 ends in its ellipsis at the left. Font coverage matters too: the app can supply fonts or opt into system-font
 fallback.
 

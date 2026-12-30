@@ -114,6 +114,14 @@ pub const ELEMENTS: &[ElementSpec] = &[
     el("rt", "Ruby annotation: half-size text over the base before it"),
     el("rp", "Ruby fallback parenthesis, for readers without ruby: not shown"),
     el("rb", "Ruby base: inline text, part of the base its `rt` annotates"),
+    el(
+        "bdi",
+        "Inline text run that reads in its own direction, its first letter's unless `dir` says, and leaves the text around it alone",
+    ),
+    el(
+        "bdo",
+        "Inline text run every letter of which goes the way its `dir` says",
+    ),
     el("time", "Inline text run"),
     el("label", "Inline text run"),
     el("br", "Line break"),

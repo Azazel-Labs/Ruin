@@ -71,8 +71,10 @@ use crate::dom::markup::{ATTRIBUTES, ELEMENTS};
 /// The defaults every page starts from, before its own sheets.
 pub const USER_AGENT_CSS: &str = r#"
 head, title, meta, link, style, script, [hidden] { display: none }
-[dir="rtl"] { direction: rtl }
-[dir="ltr"] { direction: ltr }
+bdi { unicode-bidi: plaintext }
+[dir="rtl"] { direction: rtl; unicode-bidi: isolate }
+[dir="ltr"] { direction: ltr; unicode-bidi: isolate }
+bdo, bdo[dir] { unicode-bidi: isolate-override }
 :-ruin-drag { position: relative; z-index: 2147483647 }
 html, body, div, section, header, footer, nav, main, aside, article, form, fieldset, legend,
 address, blockquote, figure, figcaption, dl, dt, dd, dialog,
@@ -109,7 +111,7 @@ ol { list-style-type: decimal }
 ul { list-style-type: disc }
 :is(ul,ol) ul { list-style-type: circle }
 :is(ul,ol) :is(ul,ol) ul { list-style-type: square }
-::marker, ::before::marker, ::after::marker { white-space: pre; text-transform: none }
+::marker, ::before::marker, ::after::marker { white-space: pre; text-transform: none; unicode-bidi: isolate }
 h1 { font-size: 2em; margin: 0.67em 0; font-weight: bold }
 h2 { font-size: 1.5em; margin: 0.83em 0; font-weight: bold }
 h3 { font-size: 1.17em; margin: 1em 0; font-weight: bold }
