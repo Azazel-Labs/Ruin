@@ -112,9 +112,9 @@ impl Inspector {
         }
     }
 
-    pub(crate) fn reset_selection(&mut self, page: &mut Document) {
-        // A reloaded document can reuse node indices; they do not name the same elements.
-        self.panel.observe(page);
+    /// `page` took the place of `old`: its files changed.
+    pub(crate) fn replace_page(&mut self, old: Option<&Document>, page: &mut Document) {
+        self.panel.replace_page(old, page);
     }
 
     /// Tells the panel what the renderer on another thread did with `page`'s update `frame`. Returns whether it has

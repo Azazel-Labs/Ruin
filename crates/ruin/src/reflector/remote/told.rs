@@ -48,6 +48,11 @@ impl Reflector {
 
     /// Shows the page's elements and problems, and picks the one that has the keyboard when that's followed.
     pub(super) fn show_elements(&mut self, lines: Vec<Line>, problems: Vec<String>, focused: Option<NodeId>) {
+        // A page loaded again shares no element with the one before.
+        let again = self.all.with(|old| tree::same_places(old, &lines));
+        if let Some(again) = again {
+            self.carry_over(|n| again.get(&n).copied());
+        }
         self.all.set(lines);
         self.found.set(problems);
         if self.follow.peek() {

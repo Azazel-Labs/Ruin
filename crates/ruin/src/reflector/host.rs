@@ -89,16 +89,17 @@ impl InspectorPanel {
             .is_some_and(|note| self.reflector.note_render(page, frame, note))
     }
 
-    /// Watches `page`, which took the place of `old`: what was picked is picked again where `page` has an element of
-    /// the same kind in the same place.
+    /// Watches `page`, which took the place of `old`: what was picked is picked again, and the outline's closed rows stay
+    /// closed, where `page` has an element of the same kind in the same place.
     pub fn replace_page(&mut self, old: Option<&Document>, page: &mut Document) {
-        let place = old.and_then(|old| place(old, self.selected()?));
-        // Ids of the old page's elements may be other elements' in the new one.
+        // The old page's ids name nothing in the new one.
+        let to = |node| find(page, &place(old?, node)?);
+        self.revealed = self.revealed.and_then(to);
+        self.reflector.carry_over(to);
+        let picked = self.selected();
         self.observe(page);
+        self.select(picked);
         self.capturing = false;
-        if let Some(node) = place.and_then(|p| find(page, &p)) {
-            self.select(Some(node));
-        }
     }
 }
 

@@ -202,3 +202,81 @@ fn a_page_that_took_another_s_place_keeps_what_was_picked() {
     host.inspector.replace_page(Some(&host.page), &mut page);
     assert_eq!(host.inspector.panel().unwrap().selected(), None);
 }
+
+/// The page's files are saved again and again while the inspector is open, often its CSS alone.
+#[test]
+fn a_page_that_took_another_s_place_keeps_the_rows_closed() {
+    const MENU: &str = "<style>button { color: red }</style>
+        <body><div id=menu><button id=play>Play</button><button>Quit</button></div><button id=note>Note</button></body>";
+    let mut host = Host::new();
+    host.page = Document::from_html("hud.html", MENU);
+    host.open();
+    let shown = |host: &Host| -> Vec<String> {
+        let rows = host.inspector.panel().unwrap().reflector.rows();
+        rows.into_iter().map(|l| l.label).collect()
+    };
+    let id = |host: &Host, id: &str| host.page.element_by_id(id).unwrap();
+    let (menu, note) = (id(&host, "menu"), id(&host, "note"));
+    host.page
+        .focus(User::FIRST, Some(note), crate::document::FocusFrom::Script);
+    let panel = host.inspector.panel_mut().unwrap();
+    _ = panel.reflector.set_open(menu, false);
+    _ = panel.reflector.set_follow_focus(true);
+    host.frame();
+    assert_eq!(
+        host.inspector.panel().unwrap().selected(),
+        Some(note),
+        "it has the focus"
+    );
+    host.inspector.panel_mut().unwrap().select(Some(menu));
+    host.frame();
+    let closed = shown(&host);
+    assert!(!closed.iter().any(|l| l.contains("Play")), "{closed:?}");
+
+    let reload = |host: &mut Host, html: &str| {
+        let mut page = Document::from_html("hud.html", html);
+        page.keep_state_from(&host.page);
+        host.inspector.replace_page(Some(&host.page), &mut page);
+        host.page = page;
+        host.frame();
+    };
+    // Twice, so that what's carried over is the new page's.
+    for color in ["blue", "green"] {
+        reload(&mut host, &MENU.replace("red", color));
+        assert_eq!(shown(&host), closed, "{color}");
+        assert_eq!(
+            host.inspector.panel().unwrap().selected(),
+            Some(id(&host, "menu")),
+            "the focus was followed already"
+        );
+    }
+    // Another kind of element in the row's place is open, and so is all of a page that isn't this one.
+    reload(&mut host, &MENU.replace("div", "nav"));
+    assert!(shown(&host).iter().any(|l| l.contains("Play")));
+    let menu = id(&host, "menu");
+    _ = host.inspector.panel_mut().unwrap().reflector.set_open(menu, false);
+    let mut page = Document::from_html("hud.html", MENU);
+    host.inspector.replace_page(None, &mut page);
+    host.page = page;
+    host.frame();
+    assert!(shown(&host).iter().any(|l| l.contains("Play")));
+}
+
+/// Whoever goes through the outline with the arrow keys goes on where they were.
+#[test]
+fn a_page_that_took_another_s_place_leaves_the_keyboard_in_the_outline() {
+    let mut host = Host::new();
+    host.open();
+    let overlay = host.inspector.document_mut().unwrap();
+    let (_, row) = crate::reflector::tree::outline(overlay)
+        .and_then(|_| crate::reflector::tree::row(overlay, 2))
+        .unwrap();
+    overlay.focus(User::FIRST, row, crate::document::FocusFrom::Keyboard);
+    host.frame();
+    let mut page = Document::from_html("hud.html", &PAGE.replace("100px", "120px"));
+    host.inspector.replace_page(Some(&host.page), &mut page);
+    host.page = page;
+    host.frame();
+    assert!(row.is_some());
+    assert_eq!(host.inspector.document().unwrap().focused(User::FIRST), row);
+}

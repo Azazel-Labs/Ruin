@@ -98,7 +98,7 @@ ruin_css::when!(PageUpdate: Changed else Unchanged);
 /// The inspector's widgets and highlight, in a separate document owned by the host.
 /// Keep the document returned by `create` paired with this panel.
 pub struct InspectorPanel {
-    pub(super) reflector: Reflector,
+    pub(crate) reflector: Reflector,
     panel: NodeId,
     highlight: NodeId,
     highlight_rect: Option<Rect>,
@@ -107,7 +107,7 @@ pub struct InspectorPanel {
     highlight_away: bool,
     dirty: bool,
     /// The picked element whose outline line was last scrolled into view.
-    revealed: Option<NodeId>,
+    pub(super) revealed: Option<NodeId>,
     /// Whether the page's next update records what it touched, for the frame capture taken after it.
     pub(super) capturing: bool,
     /// Counts the page's costs when the host has no core that drew it, while the Cost section shows or records.

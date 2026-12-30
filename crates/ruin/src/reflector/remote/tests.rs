@@ -174,6 +174,37 @@ fn it_shows_the_elements_and_what_is_picked_changing() {
     assert!(both.inspector.reflector().rows().iter().all(|l| l.node != node));
 }
 
+/// The page's files are saved on the device while it's inspected from here.
+#[test]
+fn a_page_loaded_again_there_keeps_the_rows_closed_and_what_was_picked() {
+    let menu = |color: &str| {
+        let html =
+            format!("<style>p {{ color: {color} }}</style><body><div id=menu><p>Play</p></div><p id=note>Note</p>");
+        Document::from_html("hud.html", &html)
+    };
+    let mut both = Both::new(vec![("hud", menu("red"))]);
+    both.frames(8);
+    let id = |both: &Both, id: &str| both.pages[0].1.element_by_id(id);
+    let (closed, note) = (id(&both, "menu").unwrap(), id(&both, "note"));
+    _ = both.inspector.reflector().set_open(closed, false);
+    both.inspector.reflector().select(note);
+    both.frames(8);
+    let rows = |both: &mut Both| -> Vec<String> {
+        let rows = both.inspector.reflector().rows();
+        rows.into_iter().map(|l| l.label).collect()
+    };
+    let before = rows(&mut both);
+    assert!(
+        before.len() > 2 && !before.iter().any(|l| l.contains("Play")),
+        "{before:?}"
+    );
+    both.pages[0].1 = menu("blue");
+    both.frames(8);
+    assert_eq!(rows(&mut both), before);
+    assert_ne!(id(&both, "note"), note);
+    assert_eq!(both.inspector.reflector().selected(), id(&both, "note"));
+}
+
 #[test]
 fn it_records_the_devices_frames() {
     let mut both = Both::new(vec![("hud", page("teal"))]);

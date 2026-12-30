@@ -229,7 +229,8 @@ impl Reflector {
         let elements = section(&mut ui, panel, "rf-elements");
         ui! { &mut ui, panel, elements; [selected, lines, closed, all]
             div.rf-outline(navkeys = "app") {
-                for line in lines by line.node {
+                // By its slot, not its number, so a page loaded again keeps the rows, and the keyboard in them.
+                for line in lines by line.node.index() {
                     div.rf-line(
                         style = format!("padding-left: {}px", 2 + 10 * u32::from(line.get().depth)),
                         class:on = selected.get() == Some(line.get().node),
@@ -723,6 +724,15 @@ impl Reflector {
     pub fn observe_events(&mut self, page: &mut Document) {
         self.trace.observe(page);
         self.frame.new_page();
+    }
+
+    /// Another page took the place of the one inspected, and `to` says which of its elements is which of the old
+    /// one's: what was picked, the rows closed and the focus last followed go on there.
+    fn carry_over(&mut self, to: impl Fn(NodeId) -> Option<NodeId>) {
+        let closed = self.closed.with(|c| c.iter().filter_map(|&n| to(n)).collect());
+        self.closed.set(closed);
+        self.followed = self.followed.map(|f| f.and_then(&to));
+        self.selected.set(self.selected.peek().and_then(&to));
     }
 
     /// Refresh event history, cascade controls and live motion even when the page has no rendering damage.

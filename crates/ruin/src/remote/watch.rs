@@ -64,6 +64,8 @@ pub struct Happened {
 pub(super) struct Watching {
     pub(super) number: u32,
     pub(super) what: Watch,
+    /// The page's root, which is another when the page is loaded again.
+    root: Option<NodeId>,
     /// The update last seen, and the frames since the last whose costs were counted.
     last: Option<u64>,
     since: u32,
@@ -151,6 +153,7 @@ impl Watching {
             None => Watching {
                 number,
                 what: Watch::default(),
+                root: None,
                 last: None,
                 since: 0,
                 counter: CostCounter::default(),
@@ -210,6 +213,10 @@ impl Watching {
 
     /// Takes in `page`'s update, which `changed` it or not.
     pub(super) fn follow(&mut self, page: &mut Document, changed: bool, channel: &mut Channel) {
+        // Loaded again, its elements go first: they say where the one picked is now, before its details say it's gone.
+        if self.root.replace(page.tree().root()) != Some(page.tree().root()) {
+            self.elements = Told::new();
+        }
         // A class that changed nothing drawn still names another element.
         let changed = changed || page.frame_history().last().is_some_and(|r| r.restyled > 0);
         self.elements.stale |= changed;

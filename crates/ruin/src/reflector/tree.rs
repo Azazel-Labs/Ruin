@@ -1,5 +1,7 @@
 //! The outline as a tree: rows closed and opened, a filter, and the arrow keys.
 
+#[cfg(feature = "remote")]
+use std::collections::HashMap;
 use std::collections::HashSet;
 
 use crate::document::{Document, Key, NodeId};
@@ -130,6 +132,35 @@ pub(crate) fn containers(all: &[Line], node: NodeId) -> Vec<NodeId> {
         }
     }
     out
+}
+
+/// Which element of `new` is which of `old`, the whole outlines of a page and of the same page loaded again: the one with
+/// the same tag in the same place. `None` when they share an element, so that it's still the same page.
+#[cfg(feature = "remote")]
+pub(crate) fn same_places(old: &[Line], new: &[Line]) -> Option<HashMap<NodeId, NodeId>> {
+    let before: HashSet<NodeId> = old.iter().map(|l| l.node).collect();
+    if old.is_empty() || new.is_empty() || new.iter().any(|l| before.contains(&l.node)) {
+        return None;
+    }
+    let now: HashMap<_, _> = places(new).into_iter().collect();
+    let same = |(place, node)| Some((node, *now.get(&place)?));
+    Some(places(old).into_iter().filter_map(same).collect())
+}
+
+/// Where each row of `all` (the whole outline) is: its tag, and its index among the rows beside it at each level.
+#[cfg(feature = "remote")]
+fn places(all: &[Line]) -> Vec<((&str, Vec<u32>), NodeId)> {
+    let mut path: Vec<u32> = Vec::new();
+    all.iter()
+        .map(|l| {
+            let depth = usize::from(l.depth);
+            let i = path.get(depth).map_or(0, |i| i + 1);
+            path.resize(depth, 0);
+            path.push(i);
+            let tag = l.label.split(['#', '.', ' ']).next().unwrap_or_default();
+            ((tag, path.clone()), l.node)
+        })
+        .collect()
 }
 
 /// What `key` does in the outline's shown `rows`, from the `selected` row's place.
