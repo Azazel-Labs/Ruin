@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use encoding_rs::Encoding;
+use ruin::components::browser::url;
 use ruin::dom::json;
 use ruin::paint::cpu::{Image, Renderer};
 use ruin::style::Origin;
@@ -314,6 +315,11 @@ fn resolve(base: &str, href: &str) -> Option<String> {
         }
     }
     Some(parts.join("/"))
+}
+
+/// The file that a `data:` address is itself, or why it can't be read; none for other addresses.
+fn in_address(href: &str) -> Option<Result<Vec<u8>, String>> {
+    url::data(href.trim().split('#').next().unwrap_or_default())
 }
 
 /// An address with each `%` and two hexadecimal digits as the byte they stand for, as the name of a file has it.
@@ -693,10 +699,16 @@ fn draw(root: &Path, path: &str, fonts: &Fonts, how: bool) -> Result<Drawn, Stri
     }
     let mut doc = Document::from_html(path, &with_root_and_body(&html));
     let file = |src: &str| -> Result<Vec<u8>, String> {
+        if let Some(bytes) = in_address(src) {
+            return bytes;
+        }
         let at = resolve(path, &percent_decoded(src)).ok_or("not in the tests")?;
         std::fs::read(root.join(at)).map_err(|e| e.to_string())
     };
     doc.load_links_with(|href| {
+        if let Some(bytes) = in_address(href) {
+            return Ok((href.to_string(), encoding.decode(&bytes?).0.into_owned()));
+        }
         // Every page has Ahem already.
         let css = match href.ends_with("fonts/ahem.css") {
             true => String::new(),
@@ -1253,6 +1265,8 @@ mod tests {
     #[test]
     fn a_files_address_is_decoded() {
         assert_eq!(percent_decoded("%27a%20b%.png%4"), "'a b%.png%4");
+        assert_eq!(in_address("data:text/css,p%7B%7D#x"), Some(Ok(b"p{}".to_vec())));
+        assert_eq!(in_address("a.css"), None);
     }
 
     #[test]
