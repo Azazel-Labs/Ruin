@@ -1200,6 +1200,14 @@ where
         self.boxes.floaters > 0
     }
 
+    fn passes_height(&self, n: NodeId) -> bool {
+        use crate::flow::{Contain, Display};
+        // In a flex box or a grid, an inline element is an item, a box of its own.
+        self.boxes.style_at(n).contain.contains(Contain::SHARES_THROUGH)
+            && (self.boxes.parent(n))
+                .is_some_and(|p| matches!(self.boxes.style_at(p).display, Display::Block | Display::FlowRoot))
+    }
+
     fn suppress(&mut self, n: NodeId, suppressed: bool) {
         self.boxes.suppress(n, suppressed);
     }

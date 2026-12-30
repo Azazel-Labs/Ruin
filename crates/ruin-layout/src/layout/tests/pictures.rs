@@ -105,6 +105,11 @@ fn percentages_through_an_inline_element() {
         assert_eq!(size("", &html), (10.0, 50.0), "{style}");
         assert_eq!(size("padding: 7px", &html), (10.0, 50.0), "{style}");
     }
+    // So does a float, which leaves the element whole.
+    for around in ["", "float: left; width: auto"] {
+        let html = r#"<span> <div id="x" style="float: left; width: 10px; height: 50%"></div> </span>"#;
+        assert_eq!(size(around, html), (10.0, 50.0), "{around}");
+    }
     let html = r#"<span><div id="x" style="height: 50%"></div></span>"#;
     assert_eq!(size("height: auto", html), (200.0, 0.0));
     // As an item of a flex box it's a box itself, of no height.

@@ -712,7 +712,7 @@ fn compute_inner(
     };
     let percentage_basis_dimensions = Size {
         width: known_dimensions.width,
-        height: match style.contain().contains(Contain::SHARES_THROUGH) {
+        height: match tree.passes_height(node_id) {
             true => parent_size.height,
             false => known_dimensions
                 .height

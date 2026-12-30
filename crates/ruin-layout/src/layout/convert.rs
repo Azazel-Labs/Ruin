@@ -767,6 +767,9 @@ pub(crate) fn style_to_flow(
             if s.overlay.is_on() {
                 c |= crate::flow::Contain::TOP_LAYER;
             }
+            if s.display == Display::Inline && s.float == Float::None && !s.position.out_of_flow() {
+                c |= crate::flow::Contain::SHARES_THROUGH;
+            }
             c
         },
         clamp: s.clamped_to().and_then(|c| crate::flow::Clamp::new(c.lines, c.height)),

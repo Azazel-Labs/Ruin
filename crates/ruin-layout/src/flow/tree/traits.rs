@@ -365,6 +365,13 @@ pub trait LayoutBlockContainer: LayoutPartialTree {
         true
     }
 
+    /// Whether `node_id` is an inline element, or stands for the blocks in one: what's in it takes its percentage heights
+    /// of the block it's in, not of it.
+    fn passes_height(&self, node_id: NodeId) -> bool {
+        let _ = node_id;
+        false
+    }
+
     /// Leaves `node_id` out, with all that's in it, as it comes after where its container's content is clamped (see
     /// [`BlockContainerStyle::clamp`](crate::flow::BlockContainerStyle::clamp)): it isn't laid out. Or has it back.
     fn suppress(&mut self, node_id: NodeId, suppressed: bool) {
