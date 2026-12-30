@@ -12,7 +12,7 @@ computer's keys.
 
 It runs in Chrome set up as [Cloud Phone's guide](https://developer.cloudfone.com/docs/guides/get-started/) says. It hasn't
 run on Cloud Phone's own servers yet, nor on a phone. WebAssembly does run there: Ruin's
-[playground](https://azazel-labs.github.io/Ruin/) draws in their simulator, and the phone's keys arrive as this sample
+[playground](https://azazel-labs.github.io/Ruin/playground/) draws in their simulator, and the phone's keys arrive as this sample
 expects them.
 
 ![The till at 240 by 320: arrows move over the goods, keys add mangoes, fish and more to the bill, a line of the bill goes down by one, 500 is given for 416, and the change is 84](market-stall.webp)

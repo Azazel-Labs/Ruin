@@ -7,7 +7,7 @@ You need [Rust](https://rustup.rs) 1.93 or later. On Linux you also need libudev
 gamepads: `apt install libudev-dev`, or `dnf install systemd-devel`.
 
 If you work in Unity, Unreal, Godot or Bevy, start with [your engine's plugin](#in-your-engine) instead. You can also
-[try Ruin in your browser](https://azazel-labs.github.io/Ruin/) with nothing installed.
+[try Ruin in your browser](https://azazel-labs.github.io/Ruin/playground/) with nothing installed.
 
 ## Your first window
 
@@ -257,7 +257,7 @@ Still stuck? [Ask on Discord](https://discord.gg/utUp8xXV9e).
 
 ## Where next
 
-- [The examples](https://azazel-labs.github.io/Ruin/) run in your browser, with their code beside them.
+- [The examples](https://azazel-labs.github.io/Ruin/playground/) run in your browser, with their code beside them.
 - [The guide](guide.md) explains everything at length.
 - [The API docs](https://docs.rs/ruin) have every type and method.
 - [All the docs](README.md), by subject.

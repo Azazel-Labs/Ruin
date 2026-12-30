@@ -42,6 +42,6 @@ and redraws only what changed. It works in Unreal, Unity, Godot, Bevy and engine
 - **Written in:** Rust, with a C API
 - **Colors:** ink `#141414`, tomato `#ff4f2b`, cream `#f3ede2`
 - **Code:** <https://github.com/Azazel-Labs/Ruin>
-- **Try it in a browser:** <https://azazel-labs.github.io/Ruin/>
+- **Try it in a browser:** <https://azazel-labs.github.io/Ruin/playground/>
 
 Write it "Ruin", with a capital R. The full stop belongs to the logo, not to the name.

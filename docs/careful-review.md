@@ -57,7 +57,7 @@ change made untrue. The rest gets all of this:
      Vulkan.
    - The Unity, Unreal or Godot sample, when its code or the C API changed: build it, run its self-test, and look at
      it.
-   - The [playground](https://azazel-labs.github.io/Ruin/), when the web build or input changed, at a phone's size
+   - The [playground](https://azazel-labs.github.io/Ruin/playground/), when the web build or input changed, at a phone's size
      too.
 
    On a computer someone uses, keep windows off their screen, and never take their mouse or keyboard.

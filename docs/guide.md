@@ -216,7 +216,7 @@ WebGPU, put a second build beside it that draws with WebGL 2: the same two comma
 `--out-name ruin_webgl`. A visitor downloads one of the two, and without the second those browsers draw on the CPU. Last,
 `node scripts/web-pack.mjs DIR` packs them for the download, so that they come sooner and the page can say how much is
 left. That's the
-[published playground](https://azazel-labs.github.io/Ruin/), which [`pages.yml`](../.github/workflows/pages.yml)
+[published playground](https://azazel-labs.github.io/Ruin/playground/), which [`pages.yml`](../.github/workflows/pages.yml)
 builds and deploys on every push to main (with `ruin_host.js`, which the export writes beside `index.html`).
 The files samples name (images, fonts, Lottie files) aren't in the WebAssembly: the export writes them beside
 `index.html` too, by their names in `examples/`, and `ruin_host.js` fetches the ones a page names when it's shown,
@@ -385,7 +385,7 @@ input methods goes to `mirror.typeIn(box, node)` before it gets the focus, and `
 ### In a headset
 
 The site has a page for WebXR headsets, `vr.html`: the samples on a panel in the room, drawn by Ruin and used with
-controllers, hands or a turn of the head. Open the [published one](https://azazel-labs.github.io/Ruin/vr.html) in the
+controllers, hands or a turn of the head. Open the [published one](https://azazel-labs.github.io/Ruin/playground/vr.html) in the
 headset's browser and press Enter VR. Without a headset it shows the room in the window, with the mouse for a laser,
 and "No headset? Pretend one" loads Meta's emulator of a Quest 3. (`navigator.xr` needs HTTPS or localhost.)
 

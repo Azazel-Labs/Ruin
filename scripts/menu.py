@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Puts the menu on the pages of Ruin's site, and writes the two pages that only list others: notes/ and films/.
 
-    python3 scripts/menu.py site             # the lists, the menu on every page, and a check that its links lead somewhere
-    python3 scripts/menu.py site index.html  # the menu on that page alone, for a check that uses the page before then
+    python3 scripts/menu.py site                   # the lists, the menu on every page, and a check that its links lead somewhere
+    python3 scripts/menu.py site film/index.html   # the menu on that page alone, for a check that uses the page before then
 
 The menu is MENU and STYLE below and nowhere else: each page gets a copy of it, so it shows with the page, and asks for no
 file. A page that's new on the site has it by itself, unless it's in BARE. Running this twice changes nothing.
@@ -23,7 +23,8 @@ from pathlib import Path
 
 SITE = "https://azazel-labs.github.io/Ruin/"
 GITHUB = "https://github.com/Azazel-Labs/Ruin"
-# Ahead of the links, on a phone too: Ruin's logo and GitHub's mark (from Octicons, MIT), one link to the code.
+# Ahead of the list, on a phone too: Ruin's logo, which leads to the front page (scripts/home.py), and beside it a link to the
+# code with GitHub's mark (from Octicons, MIT).
 LOGO = (Path(__file__).parent.parent / "press/logo/ruin-logo-color-on-dark.svg").read_text(encoding="utf-8")
 LOGO = re.sub(r"<svg[^>]*?( viewBox=\"[^\"]+\")[^>]*>", r'<svg\1 aria-hidden="true">', LOGO.strip())
 MARK = (
@@ -38,7 +39,7 @@ MARK = (
 # Each link: what it says, its folder, and the other folders whose pages it stands for. The docs are the newest release's
 # (scripts/site_docs.py), and one from before they were written has none, so their link waits for them.
 MENU = [
-    ("Playground", "", ()),
+    ("Playground", "playground/", ()),
     ("Docs", "docs/", ()),
     ("Release notes", "notes/", ()),
     ("Films", "films/", ("film/", "fireflies/")),
@@ -72,15 +73,16 @@ STYLE = """
 #site-menu li { display: block }
 #site-menu li:last-child { display: none }
 #site-menu a { display: block; height: 40px; padding: 0 12px; white-space: nowrap; cursor: pointer }
-#site-menu > a { display: flex; flex: none; align-items: center; gap: 9px; padding: 0 14px 0 16px }
+#site-menu > a { display: flex; flex: none; align-items: center; gap: 8px }
+#site-menu > a:first-child { padding: 0 14px 0 16px }
 #site-menu svg { display: block; width: auto; height: 17px; fill: currentcolor }
 #site-menu a:hover, #site-menu button:hover { background: #333 }
 #site-menu a[aria-current] { border-bottom: 3px solid #ff4f2b }
 #site-menu a:focus-visible, #site-menu button:focus-visible { outline: 2px solid #ffc531; outline-offset: -3px }
 @media (max-width: 920px) {
-  #site-menu button { display: flex; align-items: center; gap: 10px; flex: 1; height: 40px; padding: 0 14px; cursor: pointer }
-  #site-menu i { width: 16px; height: 2px; background: currentcolor; box-shadow: 0 -5px, 0 5px }
-  #site-menu b { margin-left: auto; font-weight: 400; color: #c9c1b3 }
+  #site-menu button { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; height: 40px; padding: 0 14px; cursor: pointer }
+  #site-menu i { flex: none; width: 16px; height: 2px; background: currentcolor; box-shadow: 0 -5px, 0 5px }
+  #site-menu b { flex: 1; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; color: #c9c1b3 }
   #site-menu ul { display: none }
   #site-menu ul:popover-open {
     display: flex; flex-direction: column; position: fixed; inset: var(--site-menu) 0 0; padding: 0; overflow: auto;
@@ -104,19 +106,22 @@ def items_of(site):
 def menu(site, page):
     """The menu for the page at `page`, a path from the site's top such as notes/0.219/index.html."""
     up = "../" * page.count("/")
-    here = next(m for m in reversed(MENU) if page.startswith((m[1], *m[2])))
+    # The front page is the logo's, and in none of the links' parts of the site.
+    here = next((m for m in MENU if page.startswith((m[1], *m[2]))), None)
+    front = ' aria-current="page"' if page == "index.html" else ""
     links = ""
     for item in items_of(site):
         name, folder, _ = item
         # "page" is for the link to this very page, and "true" for the one to the part of the site it's in.
         current = "" if item is not here else ' aria-current="page"' if page == f"{folder}index.html" else ' aria-current="true"'
-        links += f'<li><a href="{up + folder or "./"}"{current}>{name}</a></li>\n'
+        links += f'<li><a href="{up + folder}"{current}>{name}</a></li>\n'
     links += '<li><button type="button" popovertarget="site-menu-list" popovertargetaction="hide" aria-label="Close the menu"></button></li>\n'
     # The film takes the keys pressed anywhere in its window, so the menu keeps its own.
     return (
         f'{START}\n<style>{STYLE}</style>\n<nav id="site-menu" lang="en" dir="ltr" aria-label="Ruin’s site" onkeydown="event.stopPropagation()">\n'
-        f'<a href="{GITHUB}" title="Ruin’s code on GitHub" aria-label="Ruin’s code on GitHub">{LOGO}{MARK}</a>\n'
-        f'<button type="button" popovertarget="site-menu-list"><i></i>Menu <b>{here[0]}</b></button>\n'
+        f'<a href="{up or "./"}" title="Ruin’s front page" aria-label="Ruin’s front page"{front}>{LOGO}</a>\n'
+        f'<a href="{GITHUB}" title="Ruin’s code on GitHub" aria-label="Code on GitHub">Code {MARK}</a>\n'
+        f'<button type="button" popovertarget="site-menu-list"><i></i>Menu <b>{here[0] if here else ""}</b></button>\n'
         f'<ul id="site-menu-list" popover>\n{links}</ul>\n</nav>\n{END}\n'
     )
 
@@ -136,7 +141,7 @@ def add_menu(site, page):
     if start in text:
         text = text[: text.index(start)] + text[text.index(end) + len(end) :]
     # A page that leaves out <body> starts it after its styles. A script may have one in a text, which isn't the page's.
-    top = text.partition(b"<script")[0]
+    top = re.sub(rb"<script\b.*?</script>", lambda m: b" " * len(m[0]), text, flags=re.S)
     at = re.search(rb"<body\b[^>]*>\n?", top) or re.search(rb"</style>\n?", top)
     if not at:
         sys.exit(f"{page}: there's no <body> or </style> to put the menu after")
@@ -183,6 +188,18 @@ def versions(folder):
     return [tuple(int(n) for n in v.split(".")) for v in folder.split("-")]
 
 
+def news(head):
+    """What a page of release notes says it's about. The lists say which release it is, so this doesn't say that again."""
+    about = re.sub(r"^What[’']s new in Ruin [^:]*?, in pictures: ", "", head.about)
+    return about[:1].upper() + about[1:]
+
+
+def newest_notes(site):
+    """The newest three releases with notes of their own."""
+    folders = [f.parent.name for f in site.glob("notes/*/index.html") if "-" not in f.parent.name]
+    return sorted(folders, key=versions, reverse=True)[:3]
+
+
 def cards(pages):
     out = ""
     for i, (head, title, small, about) in enumerate(pages):
@@ -200,9 +217,7 @@ def write_lists(site):
     folders = [f.parent.name for f in site.glob("notes/*/index.html") if f.parent.name not in MOVED]
     for name in sorted(folders, key=versions, reverse=True):
         head = Head(site, f"notes/{name}")
-        # The list says which release it is, so its line needn't say that again.
-        about = re.sub(r"^What[’']s new in Ruin [^:]*?, in pictures: ", "", head.about)
-        notes.append((head, "Ruin " + name.replace("-", " to "), head.dates(), about[:1].upper() + about[1:]))
+        notes.append((head, "Ruin " + name.replace("-", " to "), head.dates(), news(head)))
     if not notes:
         sys.exit("notes/ has no release notes to list")
     films = [(head, head.title, "", head.about) for head in (Head(site, name) for name in FILMS)]
@@ -279,8 +294,7 @@ def card(version, picture):
 def write_newest(site):
     """notes/newest/1.svg to 3.svg, cards of the newest releases with notes, and notes/newest/1/ to 3/, which lead to them.
     The README shows these, so it has the newest three with no change to it or its translations."""
-    folders = [f.parent.name for f in site.glob("notes/*/index.html") if "-" not in f.parent.name]
-    for i, version in enumerate(sorted(folders, key=versions, reverse=True)[:3], 1):
+    for i, version in enumerate(newest_notes(site), 1):
         head = Head(site, f"notes/{version}")
         (site / "notes/newest" / str(i)).mkdir(parents=True, exist_ok=True)
         (site / f"notes/newest/{i}.svg").write_text(card(version, site / head.picture), encoding="utf-8", newline="\n")
@@ -340,14 +354,14 @@ CARDS  </ul>
 
 
 def broken(site):
-    """The links in the pages' menus, and on the lists, that lead nowhere on the site."""
+    """The links in the pages' menus, and on the front page and the lists, that lead nowhere on the site."""
     out = []
     for page in pages_of(site):
         file = site / page
         text = file.read_bytes()
-        if page not in ("notes/index.html", "films/index.html"):
+        if page not in ("index.html", "notes/index.html", "films/index.html"):
             text = text[text.index(START.encode()) : text.index(END.encode())]
-        for link in re.findall(r'(?:href|src)="([^"#]+)"', text.decode()):
+        for link in re.findall(r'(?:href|src|poster)="([^"#]+)(?:#[^"]*)?"', text.decode()):
             to = file.parent / link
             if "://" not in link and not (to / "index.html" if link.endswith("/") else to).is_file():
                 out.append(f"{page}: its link to {link} leads nowhere")

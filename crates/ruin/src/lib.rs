@@ -75,7 +75,7 @@
 //! - [`Document::diagnostics`] says what in a page Ruin can't use, with the line and usually a fix.
 //! - [`test`](mod@test) finds a page's controls by their names, clicks them and types, in a `#[test]` with no window.
 //! - The [guide](https://github.com/Azazel-Labs/Ruin/blob/main/docs/guide.md) explains it all at length, and
-//!   [the examples](https://azazel-labs.github.io/Ruin/) run in your browser, with their code beside them.
+//!   [the examples](https://azazel-labs.github.io/Ruin/playground/) run in your browser, with their code beside them.
 //!
 //! # Without a window
 //!

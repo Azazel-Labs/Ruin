@@ -12,7 +12,7 @@ class Menu(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.site = Path(folder.name)
-        for page in ["", "history/", "press/", "debt/"]:
+        for page in ["", "playground/", "history/", "press/", "debt/"]:
             self.write(page + "index.html", "<style></style></head>\n<body>\nhello")
         # As the report is written: with no <body>, and one in its script.
         self.write("conform/index.html", '<title>a</title>\n<style>\n</style>\n\n<p>hello<script>const a = "<body>"</script><style></style>')
@@ -87,13 +87,25 @@ class Menu(unittest.TestCase):
             self.assertEqual(page.count('<nav id="site-menu"'), 1, file)
             self.assertEqual(page.count("aria-current="), 1, file)
             self.assertEqual(page.count(f'<a href="{menu.GITHUB}" '), 1, file)
+            up = "../" * len(file.relative_to(self.site).parts[1:]) or "./"
+            front, code, playground = (page.index(text) for text in [f'<a href="{up}" title=', ">Code <svg", ">Playground</a>"])
+            self.assertTrue(front < code < playground, file)
         self.assertIn('href="../../films/"', self.read("notes/0.219/index.html"))
         self.assertIn('<a href="../../notes/" aria-current="true">', self.read("notes/0.219/index.html"))
         self.assertIn('<a href="../films/" aria-current="true">', self.read("fireflies/index.html"))
-        self.assertIn('<a href="./" aria-current="page">', self.read("index.html"))
+        self.assertIn('<a href="../playground/" aria-current="page">Playground</a>', self.read("playground/index.html"))
+        self.assertIn('aria-label="Ruin’s front page" aria-current="page">', self.read("index.html"))
         report = self.read("conform/index.html")
         self.assertLess(report.index(menu.END), report.index("<p>hello"))
         self.assertIn('const a = "<body>"', report)
+
+    def test_a_script_in_the_head_stays_before_the_menu(self):
+        self.write("index.html", '<head><script>const a = "<body>"</script><style></style></head>\n<body>\n<a href="playground/#hud.rs">hello</a>')
+        self.run_it()
+        page = self.read("index.html")
+        self.assertTrue(page.index("</script>") < page.index("\n<body>") < page.index(menu.START) < page.index("hello"))
+        self.write("index.html", page.replace("playground/#hud.rs", "gone/#hud.rs"))
+        self.assertIn("index.html: its link to gone/ leads nowhere", self.fails())
 
     def test_links_to_the_docs_once_they_are_there(self):
         self.run_it()

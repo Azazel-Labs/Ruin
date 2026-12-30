@@ -1,6 +1,7 @@
 name: Pages
 
-# Publishes the playground on GitHub Pages: the samples to edit, drawn by Ruin in the browser (ruin-web built
+# Publishes Ruin's site on GitHub Pages: its front page (home/, filled in by scripts/home.py), and at playground/ the
+# playground: the samples to edit, drawn by Ruin in the browser (ruin-web built
 # for wasm32-unknown-unknown and wrapped by wasm-bindgen, once for WebGPU and the CPU and once for WebGL 2, of which a
 # visitor downloads one: one page kept between frames, drawn with the best the browser has, in a worker that owns the
 # canvas: the export writes ruin_host.js, which runs it, beside index.html) beside the browser's own drawing of the same
@@ -40,7 +41,7 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   # The files that the parts are made of: all but words, and the other workflows. A part is made again when one of them changes.
-  PARTS: . :!notes :!changes :!CHANGELOG.md :!README.md :!RELEASING.md :!docs/i18n :!docs/hover :!.github
+  PARTS: . :!notes :!home :!changes :!CHANGELOG.md :!README.md :!RELEASING.md :!docs/i18n :!docs/hover :!.github
 
 jobs:
   playground:
@@ -272,7 +273,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: playground
-          path: site
+          path: site/playground
       - uses: actions/download-artifact@v8
         with:
           name: film
@@ -318,6 +319,7 @@ jobs:
       # What a coding agent using Ruin reads: the index, whose links must be on the site, spec.json among them.
       - name: Add llms.txt
         run: |
+          mv site/playground/spec.json site/spec.json
           cp llms.txt site/llms.txt
           python3 scripts/llms.py --site site
       # Getting started and the list of all the docs, at docs/, as the newest release on crates.io has them.
@@ -326,13 +328,21 @@ jobs:
       # How a hovered button is drawn, at docs/hover/: a page of its own, whose words open into the details behind them.
       - name: Add the page about a hover
         run: mkdir -p site/docs/hover && cp docs/hover/index.html site/docs/hover/index.html
+      # The front page, with the newest notes and numbers from the parts above. Its clips and pictures are in a reference of
+      # its own, refs/media/home, as those of the notes are.
+      - name: Add the front page
+        run: |
+          mkdir -p site/home
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" refs/media/home
+          git archive FETCH_HEAD media | tar -x -C site/home
+          python3 scripts/home.py site
       # The lists of the release notes and of the films, and the menu on every page. It fails when one of the menu's links
       # leads nowhere, so a page gets its link there once it's on the site.
       - name: List the notes and films, and put the menu on every page
         run: python3 scripts/menu.py site
       # CI has tried it without the menu, and the site has it.
       - name: Check that the playground draws under its menu
-        run: node scripts/web-draws.mjs --software --site site --out "$RUNNER_TEMP/web-draws" im.rs
+        run: node scripts/web-draws.mjs --software --site site/playground --out "$RUNNER_TEMP/web-draws" im.rs
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

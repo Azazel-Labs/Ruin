@@ -1,7 +1,7 @@
 # Ruin's docs
 
 New to Ruin? [Getting started](start.md) takes you from an empty folder to a window with working UI in a few minutes.
-[The examples](https://azazel-labs.github.io/Ruin/) run in your browser, with their code beside them.
+[The examples](https://azazel-labs.github.io/Ruin/playground/) run in your browser, with their code beside them.
 
 ## The main ones
 
