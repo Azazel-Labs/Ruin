@@ -41,15 +41,22 @@ fn ruin() -> TokenStream {
 /// The integration a crate with this `Cargo.toml` has Ruin through, when it has no `ruin` of its own.
 fn through(manifest: &str) -> Option<&'static str> {
     let has = |name: &str| {
-        manifest.lines().map(str::trim).any(|line| {
-            // `ruin = "1"`, `ruin.workspace = true`, `[dependencies.ruin]`.
-            let key = line
-                .strip_prefix(name)
-                .is_some_and(|rest| rest.trim_start().starts_with(['=', '.']));
-            key || line
-                .strip_suffix(']')
-                .and_then(|l| l.strip_suffix(name))
-                .is_some_and(|l| l.ends_with('.'))
+        // Whether these lines are dependencies: `ruin` under `[patch.crates-io]` isn't one.
+        let mut listed = false;
+        let lines = manifest.lines().map(|l| l.split('#').next().unwrap_or(l).trim());
+        lines.into_iter().any(|line| {
+            if let Some(table) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+                listed = table.ends_with("dependencies") && !table.starts_with("workspace.");
+                // `[dependencies.ruin]`.
+                return table
+                    .strip_suffix(name)
+                    .is_some_and(|t| t.ends_with("dependencies.") && !t.starts_with("workspace."));
+            }
+            // `ruin = "1"`, `ruin.workspace = true`.
+            listed
+                && line
+                    .strip_prefix(name)
+                    .is_some_and(|rest| rest.trim_start().starts_with(['=', '.']))
         })
     };
     if has("ruin") {
@@ -364,6 +371,19 @@ mod tests {
         assert_eq!(
             through("[package]\nname = \"ruin-like\"\n[dependencies.macroquad_ruin]"),
             Some("macroquad_ruin")
+        );
+        // Which Ruin `macroquad_ruin` is built with isn't a dependency of the game's own.
+        assert_eq!(
+            through("[dependencies]\nmacroquad_ruin = \"1\"\n[patch.crates-io]\nruin = { path = \"ruin\" }"),
+            Some("macroquad_ruin")
+        );
+        assert_eq!(
+            through("[workspace.dependencies]\nruin = \"1\"\n[dependencies]\nbevy_ruin = \"1\""),
+            Some("bevy_ruin")
+        );
+        assert_eq!(
+            through("[target.'cfg(windows)'.dependencies]\nruin = \"1\"\nbevy_ruin = \"1\""),
+            None
         );
         assert_eq!(through(""), None);
     }
