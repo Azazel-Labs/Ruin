@@ -28,8 +28,9 @@ import struct
 import threading
 import time
 import warnings
+import weakref
 import zlib
-from collections.abc import Callable, Mapping, Set
+from collections.abc import Callable, Iterator, Mapping, Set
 from dataclasses import dataclass
 from numbers import Real
 from typing import Any, TypeVar, overload
@@ -138,15 +139,19 @@ def _to_page(value: Any) -> _Value:
     if isinstance(value, Real):
         return _Value.NUMBER(float(value))
     if isinstance(value, Mapping):
-        return _Value.RECORD({str(k): _to_page(v) for k, v in value.items()})
-    if isinstance(value, tuple) and hasattr(value, "_fields"):
-        return _Value.RECORD({name: _to_page(getattr(value, name)) for name in value._fields})
-    if hasattr(value, "__iter__") and not isinstance(value, (bytes, bytearray, Set)):
-        return _Value.LIST([_to_page(v) for v in value])
-    names = _names(value)
-    if not names:
+        shown = _Value.RECORD({str(k): _to_page(v) for k, v in value.items()})
+    elif isinstance(value, tuple) and hasattr(value, "_fields"):
+        shown = _Value.RECORD({name: _to_page(getattr(value, name)) for name in value._fields})
+    elif hasattr(value, "__iter__") and not isinstance(value, (bytes, bytearray, Set)):
+        shown = _Value.LIST([_to_page(v) for v in value])
+        if isinstance(value, Iterator):
+            return shown  # It's used up now, so nobody can be given it.
+    elif names := _names(value):
+        shown = _Value.RECORD({name: _to_page(getattr(value, name)) for name in names})
+    else:
         raise TypeError(f"a page can't show a {type(value).__name__}")
-    return _Value.RECORD({name: _to_page(getattr(value, name)) for name in names})
+    shown.own = value
+    return shown
 
 
 def _names(value: Any) -> list[str]:
@@ -160,7 +165,10 @@ def _names(value: Any) -> list[str]:
 
 
 def _from_page(value: _Value) -> Any:
-    """A value of the page's as Python's own. Whole numbers are ints, so that they can index a list."""
+    """A value of the page's as Python's own: the object it was made of, when it's known. Whole numbers are ints, so that
+    they can index a list."""
+    if hasattr(value, "own"):
+        return value.own
     if value.is_number():
         number = value.value
         return int(number) if number.is_integer() else number
@@ -171,6 +179,43 @@ def _from_page(value: _Value) -> Any:
     if value.is_record():
         return {k: _from_page(v) for k, v in value.fields.items()}
     return value.value
+
+
+def _is_plain(value: _Value) -> bool:
+    return not (value.is_record() or value.is_list())
+
+
+def _field(value: _Value, path: str | None) -> _Value:
+    """The field `maker`, or `maker.name`, of a record. Without a path it's the value itself."""
+    if path is None:
+        return value
+    fields = value.fields if value.is_record() else {}
+    if path in fields:
+        return fields[path]
+    first, dot, rest = path.partition(".")
+    return _field(fields[first], rest) if dot and first in fields else _Value.NOTHING()
+
+
+# Like no item there is: `_row_now` puts it where a row is some other item's for sure.
+_OTHER = _Value.RECORD({"": _Value.NOTHING()})
+
+
+def _row_now(drawn: list[_Value], now: list[_Value], row: int) -> int | None:
+    """Where what was drawn as this row is in the list now, or None when it's gone. An object is itself, whatever changed in
+    it. A plain value, or an object of a list that was made anew, is found by what it shows."""
+    own = getattr(drawn[row], "own", None)
+    if own is not None:
+        # The nearest, when it's there twice.
+        here = [i for i, item in enumerate(now) if getattr(item, "own", None) is own]
+        if here:
+            return min(here, key=lambda i: abs(i - row))
+    others = {id(item.own) for item in drawn if hasattr(item, "own")}
+    now = [_OTHER if hasattr(item, "own") and id(item.own) in others else item for item in now]
+    return _native.find_row(drawn, now, row)
+
+
+class _Gone(Exception):
+    """What was pressed isn't in its list any more."""
 
 
 def _arity(function: Callable[..., Any]) -> int | None:
@@ -188,15 +233,18 @@ def _arity(function: Callable[..., Any]) -> int | None:
 class _Function(_native.Function):
     """A function that the page's markup calls as it's shown. What it raises is kept for the page to raise."""
 
-    def __init__(self, function: Callable[..., Any], raised: list[Exception]) -> None:
+    def __init__(self, function: Callable[..., Any], page: Page) -> None:
         self._function = function
-        self._raised = raised
+        # Ruin's page has this, and Python can't see that far: kept from here, the page would never go.
+        self._page = weakref.ref(page)
 
-    def call(self, arguments: list[_Value]) -> _Value:
+    def call(self, arguments: list[_native.Argument]) -> _Value:
+        page = self._page()
+        assert page is not None, "only a page calls its functions"
         try:
-            return _to_page(self._function(*map(_from_page, arguments)))
+            return _to_page(self._function(*map(page._shown, arguments)))
         except Exception as e:
-            self._raised.append(e)
+            page._raised.append(e)
             raise _native.PageError.App(str(e)) from e
 
 
@@ -343,7 +391,9 @@ class Page:
     def _start(self, page: _native.Page) -> None:
         self._page = page
         self._values: dict[str, Any] = {}
+        # What Ruin has of them, and what it had when the page was last brought up to date, which is what a press is for.
         self._sent: dict[str, _Value] = {}
+        self._drawn = self._sent
         self._handlers: dict[str, Callable[..., Any]] = {}
         self._raised: list[Exception] = []
         self._timers: list[tuple[float, int, Callable[..., Any], tuple[Any, ...]]] = []
@@ -384,7 +434,7 @@ class Page:
         return self._name_function(function.__name__, function)
 
     def _name_function(self, name: str, function: _F) -> _F:
-        _ask(self._page.set_function, name, _arity(function), _Function(function, self._raised))
+        _ask(self._page.set_function, name, _arity(function), _Function(function, self))
         return function
 
     @overload
@@ -422,7 +472,11 @@ class Page:
                 new = _from_page(value)
                 self._values[name] = float(new) if type(self._values[name]) is float and type(new) is int else new
             for call in taken.calls:
-                self._handlers[call.name](*map(_from_page, call.arguments))
+                try:
+                    given = [self._pressed(argument) for argument in call.arguments]
+                except _Gone:
+                    continue
+                self._handlers[call.name](*given)
             if (due := self._due(now)) is not None:
                 function, args = due
                 function(*args)
@@ -432,9 +486,38 @@ class Page:
             seen = _to_page(value)
             if seen != self._sent[name]:
                 _ask(self._page.set, name, seen)
-                self._sent[name] = seen
+            # Also when it looks the same: it may be made of other objects.
+            self._sent[name] = seen
+        self._drawn = dict(self._sent)
         _ask(self._page.flush)
         self._check()
+
+    def _shown(self, argument: _native.Argument) -> Any:
+        """What a function is given for an argument: your own object, where it's one."""
+        value, origin = argument.value, argument.origin
+        if origin is None or _is_plain(value):
+            return _from_page(value)
+        if origin.is_value():
+            return _from_page(_field(self._sent[origin.name], origin.field))
+        return _from_page(_field(self._sent[origin.list].items[origin.row], origin.field))
+
+    def _pressed(self, argument: _native.Argument) -> Any:
+        """What a handler is given for an argument. The program may have changed a list since it was drawn, and what was
+        pressed is what was drawn."""
+        value, origin = argument.value, argument.origin
+        if origin is None or origin.is_value() and _is_plain(value):
+            return _from_page(value)
+        if origin.is_value():
+            return _from_page(_field(_to_page(self._values[origin.name]), origin.field))
+        drawn = self._drawn[origin.list].items
+        if origin.is_item() and _is_plain(value := _field(drawn[origin.row], origin.field)):
+            return _from_page(value)
+        now = _to_page(self._values[origin.list])
+        items = now.items if now.is_list() else []
+        row = _row_now(drawn, items, origin.row)
+        if row is None:
+            raise _Gone
+        return row if origin.is_row() else _from_page(_field(items[row], origin.field))
 
     def _due(self, now: float) -> tuple[Callable[..., Any], tuple[Any, ...]] | None:
         """The next function whose time has come. When none has, the window is woken for the one after."""

@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use ruin::bind::{Bindings, Data, Model, Var};
+use ruin::bind::{Bindings, Data, Model, Origins, Part, Var};
 use ruin::document::{
     Button, Damage, Document, EventCursor, Input, KeyEvent, Modifiers, NodeId, PadAxis, PadButton, Pointer, Swipe,
     User, Viewport, WHEEL_LINE,
@@ -37,7 +37,64 @@ pub struct Rect {
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct Call {
     pub name: String,
-    pub arguments: Vec<Value>,
+    pub arguments: Vec<Argument>,
+}
+
+/// What a function or a handler is given.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct Argument {
+    pub value: Value,
+    /// Which of the page's values it is, when it's one as it stands and not worked out from some.
+    pub origin: Option<Origin>,
+}
+
+/// Where an argument is from, so that a language can give the app's own object rather than a copy of what it shows.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Origin {
+    /// The value `name`, or its field: `gold`, `hero.weapon`.
+    Value { name: String, field: Option<String> },
+    /// An item of a list, or its field: `item`, `item.maker` or `item.maker.name`. The row is the one it was drawn in, and
+    /// [`find_row`](crate::find_row) says where it is now.
+    Item {
+        list: String,
+        row: u32,
+        field: Option<String>,
+    },
+    /// The number of a row, as it was drawn: `i` in `item, i in shop`.
+    Row { list: String, row: u32 },
+}
+
+impl From<&ruin::bind::Origin> for Origin {
+    fn from(o: &ruin::bind::Origin) -> Origin {
+        let (name, row) = (o.name.to_string(), o.row as u32);
+        match &o.part {
+            Part::Row => Origin::Row { list: name, row },
+            Part::Item => Origin::Item {
+                list: name,
+                row,
+                field: None,
+            },
+            Part::Field(f) => Origin::Item {
+                list: name,
+                row,
+                field: Some(f.to_string()),
+            },
+            Part::Value(f) => Origin::Value {
+                name,
+                field: (!f.is_empty()).then(|| f.to_string()),
+            },
+        }
+    }
+}
+
+/// The arguments of the call that's being made.
+fn arguments(values: &[Data], origins: &Origins) -> Vec<Argument> {
+    let origins = origins.borrow();
+    let argument = |(i, value): (usize, &Data)| Argument {
+        value: value.into(),
+        origin: origins.get(i).and_then(Option::as_ref).map(Origin::from),
+    };
+    values.iter().enumerate().map(argument).collect()
 }
 
 /// What the input since the last time asks of the app.
@@ -70,7 +127,7 @@ impl From<MouseButton> for Button {
 /// A function that works out what a page shows: `{{money(gold)}}`. It changes nothing, and doesn't use the page.
 #[uniffi::export(with_foreign)]
 pub trait Function: Send + Sync {
-    fn call(&self, arguments: Vec<Value>) -> Result<Value, PageError>;
+    fn call(&self, arguments: Vec<Argument>) -> Result<Value, PageError>;
 }
 
 /// Whether the program is about to end: [`ending`].
@@ -89,7 +146,7 @@ pub fn ending() {
 struct Held(Option<Arc<dyn Function>>);
 
 impl Held {
-    fn call(&self, arguments: Vec<Value>) -> Result<Value, PageError> {
+    fn call(&self, arguments: Vec<Argument>) -> Result<Value, PageError> {
         match &self.0 {
             Some(function) => function.call(arguments),
             None => Ok(Value::Nothing),
@@ -254,9 +311,11 @@ impl Page {
     fn made(doc: Document) -> Arc<Page> {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let binds = Bindings::new();
+        let model = Model::new(&binds);
+        _ = model.set_function_origins(true);
         let live = Live {
             doc,
-            model: Model::new(&binds),
+            model,
             binds,
             values: BTreeMap::new(),
             calls: Rc::default(),
@@ -373,9 +432,9 @@ impl Page {
     ) -> Result<(), PageError> {
         self.with(|p| {
             p.nameable(name)?;
-            let function = Held(Some(function));
+            let (function, origins) = (Held(Some(function)), p.model.origins());
             p.model.function_with(name, arguments.map(|n| n as usize), move |args| {
-                match function.call(args.iter().map(Value::from).collect()) {
+                match function.call(self::arguments(args, &origins)) {
                     Ok(Value::Bool { value }) => Ok(value.into()),
                     Ok(Value::Number { value }) => Ok(value.into()),
                     Ok(Value::Text { value }) => Ok(value.as_str().into()),
@@ -393,11 +452,11 @@ impl Page {
     pub fn set_handler(&self, name: &str, arguments: Option<u32>) -> Result<(), PageError> {
         self.with(|p| {
             p.nameable(name)?;
-            let (called, calls) = (name.to_owned(), p.calls.clone());
+            let (called, calls, origins) = (name.to_owned(), p.calls.clone(), p.model.origins());
             p.model.handler_with(name, arguments.map(|n| n as usize), move |args| {
                 calls.borrow_mut().push(Call {
                     name: called.clone(),
-                    arguments: args.iter().map(Value::from).collect(),
+                    arguments: self::arguments(args, &origins),
                 });
                 Ok(())
             });

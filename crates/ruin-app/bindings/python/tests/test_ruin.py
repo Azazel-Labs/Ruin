@@ -49,6 +49,29 @@ def shop() -> ruin.Page:
     return page
 
 
+BOOKS = """<ul id="list"><li data-for="book, i in books"><button data-attr-id="'b' + i" data-on-activated="finish(book)">
+{{label(book)}}</button><button data-attr-id="'n' + i" data-on-activated="number(i, book.title)">N</button><button
+data-attr-id="'w' + i" data-on-activated="finish(book.writer)">W</button></li></ul>"""
+
+
+def books(*shown) -> tuple[ruin.Page, list]:
+    """A page of these books, and what its handlers were given."""
+    page, given = ruin.Page(BOOKS), []
+    page["books"] = list(shown)
+    page.function("label")(lambda book: book["title"] if isinstance(book, dict) else book.title)
+    page.handler("finish")(given.append)
+    page.handler("number")(lambda i, title: given.append((i, title)))
+    page.update(600, 400)
+    return page, given
+
+
+@dataclasses.dataclass
+class Book:
+    title: str
+    writer: object = None
+    status: str = "to read"
+
+
 def run(program: str) -> subprocess.CompletedProcess:
     """Runs a program of its own: each can open one window, and how it ends is its own too."""
     path = os.path.dirname(os.path.dirname(ruin.__file__))
@@ -111,6 +134,130 @@ class Pages(unittest.TestCase):
         self.assertIn("who", page)
         with self.assertRaisesRegex(TypeError, "can't show a object"):
             page["who"] = object()
+
+    def test_a_handler_is_given_your_own_object(self):
+        class Plain:
+            def __init__(self, title):
+                self.title, self.writer, self._pages = title, {"name": "Ada"}, 300
+
+        kinds = Book("Emma", Plain("Ada")), {"title": "Emma", "writer": Plain("Ada")}, Plain("Emma")
+        for book in kinds:
+            with self.subTest(type(book).__name__):
+                page, given = books(Book("Ulysses"), book)
+                page.click("b1")
+                page.click("w1")
+                page.update(600, 400)
+                self.assertIs(given[0], book)
+                self.assertIs(given[1], book["writer"] if isinstance(book, dict) else book.writer)
+
+    def test_what_a_handler_changes_in_an_item_is_shown(self):
+        for book in Book("Emma"), {"title": "Emma"}:
+            with self.subTest(type(book).__name__):
+                page = ruin.Page("<button id='it' data-for='b in books' data-on-activated='rename(b)'>{{b.title}}</button>")
+                page["books"] = [book]
+
+                @page.handler
+                def rename(book):
+                    if isinstance(book, dict):
+                        book["title"] = "Persuasion"
+                    else:
+                        book.title = "Persuasion"
+
+                page.update(300, 200)
+                page.click("it")
+                self.assertTrue(page.update(300, 200))
+                self.assertEqual(page.text("it"), "Persuasion")
+
+    def test_a_press_is_for_what_was_drawn(self):
+        # Two that are equal stay two.
+        one, twin, other = Book("Emma"), Book("Emma"), Book("Ulysses")
+        page, given = books(one, twin, other)
+        page.click("b1")
+        page["books"].reverse()
+        page.update(600, 400)
+        self.assertIs(given.pop(), twin)
+        # The rows are other, twin, one now. The list changes after the press: the row is where the book is by then.
+        page.click("n2")
+        page.click("b0")
+        page["books"] = [one, twin]
+        page.update(600, 400)
+        self.assertEqual(given, [(0, "Emma")])  # Nothing is called for `other`, which is gone.
+        given.clear()
+        # A twin isn't the one that's gone.
+        page.click("b0")
+        del page["books"][0]
+        page.update(600, 400)
+        self.assertEqual(given, [])
+
+    def test_a_handler_before_may_have_taken_the_item(self):
+        page = shop()
+        page.click("lamp")
+        page.click("lamp")
+        page.click("map")
+        page.update(400, 300)
+        self.assertEqual((page["gold"], page["shop"]), (25 - 12 - 4, []))
+
+    def test_an_item_of_a_list_made_anew_is_the_new_one(self):
+        page, given = books(Book("Emma"), Book("Ulysses"))
+        page.click("b1")
+        page.click("n1")
+        anew = page["books"] = [Book("Dune"), Book("Emma"), Book("Ulysses")]
+        page.update(600, 400)
+        self.assertIs(given[0], anew[2])
+        self.assertEqual(given[1], (2, "Ulysses"))
+        # The page looks the same, and is of other objects.
+        again = page["books"] = [Book("Dune"), Book("Emma"), Book("Ulysses")]
+        self.assertFalse(page.update(600, 400))
+        page.click("b0")
+        page["books"].pop()
+        page.update(600, 400)
+        self.assertIs(given[2], again[0])
+        # One that can't change is replaced, and is still that book.
+        page.click("b0")
+        page["books"][0] = dataclasses.replace(again[0], status="read")
+        page.update(600, 400)
+        self.assertEqual(given[3].status, "read")
+
+    def test_whole_values_and_plain_ones(self):
+        class Color(enum.Enum):
+            RED = "red"
+
+        page, given = ruin.Page(
+            """<button id="a" data-on-activated="tell(list, hero, hero.bag, hero.name, gold)">A</button>
+            <button data-for="n, i in list" data-attr-id="'n' + i" data-on-activated="tell(n, i)">N</button>
+            <button data-for="c in colors" id="c" data-on-activated="tell(c, 1.5, gold * 2, 'x', pick(hero), none)">C</button>"""
+        ), []
+        page["list"], page["gold"], page["colors"], page["none"] = [10, 20.0, 30], 4, (Color.RED,), None
+        page["hero"] = {"name": "Ada", "bag": ["rope"]}
+        seen = []
+        page.function("pick")(lambda hero: seen.append(hero) or "it")
+        page.handler("tell")(lambda *all: given.append(all))
+        page.update(300, 200)
+        page.click("a")
+        page.update(300, 200)
+        self.assertIs(given[0][0], page["list"])
+        self.assertIs(given[0][1], page["hero"])
+        self.assertIs(given[0][2], page["hero"]["bag"])
+        self.assertEqual(given[0][3:], ("Ada", 4))
+        page.click("n2")
+        page["list"].pop(0)
+        page.click("c")
+        page.update(300, 200)
+        self.assertEqual(given[1:], [(30, 1), ("red", 1.5, 8, "x", "it", None)])
+        self.assertIs(seen[-1], page["hero"])
+
+    def test_what_is_used_up_as_it_is_shown_is_given_as_a_list(self):
+        class Tagged:
+            tags = property(lambda self: (t for t in ("a", "b")))
+
+        page, given = ruin.Page("<button id='a' data-on-activated='tell(it.tags)'>{{count(it.tags)}}</button>"), []
+        page["it"] = Tagged()
+        page.function("count")(len)
+        page.handler("tell")(given.append)
+        page.update(300, 200)
+        page.click("a")
+        page.update(300, 200)
+        self.assertEqual((page.text("a"), given), ("2", [["a", "b"]]))
 
     def test_an_element_can_be_kept(self):
         page = ruin.Page(
@@ -228,6 +375,8 @@ class Pages(unittest.TestCase):
 
     def test_a_page_let_go_is_freed(self):
         page = shop()
+        # As a function that Ruin has must not be what keeps it.
+        page["shop"][0]._page = page
         gone = weakref.ref(page)
         del page
         gc.collect()

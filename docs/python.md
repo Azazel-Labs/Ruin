@@ -72,8 +72,24 @@ field with `data-value="name"` is in `page["name"]`.
 - **`@page.handler`** names a function for what the user does. It may change anything.
 
 The name in the markup is the function's own, or the one you give: `@page.handler("buy")`. Both have to take as many
-arguments as the markup passes. What they get is plain: a record is a `dict`, not the object you gave, so to change an item
-pass its index.
+arguments as the markup passes.
+
+What they get is your own object, not a copy, so a handler can change an item and the page follows:
+
+```python
+# <li data-for="book in books">{{book.title}} <button data-on-activated="finish(book)">Done</button></li>
+@page.handler
+def finish(book):
+    book.status = "read"  # the Book that's in page["books"]
+```
+
+- **The same goes for a whole value and a field:** `clear(shop)` gets your list, and `call(book.writer)` the writer. Numbers and
+  text are plain, a whole number is an `int`, and an `Enum` member is its value.
+- **A press is for what was drawn,** also when the list has changed since. A row's number, `buy(i)`, is the one the item has by
+  now, and nothing is called for an item that's gone. An object is found by which one it is, so two that are equal stay
+  two. In a list that you make anew each time, it's found by what it shows, and the handler gets the new object.
+- **A function is asked again when what the page can read of an object changes:** its public attributes and properties. So one
+  that goes by a private attribute, a method or anything else needs that as an argument too.
 
 ## One element
 

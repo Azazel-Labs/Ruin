@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::{Function, Page, PageError, Taken, Value};
+use crate::{Argument, Function, Origin, Page, PageError, Taken, Value};
 
 fn number(value: f64) -> Value {
     Value::Number { value }
@@ -14,9 +14,14 @@ fn text(value: &str) -> Value {
 struct Money;
 
 impl Function for Money {
-    fn call(&self, arguments: Vec<Value>) -> Result<Value, PageError> {
+    fn call(&self, arguments: Vec<Argument>) -> Result<Value, PageError> {
         match arguments[..] {
-            [Value::Number { value }] if value >= 0.0 => Ok(text(&format!("{value} g"))),
+            [
+                Argument {
+                    value: Value::Number { value },
+                    ..
+                },
+            ] if value >= 0.0 => Ok(text(&format!("{value} g"))),
             _ => Err(PageError::App {
                 reason: "a debt".into(),
             }),
@@ -54,13 +59,56 @@ fn a_page_shows_values_and_says_what_was_pressed() {
     assert_eq!(taken.changed, HashMap::new());
     assert_eq!(taken.calls.len(), 1);
     assert_eq!(taken.calls[0].name, "buy");
-    assert_eq!(taken.calls[0].arguments, [number(1.0)]);
+    let origin = Origin::Row {
+        list: "shop".into(),
+        row: 1,
+    };
+    let pressed = Argument {
+        value: number(1.0),
+        origin: Some(origin),
+    };
+    assert_eq!(taken.calls[0].arguments, [pressed]);
     assert_eq!(page.take().unwrap().calls.len(), 0);
     page.set("shop", Value::List { items: vec![] }).unwrap();
     assert!(page.update(300, 200, 1.0).unwrap());
     assert!(!page.update(300, 200, 1.0).unwrap());
     assert_eq!(page.text("list").unwrap(), "");
     assert_eq!(page.take().unwrap(), Taken::default());
+}
+
+#[test]
+fn a_call_says_where_its_arguments_are_from() {
+    let page = Page::from_html(
+        r#"<button id="all" data-on-activated="tell(hero, hero.name, 1 + 1)">All</button>
+        <button data-for="it in shop" id="one" data-on-activated="tell(it, it.maker.name)">One</button>"#,
+    );
+    let named = |name: &str, more: Option<Value>| Value::Record {
+        fields: HashMap::from_iter(
+            [("name".into(), text(name))]
+                .into_iter()
+                .chain(more.map(|m| ("maker".into(), m))),
+        ),
+    };
+    page.set("hero", named("Ada", None)).unwrap();
+    let items = vec![named("lamp", Some(named("Bo", None)))];
+    page.set("shop", Value::List { items }).unwrap();
+    page.set_handler("tell", None).unwrap();
+    page.update(300, 200, 1.0).unwrap();
+    page.click("all").unwrap();
+    page.click("one").unwrap();
+    let calls = page.take().unwrap().calls;
+    let origins = |i: usize| -> Vec<_> { calls[i].arguments.iter().map(|a| a.origin.clone()).collect() };
+    let value = |field: Option<&str>| Origin::Value {
+        name: "hero".into(),
+        field: field.map(str::to_owned),
+    };
+    assert_eq!(origins(0), [Some(value(None)), Some(value(Some("name"))), None]);
+    let item = |field: Option<&str>| Origin::Item {
+        list: "shop".into(),
+        row: 0,
+        field: field.map(str::to_owned),
+    };
+    assert_eq!(origins(1), [Some(item(None)), Some(item(Some("maker.name")))]);
 }
 
 #[test]

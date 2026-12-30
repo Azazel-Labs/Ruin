@@ -390,12 +390,12 @@ middle of:
 - Leave it out for a list that only grows at its end or has nothing to keep. A key costs a little for each record when the list changes.
 
 **`item` is always the item itself, in its own type.** `pick(item)` in a list of numbers gives the number, and in a list of your
-structs the struct: your own object in C#, a clone in Rust, and in C the list's name and the row. For its row, name
+structs the struct: your own object in C# and Python, a clone in Rust, and in C the list's name and the row. For its row, name
 that, `data-for="item, row in items"`: `buy(row)` gives the number.
 
-**A press reaches what was drawn.** Your program may have changed the list since. In Rust, C#, Unity, Godot, Unreal, Lumina and
-Lua, the row a handler is given is the one the item is in now, and nothing is called for an item that's gone. An object in C#
-or GDScript, a Dictionary, or a table in Lua is itself whatever changes in it. A struct, in any of these languages, has
+**A press reaches what was drawn.** Your program may have changed the list since. In Rust, C#, Unity, Godot, Unreal, Lumina, Lua
+and Python, the row a handler is given is the one the item is in now, and nothing is called for an item that's gone. An object in C#,
+GDScript or Python, a Dictionary, or a table in Lua is itself whatever changes in it. A struct, in any of these languages, has
 nothing but its fields to be known by: when fewer than half are as they were drawn, it counts as gone. So hear what was
 pressed first in each frame, before the program changes its items, and then show them: `take_events`, your own changes,
 `flush`. In C,

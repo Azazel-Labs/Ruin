@@ -17,8 +17,8 @@ mod value;
 mod window;
 
 pub use element::Element;
-pub use page::{Call, Function, Image, MouseButton, Page, Rect, Taken};
-pub use value::{PageError, Value};
+pub use page::{Argument, Call, Function, Image, MouseButton, Origin, Page, Rect, Taken};
+pub use value::{PageError, Value, find_row};
 #[cfg(feature = "window")]
 pub use window::Frame;
 

@@ -15,6 +15,7 @@ about files gd: in Godot, a handler or function that a page calls gets your own 
 css property -ruin-bend is -ruin-host-bend
 with linked-addresses
 about files uproject: this can't read Blueprints. Those that call a Ruin function with a bool may need its new pin set: `PointerButton`, `KeyInput`, `KeyOrPadInput`, `Press`, `PointerMove` and `SetImageTexture`
+about files py: in Python, a handler or function that a page calls gets your own object now, no dict made of it: write `item.name` for a dataclass or an object where it says `item["name"]`, and take a copy of a dict or list before changing one that isn't meant to change the page
 code name ruin_core_set_blocks is ruin_core_set_reads_blocks
 about page property perspective: if it's only here so that `translateZ` stands off the panel of a page in a 3D world, `:root { -ruin-spatial: page }` does that now, with `transform-style: preserve-3d` on anything turned in 3D. Keep it if the page is shown flat too and should look the same
 css state drop is -ruin-drop
