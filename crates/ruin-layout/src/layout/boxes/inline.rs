@@ -194,6 +194,8 @@ impl<M: Measure> View<'_, M> {
         } else {
             crate::flow::compute_leaf_layout(inputs, style, |_, _| 0.0, measure)
         };
+        // A line keeps the margins above and below it apart, however low it is.
+        output.margins_can_collapse_through = false;
         if count > 0 && inputs.known_dimensions.width.is_none() {
             output.size.width = self.width_with_floats(n, count, &inputs, output.size.width);
         }
