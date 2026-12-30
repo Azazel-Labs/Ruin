@@ -110,6 +110,7 @@ mod looks;
 mod margins;
 mod markers;
 mod mask_hits;
+mod mask_images;
 mod mask_layers;
 #[cfg(feature = "math")]
 mod mathml;

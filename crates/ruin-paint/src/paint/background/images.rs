@@ -6,6 +6,7 @@
 //! then each as much as it counts among those drawn so far. Otherwise they're added in a layer of their own.
 
 use super::*;
+use crate::paint::mask::LayerDrawn;
 use crate::style::transition::AnimatedValue;
 use crate::style::transition::image::{ImageValue, ImagesValue, LayerImage};
 use ruin_css::sort::Sort as _;
@@ -27,6 +28,23 @@ struct Place<'a> {
     plain: bool,
     /// Placed in a box other than the one it's drawn in ([`BgEdges::placed`]).
     elsewhere: bool,
+    /// Its pictures' tint ([`border_image::tint`]).
+    tint: [u8; 4],
+    /// See [`MaskPlace::endless`].
+    endless: bool,
+}
+
+/// Where a mask's layer is drawn.
+pub(crate) struct MaskPlace<'a> {
+    pub(crate) style: &'a ComputedStyle,
+    pub(crate) ctx: &'a LengthCtx,
+    /// The area it's placed in, and how it's tiled there.
+    pub(crate) area: Rect,
+    pub(crate) tiling: Tiling<'a>,
+    /// Where it shows.
+    pub(crate) cut: Rect,
+    /// It shows everywhere (`mask-clip: no-clip`), and `cut` is only as far as that goes.
+    pub(crate) endless: bool,
 }
 
 impl Builder<'_> {
@@ -60,6 +78,8 @@ impl Builder<'_> {
             fill,
             plain: plan.plain(k),
             elsewhere: plan.placed.is_some(),
+            tint: border_image::tint(style),
+            endless: false,
         };
         if let Some(now) = now {
             for (k, images) in now.layers().iter().enumerate().rev() {
@@ -79,14 +99,42 @@ impl Builder<'_> {
         {
             self.bg_layer(plan, node, Some(k));
             let place = place(plan, k);
-            match layer {
-                BgImage::Gradient(g) => self.bg_gradient(&place, None, |_| Cow::Borrowed(g)),
-                BgImage::Url(_) | BgImage::Set(_) => {
-                    if let Some(picture) = layer.picture() {
-                        self.bg_url(&place, picture, None);
-                    }
+            self.bg_still(&place, layer);
+        }
+    }
+
+    /// A layer that doesn't animate.
+    fn bg_still(&mut self, place: &Place<'_>, layer: &BgImage) {
+        match layer {
+            BgImage::Gradient(g) => self.bg_gradient(place, None, |_| Cow::Borrowed(g)),
+            BgImage::Url(_) | BgImage::Set(_) => {
+                if let Some(picture) = layer.picture() {
+                    self.bg_url(place, picture, None);
                 }
             }
+        }
+    }
+
+    /// A mask's layer, as a background's is drawn, but never tinted.
+    pub(crate) fn mask_image(&mut self, place: MaskPlace<'_>, drawn: LayerDrawn<'_>) {
+        let cut = RRect::new(place.cut, [0.0; 4]);
+        let place = Place {
+            style: place.style,
+            ctx: place.ctx,
+            area: place.area,
+            tiling: place.tiling,
+            clip: Some(cut),
+            shape: cut,
+            fill: cut,
+            plain: false,
+            elsewhere: false,
+            tint: [255; 4],
+            endless: place.endless,
+        };
+        match drawn {
+            LayerDrawn::Still(image) => self.bg_still(&place, image),
+            LayerDrawn::Moving(images) => self.bg_faded(&place, images),
+            LayerDrawn::Nothing | LayerDrawn::Element(_) => {}
         }
     }
 
@@ -193,6 +241,7 @@ impl Builder<'_> {
             fill,
             plain,
             elsewhere,
+            ..
         } = place;
         let Some((rect, tile)) = tiling.place(area, ctx, natural.unwrap_or_default()) else {
             return;
@@ -219,7 +268,9 @@ impl Builder<'_> {
     /// The image `src` names, with `density` of its own pixels for each CSS pixel, if it's loaded; `natural` is the size
     /// it's drawn at instead of its own while another takes its place.
     fn bg_url(&mut self, place: &Place<'_>, (src, density): (&str, f32), natural: Option<NaturalSize>) {
-        let &Place { style, ctx, area, .. } = place;
+        let &Place {
+            style, ctx, area, tint, ..
+        } = place;
         let Some(sprite) = self.media.sprite(src, style.image_orientation) else {
             return;
         };
@@ -233,11 +284,16 @@ impl Builder<'_> {
             return;
         }
         if let Some(picture) = &sprite.picture {
-            picture.draw(tile, shape, &mut self.cmds);
+            if place.endless {
+                // Each copy is drawn by itself: as many as there may be, around the box.
+                let near = RRect::new(near(tile, area, shape.rect), [0.0; 4]);
+                picture.draw(tile, near, &mut self.cmds);
+            } else {
+                picture.draw(tile, shape, &mut self.cmds);
+            }
             return;
         }
         let (image, region) = (sprite.image, sprite.region);
-        let tint = border_image::tint(style);
         let filter = ImageFilter::of(style.image_rendering);
         self.cmds.push(Cmd::Image {
             image,
@@ -249,6 +305,23 @@ impl Builder<'_> {
             joins: [false; 4],
         });
     }
+}
+
+/// The part of `all` around `area` that no more copies of `tile` than a picture may have meet.
+fn near(tile: Tile, area: Rect, all: Rect) -> Rect {
+    // A copy is left out at each end, as they needn't start where this does.
+    let most = match tile.repeat {
+        [true, true] => (MAX_PICTURE_TILES as f32).sqrt(),
+        _ => MAX_PICTURE_TILES as f32,
+    } - 2.0;
+    let side = |k: usize, at: f32, size: f32, (lo, hi): (f32, f32)| {
+        let reach = (tile.size[k] + tile.gap[k].max(0.0)) * most / 2.0;
+        let mid = at + size / 2.0;
+        ((mid - reach).max(lo), (mid + reach).min(hi))
+    };
+    let (x0, x1) = side(0, area.x, area.w, (all.x, all.right()));
+    let (y0, y1) = side(1, area.y, area.h, (all.y, all.bottom()));
+    Rect::new(x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0))
 }
 
 /// Whether `outer` holds all of `inner`.

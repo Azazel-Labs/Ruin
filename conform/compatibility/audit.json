@@ -534,7 +534,7 @@
         "image-set()"
       ],
       "status": "subset",
-      "note": "In background-image, border-image-source, list-style-image and shape-outside, also as -webkit-image-set(): url(), strings and gradients, each with a resolution, a type() or both. The lowest density that's enough for the screen shows, or the highest there is. Every file of a type Ruin reads is loaded, not only the one shown. Not in content, cursor or mask-image.",
+      "note": "In background-image, border-image-source, list-style-image and shape-outside, also as -webkit-image-set(): url(), strings and gradients, each with a resolution, a type() or both. The lowest density that's enough for the screen shows, or the highest there is. Every file of a type Ruin reads is loaded, not only the one shown. Not in cursor.",
       "evidence": "crates/ruin-css/src/style/props/image_set.rs"
     },
     {

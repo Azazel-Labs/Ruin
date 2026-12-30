@@ -95,7 +95,7 @@ impl PageCanvas {
             || fade::keeps_fade(root_style)
             || !root_style.filter.is_empty()
             || !matches!(root_style.clip_path, ClipPathValue::None)
-            || !matches!(root_style.mask, MaskValue::None)
+            || root_style.mask_image.is_some()
             || [Animatable::Opacity, Animatable::Filter, Animatable::ClipPath]
                 .iter()
                 .chain(&MASK)

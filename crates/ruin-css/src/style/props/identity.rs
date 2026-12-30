@@ -273,7 +273,7 @@ impl Decl {
             Self::ClipRule(..) => "clip-rule",
             Self::ClipPath(..) => "clip-path",
             Self::Clip(..) => "clip",
-            Self::Mask(..) => "mask-image",
+            Self::MaskImage(..) => "mask-image",
             Self::MaskType(..) => "mask-type",
             Self::MaskPosition(..) => "mask-position",
             Self::MaskSize(..) => "mask-size",

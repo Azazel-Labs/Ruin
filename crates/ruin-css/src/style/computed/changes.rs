@@ -17,7 +17,7 @@ pub fn stacks(s: &ComputedStyle) -> bool {
         || s.transform_style == TransformStyle::Preserve3d
         || s.effect.is_some()
         || clips(s)
-        || !matches!(s.mask, MaskValue::None)
+        || s.mask_image.is_some()
         || s.animations.is_some()
         || s.will_change.stacks()
 }

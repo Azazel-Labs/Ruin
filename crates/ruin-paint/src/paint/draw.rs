@@ -669,7 +669,7 @@ impl<'a> Builder<'a> {
             || style.effect.is_some()
             || !style.backdrop_filter.is_empty()
             || !matches!(style.clip_path, ClipPathValue::None)
-            || !matches!(style.mask, MaskValue::None)
+            || style.mask_image.is_some()
         {
             return false;
         }

@@ -528,7 +528,7 @@ fn svg_paints_name_gradients() {
 fn masks_take_urls_and_gradients() {
     assert_eq!(
         parse_str("mask", "url(#fade)").unwrap()[0],
-        Decl::Mask(MaskValue::Url("fade".into()))
+        Decl::MaskImage(Some([MaskImage::Element("fade".into())].into()))
     );
     // The shorthand resets the layer's longhands it doesn't set.
     let all = parse_str(
@@ -539,30 +539,51 @@ fn masks_take_urls_and_gradients() {
     assert_eq!(
         all[1..],
         [
-            Decl::MaskPosition((Length::Px(10.0), Length::Px(20.0))),
-            Decl::MaskSize(BgSize::Cover),
-            Decl::MaskRepeat([BgRepeat::Round; 2]),
-            Decl::MaskOrigin(MaskBox::Padding),
-            Decl::MaskClip(MaskBox::NoClip),
-            Decl::MaskMode(MaskMode::Alpha),
-            Decl::MaskComposite(MaskComposite::Exclude),
+            Decl::MaskPosition(Some([(Length::Px(10.0), Length::Px(20.0))].into())),
+            Decl::MaskSize(Some([BgSize::Cover].into())),
+            Decl::MaskRepeat(Some([[BgRepeat::Round; 2]].into())),
+            Decl::MaskOrigin(Some([MaskBox::Padding].into())),
+            Decl::MaskClip(Some([MaskBox::NoClip].into())),
+            Decl::MaskMode(Some([MaskMode::Alpha].into())),
+            Decl::MaskComposite(Some([MaskComposite::Exclude].into())),
         ]
     );
     assert_eq!(parse_str("mask", "none").unwrap().len(), 8);
-    assert!(parse_str("mask-position", "left, right").is_err());
-    assert_eq!(parse_str("mask-image", "none").unwrap(), [Decl::Mask(MaskValue::None)]);
+    assert!(matches!(
+        &parse_str("mask-position", "left, right").unwrap()[..],
+        [Decl::MaskPosition(Some(l))] if l.len() == 2
+    ));
+    for none in ["none", "none, none"] {
+        assert_eq!(parse_str("mask-image", none).unwrap(), [Decl::MaskImage(None)]);
+    }
+    // Several layers, each a file, a gradient or an svg mask, and `none` between them.
+    let of = |css: &str| match &parse_str("mask", css).unwrap()[..] {
+        [Decl::MaskImage(Some(l)), ..] => l.to_vec(),
+        d => panic!("{d:?}"),
+    };
+    let layers = of("url(icon.svg#part) intersect, none, linear-gradient(red, blue) content-box, url(#m)");
+    let file = MaskImage::Image(BgImage::Url("icon.svg#part".into()));
+    assert_eq!((&layers[0], &layers[1]), (&file, &MaskImage::None));
+    assert!(matches!(&layers[2], MaskImage::Image(BgImage::Gradient(_))));
+    assert_eq!(layers[3], MaskImage::Element("m".into()));
+    assert!(matches!(
+        of("image-set('a.png' 1x, 'b.png' 2x)")[..],
+        [MaskImage::Image(BgImage::Set(_))]
+    ));
     assert!(matches!(
         &parse_str("mask-image", "linear-gradient(black, transparent)").unwrap()[..],
-        [Decl::Mask(MaskValue::Image(_))]
+        [Decl::MaskImage(Some(l))] if matches!(l[..], [MaskImage::Image(BgImage::Gradient(_))])
     ));
     assert_eq!(
         parse_str("mask-type", "alpha").unwrap(),
         [Decl::MaskType(MaskType::Alpha)]
     );
     for bad in [
-        "url(icon.png)",
         "red",
-        "linear-gradient(red, blue), linear-gradient(red, blue)",
+        "url()",
+        "none,",
+        "url(a.png) url(b.png)",
+        "linear-gradient(red, blue),, none",
     ] {
         assert!(parse_str("mask", bad).is_err(), "{bad}");
     }
@@ -745,7 +766,10 @@ fn repeating_and_conic_gradients_parse() {
             BgImage::Gradient(g) => g.clone(),
             url => panic!("{url:?}"),
         },
-        Decl::Mask(MaskValue::Image(g)) => (**g).clone(),
+        Decl::MaskImage(Some(l)) => match &l[0] {
+            MaskImage::Image(BgImage::Gradient(g)) => g.clone(),
+            other => panic!("{other:?}"),
+        },
         other => panic!("{name}: {other:?}"),
     };
     for name in ["background", "background-image", "mask-image"] {

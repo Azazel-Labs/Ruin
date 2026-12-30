@@ -1,4 +1,4 @@
-//! The mask layer's longhands: `mask-position`, `mask-size`, `mask-repeat`, `mask-origin`, `mask-clip`,
+//! A mask's longhands, on one layer: `mask-position`, `mask-size`, `mask-repeat`, `mask-origin`, `mask-clip`,
 //! `mask-mode` and `mask-composite`, and the `mask` shorthand that sets them.
 
 use super::*;
@@ -118,7 +118,7 @@ fn changes_to_the_mask_layer_draw_as_fresh_frames() {
 }
 
 #[test]
-fn masks_have_one_layer_and_their_values_are_checked() {
+fn mask_values_are_checked() {
     for good in [
         "mask: linear-gradient(black, white) center / 10px repeat-x padding-box content-box subtract luminance",
         "mask: none",
@@ -127,13 +127,15 @@ fn masks_have_one_layer_and_their_values_are_checked() {
         "mask-clip: no-clip",
         "mask-origin: view-box",
         "mask-mode: match-source",
+        "mask-size: 10px, 20px",
+        "mask-image: none, none",
+        "mask: linear-gradient(black, white), linear-gradient(black, white)",
     ] {
         open(good);
     }
     for bad in [
-        "mask-size: 10px, 20px",
-        "mask: linear-gradient(black, white), linear-gradient(black, white)",
-        "mask: no-clip",
+        "mask-size: 10px,",
+        "mask: linear-gradient(black, white), red",
         "mask-origin: no-clip",
         "mask-mode: luminance alpha",
         "mask: url(#black) url(#black)",

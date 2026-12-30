@@ -54,6 +54,31 @@ fn svg_shapes_move_with_css_transform_animations_about_their_origin() {
 }
 
 #[test]
+fn css_sizes_a_rect() {
+    let to = |k: f64| {
+        format!(
+            r#"<rect id="r" x="10" y="10" width="{}" height="{}" fill="red"/>"#,
+            20.0 + 30.0 * k,
+            30.0 * k
+        )
+    };
+    matches_still(
+        "@keyframes grow{from{width:20px;height:0}to{width:50px;height:50%}} rect{animation:grow 1s linear both}",
+        r#"<rect x="10" y="10" width="20" height="10" fill="red"/>"#,
+        |t| to(t.min(1.0)),
+    );
+    // A rule wins over the attribute, `auto` leaves it, and each change draws as a fresh frame does.
+    let mut doc = Document::from_html("a.html", &page(".w{width:50px} .h{height:50%}", &to(0.0)));
+    let rect = doc.element_by_id("r").unwrap();
+    for (class, k) in [("w h", 1.0), ("", 0.0), ("h w", 1.0)] {
+        step(&mut doc, |d| _ = d.set_attr(rect, "class", Some(class)));
+        let mut s = Document::from_html("s.html", &page("", &to(k)));
+        let (live, still) = (doc.frame(VP), s.frame(VP));
+        assert!(doc.render(&live, 1.0).pixels == s.render(&still, 1.0).pixels, "{class}");
+    }
+}
+
+#[test]
 fn a_css_transform_takes_the_place_of_the_attribute() {
     matches_still(
         "circle{transform:translate(30px,0)}",

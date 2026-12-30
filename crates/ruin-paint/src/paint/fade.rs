@@ -168,7 +168,7 @@ impl Builder<'_> {
 pub(crate) fn keeps_fade(style: &ComputedStyle) -> bool {
     let opens = !style.backdrop_filter.is_empty()
         || !style.filter.is_empty()
-        || !matches!(style.mask, MaskValue::None)
+        || style.mask_image.is_some()
         || style.mix_blend_mode != BlendMode::Normal
         || style.isolation == Isolation::Isolate;
     opens
