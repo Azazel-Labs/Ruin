@@ -206,14 +206,14 @@ fn railed(delta: (f32, f32), rail: Option<usize>) -> (f32, f32) {
     }
 }
 
-/// How fast a track let go at `now` was moving, from its samples within [`SPEED_WINDOW`] of its last move (or
+/// How fast a finger let go at `now` was moving, from its `samples` (the last of `sampled`) within [`SPEED_WINDOW`] of its last move (or
 /// the one before it, when they come further apart).
-fn speed(t: &Track, now: f64) -> (f32, f32) {
-    let n = t.sampled.min(t.samples.len());
+pub(super) fn speed(samples: &[(f64, f32, f32)], sampled: usize, now: f64) -> (f32, f32) {
+    let n = sampled.min(samples.len());
     if n < 2 {
         return (0.0, 0.0);
     }
-    let at = |k: usize| t.samples[(t.sampled - k) % t.samples.len()];
+    let at = |k: usize| samples[(sampled - k) % samples.len()];
     let newest = at(1);
     if now - newest.0 > STILL_TIME {
         return (0.0, 0.0);
@@ -1118,7 +1118,7 @@ impl Document {
     /// that snaps glides to a snap position.
     fn let_go_scrolling(&mut self, user: User, t: &Track, scroller: Option<NodeId>) {
         let now = self.event_time(&t.pointer);
-        let (vx, vy) = speed(t, now);
+        let (vx, vy) = speed(&t.samples, t.sampled, now);
         let mut v = railed(along((-vx, -vy), t.allowed), t.rail);
         let mut scroller = scroller;
         match (scroller, t.origin) {
@@ -1166,6 +1166,24 @@ impl Document {
             self.input.pointers.untaken = 0.0;
         }
         self.input.pointers.flings.push(Fling { user, scroller, v });
+    }
+
+    /// Flings what's around `from` that can go that way, or the page, at `v` pixels a second.
+    pub(super) fn fling(&mut self, user: User, from: Option<NodeId>, v: (f32, f32)) {
+        let (scroller, v) = self.scroller_from(from, v);
+        let fast = v.0.hypot(v.1);
+        if fast < FLING_START {
+            return;
+        }
+        let over = (fast / FLING_MAX).max(1.0);
+        let v = (v.0 / over, v.1 / over);
+        self.input.pointers.untaken = 0.0;
+        self.input.pointers.flings.push(Fling { user, scroller, v });
+    }
+
+    /// Stops what `user` flung.
+    pub(super) fn stop_flings(&mut self, user: User) {
+        self.input.pointers.flings.retain(|f| f.user != user);
     }
 
     /// `user`'s pointer `p` left the page (or, `cancel`led, was taken away mid-press).

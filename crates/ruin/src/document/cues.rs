@@ -194,10 +194,10 @@ impl Document {
     /// selects it opened or closed (`before` were open before it).
     pub(crate) fn cue_input(&mut self, user: User, input: &Input<'_>, out: KeyOutcome, before: Option<Vec<NodeId>>) {
         let Some(before) = before else { return };
-        // Keys and the gamepad's buttons cue in `key_down_from`; a click's focus is no move.
+        // Keys, the gamepad's buttons and swipes cue in `key_down_from`; a click's focus is no move.
         if !matches!(
             input,
-            Input::Key(_) | Input::Nav { .. } | Input::Pad { .. } | Input::Axis { .. }
+            Input::Key(_) | Input::Nav { .. } | Input::Pad { .. } | Input::Axis { .. } | Input::Swipe(_)
         ) && !matches!(out, KeyOutcome::Focused(_))
         {
             self.cue_outcome(user, out);

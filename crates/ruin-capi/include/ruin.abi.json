@@ -3134,6 +3134,35 @@
      "returns": {"type": "RuinResponse", "failure": "zero"}
     },
     {
+     "kind": "function",
+     "name": "ruin_document_swipe",
+     "docs": "A finger is at (`x`, `y`) on a touch surface that isn't the screen, such as an Apple TV's remote or a gamepad's\ntouchpad: from the surface's middle, right and **down** positive, 1 at half its shorter side (the edge of a round one).\nIt moves the focus as arrows do and goes on when it's flicked, scrolls where they would, and moves a slider in\nproportion, or by circling. Call it for each move, and `ruin_document_swipe_end` once the finger is off the surface.\nThe speed is told by the page's clock (`ruin_document_set_time`).\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "x", "type": "f32"},
+      {"name": "y", "type": "f32"}
+     ],
+     "returns": {"type": "RuinResponse", "failure": "zero"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_swipe_end",
+     "docs": "The finger is off the touch surface: see `ruin_document_swipe`.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": "RuinResponse", "failure": "zero"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_swipe_lean",
+     "docs": "How far the user's finger on a touch surface (`ruin_document_swipe`) is toward its next step, in `x` and `y`: from\n-1 to 1, right and down positive, and 0 while it moves a slider or scrolls. Lean the focused element that way for\npeople to feel the surface before it does anything.\n\n# Safety\n\n`doc` is null or a live document; `x` and `y` are null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "x", "type": {"pointer": "f32"}, "is": "value", "direction": "out", "null": "skipped"},
+      {"name": "y", "type": {"pointer": "f32"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
      "kind": "enum",
      "name": "RuinButton",
      "type": "u32",

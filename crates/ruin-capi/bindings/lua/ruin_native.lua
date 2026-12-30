@@ -407,6 +407,9 @@ RuinResponse ruin_document_text(RuinDocument *doc, RuinStr text);
 RuinResponse ruin_document_blur(RuinDocument *doc);
 RuinResponse ruin_document_pad_button(RuinDocument *doc, uint32_t index, RuinPress press);
 RuinResponse ruin_document_pad_axis(RuinDocument *doc, uint32_t index, float value);
+RuinResponse ruin_document_swipe(RuinDocument *doc, float x, float y);
+RuinResponse ruin_document_swipe_end(RuinDocument *doc);
+RuinStatus ruin_document_swipe_lean(RuinDocument *doc, float *x, float *y);
 
 bool ruin_inspector_available(void);
 RuinStatus ruin_document_enable_inspector(RuinDocument *doc, bool enabled);
