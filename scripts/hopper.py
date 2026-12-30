@@ -19,7 +19,7 @@ import changes
 # The trailers of the commit that undoes some, and of the one that brings them back, which names them or what undid them.
 OFF, BACK_ON = "Taken-off", "Back-on"
 # How many commits are tried at once, besides the ends.
-TRIED = 4
+TRIED = 8
 # How many later commits may go with one that doesn't go by itself.
 ALONG = 3
 # After how many days a branch is asked about.

@@ -72,9 +72,9 @@ Nobody is blamed when the commit passes on a second try, which means that the ch
 as when a security notice comes out for a dependency. The Gauntlet then fails once, so that someone looks.
 
 The quick jobs are the ones whose `if` in [ci.yml](.github/workflows/ci.yml) lets them run in the hopper. They ought to
-take about ten minutes and no more than half of GitHub's machines, as a release under way needs the rest. All of CI, with
-the devices, the other languages and the oldest Rust, runs on main each night and on each release. To run it on a branch,
-such as after a change to one of those: `gh workflow run ci.yml --ref dev/NAME`.
+take about ten minutes and no more than a third of the 60 machines GitHub gives us at once, as a release under way needs
+the rest. All of CI, with the devices, the other languages and the oldest Rust, runs on main each night and on each
+release. To run it on a branch, such as after a change to one of those: `gh workflow run ci.yml --ref dev/NAME`.
 
 When all that's in the hopper and not yet on main is documents, only the jobs that read them run, and main moves on in a
 few minutes ([scripts/look.py](scripts/look.py) lists which). A file that it doesn't list runs them all.

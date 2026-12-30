@@ -11,8 +11,8 @@ name: CI
 # Work is checked in to the hopper, where only the quick jobs run, those whose `if` doesn't leave it out, and main moves
 # up to what passes them (scripts/hopper.py, RELEASING.md). All of them run on each release, on main each night, and on
 # any branch where someone starts this by hand. One run at a time goes on in the hopper, and what comes in meanwhile
-# shares the next. So the quick ones ought to take ten minutes, and half of GitHub's 20 machines, as a release under way
-# needs the others. `find.yml` runs single jobs on single commits, to find the one that broke them.
+# shares the next. So the quick ones ought to take ten minutes, and a third of the 60 machines GitHub gives us at once, as a
+# release under way needs the others. `find.yml` runs single jobs on single commits, to find the one that broke them.
 
 # A PC of ours takes the longer of the hopper's quick jobs while it's there (`look`). Each gets a virtual machine that is
 # deleted after it, and that has this repository's code and a build of main already: `clean: false` keeps those, and
@@ -597,8 +597,6 @@ jobs:
     name: compiles for ${{ matrix.name }}
     strategy:
       fail-fast: false
-      # In the hopper they share the machines with a release.
-      max-parallel: ${{ endsWith(github.ref, '/hopper') && 3 || 6 }}
       matrix:
         include:
           - name: macOS and iOS

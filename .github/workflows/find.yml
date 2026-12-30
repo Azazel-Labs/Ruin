@@ -25,7 +25,7 @@ jobs:
     name: ${{ matrix.commit }}
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 10
       matrix:
         commit: ${{ fromJSON(inputs.commits) }}
     # Each called run asks for what its jobs do.
