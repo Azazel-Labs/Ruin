@@ -922,16 +922,7 @@ impl Builder<'_> {
         c.run_styles.extend(b.styles.iter().map(|s| s.kept(owner)));
         c.set_spans(&mut b);
         let floats = (!b.floats.is_empty()).then(|| b.floats.iter().map(|f| f.1).collect());
-        // Which of its spans holds each positioned box, if one does.
-        let span = |f: &(NodeId, u32, Option<NodeId>)| {
-            let found = f.2.and_then(|h| c.spans.iter().position(|s| s.node == h));
-            found.map_or(u32::MAX, |i| i as u32)
-        };
-        let held = b
-            .floats
-            .iter()
-            .any(|f| f.2.is_some())
-            .then(|| b.floats.iter().map(span).collect());
+        let held = self.held(&b, &c.spans);
         self.scratch = b;
         if blank {
             self.built.spare.push_front(content);
@@ -1110,7 +1101,8 @@ impl Builder<'_> {
                     return;
                 }
                 if floats(style) {
-                    b.floats.push((node, b.text.len() as u32, None));
+                    // What's positioned in it may have the inline element as its containing block, as it does itself.
+                    b.floats.push((node, b.text.len() as u32, b.holders.last().copied()));
                     return;
                 }
                 if positioned(style) {
@@ -1148,6 +1140,11 @@ impl Builder<'_> {
                         b.embed(e);
                     }
                     b.inline_box(node, s);
+                    if let Some(&holder) = b.holders.last()
+                        && !self.replaced.is(self.tree, node)
+                    {
+                        b.boxes_held.push((b.objects.len() - 1, holder));
+                    }
                     if embed.is_some() {
                         b.end_embed();
                     }
@@ -1274,7 +1271,7 @@ pub(crate) struct Read {
     pub(crate) wrap: bool,
     /// See [`LeafContent::floats`] and [`LeafContent::held`].
     pub(crate) floats: Option<Arc<[u32]>>,
-    pub(crate) held: Option<Arc<[u32]>>,
+    pub(crate) held: Option<Arc<Holders>>,
     /// See [`LeafContent::sides`].
     pub(crate) sides: Option<Arc<[Side]>>,
     /// See [`LeafContent::moves`].

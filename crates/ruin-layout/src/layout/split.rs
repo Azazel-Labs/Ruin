@@ -413,7 +413,7 @@ impl Builder<'_> {
         }
         let holds = style.position.positioned() || style.will_change.position();
         if holds {
-            b.holders.push(node);
+            b.holders.push(Holder { node, align: b.align });
         }
         Some(Open {
             node,

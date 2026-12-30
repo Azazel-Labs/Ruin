@@ -244,6 +244,8 @@ impl<M: Measure> View<'_, M> {
                 positioned,
             } = &mut objects;
             let mut positioned = positioned.drain(..).peekable();
+            // Those in its inline boxes, by which.
+            let mut inner = Vec::new();
             self.measure.places(kind, boxes, width, bands, places);
             // Its text may sit elsewhere beside boxes that are where they were, on another baseline of theirs.
             if self.measure.rebanded() || !boxes.is_empty() {
@@ -283,11 +285,15 @@ impl<M: Measure> View<'_, M> {
                 self.set_unrounded_layout(k, &layout);
                 if let Some((_, mut found)) = positioned.next_if(|p| p.0 == i) {
                     found.translate(layout.location);
-                    output.oof_candidates.append(&mut found);
+                    inner.push((count + i, found));
                 }
             }
             drop(positioned);
             let first = self.node(n).len - count as u32;
+            let mut held = Vec::new();
+            for (i, found) in inner {
+                self.held_in_text(kind, boxes, width, bands, i, (left, top), found, &mut held, &mut output);
+            }
             for (k, mut layout, mut found) in floated {
                 // Moved by the inline elements it's in, which the text beside it doesn't go by.
                 let by = self.measure.moved_by(kind, width, (layout.order - first) as usize);
@@ -295,12 +301,12 @@ impl<M: Measure> View<'_, M> {
                 layout.location.y += by.y;
                 self.set_unrounded_layout(k, &layout);
                 found.translate(layout.location);
-                output.oof_candidates.append(&mut found);
+                let i = (layout.order - first) as usize;
+                self.held_in_text(kind, boxes, width, bands, i, (left, top), found, &mut held, &mut output);
             }
-            let held = match &floats {
-                Some(at) => self.positioned_in_text(n, at, boxes, width, bands, (left, top), &mut output),
-                None => Vec::new(),
-            };
+            if let Some(at) = &floats {
+                self.positioned_in_text(n, at, boxes, width, bands, (left, top), &mut held, &mut output);
+            }
             // Those this box holds are placed in it, and the rest go on up.
             output.oof_positioning_area = Some(OofPositioningArea {
                 size: Size {
@@ -374,7 +380,7 @@ impl<M: Measure> View<'_, M> {
     /// `width` wide beside `bands` in its content box (at `left` and `top` in it): each where it is in the text, which
     /// is where it goes unless its insets place it (CSS 2.2 10.3.7). One that was inline goes just after the text
     /// before it, and one that was a block goes at the start of the line under that text. Those an inline element in
-    /// the text holds are returned with that element's box, to be placed in it, and the rest go on in `output`.
+    /// the text holds go to `held` with that element's box, to be placed in it, and the rest go on in `output`.
     #[allow(clippy::too_many_arguments)]
     fn positioned_in_text(
         &mut self,
@@ -384,12 +390,12 @@ impl<M: Measure> View<'_, M> {
         width: f32,
         bands: &[crate::text::Band],
         (left, top): (f32, f32),
+        held: &mut Vec<(OofPositioningArea, crate::flow::OofCandidate)>,
         output: &mut LayoutOutput,
-    ) -> Vec<(OofPositioningArea, crate::flow::OofCandidate)> {
+    ) {
         use crate::flow::{AxisStaticEdge, AxisStaticPosition};
         let kind = self.boxes.nodes[index(n)].kind;
         let first = self.node(n).len as usize - at.len();
-        let mut held = Vec::new();
         for (i, &at) in at.iter().enumerate() {
             let k = self.boxes.kids_of(n)[first + i];
             let position = self.boxes.style_at(k).position;
@@ -425,26 +431,53 @@ impl<M: Measure> View<'_, M> {
                     y: AxisStaticPosition::from_edge(top + y, AxisStaticEdge::Start),
                 },
             };
-            // Nothing in the text holds one in the top layer.
-            let held_by = (!candidate.top_layer).then(|| self.measure.held_by(kind, boxes, width, bands, i));
-            match held_by.flatten() {
-                Some(r) => {
-                    let area = OofPositioningArea {
-                        size: Size {
-                            width: r.right - r.left,
-                            height: r.bottom - r.top,
-                        },
-                        offset: Point {
-                            x: left + r.left,
-                            y: top + r.top,
-                        },
-                    };
-                    held.push((area, candidate));
-                }
-                None => output.oof_candidates.push(candidate),
+            let mut found = OofCandidates::new();
+            found.push(candidate);
+            self.held_in_text(kind, boxes, width, bands, i, (left, top), found, held, output);
+        }
+    }
+
+    /// Puts the positioned boxes `found` in box `i` in leaf `kind`'s text (as [`Measure::held_by`] counts them), or that
+    /// box itself, in `held` with the box of the inline element in the text that is their containing block, if one is,
+    /// and else in `output`. A fixed box's is the viewport, or a transformed box, never an inline element, and nothing in
+    /// the text holds one in the top layer.
+    #[allow(clippy::too_many_arguments)]
+    fn held_in_text(
+        &mut self,
+        kind: Kind,
+        boxes: &[InlineBox],
+        width: f32,
+        bands: &[crate::text::Band],
+        i: usize,
+        (left, top): (f32, f32),
+        mut found: OofCandidates,
+        held: &mut Vec<(OofPositioningArea, crate::flow::OofCandidate)>,
+        output: &mut LayoutOutput,
+    ) {
+        let holds = |c: &crate::flow::OofCandidate| c.position == crate::flow::Position::Absolute && !c.top_layer;
+        let by = found.as_slice().iter().any(holds);
+        let by = by.then(|| self.measure.held_by(kind, boxes, width, bands, i)).flatten();
+        let Some(r) = by else {
+            output.oof_candidates.append(&mut found);
+            return;
+        };
+        let area = OofPositioningArea {
+            size: Size {
+                width: r.right - r.left,
+                height: r.bottom - r.top,
+            },
+            offset: Point {
+                x: left + r.left,
+                y: top + r.top,
+            },
+        };
+        for &c in found.as_slice() {
+            if holds(&c) {
+                held.push((area, c));
+            } else {
+                output.oof_candidates.push(c);
             }
         }
-        held
     }
 
     /// Places the floats in leaf `n`'s text, laid out `width` wide in formatting context `ctx`, one after the other: each

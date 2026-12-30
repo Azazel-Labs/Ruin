@@ -148,7 +148,7 @@ pub(crate) struct Rare {
     /// See [`LeafContent::floats`].
     floats: Option<Arc<[u32]>>,
     /// See [`LeafContent::held`].
-    held: Option<Arc<[u32]>>,
+    held: Option<Arc<Holders>>,
     /// See [`LeafContent::sides`].
     sides: Option<Arc<[Side]>>,
     /// See [`LeafContent::moves`].
@@ -363,9 +363,8 @@ pub(crate) struct LeafContent {
     pub(crate) wrap_style: crate::text::WrapStyle,
     /// The byte offset in the text of each float or positioned box in it (see [`Leaf::line_at`]).
     pub(crate) floats: Option<Arc<[u32]>>,
-    /// For each of `floats`, the index in its text's spans of the inline element that is the positioned box's
-    /// containing block, or `u32::MAX`. `None` when no inline element in it holds one.
-    pub(crate) held: Option<Arc<[u32]>>,
+    /// The inline elements in its text that are the containing block of a box in it. `None` when none is.
+    pub(crate) held: Option<Arc<Holders>>,
     /// The edges of its inline elements, when some of its text may go another way than they do (see [`visual`]).
     pub(crate) sides: Option<Arc<[Side]>>,
     /// Its inline elements that `position: relative` moves, if any (see [`moves`]).
@@ -414,8 +413,8 @@ impl Leaf {
     }
 
     /// See [`LeafContent::held`].
-    pub(crate) fn held(&self) -> Option<&Arc<[u32]>> {
-        self.rare.as_ref()?.held.as_ref()
+    pub(crate) fn held(&self) -> Option<&Holders> {
+        self.rare.as_ref()?.held.as_deref()
     }
 
     /// Where floats beside it narrow its lines, as the last pass laid it out.
@@ -692,51 +691,6 @@ impl Leaf {
             found.order_by_key(|f| f.0);
             out.extend(found.iter().map(|f| f.1));
         }
-    }
-
-    /// The box that span `span` of its text takes, laid out `width` wide beside `bands`, as the containing block
-    /// of an absolutely positioned box in it: from where its first line's part starts to where its last line's
-    /// ends, across its lines' heights. `None` for one with no text, which has no box to hold anything.
-    pub(crate) fn span_area(
-        &mut self,
-        engine: &mut TextEngine,
-        width: f32,
-        bands: &[Band],
-        span: usize,
-    ) -> Option<crate::flow::Rect<f32>> {
-        // Of its own spans, without what styles its first line.
-        let own = self.first().map_or(&self.content, |f| &f.rest);
-        let range = own.spans.get(span)?.range.clone();
-        let moved = self.moved(width);
-        let by = moves::moved_span(&moved, &own.spans, span);
-        let params = self.params(Some(width + 1e-3), crate::text::TextAlign::Left);
-        let p = self.laid(engine, &params, bands);
-        // Each line it's on, and how far across that line its part reaches.
-        // Its glyphs' own `position: relative` doesn't move its box, but its own and that of those around it do.
-        let mut parts = p.lines.iter().filter_map(|line| {
-            let shift = line.shift(width + 1e-3, self.align) + by.0;
-            let glyphs = p.glyphs[line.glyphs.clone()].iter();
-            let mine = glyphs.filter(|g| range.contains(&(g.cluster as usize)));
-            let (left, right) = mine.fold((f32::INFINITY, f32::NEG_INFINITY), |(l, r), g| {
-                let x = g.x + shift - moves::moved_at(&moved, g.cluster as usize).0;
-                (l.min(x), r.max(x + g.advance))
-            });
-            (left <= right).then_some((line, left, right))
-        });
-        let (first, start, first_end) = parts.next()?;
-        let (last, last_start, end) = parts.next_back().unwrap_or((first, start, first_end));
-        // Its start is the first part's, and its end the last's, at the right in right-to-left text.
-        let (left, right) = if first.rtl {
-            (last_start, first_end)
-        } else {
-            (start, end)
-        };
-        Some(crate::flow::Rect {
-            left,
-            right: right.max(left),
-            top: first.top + by.1 * self.down(),
-            bottom: last.top + last.height + by.1 * self.down(),
-        })
     }
 
     /// The line a float or a positioned box at byte `at` of the text is met in, laid out `width` wide beside

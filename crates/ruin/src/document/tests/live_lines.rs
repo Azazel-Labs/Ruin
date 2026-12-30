@@ -403,3 +403,50 @@ fn lines_of_only_a_button_draw_as_a_fresh_frame() {
         set(&mut doc, "c1", "under", false);
     }
 }
+
+/// An inline element that starts and stops being the containing block of what's positioned in its floats and inline
+/// blocks, and whose padding, font and place in its line change under it.
+#[test]
+fn what_is_positioned_in_a_float_in_an_inline_element_draws_as_a_fresh_frame() {
+    let html = r#"<html><head><style>
+        body { margin: 8px; width: 300px; font-size: 16px; background: white; position: relative }
+        .rel { position: relative }
+        .pad { padding: 5px 8px 3px 11px }
+        .tall { padding-top: 14px }
+        .big { font-size: 24px }
+        .up { vertical-align: 6px }
+        .top { vertical-align: top }
+        .ib { display: inline-block; width: 20px; height: 12px; background: #0a0 }
+        .fl { float: left; width: 14px; height: 14px; background: #08a }
+        i { position: absolute; right: 0; bottom: 0; width: 6px; height: 6px; background: #c00 }
+        .far { left: 0; top: 0; right: auto; bottom: auto }
+    </style></head><body>
+        <p>before <span id="x">one <b class="fl"><i></i></b> two <b class="ib"><i id="i" class="far"></i></b> three</span> after,
+        and on to a second line of it</p>
+    </body></html>"#;
+    let mut doc = Document::from_html("held.html", html);
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let (x, i) = (doc.element_by_id("x").unwrap(), doc.element_by_id("i").unwrap());
+    for on in [true, false] {
+        for class in ["rel", "pad", "tall", "big", "up", "top"] {
+            step(&mut doc, |doc| {
+                doc.set_class(x, class, on);
+            });
+            step(&mut doc, |doc| {
+                doc.set_class(i, "far", !on);
+            });
+        }
+    }
+    // Its padding alone, back and forth, while it holds them.
+    step(&mut doc, |doc| {
+        doc.set_class(x, "rel", true);
+    });
+    for class in ["pad", "tall", "up", "big"] {
+        for on in [true, false] {
+            step(&mut doc, |doc| {
+                doc.set_class(x, class, on);
+            });
+        }
+    }
+}

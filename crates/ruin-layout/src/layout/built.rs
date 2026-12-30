@@ -1210,11 +1210,8 @@ impl boxes::Measure for Measurer<'_> {
         i: usize,
     ) -> Option<crate::flow::Rect<f32>> {
         let (leaf, engine) = self.sized(kind, boxes)?;
-        let span = *leaf.held()?.get(i)?;
-        if span == u32::MAX {
-            return None;
-        }
-        leaf.span_area(engine, width, bands, span as usize)
+        let holds = leaf.held()?.by(i)?;
+        leaf.held_area(engine, width, bands, &holds)
     }
 
     fn moved_by(&mut self, kind: Kind, width: f32, i: usize) -> crate::flow::Point<f32> {

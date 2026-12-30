@@ -256,10 +256,11 @@ pub(crate) trait Measure {
         at: usize,
     ) -> Option<crate::layout::leaf::LineAt>;
 
-    /// The containing block of the positioned box that is leaf `kind`'s `i`th of [`Measure::floats`], if an inline
-    /// element in its text is that: see [`Leaf::span_area`].
+    /// The containing block of the positioned box that is leaf `kind`'s `i`th of [`Measure::floats`], or of those in
+    /// the float that is, if an inline element in its text is that: see [`Leaf::held_area`]. Its inline boxes come
+    /// after those.
     ///
-    /// [`Leaf::span_area`]: crate::layout::leaf::Leaf::span_area
+    /// [`Leaf::held_area`]: crate::layout::leaf::Leaf::held_area
     fn held_by(
         &mut self,
         kind: Kind,
