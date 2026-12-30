@@ -97,3 +97,20 @@ fn its_rect_covers_its_text_and_its_blocks() {
     );
     assert_eq!((b.x, b.w), (0.0, viewport().width));
 }
+
+/// One two inline elements deep, with nothing beside it, whose lines before and after it have nothing on them.
+#[test]
+fn a_block_alone_in_two_elements_follows_the_width_of_the_page() {
+    let mut doc = Document::from_html(
+        "card.html",
+        "<style>.card { background: #ddeeff }</style><a href='#'><strong><div class='card'>A card in a link</div></strong></a>",
+    );
+    for width in [300.0, 280.0, 60.0, 61.0, 200.0, 300.0] {
+        let size = Viewport {
+            width,
+            height: 200.0,
+            auto_height: false,
+        };
+        assert_eq!(random_changes::unlike_fresh(&mut doc, size), 0, "{width}");
+    }
+}

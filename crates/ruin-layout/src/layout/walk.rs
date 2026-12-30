@@ -440,6 +440,7 @@ impl Walk<'_> {
                         self.out.math.push((index as u32, marks.clone()));
                     }
                     if let Some(mark) = boxes.table_mark(child) {
+                        self.part();
                         let mark = mark.on_page(boxes.frame(child), boxes.own_size(child));
                         self.out.tables.push((index as u32, mark));
                     }
