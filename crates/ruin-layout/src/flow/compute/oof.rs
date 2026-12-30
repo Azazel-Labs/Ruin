@@ -18,6 +18,7 @@ use crate::flow::util::sys::{Vec, f32_max};
 use crate::flow::util::{MaybeMath, MaybeResolve, ResolveOrZero};
 use crate::flow::{AxisStaticEdge, BoxSizing, Direction};
 
+use super::common::proportion::limits_ratio;
 use super::common::sizing_keyword::resolve_absolute_sizing_keywords;
 
 /// Resolve the final static offset of an out-of-flow box from its static position, given the
@@ -737,21 +738,23 @@ fn place_oof_box<Tree: LayoutContainingBlock>(
 
     // Compute known dimensions from min/max/inherent size styles
     let size_style = child_style.size();
-    let style_size = size_style
-        .maybe_resolve(area_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
-        .maybe_add(box_sizing_adjustment);
+    let given = size_style.maybe_resolve(area_size, |val, basis| tree.calc(val, basis));
+    let limits_ratio = limits_ratio(aspect_ratio, given);
+    let style_size = child_style.proportion(padding_border_sum).size(given, || {
+        [child_style.min_size(), child_style.max_size()]
+            .map(|s| s.maybe_resolve(area_size, |val, basis| tree.calc(val, basis)))
+    });
     let mut min_size = child_style
         .min_size()
         .maybe_resolve(area_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
+        .maybe_apply_aspect_ratio(limits_ratio)
         .maybe_add(box_sizing_adjustment)
         .or(padding_border_sum.map(Some))
         .maybe_max(padding_border_sum);
     let max_size = child_style
         .max_size()
         .maybe_resolve(area_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
+        .maybe_apply_aspect_ratio(limits_ratio)
         .maybe_add(box_sizing_adjustment);
     let mut known_dimensions = style_size.maybe_clamp(min_size, max_size);
 

@@ -460,6 +460,27 @@ impl RuleIndex {
     }
 }
 
+/// How big an image is by itself, in CSS pixels, as far as it says: a photo has all of it, an SVG file may give one side,
+/// or only a shape (its `viewBox`), or nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct NaturalSize {
+    pub width: Option<f32>,
+    pub height: Option<f32>,
+    /// Its width for each pixel of its height.
+    pub ratio: Option<f32>,
+}
+
+impl NaturalSize {
+    /// An image `width` by `height`.
+    pub fn of(width: f32, height: f32) -> NaturalSize {
+        NaturalSize {
+            width: Some(width),
+            height: Some(height),
+            ratio: (width > 0.0 && height > 0.0).then(|| width / height),
+        }
+    }
+}
+
 /// The computed styles of a document's elements, indexed by node slot.
 #[derive(Clone, Debug, Default)]
 pub struct Styles {
@@ -508,7 +529,7 @@ pub struct Styles {
     pub layout_samples: crate::style::transition::LayoutSamples,
     /// Replaced elements' natural sizes in CSS pixels (an `img`'s image), set by whoever loads what they show:
     /// layout sizes them by these where CSS and their attributes leave it to them.
-    pub natural_sizes: FastMap<NodeId, (f32, f32)>,
+    pub natural_sizes: FastMap<NodeId, NaturalSize>,
     /// The elements styled with `::before` or `::after` boxes ([`ComputedStyle::generated`]) since the caller
     /// last took them: what makes the boxes takes them and gives each its style with [`Styles::set_own`].
     pub generated: Vec<NodeId>,

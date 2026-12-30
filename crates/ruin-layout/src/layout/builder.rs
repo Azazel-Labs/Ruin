@@ -320,8 +320,11 @@ impl Replaced {
             }
         }
         // With neither, its width is 100% (SVG 2's `auto`), and its viewBox gives its height: in a line too.
-        if ratio.is_some() && t.size.width.is_auto() && t.size.height.is_auto() {
+        // One with size containment is as big as `contain-intrinsic-size` says instead.
+        let contained = t.contain.contains(crate::flow::Contain::INLINE_SIZE);
+        if ratio.is_some() && !contained && t.size.width.is_auto() && t.size.height.is_auto() {
             t.size.width = crate::flow::Dimension::percent(1.0);
+            t.item_is_natural_size = true;
         }
         if t.aspect_ratio.is_none() && !(definite(t.size.width) && definite(t.size.height)) {
             t.aspect_ratio = ratio;

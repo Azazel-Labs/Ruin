@@ -2,6 +2,7 @@
 
 use super::edged::{Edged, Edges, edged_leaf_layout};
 use super::*;
+use crate::style::NaturalSize;
 
 /// Lays out a box with no children: a text leaf, measured, or an empty element.
 pub(crate) fn measure_box(
@@ -296,9 +297,12 @@ pub(crate) fn shared_column(boxes: &Boxes, grid: crate::flow::NodeId) -> Option<
     (given && widest - narrowest <= COLUMN_SLACK && (end - start - content).abs() <= COLUMN_SLACK).then_some(narrowest)
 }
 
+/// How big CSS has a replaced element whose content says nothing of it.
+const DEFAULT_SIZE: (f32, f32) = (300.0, 150.0);
+
 impl Replaced {
     /// An img's size where CSS leaves it auto (see [`Replaced::style`]).
-    pub(crate) fn img_size(&self, tree: &Tree, node: NodeId, natural: Option<(f32, f32)>, t: &mut crate::flow::Style) {
+    pub(crate) fn img_size(&self, tree: &Tree, node: NodeId, natural: Option<NaturalSize>, t: &mut crate::flow::Style) {
         let value = |a: Option<Atom>| {
             let e = tree.element(node)?;
             a.and_then(|a| e.attr(a)).map(|a| a.value.as_str())
@@ -311,10 +315,9 @@ impl Replaced {
                 .and_then(|v| v.trim().trim_end_matches("px").trim().parse::<f32>().ok())
         };
         let ratio = natural
-            .filter(|&(w, h)| w > 0.0 && h > 0.0)
-            .map(|(w, h)| w / h)
-            .or_else(|| match (px(vw), px(vh)) {
-                (Some(w), Some(h)) if w > 0.0 && h > 0.0 => Some(w / h),
+            .and_then(|n| n.ratio)
+            .or_else(|| match (natural, px(vw), px(vh)) {
+                (None, Some(w), Some(h)) if w > 0.0 && h > 0.0 => Some(w / h),
                 _ => None,
             });
         if t.size.width.is_auto()
@@ -327,10 +330,35 @@ impl Replaced {
         {
             t.size.height = h;
         }
-        if t.size.width.is_auto() && t.size.height.is_auto() {
-            let (w, h) = natural.unwrap_or((0.0, 0.0));
-            t.size.width = crate::flow::Dimension::length(w);
-            t.size.height = crate::flow::Dimension::length(h);
+        let length = crate::flow::Dimension::length;
+        match (t.size.width.is_auto(), t.size.height.is_auto()) {
+            (true, true) => {
+                let n = natural.unwrap_or(NaturalSize::of(0.0, 0.0));
+                let (w, h) = match (n.width, n.height, n.ratio) {
+                    // A shape without a size fills the width there is.
+                    (None, None, Some(ratio)) => {
+                        t.size.width = crate::flow::Dimension::percent(1.0);
+                        t.aspect_ratio.get_or_insert(ratio);
+                        t.item_is_natural_size = true;
+                        return;
+                    }
+                    (Some(w), None, Some(ratio)) => (w, w / ratio),
+                    (None, Some(h), Some(ratio)) => (h * ratio, h),
+                    (w, h, _) => (w.unwrap_or(DEFAULT_SIZE.0), h.unwrap_or(DEFAULT_SIZE.1)),
+                };
+                (t.size.width, t.size.height) = (length(w), length(h));
+                t.item_is_natural_size = n.ratio.is_some();
+            }
+            // Without a shape, a side left out is the image's own whatever the other is.
+            (auto_width, _) if ratio.is_none() && t.aspect_ratio.is_none() => {
+                let Some(n) = natural else { return };
+                if auto_width {
+                    t.size.width = length(n.width.unwrap_or(DEFAULT_SIZE.0));
+                } else if t.size.height.is_auto() {
+                    t.size.height = length(n.height.unwrap_or(DEFAULT_SIZE.1));
+                }
+            }
+            _ => {}
         }
         if t.aspect_ratio.is_none() && !(definite(t.size.width) && definite(t.size.height)) {
             t.aspect_ratio = ratio;
@@ -350,6 +378,7 @@ impl Replaced {
         if t.size.width.is_auto() && t.size.height.is_auto() {
             t.size.width = crate::flow::Dimension::length(w);
             t.size.height = crate::flow::Dimension::length(h);
+            t.item_is_natural_size = true;
         } else if t.aspect_ratio.is_none() && w > 0.0 && h > 0.0 && (t.size.width.is_auto() || t.size.height.is_auto())
         {
             t.aspect_ratio = Some(w / h);

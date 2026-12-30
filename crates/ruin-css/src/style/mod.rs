@@ -52,8 +52,8 @@ pub use bend::Bend;
 #[doc(hidden)]
 pub use cascade::Player;
 pub use cascade::{
-    CascadeInput, Feature, HighlightKind, HighlightStyle, RestyleRoot, RuleIndex, StyleChange, Styles, compute,
-    compute_sampled, environment_differs, exit_style, highlight_styles, restyle, restyle_into,
+    CascadeInput, Feature, HighlightKind, HighlightStyle, NaturalSize, RestyleRoot, RuleIndex, StyleChange, Styles,
+    compute, compute_sampled, environment_differs, exit_style, highlight_styles, restyle, restyle_into,
 };
 pub use computed::ComputedStyle;
 pub use recolor::only_colors_differ;

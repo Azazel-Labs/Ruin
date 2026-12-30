@@ -1,5 +1,6 @@
 //! Computes size using styles and measure functions
 
+use crate::flow::compute::common::proportion::limits_ratio;
 use crate::flow::geometry::Size;
 use crate::flow::style::AvailableSpace;
 use crate::flow::style::CalcHandle;
@@ -56,16 +57,16 @@ where
             (node_size, node_min_size, node_max_size, None)
         }
         SizingMode::InherentSize => {
-            let aspect_ratio = style.aspect_ratio();
-            let style_size = style
-                .size()
-                .maybe_resolve(parent_size, &resolve_calc_value)
-                .maybe_apply_aspect_ratio(aspect_ratio)
-                .maybe_add(box_sizing_adjustment);
+            // An image that's as big as its file says has both sides already, whatever its limits did to them.
+            let aspect_ratio = style.aspect_ratio().filter(|_| !style.is_natural_size());
+            let given = style.size().maybe_resolve(parent_size, &resolve_calc_value);
+            let style_size = style.proportion(pb_sum).size(given, || {
+                [style.min_size(), style.max_size()].map(|s| s.maybe_resolve(parent_size, &resolve_calc_value))
+            });
             let style_min_size = style
                 .min_size()
                 .maybe_resolve(parent_size, &resolve_calc_value)
-                .maybe_apply_aspect_ratio(aspect_ratio)
+                .maybe_apply_aspect_ratio(limits_ratio(aspect_ratio, given))
                 .maybe_add(box_sizing_adjustment);
             let style_max_size = style
                 .max_size()
@@ -159,17 +160,16 @@ where
         },
         available_space,
     );
-    let clamped_size = known_dimensions
-        .or(node_size)
-        .unwrap_or(measured_size + content_box_inset.sum_axes())
-        .maybe_clamp(node_min_size, node_max_size);
-    let size = Size {
-        width: clamped_size.width,
-        height: f32_max(
-            clamped_size.height,
-            aspect_ratio.map(|ratio| clamped_size.width / ratio).unwrap_or(0.0),
-        ),
-    };
+    let given = known_dimensions.or(node_size);
+    let mut size = given.unwrap_or(measured_size + content_box_inset.sum_axes());
+    size.width = size.width.maybe_clamp(node_min_size.width, node_max_size.width);
+    // A height that's left out follows the width, and is no less than its content's.
+    if given.height.is_none()
+        && let Some(ratio) = aspect_ratio
+    {
+        size.height = f32_max(size.height, size.width / ratio);
+    }
+    size.height = size.height.maybe_clamp(node_min_size.height, node_max_size.height);
     let size = size.maybe_max(padding_border.sum_axes().map(Some));
 
     // A scroll container's own padding at the end of the content is part of its scrollable

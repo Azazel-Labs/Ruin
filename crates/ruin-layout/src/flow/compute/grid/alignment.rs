@@ -14,6 +14,7 @@ use crate::flow::tree::{
 use crate::flow::util::sys::f32_max;
 use crate::flow::util::{MaybeMath, MaybeResolve, ResolveOrZero};
 
+use crate::flow::compute::common::proportion::limits_ratio;
 use crate::flow::compute::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
 use crate::flow::{AbsoluteAxis, BoxSizing, Direction, LayoutGridContainer};
 
@@ -169,10 +170,11 @@ pub(super) fn align_and_position_item(
     };
 
     let mut size_style = style.size();
-    let mut inherent_size = size_style
-        .maybe_resolve(containing_block_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
-        .maybe_add(box_sizing_adjustment);
+    let given = size_style.maybe_resolve(containing_block_size, |val, basis| tree.calc(val, basis));
+    let mut inherent_size = style.proportion(padding_border_size).size(given, || {
+        [style.min_size(), style.max_size()]
+            .map(|s| s.maybe_resolve(containing_block_size, |val, basis| tree.calc(val, basis)))
+    });
     // A form control's own width stands in for `auto`: it gives way to stretching as `auto` would.
     if style.stretches_auto_width()
         && !position.is_out_of_flow()
@@ -186,17 +188,18 @@ pub(super) fn align_and_position_item(
         inherent_size.width = None;
         size_style.width = Dimension::auto();
     }
+    let limits_ratio = limits_ratio(aspect_ratio, given);
     let min_size = style
         .min_size()
         .maybe_resolve(containing_block_size, |val, basis| tree.calc(val, basis))
         .maybe_add(box_sizing_adjustment)
         .or(padding_border_size.map(Some))
         .maybe_max(padding_border_size)
-        .maybe_apply_aspect_ratio(aspect_ratio);
+        .maybe_apply_aspect_ratio(limits_ratio);
     let max_size = style
         .max_size()
         .maybe_resolve(containing_block_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
+        .maybe_apply_aspect_ratio(limits_ratio)
         .maybe_add(box_sizing_adjustment);
 
     // Resolve `normal` alignment (the default if alignment is set on neither the parent or the node itself)

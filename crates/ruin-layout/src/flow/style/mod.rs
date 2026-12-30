@@ -121,6 +121,22 @@ pub trait CoreStyle {
     fn is_replaced(&self) -> bool {
         false
     }
+    /// Whether its `size` is its image's own, both of its sides being `auto`: a limit on one side then scales the
+    /// other too.
+    #[inline(always)]
+    fn is_natural_size(&self) -> bool {
+        false
+    }
+    /// How a side of it follows the other, its padding and border adding up to `padding_border`.
+    #[inline(always)]
+    fn proportion(&self, padding_border: Size<f32>) -> crate::flow::compute::common::proportion::Proportion {
+        crate::flow::compute::common::proportion::Proportion {
+            ratio: self.aspect_ratio(),
+            natural: self.is_natural_size(),
+            box_sizing: self.box_sizing(),
+            padding_border,
+        }
+    }
     /// Which box do size styles apply to
     #[inline(always)]
     fn box_sizing(&self) -> BoxSizing {

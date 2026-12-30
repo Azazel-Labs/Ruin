@@ -255,11 +255,15 @@ pub(crate) fn generate_anonymous_flex_items(
             FlexItem {
                 node: child,
                 order: index as u32,
-                size: child_style
-                    .size()
-                    .maybe_resolve(percent_resolution_size, |val, basis| tree.calc(val, basis))
-                    .maybe_apply_aspect_ratio(aspect_ratio)
-                    .maybe_add(box_sizing_adjustment),
+                size: child_style.proportion((padding + border).sum_axes()).size(
+                    child_style
+                        .size()
+                        .maybe_resolve(percent_resolution_size, |val, basis| tree.calc(val, basis)),
+                    || {
+                        [child_style.min_size(), child_style.max_size()]
+                            .map(|s| s.maybe_resolve(percent_resolution_size, |val, basis| tree.calc(val, basis)))
+                    },
+                ),
                 size_style: child_style.size(),
                 min_size: child_style
                     .min_size()
