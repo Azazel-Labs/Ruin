@@ -920,7 +920,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   it), and `word-break: keep-all` breaks Korean at its spaces only. These count toward a box's min- and max-content
   widths; see the design for what they leave out.
   Inline elements' padding, borders and margins (room in the line before and after
-  their text, sliced where lines break), and `text-decoration`
+  their text, sliced where lines break; one with a block in it, as a link around a card, is split around the block, its
+  text before and after on lines with the text around it), and `text-decoration`
   (`underline`, `overline`, `line-through`, in any color) with its `-line`, `-color` and `-style` (`solid`, `double`, `dotted`, `dashed`, `wavy`)
   longhands, plus `text-decoration-thickness` (lengths, percentages, `auto`, `from-font` and draft width keywords),
   `text-underline-offset` (`auto`, lengths, percentages of the font size), `text-underline-position` (`auto`,

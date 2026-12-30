@@ -282,6 +282,8 @@ impl Contain {
     pub const BOTH_GUTTERS: Contain = Contain(1 << 7);
     /// Nor this: the box is in the top layer, so the initial containing block holds it, whatever it's in.
     pub const TOP_LAYER: Contain = Contain(1 << 8);
+    /// Nor this: shares of the box's height are of the height its parent gives, as it's an anonymous box in CSS.
+    pub const SHARES_THROUGH: Contain = Contain(1 << 9);
     /// The containment implied by `contain: content` (`layout paint`, ignoring style containment)
     pub const CONTENT: Contain = Contain(Contain::LAYOUT.0 | Contain::PAINT.0);
 

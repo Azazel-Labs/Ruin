@@ -257,26 +257,14 @@ impl Leaf {
 impl Builder<'_> {
     /// Leaf content `c`, made of `run` in `owner`, with the first line `owner`'s `::first-line` styles, if it has one
     /// and this text starts it.
-    pub(crate) fn with_first_line(&mut self, owner: NodeId, run: (NodeId, NodeId), mut c: LeafContent) -> LeafContent {
+    pub(crate) fn with_first_line(&mut self, owner: NodeId, run: &Run, mut c: LeafContent) -> LeafContent {
         let Some(node) = self.tree.generated(owner)[crate::dom::LINE] else {
             return c;
         };
         let boxed = c.fit.is_some_and(|f| f.lines == crate::text::FitLines::Box);
-        let (Some(style), true) = (self.styles.get(node), !boxed && self.leads(owner, run.0, false)) else {
+        let (Some(style), true) = (self.styles.get(node), !boxed && self.run_leads(owner, run, false)) else {
             return c;
         };
-        // An inline element with a block in it is laid out as a block, but the line is still its block's: only what comes
-        // first there is in it, and the background behind it is that line's.
-        let (mut behind, mut at) = (node, owner);
-        while self.styles.get(at).is_some_and(|s| s.display.is_inline())
-            && let Some(around) = self.tree.node(at).parent()
-            && let Some(line) = self.tree.generated(around)[crate::dom::LINE]
-        {
-            if !self.leads(around, at, false) {
-                return c;
-            }
-            (behind, at) = (line, around);
-        }
         let font = self.engine.choose_for(style).font;
         let metrics = crate::text::LineMetrics {
             strut: Some(self.strut(style, font)),
@@ -298,7 +286,7 @@ impl Builder<'_> {
             }
         }
         if let Some(line) = line {
-            c.first = Some(Box::new(FirstLine::new(line, c.content.clone(), metrics, behind)));
+            c.first = Some(Box::new(FirstLine::new(line, c.content.clone(), metrics, node)));
         }
         c
     }

@@ -239,6 +239,8 @@ pub(crate) struct Built {
     /// The elements given an outside marker (see [`NodeInfo::marker`]) since the last layout, with some that may have
     /// lost it since, more than once: a layout looks at these rather than at every element.
     pub(crate) marked: Vec<u32>,
+    /// The inline elements split around blocks (see [`Builder::split`]), with some that may not be any more.
+    pub(crate) splits: Vec<NodeId>,
     /// The buffers an update gathers leaves' new text in, kept for the next.
     pub(crate) inline: InlineBuilder,
     /// The list of leaves others may be like, empty between updates (see [`Builder::alike`]).

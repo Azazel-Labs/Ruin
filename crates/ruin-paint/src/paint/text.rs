@@ -316,7 +316,7 @@ pub(crate) struct SpanFragment {
     pub(crate) glyphs: Range<usize>,
 }
 
-/// Inline element `span`'s fragments on `line` of text `t`, which starts at `at`, from the left: around its glyphs there, as
+/// The fragments of the inline element of span `span` on `line` of text `t`, which starts at `at`, from the left: around its glyphs there, as
 /// tall as its font, out to its border edge and rounded by its radii. Broken over lines, it's sliced: its start edge
 /// (padding, border and rounded corners) is only on the line it starts on, its end edge only on the line it ends on.
 /// There's one, unless text around it goes between its letters (bidirectional text does): then its left edge is only on
@@ -325,15 +325,18 @@ pub(crate) fn span_fragments<'a>(
     t: &'a TextLayout,
     at: (f32, f32),
     line: &'a Line,
-    span: &'a InlineSpan,
+    span: usize,
     style: &'a ComputedStyle,
     ctx: &'a LengthCtx,
     edges: &'a SpanEdges,
 ) -> impl Iterator<Item = SpanFragment> + 'a {
     let glyphs = &t.paragraph.glyphs[line.glyphs.clone()];
     let shift = t.shift(line);
-    let starts = line.range.contains(&span.range.start);
-    let ends = span.range.end > 0 && line.range.contains(&(span.range.end - 1));
+    // One with a block in it has text before the block and after it.
+    let [before, after] = t.content.cut(span);
+    let span = &t.content.spans[span];
+    let starts = !before && line.range.contains(&span.range.start);
+    let ends = !after && span.range.end > 0 && line.range.contains(&(span.range.end - 1));
     let (starts, ends) = if style.direction == crate::style::computed::TextDirection::Rtl {
         (ends, starts)
     } else {
@@ -599,7 +602,7 @@ impl<'a> Builder<'a> {
         let mut fades = self.fades_of(t);
 
         // Inline elements' backgrounds and borders, one fragment per line they touch.
-        for span in &t.content.spans {
+        for (k, span) in t.content.spans.iter().enumerate() {
             if span.range.is_empty() {
                 continue;
             }
@@ -616,7 +619,7 @@ impl<'a> Builder<'a> {
             let ctx = self.ctx(style);
             let edges = self.span_edges(p, span, style, &ctx);
             for line in &p.lines {
-                for part in span_fragments(t, (ox, oy), line, span, style, &ctx, &edges) {
+                for part in span_fragments(t, (ox, oy), line, k, style, &ctx, &edges) {
                     let start = (self.cmds.len() - first_cmd) as u32;
                     let (shape, left, right) = (part.shape, part.left, part.right);
                     let glyphs = Some(SpanGlyphs {
@@ -783,7 +786,7 @@ impl<'a> Builder<'a> {
         }
 
         // Inline elements' outlines, over their text, one per line fragment.
-        for span in &t.content.spans {
+        for (k, span) in t.content.spans.iter().enumerate() {
             let Some(style) = self.styles.get(span.node) else {
                 continue;
             };
@@ -799,7 +802,7 @@ impl<'a> Builder<'a> {
             let ctx = self.ctx(style);
             let edges = self.span_edges(p, span, style, &ctx);
             for line in &p.lines {
-                for part in span_fragments(t, (ox, oy), line, span, style, &ctx, &edges) {
+                for part in span_fragments(t, (ox, oy), line, k, style, &ctx, &edges) {
                     self.outline(style, &ctx, part.shape);
                 }
             }

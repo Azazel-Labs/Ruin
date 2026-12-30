@@ -298,9 +298,10 @@ impl Boxes {
     }
 
     /// Whether box `n` measures by the height of the box it's in: it takes a share of it, or it's a text whose inline
-    /// boxes do, which are shares of the same box.
+    /// boxes do, which are shares of the same box. So are those of what's in an inline element split around a block.
     pub(crate) fn by_parents_height(&self, n: NodeId) -> bool {
         self.shares_height(n)
+            || self.split(n)
             || matches!(self.kind(n), Kind::Text(_)) && self.kids_of(n).iter().any(|&k| self.shares_height(k))
     }
 

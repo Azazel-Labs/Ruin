@@ -58,6 +58,7 @@ mod markers;
 mod sizing;
 mod skipping;
 mod spacing;
+mod split;
 mod table;
 mod text_box;
 mod vertical;
@@ -89,6 +90,7 @@ use inline_builder::{InlineBuilder, Sided, block_embed, embed, reads_from_right}
 pub use layouter::*;
 use leaf::*;
 use sizing::*;
+use split::{At, How, Run};
 use visual::Side;
 pub use walk::*;
 

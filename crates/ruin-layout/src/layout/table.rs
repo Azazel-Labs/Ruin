@@ -25,6 +25,9 @@ pub enum TableMark {
     Cell { drawn: bool, bordered: bool, clipped: bool },
     /// A cell that isn't there: its column is collapsed.
     Unseen,
+    /// Not of a table: the box of the blocks in an inline element, which the element draws nothing around (see
+    /// `Builder::split`).
+    Split,
 }
 
 /// The borders a table whose cells share them draws, in the order they're drawn.
@@ -255,15 +258,16 @@ impl Builder<'_> {
     }
 
     /// Whether the nodes from `run`'s first to its last are white space alone.
-    pub(crate) fn only_space(&self, run: (NodeId, NodeId)) -> bool {
-        let mut next = Some(run.0);
-        while let Some(n) = next {
+    pub(crate) fn only_space(&self, run: &Run) -> bool {
+        let mut next = Some(run.start());
+        while let Some(step) = next {
+            next = self.step(run, step);
+            let (At::Whole, n) = step else { continue };
             match &self.tree.node(n).kind {
                 NodeKind::Text(t) if t.chars().all(|c| c.is_ascii_whitespace()) => {}
                 NodeKind::Element(_) if self.styles.get(n).is_none_or(|s| s.display == Display::None) => {}
                 _ => return false,
             }
-            next = (n != run.1).then(|| self.tree.next_rendered(n)).flatten();
         }
         true
     }
@@ -317,7 +321,7 @@ impl Builder<'_> {
         while let Some(n) = next {
             if self.stray_part(n) {
                 last = n;
-            } else if !self.only_space((n, n)) {
+            } else if !self.only_space(&Run::of(n)) {
                 break;
             }
             next = self.tree.next_rendered(n);

@@ -29,7 +29,8 @@ impl Builder<'_> {
         t.content
             .spans
             .iter()
-            .any(|s| !s.range.is_empty() && self.inline_fades(s.node))
+            .enumerate()
+            .any(|(k, s)| !s.range.is_empty() && self.inline_fades(s.node) && !between(t, k))
     }
 
     /// The fades text `t` opens and closes, when any of its inline elements fades.
@@ -90,10 +91,17 @@ impl Builder<'_> {
         out.extend(
             spans[..=k]
                 .iter()
-                .filter(|s| s.range.start <= r.start && r.end <= s.range.end && self.inline_fades(s.node))
-                .map(|s| s.node),
+                .enumerate()
+                .filter(|(_, s)| s.range.start <= r.start && r.end <= s.range.end && self.inline_fades(s.node))
+                .filter(|&(k, _)| !between(t, k))
+                .map(|(_, s)| s.node),
         );
     }
+}
+
+/// Whether text `t` is between blocks in the inline element of its span `k`: in their box, which fades it with them.
+fn between(t: &TextLayout, k: usize) -> bool {
+    t.content.cut(k) == [true; 2]
 }
 
 impl Builder<'_> {

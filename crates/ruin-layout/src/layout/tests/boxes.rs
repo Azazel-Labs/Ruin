@@ -504,7 +504,12 @@ fn blocks_in_inline_elements_are_laid_out_between_their_lines() {
     );
     let (s, d) = (p.by_id("s").rect, p.by_id("d").rect);
     assert_eq!((d.x, d.w, d.h), (0.0, 400.0, 10.0));
-    assert!(d.y > 0.0 && s.y + s.h > d.y + d.h, "between two lines: {d:?} in {s:?}");
+    let after = p.result.texts.last().unwrap().rect;
+    assert!(
+        d.y > 0.0 && after.y == d.y + d.h,
+        "between two lines: {d:?}, then {after:?}"
+    );
+    assert_eq!(s, d, "the element's box is its blocks'");
 
     // An absolutely positioned box in an inline element gets one too.
     let p = page(

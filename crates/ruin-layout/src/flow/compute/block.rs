@@ -656,9 +656,12 @@ fn compute_inner(
     };
     let percentage_basis_dimensions = Size {
         width: known_dimensions.width,
-        height: known_dimensions
-            .height
-            .filter(|_| inputs.known_dimensions_are_definite.height),
+        height: match style.contain().contains(Contain::SHARES_THROUGH) {
+            true => parent_size.height,
+            false => known_dimensions
+                .height
+                .filter(|_| inputs.known_dimensions_are_definite.height),
+        },
     };
     let container_content_box_size = percentage_basis_dimensions.maybe_sub(content_box_inset.sum_axes());
 

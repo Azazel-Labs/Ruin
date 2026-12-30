@@ -3288,7 +3288,8 @@ differences, not a claim of complete browser compatibility. The
   `display: inline` is not a general browser inline formatting implementation for arbitrary element kinds. An
   absolutely positioned box whose containing block is an inline element (one with `position: relative`, say) is placed
   in the box its text takes, from its first line's part to its last's across those lines' heights: without the
-  element's padding and border, and with the lines' height rather than its font's.
+  element's padding and border, and with the lines' height rather than its font's. When the inline element has a block in
+  it, it's placed in the box of those blocks and what's between them, without the element's text before and after.
 - **Defaults:** fragments do not acquire a body or its margin, nor a body with no `html` tag an `html` element: its
   background fills the page as a browser's does, but `:root` is the body, and `rem` its font size. Buttons, fields and
   selects take the page's font family, weight, style, spacing, `text-transform` and `text-shadow`, and buttons its

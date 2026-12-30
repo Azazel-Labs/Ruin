@@ -16,12 +16,12 @@ impl Builder<'_> {
     /// when it's the first formatted line of a block asking for `trim-start` (its own owner, or a block it's first
     /// in with no padding or border between), its last line's bottom likewise for `trim-end`. The edges are the
     /// innermost such block's `text-box-edge`, in the owner's font (its root inline box's).
-    pub(crate) fn leaf_trim(&mut self, owner: NodeId, run: (NodeId, NodeId), font: FontId) -> LineTrim {
+    pub(crate) fn leaf_trim(&mut self, owner: NodeId, run: &Run, font: FontId) -> LineTrim {
         if self.asks_no_trim(owner) {
             return LineTrim::default();
         }
-        let start = self.trimmed(owner, run.0, false);
-        let end = self.trimmed(owner, run.1, true);
+        let start = self.trimmed(owner, run, false);
+        let end = self.trimmed(owner, run, true);
         if start.is_none() && end.is_none() {
             return LineTrim::default();
         }
@@ -79,11 +79,11 @@ impl Builder<'_> {
         true
     }
 
-    /// The `text-box-edge` of the innermost block asking to trim the side of a leaf's line its `edge` node (the
-    /// first of its run for the start, the last for the end) is on, if the leaf holds that block's first (or
+    /// The `text-box-edge` of the innermost block asking to trim the side of a leaf's lines that the start of
+    /// its `run` (or its end) is on, if the leaf holds that block's first (or
     /// last) formatted line. When a box around asks, each box looked through is noted (see
     /// [`NodeInfo::trim_chain`]), the one that stops the walk too: a change to any of them lays the tree out again.
-    fn trimmed(&mut self, owner: NodeId, edge: NodeId, end: bool) -> Option<TextBoxEdge> {
+    fn trimmed(&mut self, owner: NodeId, run: &Run, end: bool) -> Option<TextBoxEdge> {
         let asks = |s: &ComputedStyle| {
             if end {
                 s.text_box.trim.end()
@@ -97,15 +97,19 @@ impl Builder<'_> {
         if !wanted {
             return None;
         }
-        let (mut block, mut child) = (owner, edge);
+        let (mut block, mut child) = (owner, None);
         let mut chain: Vec<usize> = Vec::new();
+        let leads = |block, child: Option<NodeId>| match child {
+            Some(child) => self.leads(block, child, end),
+            None => self.run_leads(block, run, end),
+        };
         let found = loop {
             let Some(style) = self.styles.get(block) else {
                 break None;
             };
             chain.push(block.index());
             // Vertical lines are trimmed across, not up and down: Ruin leaves them.
-            if style.writing_mode.is_vertical() || !self.leads(block, child, end) {
+            if style.writing_mode.is_vertical() || !leads(block, child) {
                 break None;
             }
             if asks(style) {
@@ -130,7 +134,7 @@ impl Builder<'_> {
             {
                 break None;
             }
-            (block, child) = (parent, block);
+            (block, child) = (parent, Some(block));
         };
         for n in chain {
             if let Some(info) = self.built.info.get_mut(n) {
@@ -140,11 +144,11 @@ impl Builder<'_> {
         found
     }
 
-    /// Whether `text-indent` indents the leaf of `block` (styled `style`) that starts with `child`: the block's first
+    /// Whether `text-indent` indents the leaf of `block` (styled `style`) of `run`: the block's first
     /// line is in it.
     #[inline]
-    pub(crate) fn indents(&self, block: NodeId, child: NodeId, style: &ComputedStyle) -> bool {
-        style.text_spacing().indent != 0.0 && self.leads(block, child, false)
+    pub(crate) fn indents(&self, block: NodeId, run: &Run, style: &ComputedStyle) -> bool {
+        style.text_spacing().indent != 0.0 && self.run_leads(block, run, false)
     }
 
     /// Whether `child` comes first (or with `end`, last) of `block`'s rendered children that hold a line or are

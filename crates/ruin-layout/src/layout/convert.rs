@@ -524,12 +524,7 @@ pub(crate) fn style_to_flow(
             | Display::RubyText => unreachable!("inner display strips what a box is outside"),
         },
         item_is_table: s.display.inner() == Display::Table,
-        text_align: match s.text_align {
-            TextAlign::LegacyLeft => crate::flow::TextAlign::LegacyLeft,
-            TextAlign::LegacyRight => crate::flow::TextAlign::LegacyRight,
-            TextAlign::LegacyCenter => crate::flow::TextAlign::LegacyCenter,
-            _ => crate::flow::TextAlign::Auto,
-        },
+        text_align: split::legacy_align(s),
         direction: match s.used_direction() {
             TextDirection::Ltr => crate::flow::Direction::Ltr,
             TextDirection::Rtl => crate::flow::Direction::Rtl,

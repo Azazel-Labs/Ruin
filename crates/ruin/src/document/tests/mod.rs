@@ -18,6 +18,7 @@ mod background_animation;
 mod background_space;
 mod backgrounds;
 mod bars;
+mod block_in_inline;
 mod border_animation;
 mod border_bleed;
 mod border_gradient;

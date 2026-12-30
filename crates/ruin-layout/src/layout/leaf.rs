@@ -88,8 +88,8 @@ pub(crate) struct Leaf {
     pub(crate) owner: NodeId,
     /// Its `ruin::flow` node: its own, or its owner's when the owner is a [`Kind::TextBox`].
     pub(crate) node: crate::flow::NodeId,
-    /// The first and last of the inline-level children of `owner` it was made from (see [`Builder::run_nodes`]).
-    pub(crate) run: (NodeId, NodeId),
+    /// The first and last of the nodes it was made from (see [`Leaf::run`]).
+    pub(crate) nodes: (NodeId, NodeId),
     pub(crate) content: Arc<InlineText>,
     /// Whether the lane left it without its content, which is in its layout (see [`Lane`]).
     pub(crate) stale: bool,
@@ -157,6 +157,8 @@ pub(crate) struct Rare {
     /// See [`LeafContent::first`]. The leaf's content is then what the first line and the others have, as they were
     /// last laid out.
     pub(crate) first: Option<Box<FirstLine>>,
+    /// How it comes by its nodes, when it goes into or out of an element split around a block.
+    how: How,
 }
 
 impl Rare {
@@ -167,8 +169,10 @@ impl Rare {
         held: Option<Arc<[u32]>>,
         sides: Option<Arc<[Side]>>,
         first: Option<Box<FirstLine>>,
+        how: How,
     ) -> Option<Box<Rare>> {
-        let any = fit.is_some() || floats.is_some() || held.is_some() || sides.is_some() || first.is_some();
+        let any =
+            fit.is_some() || floats.is_some() || held.is_some() || sides.is_some() || first.is_some() || how.is_cut();
         any.then(|| {
             Box::new(Rare {
                 fit,
@@ -176,6 +180,7 @@ impl Rare {
                 held,
                 sides,
                 first,
+                how,
                 ..Rare::default()
             })
         })
@@ -368,6 +373,11 @@ pub(crate) struct LeafContent {
 }
 
 impl Leaf {
+    /// The inline content it was made from.
+    pub(crate) fn run(&self) -> Run {
+        Run::kept(self.nodes, self.rare.as_ref().map_or(How::WHOLE, |r| r.how))
+    }
+
     /// Its owner's `text-fit`: how its lines are scaled to their width.
     pub(crate) fn fit(&self) -> Option<crate::text::TextFit> {
         self.rare.as_ref()?.fit
@@ -569,7 +579,8 @@ impl Leaf {
         self.wrap_style = c.wrap_style;
         // Where its box had room for it and where floats left it stay until it's laid out again.
         let old = self.rare.take();
-        self.rare = Rare::of(c.fit, c.floats, c.held, c.sides, c.first);
+        let how = old.as_ref().map_or(How::WHOLE, |r| r.how);
+        self.rare = Rare::of(c.fit, c.floats, c.held, c.sides, c.first, how);
         if let Some(old) = old
             && (old.room.is_some() || old.bands.is_some())
         {
