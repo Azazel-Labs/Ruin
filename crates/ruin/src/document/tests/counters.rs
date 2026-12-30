@@ -134,6 +134,28 @@ main{counter-reset:n} .inc{counter-increment:n} .view::before{content:attr(title
     }
     assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
 }
+/// What the docs and the changelog say of headings numbered with one counter: a heading after a `div` that resets it goes on
+/// from that `div`'s count, and an element around the two, or a second counter, ends it.
+#[test]
+fn a_heading_after_a_sibling_that_resets_its_counter_goes_on_from_there() {
+    let all = |css: &str, body: &str| {
+        let html = format!("<style>{css}</style><main>{body}</main>");
+        let mut d = Document::from_html("sections.html", &html);
+        step(&mut d, |_| {});
+        assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
+        ["a", "b", "c", "d", "e", "f"].map(|n| mark(&d, n, 0)).join(" ")
+    };
+    let one = "main,.sub{counter-reset:s} h2,h3{counter-increment:s} h2::before,h3::before{content:counters(s,'.')}";
+    let flat = "<h2 id='a'>A</h2><div class='sub'><h3 id='b'>a</h3><h3 id='c'>b</h3></div>\
+        <h2 id='d'>B</h2><div class='sub'><h3 id='e'>a</h3></div><h2 id='f'>C</h2>";
+    assert_eq!(all(one, flat), "1 1.1 1.2 1.3 1.1 1.2");
+    let grouped = "<section><h2 id='a'>A</h2><div class='sub'><h3 id='b'>a</h3><h3 id='c'>b</h3></div></section>\
+        <section><h2 id='d'>B</h2><div class='sub'><h3 id='e'>a</h3></div></section><section><h2 id='f'>C</h2></section>";
+    assert_eq!(all(one, grouped), "1 1.1 1.2 2 2.1 3");
+    let two = "main{counter-reset:s} .sub{counter-reset:t} h2{counter-increment:s} h3{counter-increment:t}\
+        h2::before{content:counter(s)} h3::before{content:counter(s)'.'counter(t)}";
+    assert_eq!(all(two, flat), "1 1.1 1.2 2 2.1 3");
+}
 #[test]
 fn counter_changes_are_not_inherited_except_by_explicit_css_wide_values() {
     let mut d = Document::from_html(

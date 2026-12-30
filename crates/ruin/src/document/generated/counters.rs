@@ -28,10 +28,15 @@ pub enum Counted {
 
 ruin_css::when!(Counted: ListItem else Nothing);
 
+/// The counter that numbers lists.
+const LIST_ITEM: &str = "list-item";
+
 #[derive(Default)]
 pub(super) struct Counters {
     names: FastMap<Arc<str>, Vec<Instance>>,
     scopes: Vec<Vec<(Arc<str>, usize)>>,
+    /// The `list-item` that a box at each depth reset inside of another list's, which ends with that box.
+    lists: Vec<Option<(Arc<str>, usize)>>,
     initial: Vec<Initial>,
     seeds: Option<Vec<i32>>,
     next: usize,
@@ -64,6 +69,7 @@ impl Counters {
             }
         }
         self.scopes.resize_with(depth + 1, Vec::new);
+        self.lists.resize(depth + 1, None);
     }
     fn discard(&mut self, name: &Arc<str>, id: usize) {
         if let Some(values) = self.names.get_mut(name) {
@@ -76,11 +82,15 @@ impl Counters {
         }
     }
     /// Goes on to the next box at `depth`: it has its preceding sibling's counters, or its parent's when it's the first,
-    /// at the values the boxes in that one left them at.
+    /// at the values the boxes in that one left them at. But a list counts its own items, as HTML has it, so one directly in
+    /// another ends with its box, and the other goes on where it was.
     pub fn enter(&mut self, depth: usize) {
         self.trim(depth);
+        if let Some((name, id)) = self.lists[depth].take() {
+            self.discard(&name, id);
+        }
     }
-    fn create(&mut self, name: &Arc<str>, depth: usize, value: Option<i32>, reversed: bool) {
+    fn create(&mut self, name: &Arc<str>, depth: usize, value: Option<i32>, barrier: Option<usize>, reversed: bool) {
         let id = self.next;
         self.next += 1;
         let start = self.seeds.as_ref().map_or(value.unwrap_or(0), |seeds| seeds[id]);
@@ -96,6 +106,9 @@ impl Counters {
             values.pop();
         }
         self.scopes[depth].push((name.clone(), id));
+        if &**name == LIST_ITEM && values.last().is_some_and(|v| barrier.is_none_or(|b| v.depth > b)) {
+            self.lists[depth] = Some((name.clone(), id));
+        }
         values.push(Instance {
             id,
             depth,
@@ -110,7 +123,7 @@ impl Counters {
             .and_then(|v| v.last())
             .is_none_or(|v| barrier.is_some_and(|b| v.depth <= b))
         {
-            self.create(name, depth, Some(0), false);
+            self.create(name, depth, Some(0), barrier, false);
         }
     }
     pub fn apply(&mut self, ops: Option<&Operations>, depth: usize, barrier: Option<usize>, of: Counted) {
@@ -121,12 +134,13 @@ impl Counters {
                 &op.name,
                 depth,
                 op.start.value(),
+                barrier,
                 matches!(op.start, crate::style::counters::Start::Reversed(_)),
             );
         }
         let mut trace: FastMap<usize, (i64, Option<i32>)> = FastMap::default();
-        let implicit = if of == Counted::ListItem && !ops.increment.iter().any(|op| &*op.name == "list-item") {
-            let name: Arc<str> = "list-item".into();
+        let implicit = if of == Counted::ListItem && !ops.increment.iter().any(|op| &*op.name == LIST_ITEM) {
+            let name: Arc<str> = LIST_ITEM.into();
             self.ensure(&name, depth, barrier);
             let reversed = self.names.get(&name).unwrap().last().unwrap().reversed;
             Some(crate::style::counters::Change {

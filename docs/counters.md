@@ -37,6 +37,26 @@ first child: after `<li style="counter-reset: n 98">` the items that follow go o
 parent has `n` too. Descendants can update an ancestor's value without replacing its identity. This follows CSS 2's tests
 and the [newest draft of Lists Level 3](https://drafts.csswg.org/css-lists-3/#inheriting-counters). The
 [published one](https://www.w3.org/TR/css-lists-3/#inheriting-counters) and Chrome 158 go back to the parent's instance.
+So does Ruin for `list-item`, the counter of lists: HTML numbers each list by its own items, also after a list directly
+inside it. One web-platform-test, `css/css-lists/counter-list-item-2.html`, follows the draft there and wants the item after
+such a list to go on from it, so it doesn't pass.
+
+So a reset that is only for what's inside an element shouldn't have a sibling that counts with the same name. Give each
+level a name of its own, or put what belongs together in an element, where the reset ends:
+
+```html
+<style>
+main, .sub { counter-reset: s }
+h2, h3 { counter-increment: s }
+h2::before, h3::before { content: counters(s, ".") " " }
+</style>
+<main>
+  <section><h2>Tools</h2><div class="sub"><h3>Saw</h3><h3>Drill</h3></div></section>
+  <section><h2>Parts</h2><div class="sub"><h3>Legs</h3></div></section>
+</main>
+```
+
+This displays 1, 1.1, 1.2, 2 and 2.1. Without the `section`s, "Parts" is 1.3: it goes on from the `div` before it.
 
 Generated boxes participate as first/last children. `content:none` or `display:none` does not change counters;
 an empty content string still generates a box and can change them. `visibility:hidden` also counts.
