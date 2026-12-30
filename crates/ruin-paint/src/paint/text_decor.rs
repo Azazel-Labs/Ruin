@@ -94,6 +94,26 @@ fn cjk(c: char) -> bool {
         | 0xa960..=0xa97f | 0xac00..=0xd7ff | 0xf900..=0xfaff | 0xff66..=0xffdc | 0x20000..=0x3ffff)
 }
 
+/// What of a decoration line across `x0..x1` is under text, into `out`: all but the pictures, controls and inline blocks
+/// among `glyphs`, which aren't decorated.
+pub(crate) fn beside_boxes(glyphs: &[crate::text::Glyph], [x0, x1]: [f32; 2], out: &mut Vec<[f32; 2]>) {
+    out.clear();
+    let mut from = x0;
+    // Left to right, as a line's glyphs are.
+    for g in glyphs
+        .iter()
+        .filter(|g| g.glyph == crate::text::INLINE_BOX && g.advance > 0.0)
+    {
+        if g.x > from {
+            out.push([from, g.x.min(x1)]);
+        }
+        from = from.max(g.x + g.advance);
+    }
+    if from < x1 {
+        out.push([from, x1]);
+    }
+}
+
 impl Builder<'_> {
     /// Whether text `t` is set in vertical typographic mode: lines down the page, its characters as vertical
     /// script sets them rather than turned whole (`sideways`).
