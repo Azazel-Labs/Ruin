@@ -1060,7 +1060,19 @@ impl<'a> Builder<'a> {
                 x0 = x0.min(g.x);
                 x1 = x1.max(g.x + g.advance);
             }
-            let (x0, x1) = (x0.max(line.x + dx), x1.min(line.x + line.width + dx));
+            let (start, end) = (line.x + dx, line.x + line.width + dx);
+            if x0 < start || x1 > end {
+                // Not under the spaces that hang past the line's ends, but under the letters a negative margin put there.
+                let (mut from, mut to) = (x0.max(start), x1.min(end));
+                for g in &p.glyphs[a..b] {
+                    let c = t.content.text.get(g.cluster as usize..).and_then(|s| s.chars().next());
+                    if !matches!(c, Some(' ' | '\t' | '\n' | '\u{3000}')) {
+                        from = from.min(g.x);
+                        to = to.max(g.x + g.advance);
+                    }
+                }
+                (x0, x1) = (from, to);
+            }
             if x0 >= x1 {
                 continue;
             }
