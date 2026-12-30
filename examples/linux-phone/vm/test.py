@@ -20,13 +20,13 @@ SERIAL = f"{OUT}/serial.log"
 QMP = f"{OUT}/qmp.sock"
 UEFI = ["-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
         "-drive", f"if=pflash,format=raw,file={OUT}/uefi.fd"]
-# Where things are on the screen, whose pixels are half a CSS pixel. "typing" is the diary's field above the keyboard,
-# "keys" the first letter's middle, and how far the next is. The boxes are in the picture as the phone lies.
+# Where things are on the screen, whose pixels are half a CSS pixel, before the page has scrolled. "typing" is the diary's
+# field, "keys" the first letter's middle, and how far the next is. The boxes are in the picture as the phone lies.
 PLACES = {
     "phosh": {"beans": (626, 306), "note": (260, 1036), "add": (604, 1036), "code": (560, 776), "typing": (40, 1010, 460, 1062),
-              "typed": (604, 1036), "keys": (36, 1270, 72), "sideways": ((322, 1330), (324, 480, 360, 690))},
-    "plasma-mobile": {"beans": (618, 310), "note": (260, 992), "add": (628, 992), "code": (540, 665),
-                      "typing": (46, 864, 540, 914), "typed": (628, 888), "keys": (40, 995, 71),
+              "keys": (36, 1270, 72), "sideways": ((322, 1330), (324, 480, 360, 690))},
+    "plasma-mobile": {"beans": (618, 310), "note": (260, 992), "add": (628, 992), "code": (540, 769),
+                      "typing": (46, 968, 540, 1018), "keys": (40, 995, 71),
                       "sideways": ((410, 102), (478, 750, 508, 875))},
 }[PHONE]
 KEYBOARD = (0, 1240, 720, 1360)
@@ -136,6 +136,20 @@ def differ(a, b, box):
     return ImageChops.difference(a.crop(box), b.crop(box)).getbbox() is not None
 
 
+def scrolled(before, after):
+    """How far up the page is in `after`, in pixels, from where it was in `before`. As the keyboard comes up the page scrolls
+    to keep the field in sight, and not always as far: a phone may make the window shorter in more than one step."""
+    left, top, right, bottom = 20, 560, 700, 800
+    rows = before.crop((left, top, right, bottom))
+    same = lambda up: ImageChops.difference(rows, after.crop((left, top - up, right, bottom - up))).getbbox() is None
+    return next((up for up in range(400) if same(up)), 0)
+
+
+def higher(place, up):
+    """A point or a box, `up` pixels further up."""
+    return tuple(v - up if i % 2 else v for i, v in enumerate(place))
+
+
 def around(at, by=24):
     return (at[0] - by, at[1] - by, at[0] + by, at[1] + by)
 
@@ -238,14 +252,19 @@ def test(phone):
     opened = lambda name: until(lambda: differ(before, phone.look(name), KEYBOARD), 10)
     check("the phone's keyboard comes up", opened("keyboard"))
     empty = phone.look("keyboard", 3)
+    up = scrolled(before, empty)
+    print(f"     the page scrolled {up} pixels", flush=True)
+    typing, first_note = higher(PLACES["typing"], up), (60, 1100, 600, 1200)
     phone.type("wet")
-    check("it types in the field, which it doesn't cover", until(lambda: differ(empty, phone.look("typed"), PLACES["typing"]), 5))
-    phone.tap(*PLACES["typed"])
-    check("a tap adds the note", until(lambda: differ(before, phone.look("added"), (60, 1100, 600, 1200)), 8))
-    until(lambda: not differ(before, phone.look("closed"), KEYBOARD), 5)
+    check("it types in the field, which it doesn't cover", until(lambda: differ(empty, phone.look("typed"), typing), 5))
+    phone.tap(*higher(PLACES["add"], up))
+    noted = lambda now: ImageChops.difference(before.crop(first_note), now.crop(higher(first_note, up))).getbbox() is not None
+    # By then the keyboard is away, which covers where the note goes.
+    check("a tap adds the note", until(lambda: noted(phone.look("added", 3)), 10))
 
-    before = phone.look("before-code", 2)
-    phone.tap(*PLACES["code"])
+    before = phone.look("before-code", 1)
+    code = higher(PLACES["code"], up)
+    phone.tap(*code)
     check("it comes up for a password, too", opened("code"))
     time.sleep(2)
     if PHONE == "phosh":
@@ -253,7 +272,7 @@ def test(phone):
     else:
         phone.tap(573, 1310)
     check("the keyboard is put away", until(lambda: not differ(before, phone.look("away"), KEYBOARD), 8))
-    phone.tap(*PLACES["code"])
+    phone.tap(*code)
     check("a tap on the same field brings it back", opened("back"))
 
     sh("pkill plot14")

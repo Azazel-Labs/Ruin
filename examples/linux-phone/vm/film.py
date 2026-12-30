@@ -170,7 +170,7 @@ def film(phone):
     f.type("peas are up")
     f.wait(0.5)
     f.step()
-    f.tap(places["typed"])
+    f.tap(test.higher(places["add"], test.scrolled(before, f.last())))
     f.settle(1.5)
     f.step()
     f.wait(1.5)
