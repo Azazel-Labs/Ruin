@@ -526,7 +526,12 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "bgcolor",
-        "The background of a table or a part of one: `background-color` says it in CSS",
+        "The background of `body`, a table or a part of one: `background-color` says it in CSS",
+    ),
+    ("text", "The color of `body`'s text: `color` says it in CSS"),
+    (
+        "clear",
+        "Which floats what's after a `br` goes under, `left`, `right` or `all`: `clear` says it in CSS",
     ),
     (
         "nowrap",

@@ -1,8 +1,8 @@
-//! What a table's HTML attributes mean as CSS (`cellpadding`, `cellspacing`, `border`, `width`, `align` and the rest):
-//! author-origin presentational hints, below author rules, as the HTML standard's rendering section has them. CSS says
+//! What HTML's attributes that style mean as CSS: a table's (`cellpadding`, `cellspacing`, `border`, `width`, `align`
+//! and the rest), `body`'s `bgcolor` and `text`, and `br`'s `clear`. They're author-origin presentational hints, below author rules, as the HTML standard's rendering section has them. CSS says
 //! all of them better, but pages and what's pasted from them still say them so.
 
-use super::computed::{BorderStyle, Float, TextAlign, VerticalAlign};
+use super::computed::{BorderStyle, Clear, Float, TextAlign, VerticalAlign};
 use super::props::{self, Decl};
 use super::sheet::Declaration;
 use super::token::tokenize;
@@ -10,14 +10,16 @@ use super::values::{Color, ColorValue, Length, LengthAuto, Size};
 use crate::dom::{Atom, Atoms, Attr, Element, Namespace, NodeId, Span, Tree};
 
 /// The attributes, in the order `Attribute` has them.
-pub const ATTRIBUTES: [&str; 9] = [
+pub const ATTRIBUTES: [&str; 11] = [
     "align",
     "bgcolor",
     "border",
     "cellpadding",
     "cellspacing",
+    "clear",
     "height",
     "nowrap",
+    "text",
     "valign",
     "width",
 ];
@@ -29,19 +31,23 @@ enum Attribute {
     Border,
     Padding,
     Spacing,
+    Clear,
     Height,
     NoWrap,
+    Text,
     AlignDown,
     Width,
 }
 
-const TAGS: [&str; 9] = ["table", "td", "th", "tr", "thead", "tbody", "tfoot", "colgroup", "col"];
+const TAGS: [&str; 11] = [
+    "table", "td", "th", "tr", "thead", "tbody", "tfoot", "colgroup", "col", "body", "br",
+];
 
 /// The names of the tags and attributes, in a document that has any.
 #[derive(Clone, Debug)]
 pub(crate) struct Names {
-    tags: [Option<Atom>; 9],
-    attributes: [Option<Atom>; 9],
+    tags: [Option<Atom>; 11],
+    attributes: [Option<Atom>; 11],
 }
 
 /// What kind of element attributes are read on.
@@ -51,15 +57,25 @@ enum On {
     Cell,
     Rows,
     Columns,
+    Body,
+    Break,
 }
 
 impl Names {
-    /// Those in `atoms`: `None` when no table can have one.
+    /// Those in `atoms`: `None` when no element can have one.
     pub(crate) fn new(atoms: &Atoms) -> Option<Names> {
-        let names = Names {
+        let mut names = Names {
             tags: TAGS.map(|t| atoms.get(t)),
             attributes: ATTRIBUTES.map(|a| atoms.get(a)),
         };
+        // Most pages have a `body` or a `br`, and none of theirs.
+        let has = |a: Attribute| names.attributes[a as usize].is_some();
+        let (body, br) = (
+            has(Attribute::Background) || has(Attribute::Text),
+            has(Attribute::Clear),
+        );
+        names.tags[9] = names.tags[9].filter(|_| body);
+        names.tags[10] = names.tags[10].filter(|_| br);
         (names.tags.iter().any(Option::is_some) && names.attributes.iter().any(Option::is_some)).then_some(names)
     }
 
@@ -71,7 +87,9 @@ impl Names {
             0 => On::Table,
             1 | 2 => On::Cell,
             3..=6 => On::Rows,
-            _ => On::Columns,
+            7 | 8 => On::Columns,
+            9 => On::Body,
+            _ => On::Break,
         })
     }
 
@@ -97,6 +115,12 @@ impl Names {
     /// Whether `node`, element `e`, has any.
     pub(crate) fn applies(&self, tree: &Tree, node: NodeId, e: &Element) -> bool {
         let Some(on) = self.on(e) else { return false };
+        let has = |a: Attribute| self.get(e, a).is_some();
+        match on {
+            On::Body => return has(Attribute::Background) || has(Attribute::Text),
+            On::Break => return has(Attribute::Clear),
+            _ => {}
+        }
         self.attributes.iter().flatten().any(|&a| e.attr(a).is_some())
             || (on == On::Cell && self.table_of(tree, node).is_some())
     }
@@ -135,14 +159,35 @@ impl Names {
                 }
             }
         }
-        if let Some(a) = self.get(e, Attribute::Background)
-            && on != On::Columns
-        {
-            let color = props::parse("background-color", &tokenize(&a.value)).or_else(|_| {
-                let hash = format!("#{}", a.value.trim());
-                props::parse("background-color", &tokenize(&hash))
-            });
-            color.into_iter().flatten().for_each(|d| push(d, a.value_span));
+        let mut color = |attribute: Attribute, property: &str| {
+            if let Some(a) = self.get(e, attribute) {
+                let color = props::parse(property, &tokenize(&a.value)).or_else(|_| {
+                    let hash = format!("#{}", a.value.trim());
+                    props::parse(property, &tokenize(&hash))
+                });
+                color.into_iter().flatten().for_each(|d| push(d, a.value_span));
+            }
+        };
+        if !matches!(on, On::Columns | On::Break) {
+            color(Attribute::Background, "background-color");
+        }
+        if on == On::Body {
+            return color(Attribute::Text, "color");
+        }
+        if on == On::Break {
+            if let Some(a) = self.get(e, Attribute::Clear)
+                && let Some(clear) = [
+                    ("all", Clear::Both),
+                    ("both", Clear::Both),
+                    ("left", Clear::Left),
+                    ("right", Clear::Right),
+                ]
+                .into_iter()
+                .find_map(|(name, clear)| a.value.trim().eq_ignore_ascii_case(name).then_some(clear))
+            {
+                push(Decl::Clear(clear), a.value_span);
+            }
+            return;
         }
         for (attribute, size) in [
             (Attribute::Width, Decl::Width as fn(Size) -> Decl),
