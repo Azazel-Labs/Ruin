@@ -152,7 +152,7 @@ mod computed {
             None, Block, FlowRoot, Flex, Grid, Inline, InlineBlock, InlineFlex, InlineGrid, GridLanes, InlineGridLanes, ListItem,
             ListItemFlowRoot, InlineListItem, InlineListItemFlowRoot, Ruby, RubyText, Math, InlineMath, Layout,
             Table, InlineTable, TableRow, TableCell, TableRowGroup, TableHeaderGroup, TableFooterGroup, TableColumn,
-            TableColumnGroup, TableCaption,
+            TableColumnGroup, TableCaption, Contents,
         }
         enum Position { Static, Relative, Absolute, Fixed, Held }
         enum BoxSizing { ContentBox, BorderBox }

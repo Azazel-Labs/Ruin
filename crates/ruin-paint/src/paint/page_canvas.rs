@@ -83,7 +83,7 @@ impl PageCanvas {
         } else {
             body.filter(|&b| b != root && uncontained(root_style) && root_style.content.replacement().is_none())
                 .and_then(|b| Some((b, styles.get(b)?)))
-                .filter(|&(b, s)| s.display != Display::None && uncontained(s) && has(b, s))
+                .filter(|&(b, s)| s.display.has_box() && uncontained(s) && has(b, s))
         };
         let Some((from, style)) = from else {
             return PageCanvas::EMPTY;

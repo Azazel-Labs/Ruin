@@ -120,7 +120,7 @@ pub(crate) fn part_of(tree: &Tree, styles: &crate::style::Styles, node: crate::d
     if style.float != Float::None || style.position.out_of_flow() {
         return None;
     }
-    let holder = styles.get(tree.get(node)?.parent()?)?;
+    let holder = styles.get(styles.box_parent(tree, tree.get(node).map(|_| node)?)?)?;
     let items = matches!(
         holder.display.inner(),
         Display::Flex | Display::Grid | Display::GridLanes | Display::Layout | Display::Math | Display::Ruby

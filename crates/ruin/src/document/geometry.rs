@@ -8,7 +8,7 @@ use crate::paint::{DrawnIn, Placement};
 use crate::style::computed::ComputedStyle;
 use crate::style::transform3d as t3;
 
-use crate::document::Document;
+use crate::document::{Document, TextRange};
 
 impl Document {
     /// Where element `node` is drawn in the live frame, in page pixels: its border box, or for an inline
@@ -48,6 +48,28 @@ impl Document {
                 self.drawn_from(svg, rect)
             }
         }
+    }
+
+    /// [`Document::drawn_rect`], or for an element with no box (`display: contents`), the rectangle around what's in it.
+    pub(crate) fn around(&self, node: NodeId) -> Option<Rect> {
+        let styles = &self.current()?.styles;
+        if !styles.unboxed(node) {
+            return self.drawn_rect(node);
+        }
+        let mut all: Option<Rect> = None;
+        for child in self.tree.rendered(node) {
+            let rects = match self.tree.node(child).text() {
+                Some(t) => self.text_rects(&TextRange::new(child, 0..t.len())),
+                None => self.around(child).into_iter().collect(),
+            };
+            for r in rects {
+                all = Some(all.map_or(r, |a| {
+                    let (x, y) = (a.x.min(r.x), a.y.min(r.y));
+                    Rect::new(x, y, a.right().max(r.right()) - x, a.bottom().max(r.bottom()) - y)
+                }));
+            }
+        }
+        all
     }
 
     /// The svg that draws `node`, a shape or a group of them in it, and the box around what `node` draws, laid out

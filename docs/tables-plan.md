@@ -40,8 +40,7 @@ test -p ruin --lib document::tests::tables` tries 80 seeds a page (a minute), an
 - Shared borders are drawn over the cells' content (`collapsed-borders-painting-order-*`,
   `collapsed-border-paint-phase-001`). The standard has them under it. Ruin draws a box and all it holds before the
   next, so this needs a change to `Builder` for tables alone: see Next.
-- `rules` and `frame` (`rules-groups`), a caption outside its table's `overflow` (`overflow-hidden-table`), and
-  `display: contents` in a table (Ruin has none).
+- `rules` and `frame` (`rules-groups`), and a caption outside its table's `overflow` (`overflow-hidden-table`).
 - Table tests in `css-break`: a table isn't broken across columns, as its borders and its rows' backgrounds are drawn as
   one. It's moved whole, like a grid.
 - `t422-rgba-values-meaning-b`, `t425-hsla-values-b` and `position-sticky-table-pixel-rounding`: columns that end between

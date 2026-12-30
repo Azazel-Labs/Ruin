@@ -34,6 +34,8 @@ impl ComputedStyle {
     pub fn set_layout_item_of(&mut self, parent: &ComputedStyle) {
         let of = match parent.display {
             Display::Layout => parent.layout_name().cloned(),
+            // What's in one with no box is an item of the layout that's in.
+            Display::Contents => parent.layout_item_of().cloned(),
             _ => None,
         };
         if of.as_ref() != self.layout_item_of() {

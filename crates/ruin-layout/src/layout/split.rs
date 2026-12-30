@@ -176,17 +176,17 @@ impl Builder<'_> {
             return None;
         }
         if !run.how.is_cut() {
-            return self.tree.next_rendered(node).map(|n| (At::Whole, n));
+            return self.styles.next_laid(self.tree, node).map(|n| (At::Whole, n));
         }
         let next = match at {
-            At::Start => self.tree.rendered(node).next(),
-            _ => self.tree.next_rendered(node),
+            At::Start => self.styles.laid_in(self.tree, node).next(),
+            _ => self.styles.next_laid(self.tree, node),
         };
         Some(match next {
             Some(n) if self.is_split(n) => (At::Start, n),
             Some(n) => (At::Whole, n),
             None if at == At::Start => (At::End, node),
-            None => (At::End, self.tree.node(node).parent()?),
+            None => (At::End, self.styles.box_parent(self.tree, node)?),
         })
     }
 
@@ -203,7 +203,7 @@ impl Builder<'_> {
             return false;
         }
         while run.how.is_cut()
-            && let Some(parent) = self.tree.node(child).parent()
+            && let Some(parent) = self.styles.box_parent(self.tree, child)
             && parent != block
         {
             if !self.leads(parent, child, end) {
@@ -223,7 +223,7 @@ impl Builder<'_> {
         *run = Some(Run::and_edge(run.take(), node, At::Start));
         // Where the boxes from its first block to its last start.
         let mut base = None;
-        for child in self.tree.rendered(node) {
+        for child in self.styles.laid_in(self.tree, node) {
             let child_style = self.styles.get(child);
             if child_style.is_some_and(|s| s.marker == Some(crate::style::lists::Position::Outside)) {
                 continue;
@@ -328,16 +328,16 @@ impl Builder<'_> {
         let start = run.start();
         let inner = match start.0 {
             At::End => Some(start.1),
-            _ => self.tree.node(start.1).parent(),
+            _ => self.styles.box_parent(self.tree, start.1),
         };
         // Those that started before it, outermost first.
-        let mut around: Vec<NodeId> = std::iter::successors(inner, |&n| self.tree.node(n).parent())
+        let mut around: Vec<NodeId> = std::iter::successors(inner, |&n| self.styles.box_parent(self.tree, n))
             .take_while(|&n| n != owner)
             .collect();
         around.reverse();
         let mut open = Vec::with_capacity(around.len() + 1);
         for n in around {
-            let parent = self.tree.node(n).parent().unwrap_or(owner);
+            let parent = self.styles.box_parent(self.tree, n).unwrap_or(owner);
             open.extend(self.open(n, parent, false, b));
         }
         // An anonymous table's parts are read with its first.
@@ -346,7 +346,7 @@ impl Builder<'_> {
         while let Some(step) = next {
             next = self.step(run, step);
             let (at, n) = step;
-            let parent = self.tree.node(n).parent().unwrap_or(owner);
+            let parent = self.styles.box_parent(self.tree, n).unwrap_or(owner);
             match at {
                 At::Start => open.extend(self.open(n, parent, true, b)),
                 At::End => {

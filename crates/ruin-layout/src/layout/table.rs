@@ -320,14 +320,14 @@ impl Builder<'_> {
     /// The last of the parts in the anonymous table that `first`, in an inline element, is in: with nothing but white
     /// space between them.
     pub(crate) fn strays_after(&self, first: NodeId) -> NodeId {
-        let (mut last, mut next) = (first, self.tree.next_rendered(first));
+        let (mut last, mut next) = (first, self.styles.next_laid(self.tree, first));
         while let Some(n) = next {
             if self.stray_part(n) {
                 last = n;
             } else if !self.only_space(&Run::of(n)) {
                 break;
             }
-            next = self.tree.next_rendered(n);
+            next = self.styles.next_laid(self.tree, n);
         }
         last
     }
@@ -335,7 +335,8 @@ impl Builder<'_> {
     /// The anonymous table around `first`, in an inline element, and the parts after it.
     pub(crate) fn inline_table(&mut self, first: NodeId) -> Option<crate::flow::NodeId> {
         let last = self.strays_after(first);
-        let style = self.styles.get(self.tree.get(first)?.parent()?)?;
+        self.tree.get(first)?;
+        let style = self.styles.get(self.styles.box_parent(self.tree, first)?)?;
         let base = self.kids.len();
         let mut next = Some(first);
         while let Some(n) = next {
@@ -343,7 +344,7 @@ impl Builder<'_> {
                 let k = self.element(n);
                 self.kids.extend(k);
             }
-            next = (n != last).then(|| self.tree.next_rendered(n)).flatten();
+            next = (n != last).then(|| self.styles.next_laid(self.tree, n)).flatten();
         }
         let kids = self.kids.split_off(base);
         Some(self.anonymous_part(style, Part::Table, &kids))

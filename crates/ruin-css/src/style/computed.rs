@@ -150,6 +150,9 @@ pub enum Display {
     TableColumnGroup,
     /// `table-caption`: over or under its table (`caption-side`), laid out inside as a `flow-root` is.
     TableCaption,
+    /// `contents`: no box of its own. What's in it is laid out as if it were in the element around it, and still
+    /// inherits from it.
+    Contents,
 }
 
 impl Display {
@@ -167,6 +170,11 @@ impl Display {
             Self::ListItem | Self::ListItemFlowRoot | Self::InlineListItem | Self::InlineListItemFlowRoot
         )
     }
+    /// Whether an element with it has a box, or text of its own in one: neither `none` nor `contents`.
+    pub fn has_box(self) -> bool {
+        !matches!(self, Display::None | Display::Contents)
+    }
+
     pub fn is_inline(self) -> bool {
         matches!(self, Self::Inline | Self::InlineListItem)
     }

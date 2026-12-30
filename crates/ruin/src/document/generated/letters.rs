@@ -116,7 +116,7 @@ fn letter_text(tree: &Tree, letter: Letter) -> String {
 }
 
 fn remove(tree: &mut Tree, styles: &mut Styles, parent: NodeId, node: NodeId, changed: &mut Option<Changed<'_>>) {
-    for d in tree.descendants(node) {
+    for d in tree.with_generated(node) {
         styles.forget(d);
         if let Some(c) = changed.as_mut() {
             c.splices.removed.push(d);
@@ -216,8 +216,7 @@ fn find(tree: &Tree, atoms: &Atoms, styles: &Styles, path: &mut Vec<NodeId>) -> 
         let Some(s) = styles.get(child) else { continue };
         if s.display == Display::None
             || s.marker.is_some()
-            || s.float != Float::None
-            || s.position.out_of_flow()
+            || s.display != Display::Contents && (s.float != Float::None || s.position.out_of_flow())
             || tree.first_letter(child).is_some()
         {
             continue;
@@ -225,6 +224,7 @@ fn find(tree: &Tree, atoms: &Atoms, styles: &Styles, path: &mut Vec<NodeId>) -> 
         let flows = matches!(
             s.display,
             Display::Inline
+                | Display::Contents
                 | Display::InlineListItem
                 | Display::Ruby
                 | Display::Block
@@ -237,7 +237,9 @@ fn find(tree: &Tree, atoms: &Atoms, styles: &Styles, path: &mut Vec<NodeId>) -> 
         path.push(child);
         match find(tree, atoms, styles, path) {
             // What comes after an empty block isn't in the first line.
-            Found::Nothing if !matches!(s.display, Display::Inline | Display::Ruby) => return Found::Other,
+            Found::Nothing if !matches!(s.display, Display::Inline | Display::Ruby | Display::Contents) => {
+                return Found::Other;
+            }
             Found::Nothing => path.pop(),
             found => return found,
         };

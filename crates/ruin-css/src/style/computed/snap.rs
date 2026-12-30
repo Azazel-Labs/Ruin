@@ -2,6 +2,7 @@
 //! areas' `scroll-snap-align`, `scroll-snap-stop` and `scroll-margin`; and its `scroll-behavior`.
 
 use super::ComputedStyle;
+use super::Display;
 use crate::style::values::Length;
 use std::sync::{Arc, LazyLock};
 
@@ -91,7 +92,7 @@ impl Default for ScrollSnap {
 impl ComputedStyle {
     /// Whether it's a scroll container: its content scrolls on an axis.
     pub fn is_scroller(&self) -> bool {
-        self.overflow_x.scrolls() || self.overflow_y.scrolls()
+        (self.overflow_x.scrolls() || self.overflow_y.scrolls()) && self.display != Display::Contents
     }
 
     /// The scroll snap properties' values.

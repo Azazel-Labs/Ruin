@@ -255,9 +255,7 @@ impl Sync<'_, '_> {
             return Some(n);
         }
         if let Some(n) = have {
-            let mut pending = vec![n];
-            while let Some(d) = pending.pop() {
-                pending.extend(tree.rendered(d));
+            for d in tree.with_generated(n) {
                 styles.forget(d);
                 if let Some(c) = changed.as_mut() {
                     c.splices.removed.push(d);

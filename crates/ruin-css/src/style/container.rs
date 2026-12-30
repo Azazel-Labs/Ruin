@@ -56,6 +56,14 @@ impl ComputedStyle {
     /// when `auto` as [`Skips`](crate::style::computed::Skips) says).
     pub fn containment(&self) -> Contain {
         let mut contain = self.contain;
+        // What has no box contains no layout or paint, and isn't sized.
+        if self.display == crate::style::computed::Display::Contents {
+            let style = contain.style || self.container.kind != ContainerKind::Normal;
+            return Contain {
+                style,
+                ..Contain::default()
+            };
+        }
         match self.container.kind {
             ContainerKind::Normal => {}
             ContainerKind::Size => {
