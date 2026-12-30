@@ -20,6 +20,15 @@ fn counters_match_captured_chrome_generated_text() {
     for line in include_str!("data/counters-browser.tsv").lines() {
         let (key, want) = line.split_once('\t').unwrap();
         let (name, pseudo) = key.split_once(':').unwrap();
+        // What comes after a sibling's reset goes on from it, as CSS 2's tests and the newest draft of css-lists-3 have it:
+        // Chrome goes back to the parent's counter.
+        let want = match key {
+            "flat-four:before" => "3.12:12",
+            "flat-four:after" => "/3.12",
+            "duplicates-next:before" => "0.9:9",
+            "duplicates-next:after" => "/0.9",
+            _ => want,
+        };
         assert_eq!(mark(&d, name, usize::from(pseudo == "after")), want, "{key}");
     }
     assert_eq!(mark(&d, "hidden", 0), "");
@@ -136,7 +145,7 @@ main{counter-reset:n;counter-increment:n 2} .view::before{content:counters(n,'.'
 </style><main><div class="view" id="a">A</div><div class="view" id="b">B</div><div class="view" id="c">C</div><div class="view" id="d">D</div><div class="view" id="e">E</div></main>"#,
     );
     step(&mut d, |_| {});
-    for (name, want) in [("a", "4"), ("b", "6"), ("c", "6"), ("d", "6.0"), ("e", "6")] {
+    for (name, want) in [("a", "4"), ("b", "6"), ("c", "6"), ("d", "6.0"), ("e", "6.0")] {
         assert_eq!(mark(&d, name, 0), want, "{name}");
     }
 }

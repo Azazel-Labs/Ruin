@@ -1,0 +1,1 @@
+A counter that one element resets partway through its siblings goes on from there in those after it: `<li style="counter-reset: n 98">` is followed by 99 and 100. They went back to the count of the element around them.

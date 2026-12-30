@@ -32,10 +32,11 @@ and both bounds; fractional/exponent number tokens are invalid integer syntax. M
 by the given string. Both default to decimal and accept a final counter-style argument. Reading an unknown
 counter instantiates it at zero. Strings, attributes, counters and quote tokens can share a content list.
 
-Instances nest at descendant resets. A new counter name can carry to later siblings, but an ancestor's
-same-named instance takes precedence over a sibling's nested reset. Descendants can update an ancestor's
-value without replacing its identity. This follows the [published Lists Level 3 inheritance rules](https://www.w3.org/TR/css-lists-3/#inheriting-counters)
-and the captured Chrome oracle. The April 2026 editor draft's inheritance steps differ from that definition.
+Instances nest at descendant resets. An element has its preceding sibling's counters, or its parent's when it's the
+first child: after `<li style="counter-reset: n 98">` the items that follow go on from 98, in a nested instance when the
+parent has `n` too. Descendants can update an ancestor's value without replacing its identity. This follows CSS 2's tests
+and the [newest draft of Lists Level 3](https://drafts.csswg.org/css-lists-3/#inheriting-counters). The
+[published one](https://www.w3.org/TR/css-lists-3/#inheriting-counters) and Chrome 158 go back to the parent's instance.
 
 Generated boxes participate as first/last children. `content:none` or `display:none` does not change counters;
 an empty content string still generates a box and can change them. `visibility:hidden` also counts.

@@ -32,7 +32,6 @@ ruin_css::when!(Counted: ListItem else Nothing);
 pub(super) struct Counters {
     names: FastMap<Arc<str>, Vec<Instance>>,
     scopes: Vec<Vec<(Arc<str>, usize)>>,
-    shadows: Vec<Vec<(Arc<str>, usize)>>,
     initial: Vec<Initial>,
     seeds: Option<Vec<i32>>,
     next: usize,
@@ -65,7 +64,6 @@ impl Counters {
             }
         }
         self.scopes.resize_with(depth + 1, Vec::new);
-        self.shadows.resize_with(depth + 1, Vec::new);
     }
     fn discard(&mut self, name: &Arc<str>, id: usize) {
         if let Some(values) = self.names.get_mut(name) {
@@ -77,15 +75,12 @@ impl Counters {
             }
         }
     }
+    /// Goes on to the next box at `depth`: it has its preceding sibling's counters, or its parent's when it's the first,
+    /// at the values the boxes in that one left them at.
     pub fn enter(&mut self, depth: usize) {
         self.trim(depth);
-        // Parent instances win over same-name resets on preceding siblings. Only newly named
-        // sibling counters carry forward. Containment treats the boundary as a new root.
-        for (name, id) in std::mem::take(&mut self.shadows[depth]) {
-            self.discard(&name, id);
-        }
     }
-    fn create(&mut self, name: &Arc<str>, depth: usize, value: Option<i32>, barrier: Option<usize>, reversed: bool) {
+    fn create(&mut self, name: &Arc<str>, depth: usize, value: Option<i32>, reversed: bool) {
         let id = self.next;
         self.next += 1;
         let start = self.seeds.as_ref().map_or(value.unwrap_or(0), |seeds| seeds[id]);
@@ -101,9 +96,6 @@ impl Counters {
             values.pop();
         }
         self.scopes[depth].push((name.clone(), id));
-        if values.last().is_some_and(|v| barrier.is_none_or(|b| v.depth > b)) {
-            self.shadows[depth].push((name.clone(), id));
-        }
         values.push(Instance {
             id,
             depth,
@@ -118,7 +110,7 @@ impl Counters {
             .and_then(|v| v.last())
             .is_none_or(|v| barrier.is_some_and(|b| v.depth <= b))
         {
-            self.create(name, depth, Some(0), barrier, false);
+            self.create(name, depth, Some(0), false);
         }
     }
     pub fn apply(&mut self, ops: Option<&Operations>, depth: usize, barrier: Option<usize>, of: Counted) {
@@ -129,7 +121,6 @@ impl Counters {
                 &op.name,
                 depth,
                 op.start.value(),
-                barrier,
                 matches!(op.start, crate::style::counters::Start::Reversed(_)),
             );
         }
