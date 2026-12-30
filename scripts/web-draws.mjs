@@ -2,7 +2,7 @@
 // Opens the exported playground in headless Chrome and fails when Ruin draws nothing there: a canvas left
 // see-through, however well the frames behind it seem to go (the status line counts those), a page that never gets
 // to its first frame, one that isn't drawn with WebGPU, one whose images don't load, a packed download (web-pack.mjs)
-// that doesn't work, or an error. CI runs it on Linux with SwiftShader, and Pages opens one sample on the finished site. What's
+// that doesn't work, or an error. CI runs it on Linux with SwiftShader, and Pages before it publishes the site. What's
 // drawn being right is web-parity.mjs's to check, by hand.
 //
 //   node scripts/web-draws.mjs                         builds the site, then checks a few samples
