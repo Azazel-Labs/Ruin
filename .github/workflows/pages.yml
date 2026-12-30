@@ -50,7 +50,7 @@ jobs:
         with:
           persist-credentials: false
       - id: key
-        run: echo "of=$({ git ls-files -s -- $PARTS; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+        run: echo "of=$({ xargs git ls-files -s -- <<< "$PARTS"; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
       - id: kept
         uses: actions/cache@v5
         with:
@@ -110,7 +110,7 @@ jobs:
         with:
           persist-credentials: false
       - id: key
-        run: echo "of=$({ git ls-files -s -- $PARTS; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+        run: echo "of=$({ xargs git ls-files -s -- <<< "$PARTS"; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
       - id: kept
         uses: actions/cache@v5
         with:
@@ -139,13 +139,13 @@ jobs:
       - name: Check that the film plays
         if: steps.kept.outputs.cache-hit != 'true'
         run: |
-          check() { node examples/film/player/check.mjs "site/film/$1" --cpu $2 > "$RUNNER_TEMP/film$2-$1.txt" 2>&1; }
+          check() { node examples/film/player/check.mjs "site/film/$1" --cpu "${@:2}" > "$RUNNER_TEMP/film$2-$1.txt" 2>&1; }
           check index.html & a=$!
           check index.html --phone & b=$!
           check index.html --tall & c=$!
           check the-secret-life-of-a-button.html & d=$!
           failed=0
-          for one in $a $b $c $d; do wait $one || failed=1; done
+          for one in "$a" "$b" "$c" "$d"; do wait "$one" || failed=1; done
           tail -n +1 "$RUNNER_TEMP"/film*.txt
           exit $failed
       - uses: actions/upload-artifact@v7
@@ -164,7 +164,7 @@ jobs:
         with:
           persist-credentials: false
       - id: key
-        run: echo "of=$({ git ls-files -s -- $PARTS; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+        run: echo "of=$({ xargs git ls-files -s -- <<< "$PARTS"; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
       - id: kept
         uses: actions/cache@v5
         with:
@@ -203,7 +203,7 @@ jobs:
         with:
           persist-credentials: false
       - id: key
-        run: echo "of=$({ git ls-files -s -- $PARTS; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+        run: echo "of=$({ xargs git ls-files -s -- <<< "$PARTS"; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
       - id: kept
         uses: actions/cache@v5
         with:
