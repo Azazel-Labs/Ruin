@@ -220,3 +220,33 @@ fn clicks_miss_what_a_clip_path_cuts_from_a_box_placed_outside_it() {
     assert_eq!(doc.hit_test(20.0, 20.0), a);
     assert_ne!(doc.hit_test(40.0, 20.0), a);
 }
+
+#[test]
+fn a_box_placed_against_the_page_lets_one_below_the_page_under_it() {
+    // Only `fixed`, or a `z-index`, makes the black box a stacking context, which the white one stays in.
+    for (css, over) in [
+        ("position: absolute", false),
+        ("position: absolute; z-index: 0", true),
+        ("position: fixed", true),
+    ] {
+        let html = format!(
+            "<html><head><style>body {{ margin: 0; background: white }} #a, #b {{ width: 50px; height: 50px }}
+             #a {{ {css}; background: black }} #b {{ position: absolute; background: white; z-index: -1 }}</style></head>
+             <body><p style=\"margin: 0\">x</p><div id=\"a\"><div id=\"b\"></div></div></body></html>"
+        );
+        let mut doc = Document::from_html("under.html", &html);
+        let b = doc.element_by_id("b").unwrap();
+        for (style, white) in [
+            ("", over),
+            ("z-index: 0", true),
+            ("z-index: -1", over),
+            ("z-index: 1", true),
+        ] {
+            doc.set_attr(b, "style", Some(style));
+            doc.update(VP);
+            let frame = doc.current().unwrap().clone();
+            assert_eq!(frame.display_list, doc.frame(VP).display_list, "{css}, then {style}");
+            assert_eq!(red(&mut doc, 10, 40) == 255, white, "{css}, then {style}");
+        }
+    }
+}

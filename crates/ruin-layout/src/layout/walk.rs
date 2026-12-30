@@ -458,8 +458,10 @@ impl Walk<'_> {
                     } else {
                         // The root element is the page's stacking context.
                         let holds = match boxes.kind(node) {
-                            Kind::Document if self.root_holds_page(child, style) => Holds::WithPage,
-                            Kind::Document => Holds::All,
+                            Kind::Document if from == Read::Flow => match self.root_holds_page(child, style) {
+                                true => Holds::WithPage,
+                                false => Holds::All,
+                            },
                             // What's in it fades with it.
                             _ if self.claims.apart(child) => Holds::All,
                             _ if holds == Holds::WithPage && self.body == Some(dom) => {
