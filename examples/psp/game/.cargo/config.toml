@@ -2,3 +2,8 @@
 # that Ruin sorts, was 0.9 MB of the program.
 [unstable]
 build-std-features = ["optimize_for_size"]
+
+# A generic function that several of Ruin's crates use is compiled once for them all, as it is without optimizations,
+# rather than once in each: that was 86 kB of the program.
+[target.mipsel-sony-psp-std]
+rustflags = ["-Zshare-generics=y"]
