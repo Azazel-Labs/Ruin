@@ -130,6 +130,9 @@ jobs:
         if: steps.kept.outputs.cache-hit != 'true'
         with:
           tool: wasm-bindgen@0.2.130
+      - name: Check that every scene opens with all its pictures
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: cargo test --release --locked --manifest-path examples/film/player/Cargo.toml --lib every_scene_opens_cleanly
       - name: Pack the film
         if: steps.kept.outputs.cache-hit != 'true'
         run: |

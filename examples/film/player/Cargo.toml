@@ -16,7 +16,7 @@ unsafe_code = "forbid"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-ruin = { path = "../../../crates/ruin", default-features = false }
+ruin = { path = "../../../crates/ruin", default-features = false, features = ["jpeg"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The GPU's renderer, where the browser has WebGPU. The CPU's starts at once, and works wherever WebAssembly does.
