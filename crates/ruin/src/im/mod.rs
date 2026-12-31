@@ -56,7 +56,7 @@ use crate::document::{
     AnimationEvent, CodeSite, Document, EditError, ElementState, Event, EventCursor, EventKind, FocusFrom, Key,
     Modifiers, NodeId, Rect, Template, TextInputHints, Translate, User,
 };
-use crate::hash::{FastHasher, FastMap, HotMap, Packed};
+use crate::hash::{FastHasher, FastMap, Packed};
 
 mod basic;
 mod classes;
@@ -341,7 +341,7 @@ pub struct Context {
     templates: [Option<(Template, Parts)>; KINDS],
     slots: Vec<Slot>,
     free: Vec<u32>,
-    by_id: HotMap<u64, u32>,
+    by_id: FastMap<u64, u32>,
     /// Each widget's element and handle, and which they are.
     by_node: FastMap<NodeId, (u32, u8)>,
     stack: Vec<Open>,
@@ -482,7 +482,7 @@ impl Context {
             templates: [None; KINDS],
             slots: vec![root_slot],
             free: Vec::new(),
-            by_id: HotMap::default(),
+            by_id: FastMap::default(),
             by_node: FastMap::default(),
             stack: Vec::new(),
             pool: Vec::new(),

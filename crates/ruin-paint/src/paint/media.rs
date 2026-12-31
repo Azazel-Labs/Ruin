@@ -62,20 +62,20 @@ ruin_css::when!(DrawnIn: World else Page);
 #[derive(Clone, Debug, Default)]
 #[non_exhaustive]
 pub struct Media {
-    pub animations: HotMap<String, Arc<lottie::Animation>>,
+    pub animations: FastMap<String, Arc<lottie::Animation>>,
     /// The `lottie` elements whose `src` is loaded, with what they play: what's drawn. Kept up to date with
     /// their attributes and `animations` by whoever changes those.
-    pub playing: HotMap<NodeId, Playing>,
+    pub playing: FastMap<NodeId, Playing>,
     /// The `img` elements whose `src` is loaded, with their image: what's drawn. Kept up to date with their
     /// attributes by whoever loads images.
-    pub images: HotMap<NodeId, Sprite>,
+    pub images: FastMap<NodeId, Sprite>,
     /// Loaded images by the address that names them: what an `img`'s `src` and a `background-image`'s `url()`
     /// name, without a fragment (see [`Media::sprite`]). Backgrounds whose image is missing draw nothing.
-    pub sources: HotMap<String, Arc<image::Image>>,
+    pub sources: FastMap<String, Arc<image::Image>>,
     /// Loaded vector images (SVG files) by the address that names them, as `sources` has images.
-    pub pictures: HotMap<String, Arc<Picture>>,
+    pub pictures: FastMap<String, Arc<Picture>>,
     /// The 3D views, by the element whose content box each draws in (see [`crate::paint::view3d`]).
-    pub views: HotMap<NodeId, Arc<view3d::View3d>>,
+    pub views: FastMap<NodeId, Arc<view3d::View3d>>,
     /// How many samples a pixel 3D views are drawn with unless a view says otherwise
     /// ([`view3d::View3d::set_samples`]); 0 for [`view3d::SAMPLES`].
     pub samples3d: u8,
@@ -89,26 +89,26 @@ pub struct Media {
     pub time: f64,
     /// Each scrolled scroll container's offset, `(x, y)`: how far its content is moved left and up. Those
     /// missing aren't scrolled.
-    pub scroll: HotMap<NodeId, (f32, f32)>,
+    pub scroll: FastMap<NodeId, (f32, f32)>,
     /// How far each scroll container whose content overflows can be scrolled, `(x, y)`: what its scrollbars
     /// show (see [`scrollbars`]). Those missing have none. Kept up to date by whoever lays the page out.
-    pub scroll_range: HotMap<NodeId, (f32, f32)>,
+    pub scroll_range: FastMap<NodeId, (f32, f32)>,
     /// How the scrollbars are drawn where they come and go, as the native style's do. `None` for those that always
     /// show.
     pub bars: Option<ScrollbarLook>,
     /// How much of the scrollbars that come and go shows, the vertical one's and the horizontal one's, by scroll
     /// container; by the root element for the page's own. Those missing don't show.
-    pub bars_shown: HotMap<NodeId, [ScrollbarShown; 2]>,
+    pub bars_shown: FastMap<NodeId, [ScrollbarShown; 2]>,
     /// What the mice are over, or press, of the scrollbars that a page of the web's styles
     /// ([`ComputedStyle::web_bars`](crate::style::ComputedStyle::web_bars)).
     pub web_bars: Vec<WebBarUse>,
     /// The page's own scrollbar, where the host scrolls its view of the page and has Ruin draw one.
     pub page_bar: Option<PageBar>,
     /// Boxes the host moves, by a translate before their `transform` (see [`element_transform`]).
-    pub translate: HotMap<NodeId, Translate>,
+    pub translate: FastMap<NodeId, Translate>,
     /// Anchored boxes moved with the scroll containers their default anchors are in and they aren't (see
     /// docs/anchor.md), by how far, after the host's translate. Kept up to date by whoever lays the page out.
-    pub follow: HotMap<NodeId, (f32, f32)>,
+    pub follow: FastMap<NodeId, (f32, f32)>,
     /// Anchored boxes their `position-visibility` hides: nothing of them or in them is drawn or hit. Kept up to
     /// date by whoever lays the page out.
     pub hidden: crate::hash::FastSet<NodeId>,
@@ -125,7 +125,7 @@ pub struct Media {
     /// The effects elements can name with `effect`, registered by the host.
     pub effects: crate::fx::effect::Effects,
     /// Host input overrides, local to each element. Values are validated against registered parameters.
-    pub effect_inputs: HotMap<NodeId, Vec<EffectInput>>,
+    pub effect_inputs: FastMap<NodeId, Vec<EffectInput>>,
     /// The running transitions of effects' inputs, in order of element and custom property, one at most for
     /// each: an element's effect is drawn with them (see [`crate::fx::effect::Call::ramped`]).
     pub ramps: Vec<ParamRamp>,
@@ -136,7 +136,7 @@ pub struct Media {
     /// The running view transition, if there's one.
     pub view_transition: Option<Arc<ViewTransition>>,
     /// What was taken out of the page and is still on its way out, as it was drawn, by the box that shows it.
-    pub leaving: HotMap<NodeId, Arc<Snapshot>>,
+    pub leaving: FastMap<NodeId, Arc<Snapshot>>,
 }
 
 /// A host value that takes precedence over an effect's CSS input and its transition.

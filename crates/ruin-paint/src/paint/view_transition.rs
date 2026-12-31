@@ -344,7 +344,7 @@ pub struct ViewTransition {
     pub driven: Vec<NodeId>,
     /// The boxes that hold two pictures of one thing, an old and a new.
     pub pairs: Vec<NodeId>,
-    pub pictures: HotMap<NodeId, ViewPicture>,
+    pub pictures: FastMap<NodeId, ViewPicture>,
     /// The old ones of those.
     pub fading: Vec<Fading>,
     /// The elements it shows, in order: drawn in their pictures alone.

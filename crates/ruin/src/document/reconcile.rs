@@ -53,7 +53,7 @@ use std::hash::Hasher as _;
 use std::sync::Arc;
 
 use crate::dom::{Atom, Diagnostic, Source};
-use crate::hash::{FastHasher, FastMap, HotMap, Packed};
+use crate::hash::{FastHasher, FastMap, Packed};
 
 use crate::Change;
 use crate::document::edit::intern_lowercase;
@@ -185,7 +185,7 @@ impl<'a> Element<'a> {
 pub struct Reconciler {
     slots: Vec<Slot>,
     free: Vec<u32>,
-    by_id: HotMap<u64, u32>,
+    by_id: FastMap<u64, u32>,
     /// The containers being built, the innermost last. Empty between builds.
     stack: Vec<Open>,
     /// Those done with, for their memory.
@@ -260,7 +260,7 @@ impl Reconciler {
         Reconciler {
             slots: vec![Slot::new(0, root)],
             free: Vec::new(),
-            by_id: HotMap::default(),
+            by_id: FastMap::default(),
             stack: Vec::new(),
             spare: Vec::new(),
             old_attrs: Vec::new(),
