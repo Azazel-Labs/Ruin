@@ -8,6 +8,7 @@
 mod band;
 pub(crate) mod bare;
 mod blur;
+mod carried;
 mod coverage;
 mod edge_path;
 mod emoji;
@@ -141,7 +142,7 @@ pub fn render_blended(
         time: list.time,
         ..Raster::default()
     };
-    let margin = viewport::filter_margin(list, (w, h));
+    let margin = carried::room(&mut r, list, (w, h), engine);
     r.plan(list);
     viewport::start_capture(&mut r, w, h, list.canvas, margin);
     // A command a transition changes is drawn as it is at the list's time.
@@ -359,7 +360,7 @@ impl Renderer {
         self.kinds.count(list, changed);
         let flat = self.kinds.flat();
         let margin = match self.kinds.any(kinds::FILTERS) {
-            true => viewport::filter_margin(list, (w, h)),
+            true => carried::room(&mut self.raster, list, (w, h), engine),
             false => 0,
         };
         let filter_animation = list.tracks.iter().any(|t| t.property.is_filter());

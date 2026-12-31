@@ -116,6 +116,48 @@ fn what_cant_nest_is_reported() {
     assert_eq!(codes(".a { &::before { color: red } }"), Vec::<&str>::new());
 }
 
+#[test]
+fn a_long_list_nests_in_a_long_list() {
+    for (n, amp) in [(40, ""), (40, "& "), (100, ""), (100, "& ")] {
+        let parents = list(n, ".a");
+        same(
+            &format!("{parents} {{ {} {{ color: red }} }}", list(n, &format!("{amp}.b"))),
+            &format!("{} {{ color: red }}", list(n, &format!(":is({parents}) .b"))),
+        );
+    }
+}
+
+/// `n` selectors that start with `by`.
+fn list(n: usize, by: &str) -> String {
+    (0..n).map(|i| format!("{by}{i}")).collect::<Vec<_>>().join(",")
+}
+
+/// Each of them is short enough, and together they'd be a hundred times what all of a sheet's may be.
+#[test]
+fn long_lists_nested_in_one_stop_together() {
+    let nested = |body: &str| format!("{} {{ {} {{ {body} }}", list(100, ".a"), list(100, ".b"));
+    for css in [
+        nested("color: red").replace(
+            "{ .b0",
+            &format!(
+                "{{ {} .b0",
+                format!("{} {{ color: red }}", list(100, ".c")).repeat(9000)
+            ),
+        ),
+        nested(&"color: red; i { } ".repeat(9000)),
+    ] {
+        let mut diags = Vec::new();
+        let flat = super::flatten(tokenize(&css), SourceId(0), 0, &mut diags);
+        assert!(flat.len() < super::SHEET_TOKENS + 200_000, "{}", flat.len());
+        let codes: Vec<_> = diags
+            .iter()
+            .map(|d| d.code)
+            .filter(|&c| c != "unclosed-block")
+            .collect();
+        assert_eq!(codes, ["nested-selector-too-long"], "once");
+    }
+}
+
 /// Where each `{` that `css` reports as never closed is.
 fn unclosed(css: &str) -> Vec<usize> {
     let (_, _, d) = sheets(css, "");

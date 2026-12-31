@@ -19,8 +19,15 @@ use crate::style::token::{COMMENT_MARK, Tok, Token, lowercase, name_eq};
 /// How deep rules may nest: each level's selector holds its parent's, and `:is()` nests no deeper.
 const DEPTH: u32 = 30;
 
-/// How many tokens a nested rule's selector may grow to with its parents': each `&` copies them.
+/// How many tokens one selector may grow to where it has its parents' more than once: each `&` copies them.
 const SELECTOR_TOKENS: usize = 4096;
+
+/// How many a nested rule's whole list of selectors may, each with its parents' once: a list of 100 in a list of 100.
+const LIST_TOKENS: usize = 1 << 17;
+
+/// How many a sheet's nested rules may have in their selectors together, as they're worked out and as they're written: each
+/// repeats its parents'.
+const SHEET_TOKENS: usize = 1 << 22;
 
 /// `toks` with nested rules flattened; `toks` itself when nothing nests.
 pub(super) fn flatten<'a>(
@@ -39,6 +46,7 @@ pub(super) fn flatten<'a>(
         source,
         base,
         diags,
+        left: SHEET_TOKENS,
     };
     flat.rule_list();
     out
@@ -123,6 +131,8 @@ struct Flattener<'t, 'a> {
     source: SourceId,
     base: u32,
     diags: &'t mut Vec<Diagnostic>,
+    /// What's left of [`SHEET_TOKENS`]: nothing once the rest was reported.
+    left: usize,
 }
 
 impl<'a> Flattener<'_, 'a> {
@@ -342,27 +352,52 @@ impl<'a> Flattener<'_, 'a> {
         }
     }
 
-    /// [`resolve`] of the rule with prelude `prelude`, reporting one that's too long.
-    fn resolve(&mut self, prelude: &Range<usize>, parent: &[Token<'a>], scoped: bool) -> Option<Vec<Token<'a>>> {
-        let toks = self.toks;
-        let found = resolve(trim(&toks[prelude.clone()]), parent, scoped);
-        if found.is_none() {
+    /// Takes `n` tokens of those that nested selectors may have together. Where they're out, what nests from `at` on is
+    /// ignored, which is reported once.
+    fn take(&mut self, n: usize, at: Span) -> bool {
+        if self.left > 0 && n >= self.left {
             self.diags.push(
                 Diagnostic::error(
                     "nested-selector-too-long",
                     self.source,
-                    toks[prelude.start].span.offset(self.base),
-                    format!("with its parents' selectors this one is over {SELECTOR_TOKENS} tokens; it's ignored"),
+                    at.offset(self.base),
+                    format!("with their parents' selectors, nested rules have over {SHEET_TOKENS} tokens by here; those after it are ignored"),
                 )
-                .with_help("use fewer `&`, or a class of its own"),
+                .with_help("nest them in shorter lists of selectors, or a class of their own"),
             );
         }
-        found
+        self.left = self.left.saturating_sub(n);
+        self.left > 0
+    }
+
+    /// [`resolve`] of the rule with prelude `prelude`, reporting one that's too long.
+    fn resolve(&mut self, prelude: &Range<usize>, parent: &[Token<'a>], scoped: bool) -> Option<Vec<Token<'a>>> {
+        let toks = self.toks;
+        if self.left == 0 {
+            return None;
+        }
+        let found = resolve(trim(&toks[prelude.clone()]), parent, scoped);
+        if let Some(found) = found {
+            return self.take(found.len(), toks[prelude.start].span).then_some(found);
+        }
+        self.diags.push(
+            Diagnostic::error(
+                "nested-selector-too-long",
+                self.source,
+                toks[prelude.start].span.offset(self.base),
+                "with its parents' selectors this one is too long; it's ignored",
+            )
+            .with_help("use fewer `&`, shorter lists of selectors, or a class of its own"),
+        );
+        None
     }
 
     /// Writes a rule of `selector`'s with the declarations `body`, if it has any.
     fn rule(&mut self, selector: &[Token<'a>], body: &[Token<'a>]) {
         if body.iter().all(|t| matches!(t.tok, Tok::Whitespace | Tok::Semicolon)) {
+            return;
+        }
+        if !self.take(selector.len(), body[0].span) {
             return;
         }
         self.out.extend_from_slice(selector);
@@ -493,7 +528,8 @@ fn anonymous_layer(prelude: &[Token<'_>]) -> bool {
 
 /// The selector list of a rule nested in one of selector list `parent`, from what it's written as: each `&` is the
 /// parent, and a selector without one is relative to it; directly in an `@scope` (`scoped`), one with a `:scope` says
-/// itself where that is. `None` when it would be over [`SELECTOR_TOKENS`] long.
+/// itself where that is. `None` when it would be over [`LIST_TOKENS`] long, or one selector of it over [`SELECTOR_TOKENS`]
+/// that has the parent more than once.
 fn resolve<'a>(nested: &[Token<'a>], parent: &[Token<'a>], scoped: bool) -> Option<Vec<Token<'a>>> {
     let single = top_level(parent, |t| matches!(t, Tok::Comma)).is_none();
     let mut out = Vec::new();
@@ -510,6 +546,7 @@ fn resolve<'a>(nested: &[Token<'a>], parent: &[Token<'a>], scoped: bool) -> Opti
         if n > 0 {
             out.push(synthetic(Tok::Comma, first.span));
         }
+        let start = out.len();
         let amps = part.iter().filter(|t| t.tok == Tok::Delim('&')).count();
         let leads = matches!(first.tok, Tok::Delim('>' | '+' | '~'));
         let placed = scoped
@@ -526,7 +563,7 @@ fn resolve<'a>(nested: &[Token<'a>], parent: &[Token<'a>], scoped: bool) -> Opti
             parent_ref(&mut out, parent, single, first.span);
             out.push(synthetic(Tok::Whitespace, first.span));
             out.extend_from_slice(part);
-            if out.len() > SELECTOR_TOKENS {
+            if out.len() > LIST_TOKENS {
                 return None;
             }
             continue;
@@ -540,12 +577,9 @@ fn resolve<'a>(nested: &[Token<'a>], parent: &[Token<'a>], scoped: bool) -> Opti
             } else {
                 is(&mut out, parent, t.span);
             }
-            if out.len() > SELECTOR_TOKENS {
+            if out.len() > LIST_TOKENS || amps > 1 && out.len() - start > SELECTOR_TOKENS {
                 return None;
             }
-        }
-        if out.len() > SELECTOR_TOKENS {
-            return None;
         }
     }
     Some(out)

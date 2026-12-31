@@ -434,6 +434,9 @@ pub(crate) fn resolve_var(
             };
             ctx.report(match &failure {
                 Some(f) => f.diagnostic(name, around.functions, src, d.span),
+                None if too_long(value, style) => {
+                    calls::Failure::TooLong.diagnostic(name, around.functions, src, d.span)
+                }
                 None => undefined(),
             });
             props::parse(name, &tokenize("unset")).expect("a recognized property")
@@ -487,6 +490,12 @@ pub(crate) fn substitute(value: &str, style: &ComputedStyle, depth: u32) -> Opti
     substitute_in(value, &style.custom, depth)
 }
 
+/// Whether `value`, which came to nothing, did for taking more than [`SUBSTITUTED`].
+fn too_long(value: &str, style: &ComputedStyle) -> bool {
+    let mut left = SUBSTITUTED;
+    substitute_within(value, &style.custom, 0, &mut left).is_none() && left == 0
+}
+
 /// How many bytes of text one value's `var()`s may take reading: ten in each of ten properties are 10 billion together.
 const SUBSTITUTED: usize = 16 << 20;
 
@@ -500,7 +509,10 @@ fn substitute_within(value: &str, custom: &[(Arc<str>, Arc<str>)], depth: u32, l
         return None;
     }
     // One with nothing in it takes a while too.
-    *left = left.checked_sub(value.len() + 64)?;
+    *left = left.saturating_sub(value.len() + 64);
+    if *left == 0 {
+        return None;
+    }
     let toks = tokenize(value);
     let mut out = String::with_capacity(value.len());
     let mut last = 0usize;

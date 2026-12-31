@@ -21,9 +21,23 @@ pub(crate) struct FilterLayer {
     alpha: f32,
     /// What was drawn around it before it opened.
     drawn: Option<Region>,
+    /// The transform to go back to after it, where what's in it is drawn somewhere else ([`Raster::push_carried`]).
+    outer: Option<Xf>,
 }
 
 impl Raster {
+    /// Opens a filter whose step `k` is a shadow far from what casts it: that's drawn where the shadow lands, which is
+    /// drawn in its place ([`carried`]).
+    pub(crate) fn push_carried(&mut self, steps: &[FilterStep], k: usize) {
+        let xf = self.xf();
+        self.push_filter(&carried::in_place(steps, k));
+        let by = carried::moved_by(steps, k, filter_scale(xf.scale));
+        *self.xfs.last_mut().expect("page transform") = xf.shifted(by);
+        if let Some(Layer { filter: Some(f), .. }) = self.layers.last_mut() {
+            f.outer = Some(xf);
+        }
+    }
+
     pub(crate) fn push_filter(&mut self, steps: &Arc<[FilterStep]>) {
         let scale = filter_scale(self.xf().scale);
         let reach = scaled_filter_reach(steps, scale);
@@ -52,6 +66,7 @@ impl Raster {
                 clips,
                 alpha,
                 drawn,
+                outer: None,
             })),
             projection: None,
         });
@@ -64,6 +79,9 @@ impl Raster {
         }
         let mut top = self.layers.pop().expect("a filter's layer");
         let f = top.filter.take().expect("a filter");
+        if let (Some(xf), Some(last)) = (f.outer, self.xfs.last_mut()) {
+            *last = xf;
+        }
         self.clips = f.clips;
         self.alpha = f.alpha;
         // Where what the steps so far made isn't transparent, inside the limit: they run only there, growing it as

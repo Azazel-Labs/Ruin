@@ -320,7 +320,7 @@ fn a_picture_has_room_for_its_filters_and_not_for_its_backdrops() {
         let css = format!(
             "{BASE} .f {{ filter: blur(2px) }} .g {{ filter: blur(3px) }} .b {{ backdrop-filter: blur(20px) }}"
         );
-        cpu::viewport::filter_margin(&draw(body, &css, 50.0, 50.0).0, (50, 50))
+        cpu::viewport::reach_past(&draw(body, &css, 50.0, 50.0).0, &[]) as usize
     };
     let cards = "<div class=\"b\">a</div>".repeat(40);
     assert_eq!(margin(&cards), 0);
@@ -335,4 +335,22 @@ fn a_picture_has_room_for_its_filters_and_not_for_its_backdrops() {
         )),
         66
     );
+}
+
+/// Of numbers far too large, what matters is which is larger: half red made that bright and that far from gray is red.
+#[test]
+fn enormous_color_filters_keep_their_sense() {
+    for (filter, color) in [
+        ("brightness(1e38) contrast(1e38)", [255, 0, 0, 255]),
+        ("brightness(1e10) contrast(1e10)", [255, 0, 0, 255]),
+        ("contrast(1e38) brightness(1e38)", [255, 0, 0, 255]),
+        ("contrast(1e20) invert(1) contrast(1e20)", [0, 255, 255, 255]),
+    ] {
+        let css = format!("{BASE} #a {{ width: 20px; height: 20px; background: #800; filter: {filter} }}");
+        assert_eq!(
+            draw("<div id='a'></div>", &css, 40.0, 40.0).1.pixel(10, 10),
+            color,
+            "{filter}"
+        );
+    }
 }

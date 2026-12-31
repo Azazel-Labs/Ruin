@@ -12,24 +12,27 @@ pub(super) fn set_origin(r: &mut Raster, margin: usize, origin: (f32, f32)) {
     r.xfs[0] = Xf::new([1.0, 0.0, 0.0, 1.0, margin as f32 - origin.0, margin as f32 - origin.1]);
 }
 
-/// The furthest input may lie outside the capture. Independent filters share the margin; nested filters accumulate it.
+/// A page's width and height in pixels.
+pub(super) type Size = (usize, usize);
+
+/// The furthest input may lie outside the capture, where the filters `carried` are drawn where their shadow lands
+/// ([`carried`]). Independent filters share the margin; nested filters accumulate it.
 /// So do a filter's backdrops, each of which may read what one before it made. One in no filter reads nothing past the
-/// page's edges ([`Raster::backdrop`]), so it needs no margin. What's further from a page of this size than
-/// [`filter_room`](crate::paint::filter::filter_room) isn't drawn.
-pub(crate) fn filter_margin(list: &DisplayList, (w, h): (usize, usize)) -> usize {
+/// page's edges ([`Raster::backdrop`]), so it needs no margin.
+pub(crate) fn reach_past(list: &DisplayList, carried: &[carried::Carried]) -> f32 {
     if !list
         .cmds
         .iter()
         .any(|c| matches!(c, Cmd::PushFilter(_) | Cmd::Backdrop { .. }))
     {
-        return 0;
+        return 0.0;
     }
     let mut xfs = vec![vector::IDENTITY];
     let mut filters = Vec::new();
     // How far the filters open reach, the furthest that those in the outermost one open do, what its backdrops add, and
     // the furthest that any outermost one needs.
     let (mut active, mut nested, mut backdrops, mut most) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
-    for_each_drawn(list, |_, cmd| match cmd {
+    for_each_drawn(list, |i, cmd| match cmd {
         Cmd::PushTransform(m) => xfs.push(vector::concat(xfs.last().expect("root transform"), m)),
         Cmd::PopTransform => {
             if xfs.len() > 1 {
@@ -38,7 +41,10 @@ pub(crate) fn filter_margin(list: &DisplayList, (w, h): (usize, usize)) -> usize
         }
         Cmd::PushFilter(steps) => {
             let scale = Xf::new(*xfs.last().expect("root transform")).scale;
-            let reach = crate::paint::scaled_filter_reach(steps, scale);
+            let reach = match carried.iter().find(|c| c.0 == i) {
+                Some(&(_, k)) => crate::paint::scaled_filter_reach(&carried::in_place(steps, k), scale),
+                None => crate::paint::scaled_filter_reach(steps, scale),
+            };
             filters.push(reach);
             active += reach;
             nested = nested.max(active);
@@ -56,7 +62,7 @@ pub(crate) fn filter_margin(list: &DisplayList, (w, h): (usize, usize)) -> usize
         }
         _ => {}
     });
-    (most.max(nested + backdrops).ceil() as usize).min(crate::paint::filter::filter_room(w, h))
+    most.max(nested + backdrops)
 }
 
 pub(super) fn start_capture(r: &mut Raster, w: usize, h: usize, base: Color, margin: usize) {

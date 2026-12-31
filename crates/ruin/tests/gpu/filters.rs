@@ -73,6 +73,23 @@ fn filters_far_larger_than_the_page_match_the_cpu() {
     }
 }
 
+/// An icon far from the page, colored by its shadow on it.
+#[test]
+fn a_shadow_from_far_away_matches_the_cpu() {
+    let Some(mut gpu) = gpu() else { return };
+    let html = "<style>body { margin:0; background:#eee } i { position:absolute; left:-9000px; top:20px; width:20px; \
+                height:20px; background:#36c; filter:drop-shadow(9020px 0 1px red) drop-shadow(2px 2px 0 #00f) }</style><i></i>";
+    let vp = Viewport {
+        width: 80.0,
+        height: 60.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html("far.html", html);
+    for scale in [1.0, 2.0] {
+        compare("shadow-from-far", &mut doc, &mut gpu, vp, scale);
+    }
+}
+
 #[test]
 fn animated_filters_retain_passes_and_match_the_cpu() {
     let Some(mut gpu) = gpu() else { return };

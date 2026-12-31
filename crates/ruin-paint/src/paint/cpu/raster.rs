@@ -368,6 +368,8 @@ pub(crate) struct Raster {
     pub(crate) page: Region,
     /// What the next clip opened covers whole, when it's known already ([`Clip::whole`]).
     pub(crate) whole: Option<Whole>,
+    /// The filters of the list that are drawn where their shadow lands ([`carried`]).
+    pub(crate) carried: Vec<carried::Carried>,
     /// The threads a renderer's whole-page work (a filter's blur) is shared across; the calling thread alone
     /// when none (a band's raster, already on one of them).
     pub(crate) jobs: Option<crate::jobs::Pool>,
@@ -641,7 +643,10 @@ impl Raster {
             Cmd::PushTransform(_) => Motion::of(list, i).map(|m| (self.xf(), m)),
             _ => None,
         };
-        self.cmd(cmd, &list.glyphs, engine);
+        match (cmd, self.carried.iter().find(|c| c.0 == i)) {
+            (Cmd::PushFilter(steps), Some(&(_, k))) => self.push_carried(steps, k),
+            _ => self.cmd(cmd, &list.glyphs, engine),
+        }
         if let (Some((outer, motion)), Some(xf)) = (outer, self.xfs.last_mut()) {
             *xf = xf.moving(&outer, motion);
         }

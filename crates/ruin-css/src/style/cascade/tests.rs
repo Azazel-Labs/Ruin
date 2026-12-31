@@ -614,6 +614,8 @@ fn variables_that_multiply_stop() {
         &format!("{css} }} #a {{ width: 7px; height: 9px; width: var(--v9) }}"),
     );
     assert_eq!(d.by_id("a").width, Size::Auto, "invalid when it's computed");
+    let said: Vec<_> = d.diags.iter().map(|d| d.code).collect();
+    assert_eq!(said, ["value-too-long"], "and not that they aren't defined");
     assert_eq!(d.by_id("a").height, Size::Length(Length::Px(9.0)));
 }
 

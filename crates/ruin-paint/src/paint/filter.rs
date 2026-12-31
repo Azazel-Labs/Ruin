@@ -168,11 +168,15 @@ pub fn shadow_matrix(color: Color) -> [f32; 16] {
 /// `a` after `b`: `a · b`.
 pub fn mul_matrix(a: &[f32; 16], b: &[f32; 16]) -> [f32; 16] {
     let mut out = [0.0; 16];
+    let sum = |r: usize, c: usize| -> f64 { (0..4).map(|k| f64::from(a[r * 4 + k]) * f64::from(b[k * 4 + c])).sum() };
+    // Far more than any color needs, and few enough that a color times it is always a number. More than that, all of the
+    // colors' rows are made smaller alike: the numbers in them are then as far apart, which says what's black and what's not.
+    let most = (0..12).map(|i| sum(i / 4, i % 4).abs()).fold(0.0, f64::max);
+    let by = if most > 1e9 { 1e9 / most } else { 1.0 };
     for r in 0..4 {
         for c in 0..4 {
-            let sum: f32 = (0..4).map(|k| a[r * 4 + k] * b[k * 4 + c]).sum();
-            // Far more than any color needs, and few enough that a color times it is always a number.
-            out[r * 4 + c] = if sum.is_nan() { 0.0 } else { sum.clamp(-1e9, 1e9) };
+            let v = sum(r, c) * if r < 3 { by } else { 1.0 };
+            out[r * 4 + c] = if v.is_nan() { 0.0 } else { v.clamp(-1e9, 1e9) as f32 };
         }
     }
     out

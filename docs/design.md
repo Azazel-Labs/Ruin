@@ -1112,7 +1112,8 @@ cascade, the rule index and restyles see only flat rules. A nested rule becomes 
 declarations before it; the declarations after it become another rule of the parent's selector, as CSS's nested
 declarations rules do. `&` is the parent's selector list as `:is()`, or the parent itself where that matches the
 same elements with the same specificity (one selector, leading the nested one). Nested `@media`, `@supports` and
-named `@layer` blocks wrap each rule they hold. Rules nest 30 deep at most (`nesting-too-deep`), and a nested selector grows to 4096 tokens with its parents' at most (`nested-selector-too-long`: each `&` copies them); nested at-rules
+named `@layer` blocks wrap each rule they hold. Rules nest 30 deep at most (`nesting-too-deep`), and a nested selector with more than one `&` grows to 4096 tokens with its parents' at most
+(`nested-selector-too-long`: each `&` copies them), a list of them to 131,072, and all of a sheet's to 4 million; nested at-rules
 of other kinds, and an anonymous `@layer` that would make a layer per rule, are errors (`invalid-nested-at-rule`).
 A sheet with no rule inside a rule isn't rewritten.
 
@@ -3182,7 +3183,8 @@ differences, not a claim of complete browser compatibility. The
   has a `too-deep` warning. Functions in a value or a selector go 64 deep, and a value's `var()`s take up to 16 MB of
   text to read; past that it's invalid. An image file has 32,768 pixels a side and 134 million in all at most (33
   million where pointers are 32 bits). A `filter` draws 16 drop shadows, each moved up to 65,536 px, and has what's
-  within 16 million pixels around the page to draw them from. Filters, masks, blend modes and isolated groups go 32
+  within 16 million pixels around the page to draw them from; something further off that shows only by its shadow is drawn
+  where that lands. Filters, masks, blend modes and isolated groups go 32
   deep in each other; an element further in is drawn without its own. An `<svg>` draws 100,000 elements through
   `<use>`, and a wavy line is straight after 10,000 half waves. Those three have no warning.
 - **Custom layouts:** `display: -ruin-layout(<name>)` is Ruin's, for a layout the app defines (CSS's own is the Houdini
