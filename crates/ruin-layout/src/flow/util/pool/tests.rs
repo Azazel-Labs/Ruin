@@ -1,4 +1,3 @@
-
 use super::{Pool, Scratch};
 
 thread_local! { static NUMBERS: Pool<u32> = const { Pool::new() }; }

@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn set(style: &str, property: &str, value: &str) -> String {

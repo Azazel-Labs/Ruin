@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn close(a: Option<(f32, f32)>, b: (f32, f32)) {

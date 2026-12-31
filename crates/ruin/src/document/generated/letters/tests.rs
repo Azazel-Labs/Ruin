@@ -1,4 +1,3 @@
-
 use super::{Punctuation, first_letter, punctuation};
 
 #[test]

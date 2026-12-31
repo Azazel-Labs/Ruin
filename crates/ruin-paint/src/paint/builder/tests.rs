@@ -1,4 +1,3 @@
-
 /// Sorted alike however far from their places the items are.
 #[test]
 fn what_is_near_its_place_is_sorted_as_the_rest_is() {

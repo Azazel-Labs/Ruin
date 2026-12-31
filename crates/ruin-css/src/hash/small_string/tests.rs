@@ -1,4 +1,3 @@
-
 use super::{INLINE, Repr, SmallString};
 use std::fmt::Write;
 

@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn near(a: [f32; 4], b: [f32; 4]) {

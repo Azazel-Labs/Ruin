@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// The number of lines that greedy line breaking produces: each line collects

@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// Whether `rects` (texels) cover page rectangle `b`'s texels in a target at the page's origin.

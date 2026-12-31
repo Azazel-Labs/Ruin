@@ -1,4 +1,3 @@
-
 use crate::dom::{Atoms, Diagnostic, Severity, SourceId};
 use crate::style::sheet::{Origin, parse_sheet};
 

@@ -1,4 +1,3 @@
-
 use crate::dom::tree::{Element, NodeKind, Tree};
 use crate::dom::{Atoms, CodeSite, Span};
 

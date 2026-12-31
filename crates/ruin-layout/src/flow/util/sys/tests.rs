@@ -1,4 +1,3 @@
-
 #[test]
 fn floor_without_an_operating_system_is_floor() {
     // Every 997th f32 there is, infinities, NaNs and all, and what's around the whole numbers.

@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn edid(dtd_mm: (u16, u16), cm: (u8, u8)) -> Vec<u8> {

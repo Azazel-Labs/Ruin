@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn text(address: &str) -> Result<String, String> {

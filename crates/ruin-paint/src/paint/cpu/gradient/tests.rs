@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// A gradient made ready draws what working each pixel out from the paint does, to well under a level of 8 bits.

@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn close(a: [f32; 3], b: [f32; 3]) -> bool {

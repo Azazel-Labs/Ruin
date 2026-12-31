@@ -1,4 +1,3 @@
-
 use super::{CalcHandle, CompactLength, CompactLengthInner};
 
 impl CompactLength {

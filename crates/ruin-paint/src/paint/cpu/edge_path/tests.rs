@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::paint::vector::{IDENTITY, Stroke, parse_path_data};
 

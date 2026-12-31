@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn at(offsets: &[f32]) -> Vec<Position> {

@@ -1,4 +1,3 @@
-
 use crate::text::{FIELD_EM, OutlineSegment, sized_field};
 
 /// How many texels the em of a letter with contours of these points, in texels, gets.

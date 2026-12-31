@@ -1,4 +1,3 @@
-
 use super::resolve_static_offset;
 use crate::flow::geometry::{Line, Point, Rect, Size};
 use crate::flow::style::AlignmentSafety;

@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn interval(range: Range<i16>, state: CellOccupancyState) -> OccupiedInterval {

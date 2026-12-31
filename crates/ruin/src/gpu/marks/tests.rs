@@ -1,4 +1,3 @@
-
 #[test]
 fn every_kind_is_listed() {
     use crate::render::PassKind;

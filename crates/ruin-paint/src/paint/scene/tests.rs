@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn plane(i: u32, m: M4, extent: [f32; 4]) -> ScenePlane {

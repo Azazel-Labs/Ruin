@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn text(t: &mut Tree, s: &str) -> NodeId {

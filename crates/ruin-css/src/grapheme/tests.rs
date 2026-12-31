@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// A family, a flag, a keycap, a letter with an accent of its own and a Devanagari syllable are one each.

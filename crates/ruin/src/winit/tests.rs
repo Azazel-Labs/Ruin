@@ -1,4 +1,3 @@
-
 use winit::event::{DeviceId, Touch};
 
 use super::*;

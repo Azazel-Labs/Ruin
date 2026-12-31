@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::document::{Document, Viewport};
 use crate::outline::{details, outline};

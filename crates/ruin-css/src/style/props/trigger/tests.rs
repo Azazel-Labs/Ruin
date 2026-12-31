@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::style::animation::{RangeName, TimelineTrigger};
 use crate::style::token::tokenize;

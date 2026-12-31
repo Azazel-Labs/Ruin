@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn image(width: u32, height: u32, pixels: &[[u8; 4]]) -> Image {

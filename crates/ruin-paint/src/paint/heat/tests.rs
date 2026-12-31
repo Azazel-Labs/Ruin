@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// How bright a color looks, from 0 to 100: CIE L*.

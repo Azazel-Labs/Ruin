@@ -1,4 +1,3 @@
-
 use std::sync::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
 
 use super::locked::AtomicU64;

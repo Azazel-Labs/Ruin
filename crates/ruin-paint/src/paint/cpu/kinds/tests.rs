@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// Counted again where random commands changed, a list's kinds are as counted afresh.

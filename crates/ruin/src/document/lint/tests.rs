@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn lints(html: &str) -> Vec<(&'static str, String)> {

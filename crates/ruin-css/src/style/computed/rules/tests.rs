@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn run(times: u32, values: &[i32]) -> RuleRepeat<i32> {

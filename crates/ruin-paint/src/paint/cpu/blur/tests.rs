@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// A blur of several pixels at a time is each pixel's taps summed one after another, to the last bit, whatever part of

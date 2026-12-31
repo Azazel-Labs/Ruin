@@ -1,4 +1,3 @@
-
 #[test]
 fn escapes() {
     assert_eq!(super::string("a\"b\\c\nd\u{1}"), r#""a\"b\\c\nd\u0001""#);

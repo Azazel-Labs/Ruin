@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::Viewport;
 use crate::document::{EventKind, Modifiers, Takes};

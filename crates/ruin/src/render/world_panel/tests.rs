@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn panel(degrees: f32) -> WorldPanel {

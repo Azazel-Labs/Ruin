@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// A split with one run to give doesn't ask how many threads there are, which would start rayon's pool.

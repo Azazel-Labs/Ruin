@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::style::token::{Tok, lowercase, tokenize};
 

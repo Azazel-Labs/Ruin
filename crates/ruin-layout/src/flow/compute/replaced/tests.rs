@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// Each row of CSS 2's table of what a minimum and a maximum make of a picture's size, for one 200 by 100.

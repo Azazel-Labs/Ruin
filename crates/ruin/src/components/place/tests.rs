@@ -1,4 +1,3 @@
-
 use super::{PopupSide, placement};
 use crate::document::Rect;
 

@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// A few rows to draw, as a hovered button's, are cut into thin bands, a few for each thread; a whole page

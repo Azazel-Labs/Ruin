@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// RFC 3986's own examples (5.4.1 and 5.4.2).

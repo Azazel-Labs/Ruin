@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn place(property: &str, element: u64) -> Place {

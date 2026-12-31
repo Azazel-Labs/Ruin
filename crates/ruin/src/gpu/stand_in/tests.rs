@@ -1,4 +1,3 @@
-
 use super::*;
 use wgpu::{AdapterInfo, Backend, DeviceType};
 

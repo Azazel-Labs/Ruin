@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::document::{Input, KeyEvent, PadButton, Viewport};
 

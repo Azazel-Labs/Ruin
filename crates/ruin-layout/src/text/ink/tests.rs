@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// A square from 0 to 1, and a stem from 2 to 2.5 going down to -0.5.

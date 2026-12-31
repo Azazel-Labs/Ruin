@@ -1,4 +1,3 @@
-
 use super::*;
 
 const PRESS: PadEvent = PadEvent::Button {

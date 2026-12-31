@@ -1,4 +1,3 @@
-
 #[test]
 fn a_frame_spans_its_first_start_to_its_last_end() {
     let bytes: Vec<u8> = [100u64, 150, 160, 400, 120, 300]
