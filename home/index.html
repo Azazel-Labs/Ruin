@@ -69,13 +69,18 @@ h2 + p { margin-top: 12px; max-width: 64ch; }
 .after { margin-top: 26px; }
 h3 { font-size: 20px; line-height: 1.25; font-weight: 800; letter-spacing: -0.015em; }
 .cards { display: grid; gap: 26px 22px; margin-top: 30px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.cards.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cards.three, .cards.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .cards li { position: relative; background: var(--sheet); border: 3px solid var(--ink); border-radius: 16px; overflow: hidden; box-shadow: 0 5px 0 var(--ink);
   transition: transform 0.1s, box-shadow 0.1s; }
 .cards li:hover { transform: translateY(2px); box-shadow: 0 3px 0 var(--ink); }
 .cards li:focus-within:has(:focus-visible) { outline: 3px solid var(--cobalt); outline-offset: 3px; }
-.cards img, .cards video { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; background: #0c0f12; border-bottom: 3px solid var(--ink); }
+.cards img, .cards video { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; background: #0c0f12; }
+/* In place of a clip, for the engine that nobody else has. */
+.cards .yours { display: grid; place-content: center; padding: 0; aspect-ratio: 16 / 9; background: #0c0f12; color: #f3ede2; }
+.cards .yours code { font-size: clamp(12px, 1.9vw, 21px); white-space: nowrap; }
 .cards div { padding: 14px 16px 17px; font-size: 16px; line-height: 1.45; }
+/* A pixel over the picture, or a line of the sheet's color shows between them where they don't end on a whole one. */
+.cards li > :last-child { border-top: 3px solid var(--ink); margin-top: -1px; }
 .cards p { margin-top: 5px; color: var(--quiet); }
 /* The whole card is its link. */
 .cards h3 a { text-decoration: none; outline: none; }
@@ -133,6 +138,7 @@ footer p { margin-top: 24px; font-size: 15px; color: #c9c1b3; }
   .hero > img { position: static; width: 100%; height: auto; }
   section { padding: 60px 20px 0; }
   .cards.three, .two, .film { grid-template-columns: minmax(0, 1fr); }
+  .cards.six { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .film video { height: auto; border-right: 0; border-bottom: 3px solid var(--ink); }
   .film div { padding: 24px 22px 28px; }
   .me { padding-bottom: 60px; }
@@ -236,8 +242,8 @@ footer p { margin-top: 24px; font-size: 15px; color: #c9c1b3; }
 
 <section>
   <h2>Put it in your engine<i>.</i></h2>
-  <p>Over the game, or standing in its world. The games here are their makers’ own demos, and Ruin draws the UI.</p>
-  <ul class="cards">
+  <p>Over the game, or standing in its world. The first four games are their makers’ own demos, and Ruin draws the UI.</p>
+  <ul class="cards six">
     <li><video data-clip src="home/media/unreal.mp4" poster="home/media/unreal.webp" muted loop playsinline preload="none" aria-hidden="true" width="640" height="360"></video>
       <div><h3><a href="{{CODE}}/examples/unreal/README.md">Unreal Engine 5</a></h3><p>Over the Third Person template.</p></div></li>
     <li><video data-clip src="home/media/unity.mp4" poster="home/media/unity.webp" muted loop playsinline preload="none" aria-hidden="true" width="640" height="360"></video>
@@ -246,8 +252,12 @@ footer p { margin-top: 24px; font-size: 15px; color: #c9c1b3; }
       <div><h3><a href="{{CODE}}/examples/godot/README.md">Godot 4</a></h3><p>Over the Third Person Shooter demo.</p></div></li>
     <li><video data-clip src="home/media/bevy.mp4" poster="home/media/bevy.webp" muted loop playsinline preload="none" aria-hidden="true" width="640" height="360"></video>
       <div><h3><a href="{{CODE}}/examples/bevy/README.md">Bevy</a></h3><p>Over Alien Cake Addict.</p></div></li>
+    <li><video data-clip src="home/media/lumina.mp4" poster="home/media/lumina.webp" muted loop playsinline preload="none" aria-hidden="true" width="640" height="360"></video>
+      <div><h3><a href="{{CODE}}/examples/lumina/README.md">Lumina</a></h3><p>Behind an orrery’s planets.</p></div></li>
+    <li><div class="yours" aria-hidden="true"><code>#include "ruin.h"</code></div>
+      <div><h3><a href="{{CODE}}/docs/engines.md">Your own engine</a></h3><p>From Rust or C.</p></div></li>
   </ul>
-  <p class="after">Also <a href="{{CODE}}/examples/lumina/README.md">Lumina</a>, <a href="{{CODE}}/examples/macroquad/README.md">macroquad</a>, or <a href="{{CODE}}/docs/engines.md">an engine of your own</a>, from Rust or C.</p>
+  <p class="after">Also in <a href="{{CODE}}/examples/macroquad/README.md">macroquad</a>.</p>
 </section>
 
 <section>
