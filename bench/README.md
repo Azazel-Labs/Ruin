@@ -143,12 +143,22 @@ The separate completed-frame suite runs actual renderers:
 
 The scene is 1280x720 logical pixels (resize alternates 960/1280 wide), using the same Inter font at 14 points.
 It draws 128 native buttons in an eight-column grid, or a virtualized 10,000-row list in a 660-pixel viewport.
-Scenes cover settled event-driven idle, forced redraw, pointer hover, all button labels changing, scrolling and
+Scenes cover settled event-driven idle, forced redraw, pointer hover, changing button labels, scrolling and
 resize, and 100 Lottie spinners turning (`spinners`, the same `assets/spinner.json` in Ruin and ThorVG; egui and
 Dear ImGui stroke the same arcs). The libraries retain their own layout, text rasterization, AA and control implementations; this is a
 shared-task comparison, not pixel-identical rendering between libraries. BMP captures make those differences
 reviewable. Neither screenshot similarity nor these workloads proves parity for every desktop application.
 Editing/IME, selection, menus, trees, charts and startup-to-first-pixel need additional scenarios.
+
+Three scenes vary how many numbers change each frame. Every runner starts with the same grid of 128 buttons
+and writes the same six digits to the same positions on each frame. The other buttons keep their original
+labels. Formatting the new values counts toward the time.
+
+| Scene | Buttons updated |
+|---|---|
+| `counter` | The top left button |
+| `column` | The first button in each of the 16 rows |
+| `numbers` | All 128 buttons |
 
 Three scenes of pictures compare Ruin with itself, as drawing pictures is nearly all graphics card and what's in question
 is how Ruin's shaders reach them. Each fills the window, and every frame draws it whole, as while something moves across:

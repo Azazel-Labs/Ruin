@@ -21,6 +21,10 @@ sets the workers. Text is drawn as outlines from the same Inter Variable file. A
 the paints through `Canvas::update`, `draw` and `sync`; captures and checks are outside it. Allocations are **not
 instrumented** here.
 
+The [number scenes](../README.md#completed-rendering-and-the-software-fallback) change the text of one
+button, the first column or all 128 buttons. Smoke runs check each label against the expected text on every
+frame, including the buttons that keep their original labels.
+
 Build from the Ruin root:
 
 ```sh

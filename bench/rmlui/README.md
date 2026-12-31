@@ -6,6 +6,10 @@ The workload matches the Rust completed-frame harness: 128 buttons, eight column
 
 The runner measures update and rendering through `glFinish`. The supplied backend renders into retained layers and resolves into a hidden window backbuffer. It never swaps/presents. Captures, geometry checks and readback are outside the interval. This differs from the Rust harness's texture targets and must remain identified in results. Allocations are **not instrumented** in this runner. Idle is simulated host suppression, not OS sleep/power measurement. Startup, window presentation, editing/IME, trees, menus, images and charts are not covered yet.
 
+The [number scenes](../README.md#completed-rendering-and-the-software-fallback) change one label, the first
+column or all 128 labels. They keep the buttons' text nodes and call `SetText` on the ones that change.
+Earlier runs of `numbers` parsed each new label with `SetInnerRML`. Smoke runs check every label on every frame.
+
 Build from the Ruin root:
 
 ```sh

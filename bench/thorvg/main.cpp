@@ -180,7 +180,7 @@ int main(int argc, char** argv) try {
         json << "[\n";
     }
     bool first = true, found = false;
-    for (const std::string scene : {"idle", "redraw", "hover", "numbers", "scroll", "resize", "spinners"}) {
+    for (const std::string scene : {"idle", "redraw", "hover", "counter", "column", "numbers", "scroll", "resize", "spinners"}) {
         if (!only.empty() && only != scene) continue;
         found = true;
         Pixels pixels{std::vector<uint32_t>(size_t(1280 * scale) * size_t(HEIGHT * scale)), uint32_t(1280 * scale),
@@ -240,6 +240,9 @@ int main(int argc, char** argv) try {
         check(canvas->add(root), "add");
 
         std::vector<double> updates, renders, totals;
+        // One label, the first column or the whole grid, as in rendered/app.rs.
+        const int end_label = scene == "counter" ? 1 : scene == "column" || scene == "numbers" ? COUNT : 0;
+        const int step = scene == "column" ? COLS : 1;
         int completed = 0, previous_row = -1, hovered = -1;
         float width = 1280;
         for (int frame = 0; frame < warmup + frames; ++frame) {
@@ -283,8 +286,8 @@ int main(int argc, char** argv) try {
                             check(labels[i]->layout(w, BUTTON), "label box");
                             check(labels[i]->translate(x, y), "label position");
                         }
-                        if (scene == "numbers") check(labels[i]->text(label(i, frame).c_str()), "number");
                     }
+                    for (int i = 0; i < end_label; i += step) check(labels[i]->text(label(i, frame).c_str()), "number");
                     if (scene == "hover" && frame > 0) {
                         if (hovered >= 0) check(boxes[hovered]->fill(BUTTON_BG.r, BUTTON_BG.g, BUTTON_BG.b), "unhover");
                         hovered = frame % COUNT;
@@ -327,6 +330,8 @@ int main(int argc, char** argv) try {
                     expect(PAD + 200, PAD + first * ROW - offset + ROW / 2, BG, "row past its text");
                     expect(PAD / 2, PAD + 100, BG, "outside the list");
                 } else for (int i = 0; i < COUNT; ++i) {
+                    const bool changes = scene == "numbers" || (scene == "counter" && i == 0) || (scene == "column" && i % COLS == 0);
+                    require(labels[i]->text() == label(i, changes ? frame : -1), "button label");
                     const float w = cell(width), x = PAD + (i % COLS) * (w + GAP), y = PAD + (i / COLS) * (BUTTON + GAP);
                     expect(x + 3, y + BUTTON / 2, i == hovered ? HOVER : BUTTON_BG, "button " + std::to_string(i));
                     expect(x + w / 2, y + 0.5f, BORDER, "button border " + std::to_string(i));

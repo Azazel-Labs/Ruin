@@ -1,5 +1,6 @@
 // Completed frames through RmlUi's own GL3 renderer. Timings are cloud-only.
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/ElementText.h>
 #include "RmlUi_Renderer_GL3.h"
 #include "RmlUi_Include_GL3.h"
 #include <GLFW/glfw3.h>
@@ -139,7 +140,7 @@ int main(int argc, char** argv) try {
             json << "[\n";
         }
         bool first = true, found = false;
-        for (const std::string scene : {"idle", "redraw", "hover", "numbers", "scroll", "resize"}) {
+        for (const std::string scene : {"idle", "redraw", "hover", "counter", "column", "numbers", "scroll", "resize"}) {
             if (!only.empty() && only != scene) continue;
             found = true;
             auto* context = Rml::CreateContext("bench", {int(1280 * scale), int(720 * scale)});
@@ -171,6 +172,16 @@ sliderbar{background:#bbc0ca;border-radius:4dp}
                 require(item != nullptr, "item"); items.push_back(item);
             }
             std::vector<double> updates, renders, totals;
+            // One label, the first column or the whole grid, as in rendered/app.rs.
+            const int end_label = scene == "counter" ? 1 : scene == "column" || scene == "numbers" ? 128 : 0;
+            const int step = scene == "column" ? 8 : 1;
+            // Keep the text nodes. Updating a counter doesn't need to parse markup.
+            std::vector<Rml::ElementText*> labels;
+            if (end_label) for (auto* item : items) {
+                auto* text = dynamic_cast<Rml::ElementText*>(item->GetFirstChild());
+                require(text != nullptr, "button text node");
+                labels.push_back(text);
+            }
             int completed = 0, width = 1280, previous_row = -1;
             for (int frame = 0; frame < warmup + frames; ++frame) {
                 Clock::time_point start{}, updated{}, end{};
@@ -196,8 +207,8 @@ sliderbar{background:#bbc0ca;border-radius:4dp}
                                 items[i]->SetProperty("width", cell);
                                 items[i]->SetProperty("margin-right", i % 8 == 7 ? "0dp" : "6dp");
                             }
-                            if (scene == "numbers") items[i]->SetInnerRML(label(i, frame));
                         }
+                        for (int i = 0; i < end_label; i += step) labels[i]->SetText(label(i, frame));
                         if (scene == "hover" && frame > 0) {
                             auto* item = items[frame % 128];
                             const auto pos = item->GetAbsoluteOffset();
@@ -214,6 +225,8 @@ sliderbar{background:#bbc0ca;border-radius:4dp}
                 require(!system.diagnostic, "RmlUi diagnostics invalidate the workload");
                 if (smoke && scene != "scroll") for (int i = 0; i < 128; ++i) {
                     auto* item = items[i];
+                    const bool changes = scene == "numbers" || (scene == "counter" && i == 0) || (scene == "column" && i % 8 == 0);
+                    require(item->GetInnerRML() == label(i, changes ? frame : -1), "button label");
                     const auto pos = item->GetAbsoluteOffset(Rml::BoxArea::Border);
                     const float cell = (width - 32.f - 42.f) / 8.f;
                     require(std::abs(pos.x - (16 + (i % 8) * (cell + 6)) * scale) < 1.5f &&
