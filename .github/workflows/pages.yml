@@ -11,8 +11,8 @@ name: Pages
 # the Cloud Phone example at cloud-phone/, where that service opens it,
 # getting started and the list of all the docs at docs/ (the newest release's, not main's),
 # the performance history at history/ (a static page that reads the bench-data branch as it loads), the press kit at
-# press/ (the logo and credit lines, with a zip of it all), the shortcuts the code admits to at tech-debt/, and
-# llms.txt, the index a coding agent reads, with `ruin spec`
+# press/ (the logo and credit lines, with a zip of it all), the shortcuts the code admits to at tech-debt/, the people
+# whose ideas Ruin draws from at credits/, and llms.txt, the index a coding agent reads, with `ruin spec`
 # as spec.json. The menu that every page has, and the two lists, are scripts/menu.py's.
 
 # Four machines make the parts at once, and `site` puts them together. A part is kept (actions/cache) and only made again when
@@ -41,7 +41,7 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   # The files that the parts are made of: all but words, and the other workflows. A part is made again when one of them changes.
-  PARTS: . :!notes :!home :!changes :!CHANGELOG.md :!README.md :!RELEASING.md :!docs/i18n :!docs/hover :!.github
+  PARTS: . :!notes :!home :!changes :!CHANGELOG.md :!README.md :!RELEASING.md :!docs/i18n :!docs/hover :!docs/credits :!.github
 
 jobs:
   playground:
@@ -317,6 +317,8 @@ jobs:
         run: mkdir -p site/history && cp bench/history/page/index.html site/history/index.html
       - name: Add the list of tech debt
         run: python3 scripts/debt.py --site site
+      - name: Add the credits
+        run: mkdir -p site/credits && cp docs/credits/index.html site/credits/index.html
       - name: Add the press kit
         run: python3 scripts/press.py site/press
       # What a coding agent using Ruin reads: the index, whose links must be on the site, spec.json among them.

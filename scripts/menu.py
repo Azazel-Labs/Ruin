@@ -48,6 +48,7 @@ MENU = [
     ("CSS support", "conform/", ()),
     ("Press kit", "press/", ()),
     ("Tech debt", "tech-debt/", ()),
+    ("Credits", "credits/", ()),
 ]
 
 # Notes that became part of another page: the old folder in notes/, and the one it leads to.
@@ -56,7 +57,7 @@ FILMS = ("film", "fireflies")
 # Folders whose pages go without it: a whole app, for a phone's screen of 240 by 320 with no pointer.
 BARE = ("cloud-phone",)
 
-# One dark bar on every page, whatever the page's own colors. Under 920px it's a button that opens the list, with a second
+# One dark bar on every page, whatever the page's own colors. Under 980px it's a button that opens the list, with a second
 # button over the rest of the screen, so that a tap there closes the list and doesn't also press what's under it. The
 # browser does all of this, and closes the list on Escape, so there's no script. `all: unset` keeps each page's own styles out
 # (but not of a drawing, whose shapes it would unset too).
@@ -80,7 +81,7 @@ STYLE = """
 #site-menu a:hover, #site-menu button:hover { background: #333 }
 #site-menu a[aria-current] { border-bottom: 3px solid #ff4f2b }
 #site-menu a:focus-visible, #site-menu button:focus-visible { outline: 2px solid #ffc531; outline-offset: -3px }
-@media (max-width: 920px) {
+@media (max-width: 980px) {
   #site-menu button { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; height: 40px; padding: 0 14px; cursor: pointer }
   #site-menu i { flex: none; width: 16px; height: 2px; background: currentcolor; box-shadow: 0 -5px, 0 5px }
   #site-menu b { flex: 1; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; color: #c9c1b3 }

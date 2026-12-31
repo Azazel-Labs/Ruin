@@ -12,7 +12,7 @@ class Menu(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.site = Path(folder.name)
-        for page in ["", "playground/", "history/", "press/", "tech-debt/"]:
+        for page in ["", "playground/", "history/", "press/", "tech-debt/", "credits/"]:
             self.write(page + "index.html", "<style></style></head>\n<body>\nhello")
         # As the report is written: with no <body>, and one in its script.
         self.write("conform/index.html", '<title>a</title>\n<style>\n</style>\n\n<p>hello<script>const a = "<body>"</script><style></style>')
