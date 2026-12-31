@@ -661,7 +661,7 @@ impl<S: CheapCloneStr> NamedLineResolver<S> {
     }
 
     /// Resolve named lines for both the `start` and `end` of a grid placement
-    #[inline(always)]
+    #[inline]
     pub(crate) fn resolve_line_names(
         &self,
         line: &Line<GridPlacement<S>>,

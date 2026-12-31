@@ -108,7 +108,7 @@ where
     /// These are estimates based on either the max track sizing function or the provisional base size in the opposite
     /// axis to the one currently being sized.
     /// <https://www.w3.org/TR/css-grid-1/#algo-overview>
-    #[inline(always)]
+    #[inline]
     fn grid_area_size(&self, item: &mut GridItem, axis_tracks: &[GridTrack]) -> Size<Option<f32>> {
         item.grid_area_size_cached(
             self.axis,
@@ -122,7 +122,7 @@ where
 
     /// Compute the item's resolved margins for size contributions. Horizontal percentage margins always resolve
     /// to zero if the container size is indefinite as otherwise this would introduce a cyclic dependency.
-    #[inline(always)]
+    #[inline]
     fn margins_axis_sums_with_baseline_shims(&self, item: &GridItem, percentage_basis: Option<f32>) -> Size<f32> {
         let sums = item.margins_axis_sums_with_baseline_shims(percentage_basis, self.tree);
         // What a subgrid has around its items is in the tracks with them.
@@ -139,7 +139,7 @@ where
     }
 
     /// Retrieve the item's min content contribution from the cache or compute it using the provided parameters
-    #[inline(always)]
+    #[inline]
     fn min_content_contribution(&mut self, item: &mut GridItem, axis_tracks: &[GridTrack]) -> f32 {
         let grid_area_size = self.grid_area_size(item, axis_tracks);
         let axis = item.own_axis(self.axis);
@@ -150,7 +150,7 @@ where
     }
 
     /// Retrieve the item's max content contribution from the cache or compute it using the provided parameters
-    #[inline(always)]
+    #[inline]
     fn max_content_contribution(&mut self, item: &mut GridItem, axis_tracks: &[GridTrack]) -> f32 {
         let grid_area_size = self.grid_area_size(item, axis_tracks);
         let axis = item.own_axis(self.axis);
@@ -167,7 +167,7 @@ where
     ///   - Else the item’s minimum contribution is its min-content contribution.
     ///
     /// Because the minimum contribution often depends on the size of the item’s content, it is considered a type of intrinsic size contribution.
-    #[inline(always)]
+    #[inline]
     fn minimum_contribution(&mut self, item: &mut GridItem, axis_tracks: &[GridTrack]) -> f32 {
         let grid_area_size = self.grid_area_size(item, axis_tracks);
         let axis = item.own_axis(self.axis);
