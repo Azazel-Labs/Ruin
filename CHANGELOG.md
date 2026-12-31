@@ -382,6 +382,8 @@ game's `Cargo.toml`, the macro looked for a dependency that the game doesn't hav
 - When `max-height` cuts a box short of what's in it, the margin under its last child no longer pushes what's below
   the box away.
 - A list item's marker goes outside the item's border, not over it, and past a float the item's first line is beside.
+- A mask is cut along the rounded corners of its box, whichever box `mask-clip` names, as a background is. A border made
+  by masking out the inside (`mask: ... content-box exclude, ...`) had gaps at its corners.
 - Columns are balanced past the words of a box that's taller than they are, and a multi-column box lines up with what's beside it by the highest
   of its columns' first lines.
 - A box of vertical text on a line of horizontal text stands on its bottom margin, instead of on a line of its own that runs the other way.
