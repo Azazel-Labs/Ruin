@@ -29,11 +29,22 @@ struct Patching {
     /// that isn't are composed again. One that's relative has its record written as it's patched.
     xforms_from: usize,
     deep_from: usize,
-    /// The transform records written, from the first to past the last.
-    written_from: usize,
-    written_to: usize,
+    /// The transform records written: those after one another are one range.
+    xforms_written: Vec<Range<u32>>,
     /// The bytes of what moved with a transform.
     clips_moved: u64,
+}
+
+impl Patching {
+    /// Notes that transform record `k` was written.
+    #[inline]
+    fn wrote_xform(&mut self, k: usize) {
+        let k = k as u32;
+        match self.xforms_written.last_mut() {
+            Some(last) if last.end == k => last.end = k + 1,
+            _ => self.xforms_written.push(k..k + 1),
+        }
+    }
 }
 
 impl RenderCore {
@@ -219,7 +230,7 @@ impl RenderCore {
         self.patch_moves = p.moves;
         self.patch_reshaped = moved
             || p.xforms_from < usize::MAX
-            || p.written_from < p.written_to
+            || !self.patch_xforms.is_empty()
             || p.clips_moved > 0
             || retrack
             || shapes_changed
@@ -349,8 +360,7 @@ impl RenderCore {
             closes: None,
             xforms_from: usize::MAX,
             deep_from: usize::MAX,
-            written_from: usize::MAX,
-            written_to: 0,
+            xforms_written: emptied(std::mem::take(&mut self.patch_xforms)),
             clips_moved: 0,
             b: Build {
                 colds_written,
@@ -365,6 +375,7 @@ impl RenderCore {
         self.patch_writes = std::mem::take(&mut p.writes);
         self.patch_colors = std::mem::take(&mut p.recolors);
         self.patch_colds = std::mem::take(&mut p.b.colds_written);
+        self.patch_xforms = std::mem::take(&mut p.xforms_written);
     }
 
     /// Gives up a patch, for the build after it, which has what moved here ready to move again.
@@ -393,29 +404,12 @@ impl RenderCore {
     /// Writes what a patch changed to the GPU's buffers. `stops_were` is how many stops they had, and `stops_room` how many
     /// bytes there was room for.
     fn write_patch(&mut self, p: &mut Patching, clips_written: u64, (stops_were, stops_room): (usize, u64)) {
-        // The records kept here are what the GPU has: writing a few unchanged ones between two runs of changed
-        // ones costs less than another copy (a resize moves a little of everything).
-        merge_ranges(&mut p.writes, HOT_GAP);
-        merge_ranges(&mut p.recolors, COLOR_GAP);
-        merge_ranges(&mut p.b.colds_written, COLD_GAP);
-        self.uploaded = clips_written + p.clips_moved;
-        for r in &p.writes {
-            self.write(Src::Hot, r.start as usize..r.end as usize);
-            self.uploaded += u64::from(r.end - r.start) * size_of::<Hot>() as u64;
-        }
-        for r in &p.recolors {
-            self.write(Src::Colors, r.start as usize..r.end as usize);
-            self.uploaded += u64::from(r.end - r.start) * size_of::<u32>() as u64;
-        }
-        for r in &p.b.colds_written {
-            self.write(Src::Colds, r.start as usize..r.end as usize);
-            self.uploaded += u64::from(r.end - r.start) * size_of::<Cold>() as u64;
-        }
+        let records = self.write_runs(Src::Hot, &mut p.writes, HOT_GAP) * size_of::<Hot>()
+            + self.write_runs(Src::Colors, &mut p.recolors, COLOR_GAP) * size_of::<u32>()
+            + self.write_runs(Src::Colds, &mut p.b.colds_written, COLD_GAP) * size_of::<Cold>()
+            + self.write_runs(Src::Xforms, &mut p.xforms_written, XFORM_GAP) * size_of::<XformRecord>();
+        self.uploaded = clips_written + p.clips_moved + records as u64;
         self.keep_lists(p);
-        if p.written_from < p.written_to {
-            self.write(Src::Xforms, p.written_from..p.written_to);
-            self.uploaded += ((p.written_to - p.written_from) * size_of::<XformRecord>()) as u64;
-        }
         self.fit(Buffer::Stops, size_of_val(self.cpu_stops.as_slice()));
         if self.capacity(Buffer::Stops) > stops_room {
             // Written whole, so a bigger buffer can start empty.

@@ -189,6 +189,11 @@ pub(crate) const COLOR_GAP: u32 = 64;
 pub(crate) const HOT_GAP: u32 = 64;
 /// As [`COLOR_GAP`], for cold records: 2 KiB.
 pub(crate) const COLD_GAP: u32 = 32;
+/// As [`COLOR_GAP`], for transforms: 256 bytes.
+pub(crate) const XFORM_GAP: u32 = 4;
+/// The most runs of changed records that a patch notes one by one for what's drawn again, and the most copies that it
+/// writes transforms in: past it, the transforms are one copy.
+pub(crate) const FEW_RUNS: usize = 64;
 
 /// Takes instances `cut` out of the ranges `items` draws.
 pub(crate) fn carve(items: &mut Vec<PassItem>, cut: Range<u32>) {

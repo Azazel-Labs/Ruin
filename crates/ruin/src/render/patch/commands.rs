@@ -305,7 +305,7 @@ impl RenderCore {
                 p.xforms_from = p.xforms_from.min(k);
                 if info.relative {
                     b.xforms[k] = XformRecord::at(&b.xf_info, k);
-                    (p.written_from, p.written_to) = (p.written_from.min(k), p.written_to.max(k + 1));
+                    p.wrote_xform(k);
                 } else {
                     p.deep_from = p.deep_from.min(k);
                 }

@@ -1,0 +1,1 @@
+When a few things far apart on a page change in the same frame, such as the button the pointer left and the one it's over now, a window that keeps its frame draws only those again. It used to draw everything between them too, often the whole window. Moving a few things far apart no longer copies every transform between them to the GPU either.

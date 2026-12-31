@@ -105,6 +105,7 @@ pub struct RenderCore {
     pub(crate) patch_writes: Vec<Range<u32>>,
     pub(crate) patch_colors: Vec<Range<u32>>,
     pub(crate) patch_colds: Vec<Range<u32>>,
+    pub(crate) patch_xforms: Vec<Range<u32>>,
     /// The instances a patch wrote new stops for in place, with their records unchanged.
     pub(crate) patch_restopped: Vec<u32>,
     /// The instances drawn with a texture of their own ([`Textures`]), in order.
@@ -257,6 +258,7 @@ impl RenderCore {
             patch_writes: Vec::new(),
             patch_colors: Vec::new(),
             patch_colds: Vec::new(),
+            patch_xforms: Vec::new(),
             patch_restopped: Vec::new(),
             patch_visit: Vec::new(),
             textured: Vec::new(),
@@ -318,6 +320,38 @@ impl RenderCore {
             return;
         }
         self.reuse.note(src, &range);
+        self.queue(src, range);
+    }
+
+    /// Writes `runs` of `src`, which changed, and returns how many records that is. The records kept here are what the
+    /// GPU has: writing up to `gap` unchanged ones between two runs costs less than another copy (a resize moves a
+    /// little of everything). What's drawn again is only what changed, not those between, while the runs are few.
+    /// Transforms in many copies are one instead.
+    pub(crate) fn write_runs(&mut self, src: Src, runs: &mut Vec<Range<u32>>, gap: u32) -> usize {
+        let span = |r: &Range<u32>| r.start as usize..r.end as usize;
+        let few = runs.len() <= FEW_RUNS;
+        if few {
+            for r in runs.iter().filter(|r| !r.is_empty()) {
+                self.reuse.note(src, &span(r));
+            }
+        }
+        merge_ranges(runs, gap);
+        if src == Src::Xforms && runs.len() > FEW_RUNS {
+            let all = runs[0].start..runs[runs.len() - 1].end;
+            runs.clear();
+            runs.push(all);
+        }
+        for r in runs.iter().filter(|r| !r.is_empty()) {
+            match few {
+                true => self.queue(src, span(r)),
+                false => self.write(src, span(r)),
+            }
+        }
+        runs.iter().map(|r| r.len()).sum()
+    }
+
+    /// Queues a write of `range` of `src`, whose changes are noted already.
+    fn queue(&mut self, src: Src, range: Range<usize>) {
         // One that starts where the last of the same records ends, or inside it, makes it longer instead: a page
         // of thousands of turning boxes writes each box's transform after the one before, and a backend copies
         // each write on its own. Writes copy the records as they are when flushed, so it copies the same bytes.

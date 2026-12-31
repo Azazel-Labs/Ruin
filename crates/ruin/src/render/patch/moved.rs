@@ -33,7 +33,7 @@ impl RenderCore {
         Ok(())
     }
 
-    /// Composes the transform records that changed, from the first to the last: those inside a scroll container that only
+    /// Composes the transform records that changed: those inside a scroll container that only
     /// move from it (its rows) stay as they are when it scrolls, and aren't visited.
     fn compose_transforms(&mut self, p: &mut Patching) -> Result<(), RenderFallback> {
         let deep = self.xf_deep.partition_point(|&k| (k as usize) < p.deep_from);
@@ -59,7 +59,7 @@ impl RenderCore {
             let record = XformRecord::at(&self.xf_info, k);
             if record != self.cpu_xforms[k] {
                 self.cpu_xforms[k] = record;
-                (p.written_from, p.written_to) = (p.written_from.min(k), p.written_to.max(k + 1));
+                p.wrote_xform(k);
             }
         }
         // The build after cuts the programs of one zoomed past them again, for as far as the zoom is going.

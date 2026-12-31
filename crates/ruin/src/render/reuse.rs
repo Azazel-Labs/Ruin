@@ -17,7 +17,6 @@
 
 use super::*;
 use crate::Change;
-use ruin_css::sort::Starts as _;
 
 mod damage;
 #[cfg(any(feature = "wgpu", feature = "wgpu-30"))]
@@ -225,14 +224,7 @@ impl RenderCore {
             r.by[slot].push(range);
         }
         for b in &mut r.by {
-            if !b.is_sorted_by_key(|c| c.start) {
-                b.order_by_start();
-            }
-            b.dedup_by(|next, kept| {
-                let joins = next.start <= kept.end;
-                kept.end = kept.end.max(next.end);
-                joins
-            });
+            merge_ranges(b, 0);
         }
         for i in 1..n {
             let pass = &self.passes[i];
@@ -530,13 +522,7 @@ impl RenderCore {
             }
         }
         // Stops in order and merged, each gathered once.
-        let stops = &mut r.reads.stops;
-        stops.order_by_start();
-        stops.dedup_by(|next, kept| {
-            let joins = next.start <= kept.end;
-            kept.end = kept.end.max(next.end);
-            joins
-        });
+        merge_ranges(&mut r.reads.stops, 0);
         false
     }
 

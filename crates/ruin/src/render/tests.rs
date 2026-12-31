@@ -15,6 +15,7 @@ mod capture_replay;
 mod costs;
 mod exact_clips;
 mod fallback_element;
+mod far_apart;
 mod filters;
 mod frame_stats;
 mod glyph_atlas;
