@@ -10,6 +10,7 @@
 use std::sync::Arc;
 
 use super::background::MaskPlace;
+use super::corners::Shaped;
 use super::vector::Transform;
 use super::*;
 use crate::style::computed::{MaskBox, MaskComposite, MaskImage, MaskLayer, MaskMode};
@@ -22,8 +23,11 @@ const NO_CLIP: f32 = 1.0e5;
 
 /// What a mask's layers are placed in.
 pub(crate) struct MaskSpace {
-    /// The border or stroke box, the padding box, the content or fill box, and an svg's viewport.
-    pub(crate) boxes: [Rect; 4],
+    /// The border or stroke box, the padding box, the content or fill box, and an svg's viewport, each as rounded as the
+    /// border's corners are there.
+    pub(crate) boxes: [RRect; 4],
+    /// The corners, when any isn't round.
+    pub(crate) shaped: Option<Shaped>,
     /// The `svg` whose `mask` elements it can name, or the page.
     pub(crate) root: NodeId,
     /// From the element's user space, which its svg masks are in, to what's drawn in.
@@ -79,6 +83,11 @@ impl<'a> Layers<'a> {
 
 impl MaskSpace {
     fn area(&self, which: MaskBox) -> Rect {
+        self.cut(which).rect
+    }
+
+    /// What `mask-clip` cuts a layer to.
+    fn cut(&self, which: MaskBox) -> RRect {
         let [border, padding, content, view] = self.boxes;
         match which {
             MaskBox::Border | MaskBox::Stroke => border,
@@ -86,7 +95,7 @@ impl MaskSpace {
             MaskBox::Content | MaskBox::Fill => content,
             MaskBox::View => view,
             // As far as it can draw, which is past anything on the page.
-            MaskBox::NoClip => further(border, NO_CLIP),
+            MaskBox::NoClip => RRect::new(further(border.rect, NO_CLIP), [0.0; 4]),
         }
     }
 }
@@ -155,8 +164,11 @@ impl Builder<'_> {
             return false;
         }
         let r = b.rect;
+        let border = RRect::new(r, radii(style, r, &self.ctx(style)));
+        let padding = border.inset(b.border);
         let space = MaskSpace {
-            boxes: [r, b.padding_box(), b.content_box(), r],
+            boxes: [border, padding, padding.inset(b.padding), border],
+            shaped: Shaped::of(style, border),
             root: self.tree.root(),
             user: [1.0, 0.0, 0.0, 1.0, r.x, r.y],
             bbox: Some([0.0, 0.0, r.w, r.h]),
@@ -200,10 +212,10 @@ impl Builder<'_> {
             LayerDrawn::Still(image) if space.svg && !self.mask_loaded(image, style) => return false,
             _ => {}
         }
-        let cut = space.area(layer.clip);
-        self.mask_clip(space, cut);
+        // Square, as the layer itself is drawn with the corners.
+        self.mask_clip(space, space.area(layer.clip));
         self.cmds.push(push_mask(by_luminance(layer.mode) == Some(true), false));
-        self.mask_drawn(&m, 0, cut);
+        self.mask_drawn(&m, 0);
         self.cmds.push(Cmd::MaskContent);
         true
     }
@@ -294,12 +306,11 @@ impl Builder<'_> {
                 }
             }
             _ => {
-                let cut = m.space.area(layer.clip);
                 let luminance = by_luminance(layer.mode) == Some(true);
                 if luminance {
                     self.cmds.push(push_mask(true, false));
                 }
-                self.mask_drawn(m, k, cut);
+                self.mask_drawn(m, k);
                 if luminance {
                     self.mask_white(m);
                 }
@@ -320,9 +331,15 @@ impl Builder<'_> {
         self.svg_mask(s.root, id, s.user, s.bbox, s.basis, luminance, s.depth)
     }
 
-    /// Draws layer `k`'s image, cut to `cut`.
-    fn mask_drawn(&mut self, m: &Masking<'_>, k: usize, cut: Rect) {
+    /// Draws layer `k`'s image, cut to its box.
+    fn mask_drawn(&mut self, m: &Masking<'_>, k: usize) {
         let layer = m.placed(k);
+        let mut cut = m.space.cut(layer.clip);
+        let shaped = m.space.shaped.filter(|_| layer.clip != MaskBox::NoClip);
+        if let Some(s) = shaped {
+            self.cmds.push(s.clip(cut.rect));
+            cut.radii = [0.0; 4];
+        }
         let area = m.space.area(layer.origin);
         let place = MaskPlace {
             style: m.style,
@@ -334,6 +351,9 @@ impl Builder<'_> {
         };
         let drawn = m.layers.get(k);
         self.in_space(m.space, |b| b.mask_image(place, drawn));
+        if shaped.is_some() {
+            self.cmds.push(Cmd::PopClip);
+        }
     }
 
     /// The clip to `r`, where it masks.

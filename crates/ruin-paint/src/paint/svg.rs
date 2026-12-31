@@ -865,7 +865,8 @@ impl Builder<'_> {
             let bbox = b.as_ref().map(|b| b.fill);
             let [stroke, fill] = b.map_or([Rect::default(); 2], |b| [rect_of(b.stroke), rect_of(b.fill)]);
             let space = MaskSpace {
-                boxes: [stroke, fill, fill, Rect::new(0.0, 0.0, basis[0], basis[1])],
+                boxes: [stroke, fill, fill, Rect::new(0.0, 0.0, basis[0], basis[1])].map(|r| RRect::new(r, [0.0; 4])),
+                shaped: None,
                 root,
                 user: t,
                 bbox,
