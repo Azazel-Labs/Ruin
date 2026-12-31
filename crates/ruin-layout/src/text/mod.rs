@@ -50,7 +50,7 @@ mod tuned;
 mod woff2;
 mod words;
 
-use bytes::{BuiltIn, FontBytes};
+use bytes::FontBytes;
 pub use cells::{CellChar, cells_of};
 pub(crate) use ellipsis::clip;
 pub use features::FontFeatures;
@@ -1391,11 +1391,9 @@ impl TextEngine {
             #[cfg(feature = "math")]
             maths: FastMap::default(),
         };
-        static UPRIGHT: BuiltIn = BuiltIn::new(INTER);
-        static ITALIC: BuiltIn = BuiltIn::new(INTER_ITALIC);
         static BUILTIN: OnceLock<[Face; 2]> = OnceLock::new();
         let faces = BUILTIN.get_or_init(|| {
-            [(INTER, &UPRIGHT, false), (INTER_ITALIC, &ITALIC, true)].map(|(font, bytes, italic)| {
+            [(INTER, false), (INTER_ITALIC, true)].map(|(font, italic)| {
                 let info = FaceInfo {
                     italic,
                     variable_weight: Some((100, 900)),
@@ -1403,7 +1401,7 @@ impl TextEngine {
                 };
                 Face {
                     family: "inter".into(),
-                    data: FontBytes::BuiltIn(bytes),
+                    data: FontBytes::BuiltIn(font),
                     index: 0,
                     info,
                     reach: tuned::FaceReach::of(font, 0, &info),
