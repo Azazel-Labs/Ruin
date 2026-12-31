@@ -714,7 +714,9 @@ pub(crate) fn attach_tracks(
             let ctx = style.length_ctx(styles.root, viewport);
             let baseline = |size| style.corners(size, &ctx);
             if let Some(i) = layout.box_index(t.node) {
-                let o = PaintIndex::origin(layout, index.boxes[i].space);
+                // A box that's a group draws itself in its own coordinates too.
+                let own = index.boxes[i].group().is_some();
+                let o = PaintIndex::origin(layout, if own { i as u32 } else { index.boxes[i].space });
                 let r = layout.boxes[i].rect;
                 list.tracks[k] = crate::style::transition::radius::for_box(
                     t,

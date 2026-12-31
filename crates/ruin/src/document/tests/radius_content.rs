@@ -195,3 +195,52 @@ fn radius_animation_leaves_vector_viewports_and_inline_border_images_alone() {
         }
     }
 }
+
+/// A box that holds two things or more draws in coordinates of its own.
+#[test]
+fn corners_that_move_are_alike_wherever_a_box_is_and_whatever_it_holds() {
+    let vp = Viewport {
+        width: 260.0,
+        height: 180.0,
+        auto_height: false,
+    };
+    let parts = [
+        "border: 3px solid #a63; outline: 2px solid #6a3",
+        "box-shadow: 0 3px 6px #000",
+        "box-shadow: inset 0 2px 4px #fff",
+    ];
+    for part in parts {
+        for holds in [
+            "<p>One</p>",
+            "<h3>One</h3><p>and two</p>",
+            "<a><p>One in a link</p></a>",
+            "<a>One<p>and two in a link</p></a>",
+            "<div class='card'><i></i><i></i></div><p>Two</p>",
+        ] {
+            let page = |radius: &str| {
+                format!(
+                    r#"<html><head><style>
+                body {{ margin: 60px 0 0 90px; background: #123; color: #eef; font: 14px Inter }}
+                .card {{ width: 120px; padding: 10px; background: #345; {part}; {radius} }}
+                @keyframes k {{ from {{ border-radius: 0 }} to {{ border-radius: 40px }} }}
+                </style></head><body><div class="card">{holds}</div></body></html>"#
+                )
+            };
+            let mut doc = Document::from_html("cards.html", &page("animation: k 1s linear both"));
+            doc.update(vp);
+            for time in [0.25, 0.5, 1.0] {
+                doc.set_time(time);
+                doc.update(vp);
+                let frame = doc.current().unwrap().clone();
+                assert_eq!(frame.display_list, doc.frame(vp).display_list);
+                let mut still = Document::from_html("cards.html", &page(&format!("border-radius: {}px", time * 40.0)));
+                let expected = still.frame(vp);
+                let (moving, expected) = (doc.render(&frame, 2.0), still.render(&expected, 2.0));
+                let error = (moving.pixels.iter().zip(&expected.pixels))
+                    .map(|(a, b)| a.abs_diff(*b))
+                    .max();
+                assert!(error <= Some(8), "{part}, {holds} at {time}: {error:?}");
+            }
+        }
+    }
+}
