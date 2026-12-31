@@ -6,7 +6,8 @@ name: Pages
 # visitor downloads one: one page kept between frames, drawn with the best the browser has, in a worker that owns the
 # canvas: the export writes ruin_host.js, which runs it, beside index.html) beside the browser's own drawing of the same
 # markup, the web standards report at conform/,
-# the film about how Ruin works at film/ (its page, and one file that needs no other), the one about Unreal's fireflies at fireflies/,
+# the film about how Ruin works at film/ (its page, and one file that needs no other, both as the newest release plays them, and
+# main's at film/main/), the one about Unreal's fireflies at fireflies/,
 # the two of them listed at films/, the illustrated notes of the bigger releases at notes/, listed there too,
 # the Cloud Phone example at cloud-phone/, where that service opens it,
 # getting started and the list of all the docs at docs/ (the newest release's, not main's),
@@ -15,7 +16,7 @@ name: Pages
 # whose ideas Ruin draws from at credits/, and llms.txt, the index a coding agent reads, with `ruin spec`
 # as spec.json. The menu that every page has, and the two lists, are scripts/menu.py's.
 
-# Four machines make the parts at once, and `site` puts them together. A part is kept (actions/cache) and only made again when
+# Five machines make the parts at once, and `site` puts them together. A part is kept (actions/cache) and only made again when
 # a file that isn't words has changed, so new release notes are up in minutes.
 #
 # What CI has tested on the commit isn't tested here again: that the playground draws with WebGPU and WebGL 2, packed as
@@ -103,48 +104,83 @@ jobs:
           if-no-files-found: error
 
   # The film about how Ruin works, with its player and sounds (examples/film/player): the page, which fetches the voice
-  # and pictures from film/files/ as it goes, and the whole film in one file, to keep or send.
+  # and pictures from film/files/ as it goes, and the whole film in one file, to keep or send. It's made twice, all of it from
+  # one commit: the newest release's, which is what visitors get, and main's, at film/main/ (scripts/film.py).
   film:
+    strategy:
+      matrix:
+        include:
+          - { of: release, from: release, to: site/film }
+          - { of: main, from: ., to: site/film/main }
+    name: film (${{ matrix.of }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      FROM: ${{ matrix.from }}
+      TO: ${{ github.workspace }}/${{ matrix.to }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - id: newest
+        if: matrix.of == 'release'
+        run: echo "tag=$(python3 scripts/film.py)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        if: matrix.of == 'release'
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ steps.newest.outputs.tag }}
+          path: release
+      # The release's is made again only for a new release, or when this file changes. wasm-bindgen is the version that its
+      # Cargo.lock has: the tool and the crate must match.
       - id: key
-        run: echo "of=$({ xargs git ls-files -s -- <<< "$PARTS"; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ steps.newest.outputs.tag }}
+        run: |
+          files() { if [ -n "$TAG" ]; then echo "$TAG"; else xargs git ls-files -s -- <<< "$PARTS"; fi; }
+          bindgen=$(grep -A1 '^name = "wasm-bindgen"$' "$FROM/examples/film/player/Cargo.lock" | sed -n 's/^version = "\(.*\)"$/\1/p')
+          {
+            echo "of=$({ files; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)"
+            echo "bindgen=$bindgen"
+            echo "version=$(if [ -n "$TAG" ]; then echo "${TAG#v}"; else git rev-parse --short=9 HEAD; fi)"
+          } >> "$GITHUB_OUTPUT"
       - id: kept
         uses: actions/cache@v5
         with:
-          path: site/film
-          key: pages-film-${{ steps.key.outputs.of }}
+          path: ${{ matrix.to }}
+          key: pages-film-${{ matrix.of }}-${{ steps.key.outputs.of }}
       - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
         if: steps.kept.outputs.cache-hit != 'true'
+        working-directory: ${{ matrix.from }}
       - uses: Swatinem/rust-cache@v2
         if: steps.kept.outputs.cache-hit != 'true'
         with:
-          workspaces: examples/film/player
+          key: ${{ matrix.of }}
+          workspaces: ${{ matrix.from }}/examples/film/player
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # The version Cargo.lock has: the tool and the crate must match.
       - uses: taiki-e/install-action@v2
         if: steps.kept.outputs.cache-hit != 'true'
         with:
-          tool: wasm-bindgen@0.2.130
+          tool: wasm-bindgen@${{ steps.key.outputs.bindgen }}
       - name: Check that every scene opens with all its pictures
         if: steps.kept.outputs.cache-hit != 'true'
+        working-directory: ${{ matrix.from }}
         run: cargo test --release --locked --manifest-path examples/film/player/Cargo.toml --lib every_scene_opens_cleanly
       - name: Pack the film
         if: steps.kept.outputs.cache-hit != 'true'
+        env:
+          VERSION: ${{ steps.key.outputs.version }}
         run: |
-          FILM_STREAMED=1 node examples/film/player/pack.mjs site/film/index.html
-          node examples/film/player/pack.mjs site/film/the-secret-life-of-a-button.html
-          cp examples/film/player/poster.jpg site/film/poster.jpg
-          python3 scripts/menu.py site film/index.html
+          FILM_STREAMED=1 node "$FROM/examples/film/player/pack.mjs" "$TO/index.html"
+          node "$FROM/examples/film/player/pack.mjs" "$TO/the-secret-life-of-a-button.html"
+          cp "$FROM/examples/film/player/poster.jpg" "$TO/poster.jpg"
+          echo "$VERSION" > "$TO/version.txt"
+          python3 scripts/menu.py site "${TO#"$GITHUB_WORKSPACE/site/"}/index.html"
       # Four Chromes at once. A film that doesn't play isn't published, nor kept.
       - name: Check that the film plays
         if: steps.kept.outputs.cache-hit != 'true'
         run: |
-          check() { node examples/film/player/check.mjs "site/film/$1" --cpu "${@:2}" > "$RUNNER_TEMP/film$2-$1.txt" 2>&1; }
+          check() { node "$FROM/examples/film/player/check.mjs" "$TO/$1" --cpu "${@:2}" > "$RUNNER_TEMP/film$2-$1.txt" 2>&1; }
           check index.html & a=$!
           check index.html --phone & b=$!
           check index.html --tall & c=$!
@@ -153,10 +189,13 @@ jobs:
           for one in "$a" "$b" "$c" "$d"; do wait "$one" || failed=1; done
           tail -n +1 "$RUNNER_TEMP"/film*.txt
           exit $failed
+      # The one file to keep is the release's.
+      - if: matrix.of == 'main'
+        run: rm -f "$TO/the-secret-life-of-a-button.html" "$TO/poster.jpg"
       - uses: actions/upload-artifact@v7
         with:
-          name: film
-          path: site/film
+          name: film-${{ matrix.of }}
+          path: ${{ matrix.to }}
           compression-level: 0
           if-no-files-found: error
 
@@ -279,8 +318,12 @@ jobs:
           path: site/playground
       - uses: actions/download-artifact@v8
         with:
-          name: film
+          name: film-release
           path: site/film
+      - uses: actions/download-artifact@v8
+        with:
+          name: film-main
+          path: site/film/main
       - uses: actions/download-artifact@v8
         with:
           name: cloud-phone
@@ -348,6 +391,8 @@ jobs:
       # CI has tried it without the menu, and the site has it.
       - name: Check that the playground draws under its menu
         run: node scripts/web-draws.mjs --software --site site/playground --out "$RUNNER_TEMP/web-draws" im.rs
+      - name: Check that the film goes from the release's player to main's and back
+        run: node scripts/film-switch.mjs site
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

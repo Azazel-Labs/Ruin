@@ -22,6 +22,8 @@ import re
 import sys
 from pathlib import Path
 
+import film
+
 SITE = "https://azazel-labs.github.io/Ruin/"
 GITHUB = "https://github.com/Azazel-Labs/Ruin"
 # Ahead of the list, on a phone too: Ruin's logo, which leads to the front page (scripts/home.py), and beside it a link to the
@@ -118,13 +120,14 @@ def menu(site, page):
         current = "" if item is not here else ' aria-current="page"' if page == f"{folder}index.html" else ' aria-current="true"'
         links += f'<li><a href="{up + folder}"{current}>{name}</a></li>\n'
     links += '<li><button type="button" popovertarget="site-menu-list" popovertargetaction="hide" aria-label="Close the menu"></button></li>\n'
+    inside, after = film.switch(site, page)
     # The film takes the keys pressed anywhere in its window, so the menu keeps its own.
     return (
         f'{START}\n<style>{STYLE}</style>\n<nav id="site-menu" lang="en" dir="ltr" aria-label="Ruin’s site" onkeydown="event.stopPropagation()">\n'
         f'<a href="{up or "./"}" title="Ruin’s front page" aria-label="Ruin’s front page"{front}>{LOGO}</a>\n'
         f'<a href="{GITHUB}" title="Ruin’s code on GitHub" aria-label="Code on GitHub">Code {MARK}</a>\n'
         f'<button type="button" popovertarget="site-menu-list"><i></i>Menu <b>{here[0] if here else ""}</b></button>\n'
-        f'<ul id="site-menu-list" popover>\n{links}</ul>\n</nav>\n{END}\n'
+        f'<ul id="site-menu-list" popover>\n{links}</ul>\n{inside}</nav>\n{after}{END}\n'
     )
 
 

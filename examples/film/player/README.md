@@ -37,6 +37,10 @@ connection, the film stands still and says what it's waiting for, and goes on by
 Each file is named after what's in it, so a browser keeps those that a newer film still has. The website's page is made this
 way, and `check.mjs` tries it on a slow connection and a lost one too.
 
+The film there is the newest release's, played by that release. [Main's](https://azazel-labs.github.io/Ruin/film/main/) is
+beside it. To change to the other at the same moment of the film, use the list at the right end of the site's menu, or
+right-click the film ([`scripts/film.py`](../../../scripts/film.py)).
+
 The scenes and their lengths come from [`scenes.txt`](../scenes.txt), so a change to the film needs none here.
 
 ## In other languages

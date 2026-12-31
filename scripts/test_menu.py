@@ -116,6 +116,23 @@ class Menu(unittest.TestCase):
         self.assertLess(report.index(menu.END), report.index("<p>hello"))
         self.assertIn('const a = "<body>"', report)
 
+    def test_the_film_changes_to_the_other_player_where_there_are_two(self):
+        self.write("film/version.txt", "0.222.0\n")
+        self.run_it()
+        self.assertNotIn("film-version", self.read("film/index.html"))
+        self.write("film/main/index.html", "<style></style></head>\n<body>\n<div id=player></div>")
+        self.write("film/main/version.txt", "6ded0b5a4\n")
+        self.run_it()
+        self.run_it()
+        for page, ways in [("film/", ['"./" selected>Ruin 0.222.0<', '"main/">Ruin main<']), ("film/main/", ['"../">Ruin 0.222.0<', '"./" selected>Ruin main<'])]:
+            text = self.read(page + "index.html")
+            for way in ways:
+                self.assertIn(f"<option value={way}", text)
+            self.assertEqual(text.count("<select"), 1)
+            self.assertEqual(text.count('aria-checked="true"'), 1)
+            self.assertIn("at 6ded0b5a4<", text)
+        self.assertNotIn("film-version", self.read("fireflies/index.html"))
+
     def test_a_script_in_the_head_stays_before_the_menu(self):
         self.write("index.html", '<head><script>const a = "<body>"</script><style></style></head>\n<body>\n<a href="playground/#hud.rs">hello</a>')
         self.run_it()
