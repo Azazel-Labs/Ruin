@@ -409,7 +409,7 @@ impl Document {
 
     /// Gives the page the look of [`TOUCH_STYLE`] without a `link`.
     pub fn use_touch_style(&mut self) {
-        self.set_stylesheet(TOUCH_STYLE, TOUCH_SHEET);
+        self.set_built_in_stylesheet(TOUCH_STYLE, TOUCH_SHEET);
     }
 
     /// Takes `input` of `by`'s when it's a finger's (or the mouse button's) on a touch control. `None` for anything

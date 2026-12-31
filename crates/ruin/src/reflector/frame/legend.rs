@@ -76,7 +76,7 @@ mod tests {
         let mut panel = Document::from_html("p.html", "<body><div id=panel></div></body>");
         let root = panel.element_by_id("panel").unwrap();
         let mut ui = Ui::mount(&mut panel, root).unwrap();
-        panel.set_stylesheet("ruin-reflector", crate::reflector::STYLE);
+        panel.set_built_in_stylesheet("ruin-reflector", crate::reflector::STYLE);
         counts(&mut ui, &mut panel, root);
         ui.update(&mut panel);
         panel.update(Viewport {

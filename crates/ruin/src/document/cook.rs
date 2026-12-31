@@ -39,7 +39,7 @@ impl Document {
             let at = |i: &SheetInfo| i.place.address().is_some_and(|a| &**a == address);
             let found = self.sheets.iter().zip(&self.sheet_info).find(|(_, info)| at(info));
             let (sheet, _) = found.ok_or("it isn't loaded")?;
-            Ok(self.sources.get(sheet.source).text.clone())
+            Ok(self.sources.get(sheet.source).text.to_string())
         };
         cook::page(&page.name, &page.text, sheet).bytes
     }

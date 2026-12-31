@@ -3,9 +3,10 @@
 use super::*;
 use crate::Change;
 use crate::cook::{self, Cooked};
+use crate::dom::SourceText;
 use crate::style::computed::{MaskImage, ShapeOutside};
 use crate::style::image_files::{Named, may_name};
-use crate::style::read_sheet_in;
+use crate::style::{SheetText, read_sheet_in};
 
 /// The text of a file that has to be one.
 pub(crate) fn as_text(bytes: Vec<u8>) -> Result<String, String> {
@@ -42,12 +43,12 @@ impl Document {
         profiling::scope!("ruin read page");
         let mut sources = Sources::default();
         let mut atoms = Atoms::default();
-        let ua_source = sources.add("<user-agent>", USER_AGENT_CSS);
+        let ua_source = sources.add("<user-agent>", SourceText::BuiltIn(USER_AGENT_CSS));
         let mut ua_diags = Vec::new();
         let (ua, ua_shared) = read_sheet_in(
             cook::own(),
             &Place::default(),
-            USER_AGENT_CSS,
+            &SheetText::whole(&sources.get(ua_source).text),
             ua_source,
             0,
             Origin::UserAgent,
@@ -71,7 +72,10 @@ impl Document {
             let (mut sheet, shared) = read_sheet_in(
                 imports.cooked(),
                 &place,
-                &block.text,
+                &SheetText::part(
+                    &sources.get(page).text,
+                    block.offset as usize..block.offset as usize + block.text.len(),
+                ),
                 page,
                 block.offset,
                 Origin::Author,
@@ -930,7 +934,7 @@ impl Document {
         match sheet {
             // In the page's order among its `<style>` blocks (after the user agent's sheet), not after them all.
             Ok((name, css)) => {
-                self.put_stylesheet(&name, &css, Some(link), Origin::Author);
+                self.put_stylesheet(&name, css.into(), Some(link), Origin::Author);
             }
             Err(e) => self.parse_diagnostics.push(Diagnostic::error(
                 "missing-stylesheet",
@@ -953,8 +957,13 @@ impl Document {
     /// user rules, which beat user-agent rules; important declarations reverse that order.
     /// Replacing a sheet may change its origin. Linked and markup sheets remain author-origin.
     pub fn set_stylesheet_with_origin(&mut self, name: &str, css: &str, origin: Origin) -> Change {
-        self.put_stylesheet(name, css, None, origin);
+        self.put_stylesheet(name, css.into(), None, origin);
         Change::Changed
+    }
+
+    /// [`set_stylesheet`](Document::set_stylesheet), for a sheet that's a constant in the program: its text isn't copied.
+    pub(crate) fn set_built_in_stylesheet(&mut self, name: &str, css: &'static str) {
+        self.put_stylesheet(name, SourceText::BuiltIn(css), None, Origin::Author);
     }
 
     /// Whether a style sheet was added under `name`, through a stylesheet setter or a `link`.

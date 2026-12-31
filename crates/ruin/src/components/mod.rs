@@ -422,7 +422,7 @@ impl Kit {
             return Err(EditError::Stale);
         }
         doc.set_class(root, ROOT_CLASS, true);
-        doc.set_stylesheet(THEME_NAME, THEME);
+        doc.set_built_in_stylesheet(THEME_NAME, THEME);
         let catalog = CATALOG
             .iter()
             .map(|c| doc.template(c.markup))

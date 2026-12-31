@@ -172,7 +172,7 @@ impl Reflector {
     /// Builds the panel into element `root` of document `panel`, adding its styles.
     pub fn mount(panel: &mut Document, root: NodeId) -> Result<Reflector, EditError> {
         let mut ui = Ui::mount(panel, root)?;
-        panel.set_stylesheet("ruin-reflector", STYLE);
+        panel.set_built_in_stylesheet("ruin-reflector", STYLE);
         let selected = ui.var(None::<NodeId>);
         let picking = ui.var(false);
         let open_source = ui.var(None::<CodeSite>);

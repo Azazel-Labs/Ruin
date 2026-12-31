@@ -121,3 +121,33 @@ fn a_sheet_no_document_keeps_is_parsed_afresh() {
     let again = parse_sheet_shared(&text, SourceId(1), 0, Origin::Author, &mut atoms, &mut Vec::new()).1;
     assert!(again.unwrap().parsed.get().is_none(), "a new first use");
 }
+
+/// A style sheet has thousands of these: a value that would make them all larger goes in a box.
+#[test]
+fn declarations_stay_small() {
+    assert!(size_of::<crate::style::sheet::Declaration>() <= 56);
+}
+
+/// What's kept to share a sheet has no copy of its text.
+#[test]
+fn the_text_is_held_once() {
+    let page = crate::dom::SourceText::from(format!("<style>{}</style>", "a { color: red }\n".repeat(200)));
+    let text = SheetText::part(&page, 7..page.len() - 8);
+    let mut diags = Vec::new();
+    let atoms = &mut Atoms::default();
+    let (sheet, shared) = read_sheet_in(
+        None,
+        &Place::default(),
+        &text,
+        SourceId(0),
+        7,
+        Origin::Author,
+        atoms,
+        &mut diags,
+    );
+    assert_eq!(sheet.rules.len(), 200);
+    assert!(std::ptr::eq(
+        &*shared.expect("a long sheet is shared").text,
+        &page[7..page.len() - 8]
+    ));
+}

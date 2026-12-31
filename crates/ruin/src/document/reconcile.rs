@@ -722,7 +722,7 @@ impl Document {
         for &id in self.code_made.sites.iter().flatten() {
             let placed = self.sources.get_mut(id);
             if placed.name == file {
-                placed.text = source.line_if_any(placed.line_col(0).0).to_owned();
+                placed.text = source.line_if_any(placed.line_col(0).0).into();
             }
         }
         match self.code_made.files.iter_mut().find(|f| f.name == file) {
