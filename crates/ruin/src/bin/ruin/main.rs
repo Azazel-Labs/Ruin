@@ -785,6 +785,21 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
         }
         _ => {
             eprint!("{}", doc.render_diagnostics(&diagnostics));
+            let out = args.out.clone().unwrap_or_else(|| page.with_extension("png"));
+            if out.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("svg")) {
+                if args.gpu || args.overdraw || args.look.paper.is_some() {
+                    return Err("SVG output cannot be combined with --gpu, --overdraw or --paper".into());
+                }
+                let svg = if args.scale == 1.0 {
+                    doc.render_svg(&frame)
+                } else {
+                    ruin::svg::render(&frame.display_list.scaled(args.scale), doc.engine_mut())
+                }
+                .map_err(|e| e.to_string())?;
+                std::fs::write(&out, svg).map_err(|e| format!("can't write {}: {e}", out.display()))?;
+                eprintln!("wrote {}", out.display());
+                return Ok(ExitCode::SUCCESS);
+            }
             let mut image = if args.gpu || args.overdraw {
                 let (device, queue) = ruin::gpu::headless_device().ok_or("no GPU adapter for --gpu")?;
                 let mut renderer = ruin::gpu::Renderer::new(&device, wgpu::TextureFormat::Rgba8Unorm);
@@ -817,7 +832,6 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
             if let Some(inks) = args.look.paper {
                 on_paper(&mut image, inks);
             }
-            let out = args.out.clone().unwrap_or_else(|| page.with_extension("png"));
             write_png(&out, image.width, image.height, &image.pixels)?;
             eprintln!("wrote {} ({}x{})", out.display(), image.width, image.height);
             Ok(ExitCode::SUCCESS)

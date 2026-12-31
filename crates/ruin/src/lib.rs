@@ -105,6 +105,7 @@
 //!   the passes; [`gpu`] is that backend on wgpu.
 //! - [`DisplayList`] is a short list of drawing commands, patched in place, with the ranges a change touched.
 //! - [`Document::render`] draws a frame on the CPU, exactly: the reference every other renderer is checked against.
+//! - [`Document::render_svg`] exports the frame as a standalone SVG with text as outlines.
 //! - [`Document::shapes`] has each letter, box, border and path as curves with their place and color ([`shapes`]), to make
 //!   something else of the page than a picture.
 //! - [`surface`] (feature `surface`) draws into a window something else made, by its raw handle, such as an audio plugin's,
@@ -143,6 +144,7 @@
 #[allow(unused_extern_crates)]
 extern crate self as ruin;
 
+mod base64;
 #[doc(hidden)]
 pub mod cook;
 pub mod document;
@@ -183,6 +185,7 @@ pub use ruin_layout::layout;
 pub mod packed;
 pub mod render;
 pub mod shapes;
+pub mod svg;
 #[doc(inline)]
 pub use ruin_css::style;
 #[cfg(feature = "surface")]

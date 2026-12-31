@@ -54,7 +54,9 @@ fn stroked_outline(engine: &mut dyn GlyphSource, font: FontId, glyph: u32) -> Ve
     crate::text::merged_outline(&outline).unwrap_or_else(|| outline.to_vec())
 }
 
-fn glyph_path(outline: &[Vec<OutlineSegment>], size: f32, skew: f32) -> Path {
+/// The outline at the baseline origin in page units, shared with SVG export.
+#[doc(hidden)]
+pub fn glyph_path(outline: &[Vec<OutlineSegment>], size: f32, skew: f32) -> Path {
     let mut path = PathBuilder::new();
     let p = |[x, y]: [f32; 2]| [(x + skew * y) * size, -y * size];
     for contour in outline {

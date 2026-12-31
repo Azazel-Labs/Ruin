@@ -19,6 +19,7 @@ That's the version on crates.io, which gets a new one often. This guide describe
 `--git https://github.com/Azazel-Labs/Ruin` to install that instead.
 
 ```
+ruin render page.html -o page.svg [--size WxH|Wxauto] [--time S]      export a single scalable frame
 ruin render page.html [-o page.png] [--size WxH|Wxauto] [--scale N]   draw the page to a PNG (--gpu: on the GPU,
                                                                        --time S: S seconds into its animations;
                                                                        editor.rs and the other Rust samples too;
@@ -1270,10 +1271,23 @@ for d in doc.diagnostics() {
 }
 let frame = doc.frame(Viewport { width: 1000.0, height: 800.0, auto_height: true });
 let image = doc.render(&frame, 2.0); // RGBA8, 2 device pixels per CSS pixel
+let svg = doc.render_svg(&frame)?; // A standalone SVG at the frame's size
 
 // Live update: replace a style sheet, then take a new frame.
 doc.set_stylesheet("theme.css", "body { background: #fff }");
 ```
+
+**Exporting SVG.** `ruin render page.html -o page.svg` writes the current layout as a still image. Use
+`--size 960xauto` to fit its height to the content or `--time 0.5` to capture an animation half a second in.
+`--scale` scales the drawing. The SVG keeps the page's transparency. The PNG options `--gpu`, `--overdraw`
+and `--paper` are incompatible with SVG output.
+
+In Rust, `Document::render_svg` returns a `Result<String, ruin::svg::Error>`. The SVG contains shapes,
+paths and reusable glyph outlines, so the viewer needs no fonts and the text cannot be selected. Bitmap
+images are embedded as PNGs. A drawing the exporter cannot represent, such as a host canvas, a conic
+gradient, a color emoji, a backdrop filter or a perspective transform, returns the command number and
+the reason. See [the exporter](../crates/ruin/src/svg/mod.rs) for the limits. SVG viewers can differ in
+how they smooth edges, sample images and apply filters.
 
 A game that keeps its files in an archive, or reads them through its engine, opens a page with `PageFiles` instead: it
 asks for each file the page links to by its path, beside the page. While you make the game, it says when one of them

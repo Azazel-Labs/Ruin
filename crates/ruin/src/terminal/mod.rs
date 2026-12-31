@@ -34,6 +34,7 @@ mod tests;
 mod tty;
 
 use crate::Change;
+use crate::base64::base64;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
@@ -656,19 +657,5 @@ impl Host {
             }
         }
         self.page.doc.give_back_damage(damage);
-    }
-}
-
-/// `bytes` as base64, which is how a terminal takes them.
-fn base64(bytes: &[u8], out: &mut Vec<u8>) {
-    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    for three in bytes.chunks(3) {
-        let n = three.iter().fold(0, |n, b| (n << 8) | u32::from(*b)) << (8 * (3 - three.len()));
-        for i in 0..4 {
-            out.push(match i <= three.len() {
-                true => LETTERS[((n >> (18 - 6 * i)) & 63) as usize],
-                false => b'=',
-            });
-        }
     }
 }

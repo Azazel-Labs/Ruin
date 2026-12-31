@@ -18,6 +18,9 @@ can't.
 | Prepare | The commands become the records a shader reads | `ruin`: `render` | `RenderCore` |
 | Draw | The records are uploaded and drawn | `ruin`: `gpu` for wgpu, or an engine's own code; `paint/cpu.rs` draws the list without a GPU | textures and buffers |
 
+For SVG export, [`ruin::svg`](../crates/ruin/src/svg/mod.rs) reads the display list after paint.
+`Document::render_svg` supplies the fonts for the glyph outlines.
+
 `Document::update` runs the first five, in [`document/update.rs`](../crates/ruin/src/document/update.rs): its
 `update_with` reads as the list of steps, and `document/update/` has a file for each. That's the place to start.
 

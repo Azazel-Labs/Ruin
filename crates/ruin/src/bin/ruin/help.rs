@@ -8,7 +8,7 @@ pub(crate) const USAGE: &str = "\
 ruin: render, check and inspect Ruin pages
 
 usage:
-  ruin render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--paper COLORS] [--system-fonts] [--browser]
+  ruin render <page.html | editor.rs | ...> [-o out.png|out.svg] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--paper COLORS] [--system-fonts] [--browser]
   ruin view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs | servers.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
                [--keyboard-layout NAME] [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--perf-overlay] [--no-vsync] [--inspector-in-page]
                [--cast | --cast-network CODE] [--remote | --remote-network] [--port N]
@@ -30,8 +30,8 @@ usage:
   (render, view, record, capture, check and dump also take --platform NAME and --color-scheme light|dark, and all of
   those but view --pad KIND)
 
-render   draws the page with the CPU reference renderer and writes a PNG (default: next to the page); a
-         sample built from Rust runs a few frames first
+render   writes a PNG next to the page by default. Use -o out.svg for a scalable frame with outlined
+         text and the page's transparency. A sample built from Rust runs a few frames first.
 view     opens the page in a window, drawn on the GPU, and reloads it when its files change; im.rs,
          widgets.rs, both.rs, editor.rs, gallery.rs, table.rs, hud.rs and servers.rs run the samples built from Rust, as an
          app would run them

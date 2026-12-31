@@ -44,7 +44,7 @@ fn write(data: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn verify(name: &str, chart: &Chart) -> Result<(), String> {
+fn open(name: &str, chart: &Chart) -> Result<(Document, ruin::Frame), String> {
     let html = format!(
         "<style>body{{margin:0}}svg{{display:block}}</style><body>{}</body>",
         chart.svg
@@ -55,10 +55,16 @@ fn verify(name: &str, chart: &Chart) -> Result<(), String> {
         height: chart.height as f32,
         auto_height: false,
     });
-    let issues = doc.diagnostics();
+    let mut issues = doc.diagnostics();
+    issues.extend(frame.diagnostics.iter().cloned());
     if !issues.is_empty() {
         return Err(doc.render_diagnostics(&issues));
     }
+    Ok((doc, frame))
+}
+
+fn verify(name: &str, chart: &Chart) -> Result<(), String> {
+    let (mut doc, frame) = open(name, chart)?;
     // At 2× even a 1.5px stroke has a solid center. Allow for subpixel rounding
     // in the SVG positions and antialiasing at a sharp turn.
     let image = doc.render(&frame, 2.);

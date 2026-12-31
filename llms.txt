@@ -29,6 +29,7 @@ Don't assume that CSS which works in a browser works here. Look it up, then let 
 - `ruin check page.html` lists every problem in a page, with its line and usually a fix, and exits with 1 on an error. `--json` is for programs. `Document::diagnostics()` returns the same from Rust. Read the warnings too: most are something Ruin ignored.
 - `ruin cook folder` parses pages when a game is built, so that it doesn't. Ruin's plugins for Unreal, Unity and Godot do it by themselves; in Rust, `ruin::page!("menu.html")` puts a page in the program that way.
 - `ruin render page.html -o page.png` draws the page, so you can look at it. `ruin dump page.html` prints where each box and line of text went.
+- `ruin render page.html -o page.svg` or `doc.render_svg(&frame)?` exports a scalable still with text as outlines. Unsupported drawings return an error.
 - `ruin::test::Page` tests a page as its users use it: it finds controls by role and name, clicks, types and presses keys, with no window or GPU.
 
 ### Versions

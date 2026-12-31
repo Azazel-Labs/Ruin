@@ -3,6 +3,21 @@
 use super::*;
 
 impl Document {
+    /// Exports this document's laid-out frame as a standalone, scalable SVG.
+    /// Text uses the shaped glyph outlines, so viewing the result needs no fonts.
+    /// See [`crate::svg`] for supported drawing commands and limitations.
+    ///
+    /// ```
+    /// use ruin::{Document, Viewport};
+    /// let mut doc = Document::from_html("card.html", "<div style='background:teal'>42</div>");
+    /// let frame = doc.frame(Viewport { width: 180., height: 60., auto_height: false });
+    /// let svg = doc.render_svg(&frame).unwrap();
+    /// assert!(svg.contains("viewBox=\"0 0 180 60\""));
+    /// ```
+    pub fn render_svg(&mut self, frame: &Frame) -> Result<String, crate::svg::Error> {
+        crate::svg::render(&frame.display_list, &mut self.engine)
+    }
+
     /// Draws a frame with the CPU reference renderer at `scale` device pixels per CSS pixel.
     pub fn render(&mut self, frame: &Frame, scale: f32) -> Image {
         if scale == 1.0 {

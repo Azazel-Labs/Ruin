@@ -2945,6 +2945,13 @@ classes a page names its parts with) followed by the system's own sheet, all in 
 
 ## Frame capture
 
+For a scalable still, `Document::render_svg` exports the frame's display list in paint order, evaluating
+transitions at its recorded time. It reads the shaped glyphs from the same text engine as the CPU renderer
+and reuses their outlines in the SVG. Export adds no fields or passes to ordinary frames. It preserves
+the canvas alpha and keeps raster images as embedded PNGs. SVG viewers do their own edge coverage, gradient
+interpolation and filtering. A command outside the exporter's subset returns an error with its position in
+the list. See [the guide](guide.md) for examples.
+
 Nobody should have to wonder why a frame took 10 ms. Every update records a fixed-size summary (stage times, the
 paint path and the named `Fallback` that forced it, restyle causes by kind, what was relaid, repainted, scrolled,
 how many commands changed) into a 240-frame ring kept in place, and the render core says how it took the list
