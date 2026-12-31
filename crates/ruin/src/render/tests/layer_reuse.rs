@@ -311,3 +311,46 @@ fn backdrops_are_kept_until_what_is_under_them_changes() {
     assert_eq!(backdrops_kept(&mut core, &mut last, "opaque"), [false, false]);
     assert_eq!(backdrops_kept(&mut core, &mut last, "opaque again"), [true, true]);
 }
+
+/// 64 see-through cards, each a layer, under a line of text: a change to the line or to one card's text or color
+/// gathers the records of what it's in alone, and keeps the rest.
+#[test]
+fn records_of_layers_away_from_a_change_are_not_gathered() {
+    let mut html = String::from(
+        "<style>body { margin: 0; font-size: 14px } div { position: absolute; width: 40px; height: 30px; background: #345 }
+        .card { isolation: isolate; opacity: 0.8 } .on { background: #f85 }</style><div id=line>001</div>",
+    );
+    for k in 0..64 {
+        let (x, y) = (k % 8 * 50, 34 + k / 8 * 33);
+        html.push_str(&format!(
+            "<div id=c{k} class=card style='left:{x}px;top:{y}px'>001</div>"
+        ));
+    }
+    let mut doc = Document::from_html("cards.html", &html);
+    doc.update(VIEW);
+    let mut list = doc.current().unwrap().display_list.scaled(1.0);
+    let mut core = RenderCore::new(8192);
+    core.prepare(&list, doc.engine_mut());
+    core.clear_writes();
+    let mut last = Vec::new();
+    assert_eq!(layers_changed(&mut core, &mut last, "first"), 64);
+    for (id, text, cards) in [
+        ("line", false, 0),
+        ("c30", false, 1),
+        ("line", true, 0),
+        ("c25", true, 1),
+    ] {
+        let step = format!("{id}, text: {text}");
+        let el = doc.element_by_id(id).unwrap();
+        if text {
+            let text = doc.tree().children(el).next().unwrap();
+            doc.set_text(text, "011");
+        } else {
+            doc.set_class(el, "on", true);
+        }
+        patched(&mut doc, &mut list, &mut core, &step);
+        let gathered = core.reuse.gathered();
+        assert_eq!(layers_changed(&mut core, &mut last, &step), cards, "{step}");
+        assert_eq!(core.reuse.gathered() - gathered, cards as u32, "{step}");
+    }
+}
