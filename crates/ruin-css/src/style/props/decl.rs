@@ -257,7 +257,7 @@ pub enum Decl {
     Content(Content),
     ListStyleType(crate::style::lists::Type),
     ListStylePosition(crate::style::lists::Position),
-    ListStyleImage(Option<BgImage>),
+    ListStyleImage(Option<Box<BgImage>>),
     Quotes(crate::style::quotes::Quotes),
     CounterSet(Arc<[crate::style::counters::Change]>),
     CounterIncrement(Arc<[crate::style::counters::Change]>),
@@ -293,15 +293,15 @@ pub enum Decl {
     /// The user agent sheet's accent color for a control's part, or (`true`) the color that stands out on it.
     Accent(AccentTarget, bool),
     /// `None` for `none`.
-    BorderImageSource(Option<BgImage>),
+    BorderImageSource(Option<Box<BgImage>>),
     /// The cuts, and whether the middle is drawn (`fill`).
-    BorderImageSlice([crate::style::border_image::Slice; 4], bool),
+    BorderImageSlice(Box<[crate::style::border_image::Slice; 4]>, bool),
     BorderImageWidth([crate::style::border_image::ImageWidth; 4]),
     BorderImageOutset([crate::style::border_image::Outset; 4]),
     BorderImageRepeat([crate::style::border_image::ImageRepeat; 2]),
     Cursor(Arc<str>),
     PointerEvents(PointerEvents),
-    Navigation(usize, Option<crate::style::navigation::NavigationTarget>),
+    Navigation(usize, Option<Box<crate::style::navigation::NavigationTarget>>),
     /// `None` for `auto`: the parent's.
     UserSelect(Option<UserSelect>),
     WindowDrag(WindowDrag),
@@ -332,11 +332,11 @@ pub enum Decl {
     ScrollbarWidth(ScrollbarWidth),
     /// `overscroll-behavior-x` (0) or `-y` (1).
     Overscroll(usize, OverscrollBehavior),
-    ScrollbarColor(Option<(ColorValue, ColorValue)>),
-    Fill(SvgFill),
+    ScrollbarColor(Option<Box<(ColorValue, ColorValue)>>),
+    Fill(Box<SvgFill>),
     FillRule(FillRule),
     FillOpacity(f32),
-    Stroke(SvgFill),
+    Stroke(Box<SvgFill>),
     StopColor(ColorValue),
     StopOpacity(f32),
     StrokeWidth(Length),

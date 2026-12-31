@@ -4,7 +4,7 @@
 use super::*;
 use crate::cook::Cooked;
 use crate::hash::FastSet;
-use crate::style::{Import, MOST_IMPORTS as MOST, read_sheet_in};
+use crate::style::{Import, MOST_IMPORTS as MOST, SheetText, read_sheet_in};
 
 // A sheet that two others import is there twice, so a few small ones could otherwise make any number: a page has at most
 // `MOST`, and there's a limit to what else each brings again.
@@ -236,7 +236,7 @@ impl Document {
         let (mut sheet, shared) = read_sheet_in(
             cooked,
             &place,
-            css,
+            &SheetText::whole(&self.sources.get(source).text),
             source,
             0,
             origin,
@@ -279,7 +279,7 @@ impl Document {
 
     /// Replaces sheet `id` by `css`, named `source`, with the same place and condition. What it imported and still does
     /// is kept.
-    pub(super) fn replace_sheet(&mut self, id: u32, css: &str, source: SourceId, origin: Origin) {
+    pub(super) fn replace_sheet(&mut self, id: u32, source: SourceId, origin: Origin) {
         // It may have gone with another one replaced.
         let Some(at) = self.sheet_at(id) else { return };
         let mut known = Known::default();
@@ -307,7 +307,7 @@ impl Document {
         let (mut sheet, shared) = read_sheet_in(
             cooked,
             &place,
-            css,
+            &SheetText::whole(&self.sources.get(source).text),
             source,
             0,
             origin,

@@ -81,7 +81,7 @@ impl Flavor {
 pub fn set_flavor(doc: &mut Document, flavor: Flavor) -> Change {
     let themed = doc.has_stylesheet(THEME_NAME);
     if !themed {
-        doc.set_stylesheet(THEME_NAME, THEME);
+        doc.set_built_in_stylesheet(THEME_NAME, THEME);
     }
     let change = doc.set_stylesheet(FLAVOR_NAME, flavor.css());
     if themed { change } else { Change::Changed }

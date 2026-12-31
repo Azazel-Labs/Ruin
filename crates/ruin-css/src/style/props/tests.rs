@@ -503,10 +503,10 @@ fn dash_arrays_take_commas_or_spaces() {
 #[test]
 fn svg_paints_name_gradients() {
     let url = |id: &str, fallback| {
-        Decl::Fill(SvgFill::Url {
+        Decl::Fill(Box::new(SvgFill::Url {
             id: id.into(),
             fallback,
-        })
+        }))
     };
     assert_eq!(parse_str("fill", "url(#sky)").unwrap(), [url("sky", None)]);
     assert_eq!(parse_str("fill", "url(\"#sky\") none").unwrap(), [url("sky", None)]);
@@ -514,7 +514,10 @@ fn svg_paints_name_gradients() {
         parse_str("fill", "url(#sky) #ff0000").unwrap(),
         [url("sky", Some(ColorValue::Color(Color::from_hex(0xff0000))))]
     );
-    assert_eq!(parse_str("stroke", "none").unwrap(), [Decl::Stroke(SvgFill::None)]);
+    assert_eq!(
+        parse_str("stroke", "none").unwrap(),
+        [Decl::Stroke(Box::new(SvgFill::None))]
+    );
     assert!(parse_str("fill", "url(sky)").is_err());
     assert!(parse_str("fill", "url(#sky) red blue").is_err());
     assert_eq!(parse_str("stop-opacity", "40%").unwrap(), [Decl::StopOpacity(0.4)]);
@@ -1231,18 +1234,18 @@ fn transitions() {
 #[test]
 fn border_image_parses_its_parts_and_shorthand() {
     use crate::style::border_image::{ImageRepeat as R, ImageWidth as W, Outset as O, Slice as S};
-    let url = |u: &str| Some(BgImage::Url(u.into()));
+    let url = |u: &str| Some(Box::new(BgImage::Url(u.into())));
     assert_eq!(
         parse_str("border-image-slice", "fill 10% 4").unwrap(),
         [Decl::BorderImageSlice(
-            [S::Percent(10.0), S::Number(4.0), S::Percent(10.0), S::Number(4.0)],
+            Box::new([S::Percent(10.0), S::Number(4.0), S::Percent(10.0), S::Number(4.0)]),
             true
         )]
     );
     assert_eq!(
         parse_str("border-image-slice", "1 2 3 fill").unwrap(),
         [Decl::BorderImageSlice(
-            [S::Number(1.0), S::Number(2.0), S::Number(3.0), S::Number(2.0)],
+            Box::new([S::Number(1.0), S::Number(2.0), S::Number(3.0), S::Number(2.0)]),
             true
         )]
     );
@@ -1264,7 +1267,7 @@ fn border_image_parses_its_parts_and_shorthand() {
         parse_str("border-image", "round url(f.png) 8 fill / 4px / 2").unwrap(),
         [
             Decl::BorderImageSource(url("f.png")),
-            Decl::BorderImageSlice([S::Number(8.0); 4], true),
+            Decl::BorderImageSlice(Box::new([S::Number(8.0); 4]), true),
             Decl::BorderImageWidth([W::Length(Length::Px(4.0)); 4]),
             Decl::BorderImageOutset([O::Number(2.0); 4]),
             Decl::BorderImageRepeat([R::Round; 2]),

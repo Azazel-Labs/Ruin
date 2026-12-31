@@ -1,9 +1,10 @@
 //! Stylesheet occurrences retain their markup owner, condition and source order through host edits.
 
 use super::*;
+use crate::dom::SourceText;
 use crate::style::media::QueryList;
 use crate::style::token::tokenize;
-use crate::style::{GRID_CSS, read_sheet_in};
+use crate::style::{GRID_CSS, SheetText, read_sheet_in};
 use ruin_css::sort::Sort as _;
 
 pub(crate) fn condition(
@@ -20,14 +21,14 @@ pub(crate) fn condition(
 
 impl Document {
     /// Insert a distinct link occurrence, or replace every occurrence of a named source.
-    pub(crate) fn put_stylesheet(&mut self, name: &str, css: &str, linked: Option<&StyleLink>, origin: Origin) {
+    pub(crate) fn put_stylesheet(&mut self, name: &str, css: SourceText, linked: Option<&StyleLink>, origin: Origin) {
         if linked.is_none() {
             let named = self.sheet_info.iter().filter(|s| s.name == name);
             let named: Vec<u32> = named.map(|s| s.id).collect();
             if !named.is_empty() {
                 let source = self.sources.add(name, css);
                 for id in named {
-                    self.replace_sheet(id, css, source, origin);
+                    self.replace_sheet(id, source, origin);
                 }
                 return;
             }
@@ -40,7 +41,7 @@ impl Document {
         let (mut sheet, shared) = read_sheet_in(
             self.imports.cooked(),
             &place,
-            css,
+            &SheetText::whole(&self.sources.get(source).text),
             source,
             0,
             origin,
@@ -89,12 +90,12 @@ impl Document {
         if self.has_stylesheet(NAME) {
             return;
         }
-        let source = self.sources.add(NAME, GRID_CSS);
+        let source = self.sources.add(NAME, SourceText::BuiltIn(GRID_CSS));
         let mut diagnostics = Vec::new();
         let (sheet, shared) = read_sheet_in(
             crate::cook::own(),
             &Place::default(),
-            GRID_CSS,
+            &SheetText::whole(&self.sources.get(source).text),
             source,
             0,
             Origin::UserAgent,

@@ -1,5 +1,6 @@
 //! The native style: one style sheet a page links to as `ruin:native`, which has the look of the system the page is
 //! on. The page's markup is the same everywhere; the sheet under it is the system's.
+use crate::dom::SourceText;
 use std::sync::OnceLock;
 
 use super::*;
@@ -163,7 +164,7 @@ impl Document {
         let same = std::ptr::eq(sheet(self.platform), sheet(platform));
         self.platform = platform;
         if !same && self.has_native_style() {
-            self.set_stylesheet(NATIVE_STYLE, sheet(platform));
+            self.set_built_in_stylesheet(NATIVE_STYLE, sheet(platform));
         }
         Change::Changed
     }
@@ -176,13 +177,13 @@ impl Document {
 
     /// Gives a page made without a `link` (built from Rust, say) the native style.
     pub fn use_native_style(&mut self) {
-        self.set_stylesheet(NATIVE_STYLE, sheet(self.platform));
+        self.set_built_in_stylesheet(NATIVE_STYLE, sheet(self.platform));
     }
 
     /// Adds the sheet of Ruin's own that `link` names, or reports that there's none by that name.
     pub(super) fn link_builtin(&mut self, link: &StyleLink) {
         if let Some(css) = builtin(self.platform, &link.href) {
-            self.put_stylesheet(&link.href, css, Some(link), Origin::Author);
+            self.put_stylesheet(&link.href, SourceText::BuiltIn(css), Some(link), Origin::Author);
         } else {
             self.parse_diagnostics.push(
                 Diagnostic::error(

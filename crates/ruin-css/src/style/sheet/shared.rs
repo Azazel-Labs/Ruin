@@ -3,10 +3,11 @@
 //! own, with its own source, its own atoms and its own copy of the diagnostics; what parsing gave every
 //! document is the same, so that is what's shared.
 
+use std::ops::Range;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use crate::cook::Cooked;
-use crate::dom::{Atom, AtomMap, Atoms, Diagnostic, SourceId};
+use crate::dom::{Atom, AtomMap, Atoms, Diagnostic, SourceId, SourceText};
 
 use super::{Origin, Place, StyleSheet, parse_sheet_at};
 use crate::style::selector::{AttrSel, Compound, FilteredNth, Has, Language, Logical, Pseudo, Selector};
@@ -14,10 +15,36 @@ use crate::style::selector::{AttrSel, Compound, FilteredNth, Has, Language, Logi
 /// Sheets shorter than this are parsed in each document: sharing them would save less than it costs.
 const SHARED_FROM: usize = 2048;
 
+/// A sheet's text: a source's, or the part of it that a `<style>` has.
+#[derive(Clone, Debug)]
+pub struct SheetText {
+    of: SourceText,
+    range: Range<usize>,
+}
+
+impl SheetText {
+    pub fn whole(of: &SourceText) -> SheetText {
+        SheetText::part(of, 0..of.len())
+    }
+
+    /// `range` of it, in bytes.
+    pub fn part(of: &SourceText, range: Range<usize>) -> SheetText {
+        SheetText { of: of.clone(), range }
+    }
+}
+
+impl std::ops::Deref for SheetText {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.of[self.range.clone()]
+    }
+}
+
 /// A sheet's text, and what it parses to once a second document uses it. Documents keep the ones they use; it
 /// is forgotten when the last of them closes or lets the sheet go.
 pub struct SharedSheet {
-    text: Box<str>,
+    text: SheetText,
     base: u32,
     origin: Origin,
     /// The sheet's address: its own are from there.
@@ -75,7 +102,16 @@ pub fn parse_sheet_in(
     atoms: &mut Atoms,
     diags: &mut Vec<Diagnostic>,
 ) -> (StyleSheet, Option<Arc<SharedSheet>>) {
-    read_sheet_in(None, place, text, source, base, origin, atoms, diags)
+    read_sheet_in(
+        None,
+        place,
+        &SheetText::whole(&text.into()),
+        source,
+        base,
+        origin,
+        atoms,
+        diags,
+    )
 }
 
 /// [`parse_sheet_in`], reading the sheet from `cooked` when it's there.
@@ -83,7 +119,7 @@ pub fn parse_sheet_in(
 pub fn read_sheet_in(
     cooked: Option<&Cooked>,
     place: &Place,
-    text: &str,
+    text: &SheetText,
     source: SourceId,
     base: u32,
     origin: Origin,
@@ -105,12 +141,12 @@ pub fn read_sheet_in(
         let mut sheets = SHEETS.lock().unwrap_or_else(PoisonError::into_inner);
         sheets.retain(|s| s.strong_count() > 0);
         sheets.iter().filter_map(Weak::upgrade).find(|s| {
-            (s.base, s.origin, s.web) == (base, origin, web) && s.address.as_ref() == address && *s.text == *text
+            (s.base, s.origin, s.web) == (base, origin, web) && s.address.as_ref() == address && *s.text == **text
         })
     };
     let Some(shared) = found else {
         let shared = Arc::new(SharedSheet {
-            text: text.into(),
+            text: text.clone(),
             base,
             origin,
             address: address.cloned(),

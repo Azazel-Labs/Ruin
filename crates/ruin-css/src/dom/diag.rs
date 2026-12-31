@@ -5,6 +5,7 @@
 //! write instead.
 
 use std::fmt::Write as _;
+use std::sync::{Arc, OnceLock};
 
 use crate::dom::json;
 use crate::dom::site::CodeSite;
@@ -37,12 +38,55 @@ impl Span {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SourceId(pub u32);
 
+/// A source's text: held once for all that keep it, and not at all when it's a constant in the program.
+#[derive(Clone)]
+pub enum SourceText {
+    BuiltIn(&'static str),
+    Held(Arc<str>),
+}
+
+impl std::ops::Deref for SourceText {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        match self {
+            SourceText::BuiltIn(text) => text,
+            SourceText::Held(text) => text,
+        }
+    }
+}
+
+impl std::fmt::Debug for SourceText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&**self, f)
+    }
+}
+
+impl<T: AsRef<str> + ?Sized> PartialEq<T> for SourceText {
+    fn eq(&self, other: &T) -> bool {
+        **self == *other.as_ref()
+    }
+}
+
+impl AsRef<str> for SourceText {
+    fn as_ref(&self) -> &str {
+        self
+    }
+}
+
+impl<T: Into<Arc<str>>> From<T> for SourceText {
+    fn from(text: T) -> SourceText {
+        SourceText::Held(text.into())
+    }
+}
+
 /// A file Ruin read: a page, a style sheet. Or what a node made by code is reported at ([`Source::is_code`]).
 #[derive(Clone, Debug)]
 pub struct Source {
     pub name: String,
-    pub text: String,
-    line_starts: Vec<u32>,
+    pub text: SourceText,
+    /// Where each line starts, once something asks which line a place is on.
+    line_starts: OnceLock<Vec<u32>>,
     code: Option<Code>,
 }
 
@@ -56,16 +100,20 @@ enum Code {
 }
 
 impl Source {
-    pub fn new(name: impl Into<String>, text: impl Into<String>) -> Source {
-        let text = text.into();
-        let mut line_starts = vec![0];
-        line_starts.extend(text.match_indices('\n').map(|(i, _)| i as u32 + 1));
+    pub fn new(name: impl Into<String>, text: impl Into<SourceText>) -> Source {
         Source {
             name: name.into(),
-            text,
-            line_starts,
+            text: text.into(),
+            line_starts: OnceLock::new(),
             code: None,
         }
+    }
+
+    fn line_starts(&self) -> &[u32] {
+        self.line_starts.get_or_init(|| {
+            let after = self.text.match_indices('\n').map(|(i, _)| i as u32 + 1);
+            std::iter::once(0).chain(after).collect()
+        })
     }
 
     /// The place `site` in code, which a node was made at: its text is that line of the file, or empty when that's not
@@ -105,8 +153,8 @@ impl Source {
             None => {}
         }
         let offset = self.text.floor_char_boundary(offset as usize) as u32;
-        let line = self.line_starts.partition_point(|&s| s <= offset) - 1;
-        let start = self.line_starts[line] as usize;
+        let line = self.line_starts().partition_point(|&s| s <= offset) - 1;
+        let start = self.line_starts()[line] as usize;
         let col = self.text[start..offset as usize].chars().count();
         (line as u32 + 1, col as u32 + 1)
     }
@@ -116,16 +164,16 @@ impl Source {
         if self.is_code() {
             return &self.text;
         }
-        let i = (line as usize).saturating_sub(1).min(self.line_starts.len() - 1);
-        let start = self.line_starts[i] as usize;
-        let end = self.line_starts.get(i + 1).map_or(self.text.len(), |&e| e as usize);
+        let i = (line as usize).saturating_sub(1).min(self.line_starts().len() - 1);
+        let start = self.line_starts()[i] as usize;
+        let end = self.line_starts().get(i + 1).map_or(self.text.len(), |&e| e as usize);
         self.text[start..end].trim_end_matches(['\n', '\r'])
     }
 
     /// [`Source::line`], or nothing past the last.
     #[doc(hidden)]
     pub fn line_if_any(&self, line: u32) -> &str {
-        match self.is_code() || line as usize <= self.line_starts.len() {
+        match self.is_code() || line as usize <= self.line_starts().len() {
             true => self.line(line),
             false => "",
         }
@@ -139,7 +187,7 @@ pub struct Sources {
 }
 
 impl Sources {
-    pub fn add(&mut self, name: impl Into<String>, text: impl Into<String>) -> SourceId {
+    pub fn add(&mut self, name: impl Into<String>, text: impl Into<SourceText>) -> SourceId {
         self.push(Source::new(name, text))
     }
 
@@ -388,7 +436,7 @@ mod tests {
     fn a_long_line_is_shown_around_the_span() {
         let mut sources = Sources::default();
         let line = format!("{}<b>{}", "x".repeat(1000), "y".repeat(1000));
-        let id = sources.add("page.html", &line);
+        let id = sources.add("page.html", line.as_str());
         let at = |start, end| {
             let d = Diagnostic::warning("a", id, Span::new(start, end), "b");
             let text = render_text(&[d], &sources);

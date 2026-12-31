@@ -199,12 +199,12 @@ pub(super) fn shorthand(i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Result<()
     }
     out.push(Decl::ListStyleType(ty.unwrap_or_default()));
     out.push(Decl::ListStylePosition(position.unwrap_or_default()));
-    out.push(Decl::ListStyleImage(image.unwrap_or(None)));
+    out.push(Decl::ListStyleImage(image.unwrap_or(None).map(Box::new)));
     Ok(())
 }
 
 /// Inherited images carry computed lengths; currentColor still resolves where the image is painted.
-pub(super) fn computed_image(image: &Option<BgImage>, density: f32, ctx: &LengthCtx) -> Option<Arc<BgImage>> {
+pub(super) fn computed_image(image: Option<&BgImage>, density: f32, ctx: &LengthCtx) -> Option<Arc<BgImage>> {
     Some(Arc::new(computed(image.as_ref()?, density, ctx)))
 }
 /// An image as a screen of `density` shows it, its lengths in pixels.

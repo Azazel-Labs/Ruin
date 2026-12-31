@@ -82,7 +82,7 @@ fn shorthand_disambiguates_none_and_resets_omitted_longhands() {
             [
                 Decl::ListStyleType(Type::Counter(ty)),
                 Decl::ListStylePosition(position),
-                Decl::ListStyleImage(url.map(|u| BgImage::Url(u.into())))
+                Decl::ListStyleImage(url.map(|u| Box::new(BgImage::Url(u.into()))))
             ],
             "{value}"
         );
