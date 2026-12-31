@@ -4,8 +4,8 @@ use crate::flow::compute::common::alignment::{
 };
 use crate::flow::geometry::{AbsoluteAxis, Line, Point, Rect, Size};
 use crate::flow::style::{
-    AlignContent, AlignContentKeyword, AlignItems, AlignItemsKeyword, AlignSelf, AvailableSpace, JustifyContent,
-    LengthPercentageAuto, Overflow, Position,
+    AlignContent, AlignContentKeyword, AlignItems, AlignItemsKeyword, AlignSelf, AvailableSpace, CalcHandle,
+    JustifyContent, LengthPercentageAuto, Overflow, Position,
 };
 use crate::flow::style::{CoreStyle, FlexDirection, FlexboxContainerStyle, FlexboxItemStyle};
 use crate::flow::style_helpers::{TaffyMaxContent, TaffyMinContent};
@@ -22,6 +22,8 @@ use crate::flow::util::pool::{Pool, Scratch, give_back};
 use crate::flow::util::sys::{Vec, f32_max, f32_min};
 use crate::flow::util::{MaybeResolve, ResolveOrZero};
 use crate::flow::{BoxGenerationMode, BoxSizing, Dimension, Direction, RequestedAxis};
+
+use core::marker::PhantomData;
 
 use super::common::alignment::apply_alignment_fallback;
 use super::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
@@ -166,14 +168,19 @@ impl FlexItem {
     }
 
     /// Its minimum and maximum, each passed on through its proportions to a side it's given no size for.
-    fn transferred_limits(&self, tree: &impl LayoutPartialTree) -> [Size<Option<f32>>; 2] {
+    fn transferred_limits(
+        &self,
+        tree: &impl LayoutPartialTree,
+        constants: &AlgoConstants<impl LayoutPartialTree>,
+    ) -> [Size<Option<f32>>; 2] {
+        let [min, max] = [self.min_size, self.max_size].map(|limit| constants.limit(limit));
         let given = || Size {
             width: self.size.width.filter(|_| !self.size_style.width.is_auto()),
             height: self.size.height.filter(|_| !self.size_style.height.is_auto()),
         };
         match self.proportions(tree) {
-            Some(proportions) => proportions.passed_on(self.min_size, self.max_size, given),
-            None => [self.min_size, self.max_size],
+            Some(proportions) => proportions.passed_on(min, max, given),
+            None => [min, max],
         }
     }
 
@@ -300,7 +307,9 @@ struct FlexLine<'a> {
 }
 
 /// Values that can be cached during the flexbox algorithm
-struct AlgoConstants {
+struct AlgoConstants<Tree> {
+    /// The kind of tree, which says what its boxes never have.
+    tree: PhantomData<fn(&Tree)>,
     /// The direction of the current segment being laid out
     dir: FlexDirection,
     /// The layout direction of the current segment being laid out
@@ -364,7 +373,79 @@ struct AlgoConstants {
     inner_container_size: Size<f32>,
 }
 
-impl AlgoConstants {
+/// What it's asked for that a kind of tree may never have: nothing's compiled for what [`LayoutPartialTree`]'s constants say
+/// it doesn't, so read it here and not from the fields.
+impl<Tree: LayoutPartialTree> AlgoConstants<Tree> {
+    /// Whether its items can go into several lines.
+    #[inline(always)]
+    fn wraps(&self) -> bool {
+        Tree::CAN_WRAP && self.is_wrap
+    }
+
+    /// Whether its lines go up, or left.
+    #[inline(always)]
+    fn wraps_backwards(&self) -> bool {
+        Tree::CAN_WRAP && self.is_wrap_reverse
+    }
+
+    /// Whether its items are shared out evenly between its lines.
+    #[inline(always)]
+    fn balances(&self) -> bool {
+        Tree::CAN_WRAP && self.is_balance
+    }
+
+    /// Whether text in it goes from right to left.
+    #[inline(always)]
+    fn is_rtl(&self) -> bool {
+        Tree::GOES_BACKWARDS && self.layout_direction.is_rtl()
+    }
+
+    /// Whether its items go from the end of a line to its start.
+    #[inline(always)]
+    fn is_reversed(&self) -> bool {
+        Tree::GOES_BACKWARDS && self.dir.is_reverse()
+    }
+
+    /// Whether what's in it can be out of flow.
+    #[inline(always)]
+    fn has_out_of_flow(&self) -> bool {
+        Tree::HAS_OUT_OF_FLOW
+    }
+
+    /// A minimum or maximum size, of it or of an item.
+    #[inline(always)]
+    fn limit(&self, size: Size<Option<f32>>) -> Size<Option<f32>> {
+        if Tree::HAS_LIMITS { size } else { Size::NONE }
+    }
+
+    /// Its own minimum size.
+    #[inline(always)]
+    fn min_size(&self) -> Size<Option<f32>> {
+        self.limit(self.min_size)
+    }
+
+    /// Its own maximum size.
+    #[inline(always)]
+    fn max_size(&self) -> Size<Option<f32>> {
+        self.limit(self.max_size)
+    }
+
+    /// [`resolve_sizing_keyword`], of a size in it.
+    #[inline(always)]
+    fn sizing_keyword(
+        &self,
+        style: Dimension,
+        stretch_size: Option<f32>,
+        basis: Option<f32>,
+        calc: impl Fn(CalcHandle, f32) -> f32,
+    ) -> Option<SizingKeywordResolution> {
+        if Tree::HAS_SIZE_KEYWORDS {
+            resolve_sizing_keyword(style, stretch_size, basis, calc)
+        } else {
+            None
+        }
+    }
+
     /// When a multi-line container requests a minimum number of lines (`flex-line-count`),
     /// definite cross-axis available space for measuring items is divided between the requested
     /// number of lines (after subtracting the cross-axis gaps between them).
@@ -538,7 +619,11 @@ fn compute_any_flexbox_layout(
 }
 
 /// Compute a preliminary size for an item
-fn compute_preliminary(tree: &mut impl LayoutFlexboxContainer, node: NodeId, inputs: LayoutInput) -> LayoutOutput {
+fn compute_preliminary<Tree: LayoutFlexboxContainer>(
+    tree: &mut Tree,
+    node: NodeId,
+    inputs: LayoutInput,
+) -> LayoutOutput {
     let LayoutInput {
         known_dimensions,
         parent_size,
@@ -590,7 +675,7 @@ fn compute_preliminary(tree: &mut impl LayoutFlexboxContainer, node: NodeId, inp
     // 5. Collect flex items into flex lines.
     debug_log!("collect_flex_lines");
     let mut flex_lines = Lines::take();
-    if constants.is_balance {
+    if constants.balances() {
         collect_balanced_flex_lines(&constants, available_space, &mut flex_items, &mut flex_lines);
     } else {
         collect_flex_lines(&constants, available_space, &mut flex_items, &mut flex_lines);
@@ -657,9 +742,11 @@ fn compute_preliminary(tree: &mut impl LayoutFlexboxContainer, node: NodeId, inp
     debug_log!("calculate_cross_size");
     calculate_cross_size(&mut flex_lines, known_dimensions, &constants);
 
-    // 9. Handle 'align-content: stretch'.
+    // 9. Handle 'align-content: stretch'. The only line of one that can't wrap has its size already.
     debug_log!("handle_align_content_stretch");
-    handle_align_content_stretch(&mut flex_lines, known_dimensions, &constants);
+    if Tree::CAN_WRAP {
+        handle_align_content_stretch(&mut flex_lines, known_dimensions, &constants);
+    }
 
     // 10. Collapse visibility:collapse items. If any flex items have visibility: collapse,
     //     note the cross size of the line they’re in as the item’s strut size, and restart
@@ -704,7 +791,9 @@ fn compute_preliminary(tree: &mut impl LayoutFlexboxContainer, node: NodeId, inp
 
     // 16. Align all flex lines per align-content.
     debug_log!("align_flex_lines_per_align_content");
-    align_flex_lines_per_align_content(&mut flex_lines, &constants, total_line_cross_size);
+    if Tree::CAN_WRAP {
+        align_flex_lines_per_align_content(&mut flex_lines, &constants, total_line_cross_size);
+    }
 
     // Do a final layout pass and gather the resulting layouts
     debug_log!("final_layout_pass");
@@ -722,7 +811,9 @@ fn compute_preliminary(tree: &mut impl LayoutFlexboxContainer, node: NodeId, inp
     // with candidates bubbled from in-flow children's subtrees). These are laid out by the
     // out-of-flow positioning pass (`compute_oof_layout`), which runs after this algorithm.
     let mut candidates = OofCandidates::new();
-    collect_oof_candidates(tree, node, &constants, &mut flex_lines, &mut candidates);
+    if constants.has_out_of_flow() {
+        collect_oof_candidates(tree, node, &constants, &mut flex_lines, &mut candidates);
+    }
 
     let absolute_position_area = constants.container_size - constants.padding_box_inset.sum_axes();
     let absolute_position_offset = Point {
@@ -747,35 +838,7 @@ fn compute_preliminary(tree: &mut impl LayoutFlexboxContainer, node: NodeId, inp
         }
     }
 
-    // 8.5. Flex Container Baselines: calculate the flex container's first baseline
-    // See https://www.w3.org/TR/css-flexbox-1/#flex-baselines
-    // The baselines are generated from the startmost flex line, where "startmost" refers to the
-    // line's visual position: for wrap-reverse containers the cross axis is flipped, so the
-    // startmost line is the last line in flex-line order rather than the first.
-    let first_line = if constants.is_wrap_reverse {
-        flex_lines.last()
-    } else {
-        flex_lines.first()
-    };
-    let first_vertical_baseline = first_line.and_then(|line| {
-        if constants.is_column {
-            // For column containers the baseline is generated from the startmost item in the line,
-            // which for reverse-direction containers is the last item in flex order.
-            let item = if constants.dir.is_reverse() {
-                line.items.last()
-            } else {
-                line.items.first()
-            };
-            item.map(|child| child.baseline)
-        } else {
-            line.items
-                .iter()
-                .find(|item| item.participates_in_baseline_alignment(constants.dir))
-                .or_else(|| line.items.iter().next())
-                .map(|child| child.baseline)
-        }
-    });
-
+    let first_vertical_baseline = first_baseline(&flex_lines, &constants);
     let mut output = LayoutOutput::from_sizes_and_baselines(
         constants.container_size,
         Baselines::from_first(first_vertical_baseline),

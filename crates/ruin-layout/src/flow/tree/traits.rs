@@ -79,9 +79,21 @@ pub trait LayoutPartialTree: TraversePartialTree {
     /// If you are unsure what to use here then consider `Arc<str>`.
     type CustomIdent: CheapCloneStr;
 
-    /// Whether any of its boxes can have proportions ([`CoreStyle::aspect_ratio`]). Where none can, a program without their
-    /// code is smaller.
+    // What its boxes can have. Where they never have one of these, a program without the code for it is smaller, which
+    // small devices need.
+
+    /// Proportions ([`CoreStyle::aspect_ratio`]).
     const HAS_PROPORTIONS: bool = true;
+    /// Minimum and maximum sizes ([`CoreStyle::min_size`]).
+    const HAS_LIMITS: bool = true;
+    /// Sizes that are words, such as `max-content`.
+    const HAS_SIZE_KEYWORDS: bool = true;
+    /// A position out of flow ([`CoreStyle::position`]).
+    const HAS_OUT_OF_FLOW: bool = true;
+    /// Several lines in a flexbox ([`FlexboxContainerStyle::flex_wrap`]).
+    const CAN_WRAP: bool = true;
+    /// Text from right to left, or a flexbox that starts at its end.
+    const GOES_BACKWARDS: bool = true;
 
     /// Get core style
     ///

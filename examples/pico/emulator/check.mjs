@@ -7,7 +7,10 @@
 // `--film` compares nothing, and presses them for the README's animation: its screens go in target/film, 20 a second,
 // for scripts/webp-anim.py. While the tea steeps, most of the time is left out.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { Pack } from "./pack.mjs";
+import { Pack, shares } from "./pack.mjs";
+
+/** The most of the chip's program that Ruin may be, so that most of 64 KB is left for an app and what it's connected to. */
+const RUIN_BYTES = 30 * 1024;
 
 const at = (path) => new URL(`../${path}`, import.meta.url);
 const program = process.env.TEA_TIMER ?? at("target/thumbv6m-none-eabi/release/board");
@@ -80,6 +83,10 @@ function check() {
   console.log(pack.log.split("\n").slice(0, 3).join("\n"));
   console.log(`The program is ${pack.bytes} bytes. It drew ${pack.log.trim().split("\n").length} times.`);
   const fail = (why) => (console.log(why), wrong++);
+  const { ruin, timer, chip } = shares(program);
+  const rest = pack.bytes - ruin - timer - chip;
+  console.log(`Ruin is ${ruin} of them, the timer ${timer}, the chip and display ${chip}, and tables and gaps ${rest}.`);
+  if (!ruin || ruin > RUIN_BYTES) fail(`Ruin may be ${RUIN_BYTES} bytes at most`);
   if (pack.display.trouble) fail(`The display: ${pack.display.trouble}`);
   if (!pack.lit) fail("The backlight is off");
   // Amber while it steeps.

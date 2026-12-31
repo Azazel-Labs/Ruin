@@ -9,7 +9,7 @@ stops. It runs in the [melonDS](https://melonds.kuribo64.net) emulator, and hasn
 
 The whole of Ruin doesn't fit a console with 4 MB of memory and a 67 MHz chip that has no floating point, so the pages are
 compiled ahead of time, as [Ruin on small devices](../small/README.md) says. The program is Ruin's own flexbox layout with
-a small painter, 277 KB with everything in it. In the emulator the tune shows 60 pictures a second. Eight bars struck at
+a small painter, 239 KB with everything in it. In the emulator the tune shows 60 pictures a second. Eight bars struck at
 once take one picture longer, and the tune stays in time.
 
 ## Running it

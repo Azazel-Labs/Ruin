@@ -119,7 +119,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 📟 **Terminals** | [In characters](examples/terminal/README.md), or in real pixels where the terminal shows images, over SSH too |
 | 👾 **Handheld consoles** | [Nintendo DS](examples/nds/README.md), with a page on each screen and a stylus, [Nintendo 3DS](examples/3ds/README.md), with real depth in the top one, [PS Vita](examples/vita/README.md), by touch and by button, [PSP](examples/psp/README.md), and [Anbernic's and others that run Linux](examples/handheld/README.md), by their buttons, with no desktop and no GPU |
 | 🎛️ **Stream Deck** | [One page behind all of its keys](examples/streamdeck/README.md), so what's on it goes on from key to key, sent over USB only where it changed |
-| 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [Analogue Pocket](examples/pocket/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Flipper Zero](examples/flipper/README.md), [Pebble](examples/pebble/README.md), [TI-89](examples/calculator/README.md), [NumWorks](examples/numworks/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
+| 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [Analogue Pocket](examples/pocket/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Flipper Zero](examples/flipper/README.md), [Pebble](examples/pebble/README.md), [TI-89](examples/calculator/README.md), [NumWorks](examples/numworks/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 46 to 240 KB |
 
 The phone apps, TVs, e-readers, watches, cars, headsets, smart glasses, handheld consoles, the Stream Deck and tiny things
 have only run in emulators and simulators so far, the phones with buttons only in a browser set up like one, and nobody
@@ -379,7 +379,7 @@ need it, builds from source, and puts the plugin where the engine looks.
   runs with a virtual one that Linux believes is plugged in, and hasn't run on a real one yet
   ([example](examples/streamdeck/README.md)).
 - **Nintendo DS:** a xylophone with a page on each screen, tapped by stylus, its pages [compiled ahead of
-  time](examples/small/README.md) into 277 KB. An emulator plays it every night, both pictures and sound, and it hasn't run
+  time](examples/small/README.md) into 239 KB. An emulator plays it every night, both pictures and sound, and it hasn't run
   on the console itself yet ([example](examples/nds/README.md)).
 - **Nintendo 3DS:** the whole of Ruin, drawn on the CPU and put on both screens by the console's graphics chip, the top one
   with depth. An emulator plays it every night, and it hasn't run on the console itself yet
@@ -388,13 +388,13 @@ need it, builds from source, and puts the plugin where the engine looks.
   An emulator plays it every night, and it hasn't run on the console itself yet ([example](examples/vita/README.md)).
 - **Sony PSP:** the whole of Ruin on a console from 2004. An emulator plays it every night, and it hasn't run on the console
   itself yet ([example](examples/psp/README.md)).
-- **Smart glasses:** the page as light over what you see, on Meta Ray-Ban Display (83 KB to download) and the Even Realities
+- **Smart glasses:** the page as light over what you see, on Meta Ray-Ban Display (70 KB to download) and the Even Realities
   G2, which shows pictures that Ruin draws on the phone. It runs in Chrome at the glasses' size and in Even's simulator, and
   hasn't run on real ones yet ([example](examples/glasses/README.md)).
 - **Playdate:** a console too small for the whole of Ruin, so [the page is compiled ahead of time](examples/small/README.md),
   and Ruin's flexbox layout and a small painter show it in 66 KB. It runs in Panic's simulator, and hasn't run on a
   Playdate yet ([example](examples/playdate/README.md)).
-- **Game Boy Advance:** the same way, in 116 KB, at 60 frames a second. An emulator plays it every night, and it hasn't run
+- **Game Boy Advance:** the same way, in 91 KB, at 60 frames a second. An emulator plays it every night, and it hasn't run
   on the console itself yet ([example](examples/gba/README.md)).
 - **Analogue Pocket:** the same way, at 320 by 240 in 16-bit color, on openfpgaOS. An emulator plays it every night, and it
   hasn't run on a real Pocket yet ([example](examples/pocket/README.md)).
@@ -403,13 +403,14 @@ need it, builds from source, and puts the plugin where the engine looks.
 - **ESP32:** the same thermostat on a real board, the ESP32-2432S028R or "cheap yellow display", since December 29, 2026. All
   of its 320 by 240 touchscreen can be drawn anew 61 times a second, in 16-bit color
   ([what it ran on, and what was measured](examples/esp32/README.md#an-esp32-with-a-screen-of-its-own)).
-- **Raspberry Pi Pico:** the same way, in 78 KB, on a plug-on screen with four buttons. An emulator of its chip runs it on
-  every change, and it hasn't run on a real Pico yet ([example](examples/pico/README.md)).
+- **Raspberry Pi Pico:** the same way, in under 64 KB, of which Ruin is 29, on a plug-on screen with four buttons. An
+  emulator of its chip runs it on every change, and it hasn't run on a real Pico yet
+  ([example](examples/pico/README.md)).
 - **Flipper Zero:** a dice game on 128 by 64 pixels that are on or off, made the same way in 72 KB. An emulator plays it
   every night, and it hasn't run on a real one yet ([example](examples/flipper/README.md)).
 - **TI-89:** a periodic table on a graphing calculator from 1998, made the same way for its 68000 and its 256 KB of memory. An
   emulator plays it every night, and it hasn't run on a real one yet ([example](examples/calculator/README.md)).
-- **NumWorks:** what grade you need on the final, on a graphing calculator with a color screen, made the same way in 82 KB.
+- **NumWorks:** what grade you need on the final, on a graphing calculator with a color screen, made the same way in 66 KB.
   NumWorks' own simulator runs it every night, and it hasn't run on a real one yet
   ([example](examples/numworks/README.md)).
 - **Electronic paper:** a home dashboard on a 7.5 inch panel, made the same way for a battery-powered ESP32-C3 that sleeps

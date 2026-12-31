@@ -5,10 +5,10 @@ use ruin_css::sort::Sort as _;
 
 /// Compute the layout of a flex container with no children. Equivalent to running the remainder of
 /// [`compute_preliminary`] with zero flex items, without generating items or lines.
-pub(crate) fn compute_empty_container_layout(
-    tree: &mut impl LayoutFlexboxContainer,
+pub(crate) fn compute_empty_container_layout<Tree: LayoutFlexboxContainer>(
+    tree: &mut Tree,
     inputs: LayoutInput,
-    mut constants: AlgoConstants,
+    mut constants: AlgoConstants<Tree>,
 ) -> LayoutOutput {
     let LayoutInput {
         known_dimensions,
@@ -58,14 +58,14 @@ pub(crate) fn resolve_normal_alignment(alignment: AlignItems) -> AlignItems {
 
 /// Compute constants that can be reused during the flexbox algorithm.
 #[inline]
-pub(crate) fn compute_constants(
-    tree: &impl LayoutFlexboxContainer,
+pub(crate) fn compute_constants<Tree: LayoutFlexboxContainer>(
+    tree: &Tree,
     style: impl FlexboxContainerStyle,
     known_dimensions: Size<Option<f32>>,
     known_dimensions_are_definite: Size<bool>,
     parent_size: Size<Option<f32>>,
     sizing_mode: SizingMode,
-) -> AlgoConstants {
+) -> AlgoConstants<Tree> {
     let dir = style.flex_direction();
     let is_row = dir.is_row();
     let is_column = dir.is_column();
@@ -146,6 +146,7 @@ pub(crate) fn compute_constants(
         |val, basis| tree.calc(val, basis),
     );
     AlgoConstants {
+        tree: PhantomData,
         dir,
         layout_direction,
         is_row,
@@ -176,10 +177,13 @@ pub(crate) fn compute_constants(
 
 /// Resolve a `position: relative` item's inset to a single offset in the container's flex axes,
 /// accounting for flex direction and writing direction.
-pub(crate) fn resolve_relative_inset(inset: Rect<Option<f32>>, constants: &AlgoConstants) -> Size<f32> {
+pub(crate) fn resolve_relative_inset(
+    inset: Rect<Option<f32>>,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
+) -> Size<f32> {
     let direction = constants.dir;
-    let is_rtl_row = direction.is_row() && constants.layout_direction.is_rtl();
-    let is_rtl_column = direction.is_column() && constants.layout_direction.is_rtl();
+    let is_rtl_row = direction.is_row() && constants.is_rtl();
+    let is_rtl_column = direction.is_column() && constants.is_rtl();
     let main = if is_rtl_row {
         inset
             .main_end(direction)
@@ -218,7 +222,7 @@ pub(crate) fn resolve_relative_inset(inset: Rect<Option<f32>>, constants: &AlgoC
 pub(crate) fn generate_anonymous_flex_items(
     tree: &impl LayoutFlexboxContainer,
     node: NodeId,
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
     flex_items: &mut Vec<FlexItem>,
 ) {
     // Percentage sizes of items resolve against the container's inner size, but only if that size
@@ -348,7 +352,7 @@ pub(crate) fn generate_anonymous_flex_items(
 pub(crate) fn determine_available_space(
     known_dimensions: Size<Option<f32>>,
     outer_available_space: Size<AvailableSpace>,
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
 ) -> Size<AvailableSpace> {
     // Note: min/max/preferred size styles have already been applied to known_dimensions in the `compute` function above
     let width = match known_dimensions.width {
@@ -404,7 +408,7 @@ pub(crate) fn determine_available_space(
 #[inline]
 pub(crate) fn determine_flex_base_size(
     tree: &mut impl LayoutFlexboxContainer,
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
     available_space: Size<AvailableSpace>,
     flex_items: &mut [FlexItem],
 ) {
@@ -420,7 +424,7 @@ pub(crate) fn determine_flex_base_size(
         // Available space for child sizing (excluding the child's margins)
         // Min/max sizes transferred through the aspect ratio are taken into account here
         // https://github.com/w3c/csswg-drafts/issues/10997
-        let [transferred_min_size, transferred_max_size] = child.transferred_limits(tree);
+        let [transferred_min_size, transferred_max_size] = child.transferred_limits(tree, constants);
         let child_min_cross = transferred_min_size.cross(dir);
         let child_max_cross = transferred_max_size.cross(dir);
 
@@ -462,7 +466,7 @@ pub(crate) fn determine_flex_base_size(
                 // The cross size of a stretched item is definite if the container has a definite
                 // cross size (https://www.w3.org/TR/css-flexbox-1/#definite-sizes)
                 child_cross_size_is_definite =
-                    !constants.is_wrap && constants.has_definite_cross_size && cross_axis_parent_size.is_some();
+                    !constants.wraps() && constants.has_definite_cross_size && cross_axis_parent_size.is_some();
                 // A form control's own width gives way to the line's, where that is known. One with proportions is as big
                 // as its content until then: they'd make it as long as the room across.
                 if child.ratio(tree).is_none() || child_cross_size_is_definite {
@@ -512,7 +516,7 @@ pub(crate) fn determine_flex_base_size(
                 // default constraint below
                 None
             } else if flex_basis_style.is_sizing_keyword() {
-                match resolve_sizing_keyword(
+                match constants.sizing_keyword(
                     flex_basis_style,
                     main_stretch_size,
                     percent_resolution_main_size,
@@ -534,7 +538,7 @@ pub(crate) fn determine_flex_base_size(
                 // A main size that is a sizing keyword either resolves to an exact size or
                 // determines the available space constraint the item is measured under
                 if flex_basis_style.is_auto() {
-                    match resolve_sizing_keyword(
+                    match constants.sizing_keyword(
                         child.size_style.main(dir),
                         main_stretch_size,
                         percent_resolution_main_size,
@@ -665,8 +669,8 @@ pub(crate) fn determine_flex_base_size(
         // be set to their usual values in the cross axis so that wrapping content can wrap correctly.
         //
         // See https://drafts.csswg.org/css-sizing-3/#min-percentage-contribution
-        let style_min_main_size = child
-            .min_size
+        let style_min_main_size = constants
+            .limit(child.min_size)
             .or(child.overflow.map(Overflow::maybe_into_automatic_min_size).into())
             .main(dir);
 

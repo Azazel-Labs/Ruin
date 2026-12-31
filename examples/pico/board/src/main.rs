@@ -4,6 +4,7 @@
 #![no_main]
 extern crate alloc;
 
+use alloc::string::String;
 use core::mem::swap;
 use embassy_executor::Spawner;
 use embassy_futures::join::join;
@@ -13,9 +14,8 @@ use embassy_rp::spi::{self, Spi};
 use embassy_rp::uart::{self, UartTx};
 use embassy_rp::{bind_interrupts, dma};
 use embassy_time::{Duration, Instant, Ticker, Timer};
-use embedded_io::Write;
 use ruin_small::Area;
-use tea_timer::app::App;
+use tea_timer::app::{App, number};
 use tea_timer::paint::{Canvas, Processor, W, draw};
 
 /// The most memory the app may ask for, and the rows drawn at a time.
@@ -167,12 +167,20 @@ async fn main(_spawner: Spawner) {
                 display.command(0x29, &[]);
                 backlight.set_high();
             }
-            _ = writeln!(
-                serial,
-                "frame {frames}: update {} us, draw and send {} us, {pixels} pixels",
-                (updated - began).as_micros(),
-                showing.as_micros(),
-            );
+            // `writeln!` would do, but takes 2 KB of the program.
+            let mut line = String::new();
+            for (words, n) in [
+                ("frame ", frames),
+                (": update ", (updated - began).as_micros() as u32),
+                (" us, draw and send ", showing.as_micros() as u32),
+                (" us, ", pixels as u32),
+            ] {
+                line.push_str(words);
+                number(&mut line, n);
+            }
+            line.push_str(" pixels\n");
+            // It can't fail either.
+            _ = serial.blocking_write(line.as_bytes());
         }
         // Until then the chip sleeps.
         ticks.next().await;

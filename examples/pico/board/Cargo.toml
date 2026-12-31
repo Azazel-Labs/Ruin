@@ -17,7 +17,6 @@ bytemuck = "1"
 embassy-executor = { version = "0.10", features = ["platform-cortex-m", "executor-thread"] }
 embassy-futures = "0.1"
 embassy-time = "0.5"
-embedded-io = "0.7"
 
 [lints]
 workspace = true

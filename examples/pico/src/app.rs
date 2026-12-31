@@ -47,7 +47,7 @@ pub struct App {
 }
 
 /// Adds a whole number.
-fn number(s: &mut String, n: u32) {
+pub fn number(s: &mut String, n: u32) {
     if n >= 10 {
         number(s, n / 10);
     }

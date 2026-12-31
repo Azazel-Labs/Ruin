@@ -12,13 +12,13 @@ use super::*;
 pub(crate) fn determine_hypothetical_cross_size(
     tree: &mut impl LayoutFlexboxContainer,
     line: &mut FlexLine<'_>,
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
     node_size: Size<Option<f32>>,
     available_space: Size<AvailableSpace>,
 ) {
     // If the flex container is single-line and has a definite cross size then that is the cross size of the
     // line, whatever the hypothetical cross sizes of the items are
-    let line_cross_size_is_known = !constants.is_wrap && node_size.cross(constants.dir).is_some();
+    let line_cross_size_is_known = !constants.wraps() && node_size.cross(constants.dir).is_some();
 
     for child in line.items.iter_mut() {
         let padding_border_sum = (child.padding + child.border).cross_axis_sum(constants.dir);
@@ -41,8 +41,9 @@ pub(crate) fn determine_hypothetical_cross_size(
 
         // Sizes transferred through the aspect ratio clamp the hypothetical cross size
         // https://github.com/w3c/csswg-drafts/issues/10997
-        let [transferred_min_cross, transferred_max_cross] =
-            child.transferred_limits(tree).map(|limit| limit.cross(constants.dir));
+        let [transferred_min_cross, transferred_max_cross] = child
+            .transferred_limits(tree, constants)
+            .map(|limit| limit.cross(constants.dir));
 
         let child_cross = child
             .size
@@ -68,7 +69,7 @@ pub(crate) fn determine_hypothetical_cross_size(
             .map(|val| constants.divided_cross_space(val))
             .maybe_sub(child.margin.cross_axis_sum(constants.dir))
             .maybe_max(0.0);
-        let child_available_cross = match resolve_sizing_keyword(
+        let child_available_cross = match constants.sizing_keyword(
             child.size_style.cross(constants.dir),
             cross_stretch_size,
             constants.node_inner_size.cross(constants.dir),
@@ -171,7 +172,7 @@ pub(crate) fn calculate_children_base_lines(
     node_size: Size<Option<f32>>,
     available_space: Size<AvailableSpace>,
     flex_lines: &mut [FlexLine<'_>],
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
 ) {
     // Only compute baselines for flex rows because we only support baseline alignment in the cross axis
     // where that axis is also the inline axis
@@ -254,14 +255,14 @@ pub(crate) fn calculate_children_base_lines(
 pub(crate) fn calculate_cross_size(
     flex_lines: &mut [FlexLine<'_>],
     node_size: Size<Option<f32>>,
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
 ) {
     // If the flex container is single-line and has a definite cross size,
     // the cross size of the flex line is the flex container’s inner cross size.
-    if !constants.is_wrap && node_size.cross(constants.dir).is_some() {
+    if !constants.wraps() && node_size.cross(constants.dir).is_some() {
         let cross_axis_padding_border = constants.content_box_inset.cross_axis_sum(constants.dir);
-        let cross_min_size = constants.min_size.cross(constants.dir);
-        let cross_max_size = constants.max_size.cross(constants.dir);
+        let cross_min_size = constants.min_size().cross(constants.dir);
+        let cross_max_size = constants.max_size().cross(constants.dir);
         flex_lines[0].cross_size = node_size
             .cross(constants.dir)
             .maybe_clamp(cross_min_size, cross_max_size)
@@ -303,10 +304,10 @@ pub(crate) fn calculate_cross_size(
 
         // If the flex container is single-line, then clamp the line’s cross-size to be within the container’s computed min and max cross sizes.
         // Note that if CSS 2.1’s definition of min/max-width/height applied more generally, this behavior would fall out automatically.
-        if !constants.is_wrap {
+        if !constants.wraps() {
             let cross_axis_padding_border = constants.content_box_inset.cross_axis_sum(constants.dir);
-            let cross_min_size = constants.min_size.cross(constants.dir);
-            let cross_max_size = constants.max_size.cross(constants.dir);
+            let cross_min_size = constants.min_size().cross(constants.dir);
+            let cross_max_size = constants.max_size().cross(constants.dir);
             flex_lines[0].cross_size = flex_lines[0].cross_size.maybe_clamp(
                 cross_min_size.maybe_sub(cross_axis_padding_border),
                 cross_max_size.maybe_sub(cross_axis_padding_border),
@@ -326,12 +327,12 @@ pub(crate) fn calculate_cross_size(
 pub(crate) fn handle_align_content_stretch(
     flex_lines: &mut [FlexLine<'_>],
     node_size: Size<Option<f32>>,
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
 ) {
     if constants.align_content == AlignContent::STRETCH {
         let cross_axis_padding_border = constants.content_box_inset.cross_axis_sum(constants.dir);
-        let cross_min_size = constants.min_size.cross(constants.dir);
-        let cross_max_size = constants.max_size.cross(constants.dir);
+        let cross_min_size = constants.min_size().cross(constants.dir);
+        let cross_max_size = constants.max_size().cross(constants.dir);
         let container_min_inner_cross = node_size
             .cross(constants.dir)
             .or(cross_min_size)
@@ -366,7 +367,7 @@ pub(crate) fn handle_align_content_stretch(
 pub(crate) fn determine_used_cross_size(
     tree: &impl LayoutFlexboxContainer,
     flex_lines: &mut [FlexLine<'_>],
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
 ) {
     for line in flex_lines {
         let line_cross_size = line.cross_size;
@@ -393,7 +394,7 @@ pub(crate) fn determine_used_cross_size(
                     (line_cross_size - child.margin.cross_axis_sum(constants.dir))
                         .max(0.0)
                         .maybe_clamp(
-                            child.min_size.cross(constants.dir),
+                            constants.limit(child.min_size).cross(constants.dir),
                             max_size_ignoring_aspect_ratio.cross(constants.dir),
                         )
                 } else {
@@ -420,7 +421,10 @@ pub(crate) fn determine_used_cross_size(
 ///
 ///   2. Align the items along the main-axis per `justify-content`.
 #[inline]
-pub(crate) fn distribute_remaining_free_space(flex_lines: &mut [FlexLine<'_>], constants: &AlgoConstants) {
+pub(crate) fn distribute_remaining_free_space(
+    flex_lines: &mut [FlexLine<'_>],
+    constants: &AlgoConstants<impl LayoutPartialTree>,
+) {
     for line in flex_lines {
         let total_main_axis_gap = sum_axis_gaps(constants.gap.main(constants.dir), line.items.len());
         let used_space: f32 = total_main_axis_gap
@@ -466,7 +470,7 @@ pub(crate) fn distribute_remaining_free_space(flex_lines: &mut [FlexLine<'_>], c
         }
 
         let num_items = line.items.len();
-        let layout_reverse = constants.dir.is_reverse();
+        let layout_reverse = constants.is_reversed();
         let gap = constants.gap.main(constants.dir);
         let justify_content_mode = apply_alignment_fallback(free_space, num_items, constants.justify_content);
 
@@ -496,7 +500,10 @@ pub(crate) fn distribute_remaining_free_space(flex_lines: &mut [FlexLine<'_>], c
 ///   - Otherwise, if the block-start or inline-start margin (whichever is in the cross axis) is auto, set it to zero.
 ///     Set the opposite margin so that the outer cross size of the item equals the cross size of its flex line.
 #[inline]
-pub(crate) fn resolve_cross_axis_auto_margins(flex_lines: &mut [FlexLine<'_>], constants: &AlgoConstants) {
+pub(crate) fn resolve_cross_axis_auto_margins(
+    flex_lines: &mut [FlexLine<'_>],
+    constants: &AlgoConstants<impl LayoutPartialTree>,
+) {
     for line in flex_lines {
         let line_cross_size = line.cross_size;
         let max_baseline: f32 = line
@@ -560,9 +567,9 @@ pub(crate) fn align_flex_items_along_cross_axis(
     free_space: f32,
     max_baseline: f32,
     max_baseline_to_bottom_distance: f32,
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
 ) -> f32 {
-    let cross_axis_should_reverse = constants.is_column && matches!(constants.layout_direction, Direction::Rtl);
+    let cross_axis_should_reverse = constants.is_column && constants.is_rtl();
 
     // If align-self uses a "safe" overflow-position keyword and the item would overflow its
     // line cross size, fall back to logical Start to avoid data loss. See CSS Box Alignment 3
@@ -583,7 +590,7 @@ pub(crate) fn align_flex_items_along_cross_axis(
             }
         }
         AlignItemsKeyword::FlexStart => {
-            if constants.is_wrap_reverse ^ cross_axis_should_reverse {
+            if constants.wraps_backwards() ^ cross_axis_should_reverse {
                 free_space
             } else {
                 0.0
@@ -597,7 +604,7 @@ pub(crate) fn align_flex_items_along_cross_axis(
             }
         }
         AlignItemsKeyword::FlexEnd => {
-            if constants.is_wrap_reverse ^ cross_axis_should_reverse {
+            if constants.wraps_backwards() ^ cross_axis_should_reverse {
                 0.0
             } else {
                 free_space
@@ -606,7 +613,7 @@ pub(crate) fn align_flex_items_along_cross_axis(
         AlignItemsKeyword::Center => free_space / 2.0,
         AlignItemsKeyword::Baseline => {
             if constants.is_row {
-                if constants.is_wrap_reverse {
+                if constants.wraps_backwards() {
                     // In a wrap-reverse container the cross axis is flipped, so the baseline-aligned
                     // group of items is aligned to the cross-start edge, which is the bottom of the line.
                     let line_cross_size = free_space + child.outer_target_size.cross(constants.dir);
@@ -617,8 +624,8 @@ pub(crate) fn align_flex_items_along_cross_axis(
             } else {
                 // Until we support vertical writing modes, baseline alignment only makes sense if
                 // the constants.direction is row, so we treat it as flex-start alignment in columns.
-                let baseline_column_should_reverse = cross_axis_should_reverse && !constants.is_wrap;
-                if constants.is_wrap_reverse ^ baseline_column_should_reverse {
+                let baseline_column_should_reverse = cross_axis_should_reverse && !constants.wraps();
+                if constants.wraps_backwards() ^ baseline_column_should_reverse {
                     free_space
                 } else {
                     0.0
@@ -626,7 +633,7 @@ pub(crate) fn align_flex_items_along_cross_axis(
             }
         }
         AlignItemsKeyword::Stretch => {
-            if constants.is_wrap_reverse ^ cross_axis_should_reverse {
+            if constants.wraps_backwards() ^ cross_axis_should_reverse {
                 free_space
             } else {
                 0.0
@@ -652,15 +659,15 @@ pub(crate) fn align_flex_items_along_cross_axis(
 pub(crate) fn determine_container_cross_size(
     flex_lines: &[FlexLine<'_>],
     node_size: Size<Option<f32>>,
-    constants: &mut AlgoConstants,
+    constants: &mut AlgoConstants<impl LayoutPartialTree>,
 ) -> f32 {
     let total_cross_axis_gap = sum_axis_gaps(constants.gap.cross(constants.dir), flex_lines.len());
     let total_line_cross_size: f32 = flex_lines.iter().map(|line| line.cross_size).sum::<f32>();
 
     let padding_border_sum = constants.content_box_inset.cross_axis_sum(constants.dir);
     let cross_scrollbar_gutter = constants.scrollbar_gutter.cross_axis_sum(constants.dir);
-    let min_cross_size = constants.min_size.cross(constants.dir);
-    let max_cross_size = constants.max_size.cross(constants.dir);
+    let min_cross_size = constants.min_size().cross(constants.dir);
+    let max_cross_size = constants.max_size().cross(constants.dir);
     let outer_container_size = node_size
         .cross(constants.dir)
         .unwrap_or(total_line_cross_size + total_cross_axis_gap + padding_border_sum)
@@ -684,7 +691,7 @@ pub(crate) fn determine_container_cross_size(
 #[inline]
 pub(crate) fn align_flex_lines_per_align_content(
     flex_lines: &mut [FlexLine<'_>],
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
     total_cross_size: f32,
 ) {
     let num_lines = flex_lines.len();
@@ -700,14 +707,50 @@ pub(crate) fn align_flex_lines_per_align_content(
             num_lines,
             gap,
             align_content_mode,
-            constants.is_wrap_reverse,
+            constants.wraps_backwards(),
             i == 0,
         );
     };
 
-    if constants.is_wrap_reverse {
+    if constants.wraps_backwards() {
         flex_lines.iter_mut().rev().enumerate().for_each(align_line);
     } else {
         flex_lines.iter_mut().enumerate().for_each(align_line);
     }
+}
+
+/// The flex container's first baseline.
+///
+/// # [8.5. Flex Container Baselines](https://www.w3.org/TR/css-flexbox-1/#flex-baselines)
+#[inline]
+pub(crate) fn first_baseline(
+    flex_lines: &[FlexLine<'_>],
+    constants: &AlgoConstants<impl LayoutPartialTree>,
+) -> Option<f32> {
+    // The baselines are generated from the startmost flex line, where "startmost" refers to the
+    // line's visual position: for wrap-reverse containers the cross axis is flipped, so the
+    // startmost line is the last line in flex-line order rather than the first.
+    let first_line = if constants.wraps_backwards() {
+        flex_lines.last()
+    } else {
+        flex_lines.first()
+    };
+    first_line.and_then(|line| {
+        if constants.is_column {
+            // For column containers the baseline is generated from the startmost item in the line,
+            // which for reverse-direction containers is the last item in flex order.
+            let item = if constants.is_reversed() {
+                line.items.last()
+            } else {
+                line.items.first()
+            };
+            item.map(|child| child.baseline)
+        } else {
+            line.items
+                .iter()
+                .find(|item| item.participates_in_baseline_alignment(constants.dir))
+                .or_else(|| line.items.iter().next())
+                .map(|child| child.baseline)
+        }
+    })
 }

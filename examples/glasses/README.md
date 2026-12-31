@@ -19,7 +19,7 @@ front of your eyes. The page has none: thin lines, dots and letters, with 2 or 3
 
 - **Meta Ray-Ban Display** has 600 by 600 pixels in color, and its apps are web pages. Ruin draws into a canvas there. A
   swipe comes as an arrow key, a pinch as Enter, and Back goes back in the page's history
-  ([`main.js`](ray-ban/main.js)). It's 83 KB to download, where Meta asks for less than 300, and after the first time it
+  ([`main.js`](ray-ban/main.js)). It's 70 KB to download, where Meta asks for less than 300, and after the first time it
   opens with no network.
 - **The Even Realities G2** has 576 by 288 pixels in 16 shades of green, and runs nothing itself: an app is a web page on
   the phone that sends what to show over Bluetooth. Most send text, but it takes pictures too, and four of them fill the

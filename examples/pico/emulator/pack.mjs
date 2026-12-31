@@ -105,6 +105,36 @@ function load(flash, file) {
   return bytes;
 }
 
+/**
+ * How many bytes of a program are Ruin, with the parts of Rust it's built on (memory, sorting, arithmetic); how many are
+ * the timer, its page and letters; and how many are for the chip and its display. By the names of what's in it, so it has
+ * to be a build that kept them.
+ */
+export function shares(file) {
+  const elf = readFileSync(file);
+  const [from, size, count] = [elf.readUInt32LE(32), elf.readUInt16LE(46), elf.readUInt16LE(48)];
+  const section = (i) => [4, 16, 20, 24].map((n) => elf.readUInt32LE(from + i * size + n));
+  const sum = { ruin: 0, timer: 0, chip: 0 };
+  const seen = new Set();
+  for (let i = 0; i < count; i++) {
+    const [kind, offset, long, link] = section(i);
+    if (kind !== 2) continue;
+    const names = section(link)[1];
+    for (let at = offset; at < offset + long; at += 16) {
+      const [name, where, bytes] = [0, 4, 8].map((n) => elf.readUInt32LE(at + n));
+      // Functions and constants, once each, and not what's in memory.
+      if (![1, 2].includes(elf[at + 12] & 15) || !bytes || where >= 0x20000000 || seen.has(where)) continue;
+      seen.add(where);
+      const word = elf.toString("latin1", names + name, elf.indexOf(0, names + name));
+      // Ruin's code for this page has both their names.
+      if (/5board|embassy|cortex_m|BOOT2|IRQ|^__(INTERRUPTS|EXCEPTIONS|RESET_VECTOR|pre_init)|^(Reset|DefaultHandler_|HardFault_)$/.test(word)) sum.chip += bytes;
+      else if (/9tea_timer/.test(word) && !/10ruin_small/.test(word)) sum.timer += bytes;
+      else sum.ruin += bytes;
+    }
+  }
+  return sum;
+}
+
 export class Pack {
   display = new Display();
   log = "";

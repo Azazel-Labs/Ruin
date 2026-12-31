@@ -306,7 +306,8 @@ pub struct Page<P: Compiled> {
     spill: CacheSpill,
     /// The elements whose size nothing in them can change.
     walls: Vec<bool>,
-    /// The ones to lay out again.
+    /// The ones to lay out again, in order. An element's number is above that of the one it's in, so the outer ones come
+    /// first.
     todo: Vec<u8>,
     /// The element each node is in, whose style text takes.
     pub owner: Vec<u8>,
@@ -416,9 +417,7 @@ impl<P: Compiled> Page<P> {
             i = self.owner[i] as usize;
             self.cache_clear(NodeId::from(i));
         }
-        if !self.todo.contains(&(i as u8)) {
-            self.todo.push(i as u8);
-        }
+        self.lay_out_again(i as u8);
     }
 
     /// Has the next layout work out everything again.
@@ -427,7 +426,13 @@ impl<P: Compiled> Page<P> {
             *c = Cache::new();
         }
         self.spill = CacheSpill::default();
-        self.todo.push(0);
+        self.lay_out_again(0);
+    }
+
+    fn lay_out_again(&mut self, i: u8) {
+        if let Err(place) = self.todo.binary_search(&i) {
+            self.todo.insert(place, i);
+        }
     }
 
     /// Starts from a layout worked out before, which is what `local` was after it: a computer can do the first one as
@@ -439,13 +444,12 @@ impl<P: Compiled> Page<P> {
     }
 
     pub fn layout(&mut self) {
-        let mut todo = core::mem::take(&mut self.todo);
-        // An element's number is above that of the one it's in, so this lays out the outer ones first. The inner ones
-        // still have to be done: what's between the two may be as it was, and then the outer one's layout stops there.
-        todo.sort_unstable();
+        let todo = core::mem::take(&mut self.todo);
         if todo.first() == Some(&0) {
             self.local[0] = [0.0, 0.0, P::WIDTH as f32, P::HEIGHT as f32];
         }
+        // The inner ones still have to be done after an outer one: what's between the two may be as it was, and then the
+        // outer one's layout stops there.
         for i in todo {
             self.layout_in(i as usize);
         }
@@ -571,13 +575,13 @@ pub fn lines<P: Compiled>(text: &str, st: &St<P::Color>, most: i32, mut line: im
         } else if whole(width) > most
             && let Some((s, before, after)) = space.take()
         {
-            line(&text[start..s], whole(before));
+            line(text.get(start..s).unwrap_or_default(), whole(before));
             start = s + 1;
             pen -= after;
             width -= after;
         }
     }
-    line(&text[start..], whole(width));
+    line(text.get(start..).unwrap_or_default(), whole(width));
 }
 
 pub struct Children<P>(u8, PhantomData<P>);
@@ -613,6 +617,11 @@ impl<P: Compiled> LayoutPartialTree for Page<P> {
     type CoreContainerStyle<'a> = S<P::Color>;
     type CustomIdent = String;
     const HAS_PROPORTIONS: bool = false;
+    const HAS_LIMITS: bool = false;
+    const HAS_SIZE_KEYWORDS: bool = false;
+    const HAS_OUT_OF_FLOW: bool = false;
+    const CAN_WRAP: bool = false;
+    const GOES_BACKWARDS: bool = false;
     fn get_core_container_style(&self, n: NodeId) -> S<P::Color> {
         S(self.style(at(n)))
     }

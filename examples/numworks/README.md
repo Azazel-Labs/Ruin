@@ -10,7 +10,7 @@ It runs in NumWorks' own simulator, and hasn't run on a real calculator yet.
 ![The app in the simulator: marks are typed for homework, quizzes and the midterm, and the panel says what an A takes on the final. With the midterm counting for more it says 103, too late. With 88 on the midterm it says 93, and a 96 on the final makes it 91 overall: got it](final-grade.webp)
 
 The whole of Ruin doesn't fit a chip like this, so the page is compiled ahead of time, as [Ruin on small
-devices](../small/README.md) says. What's on the calculator is Ruin's own flexbox layout with a small painter: 82 KB in
+devices](../small/README.md) says. What's on the calculator is Ruin's own flexbox layout with a small painter: 66 KB in
 all, with its letters. It uses 58 KB of memory, 48 of them its heap, of about 150 KB that the calculator leaves an app,
 and 11 KB of its 32 KB of stack. A key draws again only what it changed, and the calculator sleeps until the next one.
 

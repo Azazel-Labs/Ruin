@@ -10,13 +10,12 @@ pub(crate) fn calculate_flex_item(
     total_offset_main: &mut f32,
     total_offset_cross: f32,
     line_offset_cross: f32,
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
     noted: Option<&mut FlexLines>,
 ) {
     let container_size = constants.container_size;
     let node_inner_size = constants.node_inner_size;
     let direction = constants.dir;
-    let layout_direction = constants.layout_direction;
     let item_known_dimension_definiteness = item_known_dimension_definiteness(constants, item);
     let mut layout_output = tree.compute_child_layout(
         item.node,
@@ -34,8 +33,8 @@ pub(crate) fn calculate_flex_item(
     );
     let LayoutOutput { size, .. } = layout_output;
 
-    let is_rtl_row = direction.is_row() && layout_direction.is_rtl();
-    let is_rtl_column = direction.is_column() && layout_direction.is_rtl();
+    let is_rtl_row = direction.is_row() && constants.is_rtl();
+    let is_rtl_column = direction.is_column() && constants.is_rtl();
     let main_relative_inset = item.relative_inset.main(direction);
     let cross_relative_inset = item.relative_inset.cross(direction);
     let effective_line_offset_cross = if is_rtl_column { 0.0 } else { line_offset_cross };
@@ -90,9 +89,11 @@ pub(crate) fn calculate_flex_item(
 
     // Keep out-of-flow candidates from the item's subtree, translating anchors from
     // item-relative to container-relative coordinates
-    item.oof_candidates = layout_output.oof_candidates.take();
-    if !item.oof_candidates.is_empty() {
-        item.oof_candidates.translate(location);
+    if constants.has_out_of_flow() {
+        item.oof_candidates = layout_output.oof_candidates.take();
+        if !item.oof_candidates.is_empty() {
+            item.oof_candidates.translate(location);
+        }
     }
 
     // The margin edge nearer where the line starts.
@@ -117,21 +118,20 @@ pub(crate) fn calculate_layout_line(
     tree: &mut impl LayoutFlexboxContainer,
     line: &mut FlexLine<'_>,
     total_offset_cross: &mut f32,
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
     mut noted: Option<&mut FlexLines>,
 ) {
     let container_size = constants.container_size;
     let padding_border = constants.content_box_inset;
     let direction = constants.dir;
-    let layout_direction = constants.layout_direction;
-    let mut total_offset_main = if layout_direction.is_rtl() && direction.is_row() {
+    let mut total_offset_main = if constants.is_rtl() && direction.is_row() {
         container_size.width - padding_border.main_end(direction)
     } else {
         padding_border.main_start(direction)
     };
     let line_offset_cross = line.offset_cross;
 
-    let is_rtl_column = layout_direction.is_rtl() && direction.is_column();
+    let is_rtl_column = constants.is_rtl() && direction.is_column();
     if is_rtl_column {
         *total_offset_cross -= line_offset_cross + line.cross_size;
     }
@@ -150,7 +150,7 @@ pub(crate) fn calculate_layout_line(
         );
     }
 
-    if direction.is_reverse() {
+    if constants.is_reversed() {
         for item in line.items.iter_mut().rev() {
             calculate_flex_item(
                 tree,
@@ -186,16 +186,16 @@ pub(crate) fn calculate_layout_line(
 pub(crate) fn final_layout_pass(
     tree: &mut impl LayoutFlexboxContainer,
     flex_lines: &mut [FlexLine<'_>],
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
     mut noted: Option<&mut FlexLines>,
 ) {
-    let mut total_offset_cross = if constants.is_column && constants.layout_direction.is_rtl() {
+    let mut total_offset_cross = if constants.is_column && constants.is_rtl() {
         constants.container_size.width - constants.content_box_inset.cross_end(constants.dir)
     } else {
         constants.content_box_inset.cross_start(constants.dir)
     };
 
-    if constants.is_wrap_reverse {
+    if constants.wraps_backwards() {
         for line in flex_lines.iter_mut().rev() {
             calculate_layout_line(tree, line, &mut total_offset_cross, constants, noted.as_deref_mut());
         }
@@ -214,7 +214,7 @@ pub(crate) fn final_layout_pass(
 pub(crate) fn collect_oof_candidates(
     tree: &mut impl LayoutFlexboxContainer,
     node: NodeId,
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
     flex_lines: &mut [FlexLine<'_>],
     candidates: &mut OofCandidates,
 ) {
@@ -232,10 +232,10 @@ pub(crate) fn collect_oof_candidates(
 
     let main_axis_is_horizontal = constants.is_row;
     let cross_axis_is_horizontal = !constants.is_row;
-    let main_is_rtl = main_axis_is_horizontal && constants.layout_direction.is_rtl();
-    let cross_is_rtl = cross_axis_is_horizontal && constants.layout_direction.is_rtl();
-    let main_axis_flex_start_reversed = dir.is_reverse() ^ main_is_rtl;
-    let cross_axis_flex_start_reversed = constants.is_wrap_reverse ^ cross_is_rtl;
+    let main_is_rtl = main_axis_is_horizontal && constants.is_rtl();
+    let cross_is_rtl = cross_axis_is_horizontal && constants.is_rtl();
+    let main_axis_flex_start_reversed = constants.is_reversed() ^ main_is_rtl;
+    let cross_axis_flex_start_reversed = constants.wraps_backwards() ^ cross_is_rtl;
 
     // The static-position area in each axis is the container's content box
     let main_area = Line {

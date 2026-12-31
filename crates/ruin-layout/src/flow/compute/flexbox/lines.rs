@@ -42,11 +42,11 @@ impl FlexLines {
     }
 
     /// Puts what was noted from the start of each axis on in the order it's filled.
-    pub(super) fn finish(&mut self, constants: &AlgoConstants) {
-        if constants.is_wrap_reverse {
+    pub(super) fn finish(&mut self, constants: &AlgoConstants<impl LayoutPartialTree>) {
+        if constants.wraps_backwards() {
             self.lines.reverse();
         }
-        if constants.dir.is_reverse() {
+        if constants.is_reversed() {
             for line in &mut self.lines {
                 line.items.reverse();
             }

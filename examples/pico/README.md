@@ -11,10 +11,13 @@ It runs in an emulator of the Pico's chip, and hasn't run on a real one yet.
 
 ![The timer in the emulator: buttons pick Oolong and start it, the tea sinks in the cup as three minutes go by quickly, picking another tea says to stop it first, and at zero it says to take the leaves out](tea-timer.webp)
 
-The whole of Ruin doesn't fit a chip like this, so the page is compiled ahead of time, as
-[Ruin on small devices](../small/README.md) says. The program on the chip is Ruin's own flexbox layout with a small
-painter: 78 KB with everything in it, using 54 KB of memory. It lays out, draws and sends to the display only what changed,
-and sends one strip of the page while it draws the next. Between two looks at the buttons the chip sleeps.
+The whole of Ruin doesn't fit a chip like this, so the page is compiled ahead of time, as [Ruin on small
+devices](../small/README.md) says. The program on the chip is Ruin's own flexbox layout with a small painter: under 64 KB
+with everything in it, using 54 KB of memory. Ruin is 29 KB of that, the timer's page, letters and code 21, and what runs
+the chip and its display 11. Linking a program over 64 KB fails, and so does [the check](#checking-it-without-a-pico)
+when Ruin's part is over 30 KB, so that an app has room on chips with no more. It lays out, draws and sends to the
+display only what changed, and sends one strip of the page while it draws the next. Between two looks at the buttons the
+chip sleeps.
 
 ## Running it
 
