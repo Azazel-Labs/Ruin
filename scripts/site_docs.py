@@ -1,23 +1,17 @@
 #!/usr/bin/env python3
-"""Puts Ruin's docs on its site: docs/ (docs/README.md, all of them by subject), and a page for each doc that it links to.
+"""Puts Ruin's docs for people on its site: docs/ (docs/README.md, all of them by subject) and docs/start/ (docs/start.md).
 
     python3 scripts/site_docs.py site           # as the newest release on crates.io has them
     python3 scripts/site_docs.py site --newest  # as they're here, to look at a change to them
 
 `cargo add ruin` gives people the newest release, so the site has the docs of that one, from its tag, and not main's, which may
-tell of what isn't out yet. How they look (home/docs/) is main's. A release from before docs/README.md was written has none:
-then this adds nothing, and the site's menu (scripts/menu.py) leaves out its link to them.
+tell of what isn't out yet. A release from before these two were written has none: then this adds nothing, and the site's
+menu (scripts/menu.py) leaves out its link to them.
 
-docs/README.md says which docs there are, under which titles, and in what order, so a doc gets its page, its place in the list at
-the side and its place in the search by getting a line there. docs/guide.md is at docs/guide/, and so on. The long ones in CHAPTERS are
-a page for each chapter, and a link to a heading goes to the chapter that has it. Links to any other file go to GitHub, at the
-same release.
-
-Markdown that scripts/site_markdown.py doesn't know stops this, and so does a link to a file or a heading that isn't there:
-test_site_docs.py makes all the pages in CI, so that's found before a release has it. A release's own bad links are only told of.
+The other docs stay on GitHub, and links to them go there, at the same release. What's here of Markdown is what those two
+use. Anything else stops this, and test_site_docs.py turns both into pages in CI, so that's found before a release has it.
 """
 import argparse
-import hashlib
 import html
 import json
 import re
@@ -27,310 +21,242 @@ from pathlib import Path
 
 import fetch
 import menu
-from site_markdown import Markdown, Wrong, plain, subjects, whole
 
 ROOT = Path(__file__).resolve().parent.parent
 INDEX = "https://index.crates.io/ru/in/ruin"
-FRONT = "docs/README.md"
-ABOUT = "Everything there is to read about Ruin, by subject: your first window, HTML and CSS, tools in Rust, games and engines."
-# The docs that are a page for each chapter (##), and those of their chapters that have a page for each section (###) too.
-CHAPTERS = {"docs/guide.md": ("from-rust",), "docs/design.md": ("the-subset", "status")}
-# Left out of the search, where every word in them would hide what someone looks for.
-UNSEARCHED = ("CHANGELOG.md", "docs/changelog-0.1-0.199.md")
-# What's over each subject on docs/, by its heading's id: a picture of the front page's (refs/media/home), or some words.
-# A subject that's new has neither until it gets one here.
-OVER = {
-    "pages-of-html-and-css": "heroes.webp", "tools-and-editors-in-rust": "editor.webp", "games": "library.webp", "in-an-engine": "unity.webp",
-    "other-languages": "C  C++  C#  Lua  Swift  Python", "finding-whats-wrong-or-slow": "Ctrl + Shift + W", "how-ruin-is-made": "film.webp",
-}  # fmt: skip
+# Each document, its folder on the site, and what a search engine or a shared link says of it.
+PAGES = {
+    "docs/README.md": ("docs", "Everything there is to read about Ruin, by subject: your first window, HTML and CSS, tools in Rust, games and engines."),
+    "docs/start.md": ("docs/start", "From an empty folder to a window with working UI in a few minutes, in HTML and CSS or in Rust."),
+}
+# What stands out in a program: comments and texts first, as a word in one isn't a keyword.
+CODE = {
+    "rust": r"(?P<c>//[^\n]*)|(?P<s>\"[^\"]*\")|(?P<k>\b(?:use|fn|let|mut|move|for|in|if|else|struct|impl|self|Some|None|Ok)\b|#\[[^\]]*\])",
+    "html": r"(?P<s>\"[^\"]*\")|(?P<k></?[a-z0-9]+\b|>)|(?P<c>\{\{[^}]*\}\})",
+    "sh": r"(?P<c>(?<=\s)\#[^\n]*)",
+}
+
+
+class Wrong(Exception):
+    """Something in a document that this can't turn into a page."""
+
+
+def slug(text, taken):
+    """The name GitHub gives a heading, which links use."""
+    name = first = re.sub(r"[^\w\- ]", "", text.strip().lower()).replace(" ", "-")
+    again = 0
+    while name in taken:
+        again += 1
+        name = f"{first}-{again}"
+    taken.append(name)
+    return name
+
+
+def code(text, language):
+    """A program, with its comments, texts and keywords marked."""
+    if language not in CODE:
+        raise Wrong(f"a block of code in {language or 'no language'}, which scripts/site_docs.py has no colors for")
+    out, at = "", 0
+    for m in re.finditer(CODE[language], text):
+        out += f"{html.escape(text[at:m.start()], quote=False)}<i class={m.lastgroup}>{html.escape(m[0], quote=False)}</i>"
+        at = m.end()
+    return out + html.escape(text[at:], quote=False)
 
 
 class Page:
-    """One page: a doc, or a chapter of one."""
+    """A document as a page of the site."""
 
-    def __init__(self, doc, folder, title, level, name="", parent=None):
-        # `level` is how many levels up its headings go, as a chapter's title is the page's.
-        self.doc, self.folder, self.title, self.level, self.name, self.parent = doc, folder, title, level, name, parent
-        self.parts, self.chapters = [], []
-        self.up = "../" * (folder.count("/") + 1)
+    def __init__(self, path, text, tag, exists):
+        self.path, self.tag, self.exists = path, tag, exists
+        self.up = "../" * (PAGES[path][0].count("/") + 1)
+        self.pictures, self.headings, self.names, self.here = [], [], [], []
+        self.body = self.blocks(text)
+        if gone := [a for a in self.here if a not in self.names]:
+            raise Wrong(f"{path}: no heading for its links to {', '.join(gone)}")
 
-    def words(self):
-        """Its first paragraph, without tags."""
-        texts = (part[1] if part[0] == "html" else part[1][0][1] for part in self.parts if part[0] != "heading")
-        first = next((m for text in texts if (m := re.match(r"<p>(.*?)</p>", text, re.S))), None)
-        return plain(first[1]) if first else ""
+    def link(self, to):
+        """Where a link in the document goes from its page."""
+        if re.match(r"[a-z]+:", to):
+            return to
+        path, _, anchor = to.partition("#")
+        if not path:
+            self.here.append(anchor)
+            return to
+        path = self.file(path)
+        if path in PAGES:
+            return f"{self.up}{PAGES[path][0]}/{'#' + anchor if anchor else ''}"
+        return f"{menu.GITHUB}/blob/{self.tag}/{path}{'#' + anchor if anchor else ''}"
 
-    def about(self, most):
-        """What it's about: its first sentences, as many as fit in `most` letters."""
-        text = self.words()
-        if len(text) <= most:
-            return text.rstrip(":")
-        ends = [m.start() + 1 for m in re.finditer(r"[.!?](?= [A-Z`])", text[:most])]
-        return text[: ends[-1]] if ends else text[: text.rindex(" ", 0, most)].rstrip(",;:(") + "…"
+    def file(self, path):
+        parts = self.path.split("/")[:-1]
+        for part in path.split("/"):
+            parts = parts[:-1] if part == ".." else [*parts, part]
+        if not self.exists("/".join(parts)):
+            raise Wrong(f"{self.path}: {path} isn't there")
+        return "/".join(parts)
 
+    def words(self, text):
+        """A line of text: `code`, **bold** and [links](to)."""
+        out = ""
+        for i, part in enumerate(re.split(r"(`[^`]+`)", re.sub(r"\s*\n\s*", " ", text.strip()))):
+            # Code goes back in at the end, as what looks like a link in it isn't one.
+            out += f"\0{i}\0" if i % 2 else html.escape(part, quote=False)
+        out = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", lambda m: f'<a href="{html.escape(self.link(html.unescape(m[2])))}">{m[1]}</a>', out)
+        out = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", out)
+        if left := re.search(r"!<a |[*\[\]]|&lt;[a-z/!]|(?<!\w)_\w", out):
+            raise Wrong(f"{self.path}: {left[0]!r} in {text.strip()[:60]!r}, which scripts/site_docs.py doesn't know")
+        parts = re.split(r"`([^`]+)`", re.sub(r"\s*\n\s*", " ", text.strip()))
+        return re.sub(r"\0(\d+)\0", lambda m: f"<code>{html.escape(parts[int(m[1])], quote=False)}</code>", out)
 
-class Docs:
-    """All the docs of a release. `read` gives a file as text, `exists` says whether there's a file or folder of that name."""
+    def picture(self, tag):
+        attributes = dict(re.findall(r'(\w+)="([^"]*)"', tag))
+        if set(attributes) != {"src", "width", "alt"}:
+            raise Wrong(f"{self.path}: a picture needs src, width and alt, and nothing else: {tag}")
+        path = self.file(attributes["src"])
+        self.pictures.append(path)
+        return f'<img src="{self.up}docs/{path.split("/")[-1]}" width="{attributes["width"]}" alt="{attributes["alt"]}">'
 
-    def __init__(self, tag, read, exists):
-        self.tag, self.read, self.exists = tag, read, exists
-        self.pages, self.at, self.pictures, self.problems, self.docs = [], {}, set(), [], {}
-        front = self.doc(FRONT)
-        self.groups = self.subjects(front)
-        for _, links in self.groups:
-            for path, _ in links:
-                if path in self.docs or not path.endswith(".md"):
-                    continue
-                self.doc(path)
-        self.order = self.in_order()
-
-    # Reading them.
-
-    def file(self, path, to):
-        """The file that a doc's link leads to, from the repository's top."""
-        parts = path.split("/")[:-1]
-        for part in to.split("/"):
-            parts = parts[:-1] if part == ".." else [*parts, part] if part not in ("", ".") else parts
-        name = "/".join(parts)
-        if not self.exists(name):
-            self.problems.append(f"{path}: {to} isn't there")
-        return name
-
-    def doc(self, path):
-        """Reads a doc, and makes its pages."""
-
-        def link(to):
-            # Where each page is comes out once all are read, so this only says which file and heading it is.
-            if re.match(r"[a-z]+:", to):
-                return to
-            file, _, name = to.partition("#")
-            return f"\1{self.file(path, file) if file else path}#{name}\1"
-
-        def picture(src):
-            file = self.file(path, src)
-            self.pictures.add(file)
-            return f"\2{file}\2"
-
-        made = Markdown(path, self.read(path), link, picture)
-        top, *parts = made.parts if path in UNSEARCHED else subjects(made.parts)
-        if top[:2] != ("heading", 1):
-            raise Wrong(f"{path}: it doesn't start with its title")
-        folder = "docs" if path == FRONT else f"docs/{Path(path).stem.lower()}"
-        page = self.page(path, folder, top[3], 0, top[2])
-        self.docs[path] = page
-        self.at[path, ""] = page, ""
-        chapter = page
-        for part in parts:
-            if part[0] == "heading" and path in CHAPTERS:
-                if part[1] == 2:
-                    page = chapter = self.page(path, f"{folder}/{part[2]}", part[3], 1, part[2], self.docs[path])
-                    continue
-                if part[1] == 3 and chapter.name in CHAPTERS[path]:
-                    page = self.page(path, f"{folder}/{part[2]}", part[3], 2, part[2], chapter)
-                    continue
-            if part[0] == "heading":
-                self.at[path, part[2]] = page, part[2]
-            page.parts.append(part)
-            for name in re.findall(r'<a id="([\w-]+)"></a>', whole(part)):
-                self.at[path, name] = page, name
-        return self.docs[path]
-
-    def page(self, path, folder, title, level, name, parent=None):
-        page = Page(path, folder, title, level, name, parent)
-        if any(p.folder == folder for p in self.pages):
-            raise Wrong(f"{path}: there's a page at {folder}/ already")
-        self.pages.append(page)
-        self.at[path, name] = page, ""
-        if parent:
-            parent.chapters.append(page)
-        return page
-
-    def subjects(self, front):
-        """The headings of the front page, each with the links under it as (file, heading's id), or (address, None)."""
-        groups = []
-        for part in front.parts:
-            if part[0] == "heading":
-                groups.append((part, []))
-            elif groups:
-                for to, text in re.findall(r'<a href="([^"]+)">(.*?)</a>', part[1]):
-                    file, _, name = to.strip("\1").partition("#")
-                    groups[-1][1].append((file, name) if to[0] == "\1" else (to, None))
-        return groups
-
-    def in_order(self):
-        """Every page once, as someone reads on from one to the next."""
-        order = [self.docs[FRONT]]
-
-        def add(page):
-            if page not in order:
-                order.append(page)
-                for chapter in page.chapters:
-                    add(chapter)
-
-        for _, links in self.groups:
-            for file, name in links:
-                if file in self.docs and not name:
-                    add(self.docs[file])
-        return order
-
-    # Writing them.
-
-    def link(self, page, file, name):
-        """Where a link to a file and maybe a heading in it goes from a page."""
-        if (file, name) in self.at:
-            to, name = self.at[file, name]
-        elif file in self.docs:
-            self.problems.append(f"{page.doc}: {file} has no heading for the link to #{name}")
-            to = self.docs[file]
-        else:
-            return f"{menu.GITHUB}/blob/{self.tag}/{file}{'#' + name if name else ''}"
-        if to is page and name:
-            return f"#{name}"
-        return f"{page.up}{to.folder}/{'#' + name if name else ''}"
-
-    def finish(self, page, made):
-        """Some HTML for a page, with the addresses of its links and pictures."""
-        made = re.sub("\1([^#\1]*)#([^\1]*)\1", lambda m: html.escape(self.link(page, m[1], m[2])), made)
-        return re.sub("\2([^\2]*)\2", lambda m: f"{page.up}docs/{m[1].split('/')[-1]}", made)
-
-    def body(self, page):
-        """A page's text, and its headings as (level, id, html). It has an id for each long item of a list by subject too."""
-        out, headings, over, taken = [], [], 1, {part[2] for part in page.parts if part[0] == "heading"}
-        for part in page.parts:
-            if part[0] == "topics":
-                deep = min(over + 1, 4)
-                for title, text in part[1]:
-                    name = first = re.sub(r"[^\w]+", "-", plain(title).lower()).strip("-")
-                    while name in taken:
-                        name += "-more"
-                    taken.add(name)
-                    headings.append((deep, name, title))
-                    out.append(f'<h{deep} id="{name}" class="topic"><a href="#{name}">{title}</a></h{deep}>\n{text}')
-                continue
-            if part[0] == "heading":
-                over = max(part[1] - page.level, 2)
-                headings.append((over, part[2], part[3]))
-            out.append(whole(part, page.level))
-        return self.finish(page, "\n".join(out)), headings
-
-    def side(self, page):
-        """The list of all the docs, with this page's place in it."""
-        above, up = set(), page
-        while up:
-            above.add(up)
-            up = up.parent
-
-        def item(to, title=None):
-            here = ' aria-current="page"' if to is page else ' class="in"' if to in above else ""
-            inside = "".join(item(c) for c in to.chapters) if to in above and to.chapters else ""
-            return f'<li><a href="{page.up}{to.folder}/"{here}>{title or to.title}</a>{f"<ul>{inside}</ul>" if inside else ""}</li>\n'
-
-        out, once = "", set()
-        for heading, links in self.groups:
-            files = {file for file, name in links if not name}
-            items = ""
-            for file, name in links:
-                if name is None:
-                    said = {"https://docs.rs/ruin": "API docs"}.get(file)
-                    items += f'<li><a href="{file}">{said}</a></li>\n' if said else ""
-                    continue
-                to, inside = self.at.get((file, name), (None, None))
-                # A chapter is under its doc already where that's in the same list, and a heading isn't a page.
-                if to and not inside and to not in once and not (name and file in files):
-                    once.add(to)
-                    items += item(to)
-            if items:
-                out += f"<h2>{heading[3]}</h2>\n<ul>\n{items}</ul>\n"
-        return out
-
-    def front(self, page):
-        """What docs/ shows: its introduction, and a card for each subject."""
-        out, intro, cards, first = [], [], [], True
-        for part in page.parts:
-            if part[0] != "heading":
-                (cards[-1][1] if cards else intro).append(whole(part))
+    def blocks(self, text):
+        out, fence = [], r"(?ms)^```([^\n]*)\n(.*?)^```$"
+        for i, part in enumerate(re.split(fence, text)):
+            if i % 3 == 1:
+                language = part.split(",")[0]
+            elif i % 3 == 2:
+                out.append(f'<div class="code"><pre tabindex="0"><code>{code(part, language)}</code></pre></div>')
             else:
-                cards.append((part, []))
-        for (_, _, name, title), inside in cards:
-            over = OVER.get(name, "")
-            if over.endswith(".webp"):
-                over = f'<img src="{page.up}home/media/{over}" alt="" loading="lazy">'
-            elif over:
-                over = '<div class="over" aria-hidden="true">' + "".join(f"<kbd>{html.escape(w)}</kbd>" for w in re.split(r"  | \+ ", over)) + "</div>"
-            if first:
-                # Its links are titles, on a line of their own.
-                inside = [re.sub(r"</a>: (.)", lambda m: f"</a>{m[1].upper()}", part) for part in inside]
-            out.append(f'<section{" class=first" if first else ""}>{over}<div><h2 id="{name}">{title}</h2>\n{"".join(inside)}</div></section>')
-            first = False
-        return self.finish(page, "\n".join(intro)), self.finish(page, "\n".join(out))
+                out += [self.block(b) for b in re.split(r"\n\s*\n", part.strip("\n")) if b.strip()]
+        return "\n".join(out)
 
-    def contents(self, headings):
-        # A page with very many, as the changelog, lists only the upper ones.
-        if len(headings) > 60:
-            headings = [h for h in headings if h[0] == 2]
-        if len(headings) < 2:
-            return ""
-        top = min(h[0] for h in headings)
-        items = "".join(f'<li class="l{level - top}"><a href="#{name}">{re.sub(r"</?a\b[^>]*>", "", title)}</a></li>\n' for level, name, title in headings if level - top < 2)
-        return f'<nav aria-label="On this page"><h2>On this page</h2><ul>\n{items}</ul></nav>'
+    def block(self, text):
+        lines = text.split("\n")
+        if m := re.fullmatch(r"(#{1,3}) (.+)", text):
+            title = self.words(m[2])
+            plain = html.unescape(re.sub(r"<[^>]+>", "", title))
+            name, level = slug(plain, self.names), len(m[1])
+            if level == 1:
+                self.title = plain
+                return f'<h1 id="{name}">{title}<i>.</i></h1>'
+            if level == 2:
+                self.headings.append((name, title))
+            return f'<h{level} id="{name}"><a href="#{name}">{title}</a></h{level}>'
+        if text.startswith("<img "):
+            return self.picture(text)
+        if text.startswith("- "):
+            items = re.split(r"(?m)^- ", text)[1:]
+            if any(re.search(r"\n(?!  \S)|\n\s*- ", item.rstrip("\n")) for item in items):
+                raise Wrong(f"{self.path}: a list in a list, or a line that isn't indented, after {lines[0]!r}")
+            return "<ul>\n" + "\n".join(f"<li>{self.words(item)}</li>" for item in items) + "\n</ul>"
+        if text.startswith("|"):
+            rows = [[self.words(cell) for cell in line.strip().strip("|").split("|")] for line in lines if not re.fullmatch(r"[|\-: ]+", line)]
+            if len({len(row) for row in rows}) != 1:
+                raise Wrong(f"{self.path}: the rows of a table differ in length: {lines[0]!r}")
+            cells = "\n".join("<tr>" + "".join(f"<{'td' if i else 'th'}>{cell}</{'td' if i else 'th'}>" for cell in row) + "</tr>" for i, row in enumerate(rows))
+            return f'<div class="table"><table>\n{cells}\n</table></div>'
+        if re.match(r"[>#<+]|\d+[.)] |[*] |    ", text):
+            raise Wrong(f"{self.path}: {lines[0]!r}, which scripts/site_docs.py doesn't know")
+        return f"<p>{self.words(text)}</p>"
 
-    def where(self, page):
-        """What's over the title: the subject, and the doc that a chapter is of."""
-        up, steps = page.parent, []
-        while up:
-            steps.insert(0, f'<a href="{page.up}{up.folder}/">{up.title}</a>')
-            up = up.parent
-        subject = next((heading for heading, links in self.groups if (page.doc, "") in links), None)
-        if subject:
-            steps.insert(0, f'<a href="{page.up}docs/#{subject[2]}">{subject[3]}</a>')
-        return " <span>/</span> ".join(steps)
-
-    def around(self, page):
-        """The pages before and after this one."""
-        at, out = self.order.index(page), ""
-        for step, way, rel in ((-1, "Before this", "prev"), (1, "Next", "next")):
-            if 0 <= at + step < len(self.order):
-                to = self.order[at + step]
-                out += f'<a rel="{rel}" href="{page.up}{to.folder}/"><small>{way}</small> {to.title}</a>\n'
-        return out
-
-    def html(self, page, templates, version):
-        front = page.doc == FRONT
-        source = f"{menu.GITHUB}/blob/{self.tag}/{page.doc}{'#' + page.name if page.parent else ''}"
+    def html(self):
+        folder, about = PAGES[self.path]
+        contents = "".join(f'<li><a href="#{name}">{title}</a></li>\n' for name, title in self.headings)
         values = {
-            "TITLE": page.title, "NAME": html.escape(plain(page.title)), "FOLDER": page.folder, "UP": page.up, "STAMP": version,
-            "ABOUT": html.escape(ABOUT if front else page.about(200)), "VERSION": html.escape(self.tag.removeprefix("v")), "SOURCE": source,
-            "SIDE": self.side(page),
+            "TITLE": html.escape(self.title if "Ruin" in self.title else f"{self.title} with Ruin"), "ABOUT": html.escape(about), "FOLDER": folder, "UP": self.up, "CONTENTS": contents,
+            "BODY": self.body, "VERSION": html.escape(self.tag.removeprefix("v")), "SOURCE": f"{menu.GITHUB}/blob/{self.tag}/{self.path}",
         }  # fmt: skip
-        if front:
-            values["INTRO"], values["CARDS"] = self.front(page)
-        else:
-            values["BODY"], headings = self.body(page)
-            if page.chapters:
-                cards = "".join(f'<li><a href="{page.up}{c.folder}/">{c.title}</a><p>{html.escape(c.about(130))}</p></li>\n' for c in page.chapters)
-                values["BODY"] += f'\n<ul class="chapters">\n{cards}</ul>'
-            # What's on the page is beside it where there's room, and else over its text, closed.
-            contents = self.contents(headings)
-            inside = contents and f'<details class="inside"><summary>On this page</summary>{contents}</details>'
-            values |= {"CONTENTS": contents, "INSIDE": inside, "WHERE": self.where(page), "AROUND": self.around(page)}
         # In one pass, so that a document can say any of these words.
-        return re.sub(r"\{\{(" + "|".join(values) + r")\}\}", lambda m: values[m[1]], templates["front.html" if front else "page.html"])
+        return re.sub(r"\{\{(" + "|".join(values) + r")\}\}", lambda m: values[m[1]], PAGE)
 
-    def search(self):
-        """What the search looks in: for each page its folder and title, and each of its sections as [id, title, text]."""
-        out = []
-        for page in self.pages:
-            if page.doc in UNSEARCHED or page.doc == FRONT:
-                continue
-            sections = [["", "", ""]]
-            made, _ = self.body(page)
-            for piece in re.split(r"(?=<h[2-4] id=)", made):
-                if m := re.match(r'<h[2-4] id="([^"]+)"[^>]*>(.*?)</h[2-4]>', piece, re.S):
-                    sections.append([m[1], plain(m[2]), ""])
-                    piece = piece[m.end() :]
-                sections[-1][2] = " ".join(plain(re.sub(r"</(p|li|td|th|pre|h\d)>", " ", piece)).split())
-            out.append([page.folder, plain(page.title), plain(page.parent.title) if page.parent else "", sections])
-        return json.dumps(out, ensure_ascii=False, separators=(",", ":"))
+
+PAGE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{TITLE}}</title>
+<meta name="description" content="{{ABOUT}}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{TITLE}}">
+<meta property="og:description" content="{{ABOUT}}">
+<meta property="og:url" content="https://azazel-labs.github.io/Ruin/{{FOLDER}}/">
+<meta property="og:image" content="https://azazel-labs.github.io/Ruin/press/pictures/ruin-social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="{{UP}}press/icon/favicon.ico">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* The release notes' and press kit's cream, ink and tomato. */
+:root { color-scheme: light; --ground: #f3ede2; --sheet: #fffaf2; --ink: #141414; --quiet: #5f584d; --tomato: #ff4f2b; --line: #d9cfbc;
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace; }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 20px; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 500 17px/1.6 Inter, system-ui, sans-serif; }
+.page { max-width: 1080px; margin: 0 auto; padding: 48px 20px 80px; display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 0 60px; }
+main { min-width: 0; }
+h1, h2, h3, p, ul, pre { margin: 0; }
+h1 { font-size: clamp(38px, 7vw, 64px); line-height: 1.05; font-weight: 900; letter-spacing: -0.04em; margin-bottom: 22px; }
+h1 i { color: var(--tomato); font-style: normal; }
+h2 { font-size: 30px; line-height: 1.2; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 14px; }
+h3 { font-size: 21px; line-height: 1.3; font-weight: 800; letter-spacing: -0.01em; margin: 36px 0 10px; }
+h2 a, h3 a { text-decoration: none; }
+p, main ul { max-width: 68ch; margin-bottom: 16px; }
+main ul { padding-left: 22px; }
+li { margin-bottom: 7px; }
+li::marker { color: var(--tomato); }
+a { color: inherit; text-decoration-color: var(--tomato); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+a:hover { background: #ffc531; }
+:focus-visible { outline: 3px solid #2348ff; outline-offset: 3px; }
+code { font: 500 0.88em/1.5 var(--mono); background: #e6dcc9; border-radius: 5px; padding: 2px 5px; overflow-wrap: anywhere; }
+.code { position: relative; margin: 20px 0; }
+pre { background: #141414; color: #f3ede2; padding: 18px 20px; border-radius: 16px; overflow-x: auto; color-scheme: dark; scrollbar-color: #5f584d #141414; }
+pre code { font-size: 14.5px; line-height: 1.6; background: none; padding: 0; overflow-wrap: normal; font-variant-ligatures: none; }
+pre i { font-style: normal; }
+pre .c { color: #a89f90; } pre .s { color: #ffc531; } pre .k { color: #ff8d73; }
+.code button { position: absolute; top: 9px; right: 9px; font: 700 13px/1 Inter, system-ui, sans-serif; padding: 9px 12px; min-width: 66px;
+  border: 0; border-radius: 9px; background: #333; color: #f3ede2; cursor: pointer; }
+.code button:hover { background: #ffc531; color: var(--ink); }
+main > img { display: block; max-width: 100%; height: auto; margin: 24px 0; border-radius: 12px; border: 1px solid var(--line); }
+.table { overflow-x: auto; margin: 20px 0; background: var(--sheet); border: 1px solid var(--line); border-radius: 16px; }
+table { border-collapse: collapse; width: 100%; font-size: 16px; line-height: 1.5; }
+th, td { text-align: left; vertical-align: top; padding: 12px 18px; border-top: 1px solid var(--line); min-width: 130px; }
+tr:first-child > * { border-top: 0; }
+.about { margin: 64px 0 0; padding-top: 18px; border-top: 1px solid var(--line); font-size: 15px; color: var(--quiet); }
+aside { font-size: 15px; line-height: 1.4; }
+aside nav { position: sticky; top: 28px; }
+aside b { display: block; margin-bottom: 10px; }
+aside ul { list-style: none; padding: 0; }
+aside a { text-decoration: none; color: var(--quiet); }
+aside a:hover { color: var(--ink); }
+@media (max-width: 940px) { .page { grid-template-columns: minmax(0, 1fr); padding-top: 32px; } aside { display: none; } }
+@media (max-width: 600px) { body { font-size: 16px; } pre { padding: 16px; } pre code { font-size: 13px; }
+  table { font-size: 14px; } th, td { min-width: 0; padding: 10px; } }
+</style>
+</head>
+<body>
+<div class="page">
+<main>
+{{BODY}}
+<p class="about">This is about Ruin {{VERSION}}, the newest release. <a href="{{SOURCE}}">The same page on GitHub</a> takes corrections.</p>
+</main>
+<aside><nav aria-label="On this page"><b>On this page</b><ul>
+{{CONTENTS}}</ul></nav></aside>
+</div>
+<script>
+for (const block of document.querySelectorAll(".code")) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "Copy";
+  button.onclick = async () => {
+    let said = "Copied";
+    try { await navigator.clipboard.writeText(block.querySelector("code").textContent); } catch { said = "Can't copy"; }
+    button.textContent = said;
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  };
+  block.append(button);
+}
+</script>
+</body>
+</html>
+"""
 
 
 def newest(lines):
@@ -343,25 +269,24 @@ def git(*args):
     return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True)
 
 
-def build(site, tag, read, exists):
-    """Writes the pages of `tag`, whose files `read` gives as bytes. Gives what's wrong with their links, or None when it has no docs."""
-    if not exists(FRONT):
-        return None
-    docs = Docs(tag, lambda path: read(path).decode().replace("\r\n", "\n"), exists)
-    look = {file.name: file.read_text(encoding="utf-8") for file in (ROOT / "home/docs").iterdir()}
-    search = docs.search()
-    # In the addresses of what the pages share, so that a new page never gets an old one from the browser's cache.
-    version = hashlib.sha256((look["docs.css"] + look["docs.js"] + search).encode()).hexdigest()[:10]
-    for page in docs.pages:
-        folder = site / page.folder
+def build(site, tag, read):
+    """Writes the pages of `tag`, whose files `read` gives as bytes, or None for one it doesn't have. Whether it has them."""
+    texts = {path: read(path) for path in PAGES}
+    if not all(texts.values()):
+        return False
+    pages = [Page(path, text.decode().replace("\r\n", "\n"), tag, lambda p: read(p) is not None) for path, text in texts.items()]
+    for page in pages:
+        folder = site / PAGES[page.path][0]
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / "index.html").write_text(docs.html(page, look, version), encoding="utf-8", newline="\n")
-    for name, text in (("docs.css", look["docs.css"]), ("docs.js", look["docs.js"]), ("search.json", search)):
-        (site / "docs" / name).write_text(text, encoding="utf-8", newline="\n")
-    for picture in docs.pictures:
-        if exists(picture):
+        (folder / "index.html").write_text(page.html(), encoding="utf-8", newline="\n")
+        for picture in page.pictures:
             (site / "docs" / picture.split("/")[-1]).write_bytes(read(picture))
-    return sorted(set(docs.problems))
+    return True
+
+
+def here(path):
+    file = ROOT / path
+    return file.read_bytes() if file.is_file() else b"" if file.is_dir() else None
 
 
 def main():
@@ -370,25 +295,21 @@ def main():
     parser.add_argument("--newest", action="store_true", help="the docs as they're here, rather than the newest release's")
     args = parser.parse_args()
     if args.newest:
-        tag = "main"
-        read, exists = lambda path: (ROOT / path).read_bytes(), lambda path: (ROOT / path).exists()
+        tag, read = "main", here
     else:
         tag = "v" + newest(fetch.fetch(INDEX, "ruin-site-docs").decode().strip())
-        listed = git("ls-tree", "-r", "-t", "--name-only", f"refs/tags/{tag}")
-        if listed.returncode:
+        if git("rev-parse", "--verify", "--quiet", f"refs/tags/{tag}").returncode:
             sys.exit(f"crates.io has Ruin {tag[1:]}, and there's no {tag} here: git fetch --tags")
-        files = set(listed.stdout.decode().splitlines())
-        read, exists = lambda path: git("show", f"{tag}:{path}").stdout, files.__contains__
+
+        def read(path):
+            got = git("show", f"{tag}:{path}")
+            return None if got.returncode else got.stdout
+
     try:
-        problems = build(args.site, tag, read, exists)
+        there = build(args.site, tag, read)
     except Wrong as e:
         sys.exit(str(e))
-    if problems is None:
-        return print(f"{tag} is from before the docs for the site, so it has none")
-    print(*problems, sep="\n", end="\n" if problems else "")
-    print(f"{args.site}: the docs of {tag}")
-    if args.newest and problems:
-        sys.exit("Those links lead nowhere.")
+    print(f"{args.site}: the docs of {tag}" if there else f"{tag} is from before the docs for the site, so it has none")
 
 
 if __name__ == "__main__":

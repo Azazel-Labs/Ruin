@@ -59,7 +59,6 @@ New to Ruin? [Getting started](start.md) takes you from an empty folder to a win
 
 - [A map of the code](code-map.md): where things are, and what the words in it mean.
 - [Design](design.md): how it works inside, and why.
-- [How a hovered button is drawn](https://azazel-labs.github.io/Ruin/docs/hover/), step by step from the mouse to the screen.
 - [What's left of CSS](css-backlog.md), and [of tables](tables-plan.md).
 - [Contributing](../CONTRIBUTING.md), and [the careful review](careful-review.md) before a release.
 - [Changelog](../CHANGELOG.md), and [the one up to 0.199](changelog-0.1-0.199.md).
