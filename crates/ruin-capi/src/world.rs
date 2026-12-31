@@ -16,16 +16,12 @@
 //! Moving the camera or the panel changes the record alone: nothing of the page is uploaded again. docs/world.md has the
 //! whole of it.
 
-use std::sync::LazyLock;
-
-use ruin::packed::joined;
 use ruin::render::{Bend, SceneDepth, WORLD_ROWS, WORLD_VERTICES, WorldPanel, WorldPointer, WorldView};
 
 use crate::document::RuinDocument;
 use crate::ffi::{Fail, RuinChange, RuinStr, guard, put, with, with_change};
 use crate::records::RuinRun;
 use crate::render::{RuinCore, runs_of};
-use crate::shaders::END;
 
 /// The floats [`ruin_world_record`] writes: 14 rows of four.
 pub const RUIN_WORLD_FLOATS: u32 = 56;
@@ -51,7 +47,7 @@ fn bend_of(way: u32, degrees: f32) -> Result<Bend, Fail> {
 
 const _: () = assert!(RUIN_WORLD_FLOATS as usize == WORLD_ROWS * 4 && RUIN_WORLD_VERTICES == WORLD_VERTICES);
 
-static SHADER_HLSL: LazyLock<String> = LazyLock::new(|| joined(&[ruin::__packed!("../shaders/ruin_world.hlsl"), END]));
+const SHADER_HLSL: &str = concat!(include_str!("../shaders/ruin_world.hlsl"), "\0");
 
 /// A page's panel as a camera sees it, for [`ruin_world_record`]. The panel's own space is the page's pixels from its
 /// middle: x right, y down, and z out of the page toward its reader. Zeros mean none of a thing, so start from
@@ -299,7 +295,7 @@ pub unsafe extern "C" fn ruin_core_world_runs(
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_world_shader_hlsl() -> RuinStr {
-    guard(RuinStr::EMPTY, || Ok(RuinStr::of_terminated(SHADER_HLSL.as_str())))
+    guard(RuinStr::EMPTY, || Ok(RuinStr::of_terminated(SHADER_HLSL)))
 }
 
 /// Where a page's panel is in a scene, for [`ruin_world_trace`]: in the space of what it's attached to, whose origin is

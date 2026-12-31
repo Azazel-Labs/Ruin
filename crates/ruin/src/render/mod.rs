@@ -81,8 +81,6 @@ mod letters;
 mod moves;
 mod occlusion;
 mod overlay;
-#[doc(hidden)]
-pub mod parts;
 mod passes;
 mod passes3d;
 mod patch;

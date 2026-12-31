@@ -4,6 +4,9 @@
 //!
 //! Each stage is a module of its own, made of what it uses ([`of_stage`]): parsing takes three times the module's
 //! memory for a moment, the most a small program ever holds, and one stage after the other takes less than both at once.
+//!
+//! The text is put together from its parts here. Each constant in [`crate::render`] has all of it, 200 KB, and with those a
+//! program would carry it six times over.
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{
@@ -12,10 +15,19 @@ use std::sync::{
 };
 
 use crate::gpu::stages::of_stage;
-use crate::packed::{Packed, joined};
 use crate::paint::Blend;
-use crate::render::parts::*;
 use crate::render::shaders::Stage;
+
+const PAINT: &str = include_str!("../render/paint.wgsl");
+const PATHS: &str = include_str!("../render/paths.wgsl");
+const PAINT_WGPU: &str = include_str!("../render/paint_wgpu.wgsl");
+const WORLD: &str = include_str!("../render/world.wgsl");
+const WORLD_WGPU: &str = include_str!("../render/world_wgpu.wgsl");
+const ENABLE: &str = "enable wgpu_binding_array;\n";
+const ONE: &str = include_str!("../render/picture_one.wgsl");
+const MANY: &str = include_str!("../render/picture_many.wgsl");
+const IN_SRGB: &str = include_str!("../render/blend_srgb.wgsl");
+const IN_LINEAR: &str = include_str!("../render/blend_linear.wgsl");
 
 /// What a shader that draws pages reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,8 +76,8 @@ impl Shader {
         static PAINT_TEXTURES: Parsed = Parsed::in_textures(&[PAINT, PATHS, PAINT_WGPU, ONE, IN_SRGB]);
         static PAINT_TEXTURES_LINEAR: Parsed = Parsed::in_textures(&[PAINT, PATHS, PAINT_WGPU, ONE, IN_LINEAR]);
         static WORLD_TEXTURES: Parsed = Parsed::in_textures(&[PAINT, PATHS, WORLD, WORLD_WGPU, ONE, IN_LINEAR]);
-        static FX: Parsed = Parsed::new(&[Packed::plain(crate::fx::SHADER)]);
-        static FX_LINEAR: Parsed = Parsed::new(&[Packed::plain(crate::fx::SHADER_LINEAR)]);
+        static FX: Parsed = Parsed::new(&[crate::fx::SHADER]);
+        static FX_LINEAR: Parsed = Parsed::new(&[crate::fx::SHADER_LINEAR]);
         match (self, blend) {
             (Shader::Paint(Reads::Buffers), Blend::Srgb) => &PAINT_ONE,
             (Shader::Paint(Reads::Buffers), Blend::Linear) => &PAINT_ONE_LINEAR,
@@ -84,7 +96,7 @@ impl Shader {
 
 /// A shader's WGSL, in parts, and the modules parsed from it, once they've been asked for twice.
 pub(crate) struct Parsed {
-    parts: &'static [Packed],
+    parts: &'static [&'static str],
     /// Whether it reads its records from textures, which the parts read from buffers.
     in_textures: bool,
     #[cfg(not(target_arch = "wasm32"))]
@@ -113,7 +125,7 @@ impl Kept {
 }
 
 impl Parsed {
-    const fn new(parts: &'static [Packed]) -> Parsed {
+    const fn new(parts: &'static [&'static str]) -> Parsed {
         Parsed {
             parts,
             in_textures: false,
@@ -124,7 +136,7 @@ impl Parsed {
         }
     }
 
-    const fn in_textures(parts: &'static [Packed]) -> Parsed {
+    const fn in_textures(parts: &'static [&'static str]) -> Parsed {
         let mut parsed = Parsed::new(parts);
         parsed.in_textures = true;
         parsed
@@ -132,7 +144,7 @@ impl Parsed {
 
     /// Its WGSL, whole.
     pub(crate) fn wgsl(&self) -> String {
-        let wgsl = joined(self.parts);
+        let wgsl = self.parts.concat();
         match self.in_textures {
             true => crate::gpu::records::in_textures(&wgsl),
             false => wgsl,

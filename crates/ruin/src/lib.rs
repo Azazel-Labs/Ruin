@@ -179,8 +179,6 @@ pub use ruin_css::{Change, SetError};
 pub use ruin_layout::jobs;
 #[doc(inline)]
 pub use ruin_layout::layout;
-#[doc(hidden)]
-pub mod packed;
 pub mod render;
 pub mod shapes;
 #[doc(inline)]
@@ -206,9 +204,6 @@ pub mod gpu;
 
 #[cfg(feature = "components")]
 pub use ruin_macros::css;
-#[cfg(any(feature = "components", feature = "derive"))]
-#[doc(hidden)]
-pub use ruin_macros::packed as __pack;
 #[cfg(feature = "components")]
 #[doc(hidden)]
 pub use ruin_macros::page as __page;

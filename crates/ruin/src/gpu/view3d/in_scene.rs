@@ -5,8 +5,7 @@ use super::{Drawing, Shading3d, Shared3d, UNIFORMS_STEP, Views3d, spaced, unifor
 use crate::Change;
 use crate::gpu::release::Retired;
 use crate::gpu::{GpuPass, Renderer, timing};
-use crate::packed::{Packed, joined};
-use crate::render::{Call3d, Pass3d, RenderCore, SceneDepth, VIEW3D_SCENE_FLOATS, parts};
+use crate::render::{Call3d, Pass3d, RenderCore, SceneDepth, VIEW3D_SCENE_FLOATS, VIEW3D_SCENE_SHADER};
 
 /// The depth of the scene that a 3D view is laid over ([`Renderer::set_view3d_depth`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -67,7 +66,7 @@ impl Shared {
         });
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("ruin 3D over a scene"),
-            source: wgpu::ShaderSource::Wgsl(joined(&[parts::VIEW3D, Packed::plain("\n"), parts::VIEW3D_SCENE]).into()),
+            source: wgpu::ShaderSource::Wgsl(VIEW3D_SCENE_SHADER.into()),
         });
         let (hidden_layout, hidden) = match &shared.far.layouts {
             Some(far) => (far.hidden(device, views, &layout), "fs_hidden_in_scene"),
