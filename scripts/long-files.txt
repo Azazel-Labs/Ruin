@@ -20,6 +20,7 @@ table crates/ruin/src/bin/ruin/samples.rs sources
   806 crates/ruin-layout/src/flow/compute/block/children.rs perform_final_layout_on_in_flow_children
   569 crates/ruin-css/src/style/sheet.rs parse_any_sheet
   568 crates/ruin-css/src/style/cascade/cascader.rs made
+  561 crates/ruin-paint/src/paint/repaint.rs patch_with
   564 crates/ruin/src/render/cmd.rs cmd
   522 crates/ruin-layout/src/flow/compute/grid/mod.rs compute_grid_layout
   506 crates/ruin-layout/src/flow/compute/grid/alignment.rs align_and_position_item
@@ -27,7 +28,7 @@ table crates/ruin/src/bin/ruin/samples.rs sources
   465 crates/ruin/src/gpu/mod.rs draw_frame
   461 crates/ruin-layout/src/flow/compute/grid/track_sizing/intrinsic.rs resolve_intrinsic_track_sizes
   426 crates/ruin-paint/src/paint/cpu.rs render
-  396 crates/ruin-paint/src/paint/media.rs attach_tracks
+  398 crates/ruin-paint/src/paint/media.rs attach_tracks
   394 crates/ruin-layout/src/flow/compute/block.rs compute_inner
   370 crates/ruin-layout/src/flow/compute/oof.rs place_oof_box
   346 crates/ruin-layout/src/flow/compute/grid/lanes.rs compute_grid_lanes_layout
@@ -56,7 +57,7 @@ table crates/ruin/src/bin/ruin/samples.rs sources
   214 crates/ruin-layout/src/flow/compute/flexbox/column.rs compute_plain_column
   214 crates/ruin-layout/src/layout/boxes/table.rs table_layout
   214 crates/ruin-paint/src/paint/builder.rs rebuild_here
-  214 crates/ruin/src/document/open.rs read
+  217 crates/ruin/src/document/open.rs read
   214 crates/ruin/src/im/dock_side.rs dock_sides
   211 crates/ruin-paint/src/paint/list.rs scaled
   210 crates/ruin-css/src/style/values/parse.rs gradient

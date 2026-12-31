@@ -45,7 +45,7 @@ work first. An update tries the cheapest that fits.
 |---|---|---|
 | **recolor** | Only colors changed: they're written over the old, and nothing is drawn again. | `recolor.rs` |
 | **scroll** | A scroll container moved: one transform is written. | `repaint.rs` |
-| **patch** (or repaint) | What changed draws as many commands as it did: they're written over the old. | `repaint.rs`, `repaint/` |
+| **patch** (or repaint) | What changed draws as many commands as it did: they're written over the old. | `repaint.rs` |
 | **slide** | A container scrolled so far that other children are in view: those come in and the rest go. | `splice.rs` |
 | **splice** | Boxes or texts came or went: their commands are put in or cut, and the rest are renumbered. | `splice.rs` |
 

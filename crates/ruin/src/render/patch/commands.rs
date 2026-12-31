@@ -2,13 +2,13 @@
 
 use super::*;
 
-/// A command that may have changed: which of the list's it is, and what it drew.
+/// A command that may have changed: which of the list's it is, and what it drew. It's made for each, so it only borrows.
 #[derive(Clone, Copy)]
 struct Changed<'a> {
     list: &'a DisplayList,
     i: usize,
     cmd: &'a Cmd,
-    rec: CmdRecord,
+    rec: &'a CmdRecord,
 }
 
 /// What tells a glyph run from the one it was, as its record keeps it: nothing, for another command.
@@ -71,8 +71,19 @@ impl RenderCore {
         if !self.backdrops_through.is_empty() && self.reshape_backdrop(list, i, &mut p.b.clips, &mut p.clip_writes) {
             return Ok(());
         }
-        let one = Changed { list, i, cmd, rec };
-        if self.patch_record(p, one)? || self.recolor_box(p, one) {
+        let one = Changed {
+            list,
+            i,
+            cmd,
+            rec: &rec,
+        };
+        // Text and boxes first, as most commands are one of the two.
+        let patched = match cmd {
+            Cmd::Glyphs { .. } => false,
+            Cmd::Fill { .. } | Cmd::Border { .. } => self.recolor_box(p, one),
+            _ => self.patch_record(p, one)?,
+        };
+        if patched {
             return Ok(());
         }
         let run = RunKey::of(one);
@@ -84,7 +95,6 @@ impl RenderCore {
 
     /// Patches a command that opens or closes something, or that a host draws, in the records it has of its own. Says
     /// whether it's one: anything else draws instances.
-    #[inline]
     fn patch_record(&mut self, p: &mut Patching, one: Changed<'_>) -> Result<bool, RenderFallback> {
         let Changed { list, i, cmd, rec } = one;
         match cmd {
@@ -300,9 +310,7 @@ impl RenderCore {
                     p.deep_from = p.deep_from.min(k);
                 }
             }
-            _ => {
-                return Err(RenderFallback::TransformHoldsPass);
-            }
+            _ => return Err(RenderFallback::TransformHoldsPass),
         }
         Ok(())
     }
@@ -332,9 +340,7 @@ impl RenderCore {
                 h.shape = *shape;
                 h.bounds = b;
             }
-            _ => {
-                return Err(RenderFallback::HostChanged);
-            }
+            _ => return Err(RenderFallback::HostChanged),
         }
         Ok(())
     }
@@ -368,9 +374,7 @@ impl RenderCore {
                 e.call = call.clone();
                 (h.shape, h.bounds) = (shape, bounds);
             }
-            _ => {
-                return Err(RenderFallback::HostChanged);
-            }
+            _ => return Err(RenderFallback::HostChanged),
         }
         Ok(())
     }
@@ -510,9 +514,7 @@ fn patch_projection(p: &mut Patching, one: Changed<'_>, h: &vector::Projective) 
             p.xforms_from = p.xforms_from.min(k);
             p.deep_from = p.deep_from.min(k);
         }
-        _ => {
-            return Err(RenderFallback::Outgrown);
-        }
+        _ => return Err(RenderFallback::Outgrown),
     }
     Ok(())
 }
@@ -533,7 +535,8 @@ fn recolor_run(p: &mut Patching, one: Changed<'_>, run: &RunKey) -> bool {
     // It may start or stop following a transition too (see `tag`).
     let track = track_of(list, i) << 16;
     let (mut recolored, mut retagged) = (false, false);
-    for (h, c) in p.b.hot[range.clone()].iter_mut().zip(&mut p.b.colors[range]) {
+    let Build { hot, colors, .. } = &mut p.b;
+    for (h, c) in hot[range.clone()].iter_mut().zip(&mut colors[range]) {
         let kind = (h.kind & KIND) | track;
         retagged |= kind != h.kind;
         h.kind = kind;
