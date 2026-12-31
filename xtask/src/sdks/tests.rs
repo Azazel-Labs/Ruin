@@ -105,7 +105,11 @@ fn the_workflows_use_the_same_versions() {
     let bindgen = format!("wasm-bindgen@{}", wanted("wasm-bindgen"));
     for file in ["ci.yml", "careful.yml", "pages.yml"] {
         let text = read(&format!(".github/workflows/{file}"));
-        for line in text.lines().filter(|l| l.contains("wasm-bindgen@")) {
+        // (One that's read from the commit's own Cargo.lock is the commit's.)
+        for line in text
+            .lines()
+            .filter(|l| l.contains("wasm-bindgen@") && !l.contains("wasm-bindgen@${{"))
+        {
             assert!(line.contains(&bindgen), "{file} has {line}, not {bindgen}");
         }
     }
