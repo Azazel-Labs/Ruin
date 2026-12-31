@@ -65,7 +65,7 @@ impl Voyages {
                 place.name
             );
         }
-        let html = include_str!("../page.html").replace("{{cards}}", &cards);
+        let html = include_str!("../page.html").replace("{cards}", &cards);
         let mut doc = Document::from_html("page.html", &html);
         doc.claim_look("postcard");
         doc.set_event_log(true);
@@ -74,9 +74,9 @@ impl Voyages {
         let cards: Vec<NodeId> = (0..PLACES.len()).map(|i| node(&format!("card{i}"))).collect();
         let postcards = PLACES.iter().map(|place| {
             let html = include_str!("../card.html")
-                .replace("{{art}}", place.art)
-                .replace("{{name}}", place.name)
-                .replace("{{far}}", place.far);
+                .replace("{art}", place.art)
+                .replace("{name}", place.name)
+                .replace("{far}", place.far);
             (Document::from_html("card.html", &html), Screen::new(CARD))
         });
         let mut voyages = Voyages {

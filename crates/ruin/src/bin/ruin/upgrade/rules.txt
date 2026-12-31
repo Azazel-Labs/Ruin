@@ -1,6 +1,7 @@
 # What each release gave another name, or changed so that a project has to, for `ruin upgrade`. The notes in changes/ say
 # it, as `<!-- upgrade: ... -->`, and `python scripts/changes.py --rules` writes it here: don't edit this by hand.
 ## next
+with brace-bindings
 about files py: in Python, a handler or function that a page calls gets your own object now, no dict made of it: write `item.name` for a dataclass or an object where it says `item["name"]`, and take a copy of a dict or list before changing one that isn't meant to change the page
 ## 0.219.0
 code name ruin_core_set_image_atlas_budget is ruin_core_set_image_budget

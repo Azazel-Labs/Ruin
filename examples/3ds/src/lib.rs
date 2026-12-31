@@ -98,8 +98,8 @@ impl Satchel {
                 item.count
             );
         }
-        let front = include_str!("../pages/front.html").replace("{{art}}", &art);
-        let touch = include_str!("../pages/touch.html").replace("{{slots}}", &slots);
+        let front = include_str!("../pages/front.html").replace("{art}", &art);
+        let touch = include_str!("../pages/touch.html").replace("{slots}", &slots);
         let mut satchel = Satchel {
             back: Page::new("back.html", include_str!("../pages/back.html"), (TOP.0 + SPARE, TOP.1)),
             front: Page::new("front.html", &front, TOP),

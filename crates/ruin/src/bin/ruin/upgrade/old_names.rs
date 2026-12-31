@@ -10,7 +10,11 @@ use super::{RULES, markup};
 
 /// A warning, `old-name`, for each place in `doc`'s page and style sheets where `ruin upgrade` would write a new name.
 pub(crate) fn old_names(doc: &Document) -> Vec<Diagnostic> {
-    let mut rules = rules::rules(RULES, None).expect("the rules read, as a test says");
+    with_rules(doc, RULES)
+}
+
+pub(super) fn with_rules(doc: &Document, text: &'static str) -> Vec<Diagnostic> {
+    let mut rules = rules::rules(text, None).expect("the rules read, as a test says");
     rules.retain(|r| !matches!(r.kind, Kind::About | Kind::Files | Kind::With | Kind::Name));
     let is = |name: &str, ending: &str| name.to_ascii_lowercase().ends_with(ending);
     let mut controls = Controls::default();
