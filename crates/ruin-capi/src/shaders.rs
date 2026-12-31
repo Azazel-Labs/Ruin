@@ -20,19 +20,36 @@
 
 use std::sync::LazyLock;
 
+use ruin::packed::{Packed, joined};
+use ruin::render::parts;
+
 use crate::ffi::{RuinStr, guard};
 
+/// What a string for C ends with.
+pub(crate) const END: Packed = Packed::plain("\0");
+
 /// Paint shader sources, each with a NUL byte after it.
-static SHADER: LazyLock<String> = LazyLock::new(|| format!("{}\0", ruin::render::SHADER));
-static SHADER_CORE: LazyLock<String> = LazyLock::new(|| format!("{}\0", ruin::render::SHADER_CORE));
-const SHADER_HLSL: &str = concat!(include_str!("../shaders/ruin_paint.hlsl"), "\0");
-const SHADER_HLSL_BINDINGS: &str = concat!(include_str!("../shaders/ruin_paint_bindings.hlsl"), "\0");
+static SHADER: LazyLock<String> = LazyLock::new(|| {
+    joined(&[
+        parts::PAINT,
+        parts::PATHS,
+        parts::PAINT_WGPU,
+        parts::ONE,
+        parts::IN_SRGB,
+        END,
+    ])
+});
+static SHADER_CORE: LazyLock<String> = LazyLock::new(|| joined(&[parts::PAINT, parts::PATHS, END]));
+static SHADER_HLSL: LazyLock<String> = LazyLock::new(|| joined(&[ruin::__packed!("../shaders/ruin_paint.hlsl"), END]));
+static SHADER_HLSL_BINDINGS: LazyLock<String> =
+    LazyLock::new(|| joined(&[ruin::__packed!("../shaders/ruin_paint_bindings.hlsl"), END]));
 
 /// Effect shader sources, each with a NUL byte after it.
 static FX_SHADER: LazyLock<String> = LazyLock::new(|| format!("{}\0", ruin::fx::SHADER));
 static FX_SHADER_CORE: LazyLock<String> = LazyLock::new(|| format!("{}\0", ruin::fx::SHADER_CORE));
-const FX_SHADER_HLSL: &str = concat!(include_str!("../shaders/ruin_fx.hlsl"), "\0");
-const FX_SHADER_HLSL_BINDINGS: &str = concat!(include_str!("../shaders/ruin_fx_bindings.hlsl"), "\0");
+static FX_SHADER_HLSL: LazyLock<String> = LazyLock::new(|| joined(&[ruin::__packed!("../shaders/ruin_fx.hlsl"), END]));
+static FX_SHADER_HLSL_BINDINGS: LazyLock<String> =
+    LazyLock::new(|| joined(&[ruin::__packed!("../shaders/ruin_fx_bindings.hlsl"), END]));
 
 fn source(s: &'static str) -> RuinStr {
     guard(RuinStr::EMPTY, || Ok(RuinStr::of_terminated(s)))
@@ -57,7 +74,7 @@ pub extern "C" fn ruin_shader_wgsl_core() -> RuinStr {
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_shader_hlsl() -> RuinStr {
-    source(SHADER_HLSL)
+    source(SHADER_HLSL.as_str())
 }
 
 /// HLSL bindings for [`ruin_shader_hlsl`] (`ruin_paint_bindings.hlsl`): the records bound as the wgpu renderer
@@ -65,7 +82,7 @@ pub extern "C" fn ruin_shader_hlsl() -> RuinStr {
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_shader_hlsl_bindings() -> RuinStr {
-    source(SHADER_HLSL_BINDINGS)
+    source(SHADER_HLSL_BINDINGS.as_str())
 }
 
 /// The effect shader in WGSL, whole, for [`RUIN_ITEM_EFFECT`](crate::records::RUIN_ITEM_EFFECT).
@@ -86,7 +103,7 @@ pub extern "C" fn ruin_fx_shader_wgsl_core() -> RuinStr {
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_fx_shader_hlsl() -> RuinStr {
-    source(FX_SHADER_HLSL)
+    source(FX_SHADER_HLSL.as_str())
 }
 
 /// HLSL binding for [`ruin_fx_shader_hlsl`] (`ruin_fx_bindings.hlsl`): its uniform at register b0, and the
@@ -94,5 +111,5 @@ pub extern "C" fn ruin_fx_shader_hlsl() -> RuinStr {
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_fx_shader_hlsl_bindings() -> RuinStr {
-    source(FX_SHADER_HLSL_BINDINGS)
+    source(FX_SHADER_HLSL_BINDINGS.as_str())
 }

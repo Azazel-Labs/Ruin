@@ -57,10 +57,12 @@ use ruin::Change;
 use std::ops::Range;
 use std::sync::LazyLock;
 
+use ruin::packed::joined;
 use ruin::render::{Call3d, Passes3d, Pipeline3d, RenderCore};
 
 use crate::ffi::{RuinChange, RuinStr, guard, put, with, with_change};
 use crate::render::RuinCore;
+use crate::shaders::END;
 
 /// The floats of a call's uniforms ([`ruin_core_uniforms3d`]).
 pub const RUIN_UNIFORMS3D_FLOATS: u32 = 40;
@@ -377,8 +379,8 @@ pub unsafe extern "C" fn ruin_core_buffer_drops3d(core: *mut RuinCore, count: *m
 }
 
 /// 3D views' shader sources, each with a NUL byte after it.
-static SHADER: LazyLock<String> = LazyLock::new(|| format!("{}\0", ruin::render::VIEW3D_SHADER));
-const SHADER_HLSL: &str = concat!(include_str!("../shaders/ruin_view3d.hlsl"), "\0");
+static SHADER: LazyLock<String> = LazyLock::new(|| joined(&[ruin::render::parts::VIEW3D, END]));
+static SHADER_HLSL: LazyLock<String> = LazyLock::new(|| joined(&[ruin::__packed!("../shaders/ruin_view3d.hlsl"), END]));
 
 /// The shader that draws 3D views, in WGSL, whole. Valid for as long as the library is loaded, and NUL-terminated.
 #[unsafe(no_mangle)]
@@ -391,5 +393,5 @@ pub extern "C" fn ruin_view3d_shader_wgsl() -> RuinStr {
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_view3d_shader_hlsl() -> RuinStr {
-    guard(RuinStr::EMPTY, || Ok(RuinStr::of_terminated(SHADER_HLSL)))
+    guard(RuinStr::EMPTY, || Ok(RuinStr::of_terminated(SHADER_HLSL.as_str())))
 }

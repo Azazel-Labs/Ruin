@@ -15,6 +15,8 @@ pub mod grapheme;
 #[doc(hidden)]
 pub mod hash;
 #[doc(hidden)]
+pub mod packed;
+#[doc(hidden)]
 pub mod sort;
 pub mod style;
 mod when;

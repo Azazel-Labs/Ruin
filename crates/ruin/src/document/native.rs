@@ -1,7 +1,10 @@
 //! The native style: one style sheet a page links to as `ruin:native`, which has the look of the system the page is
 //! on. The page's markup is the same everywhere; the sheet under it is the system's.
+use std::sync::OnceLock;
+
 use super::*;
 use crate::Change;
+use crate::packed::{Packed, joined};
 use crate::style::values::Color;
 
 /// What a page links to for the native style: `<link rel="stylesheet" href="ruin:native">`.
@@ -111,15 +114,18 @@ impl Platform {
 /// The native style's sheet on `platform`: where things go, then the system's look, or a neutral one
 /// where Ruin can't tell the system.
 fn sheet(platform: Option<Platform>) -> &'static str {
-    match platform {
-        Some(Platform::Ios) => concat!(include_str!("native/base.css"), include_str!("native/ios.css")),
-        Some(Platform::Android) => concat!(include_str!("native/base.css"), include_str!("native/material.css")),
-        Some(Platform::Windows) => concat!(include_str!("native/base.css"), include_str!("native/windows.css")),
-        Some(Platform::MacOs) => concat!(include_str!("native/base.css"), include_str!("native/macos.css")),
-        Some(Platform::Linux) => concat!(include_str!("native/base.css"), include_str!("native/adwaita.css")),
-        Some(Platform::Kde) => concat!(include_str!("native/base.css"), include_str!("native/breeze.css")),
-        None => concat!(include_str!("native/base.css"), include_str!("native/plain.css")),
-    }
+    static TEXTS: [OnceLock<String>; 7] = [const { OnceLock::new() }; 7];
+    const BASE: Packed = crate::__packed!("native/base.css");
+    let (at, look) = match platform {
+        Some(Platform::Ios) => (0, crate::__packed!("native/ios.css")),
+        Some(Platform::Android) => (1, crate::__packed!("native/material.css")),
+        Some(Platform::Windows) => (2, crate::__packed!("native/windows.css")),
+        Some(Platform::MacOs) => (3, crate::__packed!("native/macos.css")),
+        Some(Platform::Linux) => (4, crate::__packed!("native/adwaita.css")),
+        Some(Platform::Kde) => (5, crate::__packed!("native/breeze.css")),
+        None => (6, crate::__packed!("native/plain.css")),
+    };
+    TEXTS[at].get_or_init(|| joined(&[BASE, look]))
 }
 
 /// Whether a `link`'s `href` names a sheet of Ruin's own.
