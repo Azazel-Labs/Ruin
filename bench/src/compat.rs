@@ -37,6 +37,7 @@ fn missing_ruin(scene: Scene) -> Option<&'static str> {
         }
         Scene::Hud if !cfg!(ruin_hud) => Some("no game HUD sample (examples/rust/hud_demo.rs)"),
         Scene::Gizmos if !cfg!(ruin_gizmos) => Some("no gizmos in 3D views (ruin::view3d::gizmo)"),
+        Scene::Layers if !cfg!(ruin_layers) => Some("no layers kept between frames (RenderCore::passes_changed)"),
         Scene::Effects if !cfg!(ruin_effects) => {
             Some("no registered effects with transitioning inputs (Document::register_effect)")
         }

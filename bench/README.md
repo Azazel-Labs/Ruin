@@ -47,7 +47,8 @@ updates 30 such panels, as an app that builds many documents does. Four compare 
 200 rows of 8 numbers: `table-start` and `grid-start` go from nothing to the first frame, `table-cell` and `grid-cell`
 change one cell's number every frame. `gizmos` is a level editor's viewport ([`src/gizmos.rs`](src/gizmos.rs)), drawn again each
 frame while one of its handles is dragged: 300 handles, 20 gizmos that move, rotate and scale, 50 radii, a grid and 1,000 lines.
-`hover-recorded` is Hover while its frames are recorded, as the inspector's Record
+`layers` is a clock over 200 see-through cards, each drawn into a layer of its own, where the clock and one card's number
+change every frame: what a host does before it draws, up to asking which layers it may keep. `hover-recorded` is Hover while its frames are recorded, as the inspector's Record
 does: what it takes over `hover` is what recording costs (with `--stages`, `costs` and `record`). `document` scrolls a
 document of 1,000 sections of text whose sections have `content-visibility: auto`, and `open-document` goes from nothing
 to its first frame; `document-whole` and `open-document-whole` do the same without it.

@@ -67,6 +67,10 @@ pub enum Scene {
     /// A level editor's viewport ([`crate::gizmos`]): [`crate::gizmos::POINTS`] handles, a gizmo and lines, drawn again
     /// each frame while one handle is dragged. Ruin's only, run only when asked for by key.
     Gizmos,
+    /// [`LAYERS`] see-through cards, each kept in a layer of its own, under a clock and with one card's number changing
+    /// every frame: what a host does before it draws, up to asking which layers it may keep
+    /// (`RenderCore::passes_changed`). Ruin's only, run only when asked for by key.
+    Layers,
     /// [`Scene::Hover`] while its frames are recorded, as the inspector's Record does: each frame's costs are counted
     /// and it's recorded, by a recorder that's full from the first. Ruin's only, run only when asked for by key.
     HoverRecorded,
@@ -104,6 +108,7 @@ pub const RUIN_ONLY: &[Scene] = &[
     Scene::GridStart,
     Scene::GridCell,
     Scene::Gizmos,
+    Scene::Layers,
     Scene::HoverRecorded,
     Scene::Document { skips: true },
     Scene::Document { skips: false },
@@ -136,6 +141,7 @@ impl Scene {
             Scene::GridStart => "grid-start",
             Scene::GridCell => "grid-cell",
             Scene::Gizmos => "gizmos",
+            Scene::Layers => "layers",
             Scene::HoverRecorded => "hover-recorded",
             Scene::Document { skips: true } => "document",
             Scene::Document { skips: false } => "document-whole",
@@ -168,6 +174,7 @@ impl Scene {
             Scene::GridStart => "Grid start",
             Scene::GridCell => "Grid cell",
             Scene::Gizmos => "Gizmos",
+            Scene::Layers => "Layers",
             Scene::HoverRecorded => "Hover recorded",
             Scene::Document { skips: true } => "Document",
             Scene::Document { skips: false } => "Document whole",
@@ -191,7 +198,7 @@ impl Scene {
             | Scene::GridStart
             | Scene::OpenDocument { .. } => (1, 1),
             Scene::Restyle | Scene::Resize => (4, 2),
-            Scene::LiveNumbers | Scene::TableCell | Scene::GridCell => (6, 3),
+            Scene::LiveNumbers | Scene::TableCell | Scene::GridCell | Scene::Layers => (6, 3),
             Scene::Feed => (20, 10),
             Scene::Hover
             | Scene::HoverRecorded
@@ -612,6 +619,41 @@ pub fn table_html() -> String {
         html.push_str("</tr>");
     }
     html.push_str("</tbody></table></body></html>");
+    html
+}
+
+/// The layers scene's cards, each isolated and see-through as a whole, so it's drawn into a layer of its own.
+pub const LAYERS: usize = 200;
+
+/// Number `i` of the layers scene at frame `frame`, always five digits long, as a clock's or a score's text keeps its
+/// length: one that grows may have the page's records made again.
+pub fn five_digits(i: usize, frame: usize, out: &mut String) {
+    out.clear();
+    let _ = write!(out, "{}", 10_000 + (i * 7919 + frame * 104_729) % 90_000);
+}
+
+/// A clock over a grid of [`LAYERS`] of the dashboard's cards, each a layer.
+pub fn layers_html() -> String {
+    let mut html = format!(
+        r#"<html><head><style>{THEME}
+        #clock {{ margin: 8px; width: 200px }}
+        .grid {{ display: grid; grid-template-columns: repeat({CARD_COLUMNS}, 1fr); gap: 8px; padding: 8px }}
+        .card {{ background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px;
+                 isolation: isolate; opacity: 0.8 }}
+        .label {{ margin: 0; color: var(--muted); font-size: 11px }}
+        .value {{ margin: 2px 0 6px; font-size: 18px; font-weight: 700 }}
+        </style></head><body><p id="clock">10000</p><div class="grid">"#
+    );
+    let mut v = String::new();
+    for i in 0..LAYERS {
+        five_digits(i, 0, &mut v);
+        let _ = write!(
+            html,
+            r#"<div class="card"><p class="label">{}</p><p class="value">{v}</p></div>"#,
+            label(i)
+        );
+    }
+    html.push_str("</div></body></html>");
     html
 }
 

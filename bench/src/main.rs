@@ -31,6 +31,8 @@ mod hud;
 #[cfg(ruin_im)]
 mod im_scenes;
 mod imgui_scenes;
+#[cfg(ruin_layers)]
+mod layers;
 mod rendered;
 mod ruin_scenes;
 mod scenes;

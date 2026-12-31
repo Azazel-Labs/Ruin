@@ -182,6 +182,11 @@ fn open(scene: Scene) -> Result<(Document, Viewport), String> {
             doc("gizmos.html", crate::gizmos::HTML),
             viewport(WIDTH, crate::gizmos::HEIGHT),
         ),
+        #[cfg(ruin_layers)]
+        Scene::Layers => (
+            doc("layers.html", &crate::scenes::layers_html()),
+            viewport(WIDTH, crate::layers::HEIGHT),
+        ),
         Scene::Scrolling => (doc("rows.html", &rows_html()), viewport(WIDTH, LIST_HEIGHT)),
         Scene::Document { skips } | Scene::OpenDocument { skips } => (
             doc("document.html", &document_html(skips)),
@@ -714,6 +719,12 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
                     }
                 },
             )
+        }
+        #[cfg(ruin_layers)]
+        Scene::Layers => {
+            let (mut doc, at) = opened(scene);
+            let mut host = crate::layers::Host::new(&mut doc, at);
+            measure_with(frames, |i| host.frame(&mut doc, at, i), &mut submit)
         }
         Scene::Resize => {
             let (mut doc, _) = opened(scene);

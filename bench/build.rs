@@ -39,6 +39,7 @@
 //! - `ruin_load_links_with`: `Document::load_links_with`, linked sheets read from the host.
 //! - `ruin_change`: setters that answer with a `Change`; before, one that can fail returned a `Result`.
 //! - `ruin_gizmos`: `ruin::view3d::gizmo`, handles in a 3D view.
+//! - `ruin_layers`: `RenderCore::passes_changed`, which layers draw what they drew, for a host to keep.
 //! - `ruin_recorder`: `ruin::render::FrameRecorder`, a page's last frames recorded with what each cost.
 //! - `ruin_cost_source`: it takes a `CostSource` for where the costs are from; before, a `bool`.
 //!
@@ -201,6 +202,12 @@ fn main() {
             doc("pub fn set_animation(&mut self, src: &str, json: &str) -> Change<"),
         ),
         ("ruin_gizmos", has("pub struct GizmoFrame<")),
+        (
+            "ruin_layers",
+            paint.contains("pub fn patch_scaled(")
+                && has("pub fn passes_changed(&mut self) -> &[bool]")
+                && has("pub fn patch(&mut self, list: &DisplayList, ranges: &[Range<usize>], engine: &mut dyn GlyphSource) -> bool"),
+        ),
         (
             "ruin_recorder",
             has("pub struct FrameRecorder")
