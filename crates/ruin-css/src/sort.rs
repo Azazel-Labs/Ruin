@@ -7,6 +7,8 @@
 
 use std::cmp::Ordering;
 use std::ops::Range;
+// By name, as the core for small devices has this file too, and no prelude with it.
+use std::vec::Vec;
 
 /// How long a list may be for the short loop to be the quickest: the standard library's own number.
 const SHORT: usize = 20;

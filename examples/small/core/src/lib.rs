@@ -10,6 +10,8 @@ extern crate std as host;
 // What the layout code finds by the name `std`.
 #[macro_use]
 extern crate ruin_small_std as std;
+// And by the name `ruin_css`: how it sorts short lists.
+extern crate self as ruin_css;
 
 mod area;
 /// Draws a page in 16-bit colors, for the many screens that take those.
@@ -24,6 +26,9 @@ mod flow;
 /// What `ruin-small-inspect` on a computer asks of the page, for builds that aren't shipped.
 #[cfg(feature = "inspect")]
 pub mod inspect;
+#[doc(hidden)]
+#[path = "../../../../crates/ruin-css/src/sort.rs"]
+pub mod sort;
 mod tree;
 
 pub use area::Area;
