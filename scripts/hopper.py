@@ -33,6 +33,9 @@ FIRST = ("scripts/changes.py --check", "scripts/locks.py", "scripts/long-files.p
          "scripts/careful/best.py check", "scripts/llms.py", "examples/godot/csharp.py --check")
 # What only a change of these files can make fail, where a check takes longer than the others.
 ONLY = {"scripts/locks.py": re.compile(r"(^|/)(Cargo\.(toml|lock)|\.cargo/[^/]+)$|^scripts/locks\.py$")}
+# A line in a commit's message that credits an AI for it. People who wrote a commit together may be named.
+CREDIT = re.compile(r"^\W*(co-authored-by:.*\b(claude|anthropic|codex|openai|copilot|cursor|gemini|devin)\b|(claude|codex)-session:"
+                    r"|(co-)?(generated|written|authored|made) (with|by) \W*(claude|codex|copilot|cursor|gemini|devin)\b).*$", re.I | re.M)
 
 
 def jobs_of(repo, run):
@@ -415,6 +418,10 @@ def check_in(root, also=()):
         mine = changes.git("rev-list", "--reverse", "origin/hopper..HEAD", root=root).split()
         if not mine:
             sys.exit("The hopper has all of this already")
+        for c in mine:
+            if credit := CREDIT.search(changes.git("log", "-1", "--format=%B", c, root=root)):
+                sys.exit(f"{c[:8]} credits an AI, and Ruin's commits don't (AGENTS.md, Commits). Take this line out of its message "
+                         f"(git commit --amend for the newest, git rebase --interactive for others): {credit[0].strip()}")
         files = changes.git("diff", "--name-only", "origin/hopper", "HEAD", root=root).splitlines()
         for script in FIRST:
             if script in ONLY and not any(map(ONLY[script].search, files)):

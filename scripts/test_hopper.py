@@ -587,6 +587,19 @@ class Back(Repos):
             self.lands()
         self.assertEqual(self.git("rev-parse", "other"), mine)
 
+    def test_a_commit_that_credits_an_ai_stays_out(self):
+        self.write("a.txt", "1\n")
+        self.commit("A button\n\nCo-Authored-By: Claude Opus <noreply@anthropic.com>")
+        with self.assertRaisesRegex(SystemExit, "credits an AI.*Co-Authored-By: Claude"):
+            self.lands()
+        for line in ("Claude-Session: https://claude.ai/code/x", "\U0001f916 Generated with [Claude Code](https://claude.ai/code)"):
+            self.assertRegex(f"A button\n\n{line}\n", hopper.CREDIT)
+        for line in ("Co-authored-by: Ada <ada@example.com>", "The header is generated with cargo", "Claude reads llms.txt",
+                     "`cursor: pointer` is drawn", "Written by hand, with the cursor over it"):
+            self.assertNotRegex(f"A button\n\n{line}\n", hopper.CREDIT)
+        self.git("commit", "--quiet", "--amend", "-m", "A button\n\nCo-authored-by: Ada <ada@example.com>")
+        self.assertEqual(self.lands(), self.git("rev-parse", "HEAD"))
+
 
 class Release(Repos):
     def test_a_release_thats_out_comes_back(self):
