@@ -107,3 +107,27 @@ class Chart(unittest.TestCase):
         labels = [node.text for node in chart.findall("{*}text")]
         self.assertIn("0.75 µs", labels)
         self.assertNotIn("13 µs", labels)
+
+    def test_multiplier_colors_are_consistent_and_only_winners_have_badges(self):
+        libraries = ["ruin-cpu", "imgui-wgpu", "egui-wgpu", "rmlui-gl3", "thorvg-sw"]
+        rows = [{"scene": scene, "backend": lib, "complete_us": us, "completed": 120}
+                for scene, times in [("hover", [1, 1.1, 2, 10, 100]), ("scroll", [2, 2, 4, 20, 60000])]
+                for lib, us in zip(libraries, times)]
+        self.store("0.219.0", {}, software={"1x": {"results": rows}})
+        for name in ("completed.svg", "completed-dark.svg"):
+            root = ET.parse(self.data / name)
+            labels = [n for n in root.findall("{*}text") if n.text.endswith("×")]
+            self.assertEqual([n.text for n in labels],
+                             ["1×", "1.1×", "2×", "10×", "100×", "1×", "1×", "2×", "10×", "30,000×"])
+            colors = [n.get("fill") for n in labels]
+            self.assertEqual(len(set(colors[1:5])), 4)
+            self.assertEqual(colors[2:5], colors[7:])  # The outlier saturates without rescaling the row.
+            self.assertEqual(labels[4].get("font-weight"), "700")
+            badges = [n for n in root.findall("{*}rect") if n.get("width") != "100%"]
+            self.assertEqual(len(badges), 3)
+            for label in labels:
+                x, y = float(label.get("x")), float(label.get("y"))
+                covered = any(float(r.get("x")) <= x <= float(r.get("x")) + float(r.get("width"))
+                              and float(r.get("y")) <= y <= float(r.get("y")) + float(r.get("height"))
+                              for r in badges)
+                self.assertEqual(covered, label.text == "1×")

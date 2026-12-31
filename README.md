@@ -854,8 +854,8 @@ Ruin and ThorVG draw directly on the CPU. Dear ImGui, egui and RmlUi use softwar
 CPU. ThorVG draws a layout placed by hand. The runner's CPU can change between releases.
 
 Each cell shows the latest median in microseconds and how long it took compared with the fastest time
-in that row. **1× is fastest. 2× takes twice as long.** The line below tracks that library over releases.
-Down is faster. A dash means there’s no result.
+in that row. **1× is fastest. 2× takes twice as long.** The multipliers turn from green to yellow as the
+gap grows. The line below tracks that library over releases. Down is faster. A dash means there’s no result.
 
 <a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
 

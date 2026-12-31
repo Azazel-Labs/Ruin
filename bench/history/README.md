@@ -199,8 +199,10 @@ timed stages have none, and releases from before `Document::update_timings` have
   release measured on Linux x64 from 0.219.0 onward, in version order, using the
   [history page's Every machine selection](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&measure=median_us).
   The bold numbers are the latest medians in microseconds. Beside each is its time divided by the fastest
-  time in the same scene and release, before rounding. Tied winners share **1×**. A row with fewer than
-  two results or a zero minimum shows times alone. Each line tracks a library's frame time relative to its
+  time in the same scene and release, before rounding. Only the fastest results get a **1×** badge, including
+  ties. Multipliers go from green near 1× to yellow at 10× and bold gold at 100× and above. The colors mean
+  the same thing in every row. A row with fewer than two results or a zero minimum shows times alone.
+  Each line tracks a library's frame time relative to its
   first nonzero result, marked by the horizontal guide. These changes share a linear scale within each row.
   Gaps mean a measurement is missing. New completed-frame scenes appear with their first results.
   To redraw the images from stored records, run

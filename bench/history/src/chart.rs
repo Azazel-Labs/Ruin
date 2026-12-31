@@ -65,6 +65,7 @@ pub struct Theme {
     grid: &'static str,
     fastest: &'static str,
     badge: &'static str,
+    multipliers: [[u8; 3]; 4],
     colors: [&'static str; 5],
 }
 
@@ -75,6 +76,7 @@ pub const LIGHT: Theme = Theme {
     grid: "#d1d9e0",
     fastest: "#116132",
     badge: "#daf5e4",
+    multipliers: [[16, 117, 61], [73, 116, 16], [127, 106, 0], [147, 87, 0]],
     colors: ["#0969da", "#b44809", "#087960", "#ad3878", "#7150bc"],
 };
 pub const DARK: Theme = Theme {
@@ -84,8 +86,26 @@ pub const DARK: Theme = Theme {
     grid: "#303a46",
     fastest: "#79ecab",
     badge: "#153c2c",
+    multipliers: [[105, 231, 151], [174, 234, 101], [255, 232, 83], [255, 194, 40]],
     colors: ["#65b0ff", "#ff995a", "#53d7b5", "#ff8dcc", "#bf9cff"],
 };
+
+impl Theme {
+    // Fixed stops keep the same multiple the same color across scenes. A
+    // 30,000× outlier mustn't make every other comparison look close to 1×.
+    fn multiplier(self, ratio: f64) -> String {
+        let [green, lime, yellow, gold] = self.multipliers;
+        let (from, to, t) = if ratio <= 2. {
+            (green, lime, ratio - 1.)
+        } else if ratio <= 10. {
+            (lime, yellow, (ratio - 2.) / 8.)
+        } else {
+            (yellow, gold, ((ratio - 10.) / 90.).min(1.))
+        };
+        let channel = |i: usize| (f64::from(from[i]) * (1. - t) + f64::from(to[i]) * t).round() as u8;
+        format!("#{:02x}{:02x}{:02x}", channel(0), channel(1), channel(2))
+    }
+}
 
 pub struct Chart {
     pub svg: String,
@@ -257,14 +277,16 @@ impl Chart {
             .unwrap();
             self.text((right - 18., y), "1×", 15, theme.fastest, 700, "middle");
         } else {
-            let ratio = number(us / best);
+            let ratio = us / best;
+            let rounded = number(ratio);
             // Reserve 1× for a true minimum, even after rounding a close result.
-            let label = if ratio == "1" {
+            let label = if rounded == "1" {
                 "<1.01×".into()
             } else {
-                format!("{ratio}×")
+                format!("{rounded}×")
             };
-            self.text((right, y), &label, 15, theme.muted, 600, "end");
+            let weight = if ratio >= 100. { 700 } else { 600 };
+            self.text((right, y), &label, 15, &theme.multiplier(ratio), weight, "end");
         }
     }
 
