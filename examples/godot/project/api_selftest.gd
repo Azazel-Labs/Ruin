@@ -95,28 +95,28 @@ class ScriptErrors extends Logger:
 
 
 const PAGE := "res://pages/api-selftest.html"
-const BOUND := """<p id=gold>{{gold}} gold</p>
-	<div id=shop><i data-for="i in shop">{{i.name}} {{i.price}}{{i.price > gold ? '!' : ''}};</i></div>
-	<div id=tags><i data-for="t in tags">{{t}}</i></div>
-	<input id=sound type=checkbox data-checked=sound>"""
-const CALLS := """<p id=gold>{{money(gold)}}</p><p id=count>{{money(shop)}}</p>
-	<div data-for="i, at in shop"><button id=buy data-on-activated="buy(i, at + 1)">{{i.name}}</button></div>"""
-const OWN := """<p id=half>{{half(three)}} {{half(three_and_no_more)}} {{half(1 + 2)}}</p>
-	<p id=weigh><i data-for="i in shop">{{weigh(i)}};</i></p><p id=day>{{day}} {{prices.Oil}}</p>
-	<div data-for="i, row in shop"><button data-attr-id="'buy-' + i.name" data-on-activated="buy(i)">Buy</button>
-	<button data-attr-id="'look-' + i.name" data-on-activated="look(i.price, i.weight, i.kind, i.kind.of)">Look</button>
-	<button data-attr-id="'drop-' + i.name" data-on-activated="drop(row)">Drop</button></div>
-	<i data-for="n in numbers"><button data-attr-id="'n' + n" data-on-activated="pick(n)">{{n}}</button></i>"""
-const SCRIPT := """<p id=gold>{{gold}}{{low ? ' low' : ''}}</p><p id=max>{{maxHealth}} {{total}} {{given}}</p>
-	<div id=shop><p data-for="item, row in shop">{{item.name}}{{can_buy(item.price) ? '' : '!'}};<button data-attr-id="'buy-' + item.name"
-		data-on-activated="buy(item)"></button><button data-attr-id="'drop-' + item.name" data-on-activated="drop(row)"></button></p></div>
-	<div id=items><p data-for="item, row in items">{{item.name}} {{item.price}} {{item.kind.of}};<button data-attr-id="'sell-' + item.name"
-		data-on-activated="sell(item, row)"></button></p></div>
-	<div id=prices><p data-for="entry in prices">{{entry.key}} {{entry.value}};<button data-attr-id="'take-' + entry.key"
-		data-on-activated="take(entry.key)"></button></p></div>
-	<p id=hero>{{hero.name}} {{hero.kind.of}} {{nobody ? 'one' : 'none'}}{{nobody.name}}</p>
-	<input id=count type=number data-value=count data-on-edited="edited()"><input id=word data-value=word>
-	<input id=volume type=range min=0 max=10 data-value=volume>"""
+const BOUND := """<p id=gold>{gold} gold</p>
+	<div id=shop>{for i in shop}<i>{i.name} {i.price}{i.price > gold ? '!' : ''};</i>{/for}</div>
+	<div id=tags>{for t in tags}<i>{t}</i>{/for}</div>
+	<input id=sound type=checkbox checked='{sound}'>"""
+const CALLS := """<p id=gold>{money(gold)}</p><p id=count>{money(shop)}</p>
+	{for i, at in shop}<div><button id=buy on:activated="{buy(i, at + 1)}">{i.name}</button></div>{/for}"""
+const OWN := """<p id=half>{half(three)} {half(three_and_no_more)} {half(1 + 2)}</p>
+	<p id=weigh>{for i in shop}<i>{weigh(i)};</i>{/for}</p><p id=day>{day} {prices.Oil}</p>
+	{for i, row in shop}<div><button id="{'buy-' + i.name}" on:activated="{buy(i)}">Buy</button>
+	<button id="{'look-' + i.name}" on:activated="{look(i.price, i.weight, i.kind, i.kind.of)}">Look</button>
+	<button id="{'drop-' + i.name}" on:activated="{drop(row)}">Drop</button></div>{/for}
+	{for n in numbers}<i><button id="{'n' + n}" on:activated="{pick(n)}">{n}</button></i>{/for}"""
+const SCRIPT := """<p id=gold>{gold}{low ? ' low' : ''}</p><p id=max>{maxHealth} {total} {given}</p>
+	<div id=shop>{for item, row in shop}<p>{item.name}{can_buy(item.price) ? '' : '!'};<button id="{'buy-' + item.name}"
+		on:activated="{buy(item)}"></button><button id="{'drop-' + item.name}" on:activated="{drop(row)}"></button></p>{/for}</div>
+	<div id=items>{for item, row in items}<p>{item.name} {item.price} {item.kind.of};<button id="{'sell-' + item.name}"
+		on:activated="{sell(item, row)}"></button></p>{/for}</div>
+	<div id=prices>{for entry in prices}<p>{entry.key} {entry.value};<button id="{'take-' + entry.key}"
+		on:activated="{take(entry.key)}"></button></p>{/for}</div>
+	<p id=hero>{hero.name} {hero.kind.of} {nobody ? 'one' : 'none'}{nobody.name}</p>
+	<input id=count type=number value='{count}' on:edited="{edited()}"><input id=word value='{word}'>
+	<input id=volume type=range min=0 max=10 value='{volume}'>"""
 
 var checks := 0
 var failures := 0
@@ -155,9 +155,9 @@ func money(value: Variant) -> String:
 ## A script's variables and functions are its page's, and nothing says that one changed.
 func a_script_is_its_page() -> void:
 	var till := Till.new()
-	till.load_html("""<p id=all>{{money(gold)}} {{money(gold, '!')}} {{cost(gold)}} {{cost(gold, 2)}} {{cost()}}</p>
-		<button id=one data-on-activated="buy(gold)"></button><button id=two data-on-activated="buy(gold, 2)"></button>
-		<button id=three data-on-activated="buy(gold, 2, 3)"></button>""")
+	till.load_html("""<p id=all>{money(gold)} {money(gold, '!')} {cost(gold)} {cost(gold, 2)} {cost()}</p>
+		<button id=one on:activated="{buy(gold)}"></button><button id=two on:activated="{buy(gold, 2)}"></button>
+		<button id=three on:activated="{buy(gold, 2, 3)}"></button>""")
 	add_child(till)
 	await frames()
 	for id: String in ["one", "two", "three"]:
@@ -285,9 +285,9 @@ func the_games_own_values(view: Hud) -> void:
 	view.activate_element("drop-Rope")
 	check("by what it says", heard.filter(func(h): return h is not Array), [2])
 
-	# A `data-key` alone says which was pressed, whatever else has changed. Without one, another among the same is another.
-	const KEYED := """<p data-for="i, row in shop" %s><button data-attr-id="'drop-' + i.name" data-on-activated="drop(row)">{{i.price}}</button></p>"""
-	for key in ["", 'data-key="i.name"']:
+	# The key alone says which was pressed, whatever else has changed. Without one, another among the same is another.
+	const KEYED := """{for i, row in shop%s}<p><button id="{'drop-' + i.name}" on:activated="{drop(row)}">{i.price}</button></p>{/for}"""
+	for key in ["", ' key i.name']:
 		view.load_html(KEYED % key)
 		view.set_data("shop", [lamp, rope])
 		await frames()
@@ -301,7 +301,7 @@ func the_games_own_values(view: Hud) -> void:
 	# One that a function makes of the whole Dictionary goes by the Dictionary, or by one that says the same.
 	view.set_function("id_of", func(item): return item.name)
 	var cord := {"name": "Cord", "price": 3}
-	view.load_html(KEYED % 'data-key="id_of(i)"')
+	view.load_html(KEYED % ' key id_of(i)')
 	view.set_data("shop", [lamp, cord])
 	await frames()
 	heard.clear()
@@ -325,7 +325,7 @@ func elements_to_keep() -> void:
 	var potion := view.get_row("shop", "potion")
 	check("before there's a page", [play.exists(), potion.exists()], [false, false])
 	const KEPT := """<button id=play class=big title=Go>Play</button><input id=name value=Ada><input id=sound type=checkbox>
-		<p id=bar></p><ul id=shop><li data-for="i in shop" data-key="i.id">{{i.name}} {{i.price}}</li></ul>"""
+		<p id=bar></p><ul id=shop>{for i in shop key i.id}<li>{i.name} {i.price}</li>{/for}</ul>"""
 	view.load_html(KEPT)
 	view.set_data("shop", [{"id": "rope", "name": "Rope", "price": 3}, {"id": "potion", "name": "Potion", "price": 5}, {"id": 7.0, "name": "Map", "price": 9}])
 	add_child(view)

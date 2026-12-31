@@ -3,13 +3,13 @@
 // A page whose values and handlers are the PROPERTY()s and FUNCTION()s of an object, found by their names in what Lumina's
 // Reflector knows of its class:
 //
-//     {{gold}}                               PROPERTY() int32 Gold;
-//     {{total}}                              FUNCTION() int32 Total() const;
-//     data-for="item, row in items"          PROPERTY() TVector<SItem> Items;
-//     data-for="entry in prices"             PROPERTY() THashMap<FName, int32> Prices;   {{entry.key}} {{entry.value}}
-//     data-on-activated="buy(row)"           FUNCTION() void Buy(int32 Row);
-//     data-on-activated="look(item)"         FUNCTION() void Look(SItem Item);
-//     data-value="volume"                    what's typed is set on PROPERTY() float Volume;
+//     {gold}                               PROPERTY() int32 Gold;
+//     {total}                              FUNCTION() int32 Total() const;
+//     {for item, row in items}          PROPERTY() TVector<SItem> Items;
+//     {for entry in prices}             PROPERTY() THashMap<FName, int32> Prices;   {entry.key} {entry.value}
+//     on:activated="{buy(row)}"           FUNCTION() void Buy(int32 Row);
+//     on:activated="{look(item)}"         FUNCTION() void Look(SItem Item);
+//     value="{volume}"                    what's typed is set on PROPERTY() float Volume;
 //
 // Case and underscores don't count, and neither does the b of bOpen. `Bind = "name"` gives a member another name, and
 // `Bind, Change = Function` is called when the page has set one, as in Lumina's own UI. RuinPage.h shows a page with it.
@@ -588,7 +588,7 @@ namespace RuinLumina
                     if (Takes->IsOutParam())
                     {
                         Wrong = Method.written + " takes a copy, so what it changes would be lost. Take " + NameOf(Struct) +
-                                " by value, or name the item's row, data-for=\"item, row in items\", and give it that";
+                                " by value, or name the item's row, {for item, row in items}, and give it that";
                         return false;
                     }
                     Takes->CopyCompleteValue(At, Item.at);

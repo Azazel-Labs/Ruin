@@ -214,7 +214,7 @@ static class ByNameTests
         Is(Pressed("e in stock", "look(e.value)"), "looked at Saw");
         Is(Pressed("e in stock", "number(e.value.price)"), "number 8");
         Is(Pressed("item in items", "number(item)"), "`number()`: was given Item, and Bag.Number(int n) takes a int. "
-            + "For its row, name it, data-for=\"item, row in items\", and give it row");
+            + "For its row, name it, {for item, row in items}, and give it row");
     }
 
     sealed class Mixed

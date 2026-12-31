@@ -46,9 +46,9 @@ pub(crate) enum Place {
     /// In the model, at this place of its sources.
     Model(u32),
     /// The record of the list the expression is in.
-    Item,
+    Item(usize),
     /// That record's index.
-    Index,
+    Index(usize),
 }
 
 impl Deref for Name {
@@ -353,11 +353,11 @@ impl Parser<'_> {
     }
 }
 
-/// Calls `f` with each name (and its field) and each call of an app's function in `e`.
+/// Visit each expression, including the arguments of functions and translations.
 pub(crate) fn walk<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
+    f(e);
     match e {
-        Expr::Lit(_) => {}
-        Expr::Name(..) => f(e),
+        Expr::Lit(_) | Expr::Name(..) => {}
         Expr::Not(a) | Expr::Neg(a) => walk(a, f),
         Expr::Bin(_, a, b) => {
             walk(a, f);
@@ -368,11 +368,7 @@ pub(crate) fn walk<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
             walk(b, f);
             walk(c, f);
         }
-        Expr::Call(_, args) => args.iter().for_each(|a| walk(a, f)),
-        Expr::App { args, .. } => {
-            f(e);
-            args.iter().for_each(|a| walk(a, f));
-        }
+        Expr::Call(_, args) | Expr::App { args, .. } => args.iter().for_each(|a| walk(a, f)),
         Expr::Translate { key, attribute, args } => {
             walk(key, f);
             if let Some(attribute) = attribute {

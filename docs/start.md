@@ -133,8 +133,8 @@ Save this as `hello.html`, beside `Cargo.toml`:
   button:hover { background: #c4562b }
 </style>
 <body>
-  <h1>Clicks: {{clicks}}</h1>
-  <button data-on-activated="add()">Click me</button>
+  <h1>Clicks: {clicks}</h1>
+  <button on:activated="{add()}">Click me</button>
 </body>
 ```
 
@@ -146,13 +146,13 @@ use std::path::Path;
 use ruin::bind::{Bind, calls};
 use ruin::window::{Options, run_game};
 
-/// What the page shows: `{{clicks}}`.
+/// What the page shows: `{clicks}`.
 #[derive(Bind)]
 struct Hello {
     clicks: u32,
 }
 
-/// What the page calls: `data-on-activated="add()"`.
+/// What the page calls: `on:activated="{add()}"`.
 #[calls]
 impl Hello {
     fn add(&mut self) {
@@ -168,7 +168,7 @@ fn main() -> Result<(), String> {
 
 <img src="readme/hello-html.png" width="337" alt="A cream window with the heading Clicks: 3 over a dark rounded button that says Click me">
 
-`{{clicks}}` shows the struct's field, and `add()` calls its method. Leave it running, change a color in `hello.html` and
+`{clicks}` shows the struct's field, and `add()` calls its method. Leave it running, change a color in `hello.html` and
 save: the window shows it, and your clicks are still counted. [Values in markup](binding.md) has lists, conditions,
 two-way form fields and the rest.
 

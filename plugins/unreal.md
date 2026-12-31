@@ -12,7 +12,7 @@ Pages written in HTML and CSS as your game's UI, drawn by Unreal's own renderer.
 
 ## Your first page
 
-The setup puts one in your project, `Pages/first_page.html`. It shows two values, `{{gold}}` and the list `bag`, and calls
+The setup puts one in your project, `Pages/first_page.html`. It shows two values, `{gold}` and the list `bag`, and calls
 `buy()`: any object of yours that has those by name can show it. In the level's Blueprint (Blueprints > Open Level Blueprint):
 
 1. Add a variable `Gold`, an Integer of 40, and a variable `Bag`, an array of Strings.

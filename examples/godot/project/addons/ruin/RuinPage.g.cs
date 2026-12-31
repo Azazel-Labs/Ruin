@@ -548,9 +548,9 @@ public partial class RuinPage
         CallView(Native.GetSceneNodeAt, id, position).AsString();
 
     /// <summary>
-    /// Gives the page's markup a value: <c>{{gold}}</c> shows it, <c>data-if="gold &amp;gt; 0"</c> tests it, and a field with
-    /// <c>data-value="gold"</c> edits it. An Array of Dictionaries is a list for <c>data-for="item in shop"</c>, whose rows show
-    /// <c>{{item.name}}</c>. It's on the page in the next frame, and the same value again costs next to nothing. Set what
+    /// Gives the page's markup a value: <c>{gold}</c> shows it, <c>{if gold &amp;gt; 0}</c> tests it, and a field with
+    /// <c>value="{gold}"</c> edits it. An Array of Dictionaries is a list for <c>{for item in shop}</c>, whose rows show
+    /// <c>{item.name}</c>. It's on the page in the next frame, and the same value again costs next to nothing. Set what
     /// the page needs in <c>_ready</c>: a page that was never given a value shows its braces as they're written. The values
     /// stay when another page opens. False when no page can read this <paramref name="name"/>: it takes letters, digits and <c>_</c>.
     /// </summary>
@@ -565,7 +565,7 @@ public partial class RuinPage
         CallView(Native.GetData, name);
 
     /// <summary>
-    /// Gives the page's markup a function: <c>{{money(gold)}}</c> shows what it returns. It's given what <see cref="SetData"/> was: an int
+    /// Gives the page's markup a function: <c>{money(gold)}</c> shows what it returns. It's given what <see cref="SetData"/> was: an int
     /// is an int, and <c>weight(item)</c> gets your own Dictionary. It works its answer out from its arguments and changes
     /// nothing, this view included: it's called as the page is drawn, and again only when an argument is different, or
     /// when it's set again. False when no page can call this <paramref name="name"/>: it takes letters, digits and <c>_</c>, and <c>t</c>, <c>t_attr</c>,
@@ -575,8 +575,8 @@ public partial class RuinPage
         CallView(Native.SetFunction, name, function).AsBool();
 
     /// <summary>
-    /// Gives the page's markup a handler: <c>data-on-activated="buy(item.name)"</c> calls it when the element is activated,
-    /// <c>data-on-submitted</c> when Enter is pressed in it, with the values of its arguments then. It's given what <see cref="SetData"/>
+    /// Gives the page's markup a handler: <c>on:activated="{buy(item.name)}"</c> calls it when the element is activated,
+    /// <c>on:submitted</c> when Enter is pressed in it, with the values of its arguments then. It's given what <see cref="SetData"/>
     /// was: an int is an int, and <c>buy(item)</c> gets your own Dictionary, for <c>shop.erase(item)</c>. <c>buy(row)</c> gets the row
     /// that what was pressed is in by now, and nothing is called for an item that's gone. It can do anything, <see cref="SetData"/>
     /// included, and is called before the view's signals. False for a <paramref name="name"/> that <see cref="SetFunction"/> refuses.

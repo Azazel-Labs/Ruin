@@ -111,7 +111,7 @@ pub trait ViewBase {
     fn release_slot(&self, slot: i32);
     /// The cursor to show over the view: see [`cursor_shape`].
     fn set_cursor(&self, cursor: i32);
-    /// An element's `data-on-...` called a handler, with its arguments as a JSON array: the C++ runs it once the view
+    /// An element's `on:...` called a handler, with its arguments as a JSON array: the C++ runs it once the view
     /// is let go of.
     fn handler_called(&self, name: &str, args: &str);
     /// What's in the file at `path`, wherever Unreal finds it, or nothing.
@@ -323,8 +323,8 @@ impl RuinView {
             .unwrap_or_default()
     }
 
-    /// Gives the page's markup a value, as JSON: `{{gold}}` shows it, `data-if="gold &gt; 0"` tests it, and
-    /// `data-for="item in shop"` makes a row for each object of an array, showing `{{item.name}}`. The page has it in the
+    /// Gives the page's markup a value, as JSON: `{gold}` shows it, `{if gold &gt; 0}` tests it, and
+    /// `{for item in shop}` makes a row for each object of an array, showing `{item.name}`. The page has it in the
     /// next frame, and the same value again costs next to nothing. The values stay when another page opens. False, with
     /// the reason in the log, when it isn't JSON or markup can't read the name.
     #[uoverride]

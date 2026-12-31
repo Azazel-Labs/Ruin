@@ -45,7 +45,7 @@ public:
 	virtual void Tick(float DeltaTime) override;
 
 	URuinView* GetView();
-	/** What an element's `data-on-activated` calls: the function's name, and what it's given. */
+	/** What an element's `on:activated` calls: the function's name, and what it's given. */
 	TFunction<void(const FString& Name, const FString& What)> OnCall;
 
 	void SetText(const FString& Id, const FString& Text);

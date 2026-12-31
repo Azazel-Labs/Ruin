@@ -1,10 +1,10 @@
 <!doctype html>
-<html data-style-font-size="hud_size * 0.02 + 'vh'">
+<html style:font-size="{hud_size * 0.02 + 'vh'}">
 <head>
 <title>Wickfall: the HUD</title>
 <link rel="stylesheet" href="wickfall.css">
 <style>
-  /* Every value is one of CWickfall's (Wickfall.h), found by its name. What moves each frame is a data-style-. */
+  /* Every value is one of CWickfall's (Wickfall.h), found by its name. What moves each frame uses style: bindings. */
   body { font-variant-numeric: tabular-nums; text-shadow: 0 0.06rem 0.2rem #000c }
   body > * { position: absolute; transition: opacity 180ms }
   /* The menu takes the left and the middle. The gun stays, and shows what the HUD's size does. */
@@ -89,15 +89,15 @@
   .filling { width: 9rem; height: 0.35rem; border-radius: 0.2rem; background: #fff3; i { display: block; height: 100%; border-radius: 0.2rem; background: var(--ember) } }
 </style>
 </head>
-<body data-class-paused="paused">
+<body class:paused="{paused}">
   <div class="shade top"></div><div class="shade left"></div><div class="shade right"></div>
 
-  <div class="number" data-for="hit in hits" data-class-heart="hit.heart" data-if="show_hits"
-       data-style-left="hit.across + '%'" data-style-top="hit.down + '%'" data-style-opacity="hit.strength">{{hit.amount}}</div>
+  {for hit in hits}{if show_hits}<div class="number" class:heart="{hit.heart}"
+       style:left="{hit.across + '%'}" style:top="{hit.down + '%'}" style:opacity="{hit.strength}">{hit.amount}</div>{/if}{/for}
 
   <div class="compass">
     <div class="band">
-      <div class="strip" data-style-translate="heading * -0.3 + 'rem 0'">
+      <div class="strip" style:translate="{heading * -0.3 + 'rem 0'}">
         <div class="ticks"></div>
         <b style="left: -13.5rem">NW</b><b class="main" style="left: 0">N</b><b style="left: 13.5rem">NE</b>
         <b class="main" style="left: 27rem">E</b><b style="left: 40.5rem">SE</b><b class="main" style="left: 54rem">S</b>
@@ -106,30 +106,30 @@
       </div>
     </div>
     <div class="needle"></div>
-    <div class="mark" data-for="wisp in wisps" data-class-past="wisp.past"
-         data-style-left="wisp.across + '%'" data-style-scale="0.6 + wisp.near * 0.9"></div>
+    {for wisp in wisps}<div class="mark" class:past="{wisp.past}"
+         style:left="{wisp.across + '%'}" style:scale="{0.6 + wisp.near * 0.9}"></div>{/for}
   </div>
   <div class="night">
-    <p>Dawn in <b>{{dawn}}</b></p>
-    <div class="hours"><i data-style-width="night * 100 + '%'"></i></div>
+    <p>Dawn in <b>{dawn}</b></p>
+    <div class="hours"><i style:width="{night * 100 + '%'}"></i></div>
   </div>
-  <div class="news" data-if="news">{{news}}</div>
+  {if news}<div class="news">{news}</div>{/if}
 
-  <div class="aim" data-class-green="aim == 'green'" data-class-pink="aim == 'pink'">
+  <div class="aim" class:green="{aim == 'green'}" class:pink="{aim == 'pink'}">
     <i class="dot"></i>
-    <i data-style-top="-0.95 - spread * 0.9 + 'rem'"></i><i data-style-top="0.95 + spread * 0.9 + 'rem'"></i>
-    <i class="left" data-style-left="-0.95 - spread * 0.9 + 'rem'"></i><i class="right" data-style-left="0.95 + spread * 0.9 + 'rem'"></i>
-    <div class="hit" data-style-opacity="hit_mark" data-style-scale="1.3 - hit_mark * 0.3"><i></i><i></i><i></i><i></i></div>
+    <i style:top="{-0.95 - spread * 0.9 + 'rem'}"></i><i style:top="{0.95 + spread * 0.9 + 'rem'}"></i>
+    <i class="left" style:left="{-0.95 - spread * 0.9 + 'rem'}"></i><i class="right" style:left="{0.95 + spread * 0.9 + 'rem'}"></i>
+    <div class="hit" style:opacity="{hit_mark}" style:scale="{1.3 - hit_mark * 0.3}"><i></i><i></i><i></i><i></i></div>
   </div>
 
-  <div class="feed" data-if="can_feed" data-style-left="fire_across + '%'" data-style-top="fire_down + '%'">
+  {if can_feed}<div class="feed" style:left="{fire_across + '%'}" style:top="{fire_down + '%'}">
     <img src="pad:north?key=E">Put a log on
-  </div>
+  </div>{/if}
 
-  <div class="fire" data-class-low="fire < 30">
+  <div class="fire" class:low="{fire < 30}">
     <div class="flame">
       <svg class="empty" viewBox="0 0 54 72"><path d="M28 2C30 16 50 26 50 46C50 61 40 70 27 70C14 70 4 61 4 47C4 36 11 30 15 20C19 25 21 28 21 33C27 25 30 14 28 2Z"/></svg>
-      <div class="full" data-style-height="fire + '%'">
+      <div class="full" style:height="{fire + '%'}">
         <svg viewBox="0 0 54 72">
           <defs><linearGradient id="heat" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff5a2b"/><stop offset="0.6" stop-color="#ffa23e"/><stop offset="1" stop-color="#ffe1a0"/></linearGradient></defs>
           <path fill="url(#heat)" d="M28 2C30 16 50 26 50 46C50 61 40 70 27 70C14 70 4 61 4 47C4 36 11 30 15 20C19 25 21 28 21 33C27 25 30 14 28 2Z"/>
@@ -137,23 +137,23 @@
       </div>
     </div>
     <div>
-      <div class="percent">{{fire}}<small>%</small></div>
+      <div class="percent">{fire}<small>%</small></div>
       <div class="logs">
-        <i class="log" data-class-used="logs < 1"></i><i class="log" data-class-used="logs < 2"></i>
-        <i class="log" data-class-used="logs < 3"></i><i class="log" data-class-used="logs < 4"></i>
+        <i class="log" class:used="{logs < 1}"></i><i class="log" class:used="{logs < 2}"></i>
+        <i class="log" class:used="{logs < 3}"></i><i class="log" class:used="{logs < 4}"></i>
       </div>
     </div>
   </div>
 
-  <div class="gun" data-class-empty="!loaded">
-    <div class="reload" data-if="reloading">Reloading<div class="filling"><i data-style-width="reloading * 100 + '%'"></i></div></div>
-    <div class="reload" data-if="!reloading && loaded < 3 && spare"><img src="pad:west?key=R">Reload</div>
+  <div class="gun" class:empty="{!loaded}">
+    {if reloading}<div class="reload">Reloading<div class="filling"><i style:width="{reloading * 100 + '%'}"></i></div></div>{/if}
+    {if !reloading && loaded &lt; 3 && spare}<div class="reload"><img src="pad:west?key=R">Reload</div>{/if}
     <div class="flares">
-      <i class="flare" data-class-used="loaded < 6"></i><i class="flare" data-class-used="loaded < 5"></i>
-      <i class="flare" data-class-used="loaded < 4"></i><i class="flare" data-class-used="loaded < 3"></i>
-      <i class="flare" data-class-used="loaded < 2"></i><i class="flare" data-class-used="loaded < 1"></i>
+      <i class="flare" class:used="{loaded < 6}"></i><i class="flare" class:used="{loaded < 5}"></i>
+      <i class="flare" class:used="{loaded < 4}"></i><i class="flare" class:used="{loaded < 3}"></i>
+      <i class="flare" class:used="{loaded < 2}"></i><i class="flare" class:used="{loaded < 1}"></i>
     </div>
-    <div class="count"><b>{{loaded}}</b><small>{{spare}}</small></div>
+    <div class="count"><b>{loaded}</b><small>{spare}</small></div>
   </div>
 </body>
 </html>

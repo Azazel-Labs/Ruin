@@ -28,8 +28,8 @@ impl Shop {
 #[derive(Resource, Default)]
 struct Changes(usize);
 
-const PAGE: &str = "<body><p id='gold'>{{gold}} gold</p>\
-    <p id='items'><span data-for='item, row in items'>{{item.name}} <button data-on-activated='buy(row)'>Buy</button></span></p></body>";
+const PAGE: &str = "<body><p id='gold'>{gold} gold</p>\
+    <p id='items'>{for item, row in items}<span>{item.name} <button on:activated='{buy(row)}'>Buy</button></span>{/for}</p></body>";
 
 #[test]
 fn a_component_is_what_its_page_shows_and_calls() {

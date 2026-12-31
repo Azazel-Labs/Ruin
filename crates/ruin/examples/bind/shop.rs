@@ -20,12 +20,12 @@ struct Item {
 
 #[calls]
 impl Shop {
-    // {{money(gold)}} shows what this returns.
+    // {money(gold)} shows what this returns.
     fn money(gold: u32) -> String {
         format!("{gold} g")
     }
 
-    // data-on-activated="buy(i)" calls this.
+    // on:activated="{buy(i)}" calls this.
     fn buy(&mut self, i: usize) {
         self.gold -= self.shop.remove(i).price;
     }

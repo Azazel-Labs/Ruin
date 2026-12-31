@@ -19,12 +19,12 @@ use crate::{RuinSystems, event, page};
 ///
 /// #[derive(Component, Bind)]
 /// struct Shop {
-///     gold: i32, // {{gold}}
+///     gold: i32, // {gold}
 /// }
 ///
 /// #[calls]
 /// impl Shop {
-///     fn buy(&mut self, price: i32) { // data-on-activated="buy(5)"
+///     fn buy(&mut self, price: i32) { // on:activated="{buy(5)}"
 ///         self.gold -= price;
 ///     }
 /// }

@@ -1,5 +1,5 @@
 // ByName.cs: a page's model that is an ordinary C# object. The page says which names it uses, and each is looked for in
-// the object's class: `{{gold}}` is its `Gold`, and `buy(item)` calls its `Buy`. An extra beside Model.cs, which works
+// the object's class: `{gold}` is its `Gold`, and `buy(item)` calls its `Buy`. An extra beside Model.cs, which works
 // without it. C# 9 and .NET Standard 2.1, so it compiles in Unity too.
 
 using System;
@@ -18,10 +18,10 @@ namespace Ruin
         /// <code>
         /// class Shop
         /// {
-        ///     public int Gold = 25;                                         // {{gold}}
-        ///     public List&lt;Item> Items { get; } = new List&lt;Item>();  // data-for="item in items", {{item.price}}
-        ///     void Buy(Item item) { ... }                                   // data-on-activated="buy(item)"
-        ///     string Money(int gold) => $"{gold} g";                        // {{money(gold)}}
+        ///     public int Gold = 25;                                         // {gold}
+        ///     public List&lt;Item> Items { get; } = new List&lt;Item>();  // {for item in items}, {item.price}
+        ///     void Buy(Item item) { ... }                                   // on:activated="{buy(item)}"
+        ///     string Money(int gold) => $"{gold} g";                        // {money(gold)}
         /// }
         ///
         /// using var model = Model.Of(page, new Shop());
@@ -31,7 +31,7 @@ namespace Ruin
         /// <list type="bullet">
         /// <item>A name is a property, a field or a method of its class, public or not, whatever the case: <c>max_health</c>
         /// and <c>maxHealth</c> are both <c>MaxHealth</c>. A list's items are read by their public ones.</item>
-        /// <item>What someone types into a field that shows a value (<c>data-value="name"</c>) is set on it.</item>
+        /// <item>What someone types into a field that shows a value (<c>value="{name}"</c>) is set on it.</item>
         /// <item>A handler that's given a whole record gets the object itself.</item>
         /// </list>
         /// Where the page names something the class doesn't have, or not like that, it throws, with each such name, its place
@@ -351,7 +351,7 @@ namespace Ruin
                     {
                         string what = args[i].IsRecord ? values[i]?.GetType().Name ?? "a record" : $"\"{args[i]}\"";
                         string row = args[i].IsRecord && Scalar.IsNumber(takes[i].ParameterType)
-                            ? ". For its row, name it, data-for=\"item, row in items\", and give it row"
+                            ? ". For its row, name it, {for item, row in items}, and give it row"
                             : "";
                         Say("", name + "()", $"was given {what}, and {Written(method)} takes a {Names.Of(takes[i].ParameterType)}{row}");
                         return string.Empty;
@@ -493,7 +493,7 @@ namespace Ruin
                         kind = Kind.List;
                         listed = true;
                     }
-                    // A dictionary is a list of its entries to `data-for`, and otherwise a record: `prices.lamp`.
+                    // A dictionary is a list of its entries to `{for …}`, and otherwise a record: `prices.lamp`.
                     else if (use == RuinNative.RUIN_USE_FIELD
                         && (kind == Kind.Value || !listed && Member != null && typeof(IDictionary).IsAssignableFrom(Member.Type)))
                     {

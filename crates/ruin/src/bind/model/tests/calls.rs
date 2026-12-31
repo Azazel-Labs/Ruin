@@ -31,7 +31,7 @@ fn press(doc: &mut Document, id: &str) {
 }
 
 /// Presses the element with this `id`, and gives the page's bindings the events.
-fn activate(doc: &mut Document, binds: &mut Bindings, id: &str) {
+pub(super) fn activate(doc: &mut Document, binds: &mut Bindings, id: &str) {
     doc.update(viewport());
     press(doc, id);
     binds.take_events(doc, doc.events());

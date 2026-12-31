@@ -6,7 +6,14 @@ use super::expr::Expr;
 use super::{Model, Op, Scope};
 
 /// Handlers that say the program takes what's done to a control itself.
-const HEARD: [&str; 3] = ["data-on-edited", "data-on-submitted", "data-on-activated"];
+const HEARD: [&str; 6] = [
+    "on:edited",
+    "on:submitted",
+    "on:activated",
+    "data-on-edited",
+    "data-on-submitted",
+    "data-on-activated",
+];
 
 /// What says that nobody types there, or not always.
 const FIXED: [&str; 4] = ["disabled", "readonly", "data-attr-disabled", "data-attr-readonly"];
@@ -32,18 +39,24 @@ impl Model {
         }
         let of_list = scope.is_some_and(|s| **name == *s.item || s.index.as_deref() == Some(&**name));
         let attr = if matches!(op, Op::Value(_)) { "value" } else { "checked" };
+        let modern = src.starts_with('{');
         let why = match field {
             _ if of_list => "in a list, a control only shows the value".to_owned(),
             Some(field) => {
                 let own = field.rsplit('.').next().unwrap_or(field);
-                format!("only a name by itself is, as `data-{attr}=\"{own}\"`")
+                if modern {
+                    format!("only a name by itself is, as `{attr}=\"{{{own}}}\"`")
+                } else {
+                    format!("only a name by itself is, as `data-{attr}=\"{own}\"`")
+                }
             }
             None => return,
         };
+        let prefix = if modern { "" } else { "data-" };
         let src = src.trim();
         self.shared.problem(
             node,
-            format!("`data-{attr}=\"{src}\"`: what's typed or picked here isn't written back: {why}"),
+            format!("`{prefix}{attr}=\"{src}\"`: what's typed or picked here isn't written back: {why}"),
         );
     }
 }

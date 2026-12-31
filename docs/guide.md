@@ -416,6 +416,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   draws, see below), `<style>`, `<link rel="stylesheet">` and `style` attributes. An element of the app's own is
   named as a custom element is, with a hyphen in it (`<my-knob steps="5">`): it's taken, with any attribute,
   without a diagnostic, and styled by its tag. `ruin-` names are Ruin's, so `<ruin-knob>` is unknown.
+- **[Bound pages](binding.md)** use `{name}` in text and attributes, `{if ready}…{/if}` for branches and
+  `{for item in items}…{/for}` for lists. A [component template](binding.md#component-templates)
+  such as `<template name="player-card">` gives a custom tag its children. A `<slot>` takes the caller's content.
 - **Selectors:** type, class, id, universal and attribute selectors, compounds, descendant, child and sibling (`+`, `~`) combinators,
   and `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:disabled`, `:enabled`, `:placeholder-shown`, `:first-child`,
   `:last-child`, `:only-child`, `:nth-child(2n+1)`, `:nth-last-child()`, `:nth-of-type()`, `:nth-last-of-type()`,
@@ -1170,10 +1173,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **What a page asks for and doesn't get:** `ruin check` warns about characters no font here has, which are drawn as
   empty boxes (`no-glyph`), a rule for `body` or `html` on a page without one, as Ruin doesn't add them
   (`rule-without-element`), a class no rule has that's a letter or two from one in a rule (`unknown-class`),
-  `{{name}}` in an attribute, where only `data-attr-…` fills a value in (`braces-in-attribute`), and JavaScript, a
+  double braces in an attribute (`braces-in-attribute`, use `title="{name}"`), and JavaScript, a
   `<script>` or an attribute such as `onclick` (`script-not-run`). On a page made from text, `Document::lints` also names
   each style sheet, image, animation and font it was never given (`file-not-loaded`), and `ruin::bind::unbound` says when
-  a page asks for values, as in `{{gold}}`, and no model was ever bound to it (`not-bound`). In C, `ruin_document_check`
+  a page asks for values, as in `{gold}`, and no model was ever bound to it (`not-bound`). In C, `ruin_document_check`
   finds all of these with the page's other problems, and `ruin_document_problem` reads each: its severity, kind, file,
   line and column, and what to do about it.
 - **Marks that can't be seen:** `ruin check` warns about a checkbox or radio button that shows nothing when it's checked
@@ -2998,25 +3001,25 @@ State lives only in memory: Ruin never writes it. A game keeps it across restart
 `scripts.restore_all(&mut doc, saved)`, through its own save system. A block the runtime can't load, or a handler
 that fails, is a problem from `scripts.take_problems()`, with its line; the old code keeps running.
 
-A script's values can be what the page's markup shows, `{{count}}`, its functions what the markup calls, and its handlers
+A script's values can be what the page's markup shows, `{count}`, its functions what the markup calls, and its handlers
 what a button names: [Values in markup](binding.md#a-script).
 
 `binds.attr` and `binds.value` bind attributes and fields, `binds.input` binds a text field both ways, and
 `binds.effect` runs any code of yours when what it read changes.
 
 Markup can say what it binds itself: a `Model` names values, lists, functions, handlers and a translator, and
-`Model::bind` reads `{{expr}}` in text and `data-if`, `data-class-NAME`, `data-attr-NAME`,
-`data-style-PROPERTY`, `data-value`, `data-checked`, `data-on-EVENT`, `data-t`, `data-for` and its `data-key` on elements. [Values in markup](binding.md) has the whole of it,
+`Model::bind` reads `{expr}` in text and attributes, `{if …}…{/if}` and `{for …}…{/for}` around siblings,
+and [component templates](binding.md#component-templates) anywhere on the page. [Values in markup](binding.md) has the whole of it,
 with the same page in Rust, C and a script:
 
 ```html
-<p>{{name}}: {{score}} points</p>
-<li data-for="task, i in tasks" data-class-done="task.done">{{i + 1}}. {{task.title}}</li>
-<input data-value=name>                       <!-- both ways -->
-<p>{{money(gold)}}</p>                        <!-- a function of the app's -->
-<button data-on-activated="buy(5)">Buy</button> <!-- a handler of the app's -->
-<h1 data-t=title>Settings</h1>                <!-- translated -->
-<p>{{t('greeting', name: name)}}</p>                <!-- host formats named arguments -->
+<p>{name}: {score} points</p>
+{for task, i in tasks}<li class:done="{task.done}">{i + 1}. {task.title}</li>{/for}
+<input value="{name}">                       <!-- both ways -->
+<p>{money(gold)}</p>                        <!-- a function of the app's -->
+<button on:activated="{buy(5)}">Buy</button> <!-- a handler of the app's -->
+<h1>{t('title')}</h1>                        <!-- translated -->
+<p>{t('greeting', name: name)}</p>           <!-- host formats named arguments -->
 ```
 
 ```rust

@@ -19,14 +19,14 @@ namespace Ruin
     {
         /// <summary>
         /// A model bound to <paramref name="page"/> that follows <paramref name="viewModel"/>. Markup reads its public
-        /// properties by their names with a small first letter: <c>Gold</c> is <c>{{gold}}</c>.
+        /// properties by their names with a small first letter: <c>Gold</c> is <c>{gold}</c>.
         /// <list type="bullet">
         /// <item>Text, a number, a bool or an enum (as its name) is a value. What someone types into a field that shows
-        /// one (<c>data-value="name"</c>) is set on the property, where its type has it.</item>
-        /// <item>A collection is a list: <c>data-for="item in shop"</c>, and <c>{{item.price}}</c> for its items' own
+        /// one (<c>value="{name}"</c>) is set on the property, where its type has it.</item>
+        /// <item>A collection is a list: <c>{for item in shop}</c>, and <c>{item.price}</c> for its items' own
         /// properties.</item>
-        /// <item>Another object is a record: <c>{{hero.name}}</c>.</item>
-        /// <item>A command is a handler: <c>data-on-activated="buy(i)"</c> executes <c>Buy</c>, unless it can't be
+        /// <item>Another object is a record: <c>{hero.name}</c>.</item>
+        /// <item>A command is a handler: <c>on:activated="{buy(i)}"</c> executes <c>Buy</c>, unless it can't be
         /// executed. A command with a type (<c>RelayCommand&lt;int&gt;</c>) takes one argument, and any other none.</item>
         /// </list>
         /// It listens to <see cref="INotifyPropertyChanged"/>, on the items and records too, and to

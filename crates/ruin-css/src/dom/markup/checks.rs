@@ -62,6 +62,8 @@ pub fn is_known_attribute(name: &str) -> bool {
     ATTRIBUTES.iter().any(|(n, _)| *n == name)
         || PLANNED_ARIA.contains(&name)
         || name.starts_with("data-")
+        || name.starts_with("class:")
+        || name.starts_with("style:")
         || name.starts_with("on")
 }
 

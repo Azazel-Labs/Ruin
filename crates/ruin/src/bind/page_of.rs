@@ -486,8 +486,8 @@ type Called = (usize, Vec<Data>, Vec<Option<Origin>>);
 /// }
 ///
 /// let mut page = Document::from_html("shop.html", r#"
-///     <h1>{{gold}} gold</h1>
-///     <div data-for="item, row in items">{{item.name}} <button data-on-activated="buy(row)">Buy</button></div>"#);
+///     <h1>{gold} gold</h1>
+///     {for item, row in items}<div>{item.name} <button on:activated="{buy(row)}">Buy</button></div>{/for}"#);
 /// let mut shop = Shop { gold: 25, items: vec![Item { name: "Lamp".into(), price: 12 }] };
 /// let mut bound = PageOf::new(&mut page, &shop);
 /// assert!(bound.take_problems().is_empty());
@@ -498,17 +498,17 @@ type Called = (usize, Vec<Data>, Vec<Option<Origin>>);
 /// ```
 ///
 /// - A name is the same however it's written: `max_health` and `maxHealth` are both the field `max_health`.
-/// - What someone types into a field that shows a value (`data-value="name"`) is set on it.
-/// - `fn total(&self) -> i32` is a value too, `{{total}}`; `fn can_buy(&self, price: i32) -> bool` is a function,
-///   `data-if="can_buy(item.price)"`, which is asked again at each flush, as it goes by the struct; one without `self`,
+/// - What someone types into a field that shows a value (`value="{name}"`) is set on it.
+/// - `fn total(&self) -> i32` is a value too, `{total}`; `fn can_buy(&self, price: i32) -> bool` is a function,
+///   `{if can_buy(item.price)}`, which is asked again at each flush, as it goes by the struct; one without `self`,
 ///   `fn money(gold: i32) -> String`, is asked again only when an argument differs; and a method with `&mut self` is a
 ///   handler.
 /// - `buy(item)` gives a handler the item itself: a number or a text as it is, and a struct as a clone, for a method that
 ///   takes an `Item` or an `&Item` (derive `Clone` for it). To change or remove the program's own, name its row,
-///   `data-for="item, row in items"`: `buy(row)` gives a `usize`. It's what was pressed that a handler gets, though the
+///   `{for item, row in items}`: `buy(row)` gives a `usize`. It's what was pressed that a handler gets, though the
 ///   list has changed since the page was drawn: the row it's in now. A handler isn't called for one that's gone.
-/// - A `BTreeMap` or a `HashMap` is a list of its entries, `data-for="entry in prices"`, in the order of their keys:
-///   `{{entry.key}}` and `{{entry.value}}`, or `{{entry.value.price}}` when they're structs. `buy(entry.key)` gives the key.
+/// - A `BTreeMap` or a `HashMap` is a list of its entries, `{for entry in prices}`, in the order of their keys:
+///   `{entry.key}` and `{entry.value}`, or `{entry.value.price}` when they're structs. `buy(entry.key)` gives the key.
 /// - What the page names that the struct doesn't have is a problem ([`take_problems`](PageOf::take_problems)), with its
 ///   place in the page and what to write. The rest of the page works.
 pub struct PageOf<T: Game> {

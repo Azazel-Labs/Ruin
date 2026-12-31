@@ -29,9 +29,9 @@ FString CheckRuinControls(UWorld* World)
 		TEXT("#go { appearance: host(big-button); --hue: #00ff00 } #go:active { --hue: #ff0000 }")
 		TEXT("#gauge { appearance: host(gauge) } [hidden] { display: none }</style>")
 		TEXT("<button id=top>Top</button>")
-		TEXT("<input id=lever type=range min=0 max=10 step=1 aria-label=Power data-value=power>")
-		TEXT("<button id=go data-if=\"!gone\" data-on-activated=\"go()\">Go</button>")
-		TEXT("<div id=gauge role=meter aria-label=Charge data-attr-aria-valuenow=\"power * 10\"></div>");
+		TEXT("<input id=lever type=range min=0 max=10 step=1 aria-label=Power value='{power}'>")
+		TEXT("{if !gone}<button id=go on:activated=\"{go()}\">Go</button>{/if}")
+		TEXT("<div id=gauge role=meter aria-label=Charge aria-valuenow=\"{power * 10}\"></div>");
 	if (!FFileHelper::SaveStringToFile(Html, *Page))
 	{
 		return TEXT("can't write the controls' page");

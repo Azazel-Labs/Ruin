@@ -12,7 +12,7 @@ New to Ruin? [Getting started](start.md) takes you from an empty folder to a win
 
 ## Pages of HTML and CSS
 
-- [Values in markup](binding.md): `{{gold}}`, lists, conditions, and buttons that call your code.
+- [Values in markup](binding.md): `{gold}`, lists, conditions, and buttons that call your code.
 - [Registered classes](classes.md), and [functions, conditions and scopes](css-functions-and-scope.md): styles that stay
   tidy as a project grows.
 - [Tables](tables.md), [lists](lists.md), [CSS counters](counters.md), [the counter styles built in](predefined-counters.md)

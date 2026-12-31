@@ -333,10 +333,7 @@ impl<'a> Parser<'a> {
                     self.text_run(self.pos + 1);
                 }
             } else {
-                let end = self.text[self.pos..]
-                    .find('<')
-                    .map_or(self.bytes.len(), |i| self.pos + i);
-                self.text_run(end);
+                self.text_run(self.pos + text_end(&self.text[self.pos..]));
             }
         }
         while let Some(open) = self.stack.pop() {
@@ -738,7 +735,12 @@ impl<'a> Parser<'a> {
         // As it's written, which nearly all are: a short one of its own is checked each time it's read as text.
         let written = &self.text[value_span.start as usize..value_span.end as usize];
         let given = if value == *written { written } else { value.as_str() };
-        attribute_problems(&name, given, tag, |p| self.problem(p, name_span, value_span));
+        let bound = given.contains('{') && given.contains('}');
+        attribute_problems(&name, given, tag, |p| {
+            if !bound || !p.in_value {
+                self.problem(p, name_span, value_span);
+            }
+        });
         match &*name {
             "id" => element.id = Some(self.atoms.intern(given.trim())),
             "class" => element.classes = given.split_ascii_whitespace().map(|c| self.atoms.intern(c)).collect(),
@@ -849,6 +851,29 @@ const WINDOWS_1252: [char; 32] = [
     '\u{201d}', '\u{2022}', '\u{2013}', '\u{2014}', '\u{2dc}', '\u{2122}', '\u{161}', '\u{203a}', '\u{153}', '\u{9d}',
     '\u{17e}', '\u{178}',
 ];
+
+/// Keep comparisons such as `{if hp < 10}` in one text run. Outside a brace
+/// expression the HTML parser still diagnoses a stray less-than sign.
+fn text_end(text: &str) -> usize {
+    let mut start = 0;
+    while let Some(i) = text[start..].find('<') {
+        let lt = start + i;
+        let prefix = &text[start..lt];
+        if let Some((_, body)) = prefix.rsplit_once('{')
+            && !body.contains('}')
+            && !body.trim().is_empty()
+            && let Some(end) = text[lt..].find(['}', '{'])
+            && text.as_bytes()[lt + end] == b'}'
+            && !text[lt..lt + end].contains("</")
+            && (!text.as_bytes()[lt + 1].is_ascii_alphabetic() || !text[lt..lt + end].contains('>'))
+        {
+            start = lt + end + 1;
+        } else {
+            return lt;
+        }
+    }
+    text.len()
+}
 
 /// Whether `name` is a valid custom element name (HTML's): a lowercase letter first, a hyphen in it, and not one
 /// of the names SVG and MathML had first. Ruin's own `ruin-` boxes aren't. The markup takes such an element, and

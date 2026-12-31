@@ -23,7 +23,7 @@
 </style>
 </head>
 <!-- `health` is 0 to 1, and `cells` how full each one is, from the top. -->
-<body data-class-low="health < 0.6" data-class-bad="health < 0.3" data-class-hurt="hurt">
-  <div class="cell" data-for="cell, i in cells" data-attr-id="'cell-' + i" data-attr-style="'--full: ' + cell"><i data-attr-style="'transform: scaleY(' + cell + ')'"></i></div>
+<body class:low="{health < 0.6}" class:bad="{health < 0.3}" class:hurt="{hurt}">
+  {for cell, i in cells}<div class="cell" id="{'cell-' + i}" style="{'--full: ' + cell}"><i style="{'transform: scaleY(' + cell + ')'}"></i></div>{/for}
 </body>
 </html>

@@ -61,7 +61,7 @@ unless `set_rate` says another number; its animations and transitions run at the
 It can be set and taken off as the app runs. The page is laid out there as if the element weren't in it, so what's below it
 moves up unless it's placed on its own. To keep its room, give its box a size and put `data-cast` on what's inside.
 
-What's typed into a password field never goes, nor do scripts and handlers (`onclick`, `data-on-activated`). A field that
+What's typed into a password field never goes, nor do scripts and handlers (`onclick`, `on:activated`). A field that
 was ever a password's stays one here: when a "show password" button makes it `type="text"`, you see the password and
 viewers see an empty field. If your page shows it in another element instead, put `data-cast="none"` on that.
 

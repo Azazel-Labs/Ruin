@@ -36,6 +36,10 @@ pub const ELEMENTS: &[ElementSpec] = &[
     ),
     el("link", "`rel=\"stylesheet\" href=\"...\"` loads a style sheet"),
     el("style", "An embedded style sheet"),
+    el(
+        "template",
+        "A named component definition, expanded when a model binds the page",
+    ),
     el("div", "Block container"),
     el("section", "Block container"),
     el("header", "Block container"),

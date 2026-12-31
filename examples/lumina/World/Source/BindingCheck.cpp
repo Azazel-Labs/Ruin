@@ -126,16 +126,16 @@ namespace
 int CheckBinding()
 {
     FPage Page(MakeGame(), R"html(<body style="margin: 0; font: 16px sans-serif">
-<p id="values">{{max_health}} {{maxHealth}} {{speed}} {{open ? 'open' : 'shut'}} {{title}} {{place}} {{mood}} {{total}} {{coins(total)}}</p>
-<p id="records">{{best.name}} {{best.price}} {{maybe}}|{{chosen ? 'yes' : 'no'}} {{chosen.song}}</p>
-<p id="bears">{{bears(55)}} {{twice(4)}}</p>
-<p id="things"><button data-for="thing, row in things" data-attr-id="thing.name" data-on-activated="drop(row)">{{row}} {{thing.name}} {{thing.price}};</button></p>
-<p><button data-for="thing in things" data-attr-id="'look-' + thing.name" data-on-activated="look(thing)">Look</button></p>
-<p id="numbers"><button data-for="n in numbers" data-attr-id="'n' + n" data-on-activated="pick(n, 'Calm', true)">{{n}};</button></p>
-<p id="birds"><button data-for="bird, i in birds" data-attr-id="'bird-' + i" data-on-activated="hear(bird)">{{bird.song}};</button></p>
-<p id="prices"><i data-for="entry in prices">{{entry.key}} {{entry.value}};</i></p>
-<p id="stock"><button data-for="entry in stock" data-attr-id="'stock-' + entry.key" data-on-activated="take(entry.key, entry.value)">{{entry.key}} {{entry.value.name}};</button></p>
-<input id="nick" data-value="nick"><input id="volume" data-value="volume">
+<p id="values">{max_health} {maxHealth} {speed} {open ? 'open' : 'shut'} {title} {place} {mood} {total} {coins(total)}</p>
+<p id="records">{best.name} {best.price} {maybe}|{chosen ? 'yes' : 'no'} {chosen.song}</p>
+<p id="bears">{bears(55)} {twice(4)}</p>
+<p id="things">{for thing, row in things}<button id="{thing.name}" on:activated="{drop(row)}">{row} {thing.name} {thing.price};</button>{/for}</p>
+<p>{for thing in things}<button id="{'look-' + thing.name}" on:activated="{look(thing)}">Look</button>{/for}</p>
+<p id="numbers">{for n in numbers}<button id="{'n' + n}" on:activated="{pick(n, 'Calm', true)}">{n};</button>{/for}</p>
+<p id="birds">{for bird, i in birds}<button id="{'bird-' + i}" on:activated="{hear(bird)}">{bird.song};</button>{/for}</p>
+<p id="prices">{for entry in prices}<i>{entry.key} {entry.value};</i>{/for}</p>
+<p id="stock">{for entry in stock}<button id="{'stock-' + entry.key}" on:activated="{take(entry.key, entry.value)}">{entry.key} {entry.value.name};</button>{/for}</p>
+<input id="nick" value="{nick}"><input id="volume" value="{volume}">
 </body>)html");
     CBindingCheck& Game = *Page.Game;
     CHECK(Page.Said, "");
@@ -182,10 +182,10 @@ int CheckBinding()
     CHECK(std::to_string(Game.Volume), "70");
     CHECK(Page.Said, "");
 
-    FPage Wrong(MakeGame(), R"html(<p>{{helth}} {{max_helth}} {{weather}}</p>
-<p data-for="thing in things">{{thing.prise}}</p>
-<button id="a" data-on-activated="sell(1)">Sell</button><button data-on-activated="drop()">Drop</button>
-<button data-for="thing in things" data-attr-id="thing.name" data-on-activated="drop(thing)">{{thing.name}}</button>)html");
+    FPage Wrong(MakeGame(), R"html(<p>{helth} {max_helth} {weather}</p>
+{for thing in things}<p>{thing.prise}</p>{/for}
+<button id="a" on:activated="{sell(1)}">Sell</button><button on:activated="{drop()}">Drop</button>
+{for thing in things}<button id="{thing.name}" on:activated="{drop(thing)}">{thing.name}</button>{/for})html");
     Wrong.Press("Lamp");
     for (const char* Wanted : { "`max_helth`: CBindingCheck has no MaxHelth. Did you mean MaxHealth?",
                                 "`weather`: CBindingCheck has no Weather. It would be: PROPERTY() int32 Weather = 0;",

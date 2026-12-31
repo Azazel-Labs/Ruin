@@ -2149,7 +2149,7 @@
     {
      "kind": "function",
      "name": "ruin_document_find",
-     "docs": "The element whose `id` attribute is `id`, as `ruin_document_element` finds it, for a program that keeps a name rather\nthan a number, and asks each time it uses the element. `last` is what this returned for the same name before, or\n`RUIN_NO_NODE`: while that's still the one, it's returned without a search. When it isn't, as after the page was loaded\nagain or the element made anew, the page is searched. `RUIN_NO_NODE` when there's none.\n\nWith a `key`, it's the row with that key in the list whose `id` is `id`: the first element in it whose `data-key`\nattribute is `key`, as `data-for` puts on each row it makes when the list has one. A `key` with a null `ptr` is none.\n\n# Safety\n\n`doc` is null or a live document; `id` and `key` are readable.",
+     "docs": "The element whose `id` attribute is `id`, as `ruin_document_element` finds it, for a program that keeps a name rather\nthan a number, and asks each time it uses the element. `last` is what this returned for the same name before, or\n`RUIN_NO_NODE`: while that's still the one, it's returned without a search. When it isn't, as after the page was loaded\nagain or the element made anew, the page is searched. `RUIN_NO_NODE` when there's none.\n\nWith a `key`, it's the row with that key in the list whose `id` is `id`: the first element in it whose `data-key`\nattribute is `key`, as `{for …}` puts on each row it makes when the list has one. A `key` with a null `ptr` is none.\n\n# Safety\n\n`doc` is null or a live document; `id` and `key` are readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "id", "type": "RuinStr", "is": "string", "null": "empty"},
@@ -2610,7 +2610,7 @@
     {
      "kind": "function",
      "name": "ruin_document_check",
-     "docs": "Looks the page over and returns how many problems it has, for `ruin_document_problem` to read one by one: those\n`ruin_document_diagnostics` lists, and likely mistakes besides, such\nas a file the page names that it was never given, a class close to one in a rule, characters no font has, or\n`{{gold}}` on a page no model was bound to. Call it once the page has its files, its model and an update, while you work on the page: it reads all of it, so not each frame.\nReturns 0 for a null or unusable document too, with the reason in\n`ruin_last_error`.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Looks the page over and returns how many problems it has, for `ruin_document_problem` to read one by one: those\n`ruin_document_diagnostics` lists, and likely mistakes besides, such\nas a file the page names that it was never given, a class close to one in a rule, characters no font has, or\n`{gold}` on a page no model was bound to. Call it once the page has its files, its model and an update, while you work on the page: it reads all of it, so not each frame.\nReturns 0 for a null or unusable document too, with the reason in\n`ruin_last_error`.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
      "returns": {"type": "u32", "failure": 0}
     },
@@ -11327,7 +11327,7 @@
     {
      "kind": "handle",
      "name": "RuinModel",
-     "docs": "A page-thread model. It owns its values, lists and records, reactive bindings and its translator, not its\ndocument. Bind once; use a new model for a new/reloaded document or new markup. Values support text, attribute,\nclass, visibility and field bindings; lists (`ruin_model_set_list`) are what `data-for` copies its element for; and\nmarkup calls the host's own functions (`ruin_model_function`) and handlers (`ruin_model_handler`).",
+     "docs": "A page-thread model. It owns its values, lists and records, reactive bindings and its translator, not its\ndocument. Bind once; use a new model for a new/reloaded document or new markup. Values support text, attribute,\nclass, visibility and field bindings; lists (`ruin_model_set_list`) are what `{for …}` copies its element for; and\nmarkup calls the host's own functions (`ruin_model_function`) and handlers (`ruin_model_handler`).",
      "free": "ruin_model_free",
      "threads": "owner"
     },
@@ -11441,7 +11441,7 @@
   },
   {
    "name": "model_calls",
-   "docs": "Functions and handlers of the host's that markup calls by name.\n\nA function works out what to show: `{{money(gold)}}` calls `money` with the value of `gold` and shows its answer.\nName it with `ruin_model_function` before `ruin_model_bind`. It's called during bind and flush, and again only when\nan argument differs or `ruin_model_function_changed` says to.\n\nA handler is called by an event: `<button data-on-activated=\"buy(item.id)\">`. Name it with `ruin_model_handler`,\nthen after `ruin_model_take_events` ask `ruin_model_next_call` for the calls the frame's events made, and do what\neach says. No callback is running then, so anything can be called, `ruin_model_set` included.\n\nAn argument is a boolean, a number or a string. A list is how many records it has, and a record (`buy(item)`) is\n`RUIN_VALUE_RECORD`: the name of its list, and its row there as the page has it. `ruin_model_call_origin` says which of\nthe model's values any argument of a handler is from.",
+   "docs": "Functions and handlers of the host's that markup calls by name.\n\nA function works out what to show: `{money(gold)}` calls `money` with the value of `gold` and shows its answer.\nName it with `ruin_model_function` before `ruin_model_bind`. It's called during bind and flush, and again only when\nan argument differs or `ruin_model_function_changed` says to.\n\nA handler is called by an event: `<button on:activated=\"{buy(item.id)}\">`. Name it with `ruin_model_handler`,\nthen after `ruin_model_take_events` ask `ruin_model_next_call` for the calls the frame's events made, and do what\neach says. No callback is running then, so anything can be called, `ruin_model_set` included.\n\nAn argument is a boolean, a number or a string. A list is how many records it has, and a record (`buy(item)`) is\n`RUIN_VALUE_RECORD`: the name of its list, and its row there as the page has it. `ruin_model_call_origin` says which of\nthe model's values any argument of a handler is from.",
    "default_feature": "bind",
    "items": [
     {
@@ -11494,7 +11494,7 @@
      "name": "RUIN_PART_ROW",
      "type": "u32",
      "value": 1,
-     "docs": "The row's number: `row` in `data-for=\"item, row in items\"`."
+     "docs": "The row's number: `row` in `{for item, row in items}`."
     },
     {"kind": "constant", "name": "RUIN_PART_ITEM", "type": "u32", "value": 2, "docs": "The row itself: `item`."},
     {
@@ -11580,7 +11580,7 @@
     {
      "kind": "function",
      "name": "ruin_model_handler",
-     "docs": "Names a handler that takes `arg_count` arguments, for `data-on-activated=\"name(...)\"` and the other events. A name can\nhave one for each number of arguments. Their calls are read with `ruin_model_next_call`, and `arg_count` in the call says\nwhich it is.\n# Safety\n`model` is null or live and exclusively used on its owning thread, and `name` is readable for its length.",
+     "docs": "Names a handler that takes `arg_count` arguments, for `on:activated=\"{name(...)}\"` and the other events. A name can\nhave one for each number of arguments. Their calls are read with `ruin_model_next_call`, and `arg_count` in the call says\nwhich it is.\n# Safety\n`model` is null or live and exclusively used on its owning thread, and `name` is readable for its length.",
      "params": [
       {"name": "model", "type": {"pointer": "RuinModel"}, "is": "handle", "null": "refused"},
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
@@ -11659,13 +11659,13 @@
   },
   {
    "name": "model_lists",
-   "docs": "Lists and records for markup: what `data-for=\"item in items\"` copies its element for, and what `{{item.name}}`\nreads. A list is given whole, as a table: the fields' names once, then each row's values in the fields' order.\nGiving the same table again changes nothing, and only what differs is written to the page, so a host can hand its\nlist over whenever it may have changed. One value of a long list can be set on its own.\n\nAs with `ruin_model_set`, name everything before `ruin_model_bind`, an empty list too, then flush after changes.",
+   "docs": "Lists and records for markup: what `{for item in items}` copies its element for, and what `{item.name}`\nreads. A list is given whole, as a table: the fields' names once, then each row's values in the fields' order.\nGiving the same table again changes nothing, and only what differs is written to the page, so a host can hand its\nlist over whenever it may have changed. One value of a long list can be set on its own.\n\nAs with `ruin_model_set`, name everything before `ruin_model_bind`, an empty list too, then flush after changes.",
    "default_feature": "bind",
    "items": [
     {
      "kind": "function",
      "name": "ruin_model_set_list",
-     "docs": "Names a list, or replaces the one that has the name: `row_count` records of `field_count` fields. `fields` is the\nfields' names, and `values` has `row_count * field_count` values, a row at a time. With no fields, it's a list of\nplain values, one for each row, which markup reads as `{{item}}`. Everything is copied. Rows no longer there are\ntaken off the page at its end, and new ones added.\n# Safety\n`model` is null or live and exclusively used on its owning thread. `fields` and `values` are readable for their\ncounts (or null with a count of 0), and so are the strings in them for their lengths.",
+     "docs": "Names a list, or replaces the one that has the name: `row_count` records of `field_count` fields. `fields` is the\nfields' names, and `values` has `row_count * field_count` values, a row at a time. With no fields, it's a list of\nplain values, one for each row, which markup reads as `{item}`. Everything is copied. Rows no longer there are\ntaken off the page at its end, and new ones added.\n# Safety\n`model` is null or live and exclusively used on its owning thread. `fields` and `values` are readable for their\ncounts (or null with a count of 0), and so are the strings in them for their lengths.",
      "params": [
       {"name": "model", "type": {"pointer": "RuinModel"}, "is": "handle", "null": "refused"},
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
@@ -11736,7 +11736,7 @@
     {
      "kind": "function",
      "name": "ruin_model_set_record",
-     "docs": "Names a record, or replaces the one that has the name: a value for each of `field_count` fields, which markup reads\nas `{{hero.name}}`. Everything is copied. With no fields there's nothing, such as an enemy when none is near: its fields show\nnothing, and `data-if=\"enemy\"` is false.\n# Safety\nAs `ruin_model_set_list`: `fields` and `values` are both readable for `field_count`.",
+     "docs": "Names a record, or replaces the one that has the name: a value for each of `field_count` fields, which markup reads\nas `{hero.name}`. Everything is copied. With no fields there's nothing, such as an enemy when none is near: its fields show\nnothing, and `{if enemy}` is false.\n# Safety\nAs `ruin_model_set_list`: `fields` and `values` are both readable for `field_count`.",
      "params": [
       {"name": "model", "type": {"pointer": "RuinModel"}, "is": "handle", "null": "refused"},
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
@@ -11764,7 +11764,7 @@
   },
   {
    "name": "model_uses",
-   "docs": "The names a page's markup uses, for a host that finds its values by them, before it binds the page: a class whose\n`Gold` is the page's `{{gold}}`, say. A host that knows what its page shows needs none of this.\n\n```c\nsize_t count = 0;\nruin_model_find_uses(model, doc, 0, &count);\nRuinUse use;\nfor (size_t i = 0; ruin_model_use_at(model, i, &use); i++) offer(game, use);\nruin_model_bind(model, doc, 0);\n```",
+   "docs": "The names a page's markup uses, for a host that finds its values by them, before it binds the page: a class whose\n`Gold` is the page's `{gold}`, say. A host that knows what its page shows needs none of this.\n\n```c\nsize_t count = 0;\nruin_model_find_uses(model, doc, 0, &count);\nRuinUse use;\nfor (size_t i = 0; ruin_model_use_at(model, i, &use); i++) offer(game, use);\nruin_model_bind(model, doc, 0);\n```",
    "default_feature": "bind",
    "items": [
     {
@@ -11807,49 +11807,43 @@
       }
      ]
     },
-    {"kind": "constant", "name": "RUIN_USE_VALUE", "type": "u32", "value": 0, "docs": "`{{gold}}`"},
-    {
-     "kind": "constant",
-     "name": "RUIN_USE_FIELD",
-     "type": "u32",
-     "value": 1,
-     "docs": "`{{hero.name}}`: a field of it."
-    },
+    {"kind": "constant", "name": "RUIN_USE_VALUE", "type": "u32", "value": 0, "docs": "`{gold}`"},
+    {"kind": "constant", "name": "RUIN_USE_FIELD", "type": "u32", "value": 1, "docs": "`{hero.name}`: a field of it."},
     {
      "kind": "constant",
      "name": "RUIN_USE_EDITED",
      "type": "u32",
      "value": 2,
-     "docs": "`data-value=\"gold\"` or `data-checked=\"on\"`: a control that writes it too."
+     "docs": "`value=\"{gold}\"` or `checked=\"{on}\"`: a control that writes it too."
     },
-    {"kind": "constant", "name": "RUIN_USE_LIST", "type": "u32", "value": 3, "docs": "`data-for=\"item in shop\"`"},
+    {"kind": "constant", "name": "RUIN_USE_LIST", "type": "u32", "value": 3, "docs": "`{for item in shop}`"},
     {
      "kind": "constant",
      "name": "RUIN_USE_ITEM",
      "type": "u32",
      "value": 4,
-     "docs": "`{{item}}` or `buy(item)` in such a list: a record of it, whole. The name is the list's."
+     "docs": "`{item}` or `buy(item)` in such a list: a record of it, whole. The name is the list's."
     },
     {
      "kind": "constant",
      "name": "RUIN_USE_ITEM_FIELD",
      "type": "u32",
      "value": 5,
-     "docs": "`{{item.price}}` in such a list: a field of its records. The name is the list's."
+     "docs": "`{item.price}` in such a list: a field of its records. The name is the list's."
     },
     {
      "kind": "constant",
      "name": "RUIN_USE_FUNCTION",
      "type": "u32",
      "value": 6,
-     "docs": "`{{money(gold)}}`: a function."
+     "docs": "`{money(gold)}`: a function."
     },
     {
      "kind": "constant",
      "name": "RUIN_USE_HANDLER",
      "type": "u32",
      "value": 7,
-     "docs": "`data-on-activated=\"buy(item)\"`: a handler."
+     "docs": "`on:activated=\"{buy(item)}\"`: a handler."
     },
     {
      "kind": "function",

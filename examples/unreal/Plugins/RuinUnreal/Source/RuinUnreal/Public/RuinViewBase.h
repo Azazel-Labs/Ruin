@@ -34,7 +34,7 @@ struct FRuinFrame;
 
 /** A line for a voice to say; whether it cuts off what's being said; and its language, such as pt-BR, or nothing. */
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FRuinSpoken, const FString& /*Text*/, bool /*bInterrupts*/, const FString& /*Language*/);
-/** What a page calls when an element with `data-on-activated="buy(item.id)"` is activated, with its arguments' values. */
+/** What a page calls when an element with `on:activated="{buy(item.id)}"` is activated, with its arguments' values. */
 DECLARE_DELEGATE_OneParam(FRuinHandler, const TArray<TSharedPtr<FJsonValue>>&);
 
 /** What a page that ShowPage shows takes from the game. */
@@ -322,8 +322,8 @@ public:
 	void Close();
 
 	/**
-	 * Makes an object of the game's this view's values and handlers, by their names: the page's `{{gold}}` is its
-	 * UPROPERTY() Gold, or a Blueprint's variable, and `data-on-activated="buy(row)"` calls its UFUNCTION() Buy, or a
+	 * Makes an object of the game's this view's values and handlers, by their names: the page's `{gold}` is its
+	 * UPROPERTY() Gold, or a Blueprint's variable, and `on:activated="{buy(row)}"` calls its UFUNCTION() Buy, or a
 	 * Blueprint's event. Case and underscores don't count, and neither does the b of bOpen. It's read each frame, so nothing
 	 * has to say that it changed. A name it doesn't have is a warning in the log, with its line and what to write.
 	 * Null lets go of it. SetData, SetNumber, SetHandler and the like do nothing while a view has an object.
@@ -335,13 +335,13 @@ public:
 	 * What shows the view calls this, and then RunHandlers. */
 	void Frame(int32 Width, int32 Height, float Scale, double Time);
 
-	/** Gives the page's markup a number, a text or a yes or no: `{{gold}}`, `data-if="gold > 0"`. See docs/binding.md. */
+	/** Gives the page's markup a number, a text or a yes or no: `{gold}`, `{if gold > 0}`. See docs/binding.md. */
 	bool SetNumber(const FString& Name, double Value);
 	bool SetText(const FString& Name, const FString& Value);
 	bool SetBool(const FString& Name, bool bValue);
-	/** Numbers for `data-for="part in parts"`: each is the row's `{{part}}`. */
+	/** Numbers for `{for part in parts}`: each is the row's `{part}`. */
 	bool SetNumbers(const FString& Name, TConstArrayView<double> Values);
-	/** Gives it a list for `data-for="item in shop"`, or a record: a row's `{{item.price}}` is the struct's Price. */
+	/** Gives it a list for `{for item in shop}`, or a record: a row's `{item.price}` is the struct's Price. */
 	template <typename StructType>
 	bool SetList(const FString& Name, const TArray<StructType>& Rows)
 	{
@@ -363,7 +363,7 @@ public:
 	UE_DEPRECATED(5.0, "Say ERuinAlpha::Transparent for true, and ERuinAlpha::Opaque for false.")
 	void SetImageTexture(const FString& Src, UTexture* Texture, bool bTransparent) { SetImageTexture(Src, Texture, bTransparent ? ERuinAlpha::Transparent : ERuinAlpha::Opaque); }
 
-	/** Runs Handler when an element calls it: `data-on-activated="buy(item.id)"`. It can change anything, the page too.
+	/** Runs Handler when an element calls it: `on:activated="{buy(item.id)}"`. It can change anything, the page too.
 	 * False for a name markup can't call. */
 	bool SetHandler(const FString& Name, FRuinHandler Handler);
 	/** While you make the game, a page opens again when you save one of its files, with what the player did on it and the

@@ -14,11 +14,11 @@ local game = {
 local page = ruin.open "examples/binding/shop.html"
 page:bind {
     state = game,
-    -- {{money(gold)}} shows what this returns.
+    -- {money(gold)} shows what this returns.
     functions = {
         money = function(gold) return gold .. " g" end,
     },
-    -- data-on-activated="buy(i)" calls this. Markup counts rows from 0, and Lua from 1.
+    -- on:activated="{buy(i)}" calls this. Markup counts rows from 0, and Lua from 1.
     handlers = {
         buy = function(i)
             local item = table.remove(game.shop, i + 1)

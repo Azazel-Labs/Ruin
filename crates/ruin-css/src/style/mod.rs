@@ -75,7 +75,7 @@ use crate::dom::markup::{ATTRIBUTES, ELEMENTS};
 
 /// The defaults every page starts from, before its own sheets.
 pub const USER_AGENT_CSS: &str = r#"
-head, title, meta, link, style, script, [hidden] { display: none }
+head, title, meta, link, style, script, template, [hidden] { display: none }
 bdi { unicode-bidi: plaintext }
 [dir="rtl"] { direction: rtl; unicode-bidi: isolate }
 [dir="ltr"] { direction: ltr; unicode-bidi: isolate }
@@ -447,7 +447,10 @@ pub fn spec_json() -> String {
         out += &format!("    {{\"name\":{},\"meaning\":{}}}", json::string(n), json::string(m));
     }
     out += ",\n    {\"name\":\"data-*\",\"meaning\":\"Your own data, for scripts and attribute selectors\"}";
-    out += ",\n    {\"name\":\"on*\",\"meaning\":\"Kept on the element, but runs nothing; `data-on-EVENT` calls a handler of your app's\"}";
+    out += ",\n    {\"name\":\"on:EVENT\",\"meaning\":\"Call a model handler, as in on:activated='{buy(item)}'\"}";
+    out += ",\n    {\"name\":\"class:NAME\",\"meaning\":\"Toggle a class with a bound expression\"}";
+    out += ",\n    {\"name\":\"style:PROPERTY\",\"meaning\":\"Set a CSS property with a bound expression\"}";
+    out += ",\n    {\"name\":\"on*\",\"meaning\":\"JavaScript event attributes run nothing\"}";
     out += "\n  ],\n  \"roles\": [";
     for (i, r) in crate::dom::markup::ARIA_ROLES.iter().enumerate() {
         out += if i == 0 { "" } else { ", " };

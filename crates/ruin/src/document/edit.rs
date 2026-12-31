@@ -171,6 +171,28 @@ impl Document {
         Ok(node)
     }
 
+    /// Mount a single node of a compiled binding block. Its children have
+    /// their own instructions, so inactive branches are never cloned.
+    #[cfg(feature = "bind")]
+    pub(crate) fn insert_bound(
+        &mut self,
+        parent: NodeId,
+        before: Option<NodeId>,
+        kind: NodeKind,
+        span: Span,
+        source: Option<crate::dom::SourceId>,
+    ) -> Result<NodeId, EditError> {
+        self.check_place(parent, before)?;
+        let node = self.tree.create(kind, span);
+        self.tree.get_mut(node).unwrap().source = source;
+        self.place(parent, before, node);
+        if self.tree.element(node).is_some() {
+            self.find_fields(node, false);
+        }
+        self.added(parent, node, false);
+        Ok(node)
+    }
+
     /// An element in no parent yet, its names interned lowercase.
     pub(crate) fn build_element(&mut self, tag: &str, attrs: &[(&str, &str)]) -> NodeId {
         let mut e = Element::new(intern_lowercase(&mut self.atoms, tag));

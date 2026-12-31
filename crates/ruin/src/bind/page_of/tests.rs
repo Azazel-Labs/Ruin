@@ -495,7 +495,7 @@ fn an_item_that_a_method_cant_take_says_what_to_write() {
     assert_eq!(
         of("item in items", "number(item)"),
         "`number()`: was given a whole item, and takes a `i32`. For its row, name it, \
-         `data-for=\"item, row in items\"`, and give it `row`"
+         `{for item, row in items}`, and give it `row`"
     );
     assert_eq!(
         of("rock in rocks", "throw(rock)"),

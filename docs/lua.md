@@ -15,11 +15,11 @@ local game = {
 local page = ruin.open "examples/binding/shop.html"
 page:bind {
     state = game,
-    -- {{money(gold)}} shows what this returns.
+    -- {money(gold)} shows what this returns.
     functions = {
         money = function(gold) return gold .. " g" end,
     },
-    -- data-on-activated="buy(i)" calls this. Markup counts rows from 0, and Lua from 1.
+    -- on:activated="{buy(i)}" calls this. Markup counts rows from 0, and Lua from 1.
     handlers = {
         buy = function(i)
             local item = table.remove(game.shop, i + 1)
@@ -126,11 +126,11 @@ An editor with the Lua language server completes all of them, and shows what eac
 
 ## The state
 
-- A number, a string or a boolean is a value: `{{gold}}`.
-- A table with string keys is a record: `{{hero.name}}`.
-- An array is a list, for `data-for="item in shop"`, of records or of plain values.
+- A number, a string or a boolean is a value: `{gold}`.
+- A table with string keys is a record: `{hero.name}`.
+- An array is a list, for `{for item in shop}`, of records or of plain values.
 - `nil` shows as nothing.
-- What the user types into a field with `data-value="name"` is written into `state.name`.
+- What the user types into a field with `value="{name}"` is written into `state.name`.
 
 Every name the page uses must be in the table when you call `bind`, an empty table for an empty list. A name keeps its
 kind: a list stays a list. Functions in the table are left out, and so are tables inside records.

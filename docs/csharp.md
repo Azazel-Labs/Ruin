@@ -114,7 +114,7 @@ class Shop
     void Buy(Item item) { Gold -= item.Price; Items.Remove(item); }
 }
 
-using var model = Model.Of(doc, shop); // {{gold}}, data-for="item in items", data-on-activated="buy(item)"
+using var model = Model.Of(doc, shop); // {gold}, {for item in items}, on:activated="{buy(item)}"
 ```
 
 Then `TakeEvents` and `Flush` each frame, as above: `Flush` compares what the page uses with what it shows, so there's

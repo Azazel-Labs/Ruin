@@ -7,9 +7,9 @@ locale selection, message fallback and formatting-error reporting. Fluent is not
 ## Reactive messages
 
 ```html
-<h1 data-t="settings-title"></h1>
-<p>{{t('items', count: item_count)}}</p>
-<input data-attr-placeholder="t_attr('search', 'placeholder', name: user_name)">
+<h1>{t('settings-title')}</h1>
+<p>{t('items', count: item_count)}</p>
+<input placeholder="{t_attr('search', 'placeholder', name: user_name)}">
 ```
 
 `Model::translate` receives a `Translation` with `key`, `attribute: Option<&str>` and `args`, a slice of
@@ -20,7 +20,7 @@ supply the key, attribute and values. Duplicate names and positional arguments a
 The callback returns `Some(String)` for a message, including an intentionally empty string. `None` means
 missing and displays `key`, or `key.attribute` for an attribute request. Return the app's own fallback text
 instead if that is the desired policy. The formatted result is never parsed as markup, re-interpolated or
-stripped of directionality marks. Literal `{0}`, `{{name}}`, `<b>` and isolation characters stay literal text.
+stripped of directionality marks. Literal `{0}`, `{name}`, `<b>` and isolation characters stay literal text.
 
 ```rust
 use ruin::bind::{Bindings, Model, Value};

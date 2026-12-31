@@ -2,13 +2,13 @@
 // functions, found by their names in what Unreal's reflection knows of its class: what URuinViewBase::Bind uses, and FRuinPage::Bind in the plugin
 // that's C++ alone, to which `cargo xtask kit` copies this file.
 //
-//     {{gold}}                               UPROPERTY() int32 Gold;
-//     {{total}}                              UFUNCTION() int32 Total() const;
-//     data-for="item, row in items"          UPROPERTY() TArray<FShopItem> Items;
-//     data-for="entry in prices"             UPROPERTY() TMap<FName, int32> Prices;   {{entry.key}} {{entry.value}}
-//     data-on-activated="buy(row)"           UFUNCTION() void Buy(int32 Row);
-//     data-on-activated="look(item)"         UFUNCTION() void Look(FShopItem Item);
-//     data-value="volume"                    what's typed is set on UPROPERTY() float Volume;
+//     {gold}                               UPROPERTY() int32 Gold;
+//     {total}                              UFUNCTION() int32 Total() const;
+//     {for item, row in items}          UPROPERTY() TArray<FShopItem> Items;
+//     {for entry in prices}             UPROPERTY() TMap<FName, int32> Prices;   {entry.key} {entry.value}
+//     on:activated="{buy(row)}"           UFUNCTION() void Buy(int32 Row);
+//     on:activated="{look(item)}"         UFUNCTION() void Look(FShopItem Item);
+//     value="{volume}"                    what's typed is set on UPROPERTY() float Volume;
 
 #pragma once
 
@@ -512,7 +512,7 @@ private:
 				if (Takes->HasAnyPropertyFlags(CPF_ReferenceParm) && !Takes->HasAnyPropertyFlags(CPF_ConstParm))
 				{
 					Wrong = Method.written + " is given a copy, so what it changes would be lost. Take " + NameOf(Struct->Struct)
-						+ " by value, or name the item's row, data-for=\"item, row in items\", and give it that";
+						+ " by value, or name the item's row, {for item, row in items}, and give it that";
 					return false;
 				}
 				Struct->Struct->CopyScriptStruct(At, Item.at);

@@ -323,13 +323,13 @@ void check(const std::string &is, const std::string &wanted, int line) {
 #define CHECK(is, wanted) check(is, wanted, __LINE__)
 
 const char *const PAGE = R"html(<body style="margin: 0; font: 16px sans-serif">
-<p id="gold">{{name}} has {{money(gold)}}</p>
-<ul id="items"><li data-for="item, row in items">{{item.name}}: {{money(item.price)}}
-  <button data-attr-id="item.name" data-on-activated="buy(row)">Buy</button></li></ul>
-<p id="notes"><span data-for="note in notes">{{note}}</span></p>
-<p id="values">{{max_speed}} {{maxSpeed}} {{open ? 'open' : 'shut'}} {{best.name}} {{chosen ? 'chosen:' : ''}} {{chosen.name}}|{{items}}</p>
-<input id="name" data-value="name"><input id="volume" data-value="volume">
-<button id="close" data-on-activated="close()">Close</button>
+<p id="gold">{name} has {money(gold)}</p>
+<ul id="items">{for item, row in items}<li>{item.name}: {money(item.price)}
+  <button id="{item.name}" on:activated="{buy(row)}">Buy</button></li>{/for}</ul>
+<p id="notes">{for note in notes}<span>{note}</span>{/for}</p>
+<p id="values">{max_speed} {maxSpeed} {open ? 'open' : 'shut'} {best.name} {chosen ? 'chosen:' : ''} {chosen.name}|{items}</p>
+<input id="name" value="{name}"><input id="volume" value="{volume}">
+<button id="close" on:activated="{close()}">Close</button>
 </body>)html";
 
 /// A page, its shop, and the three steps of a frame.
@@ -420,9 +420,9 @@ void shows_an_object() {
 /// Two methods may have one name, and a call that fits neither takes nothing from those that fit.
 void tells_methods_apart() {
     Game game(R"html(<body style="margin: 0; font: 16px sans-serif">
-<p id="gold">{{money(gold)}} {{money(gold, '!')}} {{money(gold, 1, 2)}}|</p>
-<button id="why" data-on-activated="close('early')">Close</button>
-<button id="close" data-on-activated="close()">Close</button></body>)html");
+<p id="gold">{money(gold)} {money(gold, '!')} {money(gold, 1, 2)}|</p>
+<button id="why" on:activated="{close('early')}">Close</button>
+<button id="close" on:activated="{close()}">Close</button></body>)html");
     const std::string said = game.said();
     CHECK(said.find("`money()`: it's given 3 values here") != std::string::npos ? "said" : said, "said");
     CHECK(game.text("gold"), "25 g 25! |");
@@ -436,8 +436,8 @@ void tells_methods_apart() {
 /// A method may go by what the page never names, and what it says is on the page a frame later.
 void asks_methods_again() {
     Game game(R"html(<body style="margin: 0; font: 16px sans-serif">
-<p id="items"><span data-for="item in items">{{item.name}} {{can_buy(item.price) ? 'yes' : 'no'}};</span></p>
-<p id="shout">{{shout(name)}}</p></body>)html");
+<p id="items">{for item in items}<span>{item.name} {can_buy(item.price) ? 'yes' : 'no'};</span>{/for}</p>
+<p id="shout">{shout(name)}</p></body>)html");
     CHECK(game.said(), "");
     CHECK(game.text("items"), "Lamp yes;Map no;Rope yes;");
     game.shop.gold = 6;
@@ -474,7 +474,7 @@ void presses_what_was_drawn() {
 /// In a list with a `data-key`, the key alone says which item was pressed.
 void presses_go_by_the_key() {
     Game game(R"html(<body style="margin: 0; font: 16px sans-serif">
-<p id="items"><button data-for="item, i in items" data-key="item.name" data-attr-id="item.name" data-on-activated="buy(i)">{{item.name}} {{item.price}};</button></p>
+<p id="items">{for item, i in items key item.name}<button id="{item.name}" on:activated="{buy(i)}">{item.name} {item.price};</button>{/for}</p>
 </body>)html");
     CHECK(game.said(), "");
     // The same item, with another price and in another place.
@@ -491,8 +491,8 @@ void presses_go_by_the_key() {
 /// A key that a method makes of the whole item goes by the item: an object itself, and a struct that shows the same.
 void presses_go_by_the_whole_item() {
     Game game(R"html(<body style="margin: 0; font: 16px sans-serif">
-<p id="items"><button data-for="item, i in items" data-key="name_of(item)" data-attr-id="item.name" data-on-activated="buy(i)">{{item.name}} {{item.price}};</button></p>
-<p id="cages"><button data-for="bird, i in cages" data-key="name_of(bird)" data-attr-id="'cage-' + i" data-on-activated="praise(bird)">{{bird.name}} {{bird.price}};</button></p>
+<p id="items">{for item, i in items key name_of(item)}<button id="{item.name}" on:activated="{buy(i)}">{item.name} {item.price};</button>{/for}</p>
+<p id="cages">{for bird, i in cages key name_of(bird)}<button id="{'cage-' + i}" on:activated="{praise(bird)}">{bird.name} {bird.price};</button>{/for}</p>
 </body>)html");
     CHECK(game.said().find("two records") == std::string::npos ? "" : "same key", "same key"); // The two doves.
     game.shop.items = {{"Rope", 5}, {"Lamp", 12}};
@@ -517,8 +517,8 @@ void presses_go_by_the_whole_item() {
 void a_key_from_a_method_keeps_what_was_drawn() {
     for (const char *key : {"name_of(item)", "item.name"}) {
         const std::string page = std::string(R"html(<body style="margin: 0; font: 16px sans-serif">
-<p id="items"><button data-for="item in items" data-key=")html") + key +
-                                 R"html(" data-attr-id="item.name" data-on-activated="note(item.name)">{{item.name}}</button></p></body>)html";
+<p id="items">{for item in items key )html") + key +
+                                 R"html(}<button id="{item.name}" on:activated="{note(item.name)}">{item.name}</button>{/for}</p></body>)html";
         const auto pressed = [&page](std::vector<Item> now) {
             Game game(page.c_str());
             game.shop.items = std::move(now);
@@ -535,11 +535,11 @@ void a_key_from_a_method_keeps_what_was_drawn() {
 }
 
 const char *const STOCK = R"html(<body style="margin: 0; font: 16px sans-serif">
-<p id="prices"><button data-for="e in prices" data-attr-id="e.key" data-on-activated="note(e.key)">{{e.key}} {{e.value}}</button></p>
-<p id="shelf"><button data-for="e in shelf" data-attr-id="e.key" data-on-activated="praise(e.value)">{{e.value.name}} {{e.value.price}}</button></p>
-<p id="cages"><button data-for="bird, i in cages" data-attr-id="'cage-' + i" data-on-activated="praise(bird)">{{bird.name}}</button></p>
-<p id="notes"><button data-for="n in notes" data-attr-id="'note'" data-on-activated="note(n)">{{n}}</button></p>
-<p><button data-for="item in items" data-attr-id="item.name" data-on-activated="buy(item)">{{item.name}}</button></p>
+<p id="prices">{for e in prices}<button id="{e.key}" on:activated="{note(e.key)}">{e.key} {e.value}</button>{/for}</p>
+<p id="shelf">{for e in shelf}<button id="{e.key}" on:activated="{praise(e.value)}">{e.value.name} {e.value.price}</button>{/for}</p>
+<p id="cages">{for bird, i in cages}<button id="{'cage-' + i}" on:activated="{praise(bird)}">{bird.name}</button>{/for}</p>
+<p id="notes">{for n in notes}<button id="{'note'}" on:activated="{note(n)}">{n}</button>{/for}</p>
+<p>{for item in items}<button id="{item.name}" on:activated="{buy(item)}">{item.name}</button>{/for}</p>
 </body>)html";
 
 /// An item is itself: a number, a text, a struct, an object, or the entry of a map.
@@ -564,13 +564,13 @@ void gives_the_item_itself() {
     // A struct isn't its row.
     game.press("Lamp");
     CHECK(game.said(), "`buy()`: was given Item, and Shop::Buy(size_t row) takes a number. For its row, name it, "
-                       "data-for=\"item, row in items\", and give it row\n");
+                       "{for item, row in items}, and give it row\n");
 }
 
 /// A method that one place gives too little is still called from another.
 void calls_from_where_its_right() {
-    Game game(R"html(<button data-on-activated="buy()">Buy</button>
-<button data-for="item, i in items" data-attr-id="item.name" data-on-activated="buy(i)">{{item.name}}</button>)html");
+    Game game(R"html(<button on:activated="{buy()}">Buy</button>
+{for item, i in items}<button id="{item.name}" on:activated="{buy(i)}">{item.name}</button>{/for})html");
     CHECK(game.said().find("it's given 0 values here, and Shop::Buy(size_t row) takes 1") != std::string::npos ? "said" : "", "said");
     const size_t before = game.shop.items.size();
     game.press("Lamp");
@@ -597,11 +597,11 @@ void may_close_its_own_page() {
 }
 
 void says_what_is_wrong() {
-    Game game(R"html(<p>{{glod}} {{weather}} {{gold.x}} {{stock}}</p><p>{{money(name)}}</p>
-<p data-for="item in items">{{item.prise}}</p>
-<p data-for="e in shelf">{{e.value.nam}} {{e.key.size}}</p>
-<p data-for="item in gold">{{item}}</p>
-<button data-on-activated="sell(1, 2)">Sell</button><button data-on-activated="buy()">Buy</button>)html");
+    Game game(R"html(<p>{glod} {weather} {gold.x} {stock}</p><p>{money(name)}</p>
+{for item in items}<p>{item.prise}</p>{/for}
+{for e in shelf}<p>{e.value.nam} {e.key.size}</p>{/for}
+{for item in gold}<p>{item}</p>{/for}
+<button on:activated="{sell(1, 2)}">Sell</button><button on:activated="{buy()}">Buy</button>)html");
     std::string said = game.said();
     for (const char *wanted : {"`glod`: Shop has no Glod. Did you mean Gold?",
              "`weather`: Shop has no Weather. It would be: int Weather;", "`gold`: Shop::Gold has no fields",

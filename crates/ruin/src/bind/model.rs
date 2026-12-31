@@ -1,9 +1,11 @@
 //! Binding in markup: see [`Model`].
 
+mod blocks;
 mod calls;
 mod data;
 mod expr;
 mod lists;
+mod markup;
 mod names;
 mod one_way;
 mod translation;
@@ -185,7 +187,7 @@ pub trait Record: 'static {
         None
     }
 
-    /// What the record itself shows (`{{item}}`): for a list of plain values, the value.
+    /// What the record itself shows (`{item}`): for a list of plain values, the value.
     fn value(&self) -> Value {
         Value::Str("".into())
     }
@@ -223,10 +225,10 @@ impl Record for bool {
 ///
 /// let mut doc = Document::from_html(
 ///     "hud.html",
-///     r#"<p>{{name}}: {{score}} points</p>
-///        <div class=bar data-class-low="health < 20"></div>
-///        <p data-if="score >= 100" data-t="high-score">High score!</p>
-///        <input data-value=name>"#,
+///     r#"<p>{name}: {score} points</p>
+///        <div class=bar class:low="{health < 20}"></div>
+///        {if score >= 100}<p>{t('high-score')}</p>{/if}
+///        <input value="{name}">"#,
 /// );
 /// let mut binds = Bindings::new();
 /// let (name, score, health) = (binds.var("Ada".to_owned()), binds.var(0u32), binds.var(100u8));
@@ -241,23 +243,22 @@ impl Record for bool {
 ///
 /// What markup can say:
 ///
-/// - `{{expr}}` in text: the text shows the expression.
-/// - `data-if="expr"`: the element is `hidden` unless the expression is true.
-/// - `data-class-NAME="expr"`: class `NAME` is on while the expression is true.
-/// - `data-attr-NAME="expr"`: attribute `NAME` is the expression; `false` leaves it off, `true` sets it empty.
-/// - `data-style-PROPERTY="expr"`: the CSS property in its `style` is the expression, `data-style-width="health + '%'"`;
+/// - `{expr}` in text: the text shows the expression.
+/// - `{if expr}...{else if other}...{else}...{/if}` inserts the first matching branch.
+/// - `class:NAME="{expr}"`: class `NAME` is on while the expression is true.
+/// - `NAME="{expr}"`: attribute `NAME` is the expression; `false` leaves it off, `true` sets it empty.
+/// - `style:PROPERTY="{expr}"`: the CSS property in its `style` is the expression, `style:width="{health + '%'}"`;
 ///   `false` or nothing leaves it to the page's CSS.
-/// - `data-value="expr"`: a text field's, slider's, select's or text area's value. When the expression is just a
+/// - `value="{expr}"`: a text field's, slider's, select's or text area's value. When the expression is just a
 ///   name, the binding goes both ways: what the user types or picks is written to the value, given the
 ///   document's events with [`Bindings::take_events`].
-/// - `data-checked="expr"`: whether a checkbox or radio button is checked; both ways when it's just a name.
-/// - `data-on-EVENT="name(expr, ...)"`: the event (`activated`, `submitted` and the rest of
+/// - `checked="{expr}"`: whether a checkbox or radio button is checked; both ways when it's just a name.
+/// - `on:EVENT="{name(expr, ...)}"`: the event (`activated`, `submitted` and the rest of
 ///   [`EVENTS`](crate::document::EVENTS)) calls a handler of the app's own: see [`Model::handler`].
-/// - `data-t="key"`: the element's text is `key`'s translation (see [`Model::translate`]).
-/// - `data-for="item in items"` (or `"item, i in items"`): the element is a template, copied once for each record
-///   of the list `items`; inside it, `item` is the record and `i` its index. The copies go where the element was.
-///   A list inside another isn't bound yet, and controls inside a list bind one way.
-/// - `data-key="item.id"`, on an element with `data-for`: what tells the list's records apart. A record's copy stays its
+/// - `{t('key')}` inserts the translation of `key` (see [`Model::translate`]).
+/// - `{for item, i in items}...{/for}` repeats the body for each item. The zero-based index `i` is optional.
+/// - `<template name="shop-row">` defines a component. Use `<shop-row entry="{item}"/>` to pass a whole record.
+/// - `{for item in items key item.id}` keeps rows with their records. A record's copy stays its
 ///   own when the list is sorted or something is put in or taken out before it: it moves, with its focus, its scrolling
 ///   and what's typed in it. Without one, copies are matched with records by their place.
 ///
@@ -278,6 +279,8 @@ impl Record for bool {
 #[derive(Clone)]
 pub struct Model {
     shared: Rc<Shared>,
+    props: Option<Rc<HashMap<String, Expr>>>,
+    templates: Option<Rc<HashMap<String, NodeId>>>,
 }
 
 struct Shared {
@@ -473,21 +476,21 @@ pub struct Use {
 /// What markup uses a name as.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Used {
-    /// `{{gold}}`
+    /// `{gold}`
     Value,
-    /// `{{hero.name}}`: this field of it.
+    /// `{hero.name}`: this field of it.
     Field(String),
-    /// `data-value="gold"` or `data-checked="on"`: a control that writes it too.
+    /// `value="{gold}"` or `checked="{on}"`: a control that writes it too.
     Edited,
-    /// `data-for="item in shop"`
+    /// `{for item in shop}`
     List,
-    /// `{{item}}` in such a list: a record of it, whole.
+    /// `{item}` in such a list: a record of it, whole.
     Item,
-    /// `{{item.price}}` in such a list: this field of its records.
+    /// `{item.price}` in such a list: this field of its records.
     ItemField(String),
-    /// `{{money(gold)}}`: a function, called with this many arguments.
+    /// `{money(gold)}`: a function, called with this many arguments.
     Function(usize),
-    /// `data-on-activated="buy(item)"`: a handler, called with this many arguments.
+    /// `on:activated="{buy(item)}"`: a handler, called with this many arguments.
     Handler(usize),
 }
 
@@ -502,6 +505,8 @@ impl Model {
     /// A model with no names, for values of `binds`.
     pub fn new(binds: &Bindings) -> Model {
         Model {
+            props: None,
+            templates: None,
             shared: Rc::new(Shared {
                 names: RefCell::default(),
                 functions: RefCell::default(),
@@ -552,16 +557,16 @@ impl Model {
     /// use ruin::bind::{Bindings, Model, Used};
     /// use ruin::document::Document;
     ///
-    /// let doc = Document::from_html("shop.html", "<p>{{gold}}</p><button data-on-activated='buy(3)'>Buy</button>");
+    /// let doc = Document::from_html("shop.html", "<p>{gold}</p><button on:activated='{buy(3)}'>Buy</button>");
     /// let uses = Model::new(&Bindings::new()).uses(&doc, doc.tree().root());
     /// assert_eq!((uses[0].name.as_str(), &uses[0].what), ("gold", &Used::Value));
     /// assert_eq!((uses[1].name.as_str(), &uses[1].what), ("buy", &Used::Handler(1)));
-    /// assert_eq!(uses[1].place, "shop.html:1:16");
+    /// assert_eq!(uses[1].place, "shop.html:1:14");
     /// ```
     pub fn uses(&self, doc: &Document, root: NodeId) -> Vec<Use> {
         *self.shared.uses.borrow_mut() = Some(Vec::new());
         let late = self.shared.late.replace(true);
-        self.walk(doc, root, &mut Vec::new(), None, &mut Found::default());
+        self.scan(doc, root, &mut Found::default());
         self.shared.late.set(late);
         self.shared.uses.take().unwrap_or_default()
     }
@@ -611,7 +616,7 @@ impl Model {
             && !matches!(name, "true" | "false")
     }
 
-    /// Names `var` `name`. A control bound to it with just its name (`data-value=name`) writes it when the type
+    /// Names `var` `name`. A control bound to it with just its name (`value="{name}"`) writes it when the type
     /// can be made from what the control holds (see [`ToValue::from_value`]).
     pub fn value<T: ToValue>(&self, name: &str, var: &Var<T>) -> &Model {
         let (read, write) = (var.clone(), var.clone());
@@ -643,7 +648,7 @@ impl Model {
         )
     }
 
-    /// Names the list `var` `name`, for `data-for`.
+    /// Names the list `var` `name`, for `{for …}`.
     pub fn list<T: Record>(&self, name: &str, var: &Var<Vec<T>>) -> &Model {
         self.name(name, Source::List(Rc::new(var.clone())))
     }
@@ -655,7 +660,7 @@ impl Model {
     /// use ruin::bind::{Bindings, Data, Model};
     /// use ruin::document::Document;
     ///
-    /// let mut doc = Document::from_html("shop.html", "<ul><li data-for='item in shop'>{{item.name}}</li></ul>");
+    /// let mut doc = Document::from_html("shop.html", "<ul>{for item in shop}<li>{item.name}</li>{/for}</ul>");
     /// let mut binds = Bindings::new();
     /// let shop = binds.var(Data::List(vec![Data::map([("name", "Lamp".into())])]));
     /// let model = Model::new(&binds);
@@ -690,13 +695,16 @@ impl Model {
     pub(super) fn bind_of(&self, binds: &mut Bindings, doc: &mut Document, root: NodeId, game: AnyGame<'_>) -> Bound {
         doc.note_bound();
         let mut found = Found::default();
-        let mut path = Vec::new();
-        self.walk(doc, root, &mut path, None, &mut found);
+        self.scan(doc, root, &mut found);
         self.shared.keep_problems(doc);
         let mut bound = Bound {
             bindings: Vec::new(),
             errors: found.errors,
         };
+
+        for region in found.regions {
+            bound.bindings.push(region.bind(self, binds, doc, game));
+        }
 
         // Each list's place: before the node after its element, or the copies of the list that was there.
         let elements: Vec<NodeId> = found.lists.iter().map(|l| l.node).collect();
@@ -781,7 +789,7 @@ impl Model {
                             memos: &Memos::default(),
                             game,
                         });
-                        shared.origins.replace(calls.origins(None));
+                        shared.origins.replace(calls.origins(&[]));
                         shared.handle(doc, &calls.handler, &args, node);
                         shared.origins.borrow_mut().clear();
                     }
@@ -853,7 +861,7 @@ impl Model {
         let tree = doc.tree();
         let Some(n) = tree.get(node) else { return };
         if let Some(text) = n.text() {
-            if text.contains("{{") {
+            if text.contains('{') {
                 match self.segments(doc, node, text, scope) {
                     Ok(segs) => found.push(scope, node, path, Op::Text(segs)),
                     Err(message) => found.errors.push(BindError::at(doc, node, message)),
@@ -900,7 +908,7 @@ impl Model {
             }
         }
         // A control's own parts, and a text area's text, are its value's to show.
-        if tag.starts_with("ruin-") || tag == "textarea" {
+        if tag.starts_with("ruin-") || matches!(tag, "style" | "script" | "textarea" | "input" | "template") {
             self.attrs(doc, node, path, scope, found);
             return;
         }
@@ -910,6 +918,9 @@ impl Model {
     /// An element's own bindings and its children's.
     fn element(&self, doc: &Document, node: NodeId, path: &mut Vec<u32>, scope: Option<&Scope>, found: &mut Found) {
         self.attrs(doc, node, path, scope, found);
+        if scope.is_none() && self.blocks(doc, node, path, found) {
+            return;
+        }
         for (i, c) in doc.tree().children(node).enumerate() {
             path.push(i as u32);
             self.walk(doc, c, path, scope, found);
@@ -917,88 +928,14 @@ impl Model {
         }
     }
 
-    fn attrs(&self, doc: &Document, node: NodeId, path: &[u32], scope: Option<&Scope>, found: &mut Found) {
-        let atoms = doc.atoms();
-        let Some(e) = doc.tree().element(node) else { return };
-        for a in e.attrs.iter() {
-            let name = atoms.name(a.name);
-            let Some(what) = name.strip_prefix("data-") else {
-                continue;
-            };
-            let src = a.value.as_str();
-            let op = match what {
-                "t" => Ok(Op::T(src.into())),
-                "if" => self.expr(doc, node, src, scope).map(Op::Show),
-                "value" => self.expr(doc, node, src, scope).map(Op::Value),
-                "checked" => self.expr(doc, node, src, scope).map(Op::Checked),
-                _ => {
-                    if let Some(class) = what.strip_prefix("class-") {
-                        self.expr(doc, node, src, scope).map(|e| Op::Class(class.into(), e))
-                    } else if let Some(attr) = what.strip_prefix("attr-") {
-                        self.expr(doc, node, src, scope).map(|e| Op::Attr(attr.into(), e))
-                    } else if let Some(property) = what.strip_prefix("style-") {
-                        // Any property takes `inherit`, so what's wrong with that is the property's name.
-                        crate::style::with_declaration("", property, Some("inherit"))
-                            .map_err(|problem| StyleError::from_problem(problem).to_string())
-                            .and_then(|_| self.expr(doc, node, src, scope))
-                            .map(|e| Op::Style(Rc::new(Style::new(property, e))))
-                    } else if let Some(event) = what.strip_prefix("on-") {
-                        self.calls(doc, node, event, src, scope).map(Op::On)
-                    } else {
-                        continue;
-                    }
-                }
-            };
-            match op {
-                Ok(op) => {
-                    if let (None, Op::Value(Expr::Name(name, None)) | Op::Checked(Expr::Name(name, None))) =
-                        (scope, &op)
-                    {
-                        self.used(doc, node, name, Used::Edited);
-                    }
-                    self.tell_one_way(doc, node, &op, src, scope);
-                    found.push(scope, node, path, op);
-                }
-                Err(m) => {
-                    let message = format!("`{name}=\"{src}\"`: {m}");
-                    found.errors.push(BindError::at(doc, node, message));
-                }
-            }
-        }
-    }
-
-    /// The parts of text with `{{expr}}` in it.
-    fn segments(&self, doc: &Document, node: NodeId, text: &str, scope: Option<&Scope>) -> Result<Vec<Seg>, String> {
-        let mut segs = Vec::new();
-        let mut rest = text;
-        while let Some(open) = rest.find("{{") {
-            if open > 0 {
-                segs.push(Seg::Lit(rest[..open].into()));
-            }
-            let after = &rest[open + 2..];
-            let Some(close) = after.find("}}") else {
-                return Err(format!("`{{{{` with no `}}}}` in \"{}\"", text.trim()));
-            };
-            let e = self
-                .expr(doc, node, &after[..close], scope)
-                .map_err(|m| format!("`{{{{{}}}}}`: {m}", &after[..close]))?;
-            segs.push(Seg::Expr(e));
-            rest = &after[close + 2..];
-        }
-        if !rest.is_empty() {
-            segs.push(Seg::Lit(rest.into()));
-        }
-        Ok(segs)
-    }
-
     /// Parses an expression and checks the names it reads.
     fn expr(&self, doc: &Document, node: NodeId, src: &str, scope: Option<&Scope>) -> Result<Expr, String> {
-        let e = expr::parse(src, &self.shared.sites).map_err(|e| e.to_string())?;
+        let e = self.parse_local(src)?;
         self.check(doc, node, &e, scope)?;
         Ok(e)
     }
 
-    /// Reads `data-on-EVENT`'s `handler(argument, ...)`.
+    /// Reads `on:EVENT`'s `handler(argument, ...)`.
     fn calls(
         &self,
         doc: &Document,
@@ -1013,7 +950,7 @@ impl Model {
                 "there's no event `{event}`: there's {known}, and the app's own, whose names have a hyphen"
             ));
         }
-        let e = expr::parse(src, &self.shared.sites).map_err(|e| e.to_string())?;
+        let e = self.parse_local(src)?;
         let Expr::App { name, args, .. } = e else {
             return Err("write a handler's name and its arguments, as in `buy(item.id)`".into());
         };
@@ -1040,10 +977,17 @@ impl Model {
             self.used(doc, node, name, Used::Function(given));
             self.shared.check_function(name, given)?;
         }
-        for (name, field) in names {
-            if let Some(s) = scope {
+        'names: for (name, field) in names {
+            let mut here = scope;
+            let mut depth = 0;
+            while let Some(s) = here {
                 if **name == *s.item {
-                    name.place.set(Place::Item);
+                    name.place.set(Place::Item(depth));
+                    // A nested list field was already recorded as a use of
+                    // the outer record, never as a separate top-level name.
+                    if s.slot == Slot::MAX {
+                        continue 'names;
+                    }
                     let what = field.map_or(Used::Item, |f| Used::ItemField(f.to_owned()));
                     self.used(doc, node, &s.list, what);
                     let known = self.shared.names.borrow();
@@ -1054,15 +998,17 @@ impl Model {
                             "`{name}.{f}`: a field's own fields are read of a list that's `Data`, or a struct's with `PageOf`"
                         ));
                     }
-                    continue;
+                    continue 'names;
                 }
                 if s.index.as_deref() == Some(&**name) {
-                    name.place.set(Place::Index);
+                    name.place.set(Place::Index(depth));
                     if field.is_some() {
                         return Err(format!("`{name}` is an index, with no fields"));
                     }
-                    continue;
+                    continue 'names;
                 }
+                here = s.outer.as_deref();
+                depth += 1;
             }
             self.shared.read.borrow_mut().insert(name.to_string());
             let what = field.map_or(Used::Value, |f| Used::Field(f.to_owned()));
@@ -1086,11 +1032,15 @@ impl Model {
                 }
                 Some(Source::Data(var, _)) if field.is_some() => var.with(|d| match d {
                     Data::Null | Data::Map(_) => Ok(()),
-                    Data::List(_) => Err(format!("`{name}` is a list: its records are read with `data-for`")),
+                    Data::List(_) => Err(format!(
+                        "`{name}` is a list: its records are read with `{{for item in {name}}}`"
+                    )),
                     _ => Err(format!("`{name}` is a value, with no fields")),
                 })?,
                 Some(Source::List(_)) if field.is_some() => {
-                    return Err(format!("`{name}` is a list: its records are read with `data-for`"));
+                    return Err(format!(
+                        "`{name}` is a list: its records are read with `{{for item in {name}}}`"
+                    ));
                 }
                 _ => {}
             }
@@ -1098,7 +1048,7 @@ impl Model {
         Ok(())
     }
 
-    /// Reads `data-for`'s `item in items` or `item, i in items`.
+    /// Reads `{for …}`'s `item in items` or `item, i in items`.
     fn scope_of(&self, doc: &Document, node: NodeId, src: &str) -> Result<Scope, String> {
         let bad = || format!("`data-for=\"{src}\"`: write `item in items` or `item, index in items`");
         let (names, list) = src.split_once(" in ").ok_or_else(bad)?;
@@ -1124,6 +1074,7 @@ impl Model {
             None => return Err(format!("the model has no list named `{list}`")),
         }
         Ok(Scope {
+            outer: None,
             item: item.into(),
             index: index.map(Into::into),
             list: list.into(),
@@ -1135,6 +1086,7 @@ impl Model {
 /// What a binding in markup does to its node.
 enum Op {
     Text(Vec<Seg>),
+    Interpolated(Rc<str>, Vec<Seg>),
     Show(Expr),
     Class(Rc<str>, Expr),
     Attr(Rc<str>, Expr),
@@ -1186,7 +1138,9 @@ enum Seg {
 }
 
 /// A list's names inside its template (the record and its index), and its own.
+#[derive(Clone)]
 struct Scope {
+    outer: Option<Rc<Scope>>,
     item: Rc<str>,
     index: Option<Rc<str>>,
     list: Rc<str>,
@@ -1199,6 +1153,7 @@ struct Scope {
 struct Found {
     steps: Vec<(NodeId, Vec<u32>, Op)>,
     lists: Vec<ListFound>,
+    regions: Vec<blocks::Region>,
     errors: Vec<BindError>,
 }
 
@@ -1236,7 +1191,9 @@ struct Env<'a> {
     game: AnyGame<'a>,
 }
 
+#[derive(Clone, Copy)]
 struct Item<'a> {
+    outer: Option<&'a Item<'a>>,
     /// The list's.
     name: &'a Rc<str>,
     list: &'a dyn List,
@@ -1244,6 +1201,14 @@ struct Item<'a> {
 }
 
 impl Env<'_> {
+    fn row(&self, depth: usize) -> Option<&Item<'_>> {
+        let mut item = self.item.as_ref()?;
+        for _ in 0..depth {
+            item = item.outer?;
+        }
+        Some(item)
+    }
+
     fn eval(&self, e: &Expr) -> Value {
         expr::eval(e, self)
     }
@@ -1251,11 +1216,18 @@ impl Env<'_> {
 
 impl expr::Names for Env<'_> {
     fn value(&self, name: &Name, field: Option<&str>) -> Value {
-        let slot = match (name.place.get(), &self.item) {
-            (Place::Model(slot), _) => slot,
-            (Place::Item, Some(i)) => return i.list.item(i.index, field),
-            (Place::Index, Some(i)) => return Value::Num(i.index as f64),
-            (Place::Item | Place::Index, None) => return Value::from(""),
+        let slot = match name.place.get() {
+            Place::Model(slot) => slot,
+            Place::Item(depth) => {
+                return self
+                    .row(depth)
+                    .map_or_else(|| Value::from(""), |i| i.list.item(i.index, field));
+            }
+            Place::Index(depth) => {
+                return self
+                    .row(depth)
+                    .map_or_else(|| Value::from(""), |i| Value::Num(i.index as f64));
+            }
         };
         match self.shared.source(slot, name, self.node) {
             Some(Source::Value { get, .. }) => get(),
@@ -1272,9 +1244,13 @@ impl expr::Names for Env<'_> {
     }
 
     fn data(&self, name: &Name, field: Option<&str>) -> Data {
-        let source = match (name.place.get(), &self.item) {
-            (Place::Item, Some(i)) => return i.list.data(i.index, field),
-            (Place::Model(slot), _) => self.shared.names.borrow().at(slot).cloned(),
+        let source = match name.place.get() {
+            Place::Item(depth) => {
+                return self
+                    .row(depth)
+                    .map_or_else(Data::default, |i| i.list.data(i.index, field));
+            }
+            Place::Model(slot) => self.shared.names.borrow().at(slot).cloned(),
             _ => None,
         };
         match source {
@@ -1300,7 +1276,7 @@ impl expr::Names for Env<'_> {
 
 fn apply(op: &Op, node: NodeId, doc: &mut Document, buf: &mut String, env: &Env<'_>) {
     match op {
-        Op::Text(segs) => {
+        Op::Text(segs) | Op::Interpolated(_, segs) => {
             buf.clear();
             for s in segs {
                 match s {
@@ -1308,7 +1284,11 @@ fn apply(op: &Op, node: NodeId, doc: &mut Document, buf: &mut String, env: &Env<
                     Seg::Expr(e) => _ = write!(buf, "{}", env.eval(e)),
                 }
             }
-            doc.set_text(node, buf);
+            if let Op::Interpolated(name, _) = op {
+                doc.set_attr(node, name, Some(buf));
+            } else {
+                doc.set_text(node, buf);
+            }
         }
         Op::Show(e) => {
             let show = env.eval(e).truthy();
@@ -1340,7 +1320,12 @@ fn apply(op: &Op, node: NodeId, doc: &mut Document, buf: &mut String, env: &Env<
             if let Change::Failed(StyleError::Invalid(why)) = doc.set_style(node, property, Some(buf))
                 && env.shared.knows(value)
             {
-                env.shared.problem(node, format!("`data-style-{property}`: {why}"));
+                let syntax = if doc.attr(node, &format!("style:{property}")).is_some() {
+                    "style:"
+                } else {
+                    "data-style-"
+                };
+                env.shared.problem(node, format!("`{syntax}{property}`: {why}"));
             }
         }
         Op::Value(e) => {

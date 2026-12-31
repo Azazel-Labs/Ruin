@@ -13,7 +13,7 @@ static class Program
         Document.CheckVersion();
         var shop = new ShopModel();
         using var page = Document.Open(Path.Combine(AppContext.BaseDirectory, "shop.html"));
-        // The page reads and calls what `shop` has: {{name}}, "item in shop", buy(i). The function is for {{money(gold)}}.
+        // The page reads and calls what `shop` has: {name}, "item in shop", buy(i). The function is for {money(gold)}.
         using var model = Model.Follow(page, shop, m => m.Function("money", 1, gold => $"{gold[0]} g"));
 
         if (args.Contains("--check"))

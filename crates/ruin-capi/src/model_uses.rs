@@ -1,5 +1,5 @@
 //! The names a page's markup uses, for a host that finds its values by them, before it binds the page: a class whose
-//! `Gold` is the page's `{{gold}}`, say. A host that knows what its page shows needs none of this.
+//! `Gold` is the page's `{gold}`, say. A host that knows what its page shows needs none of this.
 //!
 //! ```c
 //! size_t count = 0;
@@ -34,21 +34,21 @@ pub struct RuinUse {
     pub arg_count: usize,
 }
 
-/// `{{gold}}`
+/// `{gold}`
 pub const RUIN_USE_VALUE: u32 = 0;
-/// `{{hero.name}}`: a field of it.
+/// `{hero.name}`: a field of it.
 pub const RUIN_USE_FIELD: u32 = 1;
-/// `data-value="gold"` or `data-checked="on"`: a control that writes it too.
+/// `value="{gold}"` or `checked="{on}"`: a control that writes it too.
 pub const RUIN_USE_EDITED: u32 = 2;
-/// `data-for="item in shop"`
+/// `{for item in shop}`
 pub const RUIN_USE_LIST: u32 = 3;
-/// `{{item}}` or `buy(item)` in such a list: a record of it, whole. The name is the list's.
+/// `{item}` or `buy(item)` in such a list: a record of it, whole. The name is the list's.
 pub const RUIN_USE_ITEM: u32 = 4;
-/// `{{item.price}}` in such a list: a field of its records. The name is the list's.
+/// `{item.price}` in such a list: a field of its records. The name is the list's.
 pub const RUIN_USE_ITEM_FIELD: u32 = 5;
-/// `{{money(gold)}}`: a function.
+/// `{money(gold)}`: a function.
 pub const RUIN_USE_FUNCTION: u32 = 6;
-/// `data-on-activated="buy(item)"`: a handler.
+/// `on:activated="{buy(item)}"`: a handler.
 pub const RUIN_USE_HANDLER: u32 = 7;
 
 /// A use whose strings the model keeps.

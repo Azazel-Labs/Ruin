@@ -241,11 +241,12 @@ fn values_in_markup() {
         "values.html",
         "<style>html { background: #fff } .t { height: 24px; margin: 8px; display: flex; gap: 4px }
          i { display: block; width: 20px; height: 20px; background: #f00 } i.ok { background: #0a0 }</style>
-         <div class=t id=text>{{word(count)}} of {{steps}}</div>
-         <div class=t id=if><div data-if='count > 3'><i></i></div><i class=ok></i></div>
-         <div class=t id=list><i data-for='step, at in steps' data-class-ok='step == at * 2'></i></div>
-         <div class=t id=handler><button data-on-activated='add(1)'>+</button><i data-class-ok='count == 2'></i></div>
-         <div class=t id=style><i data-style-background='count == 2 && \"#0a0\"' data-style-width='count * 10 + \"px\"'></i></div>",
+         <template name='check-mark'><i class:ok='{good}'></i></template>
+         <div class=t id=text>{word(count)} of {steps}</div>
+         <div class=t id=if>{if count > 3}<i></i>{else if count == 2}<i class=ok></i>{else}<i></i>{/if}</div>
+         <div class=t id=list>{for step, at in steps}<check-mark good='{step == at * 2}'/>{/for}</div>
+         <div class=t id=handler><button on:activated='{add(1)}'>+</button><i class:ok='{count == 2}'></i></div>
+         <div class=t id=style><i style:background='{count == 2 && \"#0a0\"}' style:width='{count * 10 + \"px\"}'></i></div>",
     );
     let viewport = Viewport {
         width: 300.0,

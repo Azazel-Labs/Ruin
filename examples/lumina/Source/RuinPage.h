@@ -174,7 +174,7 @@ namespace RuinLumina
         }
 
         // Gives the focus to the element with an id, from which the arrow keys and the d-pad go on: the first of a menu, say. It
-        // may be one that a `data-if` is about to show.
+        // may be one that a `{if …}` is about to show.
         void Focus(const char* Id) { ToFocus = Id; }
 
         // The page itself, for the rest of ruin.h, or null while it's closed.

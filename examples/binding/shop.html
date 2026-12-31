@@ -14,16 +14,16 @@
 </style>
 </head>
 <body>
-  <h1 id="title">{{name}}'s shop</h1>
-  <p id="gold">You have {{money(gold)}}</p>
+  <h1 id="title">{name}'s shop</h1>
+  <p id="gold">You have {money(gold)}</p>
   <ul id="shop">
-    <li data-for="item, i in shop" data-class-dear="item.price > gold">
-      <span>{{i + 1}}. {{item.name}}</span>
-      <span>{{money(item.price)}}</span>
-      <button data-on-activated="buy(i)" data-attr-disabled="item.price > gold">Buy</button>
-    </li>
+    {for item, i in shop}<li class:dear="{item.price > gold}">
+      <span>{i + 1}. {item.name}</span>
+      <span>{money(item.price)}</span>
+      <button on:activated="{buy(i)}" disabled="{item.price > gold}">Buy</button>
+    </li>{/for}
   </ul>
-  <p id="empty" data-if="!shop">Sold out</p>
-  <input id="name" data-value="name" aria-label="Your name">
+  {if !shop}<p id="empty">Sold out</p>{/if}
+  <input id="name" value="{name}" aria-label="Your name">
 </body>
 </html>

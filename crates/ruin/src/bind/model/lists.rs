@@ -12,7 +12,7 @@ use super::{Data, Env, Item, List, Op, Origin, Scope, Shared, Value, apply, reso
 use crate::bind::AnyGame;
 use crate::document::{Document, NodeId, Template};
 
-/// On an element with `data-for`: what tells its records apart. A copy has the attribute too, with its record's key in it.
+/// On an element with `{for …}`: what tells its records apart. A copy has the attribute too, with its record's key in it.
 pub(super) const KEY: &str = "data-key";
 
 /// A list's copies in the page.
@@ -86,6 +86,7 @@ impl ListCopies {
                         shared,
                         node,
                         item: Some(Item {
+                            outer: None,
                             name: &self.scope.list,
                             list: &*list,
                             index,
@@ -178,6 +179,7 @@ impl ListCopies {
             shared,
             node: self.parent,
             item: Some(Item {
+                outer: None,
                 name: &self.scope.list,
                 list,
                 index,
@@ -280,6 +282,7 @@ impl ListCopies {
             shared,
             node,
             item: Some(Item {
+                outer: None,
                 name: &self.scope.list,
                 list: &*list,
                 index,
@@ -287,7 +290,7 @@ impl ListCopies {
             memos: &Memos::default(),
             game,
         });
-        Some((args, calls.origins(Some((&self.scope.list, drawn, self.key.as_ref())))))
+        Some((args, calls.origins(&[(&self.scope.list, drawn, self.key.as_ref())])))
     }
 }
 

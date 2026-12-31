@@ -1,5 +1,5 @@
-//! Functions and handlers of the app's own, which markup calls by name: `{{money(gold)}}` and
-//! `data-on-activated="buy(item.id)"`.
+//! Functions and handlers of the app's own, which markup calls by name: `{money(gold)}` and
+//! `on:activated="{buy(item.id)}"`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -75,7 +75,7 @@ pub trait Function<A>: 'static {
     fn call(&self, args: &[Data]) -> Result<Value, String>;
 }
 
-/// A closure or function an element's `data-on-EVENT` can name, `A` its arguments' types: up to six [`Argument`]s,
+/// A closure or function an element's `on:EVENT` can name, `A` its arguments' types: up to six [`Argument`]s,
 /// returning an [`Outcome`].
 pub trait Handler<A>: 'static {
     /// How many arguments it takes.
@@ -187,7 +187,7 @@ struct Memo {
 const BUILT_IN: [&str; 4] = ["t", "t_attr", "fixed", "round"];
 
 impl Model {
-    /// Names a function for expressions: `{{money(gold)}}`, `data-if="can_buy(item.price)"`. Its arguments are
+    /// Names a function for expressions: `{money(gold)}`, `{if can_buy(item.price)}`. Its arguments are
     /// [`Argument`]s, made from what markup gives it, and it returns a [`ToValue`] type, or a `Result` of one: an error
     /// shows nothing, and is a problem of the page's with its place ([`Model::take_problems`]).
     ///
@@ -199,7 +199,7 @@ impl Model {
     /// use ruin::bind::{Bindings, Model};
     /// use ruin::document::Document;
     ///
-    /// let mut doc = Document::from_html("hud.html", "<p>{{money(gold)}}</p>");
+    /// let mut doc = Document::from_html("hud.html", "<p>{money(gold)}</p>");
     /// let mut binds = Bindings::new();
     /// let (gold, sign) = (binds.var(1200u32), binds.var("g".to_owned()));
     /// let model = Model::new(&binds);
@@ -271,7 +271,7 @@ impl Model {
         }
     }
 
-    /// Names a handler for events: `<button data-on-activated="buy(item.id)">` calls `buy` when the button is
+    /// Names a handler for events: `<button on:activated="{buy(item.id)}">` calls `buy` when the button is
     /// activated. The arguments are worked out then, from what the values are then. It may change anything: set the
     /// model's values, and the page follows at the next flush. An error it returns is a problem of the page's
     /// ([`Model::take_problems`]).
@@ -284,7 +284,7 @@ impl Model {
     /// use ruin::bind::{Bindings, Model};
     /// use ruin::document::Document;
     ///
-    /// let mut doc = Document::from_html("hud.html", r#"<button data-on-activated="spend(5)">Spend 5</button>"#);
+    /// let mut doc = Document::from_html("hud.html", r#"<button on:activated="{spend(5)}">Spend 5</button>"#);
     /// let mut binds = Bindings::new();
     /// let gold = binds.var(20);
     /// let model = Model::new(&binds);
@@ -475,8 +475,8 @@ impl Shared {
             }
         }
         if self.function_origins.get() {
-            let item = env.item.as_ref().map(|i| (i.name, i.index, None));
-            self.origins.replace(origins(from, item));
+            self.origins
+                .replace(origins(from, |depth| env.row(depth).map(|i| (i.name, i.index, None))));
         }
         let (answer, reads) = rt.capture(|| {
             changed.with(|_| ());
@@ -524,7 +524,7 @@ impl Shared {
     }
 }
 
-/// A call an element's `data-on-EVENT` makes.
+/// A call an element's `on:EVENT` makes.
 pub(super) struct Calls {
     pub event: Rc<str>,
     pub handler: Rc<str>,
@@ -538,24 +538,23 @@ impl Calls {
     }
 
     /// Where each argument is from, in the list and the row that the call is in.
-    pub fn origins(&self, item: Option<InRow<'_>>) -> Vec<Option<Origin>> {
-        origins(&self.args, item)
+    pub fn origins(&self, rows: &[InRow<'_>]) -> Vec<Option<Origin>> {
+        origins(&self.args, |depth| rows.iter().rev().nth(depth).copied())
     }
 }
 
-/// A list's name, the row of it that a call is in, and the list's `data-key`.
-type InRow<'a> = (&'a Rc<str>, usize, Option<&'a Expr>);
+/// A list's name, the row as drawn and its key expression.
+pub(super) type InRow<'a> = (&'a Rc<str>, usize, Option<&'a Expr>);
 
-/// Where each of `args` is from, for a call in row `item` of a list.
-fn origins(args: &[Expr], item: Option<InRow<'_>>) -> Vec<Option<Origin>> {
-    let key = item.and_then(|(.., key)| key).map(item_fields).unwrap_or_default();
+/// Each argument can come from a different enclosing loop.
+fn origins<'a>(args: &[Expr], row_at: impl Fn(usize) -> Option<InRow<'a>>) -> Vec<Option<Origin>> {
     let origin = |a: &Expr| {
         let Expr::Name(name, field) = a else { return None };
         let field = field.as_deref();
-        let part = match (name.place.get(), field) {
-            (Place::Index, _) => Part::Row,
-            (Place::Item, None) => Part::Item,
-            (Place::Item, Some(f)) => Part::Field(f.into()),
+        let (depth, part) = match (name.place.get(), field) {
+            (Place::Index(depth), _) => (depth, Part::Row),
+            (Place::Item(depth), None) => (depth, Part::Item),
+            (Place::Item(depth), Some(f)) => (depth, Part::Field(f.into())),
             (Place::Model(_), f) => {
                 let (name, part) = ((**name).into(), Part::Value(f.unwrap_or_default().into()));
                 return Some(Origin {
@@ -566,12 +565,12 @@ fn origins(args: &[Expr], item: Option<InRow<'_>>) -> Vec<Option<Origin>> {
                 });
             }
         };
-        let (list, row, _) = item?;
+        let (list, row, key) = row_at(depth)?;
         Some(Origin {
             name: list.clone(),
             row,
             part,
-            key: key.clone(),
+            key: key.map(item_fields).unwrap_or_default(),
         })
     };
     args.iter().map(origin).collect()
@@ -582,7 +581,7 @@ fn item_fields(e: &Expr) -> Vec<Rc<str>> {
     let mut fields = Vec::new();
     super::expr::walk(e, &mut |e| {
         if let Expr::Name(name, field) = e
-            && name.place.get() == Place::Item
+            && name.place.get() == Place::Item(0)
         {
             fields.push(field.as_deref().unwrap_or_default().into());
         }

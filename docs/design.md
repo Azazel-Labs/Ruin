@@ -830,7 +830,7 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 |---|---|
 | `html`, `head`, `body`, `title`, `meta`, `link`, `style` | Document structure, metadata and stylesheets |
 | `div`, `section`, `header`, `footer`, `nav`, `main`, `aside`, `article`, `form`, `fieldset`, `legend`, `address`, `blockquote`, `figure`, `figcaption`, `dl`, `dt`, `dd`, `ul`, `ol`, `menu`, `li` | Block containers with user-agent defaults, and list markers on `li`; browser form submission is not implemented |
-| `slot` | In a defined element's template (`Document::define_element`), where the element's own children go |
+| `template`, `slot` | A named component definition for a bound page. A slot takes the caller's children here and in a template registered by `Document::define_element`. |
 | `p`, `h1`–`h6`, `pre` | Text blocks; `pre` preserves whitespace and ignores its initial newline |
 | `q` | Inline quotation, with language-aware generated marks and optional `cite` metadata |
 | `ruby`, `rt`, `rp`, `rb` | Ruby annotation: `rt` sets its half-size text over (or under) the base before it; `rp`, the fallback parentheses, is hidden; `rb` is inline text in the base. `rt`, `rp` and `rb` end themselves |
@@ -844,6 +844,11 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 | `script` | Script blocks in the language `type` names, run by a runtime the host registers (`ruin::script`); Ruin runs no language itself. With no runtime for the type, `ruin::script` reports `script-no-runtime` |
 | `math`, `mrow`, `mi`, `mn`, `mo`, `mtext`, `ms`, `mspace`, `mfrac`, `msqrt`, `mroot`, `msub`, `msup`, `msubsup`, `mmultiscripts`, `mprescripts`, `munder`, `mover`, `munderover`, `mtable`, `mtr`, `mtd`, `mpadded`, `mphantom`, `merror`, `mstyle`, `semantics`, `annotation`, `annotation-xml`, `maction` | Formulas, as MathML Core lays them out, with the feature `math` (on by default) |
 | `scene` | Recognized as planned, with diagnostics; draws nothing |
+
+On a [bound page](binding.md), `{expr}` supplies text and attribute values. `{if …}` chooses siblings and
+`{for …}` repeats them. `class:`, `style:` and `on:` bind individual classes, CSS properties and events.
+A named `<template>` defines a component for that page. Binding removes the definition and expands each
+instance into ordinary children in the same tree. There is no separate shadow tree or browser template API.
 
 Attributes cover identity/classes, inline styles, media addresses, control values and selection, focus, drag/drop
 and SVG geometry/presentation. `data-*` supports selectors, bindings and host data. `navkeys="app"` gives a widget
@@ -3116,7 +3121,7 @@ name, is the render core that knows no GPU API, with its shaders in WGSL and HLS
 | Open work | What's left |
 |---|---|
 | Controls (G6) | Date and time inputs, `fieldset`, and touch gestures that select a range of a list. [Tool controls and flavors](#tool-controls-and-flavors) lists the missing widgets. |
-| Bindings (G7) | A `data-for` inside another ([binding.md](binding.md)). |
+| Bindings (G7) | Nested lists in record fields require structured data. A flat `Model::list` or C value table only supplies scalar fields ([binding.md](binding.md)). |
 | Generated content (G13) | Animation of `content`, `quotes` and the counter properties. Counter styles lack `speak-as`, image symbols and the names newer than Counter Styles 3's 55. |
 | Conditional rules (G16) | `style()` and `scroll-state()` container queries. |
 | Selectors (G17) | Column combinators. |

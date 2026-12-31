@@ -65,10 +65,10 @@ private:
 ```
 
 ```html
-<b>{{gold}} gold</b>
-<li data-for="item, row in items">
-  {{item.name}} {{item.price}} <button data-on-activated="buy(row)">Buy</button>
-</li>
+<b>{gold} gold</b>
+{for item, row in items}<li>
+  {item.name} {item.price} <button on:activated="{buy(row)}">Buy</button>
+</li>{/for}
 ```
 
 Nothing is registered, and nothing has to say that it changed: the page reads the object each frame and works out again only
@@ -76,13 +76,13 @@ what differs. It closes with the object. Saving the page's file shows at once.
 
 - **Any `PROPERTY()` is a value,** and so is a `FUNCTION()` that takes nothing and returns something. Case and underscores
   don't count, and neither does the `b` of `bOpen`. `PROPERTY(Bind = "title")` gives one another name.
-- **`{{hero.name}}`** is a field of a struct or an object, and an enum is its name: `data-class-hurt="state == 'Hurt'"`.
-- **`data-if="canBuy(item.price)"`** shows an element if your `FUNCTION() bool CanBuy(int32 Price) const` says so. It can read
+- **`{hero.name}`** is a field of a struct or an object, and an enum is its name: `class:hurt="{state == 'Hurt'}"`.
+- **`{if canBuy(item.price)}`** shows an element if your `FUNCTION() bool CanBuy(int32 Price) const` says so. It can read
   the object's members: it's asked again each frame.
-- **`TVector` and `THashMap` are lists.** A map's entries have `{{entry.key}}` and `{{entry.value}}`, in the order of their keys.
+- **`TVector` and `THashMap` are lists.** A map's entries have `{entry.key}` and `{entry.value}`, in the order of their keys.
 - **`look(item)` gives the item itself,** in its own type: a number, a copy of a struct, the object of a `TStrongObjectPtr`.
-  To change a struct in a list, take its row: `data-for="item, row in items"` and `buy(row)`.
-- **`data-value="volume"` goes both ways:** what's typed is set on `Volume`, through its setter if it has one, and then
+  To change a struct in a list, take its row: `{for item, row in items}` and `buy(row)`.
+- **`value="{volume}"` goes both ways:** what's typed is set on `Volume`, through its setter if it has one, and then
   `PROPERTY(Bind, Change = VolumeChanged)` is called, as in Lumina's own UI.
 - **A wrong name is a warning in the log,** with its line and what to write:
   ``shop.html:3:4: `golds`: CShop has no Golds. Did you mean Gold?``
@@ -146,7 +146,7 @@ void CWickfall::Resume()
 - **`OnBack`** is called for Escape, B and Start in a menu, when nothing on the page had a use for them. It's called while the
   world is paused too, when a subsystem's `OnUpdate` isn't.
 - **`Focus("resume")`** gives an element the focus, for the arrow keys and the d-pad to go on from. It may be one that a
-  `data-if` is about to show.
+  `{if …}` is about to show.
 - **`<img src="pad:west?key=R">`** is the button of the gamepad in the player's hands, or the key while they use the keyboard. In
   a HUD too: `FRuinPage` tells the page which of them was used last.
 - **A page on top is one that's opened later.** The HUD is under the menu, and both follow the same settings.

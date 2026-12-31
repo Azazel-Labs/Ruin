@@ -7,7 +7,7 @@
 typedef struct Item { const char *name; int price; } Item;
 typedef struct Game { int gold; Item shop[2]; size_t shop_count; } Game;
 
-/* {{money(gold)}} shows what this answers. */
+/* {money(gold)} shows what this answers. */
 static void money(const RuinCall *call, RuinAnswer *answer, void *data) {
     char text[32];
     (void)data; /* the last argument of ruin_model_function */
@@ -15,7 +15,7 @@ static void money(const RuinCall *call, RuinAnswer *answer, void *data) {
     ruin_answer_text(answer, ruin_str(text));
 }
 
-/* data-on-activated="buy(i)" calls this. */
+/* on:activated="{buy(i)}" calls this. */
 static void buy(Game *game, size_t i) {
     game->gold -= game->shop[i].price;
     game->shop_count--;

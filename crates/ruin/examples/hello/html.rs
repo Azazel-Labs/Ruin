@@ -8,13 +8,13 @@ use std::path::Path;
 use ruin::bind::{Bind, calls};
 use ruin::window::{Options, run_game};
 
-/// What the page shows: `{{clicks}}`.
+/// What the page shows: `{clicks}`.
 #[derive(Bind)]
 struct Hello {
     clicks: u32,
 }
 
-/// What the page calls: `data-on-activated="add()"`.
+/// What the page calls: `on:activated="{add()}"`.
 #[calls]
 impl Hello {
     fn add(&mut self) {

@@ -28,30 +28,9 @@ fn unnumbered(name: &str) -> String {
     name.chars().filter(|c| !c.is_ascii_digit()).collect()
 }
 
-/// Whether `text` has a `{{value}}` in it, which `braces-in-attribute` tells of: it names no file or class.
+/// A bound attribute is a pattern until the model supplies its value.
 fn bound(text: &str) -> bool {
-    text.contains("{{")
-}
-
-/// The expression for what `text` was meant to say: `'img/' + name` for `img/{{name}}`. `None` when it has no
-/// `{{value}}`, or has text that can't be put in an expression as it is.
-fn expression(text: &str) -> Option<String> {
-    let (mut parts, mut rest) = (Vec::new(), text);
-    while let Some((before, after)) = rest.split_once("{{") {
-        let (value, after) = after.split_once("}}")?;
-        if !before.is_empty() {
-            parts.push(format!("'{before}'"));
-        }
-        parts.push(value.trim().to_string());
-        rest = after;
-    }
-    if parts.is_empty() || text.contains(['\'', '"']) {
-        return None;
-    }
-    if !rest.is_empty() {
-        parts.push(format!("'{rest}'"));
-    }
-    Some(parts.join(" + "))
+    text.contains('{') && text.contains('}')
 }
 
 impl Document {
@@ -205,12 +184,12 @@ impl Document {
                 None => "Ruin runs no JavaScript, so this `<script>` does nothing".to_string(),
             };
             let help = "the app acts on what users do: read the page's events (`Event::Activated`; in C, \
-                        `RUIN_EVENT_ACTIVATED`), or name one of its calls in `data-on-activated`";
+                        `RUIN_EVENT_ACTIVATED`), or name one of its calls in `on:activated`";
             out.push(Diagnostic::warning("script-not-run", source, span, message).with_help(help));
         }
     }
 
-    /// `braces-in-attribute`: a `{{value}}` in an attribute, where nothing fills it in. An attribute of the app's own,
+    /// `braces-in-attribute`: only single braces bind attributes. An attribute of the app's own,
     /// `data-…`, may say what it likes.
     pub(super) fn brace_lints(&self, out: &mut Vec<Diagnostic>) {
         for n in self.tree.descendants(self.tree.root()) {
@@ -224,11 +203,9 @@ impl Document {
                 if !braces || name.starts_with("data-") {
                     continue;
                 }
-                let message = format!("`{{{{ }}}}` is filled in only in text, so this `{name}` stays as it's written");
-                let help = match expression(value) {
-                    Some(value) => format!("write `data-attr-{name}=\"{value}\"`"),
-                    None => format!("give the whole value as an expression, in `data-attr-{name}`"),
-                };
+                let message = format!("use single braces to bind the `{name}` attribute");
+                let single = value.replace("{{", "{").replace("}}", "}");
+                let help = format!("write `{name}=\"{single}\"`");
                 out.push(Diagnostic::warning("braces-in-attribute", source, a.value_span, message).with_help(help));
             }
         }
@@ -351,22 +328,16 @@ mod tests {
             found.into_iter().map(|d| d.help.unwrap()).collect()
         };
         let css = "<style>.card { margin: 0 }</style>";
-        assert_eq!(
-            help("<img src='{{ portrait }}'>"),
-            [r#"write `data-attr-src="portrait"`"#]
-        );
+        assert_eq!(help("<img src='{{ portrait }}'>"), [r#"write `src="{ portrait }"`"#]);
         assert_eq!(
             help(&format!(
                 "{css}<p class='card {{{{kind}}}}-x' title='{{{{a}}}}{{{{b}}}}'>x</p>"
             )),
-            [
-                r#"write `data-attr-class="'card ' + kind + '-x'"`"#,
-                r#"write `data-attr-title="a + b"`"#
-            ]
+            [r#"write `class="card {kind}-x"`"#, r#"write `title="{a}{b}"`"#]
         );
         assert_eq!(
             help(r#"<p title="it's {{name}}">x</p>"#),
-            ["give the whole value as an expression, in `data-attr-title`"]
+            [r#"write `title="it's {name}"`"#]
         );
         assert_eq!(help("<p title='{{' data-mine='{{x}}'>{{x}}</p>"), [""; 0]);
     }

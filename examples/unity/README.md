@@ -117,12 +117,12 @@ public class Shop : RuinPage
 
 <!-- examples/unity/Assets/Shop/shop.html -->
 ```html
-<h1>{{gold}} gold</h1>
-<div class="item" data-for="item in items">
-  <span>{{item.name}}, {{item.price}} gold</span>
-  <button data-on-activated="buy(item)" data-attr-disabled="item.price > gold">Buy</button>
-</div>
-<p data-if="!items">Sold out</p>
+<h1>{gold} gold</h1>
+{for item in items}<div class="item">
+  <span>{item.name}, {item.price} gold</span>
+  <button on:activated="{buy(item)}" disabled="{item.price > gold}">Buy</button>
+</div>{/for}
+{if !items}<p>Sold out</p>{/if}
 ```
 
 Add the script to a GameObject and press Play. That's all of it.
@@ -130,18 +130,18 @@ Add the script to a GameObject and press Play. That's all of it.
 - **The page is found by the class's name.** `PauseMenu.cs` shows `PauseMenu.html`, `pause_menu.html` or `pause-menu.html` in the
   same folder. It needn't be in `StreamingAssets`: a build takes it along, with the style sheets, pictures and fonts it names.
 - **Saving the page shows at once,** while the game plays.
-- **An ordinary field is enough,** or a property, private ones too. `{{max_health}}` and `{{maxHealth}}` are both `MaxHealth`.
+- **An ordinary field is enough,** or a property, private ones too. `{max_health}` and `{maxHealth}` are both `MaxHealth`.
   Each frame, Ruin reads the ones the page uses and compares them with what it shows, so there's nothing to call when one
   changes, and `bool Low => health < 20` works. Set in the inspector, a value shows while the game plays.
 - **`Start`, `Update` and the rest are yours,** with no `base` to call.
-- **Lists** are anything C# can go through: a `List<T>`, an array, a LINQ query. `{{item.name}}` is the object's `name`.
+- **Lists** are anything C# can go through: a `List<T>`, an array, a LINQ query. `{item.name}` is the object's `name`.
 - **`buy(item)` gives your method the object itself,** out of your list. Numbers, texts and bools go as they are.
-- **`buy(row)` gives its place,** an `int`: `data-for="item, row in items"` names it. It's the place of what was pressed, even if
+- **`buy(row)` gives its place,** an `int`: `{for item, row in items}` names it. It's the place of what was pressed, even if
   the list has changed since it was drawn, and nothing is called for an item that's gone.
-- **A `Dictionary`** is a list of its entries: `data-for="entry in prices"`, then `{{entry.key}}`, and `{{entry.value}}` or
-  `{{entry.value.price}}`. `buy(entry.key)` gives the key.
-- **`{{percent(health, max)}}`** shows what your `Percent` returns.
-- **`data-value="volume"`** goes both ways: a slider moves, and `volume` is set.
+- **A `Dictionary`** is a list of its entries: `{for entry in prices}`, then `{entry.key}`, and `{entry.value}` or
+  `{entry.value.price}`. `buy(entry.key)` gives the key.
+- **`{percent(health, max)}`** shows what your `Percent` returns.
+- **`value="{volume}"`** goes both ways: a slider moves, and `volume` is set.
 - **A wrong name is an error** in the console, with its line: ``hud.html:3:4: `helth`: Hud has no Helth. Did you mean Health?``
 - **In the world,** add a [`RuinPanel`](#pages-in-the-world) to the object, and the page stands there instead of over the screen.
 - **A build parses the pages,** those in `StreamingAssets` too, so the game doesn't: it puts `page.html.cooked` beside each in the

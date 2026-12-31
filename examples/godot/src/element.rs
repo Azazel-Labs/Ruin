@@ -38,7 +38,7 @@ impl RuinView {
     }
 
     /// The row with this key in the list whose `id` is `list`, wherever it is by now: `get_row("shop", "potion")` for
-    /// `<ul id="shop"><li data-for="item in shop" data-key="item.name">`. The key is text or a number. The other methods take it as an
+    /// `<ul id="shop">{for item in shop key item.name}<li>`. The key is text or a number. The other methods take it as an
     /// `id` too: `"shop potion"`.
     #[func]
     pub fn get_row(&self, list: GString, key: Variant) -> Gd<RuinElement> {

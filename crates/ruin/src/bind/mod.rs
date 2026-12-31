@@ -35,7 +35,7 @@
 //! fields bind both ways with [`Bindings::input`]: what's typed is written to the value, given the document's
 //! events with [`Bindings::take_events`].
 //!
-//! Markup can name what it binds itself, with `{{expr}}` in text and `data-*` attributes, and have its text
+//! Markup can name what it binds itself, with `{expr}` in text and `data-*` attributes, and have its text
 //! translated: see [`Model`].
 //!
 //! Bindings live with the document on the page's thread: [`Var`] is an `Rc`, cheap to clone into closures (the
@@ -107,7 +107,7 @@ pub struct Bindings {
     running: Vec<u32>,
     /// Controls bound both ways.
     inputs: Vec<Writer>,
-    /// What events call, by markup's `data-on-EVENT`.
+    /// What events call, by markup's `on:EVENT`.
     listeners: Vec<Listener>,
 }
 
@@ -611,8 +611,8 @@ impl Bindings {
     }
 
     /// Takes the document's events for the controls bound both ways (by [`Bindings::input`], or markup's
-    /// `data-value` and `data-checked`: see [`Model`]), writing what was typed or picked to their values, and for the
-    /// handlers markup names (`data-on-activated`: see [`Model::handler`]), calling them. Give it each of the frame's
+    /// `value` and `checked`: see [`Model`]), writing what was typed or picked to their values, and for the
+    /// handlers markup names (`on:activated`: see [`Model::handler`]), calling them. Give it each of the frame's
     /// [`Document::events`] once, before [`Bindings::flush`].
     ///
     /// The log has what input did. When a host calls [`Document::activate`] itself, it gives what that returned as an

@@ -136,8 +136,8 @@ namespace
 		const TStrongObjectPtr<URuinShop> Shop(NewObject<URuinShop>());
 		Shop->Items = { { TEXT("Lamp"), 12 }, { TEXT("Rope"), 5 } };
 		TSharedPtr<FRuinPage> Page = FRuinPage::FromMemory(TEXT(R"html(<!doctype html><body>
-<ul><li data-for="item, row in items">{{item.name}} {{item.price}} <button data-on-activated="buy(row)">Buy</button></li></ul>
-<input id="gold" data-value="gold"></body>)html"), {});
+<ul>{for item, row in items}<li>{item.name} {item.price} <button on:activated="{buy(row)}">Buy</button></li>{/for}</ul>
+<input id="gold" value="{gold}"></body>)html"), {});
 		if (!T.Check(Page.IsValid() && Page->Bind(Shop.Get()), TEXT("a page is bound to an object"))) { return; }
 		const FIntPoint Size(320, 200);
 		T.Frame(*Page, TEXT("the shop"), Size, 1, 0);

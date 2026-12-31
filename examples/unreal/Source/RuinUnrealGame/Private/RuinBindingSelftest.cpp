@@ -132,7 +132,7 @@ static FString CheckMenu(UWorld* World)
 	if (!Player || !World->GetGameViewport()) { return TEXT("binding: there's no screen to show a menu on; "); }
 	const FString File = TEXT("Saved/menu.html");
 	const FString Page = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / File);
-	FFileHelper::SaveStringToFile(TEXT("<p>{{max_health}}</p>"), *Page);
+	FFileHelper::SaveStringToFile(TEXT("<p>{max_health}</p>"), *Page);
 	const bool bBefore = Player->bShowMouseCursor;
 	Player->SetShowMouseCursor(false);
 	FString Shown;
@@ -164,19 +164,19 @@ FString CheckRuinBinding(UWorld* World)
 	};
 
 	FRuinCheckPage Page(TEXT("binding.html"), TEXT(R"html(<body style="margin: 0; font: 16px sans-serif">
-<button id="values" data-on-activated="see(max_health + ' ' + maxHealth + ' ' + speed + ' ' + (open ? 'open' : 'shut') + (locked ? ' locked' : '') + (lit ? ' lit ' : ' ') + title + ' ' + place + ' ' + mood + ' ' + total + ' ' + coins(total))">Values</button>
-<button id="hurt" data-if="!bears(55)" data-on-activated="see(bears(20) + ' ' + bears(55))">Hurt {{twice(4)}}</button>
-<button id="records" data-on-activated="see(best.name + ' ' + best.price + ' ' + best.weight + ' ' + (maybe ? maybe : 'none') + ' ' + (chosen ? chosen.song : 'nobody'))">Records</button>
-<p><button data-for="thing, row in things" data-attr-id="thing.name" data-on-activated="drop(row)">{{thing.name}}</button></p>
-<p><button data-for="thing in things" data-attr-id="'look-' + thing.name" data-on-activated="look(thing)">Look</button></p>
-<p><button data-for="thing in things" data-attr-id="'inspect-' + thing.name" data-on-activated="inspect(thing)">Inspect</button></p>
-<p><button data-for="n in numbers" data-attr-id="'n' + n" data-on-activated="pick(n, 'Calm', true)">{{n}}</button></p>
-<p><button data-for="bird, i in birds" data-attr-id="'bird-' + i" data-on-activated="hear(bird)">{{bird.song}}</button></p>
-<p><button data-for="tag, i in tags" data-attr-id="'tag-' + i" data-on-activated="see(tag)">{{tag}}</button></p>
-<p><button data-for="entry, i in prices" data-attr-id="'price-' + i" data-on-activated="see(entry.key + ' ' + entry.value)">{{entry.key}}</button></p>
-<p><button data-for="entry, i in stock" data-attr-id="'stock-' + i" data-on-activated="take(entry.key, entry.value)">{{entry.value.name}}</button></p>
-<ul id="shop"><li data-for="thing in things" data-key="thing.price" data-attr-title="thing.name">{{thing.name}}</li></ul>
-<input id="nick" data-value="nick"><input id="volume" data-value="volume">
+<button id="values" on:activated="{see(max_health + ' ' + maxHealth + ' ' + speed + ' ' + (open ? 'open' : 'shut') + (locked ? ' locked' : '') + (lit ? ' lit ' : ' ') + title + ' ' + place + ' ' + mood + ' ' + total + ' ' + coins(total))}">Values</button>
+{if !bears(55)}<button id="hurt" on:activated="{see(bears(20) + ' ' + bears(55))}">Hurt {twice(4)}</button>{/if}
+<button id="records" on:activated="{see(best.name + ' ' + best.price + ' ' + best.weight + ' ' + (maybe ? maybe : 'none') + ' ' + (chosen ? chosen.song : 'nobody'))}">Records</button>
+<p>{for thing, row in things}<button id="{thing.name}" on:activated="{drop(row)}">{thing.name}</button>{/for}</p>
+<p>{for thing in things}<button id="{'look-' + thing.name}" on:activated="{look(thing)}">Look</button>{/for}</p>
+<p>{for thing in things}<button id="{'inspect-' + thing.name}" on:activated="{inspect(thing)}">Inspect</button>{/for}</p>
+<p>{for n in numbers}<button id="{'n' + n}" on:activated="{pick(n, 'Calm', true)}">{n}</button>{/for}</p>
+<p>{for bird, i in birds}<button id="{'bird-' + i}" on:activated="{hear(bird)}">{bird.song}</button>{/for}</p>
+<p>{for tag, i in tags}<button id="{'tag-' + i}" on:activated="{see(tag)}">{tag}</button>{/for}</p>
+<p>{for entry, i in prices}<button id="{'price-' + i}" on:activated="{see(entry.key + ' ' + entry.value)}">{entry.key}</button>{/for}</p>
+<p>{for entry, i in stock}<button id="{'stock-' + i}" on:activated="{take(entry.key, entry.value)}">{entry.value.name}</button>{/for}</p>
+<ul id="shop">{for thing in things key thing.price}<li title="{thing.name}">{thing.name}</li>{/for}</ul>
+<input id="nick" value="{nick}"><input id="volume" value="{volume}">
 </body>)html"));
 	URuinBindingCheck& Game = *Page.Game;
 	Page.Press(TEXT("values"));
@@ -267,10 +267,10 @@ FString CheckRuinBinding(UWorld* World)
 	Need(FString::Printf(TEXT("%d rows of the first's"), Page.View->FindElement(TEXT("Map")) != 0), TEXT("0 rows of the first's"));
 	Need(Page.Said, TEXT(""));
 
-	FRuinCheckPage Mistakes(TEXT("mistakes.html"), TEXT(R"html(<p>{{max_helth}} {{weather}}</p>
-<p data-for="thing in things">{{thing.prise}}</p>
-<button data-on-activated="sell(1)">Sell</button><button data-on-activated="drop()">Drop</button>
-<button data-for="thing in things" data-attr-id="thing.name" data-on-activated="drop(thing)">{{thing.name}}</button>)html"));
+	FRuinCheckPage Mistakes(TEXT("mistakes.html"), TEXT(R"html(<p>{max_helth} {weather}</p>
+{for thing in things}<p>{thing.prise}</p>{/for}
+<button on:activated="{sell(1)}">Sell</button><button on:activated="{drop()}">Drop</button>
+{for thing in things}<button id="{thing.name}" on:activated="{drop(thing)}">{thing.name}</button>{/for})html"));
 	Mistakes.Press(TEXT("Lamp"));
 	for (const TCHAR* Wanted : { TEXT("`max_helth`: URuinBindingCheck has no MaxHelth. Did you mean MaxHealth?"),
 			 TEXT("`weather`: URuinBindingCheck has no Weather. It would be: UPROPERTY() int32 Weather = 0;"),

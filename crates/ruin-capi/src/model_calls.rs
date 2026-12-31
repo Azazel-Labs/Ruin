@@ -1,10 +1,10 @@
 //! Functions and handlers of the host's that markup calls by name.
 //!
-//! A function works out what to show: `{{money(gold)}}` calls `money` with the value of `gold` and shows its answer.
+//! A function works out what to show: `{money(gold)}` calls `money` with the value of `gold` and shows its answer.
 //! Name it with `ruin_model_function` before `ruin_model_bind`. It's called during bind and flush, and again only when
 //! an argument differs or `ruin_model_function_changed` says to.
 //!
-//! A handler is called by an event: `<button data-on-activated="buy(item.id)">`. Name it with `ruin_model_handler`,
+//! A handler is called by an event: `<button on:activated="{buy(item.id)}">`. Name it with `ruin_model_handler`,
 //! then after `ruin_model_take_events` ask `ruin_model_next_call` for the calls the frame's events made, and do what
 //! each says. No callback is running then, so anything can be called, `ruin_model_set` included.
 //!
@@ -53,7 +53,7 @@ impl Handle for RuinAnswer {
 #[cfg_attr(abi, called(later))]
 pub type RuinFunction = Option<unsafe extern "C" fn(call: *const RuinCall, answer: *mut RuinAnswer, data: *mut c_void)>;
 
-/// The row's number: `row` in `data-for="item, row in items"`.
+/// The row's number: `row` in `{for item, row in items}`.
 pub const RUIN_PART_ROW: u32 = 1;
 /// The row itself: `item`.
 pub const RUIN_PART_ITEM: u32 = 2;
@@ -260,7 +260,7 @@ pub unsafe extern "C" fn ruin_answer_fail(answer: *mut RuinAnswer, message: Ruin
     }
 }
 
-/// Names a handler that takes `arg_count` arguments, for `data-on-activated="name(...)"` and the other events. A name can
+/// Names a handler that takes `arg_count` arguments, for `on:activated="{name(...)}"` and the other events. A name can
 /// have one for each number of arguments. Their calls are read with `ruin_model_next_call`, and `arg_count` in the call says
 /// which it is.
 /// # Safety

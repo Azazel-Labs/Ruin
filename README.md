@@ -127,8 +127,8 @@ has tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](#trie
 
 - ✍️ **Three ways to write it, mixed freely.** HTML and CSS for screens and menus, immediate mode for debug panels
   and tools, and retained widgets with a compile-checked `ui!` macro for apps.
-- 🔗 **Markup that calls your code.** `{{money(gold)}}` shows what your function answers, and
-  `data-on-activated="buy(item.id)"` calls your handler, in Rust, C, C#, Lua, Python, Godot or a script
+- 🔗 **Markup that calls your code.** `{money(gold)}` shows a value, `{if ready}…{/if}` chooses what appears, and
+  `on:activated="{buy(item.id)}"` calls your handler, in Rust, C, C#, Lua, Python, Godot or a script
   ([how](docs/binding.md)).
 - 📐 **Layout by the web's own standards.** Flexbox, grid, floats, positioning and inline text, held to the tests that
   browser makers share. Ruin passes nearly three quarters of the 21,317 CSS tests that need no JavaScript
@@ -489,8 +489,8 @@ plain button in the store's HTML:
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" data-value="light">
-<button id="pay" data-on-activated="deal()">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{light}">
+<button id="pay" on:activated="{deal()}">Buy</button>
 ```
 
 - **Ruin has the control.** `appearance: host(...)` tells it to paint nothing there. It still keeps the slider's value and
@@ -646,7 +646,7 @@ what doesn't yet.
   screen reader, has read pages aloud in Ruin's window on Linux and in Chrome.
 - ⌨️ **No mouse needed.** Tab, the arrow keys or a gamepad go from control to control, and players who share a screen each
   have a focus of their own.
-- 🌍 **Your players' languages.** `{{t('menu.start')}}` in a page asks your code for the words, and the page changes
+- 🌍 **Your players' languages.** `{t('menu.start')}` in a page asks your code for the words, and the page changes
   language while it runs. The same page goes right to left, lines can stand upright, and text can shrink to fit a longer
   translation. [How](docs/localization.md)
 - 🎚️ **The player's own settings.** Someone who asked their system for less motion or more contrast is heard, as in a

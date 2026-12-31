@@ -51,7 +51,7 @@
 //! `canvas`, a 3D view or a control of its own doesn't go, nor do hover, press and focus, which each end has of its own.
 //!
 //! An element with `data-cast="none"` stays, with all that's in it. So does whatever is typed into a password field,
-//! even while a button shows it here (`type="text"`), and scripts, handlers (`onclick`, `data-on-activated`) and frames.
+//! even while a button shows it here (`type="text"`), and scripts, handlers (`onclick`, `on:activated`) and frames.
 
 #[cfg(not(target_arch = "wasm32"))]
 mod host;

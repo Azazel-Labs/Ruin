@@ -13,7 +13,7 @@ class URuinControlComponent;
 class URuinPanelComponent;
 class UStaticMeshComponent;
 
-/** What a row of the page reads: `{{good.name}}`. */
+/** What a row of the page reads: `{good.name}`. */
 USTRUCT()
 struct FBerthRow
 {

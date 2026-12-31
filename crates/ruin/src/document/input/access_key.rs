@@ -213,7 +213,10 @@ impl Document {
                 continue;
             };
             // Markup's holes are filled later.
-            for token in a.value.split_ascii_whitespace().filter(|t| !t.contains("{{")) {
+            if a.value.contains('{') && a.value.contains('}') {
+                continue;
+            }
+            for token in a.value.split_ascii_whitespace() {
                 if AccessKey::read(token).is_none() {
                     let (message, help) = problem(token);
                     found.push(Diagnostic::error("access-key", self.page, a.value_span, message).with_help(help));
