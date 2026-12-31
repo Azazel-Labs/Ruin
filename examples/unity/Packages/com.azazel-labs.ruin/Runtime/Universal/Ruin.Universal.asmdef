@@ -1,0 +1,26 @@
+{
+  "name": "Ruin.Universal",
+  "rootNamespace": "Ruin.Unity",
+  "references": [
+    "Ruin.Runtime",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "RUIN_UNIVERSAL"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.render-pipelines.universal",
+      "expression": "17.0.0",
+      "define": "RUIN_UNIVERSAL"
+    }
+  ],
+  "noEngineReferences": false
+}

@@ -1,0 +1,8 @@
+{
+  "name": "stargazer-g2",
+  "private": true,
+  "description": "What the G2's version of the guide needs of Even Realities: its SDK, and its simulator to try it in",
+  "license": "MIT-0",
+  "dependencies": { "@evenrealities/even_hub_sdk": "0.0.16" },
+  "devDependencies": { "@evenrealities/evenhub-simulator": "0.9.5" }
+}

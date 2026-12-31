@@ -1,0 +1,12 @@
+id: rust-no-todo
+language: Rust
+severity: error
+message: "Write `DEBT(until what has to happen first): what the shortcut is` rather than TODO, FIXME, HACK or XXX."
+note: |
+  A TODO doesn't say when it's due. scripts/debt.py lists the DEBT ones, with what has to happen before each can go.
+ignores:
+  # This began as a copy of Taffy, and keeps its notes.
+  - "crates/ruin-layout/src/flow/**"
+rule:
+  any: [{kind: line_comment}, {kind: block_comment}]
+  regex: \b(TODO|FIXME|HACK|XXX)\b

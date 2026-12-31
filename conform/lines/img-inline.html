@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>An image given display: inline or inline-block is part of its line</title>
+<style>
+body { margin: 0; width: 800px; font: 20px/1 Ahem; }
+.p { display: inline-block; width: 10px; height: 10px; background: teal; }
+button, input, textarea, select { font: 20px/1 Ahem; }
+</style>
+</head>
+<body>
+<style>img{width:30px;height:30px}</style>
+<div id="a">XX <img id="a1" src="px.png" alt="" style="display:inline"> XX<i class="p" id="a2"></i></div>
+<div id="b">XX <img id="b1" src="px.png" alt="" style="display:inline-block"> XX<i class="p" id="b2"></i></div>
+<div id="c">X<img id="c1" src="px.png" alt="" style="display:inline;vertical-align:middle">X<i class="p" id="c2"></i></div>
+<div id="d" style="text-align:center"><img id="d1" src="px.png" alt="" style="display:inline"></div>
+<div id="e">X<svg id="e1" width="30" height="30" style="display:inline"></svg>X<i class="p" id="e2"></i></div>
+<div id="f">X<canvas id="f1" style="display:inline;width:30px;height:30px"></canvas>X<i class="p" id="f2"></i></div>
+<div id="g" style="width:80px"><img id="g1" src="px.png" alt="" style="display:inline"> <img id="g2" src="px.png" alt="" style="display:inline"> <img id="g3" src="px.png" alt="" style="display:inline"></div>
+</body>
+</html>

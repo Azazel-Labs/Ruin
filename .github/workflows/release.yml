@@ -1,0 +1,179 @@
+name: Release
+
+# Publishes a vX.Y.Z tag that matches Cargo.toml: a GitHub release with that version's CHANGELOG.md section as the notes,
+# its crates on crates.io (scripts/publish.py), which Ruin is then installed from as the README says, and the plugin for
+# each engine as a bundle of source, attached to the GitHub release (scripts/plugins.py). Nothing attached is compiled:
+# Ruin is used from source. The Gauntlet calls this for a commit that passed everything (RELEASING.md). If a job fails, run
+# the failed jobs again, or this by hand with the tag (Actions → Release → Run workflow): what's published already is left
+# as it is.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing vX.Y.Z tag to release
+        type: string
+        required: true
+  workflow_call:
+    inputs:
+      tag:
+        description: The vX.Y.Z tag to release (the Gauntlet passes the one it made)
+        type: string
+        required: true
+    secrets:
+      CARGO_REGISTRY_TOKEN:
+        description: crates.io's token for publishing ruin, ruin-css, ruin-layout, ruin-paint, ruin-macros and ruin-precompiled
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  # git gives up on GitHub when nothing comes for a minute, and the checkout tries again. It would wait for ever.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - name: The tag matches Cargo.toml and has a CHANGELOG.md section
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version="$(sed -n '/^\[workspace.package\]/,/^\[/ s/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -1)"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::$TAG doesn't match Cargo.toml's version $version."; exit 1
+          fi
+          if ! grep -q "^## ${version//./\\.}\b" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## $version' section."; exit 1
+          fi
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          version="${TAG#v}"
+          # This version's CHANGELOG.md section, without its heading, is the release notes.
+          awk -v v="$version" '
+            /^## / { if (found) exit; if (index($0, "## " v " ") == 1 || $0 == "## " v) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          # GitHub takes 125,000 characters at most. Of a longer section the release has what fits, up to the end of an item,
+          # and says where the rest is. Its headlines come first.
+          python3 - "$GITHUB_SERVER_URL/$GH_REPO/blob/$TAG/CHANGELOG.md" <<'EOF'
+          import sys
+          with open("notes.md", encoding="utf-8") as f:
+              text = f.read()
+          if len(text) > 124_000:
+              text = text[:text.rindex("\n- ", 0, 124_000)] + f"\n\nThere's more than fits here: [the changelog]({sys.argv[1]}) has all of it.\n"
+              with open("notes.md", "w", encoding="utf-8") as f:
+                  f.write(text)
+          EOF
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "$TAG is already released on GitHub"; exit 0
+          fi
+          prerelease=false
+          if [[ "$TAG" == *-* ]]; then prerelease=true; fi
+          # Latest only when it's the highest release (by version, pre-releases aside), so releasing an older tag,
+          # in a batch or by hand, never takes it from a newer one.
+          highest="$(git ls-remote --tags --refs origin 'v[0-9]*' | sed 's|.*refs/tags/||' | grep -v -- - | sort -V | tail -1)"
+          latest=false
+          if [ "$prerelease" = false ] && [ "$TAG" = "$highest" ]; then latest=true; fi
+          gh release create "$TAG" --verify-tag --title "Ruin $TAG" --notes-file notes.md --prerelease="$prerelease" \
+            --latest="$latest"
+
+  # Apart from the GitHub release, so that either can be run again on its own.
+  crates:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      # Its headers, which the window reads gamepads with.
+      - name: Install libudev
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev
+      - run: rustup toolchain install
+      - name: Publish ruin-css, ruin-layout, ruin-paint, ruin-macros, ruin-precompiled and ruin to crates.io
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: python3 scripts/publish.py
+
+  # What crates.io hands out now, installed and used as the README says (scripts/careful/first_use.py).
+  arrived:
+    needs: crates
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Install Xvfb
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb xauth libxkbcommon-x11-0 libudev-dev
+      - name: Follow the README with the version on crates.io
+        env:
+          TAG: ${{ inputs.tag }}
+        run: xvfb-run -a python3 -B scripts/careful/first_use.py --published "${TAG#v}"
+
+  # Ruin for each engine, as source with a setup script, attached to the GitHub release. They ask crates.io for this very
+  # version, so it's there first. The careful checks have put them into games.
+  plugins:
+    needs: [publish, crates]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      # An urgent fix is cut from the release before it, and this can run by hand for any tag.
+      - name: See whether the tag has them
+        id: has
+        run: |
+          if [ -f scripts/plugins.py ]; then
+            echo "plugins=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::This tag is from before the engines' plugins had bundles, so there are none to attach."
+          fi
+      - if: steps.has.outputs.plugins
+        run: rustup toolchain install
+      - name: Make the bundles
+        if: steps.has.outputs.plugins
+        run: python3 -B scripts/plugins.py
+      - name: Attach them
+        if: steps.has.outputs.plugins
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" target/plugins/*.zip --clobber

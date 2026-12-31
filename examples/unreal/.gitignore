@@ -1,0 +1,7 @@
+# Unreal's build and run output. The plugin's own is in Plugins/RuinUnreal/.gitignore.
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+*.sln

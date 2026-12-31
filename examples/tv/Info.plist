@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>labs.azazel.ruin.lamplight</string>
+	<key>CFBundleName</key>
+	<string>Lamplight</string>
+	<key>CFBundleExecutable</key>
+	<string>lamplight</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>MinimumOSVersion</key>
+	<string>15.0</string>
+	<!-- An Apple TV. -->
+	<key>UIDeviceFamily</key>
+	<array>
+		<integer>3</integer>
+	</array>
+	<key>UILaunchScreen</key>
+	<dict/>
+	<!-- What opens the window: src/apple.rs. -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Lamplight</string>
+					<key>UISceneDelegateClassName</key>
+					<string>LamplightScene</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<!-- Every remote says where the finger is, not the first alone. -->
+	<key>GCSupportsMultipleMicroGamepads</key>
+	<true/>
+</dict>
+</plist>

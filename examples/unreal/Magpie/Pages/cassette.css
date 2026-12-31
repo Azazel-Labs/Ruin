@@ -1,0 +1,32 @@
+body { width: 500px; height: 320px; }
+#shell { position: absolute; inset: 0; border-radius: 20px; background: var(--shell); --depth: 34; --bevel: 4; --rough: .38; }
+.red   { --shell: #b8321f; --ink: #b8321f; }
+.sand  { --shell: #cbbd9f; --ink: #a0562a; }
+.sea   { --shell: #1f6f72; --ink: #1f6f72; }
+.smoke { --shell: #35373b; --ink: #55595f; }
+.blank { --shell: #e6dfcf; --ink: #b7ad97; }
+
+.screw { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: #aeb2b7; --metal: 1; --rough: .3; --depth: 2; --bevel: 1; }
+#s1 { left: 12px; top: 12px; } #s2 { right: 12px; top: 12px; } #s3 { left: 12px; bottom: 12px; } #s4 { right: 12px; bottom: 12px; }
+
+#label { position: absolute; left: 36px; top: 22px; width: 428px; height: 208px; border-radius: 10px; background: #ece4d0; --depth: 2; --bevel: 1; --rough: .7; }
+#side { position: absolute; left: 16px; top: 12px; font-size: 40px; line-height: 44px; color: var(--ink); --raise: 1.5; }
+/* A strip from the label maker: glossy, with the letters pushed out of it. */
+#strip { position: absolute; left: 60px; top: 14px; height: 42px; width: 352px; padding: 0 14px; border-radius: 3px; background: #1d1b1a; --depth: 2; --bevel: .6; --rough: .18; }
+#name { font-size: 28px; line-height: 42px; letter-spacing: 5px; color: #f3eee2; --raise: 1.6; }
+#place { position: absolute; left: 18px; top: 66px; font-size: 19px; line-height: 24px; letter-spacing: 1px; --raise: .6; }
+#time { position: absolute; right: 16px; top: 66px; font-size: 19px; line-height: 24px; letter-spacing: 1px; --raise: .6; }
+#stripe { position: absolute; left: 0; top: 104px; width: 428px; height: 80px; background: var(--ink); --depth: .6; --bevel: 0; }
+#window { position: absolute; left: 84px; top: 112px; width: 260px; height: 64px; border-radius: 32px; background: #14110f; --depth: 1.5; --bevel: .5; --rough: .1; }
+#wound { position: absolute; left: 88px; top: 12px; width: 84px; height: 40px; border-radius: 4px; background: #4a2c1b; --depth: 1; --bevel: .4; --rough: .25; }
+.hub { position: absolute; top: 8px; width: 48px; height: 48px; border-radius: 50%; background: #efe9db; display: grid; place-items: center; --depth: 4; --bevel: 1.5; --raise: 1.2; }
+#hub1 { left: 14px; } #hub2 { right: 14px; }
+.hub svg { width: 34px; height: 34px; fill: #14110f; animation: turn 4s linear infinite paused; }
+.running .hub svg { animation-play-state: running; }
+@keyframes turn { to { transform: rotate(-360deg); } }
+#foot { position: absolute; left: 86px; bottom: 0; width: 328px; height: 72px; border-radius: 12px 12px 0 0; background: var(--shell); --depth: 7; --bevel: 3; --rough: .38; }
+.hole { position: absolute; bottom: 14px; width: 24px; height: 24px; border-radius: 50%; background: #14110f; --depth: .6; --bevel: 0; }
+#h1 { left: 46px; } #h2 { left: 152px; } #h3 { right: 46px; }
+
+/* The side with the settings. */
+.b #place, .b #time { opacity: 0; }

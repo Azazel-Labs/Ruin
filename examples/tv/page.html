@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lamplight</title>
+<style>
+  /* A TV is 960 by 540 of these pixels, seen from the couch: nothing is smaller than 14, and nothing that's to be read is
+     within 5% of the edges, which some TVs cut off. */
+  * { box-sizing: border-box }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #0c0b10; color: #f5f1ea; font: 500 16px/1.4 Inter, sans-serif }
+  .art { display: block; width: 100%; height: 100% }
+
+  #behind { position: fixed; inset: 0 0 135px 346px }
+  #behind .art { position: absolute; inset: 0; animation: arrive .5s }
+  #behind::after { content: ""; position: absolute; inset: 0;
+    background: linear-gradient(to right, #0c0b10, #0c0b1000 55%), linear-gradient(to top, #0c0b10, #0c0b1000 45%) }
+  @keyframes arrive { from { opacity: 0 } }
+
+  #about { position: fixed; left: 5vw; top: 6vh; width: 370px }
+  #brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; letter-spacing: .06em; color: #ffcf7a }
+  #brand::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: #ffcf7a; box-shadow: 0 0 16px 4px #ffb03a90 }
+  h1 { margin: 26px 0 6px; font-size: 44px; line-height: 1.08; font-weight: 750; letter-spacing: -.02em }
+  #facts { color: #ffcf7a; font-size: 15px }
+  #story { margin: 8px 0 0; font-size: 17px; color: #d6d0c8 }
+
+  /* Room below for the last row to come to the top. */
+  #rows { position: fixed; left: 0; right: 0; top: 54vh; bottom: 0; padding-bottom: calc(46vh - 172px); overflow-y: auto; scrollbar-width: none; scroll-behavior: smooth }
+  h2 { margin: 0; padding: 0 5vw; height: 30px; font-size: 17px; font-weight: 650; color: #a8a29a; transition: color .2s }
+  section:focus-within h2 { color: #f5f1ea }
+  .row { height: 142px; padding: 8px 5vw; display: flex; gap: 18px; overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth }
+  .show { flex: none; position: relative; width: 192px; height: 108px; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: #1d1b24;
+    opacity: .72; outline: 3px solid #fff0; outline-offset: 3px; transition: scale .2s, opacity .2s }
+  .show:focus { scale: 1.06; opacity: 1; outline-color: #fff }
+  .seen { position: absolute; left: 10px; right: 10px; bottom: 8px; height: 4px; border-radius: 2px; background: #0009 }
+  .seen i { display: block; height: 100%; border-radius: inherit; background: #ffcf7a }
+
+  #player { position: fixed; inset: 0; display: none; background: #000 }
+  #player.open { display: block; animation: arrive .4s }
+  #picture { height: 100% }
+  #controls { position: absolute; left: 0; right: 0; bottom: 0; padding: 90px 5vw 6vh; background: linear-gradient(to top, #000d, #0000);
+    transition: opacity .3s, translate .3s }
+  .quiet #controls { opacity: 0; translate: 0 20px }
+  #controls b { display: block; font-size: 26px; font-weight: 700 }
+  #line { display: flex; align-items: center; gap: 16px; margin-top: 10px; font-size: 16px; font-variant-numeric: tabular-nums }
+  #bar { flex: 1; height: 22px; margin: 0; outline: 0 }
+  #bar::-ruin-slider-track { height: 6px; border-radius: 3px; background: #fff4 }
+  #bar::-ruin-slider-fill { background: #ffcf7a }
+  #bar::-ruin-slider-thumb { width: 6px; height: 6px; margin: 0 -3px; border: 0; border-radius: 50%; background: #ffcf7a; transition: scale .2s }
+  /* Paused, a finger on the remote moves it. */
+  .paused #bar::-ruin-slider-thumb { scale: 3 }
+  #state { width: 20px; height: 20px; fill: #fff }
+  #state .pause, .paused #state .play { display: none }
+  .paused #state .pause { display: inline }
+
+  /* What moves in a show while it plays. */
+  .on .art * { animation-iteration-count: infinite; animation-timing-function: ease-in-out; animation-direction: alternate }
+  .on .far { animation-name: far; animation-duration: 16s }
+  .on .near { animation-name: near; animation-duration: 9s }
+  .on .bob { animation-name: bob; animation-duration: 1.7s }
+  .on .twinkle { animation-name: twinkle; animation-duration: 1.3s }
+  .on .sweep { animation-name: sweep; animation-duration: 5s }
+  .on .glow { animation-name: glow; animation-duration: .9s }
+  .on .flame { animation-name: flame; animation-duration: .42s }
+  .on .rush { animation-name: rush; animation-duration: .7s; animation-timing-function: linear; animation-direction: normal }
+  .on .d1 { animation-delay: -.4s } .on .d2 { animation-delay: -.9s } .on .d3 { animation-delay: -1.3s } .on .d4 { animation-delay: -2.1s }
+  .paused .art * { animation-play-state: paused }
+  @keyframes far { from { transform: translateX(-22px) } to { transform: translateX(22px) } }
+  @keyframes near { from { transform: translateX(26px) } to { transform: translateX(-26px) } }
+  @keyframes bob { from { transform: translateY(-2.5px) } to { transform: translateY(2.5px) } }
+  @keyframes twinkle { to { opacity: .15 } }
+  @keyframes sweep { from { transform: rotate(-9deg) } to { transform: rotate(13deg) } }
+  @keyframes glow { to { opacity: .4 } }
+  @keyframes flame { from { transform: scale(1, .92) } to { transform: scale(.9, 1.12) } }
+  @keyframes rush { to { transform: translateX(-160px) } }
+</style>
+</head>
+<body>
+  <div id="behind"></div>
+  <div id="about">
+    <div id="brand">LAMPLIGHT</div>
+    <h1 id="name"></h1>
+    <div id="facts"></div>
+    <p id="story"></p>
+  </div>
+  <div id="rows" navkeys="app"></div>
+  <!-- The arrows move the bar and nothing else: the scope keeps them out of the rows behind. -->
+  <div id="player" navscope navkeys="dpad">
+    <div id="picture" class="on"></div>
+    <div id="controls">
+      <b id="playing"></b>
+      <div id="line">
+        <svg id="state" viewBox="0 0 20 20"><path class="play" d="M4 2L18 10L4 18Z"/><path class="pause" d="M4 2H8V18H4ZM12 2H16V18H12Z"/></svg>
+        <span id="time"></span><input id="bar" type="range" min="0" step="10" aria-label="Position"><span id="length"></span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

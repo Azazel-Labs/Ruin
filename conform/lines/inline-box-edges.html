@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>An inline element's padding, border and margin take width, not line height</title>
+<style>
+body { margin: 0; width: 800px; font: 20px/1 Ahem; }
+.p { display: inline-block; width: 10px; height: 10px; background: teal; }
+button, input, textarea, select { font: 20px/1 Ahem; }
+</style>
+</head>
+<body>
+<div id="a">X<span style="padding:10px;border:3px solid;margin:0 7px">X<i class="p" id="a1"></i></span><i class="p" id="a2"></i></div>
+<div id="b" style="width:100px">X <span style="padding:0 10px;margin:0 5px">XX XX<i class="p" id="b1"></i></span><i class="p" id="b2"></i></div>
+<div id="c">X<span style="margin:0 -5px">X</span><i class="p" id="c1"></i></div>
+<div id="e" dir="rtl">X<span style="padding-left:10px;margin-right:5px">X</span><i class="p" id="e1"></i></div>
+</body>
+</html>

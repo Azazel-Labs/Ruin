@@ -1,0 +1,9 @@
+# The live dashboard reflows from four columns to two at a tablet's width and one at a phone's (its chart first),
+# and widens back, its bars moving the whole time.
+wait 1.2
+resize 700 600 1.4
+wait 0.8
+resize 420 600 1.2
+wait 1.6
+resize 960 600 1.6
+wait 1.0

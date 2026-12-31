@@ -1,0 +1,6 @@
+<svg class="art" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<rect width="320" height="180" fill="#ffd9a0"/><rect y="60" width="320" height="60" fill="#ffc27d"/><circle cx="232" cy="66" r="26" fill="#fff4d8"/>
+<path class="far" d="M-80 124Q-10 84 70 112T210 104T400 120V200H-80Z" fill="#e89a55"/><path class="near" d="M-80 146Q40 96 150 136T400 130V200H-80Z" fill="#cf7440"/>
+<g class="bob"><path d="M126 96L150 60L174 96Q150 104 126 96Z" fill="#d94f3d"/><path d="M142 98L150 60L158 98Q150 101 142 98Z" fill="#fff1dc"/><path d="M132 97L144 112M168 97L156 112" stroke="#7a3b20" stroke-width="1.4"/><rect x="142" y="111" width="16" height="11" rx="2" fill="#7a3b20"/></g>
+<path d="M-20 170Q90 130 190 160T340 150V190H-20Z" fill="#a9532f"/>
+</svg>

@@ -1,0 +1,21 @@
+# What happens to the timer, for `cargo test` and for emulator/check.mjs: milliseconds since it started, then a button
+# that goes down or up, or a picture. None is close to when the page changes by itself, as the two aren't in step.
+1010 shot 1-start
+1210 down b
+1290 shot 2-next
+1410 up b
+1610 down a
+1710 up a
+2010 down x
+2110 up x
+52310 shot 3-steeping
+52510 down b
+52590 shot 4-why
+52710 up b
+124210 shot 5-done
+125010 down y
+125110 up y
+130130 shot 6-more
+131010 down x
+131110 up x
+132010 shot 7-stopped

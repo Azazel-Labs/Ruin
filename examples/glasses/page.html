@@ -1,0 +1,41 @@
+<style>
+  /* These screens add light to what's behind them, so black is clear. Nothing here has a background: only lines, dots and
+     letters are lit, and the rest is the sky. */
+  body { margin: 0; width: 600px; height: 600px; display: flex; flex-direction: column; background: #000000; color: #ffffff;
+    font: 23px/32px Inter; font-feature-settings: "calt" 0, "liga" 0 }
+  /* The stars are drawn here (src/sky.rs). Boxes whose text changes have a width and height of their own, so that nothing
+     around them is laid out again. */
+  .sky { width: 600px; height: 380px; flex-shrink: 0 }
+  .words { display: flex; flex-direction: column; margin: 0 0 0 28px; width: 544px; flex-shrink: 0 }
+  .top { display: flex; justify-content: space-between; align-items: center }
+  .name { display: flex; width: 380px; height: 52px; flex-shrink: 0; font-size: 40px; font-weight: 700; line-height: 52px }
+  .dots { display: flex; gap: 10px }
+  .dot { width: 10px; height: 10px; box-sizing: border-box; border: 2px solid #7f8da3; border-radius: 5px; background: #000000 }
+  .this { background: #ffffff; border: 2px solid #ffffff }
+  .text { display: flex; width: 544px; height: 96px; flex-shrink: 0; margin: 4px 0 0 0 }
+  .hint { display: flex; width: 544px; height: 24px; flex-shrink: 0; margin: 14px 0 0 0; color: #9fb0c8; font-size: 18px;
+    line-height: 24px }
+
+  /* The Even G2's screen is wide and low, and has shades of green alone: the sky goes beside the words. */
+  @media (max-height: 300px) {
+    body { width: 576px; height: 288px; flex-direction: row; font-size: 20px; line-height: 26px }
+    .sky { width: 288px; height: 288px }
+    .words { margin: 14px 0 0 8px; width: 272px }
+    .name { width: 180px; height: 36px; font-size: 28px; line-height: 36px }
+    .dots { gap: 6px }
+    .dot { width: 8px; height: 8px; border-radius: 4px }
+    .text { width: 272px; height: 156px; margin: 8px 0 0 0 }
+    .hint { width: 272px; height: 44px; margin: 14px 0 0 0; font-size: 17px; line-height: 22px }
+  }
+</style>
+<body>
+  <div class="sky" id="sky-box"></div>
+  <div class="words">
+    <div class="top">
+      <div class="name" id="name" data-also="Orion Cassiopeia Big Dipper Cygnus Scorpius Betelgeuse Navi Mizar Albireo Antares">Orion</div>
+      <div class="dots"><div class="dot" id="dot1" data-alt="dot this"></div><div class="dot" id="dot2" data-alt="dot this"></div><div class="dot" id="dot3" data-alt="dot this"></div><div class="dot" id="dot4" data-alt="dot this"></div><div class="dot" id="dot5" data-alt="dot this"></div></div>
+    </div>
+    <div class="text" id="text" data-also="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz ,.:'">The hunter.</div>
+    <div class="hint" id="hint" data-also="Swipe for the next one. Pinch to look at a star. Tap to go back.">Swipe</div>
+  </div>
+</body>

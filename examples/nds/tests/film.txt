@@ -1,0 +1,39 @@
+# For the animation in the README: `FILM=out/film ./play.sh tests/film.txt`.
+wait 24
+hold 8 key 3
+wait 20
+hold 10 cell 7 0
+wait 14
+hold 10 cell 5 1
+wait 14
+hold 10 cell 3 2
+wait 14
+hold 10 cell 5 3
+wait 20
+hold 8 key 0
+wait 60
+hold 6 cell 4 4
+hold 6 cell 3 5
+hold 6 cell 2 6
+hold 6 cell 1 7
+wait 130
+hold 6 cell 0 4
+wait 60
+hold 10 cell 0 0
+wait 120
+hold 50 key 1
+wait 150
+hold 4 a
+wait 10
+hold 4 down
+wait 10
+hold 4 down
+wait 10
+hold 4 left
+wait 10
+hold 4 left
+wait 10
+hold 4 a
+wait 150
+hold 4 start
+wait 40

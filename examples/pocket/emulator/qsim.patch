@@ -1,0 +1,50 @@
+diff --git a/env.c b/env.c
+index 3781012..cb6fb50 100644
+--- a/env.c
++++ b/env.c
+@@ -938,7 +938,13 @@ static void write_ppm(qenv *E, const char *path, int idx)
+     uint8_t *row = malloc(w * 3);
+     for (uint32_t y = 0; y < h; y++) {
+         for (uint32_t x = 0; x < w; x++) {
+-            uint32_t c = E->palette[fb[y * st + x]];
++            uint32_t c;
++            if (E->mode_color == 3) {                   /* RGB565, as numbers of 5 and 6 bits */
++                uint32_t p = fb[y * st + x * 2] | (uint32_t)fb[y * st + x * 2 + 1] << 8;
++                c = ((p >> 11) * 255 / 31) << 16 | ((p >> 5 & 63) * 255 / 63) << 8 | (p & 31) * 255 / 31;
++            } else {
++                c = E->palette[fb[y * st + x]];
++            }
+             row[x * 3] = (uint8_t)(c >> 16); row[x * 3 + 1] = (uint8_t)(c >> 8); row[x * 3 + 2] = (uint8_t)c;
+         }
+         fwrite(row, 1, w * 3, f);
+@@ -961,7 +967,7 @@ static void frame_event(qenv *E, int idx, uint32_t token)
+     uint32_t w = E->mode_w, h = E->mode_h, st = E->mode_stride ? E->mode_stride : w;
+     uint8_t *fb = E->scan + ((uint32_t)idx << 20);
+     uint64_t hp = FNV64_INIT;
+-    for (uint32_t y = 0; y < h; y++) hp = fnv1a64(hp, fb + y * st, w);
++    for (uint32_t y = 0; y < h; y++) hp = fnv1a64(hp, fb + y * st, E->mode_color >= 3 ? w * 2 : w);
+     uint64_t hz = E->zclears ? E->zhash : 0;     /* 0 = no z clear this frame */
+     E->zhash = FNV64_INIT;
+     E->zclears = 0;
+@@ -1320,6 +1326,11 @@ static int on_hook(void *ctx, qsim_cpu *cpu, uint32_t pc)
+         v_swapctrl_write(E, ((uint32_t)E->buf_draw << 1) | 1u);
+         E->swap_kicked = 1;
+         E->buf_ready = E->buf_draw;
++        /* The kernel cleans the cache over the picture (ENV_SPEC 3.2), and a program that draws with the CPU has no
++         * other frames than these. */
++        if (E->lint)
++            lint_cbo_range(E->lint, 1, fb_addr[E->buf_ready] - E->cpu->sdram_base, E->frame_bytes, E->lint->env_pc);
++        frame_event(E, E->buf_ready, 0);
+         E->buf_draw = v_pick(E);
+         E->kernel_flips++;
+         r0 = fb_addr[E->buf_draw];
+@@ -1401,6 +1412,9 @@ static int on_hook(void *ctx, qsim_cpu *cpu, uint32_t pc)
+         break;
+     }
+     case 42: audio_advance(E); r0 = audio_room(E); break;   /* audio_get_free */
++    case 45:                                         /* timer_get_us: what the timing model has counted */
++        r0 = E->cpu->model ? (uint32_t)(E->cpu->model->cyc / 95) : clock_read(E, x[1]);
++        break;
+     case 48:                                         /* cache_flush: hal/cache.c dcache_evict_all */
+         if (E->lint) lint_evict_all(E->lint, E->cpu->sdram_size - 1024u * 2u * 64u);
+         break;

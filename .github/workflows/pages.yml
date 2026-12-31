@@ -1,0 +1,363 @@
+name: Pages
+
+# Publishes Ruin's site on GitHub Pages: its front page (home/, filled in by scripts/home.py), and at playground/ the
+# playground: the samples to edit, drawn by Ruin in the browser (ruin-web built
+# for wasm32-unknown-unknown and wrapped by wasm-bindgen, once for WebGPU and the CPU and once for WebGL 2, of which a
+# visitor downloads one: one page kept between frames, drawn with the best the browser has, in a worker that owns the
+# canvas: the export writes ruin_host.js, which runs it, beside index.html) beside the browser's own drawing of the same
+# markup, the web standards report at conform/,
+# the film about how Ruin works at film/ (its page, and one file that needs no other), the one about Unreal's fireflies at fireflies/,
+# the two of them listed at films/, the illustrated notes of the bigger releases at notes/, listed there too,
+# the Cloud Phone example at cloud-phone/, where that service opens it,
+# getting started and the list of all the docs at docs/ (the newest release's, not main's),
+# the performance history at history/ (a static page that reads the bench-data branch as it loads), the press kit at
+# press/ (the logo and credit lines, with a zip of it all), the shortcuts the code admits to at debt/, and
+# llms.txt, the index a coding agent reads, with `ruin spec`
+# as spec.json. The menu that every page has, and the two lists, are scripts/menu.py's.
+
+# Four machines make the parts at once, and `site` puts them together. A part is kept (actions/cache) and only made again when
+# a file that isn't words has changed, so new release notes are up in minutes.
+#
+# What CI has tested on the commit isn't tested here again: that the playground draws with WebGPU and WebGL 2, packed as
+# here, and takes input (its jobs web and webgl), that the Cloud Phone example works (cloud-phone), and the report on
+# standards (conformance). The site's menu is new to the playground, so one sample is opened with it, and the film has no
+# test but the one here.
+
+# scripts/hopper.py starts it whenever main has moved. On another branch it does all but publish, to try a change to it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # git gives up on GitHub when nothing comes for a minute, and the checkout tries again. It would wait for ever.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # The files that the parts are made of: all but words, and the other workflows. A part is made again when one of them changes.
+  PARTS: . :!notes :!home :!changes :!CHANGELOG.md :!README.md :!RELEASING.md :!docs/i18n :!docs/hover :!.github
+
+jobs:
+  playground:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: key
+        run: echo "of=$({ xargs git ls-files -s -- <<< "$PARTS"; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache@v5
+        with:
+          path: site
+          key: pages-playground-${{ steps.key.outputs.of }}
+      # Its headers, which the window reads gamepads with.
+      - name: Install libudev
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+        if: steps.kept.outputs.cache-hit != 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The version Cargo.lock has: the tool and the crate must match.
+      - uses: taiki-e/install-action@v2
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          tool: wasm-bindgen@0.2.130
+      - name: Build the renderer as WebAssembly
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: cargo build --release --locked -p ruin-web --target wasm32-unknown-unknown
+      - name: Export the playground
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          cargo run --locked -p ruin --features cli,inspector -- playground --export site
+          wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section --out-dir site target/wasm32-unknown-unknown/release/ruin_web.wasm
+      # What llms.txt links to, for a coding agent: the subset of CSS that Ruin has.
+      - name: Write what Ruin supports
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: cargo run --locked -p ruin --features cli,inspector -- spec > site/spec.json
+      # For browsers without WebGPU. It takes the other's place in target, so that one is wrapped before.
+      - name: Build it for WebGL 2
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          cargo build --release --locked -p ruin-web --features webgl --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section --out-name ruin_webgl --out-dir site target/wasm32-unknown-unknown/release/ruin_web.wasm
+      # Smaller than GitHub Pages makes them, and with a size the page can count down from.
+      - name: Pack both for the download
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: node scripts/web-pack.mjs site
+      - uses: actions/upload-artifact@v7
+        with:
+          name: playground
+          path: site
+          compression-level: 0
+          if-no-files-found: error
+
+  # The film about how Ruin works, with its player and sounds (examples/film/player): the page, which fetches the voice
+  # and pictures from film/files/ as it goes, and the whole film in one file, to keep or send.
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: key
+        run: echo "of=$({ xargs git ls-files -s -- <<< "$PARTS"; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache@v5
+        with:
+          path: site/film
+          key: pages-film-${{ steps.key.outputs.of }}
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+        if: steps.kept.outputs.cache-hit != 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          workspaces: examples/film/player
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The version Cargo.lock has: the tool and the crate must match.
+      - uses: taiki-e/install-action@v2
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          tool: wasm-bindgen@0.2.130
+      - name: Pack the film
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          FILM_STREAMED=1 node examples/film/player/pack.mjs site/film/index.html
+          node examples/film/player/pack.mjs site/film/the-secret-life-of-a-button.html
+          cp examples/film/player/poster.jpg site/film/poster.jpg
+          python3 scripts/menu.py site film/index.html
+      # Four Chromes at once. A film that doesn't play isn't published, nor kept.
+      - name: Check that the film plays
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          check() { node examples/film/player/check.mjs "site/film/$1" --cpu "${@:2}" > "$RUNNER_TEMP/film$2-$1.txt" 2>&1; }
+          check index.html & a=$!
+          check index.html --phone & b=$!
+          check index.html --tall & c=$!
+          check the-secret-life-of-a-button.html & d=$!
+          failed=0
+          for one in "$a" "$b" "$c" "$d"; do wait "$one" || failed=1; done
+          tail -n +1 "$RUNNER_TEMP"/film*.txt
+          exit $failed
+      - uses: actions/upload-artifact@v7
+        with:
+          name: film
+          path: site/film
+          compression-level: 0
+          if-no-files-found: error
+
+  # The Cloud Phone example, at cloud-phone/: that service opens public addresses alone.
+  cloud-phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: key
+        run: echo "of=$({ xargs git ls-files -s -- <<< "$PARTS"; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache@v5
+        with:
+          path: site/cloud-phone
+          key: pages-cloud-phone-${{ steps.key.outputs.of }}
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+        if: steps.kept.outputs.cache-hit != 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          workspaces: examples/cloud-phone
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The version Cargo.lock has: the tool and the crate must match.
+      - uses: taiki-e/install-action@v2
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          tool: wasm-bindgen@0.2.130
+      - name: Build the Cloud Phone example
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          node examples/cloud-phone/build.mjs
+          mkdir -p site
+          cp -r examples/cloud-phone/out/site site/cloud-phone
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cloud-phone
+          path: site/cloud-phone
+          compression-level: 0
+          if-no-files-found: error
+
+  standards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: key
+        run: echo "of=$({ xargs git ls-files -s -- <<< "$PARTS"; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache@v5
+        with:
+          path: site/conform
+          key: pages-standards-${{ steps.key.outputs.of }}
+      - run: rustup toolchain install
+        if: steps.kept.outputs.cache-hit != 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The CSS tests that browser makers share (web-platform-tests), for the report and the README's badge.
+      - name: Get the web standards' tests
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          git init --quiet "$RUNNER_TEMP/wpt"
+          cd "$RUNNER_TEMP/wpt"
+          git remote add origin https://github.com/web-platform-tests/wpt
+          git sparse-checkout set css fonts images common support
+          git fetch --quiet --depth 1 --filter=blob:none origin "$(cat "$GITHUB_WORKSPACE/conform/wpt/revision.txt")"
+          git checkout --quiet FETCH_HEAD
+      # One that passed and no longer does fails the nightly, not this: the site says how many pass now.
+      - name: Run them
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: >-
+          cargo run --release --locked -p ruin-conform -- --wpt "$RUNNER_TEMP/wpt" --report "$RUNNER_TEMP/results"
+          || test -s "$RUNNER_TEMP/results/standard.json"
+      - name: Write the web standards report
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: >-
+          cargo run --release --locked -p ruin-conform -- --report site/conform
+          --standard "$RUNNER_TEMP/results/standard.json"
+      # The README's badge: how many of the tests Ruin passes, and of how many, in shields.io's endpoint format.
+      - name: Write the README's badge
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          python3 - <<'EOF'
+          import json
+          standard = json.load(open("site/conform/results.json"))["standard"]
+          badge = {"schemaVersion": 1, "label": "web standards tests",
+                   "message": f"{standard['pass']:,} of {standard['tests']:,} pass", "color": "005a9c"}
+          json.dump(badge, open("site/conform/badge.json", "w"))
+          EOF
+      # CI's report hasn't these numbers in it.
+      - name: Check that the report's numbers add up
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: RUIN_CONFORM_REPORT=site/conform node --test conform/compatibility/report.test.cjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: standards
+          path: site/conform
+          compression-level: 0
+          if-no-files-found: error
+
+  site:
+    needs: [playground, film, cloud-phone, standards]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # With the whole history, which has the age of each shortcut the code admits to (scripts/debt.py).
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: playground
+          path: site/playground
+      - uses: actions/download-artifact@v8
+        with:
+          name: film
+          path: site/film
+      - uses: actions/download-artifact@v8
+        with:
+          name: cloud-phone
+          path: site/cloud-phone
+      - uses: actions/download-artifact@v8
+        with:
+          name: standards
+          path: site/conform
+      # The film as a video, to share where the player can't run: film/the-secret-life-of-a-button.mp4. It's 100 MB, so it's
+      # kept in a reference of its own, one commit that a new video replaces, which a clone doesn't download.
+      - name: Add the film's video
+        run: |
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" refs/media/film
+          git show FETCH_HEAD:the-secret-life-of-a-button.mp4 > site/film/the-secret-life-of-a-button.mp4
+      # The film about the Fireflies sample, at fireflies/: its page, and from a reference like that one its video and poster.
+      - name: Add the fireflies film
+        run: |
+          mkdir -p site/fireflies
+          cp examples/unreal/Fireflies/Film/index.html site/fireflies/index.html
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" refs/media/fireflies
+          for file in le-firefly-making-of.mp4 poster.jpg; do git show "FETCH_HEAD:$file" > "site/fireflies/$file"; done
+      # The illustrated notes of the bigger releases, at notes/0.219/ and so on: each page, and from a reference of its own,
+      # refs/media/notes-0.219, the clips and pictures it shows.
+      - name: Add the release notes
+        run: |
+          for page in notes/*/index.html; do
+            version=$(basename "$(dirname "$page")")
+            mkdir -p "site/notes/$version"
+            cp "$page" "site/notes/$version/index.html"
+            git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" "refs/media/notes-$version"
+            git archive FETCH_HEAD media | tar -x -C "site/notes/$version"
+          done
+      - name: Add the performance history page
+        run: mkdir -p site/history && cp bench/history/page/index.html site/history/index.html
+      - name: Add the list of known shortcuts
+        run: python3 scripts/debt.py --site site
+      - name: Add the press kit
+        run: python3 scripts/press.py site/press
+      # What a coding agent using Ruin reads: the index, whose links must be on the site, spec.json among them.
+      - name: Add llms.txt
+        run: |
+          mv site/playground/spec.json site/spec.json
+          cp llms.txt site/llms.txt
+          python3 scripts/llms.py --site site
+      # Getting started and the list of all the docs, at docs/, as the newest release on crates.io has them.
+      - name: Add the docs
+        run: python3 scripts/site_docs.py site
+      # How a hovered button is drawn, at docs/hover/: a page of its own, whose words open into the details behind them.
+      - name: Add the page about a hover
+        run: mkdir -p site/docs/hover && cp docs/hover/index.html site/docs/hover/index.html
+      # The front page, with the newest notes and numbers from the parts above. Its clips and pictures are in a reference of
+      # its own, refs/media/home, as those of the notes are.
+      - name: Add the front page
+        run: |
+          mkdir -p site/home
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" refs/media/home
+          git archive FETCH_HEAD media | tar -x -C site/home
+          python3 scripts/home.py site
+      # The lists of the release notes and of the films, and the menu on every page. It fails when one of the menu's links
+      # leads nowhere, so a page gets its link there once it's on the site.
+      - name: List the notes and films, and put the menu on every page
+        run: python3 scripts/menu.py site
+      # CI has tried it without the menu, and the site has it.
+      - name: Check that the playground draws under its menu
+        run: node scripts/web-draws.mjs --software --site site/playground --out "$RUNNER_TEMP/web-draws" im.rs
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: site
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

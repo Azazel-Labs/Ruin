@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What happens when you hover a button: how Ruin works</title>
+<meta name="description" content="How Ruin turns a hovered button orange with one drawing command and four bytes. Short at first, and every part opens in place, down to the structs and functions.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="What happens when you hover a button">
+<meta property="og:description" content="How Ruin turns a hovered button orange with one drawing command and four bytes. Short at first, and every part opens in place, down to the structs and functions.">
+<meta property="og:url" content="https://azazel-labs.github.io/Ruin/docs/hover/">
+<meta property="og:image" content="https://azazel-labs.github.io/Ruin/press/pictures/ruin-social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../../press/icon/favicon.ico">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<!-- Everything this page says is in its HTML as plain text, in reading order. With JavaScript, the sections with the class "fold"
+     start folded, and open under the words that lead to them. Without it, they're all open, and those words are links to them. -->
+<style>
+/* The release notes' and press kit's cream, ink and tomato. */
+:root { color-scheme: light; --ground: #f3ede2; --sheet: #fffaf2; --ink: #141414; --quiet: #5f584d; --tomato: #ff4f2b; --line: #d9cfbc;
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace; }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 76px; overflow-anchor: none; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 500 18px/1.6 Inter, system-ui, sans-serif; }
+main { max-width: 800px; margin: 0 auto; padding: 48px 20px 120px; }
+h1, h2, h3, h4, p, ul, pre, figure { margin: 0; }
+h1 { font-size: clamp(38px, 7vw, 64px); line-height: 1.05; font-weight: 900; letter-spacing: -0.04em; margin-bottom: 24px; text-wrap: balance; }
+h1 i { color: var(--tomato); font-style: normal; }
+p, main ul { margin-bottom: 16px; }
+main ul { padding-left: 22px; }
+li { margin-bottom: 7px; }
+li::marker { color: var(--tomato); }
+.lede { font-size: 21px; line-height: 1.55; }
+.hint { font-size: 16px; color: var(--quiet); }
+a { color: inherit; text-decoration-color: var(--tomato); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+a:hover { background: #ffc531; }
+:focus-visible { outline: 3px solid #2348ff; outline-offset: 2px; }
+code { font: 500 0.86em/1.5 var(--mono); background: #e6dcc9; border-radius: 5px; padding: 2px 5px; overflow-wrap: anywhere; }
+
+/* The button the page is about, and the one with the rule that's picked in the table. */
+.save { font: 600 0.9em/1 Inter, system-ui, sans-serif; border: 0; padding: 0.6em 1em; border-radius: 6px; color: white; background: #2348ff;
+  cursor: pointer; vertical-align: 0.05em; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.lede .save:hover { background: #ff4f2b; }
+
+/* How much of the page is open. It stays at the top. */
+.depth { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 28px -20px 20px; padding: 10px 20px;
+  background: var(--ground); border-bottom: 1px solid var(--line); font-size: 15px; line-height: 1.2; }
+.depth div { display: flex; border: 2px solid var(--ink); border-radius: 11px; overflow: hidden; flex: none; }
+.depth button { font: 700 15px/1 Inter, system-ui, sans-serif; padding: 11px 14px; border: 0; background: var(--sheet); color: var(--ink); cursor: pointer; }
+.depth button + button { border-left: 2px solid var(--ink); }
+.depth button:hover { background: #ffc531; }
+.depth button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); }
+.depth button:focus-visible { outline-offset: -5px; }
+.depth span { color: var(--quiet); font-variant-numeric: tabular-nums; }
+
+/* Words that open more, right under their paragraph. */
+.more { text-decoration-thickness: 3px; font-weight: 600; border-radius: 4px; }
+.more span { white-space: nowrap; }
+.js .more span::after { content: "+"; content: "+" / ""; display: inline-block; width: 1.25em; margin-left: 0.3em; border-radius: 99px; background: var(--tomato); color: var(--ink);
+  font: 800 0.72em/1.25em Inter, system-ui, sans-serif; text-align: center; vertical-align: 0.15em; }
+.js .more[aria-expanded="true"] { background: #ffe2a0; box-shadow: 0 0 0 3px #ffe2a0; }
+.js .more[aria-expanded="true"] span::after { content: "\2212"; content: "\2212" / ""; background: var(--ink); color: var(--sheet); }
+
+.fold { margin: 4px 0 24px; padding: 2px 0 2px 18px; border-left: 4px solid var(--tomato); font-size: 17px; }
+.fold .fold { border-color: #e5a800; font-size: 16.5px; }
+.fold .fold .fold { border-color: #2348ff; }
+.fold[hidden] { margin: 0; padding: 0; border: 0; }
+.js .fold:not([data-ready]) { display: none; }
+.fold > :last-child { margin-bottom: 0; }
+.fold > h2, .fold > h3, .fold > h4 { font-size: 14px; line-height: 1.3; font-weight: 800; color: var(--quiet); margin-bottom: 8px; }
+.fold.opening { animation: open 0.22s ease-out; }
+@keyframes open { from { opacity: 0; transform: translateY(-6px); } }
+.close { font: 700 14px/1 Inter, system-ui, sans-serif; padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--sheet); color: var(--ink); cursor: pointer; }
+.close:hover { background: #ffc531; }
+
+figure { margin: 18px 0; border-radius: 14px; overflow: hidden; background: #141414; color: #f3ede2; }
+figcaption { font: 500 13px/1.4 var(--mono); padding: 10px 16px; background: #2a2825; }
+figcaption a { text-decoration-color: #7d7466; text-decoration-thickness: 1px; overflow-wrap: anywhere; }
+figcaption a:hover { color: var(--ink); }
+figcaption span { color: #b5ab9b; }
+figcaption a:hover span { color: inherit; }
+pre { font: 500 14px/1.55 var(--mono); padding: 14px 16px 16px; overflow-x: auto; color-scheme: dark; scrollbar-color: #5f584d #141414; }
+pre:focus-visible { outline-offset: -3px; outline-color: #ffc531; }
+pre code { font: inherit; background: none; padding: 0; overflow-wrap: normal; font-variant-ligatures: none; }
+pre i { font-style: normal; }
+pre .c { color: #a89f90; } pre .s { color: #ffc531; } pre .k { color: #ff8d73; } pre .t { color: #8fc7ff; } pre .n { color: #b9dc8c; } pre .f { color: #fff; font-weight: 700; }
+
+table { border-collapse: collapse; width: 100%; font-size: 16px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.costs { margin: 18px 0; background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+th, td { text-align: left; vertical-align: top; padding: 11px 14px; border-top: 1px solid var(--line); }
+thead th { border-top: 0; font-size: 14px; font-weight: 700; vertical-align: bottom; }
+tbody th { font-weight: 500; padding: 0; }
+td, thead th + th { text-align: right; width: 118px; }
+.stage { display: flex; align-items: center; gap: 16px; padding: 22px 16px; background: #e6dcc9; min-height: 92px; }
+.stage p { margin: 0; font-size: 15px; line-height: 1.4; }
+.stage .save { flex: none; }
+tbody label { display: grid; grid-template-columns: 20px 1fr; gap: 0 10px; padding: 11px 14px; cursor: pointer; }
+tbody label input { grid-row: span 2; margin: 3px 0 0; width: 18px; height: 18px; accent-color: #c4310f; }
+tbody label code { justify-self: start; background: none; padding: 0; }
+tbody label small { font-size: 14px; color: var(--quiet); }
+tbody tr:has(input:checked) { background: #ffe2a0; }
+.costs:has(#r-color:checked) .save:hover, .costs:has(#r-text:checked) .save:hover, .costs:has(#r-shadow:checked) .save:hover, .costs:has(#r-pad:checked) .save:hover { background: #ff4f2b; }
+.costs:has(#r-text:checked) .save:hover { color: #141414; }
+.costs:has(#r-move:checked) .save:hover { transform: translateY(-2px); }
+.costs:has(#r-shadow:checked) .save:hover { box-shadow: 0 2px 6px #0006; }
+.costs:has(#r-fade:checked) .save:hover { opacity: 0.8; }
+.costs:has(#r-pad:checked) .save:hover { padding: 0.75em 1em; }
+
+.about { margin: 48px 0 0; padding-top: 18px; border-top: 1px solid var(--line); font-size: 15px; color: var(--quiet); }
+@media (max-width: 600px) {
+  body { font-size: 17px; }
+  main { padding: 32px 16px 100px; }
+  .lede { font-size: 19px; }
+  .depth { margin-inline: -16px; padding: 8px 16px; column-gap: 10px; font-size: 13px; }
+  .depth span { flex: 1; }
+  .depth button { font-size: 14px; padding: 11px 10px; }
+  .fold { padding-left: 12px; font-size: 16.5px; }
+  .fold .fold { padding-left: 10px; font-size: 16px; }
+  figure { border-radius: 10px; } pre { padding: 12px; } figcaption { padding: 9px 12px; } pre { font-size: 12.5px; }
+  td, thead th + th { width: 72px; padding-inline: 8px; } thead th { font-size: 13px; }
+  tbody label { padding: 11px 8px 11px 10px; }
+  table { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) { .fold.opening { animation: none; } }
+@media print { .depth, .close { display: none; } }
+</style>
+<script>document.documentElement.classList.add("js");</script>
+</head>
+<body>
+<main>
+<h1>What happens when you hover a button<i>.</i></h1>
+
+<p class="lede">Put your pointer on this one, or tap it: <button type="button" class="save">Save</button>. It goes from blue to orange. When Ruin draws that button in a page of 100 cards, one drawing command out of 1,002 changes, and four bytes go to the graphics card.</p>
+
+<p class="hint">Here's how, in eight short paragraphs. The underlined words open right where they are, and what's inside opens too, down to the structs and functions.</p>
+
+<p>Ruin <a class="more" href="#hit">finds the element under your <span>pointer</span></a> and <a class="more" href="#state">marks it as <span>hovered</span></a>, along with everything it's in.</p>
+<section class="fold" id="hit"><h2>Finding the element</h2>
+<p>Your window or game engine tells the page that the pointer moved, with <code>Document::input</code>. Ruin looks for the topmost thing drawn at that point in the frame that's on screen, starting with what was drawn last. An element with <code>pointer-events: none</code> is passed over, and one with a transform is hit where you see it.</p>
+<p>That gives an element or nothing. If it's <a class="more" href="#same">the one from last <span>time</span></a>, Ruin is done.</p>
+<section class="fold" id="same"><h3>When it's the same element</h3>
+<p>A pointer that crosses a button moves many times on the way, and only the moves that change what's under it go any further.</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/document/input/mod.rs#L956-L966">input/mod.rs<span> line 956</span></a></figcaption><pre tabindex="0"><code class="rust">fn hover_pointer(&amp;mut self, user: User) -&gt; Response {
+    let u = &amp;self.users[user.index()];
+    let target = u.pointer.and_then(|(x, y)| self.under(user, x, y));
+    if target != self.hovered(user) {
+        self.set_hovered(user, target);
+        if self.users[user.index()].button_down {
+            self.set_pressed(user, target);
+        }
+    }
+    Response::over(target.is_some_and(|n| !self.fills_page(n)))
+}</code></pre></figure>
+<p><code>button_down</code> is there for a press that's dragged off a button and back on, as <code>:active</code> follows the pointer too.</p>
+</section>
+
+</section>
+<section class="fold" id="state"><h2>Marking it as hovered</h2>
+<p>Hovered is a flag on the element. The button gets it and so do its ancestors, since CSS says a card is hovered while you're on a button inside it. Here that's four elements: the button, its card, <code>body</code> and <code>html</code>.</p>
+<p>When the pointer goes from one element to another, <a class="more" href="#chain">only the difference <span>changes</span></a>. And a page can have <a class="more" href="#users">more than one <span>pointer</span></a>.</p>
+<section class="fold" id="chain"><h3>Moving from one element to another</h3>
+<p>Go from Save to Cancel in the same card, and the card, <code>body</code> and <code>html</code> are hovered before and after. Ruin walks up from the old element and clears the flag on what the new one isn't in, then walks up from the new one and sets it.</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/document/focus.rs#L284-L297">document/focus.rs<span> line 284</span></a></figcaption><pre tabindex="0"><code class="rust">fn move_user_chain(&amp;mut self, user: User, from: Option&lt;NodeId&gt;, to: Option&lt;NodeId&gt;, state: ElementState) {
+    // …
+    let mut next = from;
+    while let Some(n) = next {
+        next = self.tree.get(n).and_then(|x| x.parent());
+        if !on_chain(&amp;self.tree, to, n) {
+            self.set_user_state(n, user, state, false);
+        }
+    }
+    self.set_user_chain(to, user, state, true);
+}</code></pre></figure>
+</section>
+<section class="fold" id="users"><h3>Eight pointers</h3>
+<p>Two people on one couch can each have a pointer on the same page. A page tells up to eight users apart, and every element keeps a bit for each of them. <code>:hover</code> matches while any bit is set, and <code>:hover-by(2)</code> while the second player's is.</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/document/focus.rs#L258-L271">document/focus.rs<span> line 258</span></a></figcaption><pre tabindex="0"><code class="rust">fn set_user_state(&amp;mut self, node: NodeId, user: User, state: ElementState, on: bool) {
+    let Some(n) = self.tree.get_mut(node) else { return };
+    if !matches!(n.kind, NodeKind::Element(_)) {
+        return;
+    }
+    let before = n.users.get(state);
+    n.users.set(state, user.bit(), on);
+    let after = n.users.get(state);
+    if before == after {
+        return;
+    }
+    n.state.set(state, after != 0);
+    self.restyle_from(node, &amp;[crate::style::Feature::State]);
+}</code></pre></figure>
+<p>The last line is where the next part starts: the flag changed, so the element may look different now.</p>
+</section>
+
+</section>
+
+<p>It works out <a class="more" href="#who">which elements that could <span>change</span></a>, and <a class="more" href="#restyle">makes their styles <span>again</span></a>. One comes out different: the button.</p>
+<section class="fold" id="who"><h2>Which elements could change</h2>
+<p>A hover can change the element itself, as <code>.save:hover</code> does. It can also change what's inside it, as <code>.card:hover h2</code> does, or what's next to it. Ruin has read every selector in the page's stylesheets by now, so it asks its <a class="more" href="#index">index of the <span>rules</span></a> which of those the page has, and queues only what they reach.</p>
+<section class="fold" id="index"><h3>The index of the rules</h3>
+<p><code>RuleIndex</code> puts each rule in a bucket named after the most specific thing it needs. <code>.save:hover</code> goes under the class <code>save</code>, and an element without that class never tries it.</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin-css/src/style/cascade.rs#L65-L125">style/cascade.rs<span> line 65</span></a></figcaption><pre tabindex="0"><code class="rust">pub struct RuleIndex {
+    // …
+    by_id: FastMap&lt;Atom, Vec&lt;Entry&gt;&gt;,
+    by_class: FastMap&lt;Atom, Vec&lt;Entry&gt;&gt;,
+    by_tag: FastMap&lt;Atom, Vec&lt;Entry&gt;&gt;,
+    by_attr: FastMap&lt;Atom, Vec&lt;Entry&gt;&gt;,
+    universal: Vec&lt;Entry&gt;,
+    // …
+    ancestor_classes: FastSet&lt;Atom&gt;,
+    ancestor_ids: FastSet&lt;Atom&gt;,
+    ancestor_attrs: FastSet&lt;Atom&gt;,
+    ancestor_states: bool,
+    sibling_features: FastMap&lt;Feature, SiblingRestyle&gt;,
+    // …
+}</code></pre></figure>
+<p>An <code>Atom</code> is a name as a number, so comparing two class names compares two integers. The <code>ancestor_</code> fields hold what selectors ask about elements other than the one they style, and that's what the queue needs to know:</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin-css/src/style/cascade.rs#L187-L435">style/cascade.rs<span> line 187</span></a></figcaption><pre tabindex="0"><code class="rust">pub enum Feature {
+    Class(Atom),
+    Id(Atom),
+    Attr(Atom),
+    State,
+}
+    // …
+    pub fn affects_descendants(&amp;self, feature: Feature) -&gt; bool {
+        match feature {
+            Feature::Class(c) =&gt; self.ancestor_classes.contains(&amp;c),
+            Feature::Id(i) =&gt; self.ancestor_ids.contains(&amp;i),
+            Feature::Attr(a) =&gt; self.ancestor_attrs.contains(&amp;a),
+            Feature::State =&gt; self.ancestor_states,
+        }
+    }</code></pre></figure>
+</section>
+<p>Each element in the queue is a <code>RestyleRoot</code>:</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin-css/src/style/cascade.rs#L993-L999">style/cascade.rs<span> line 993</span></a></figcaption><pre tabindex="0"><code class="rust">pub struct RestyleRoot {
+    pub node: NodeId,
+    pub deep: bool,
+}</code></pre></figure>
+<p><code>deep</code> says that everything inside it has to be looked at too. This page has no rule like <code>.card:hover h2</code>, so it's false for all four elements. <a class="more" href="#deep">One such rule makes it <span>true</span></a> for every hover.</p>
+<section class="fold" id="deep"><h3>What a deep rule costs</h3>
+<p>For classes the index remembers each name, but hover, active and focus share a single <code>bool</code>: <code>ancestor_states</code>. So with one <code>.card:hover h2</code> on the page, every element that starts or stops being hovered has everything in it looked at again.</p>
+<p>When the pointer enters the window, that includes <code>html</code>, and so all 504 elements of this page. After that it's only the cards the pointer goes between, since <code>html</code> and <code>body</code> stay hovered. Remembering which states matter to which selectors would narrow it further, and Ruin doesn't do that today.</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/document/restyle.rs#L17-L27">document/restyle.rs<span> line 17</span></a></figcaption><pre tabindex="0"><code class="rust">let deep = self
+    .index
+    .as_ref()
+    .is_some_and(|i| features.iter().any(|&amp;f| i.affects_descendants(f)));
+// …
+self.queue_restyle(node, deep);</code></pre></figure>
+</section>
+<p>Nothing is worked out yet. The queue waits for the next frame, so ten changes to one element cost one restyle.</p>
+
+</section>
+<section class="fold" id="restyle"><h2>Making a style again</h2>
+<p>For each element in the queue, Ruin finds <a class="more" href="#match">the rules that match <span>it</span></a>, and turns them into a <code>ComputedStyle</code>: one struct with a field for every property, its lengths and colors worked out. It then goes on to the element's children only if <code>deep</code> says so, or if the new style is different, as children inherit from it.</p>
+<section class="fold" id="match"><h3>Which rules win</h3>
+<p>The rules that match are sorted by three numbers, and later ones win. That's the cascade in CSS: where the rule is from, how specific its selector is, and where it is in the stylesheet.</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin-css/src/style/cascade.rs#L51-L57">style/cascade.rs<span> line 51</span></a></figcaption><pre tabindex="0"><code class="rust">struct Entry {
+    sheet: u32,
+    rule: u32,
+    selector: u32,
+    /// (origin, specificity, source order), compared as a tuple.
+    key: (u8, u32, u32),
+}</code></pre></figure>
+<p>Rust compares tuples from left to right, which is just what CSS asks for. <code>.save:hover</code> beats <code>.save</code> on the second number: a class and a pseudo-class count for more than a class.</p>
+</section>
+<p>Here the button gets a new style and the other three get the one they had. A style is 1,584 bytes, so <a class="more" href="#share">elements that look alike share <span>one</span></a>.</p>
+<section class="fold" id="share"><h3>Sharing styles</h3>
+<p>The 100 Save buttons on this page have the same rules and the same kind of parent, so they can have the same style. <code>Styles</code> keeps each one once in <code>slab</code>, with a count of who holds it, and <code>by_slot</code> says which one an element has.</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin-css/src/style/cascade.rs#L465-L534">style/cascade.rs<span> line 465</span></a></figcaption><pre tabindex="0"><code class="rust">pub struct Styles {
+    by_slot: Vec&lt;u32&gt;,
+    slab: Vec&lt;ComputedStyle&gt;,
+    refs: Vec&lt;u32&gt;,
+    // …
+}</code></pre></figure>
+<p>Hovering one button gives it a style of its own, and the other 99 keep theirs.</p>
+</section>
+
+</section>
+
+<p>Then Ruin <a class="more" href="#compare">compares the new style with the old <span>one</span></a>. Only a color is different, so nothing can have moved, and <a class="more" href="#layout">layout is <span>skipped</span></a>.</p>
+<section class="fold" id="compare"><h2>Comparing two styles</h2>
+<p>There are two questions. Could this move or resize anything? If not, is it only colors? The answers go into a <code>StyleChange</code>, and everything after this works from them.</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin-css/src/style/cascade.rs#L982-L989">style/cascade.rs<span> line 982</span></a></figcaption><pre tabindex="0"><code class="rust">pub struct StyleChange {
+    pub node: NodeId,
+    pub layout: bool,
+    pub recolor: bool,
+}</code></pre></figure>
+<p>The second answer comes from a function that <a class="more" href="#forget">can't forget a <span>property</span></a>.</p>
+<section class="fold" id="forget"><h3>Why it can't forget one</h3>
+<p><code>only_colors_differ</code> takes a <code>ComputedStyle</code> apart and names every one of its fields. The colors are matched with <code>_</code>, and the rest are compared.</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin-css/src/style/recolor.rs#L9-L358">style/recolor.rs<span> line 9</span></a></figcaption><pre tabindex="0"><code class="rust">pub fn only_colors_differ(a: &amp;ComputedStyle, b: &amp;ComputedStyle) -&gt; bool {
+    let ComputedStyle {
+        display,
+        position,
+        // …
+        grid_auto_flow,
+        background_color: _,
+        background_image,
+        background_position,
+        background_size,
+        background_repeat,
+        background_layers,
+        border_width,
+        border_style,
+        border_color: _,
+        border_radius,
+        // …
+    } = a;
+    *display == b.display
+        &amp;&amp; *position == b.position
+    // …
+}</code></pre></figure>
+<p>There's no <code>..</code> at the end of that pattern. When someone adds a property to Ruin, this function stops compiling until they've said which group it's in, so a new property can't be drawn stale by accident.</p>
+</section>
+
+</section>
+<section class="fold" id="layout"><h2>Skipping layout</h2>
+<p>Layout works out where every box and every line of text goes. It only runs again when the window changed size, elements came or went, or a <code>StyleChange</code> says <code>layout</code>:</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/document/update.rs#L525-L573">document/update.rs<span> line 525</span></a></figcaption><pre tabindex="0"><code class="rust">let relayout = resized || spliced || !moved.is_empty() || !turned.is_empty();
+// …
+if !relayout &amp;&amp; svgs_changed.is_empty() &amp;&amp; scrolled.is_empty() {
+    recolored.extend(
+        changes
+            .iter()
+            .filter(|c| c.recolor &amp;&amp; repainted.binary_search(&amp;c.node).is_err())
+            .map(|c| c.node),
+    );
+    recolored.sort_unstable();
+}</code></pre></figure>
+<p>Without a new layout, elements that changed only in color go into <code>recolored</code>, and take the shortest way from here on.</p>
+<p>With <code>padding: 10px 14px</code> in the hover rule, the button would be 4 pixels taller. Then its card is laid out again and everything below moves: 57 commands change instead of one.</p>
+</section>
+
+<p>The button's background is <a class="more" href="#cmd">one command in a <span>list</span></a>. Ruin <a class="more" href="#recolor">writes the new color into <span>it</span></a>, and <a class="more" href="#damage">says which one <span>changed</span></a>.</p>
+<section class="fold" id="cmd"><h2>The drawing commands</h2>
+<p>Ruin draws a page as a <code>DisplayList</code>: a flat list of simple things to draw, from back to front. This page is 1,002 of them. Number 496 is the background of the 50th Save button, and this is all there is to it:</p>
+<figure><figcaption>Command 496, before the hover</figcaption><pre tabindex="0"><code class="rust">Fill {
+    shape: RRect {
+        rect: Rect { x: 12.0, y: 79.42285, w: 58.852093, h: 32.13241 },
+        radii: [6.0, 6.0, 6.0, 6.0],
+    },
+    paint: Solid(Color { r: 0.13725491, g: 0.28235295, b: 1.0, a: 1.0 }),
+    joins: [false, false, false, false],
+}</code></pre></figure>
+<p>The place is measured from the corner of the button's card, so a card can move without its commands changing. Number 497 is the word on it, a <code>Glyphs</code> command.</p>
+<p><a class="more" href="#enum">The kinds of <span>command</span></a> are one enum, and any renderer that can draw them can draw a page.</p>
+<section class="fold" id="enum"><h3>The kinds of command</h3>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin-paint/src/paint/list.rs#L470-L624">paint/list.rs<span> line 470</span></a></figcaption><pre tabindex="0"><code class="rust">const _: () = assert!(size_of::&lt;Cmd&gt;() &lt;= 96);
+// …
+pub enum Cmd {
+    Fill {
+        shape: RRect,
+        paint: Paint,
+        joins: [bool; 4],
+    },
+    Border {
+        outer: RRect,
+        widths: [f32; 4],
+        colors: [Rgba8; 4],
+        dash: [Dash; 4],
+    },
+    // …
+    Glyphs {
+        font: FontId,
+        size: f32,
+        color: Color,
+        // …
+        glyphs: GlyphRun,
+    },
+    PushClip(RRect),
+    // …
+}</code></pre></figure>
+<p>The first line is a test that runs in the compiler. Commands are copied and compared a lot, so one over 96 bytes doesn't build, and kinds that are big and rare keep their data behind an <code>Arc</code>.</p>
+</section>
+
+</section>
+<section class="fold" id="recolor"><h2>Writing the color</h2>
+<p>Ruin knows where each box drew. As it makes the list, it fills in a <code>PaintIndex</code>, which has a <code>BoxCmds</code> for every box:</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin-paint/src/paint/index.rs#L728-L747">paint/index.rs<span> line 728</span></a></figcaption><pre tabindex="0"><code class="rust">pub(crate) struct BoxCmds {
+    pub(crate) decor: Span,
+    // …
+    pub(crate) outline: Span,
+    // …
+}</code></pre></figure>
+<p>So <code>recolor_box</code> goes straight to the button's <code>decor</code>. It checks that the commands there are the ones the new style would draw, and notes the new color for each. This is where they're written:</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin-paint/src/paint/recolor.rs#L166-L182">paint/recolor.rs<span> line 166</span></a></figcaption><pre tabindex="0"><code class="rust">pub(crate) fn write_decor_colors(cmds: &amp;mut [Cmd], recolored: &amp;[(usize, DecorColor)], changed: &amp;mut Vec&lt;Range&lt;usize&gt;&gt;) {
+    for &amp;(at, color) in recolored {
+        let now = match (&amp;mut cmds[at], color) {
+            (
+                Cmd::Fill {
+                    paint: Paint::Solid(c), ..
+                },
+                DecorColor::Fill(color),
+            ) =&gt; std::mem::replace(c, color) != color,
+            (Cmd::Border { colors, .. }, DecorColor::Border(color)) =&gt; std::mem::replace(colors, color) != color,
+            _ =&gt; unreachable!("a recolored command is a solid fill or a border"),
+        };
+        if now {
+            changed.push(at..at + 1);
+        }
+    }
+}</code></pre></figure>
+<p><code>mem::replace</code> hands back the old color, so a color that was set to what it already was isn't counted as a change.</p>
+<p>Some boxes <a class="more" href="#giveup">can't be done this <span>way</span></a>.</p>
+<section class="fold" id="giveup"><h3>When it gives up</h3>
+<p>A box with a shadow, a gradient, a filter, a mask or a transform draws more than its own colors, and a border that turns transparent has a command too many. Then <code>recolor_box</code> says no, and the box is drawn again whole, still in place in the list.</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin-paint/src/paint/recolor.rs#L29-L58">paint/recolor.rs<span> line 29</span></a></figcaption><pre tabindex="0"><code class="rust">if !style.box_shadow.is_empty()
+    || style.background_image.is_some()
+    || style.background_layers.is_some()
+    || style.border_image.is_some()
+    || !style.backdrop_filter.is_empty()
+    || !style.filter.is_empty()
+    || style.effect.is_some()
+// …
+{
+    return false;
+}</code></pre></figure>
+<p>Each shortcut in Ruin is like this: it takes the cases it's sure of, and hands the rest to something slower that always works.</p>
+</section>
+
+</section>
+<section class="fold" id="damage"><h2>Saying what changed</h2>
+<p><code>Document::update</code> returns a <code>Damage</code>, and that's all a renderer needs to know. For this hover it's <code>Damage::Paint</code> with one range, <code>496..497</code>.</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/document/mod.rs#L616-L629">document/mod.rs<span> line 616</span></a></figcaption><pre tabindex="0"><code class="rust">pub enum Damage {
+    None,
+    Paint(Vec&lt;Range&lt;usize&gt;&gt;),
+    Splice(Splice),
+    Full,
+}</code></pre></figure>
+<ul>
+<li><code>None</code>: the last frame is still right.</li>
+<li><code>Paint</code>: only the commands in these ranges changed, each where it was.</li>
+<li><code>Splice</code>: some commands were taken out of the list and others put in.</li>
+<li><code>Full</code>: the whole list is new.</li>
+</ul>
+<p>If you draw Ruin's pages with a renderer of your own, this is where you come in. You can take <code>Paint</code> and <code>Splice</code> for the speed, or treat everything but <code>None</code> as <code>Full</code> and still be right.</p>
+</section>
+
+<p>The renderer turns that command into <a class="more" href="#bytes">four <span>bytes</span></a> and has them <a class="more" href="#copy">copied to the graphics <span>card</span></a>.</p>
+<section class="fold" id="bytes"><h2>Why it's four bytes</h2>
+<p>The graphics card has everything the page draws in a few buffers, and the renderer keeps the same bytes in memory. A shape is in three pieces there:</p>
+<ul>
+<li><code>Hot</code>, 32 bytes: where it is and what kind of thing it is.</li>
+<li><code>Cold</code>, 64 bytes: its corners, gradient and other extras. A letter of plain text has none.</li>
+<li>Its color, 4 bytes, in a buffer of nothing but colors.</li>
+</ul>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/render/records.rs#L90-L110">render/records.rs<span> line 90</span></a></figcaption><pre tabindex="0"><code class="rust">pub(crate) struct Hot {
+    pub(crate) rect: [f32; 4],
+    pub(crate) kind: u32,
+    pub(crate) clip: u32,
+    pub(crate) transform: u32,
+    pub(crate) more: u32,
+}
+// …
+pub(crate) struct Cold {
+    pub(crate) radii: [f32; 4],
+    pub(crate) aux0: [f32; 4],
+    pub(crate) aux1: [u32; 4],
+    pub(crate) param: f32,
+    pub(crate) stops: u32,
+    pub(crate) tracks: u32,
+    pub(crate) flags: u32,
+}</code></pre></figure>
+<p>Color is on its own because it's what changes most: a hover, or a whole theme, writes colors and leaves the other 96 bytes of each shape alone. First, though, Ruin <a class="more" href="#only">checks that it's only the <span>color</span></a>.</p>
+<section class="fold" id="only"><h3>Checking that it's only the color</h3>
+<p>The renderer doesn't take anyone's word for it. <code>only_recolored</code> makes the records this command would have now, compares them with the ones it kept, and returns the color if all else is the same. It compares bits and not numbers, so there's no question of what counts as equal.</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/render/cmd.rs#L939-L983">render/cmd.rs<span> line 939</span></a></figcaption><pre tabindex="0"><code class="rust">pub(crate) fn only_recolored(cmd: &amp;Cmd, hot: &amp;Hot, colds: &amp;[Cold]) -&gt; Option&lt;u32&gt; {
+    // …
+    let cold = colds.get(hot.more as usize).filter(|_| hot.more != 0)?;
+    (hot.kind == kind
+        &amp;&amp; hot.rect.map(f32::to_bits) == rect.map(f32::to_bits)
+        &amp;&amp; same_words(cold_words(cold), cold_words(&amp;rest)))
+    .then_some(color)
+}</code></pre></figure>
+<p>Then the color is replaced and its place is noted:</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/render/patch.rs#L1037-L1050">render/patch.rs<span> line 1037</span></a></figcaption><pre tabindex="0"><code class="rust">if let Some(color) = cmd::only_recolored(cmd, &amp;b.hot[at], &amp;b.colds) {
+    if b.colors[at] != color {
+        opacity |= opacity_changes(b.colors[at], color);
+        b.colors[at] = color;
+        recolors.push(rec.first..rec.first + 1);
+    }
+    // …
+}</code></pre></figure>
+<p>Colors close to each other are written in one go, as another copy costs more than a few bytes that didn't change.</p>
+</section>
+<p>The write that comes out is this one. It's <code>#ff4f2b</code> and an alpha of 255:</p>
+<figure><figcaption>What the renderer writes for the hover</figcaption><pre tabindex="0"><code class="rust">BufferWrite { buffer: Colors, offset: 14544, data: [255, 79, 43, 255] }</code></pre></figure>
+<p>Drawing the page for the first time took 288,948 bytes, and 3,785 more for the shapes of its letters.</p>
+
+</section>
+<section class="fold" id="copy"><h2>Getting it there</h2>
+<p><code>RenderCore</code> does all of the above without knowing about any graphics API. It says what to copy where, and the part that knows the API does the copying:</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/render/buffers.rs#L86-L93">render/buffers.rs<span> line 86</span></a></figcaption><pre tabindex="0"><code class="rust">pub struct BufferWrite&lt;'a&gt; {
+    /// The buffer.
+    pub buffer: Buffer,
+    /// Where in it, in bytes: a multiple of four.
+    pub offset: u64,
+    /// What to write there: a multiple of four bytes.
+    pub data: &amp;'a [u8],
+}</code></pre></figure>
+<p>Ruin's own renderer uses <a class="more" href="#wgpu"><span>wgpu</span></a>. A game engine can read the same list of writes and use the buffers it has.</p>
+<section class="fold" id="wgpu"><h3>With wgpu</h3>
+<p>The four bytes go into a piece of memory that both the processor and the graphics card can see, kept from frame to frame. A command at the start of the frame then copies them into the buffer of colors:</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/gpu/uploads.rs#L398-L400">gpu/uploads.rs<span> line 398</span></a></figcaption><pre tabindex="0"><code class="rust">for c in self.copies.drain(..) {
+    encoder.copy_buffer_to_buffer(&amp;c.from, c.at, &amp;buffers[c.to as usize].buffer, c.offset, c.size);
+}</code></pre></figure>
+<p>In a browser the way there is a little different, as memory shared with the graphics card comes back too late to use again. The file explains how.</p>
+</section>
+
+</section>
+
+<p>The graphics card <a class="more" href="#shader">draws the rounded rectangle <span>again</span></a>, in orange, and in Ruin's own windows it draws <a class="more" href="#retained">only that part of the <span>page</span></a>.</p>
+<section class="fold" id="shader"><h2>Drawing a rounded rectangle</h2>
+<p>There's no picture of a button anywhere. For every pixel, a small program works out how much of that pixel the rounded rectangle covers, and multiplies the color by it. A pixel in the middle is fully covered, and one that the edge goes through is covered in part, which is what makes the corners smooth.</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/render/paint.wgsl#L1492-L1500">render/paint.wgsl<span> line 1492</span></a></figcaption><pre tabindex="0"><code class="wgsl">fn coverage(rect: vec4&lt;f32&gt;, radii: vec4&lt;f32&gt;, p: vec2&lt;f32&gt;) -&gt; f32 {
+    if all(radii == vec4(0.0)) {
+        let w = clamp(min(p.x + 1.0, rect.x + rect.z) - max(p.x, rect.x), 0.0, 1.0);
+        let h = clamp(min(p.y + 1.0, rect.y + rect.w) - max(p.y, rect.y), 0.0, 1.0);
+        return w * h;
+    }
+    let e = edge(rect, radii, p + 0.5);
+    return edge_coverage(e.x, e.yz);
+}</code></pre></figure>
+<p><code>edge</code> says how far the middle of the pixel is from the outline and which way the outline faces there. <code>edge_coverage</code> turns that into <a class="more" href="#area">how much of the pixel is <span>inside</span></a>.</p>
+<section class="fold" id="area"><h3>How much of a pixel is inside</h3>
+<p>Take the pixel as a square and the outline as a straight line through it. The part of the square on the inner side is the coverage. For a line that runs along the pixels, it's <code>0.5 - d</code>: half when the line goes through the middle, and all or nothing half a pixel further. For a line at an angle, the corners of the square need the few lines more.</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/render/paint.wgsl#L1474-L1489">render/paint.wgsl<span> line 1474</span></a></figcaption><pre tabindex="0"><code class="wgsl">fn edge_coverage(d: f32, n: vec2&lt;f32&gt;) -&gt; f32 {
+    let m = abs(n);
+    let a = max(m.x, m.y);
+    let b = min(m.x, m.y);
+    let flat = (a - b) * 0.5;
+    let end = (a + b) * 0.5;
+    let t = abs(d);
+    var near = 1.0;
+    if t &lt;= flat {
+        near = 0.5 + t / a;
+    } else if t &lt; end {
+        let u = end - t;
+        near = 1.0 - u * u / (2.0 * a * b);
+    }
+    return select(1.0 - near, near, d &lt;= 0.0);
+}</code></pre></figure>
+<p>Ruin can also draw without a graphics card, and has the same math in Rust for that. A test draws every example both ways and fails when more than one pixel in a thousand differs by more than rounding.</p>
+</section>
+
+</section>
+<section class="fold" id="retained"><h2>Drawing only that part</h2>
+<p>In a window of its own and on the web, Ruin keeps the last frame in a texture. It knows where each shape on the page draws, so it can tell which rectangles may look different now, six at most, and draws only the shapes that touch them. Then it copies the frame to the window.</p>
+<p>It's off unless you ask for it, with <a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/gpu/retained.rs#L249"><code>Renderer::set_retained</code></a>. In a game, what's behind the page is the game's own frame and new every time, so there's nothing to keep.</p>
+</section>
+
+<p>When <a class="more" href="#quiet">nothing <span>changed</span></a>, none of this runs. When <a class="more" href="#cost">more than a color <span>changes</span></a>, more of it does.</p>
+<section class="fold" id="quiet"><h2>A frame where nothing changed</h2>
+<p>Most frames of most pages are like this. <code>is_quiet</code> asks whether anything is queued, moving or animating, and if not, the update is over and returns <code>Damage::None</code>.</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/document/pass.rs#L24-L32">document/pass.rs<span> line 24</span></a></figcaption><pre tabindex="0"><code class="rust">let quiet = self.is_quiet(viewport);
+// Tests and debug builds take the long way too, and see that it finds nothing either.
+if quiet &amp;&amp; !cfg!(debug_assertions) {
+    self.animating.awaiting_layout = false;
+    self.history.path(PaintPath::None, None);
+    // …
+    return Damage::None;
+}</code></pre></figure>
+<p>A shortcut like that is only right while it asks about everything. So in debug builds and tests Ruin <a class="more" href="#anyway">doesn't take <span>it</span></a>.</p>
+<section class="fold" id="anyway"><h3>Checking the shortcut</h3>
+<p>With <code>debug_assertions</code> on, a quiet frame is worked out the long way too. If that finds something to draw, <code>is_quiet</code> missed a question, and the program stops and says so:</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/document/pass.rs#L61-L61">document/pass.rs<span> line 61</span></a></figcaption><pre tabindex="0"><code class="rust">debug_assert!(!quiet || damage == Damage::None, "a quiet page changed: {damage:?}");</code></pre></figure>
+</section>
+
+</section>
+<section class="fold" id="cost"><h2>What other hovers cost</h2>
+<p>Here's the same button with other rules. Pick one and try it: the button is your browser's, and the numbers are what Ruin 0.221 did with that rule.</p>
+<div class="costs">
+<div class="stage"><button type="button" class="save">Save</button><p>This button has the rule you pick.</p></div>
+<table>
+<thead><tr><th scope="col">In <code>.save:hover</code></th><th scope="col">Commands</th><th scope="col">Bytes</th></tr></thead>
+<tbody>
+<tr><th scope="row"><label><input type="radio" name="rule" id="r-none"><code>nothing</code><small>The styles are made again and come out the same.</small></label></th><td>0</td><td>0</td></tr>
+<tr><th scope="row"><label><input type="radio" name="rule" id="r-color" checked><code>background: #ff4f2b</code><small>The one on this page.</small></label></th><td>1</td><td>4</td></tr>
+<tr><th scope="row"><label><input type="radio" name="rule" id="r-text"><code>background, color</code><small>Every letter has a color of its own.</small></label></th><td>2</td><td>24</td></tr>
+<tr><th scope="row"><label><input type="radio" name="rule" id="r-move"><code>transform: translateY(-2px)</code><small>One matrix, on a button that had a <code>transform</code> before.</small></label></th><td>1</td><td>64</td></tr>
+<tr><th scope="row"><label><input type="radio" name="rule" id="r-shadow"><code>background, box-shadow</code><small>The shadow is a command that wasn't in the list, so it's spliced in.</small></label></th><td>2</td><td>456</td></tr>
+<tr><th scope="row"><label><input type="radio" name="rule" id="r-fade"><code>opacity: 0.8</code><small>Two commands go around the button and its text, to fade them as one.</small></label></th><td>4</td><td>600</td></tr>
+<tr><th scope="row"><label><input type="radio" name="rule" id="r-pad"><code>background, padding</code><small>The button grows, and the 50 cards under it move.</small></label></th><td>57</td><td>5,572</td></tr>
+</tbody>
+</table>
+</div>
+<p>Those are counts from one hover of the 50th card's button, in a page of 100 cards. They come out the same on any computer, unlike times.</p>
+<p>Ruin doesn't promise that every change stays small. Some changes to layers, clips and structure make it build the whole list again. It keeps a <a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/document/history.rs#L17">record of which way each frame went</a> and why, so you can look.</p>
+<p>A hover often <a class="more" href="#fade">fades instead of <span>jumping</span></a>, and that's nearly as cheap.</p>
+<section class="fold" id="fade"><h3>A hover that fades</h3>
+<p>With <code>transition: background-color 0.15s</code>, the first frame sends 292 bytes: the button's shape and color, and a record with the two ends of the fade, when it started and its easing curve. From then on the graphics card works out the color itself. All it needs is the time, and that's four bytes a frame, for one fading button or a hundred.</p>
+<p>No style, layout or command is touched until the fade ends, when a last 32 bytes take the button off the clock.</p>
+<figure><figcaption>What was written in each frame, at 60 a second</figcaption><pre tabindex="0"><code>frame 0      Instances 32, Colors 4, Colds 256
+frames 1-9   Colds 4
+frame 10     Instances 32
+frame 11     nothing</code></pre></figure>
+</section>
+
+</section>
+
+<p><a class="more" href="#tests">Tests <span>check</span></a> that each of these shortcuts draws what starting over would. You can also <a class="more" href="#try">count the bytes <span>yourself</span></a>.</p>
+<section class="fold" id="tests"><h2>How it's tested</h2>
+<p>Ruin's tests change a page that's running, then build the same page from nothing, and compare the two. Every kind of change goes through a function like this one:</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/document/tests/mod.rs#L214-L244">tests/mod.rs<span> line 214</span></a></figcaption><pre tabindex="0"><code class="rust">/// Applies a change, updates, and checks the live frame against one built from scratch.
+fn step&lt;T&gt;(doc: &amp;mut Document, change: impl FnOnce(&amp;mut Document) -&gt; T) -&gt; Damage {
+    let before = doc.current().map(|f| f.display_list.clone());
+    change(doc);
+    let damage = doc.update(viewport());
+    let live = doc.current().unwrap().display_list.clone();
+    let size = doc.current().unwrap().layout.size;
+    let fresh = doc.frame(viewport());
+    assert_eq!(size, fresh.layout.size, "the page's size after {damage:?}");
+    let fresh = fresh.display_list;
+    assert_eq!(live, fresh, "after {damage:?}");
+    // …
+}</code></pre></figure>
+<p>The hover on this page has <a class="more" href="#hovertest">two tests of its <span>own</span></a>.</p>
+<section class="fold" id="hovertest"><h3>The tests for a hover</h3>
+<p>One says that a hover only recolors commands. <code>step</code> also checks that the result is right:</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/src/document/tests/recolor.rs#L54-L62">tests/recolor.rs<span> line 54</span></a></figcaption><pre tabindex="0"><code class="rust">fn a_hover_recolors_in_place() {
+    let mut doc = Document::from_html("live.html", LIVE);
+    doc.update(viewport());
+    let a = doc.element_by_id("a").unwrap();
+    let damage = step(&amp;mut doc, |d| d.set_hovered(User::FIRST, Some(a)));
+    assert!(recolored_only(&amp;doc, &amp;damage), "{damage:?}");
+    let damage = step(&amp;mut doc, |d| d.set_hovered(User::FIRST, None));
+    assert!(recolored_only(&amp;doc, &amp;damage), "{damage:?}");
+}</code></pre></figure>
+<p>The other counts bytes. Its box changes a background and a one-color border, so it's eight, and setting the colors it already has is none:</p>
+<figure><figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/crates/ruin/tests/gpu/patches.rs#L129-L171">gpu/patches.rs<span> line 129</span></a></figcaption><pre tabindex="0"><code class="rust">fn recolors_upload_only_colors() {
+        // …
+        ("on", "on", true, 8),
+        ("off", "on", false, 8),
+        ("same", "same", true, 0),
+        // …
+        assert_eq!(gpu.renderer.uploaded(), uploaded, "{name}: bytes uploaded");
+    // …
+}</code></pre></figure>
+</section>
+
+</section>
+<section class="fold" id="try"><h2>Counting them yourself</h2>
+<p>This is a whole program. It needs no window and no graphics card, since <code>RenderCore</code> only says what it would copy.</p>
+<figure><figcaption>src/main.rs, after <b>cargo add ruin@0.221</b></figcaption><pre tabindex="0"><code class="rust">use ruin::document::{Damage, Document, User, Viewport};
+use ruin::render::RenderCore;
+
+fn main() {
+    let card = r#"&lt;p&gt;A card&lt;/p&gt;&lt;button&gt;Save&lt;/button&gt;"#;
+    let html = format!(
+        "&lt;style&gt;
+            button {{ border: 0; background: #2348ff }}
+            button:hover {{ background: #ff4f2b }}
+        &lt;/style&gt;
+        {} &lt;button id=save&gt;Save&lt;/button&gt;",
+        card.repeat(100)
+    );
+    let mut doc = Document::from_html("page.html", &amp;html);
+    let viewport = Viewport { width: 480.0, height: 800.0, auto_height: true };
+
+    // The first frame: everything goes to the graphics card.
+    doc.update(viewport);
+    let mut core = RenderCore::new(8192);
+    let list = doc.current().unwrap().display_list.clone();
+    core.prepare(&amp;list, doc.engine_mut());
+    core.clear_writes();
+
+    // The hover, and the frame after it.
+    let button = doc.element_by_id("save");
+    doc.set_hovered(User::FIRST, button);
+    let damage = doc.update(viewport);
+    println!("{damage:?} of {} commands", list.cmds.len());
+
+    if let Damage::Paint(ranges) = &amp;damage {
+        let list = doc.current().unwrap().display_list.clone();
+        core.patch(&amp;list, ranges, doc.engine_mut());
+    }
+    for write in core.writes() {
+        println!("{:?} at {}: {:?}", write.buffer, write.offset, write.data);
+    }
+}</code></pre></figure>
+<p>It has a smaller page than the one above, so the numbers in front are others. The four bytes are the same:</p>
+<figure><figcaption>What it prints</figcaption><pre tabindex="0"><code>Paint([300..301]) of 302 commands
+Colors at 5200: [255, 79, 43, 255]</code></pre></figure>
+</section>
+
+<p class="about">This is about Ruin 0.221. The code is copied from that release, with some comments left out, and each piece links to its place on GitHub. All of the text is in the page's HTML, open or not, so search engines and AI tools read the whole of it. There's also <a href="../../film/">a film about a button</a>, if you'd rather watch.</p>
+</main>
+<script>
+const folds = [...document.querySelectorAll(".fold")];
+const phrase = new Map([...document.querySelectorAll(".more")].map((a) => [a.hash.slice(1), a]));
+const main = document.querySelector("main");
+const depthOf = (fold) => (fold.parentElement.closest(".fold") ? 1 + depthOf(fold.parentElement.closest(".fold")) : 1);
+const isOpen = (fold) => !fold.hasAttribute("hidden");
+
+/* A folded part can still be found with the browser's own search, where it knows until-found, and opens for it. */
+function set(fold, open) {
+  if (open) fold.removeAttribute("hidden");
+  else fold.setAttribute("hidden", "until-found");
+  phrase.get(fold.id).setAttribute("aria-expanded", open);
+}
+
+/* Which button of the bar fits what's open, and how much of the page that is. */
+const levels = [["Short", 0], ["How it works", 1], ["Everything", 9]];
+const bar = document.createElement("nav");
+bar.className = "depth";
+bar.setAttribute("aria-label", "How much to show");
+const group = bar.appendChild(document.createElement("div"));
+const count = bar.appendChild(document.createElement("span"));
+const buttons = levels.map(([name, level]) => {
+  const button = group.appendChild(document.createElement("button"));
+  button.type = "button";
+  button.textContent = name;
+  button.onclick = () => stay(() => { for (const fold of folds) set(fold, depthOf(fold) <= level); say(); });
+  return button;
+});
+function words(node) {
+  if (node.nodeType === 3) return node.data.split(/\s+/).filter(Boolean).length;
+  if (node === bar || node.className === "close") return 0;
+  let n = 0;
+  for (const child of node.childNodes) if (!child.classList?.contains("fold") || isOpen(child)) n += words(child);
+  return n;
+}
+let all;
+function say() {
+  const n = words(main);
+  all ??= n;
+  count.textContent = `${n.toLocaleString("en")} of ${all.toLocaleString("en")} words`;
+  levels.forEach(([, level], i) => buttons[i].setAttribute("aria-pressed", folds.every((f) => isOpen(f) === depthOf(f) <= level)));
+}
+
+/* Opening or folding everything keeps the paragraph being read where it is. */
+function stay(change) {
+  const top = bar.getBoundingClientRect().bottom;
+  const steps = [...main.querySelectorAll(":scope > p")].filter((p) => p.compareDocumentPosition(bar) & 2);
+  if (bar.getBoundingClientRect().top > 0) return change();
+  const place = (p) => p.getBoundingClientRect();
+  const seen = steps.find((p) => place(p).bottom > top && place(p).top < innerHeight / 2);
+  const now = seen ?? steps.findLast((p) => place(p).top <= top);
+  const was = seen ? place(seen).top : top + 12;
+  change();
+  if (now) scrollBy({ top: place(now).top - was, behavior: "instant" });
+}
+
+function reveal(id) {
+  const fold = folds.find((f) => f.id === id);
+  if (!fold) return;
+  for (let f = fold; f; f = f.parentElement.closest(".fold")) set(f, true);
+  say();
+  phrase.get(id).scrollIntoView({ block: "start" });
+}
+
+for (const fold of folds) {
+  const words = phrase.get(fold.id);
+  words.setAttribute("aria-controls", fold.id);
+  words.setAttribute("role", "button");
+  const toggle = () => {
+    const open = !isOpen(fold);
+    set(fold, open);
+    fold.classList.toggle("opening", open);
+    history.replaceState(null, "", open ? "#" + fold.id : location.pathname + location.search);
+    say();
+  };
+  words.addEventListener("click", (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    toggle();
+  });
+  words.addEventListener("keydown", (e) => { if (e.key === " ") { e.preventDefault(); toggle(); } });
+  fold.addEventListener("beforematch", () => { set(fold, true); requestAnimationFrame(say); });
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "close";
+  close.textContent = "Fold this back up";
+  close.setAttribute("aria-label", "Fold up: " + fold.firstElementChild.textContent);
+  close.onclick = () => {
+    toggle();
+    words.focus({ preventScroll: true });
+    if (words.getBoundingClientRect().top < bar.offsetHeight) words.scrollIntoView({ block: "start" });
+  };
+  fold.append(close);
+}
+
+/* The colors in the code. The text in the page is plain. */
+const parts = /(?<c>\/\/[^\n]*)|(?<s>"[^"\n]*")|(?<k>#!?\[[^\]]*\]|@\w+|\b(?:use|fn|let|mut|move|for|in|if|else|while|struct|enum|impl|pub|crate|self|match|return|const|as|var|true|false|None|Some|Ok)\b)|(?<t>\b(?:[A-Z]\w*|[iuf](?:8|16|32|64|size)|bool|vec[234])\b)|(?<n>\b\d[\d_.]*\w*\b)|(?<f>(?<=fn )\w+)/g;
+for (const code of document.querySelectorAll("pre code[class]")) {
+  const text = code.textContent;
+  const out = [];
+  let at = 0;
+  for (const m of text.matchAll(parts)) {
+    const [kind] = Object.entries(m.groups).find(([, v]) => v);
+    const i = document.createElement("i");
+    i.className = kind;
+    i.textContent = m[0];
+    out.push(text.slice(at, m.index), i);
+    at = m.index + m[0].length;
+  }
+  code.replaceChildren(...out, text.slice(at));
+}
+
+say();
+for (const fold of folds) { set(fold, false); fold.dataset.ready = ""; }
+document.querySelector(".hint").after(bar);
+say();
+addEventListener("hashchange", () => reveal(location.hash.slice(1)));
+if (location.hash) reveal(location.hash.slice(1));
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Aligned boxes make a line taller</title>
+<style>
+body { margin: 0; width: 800px; font: 20px/1 Ahem; }
+.p { display: inline-block; width: 10px; height: 10px; background: teal; }
+button, input, textarea, select { font: 20px/1 Ahem; }
+</style>
+</head>
+<body>
+<div id="a">X<i class="p" id="a1" style="height:50px"></i></div>
+<div id="b">X<i class="p" id="b1" style="height:50px;vertical-align:top"></i></div>
+<div id="c">X<i class="p" id="c1" style="height:50px;vertical-align:bottom"></i></div>
+<div id="d">X<i class="p" id="d1" style="height:50px;vertical-align:middle"></i></div>
+<div id="e">X<i class="p" id="e1" style="height:50px;vertical-align:top"></i><i class="p" id="e2" style="height:70px;vertical-align:bottom"></i></div>
+<div id="f">X<i class="p" id="f1" style="vertical-align:30px"></i><i class="p" id="f2" style="vertical-align:-30px"></i></div>
+<div id="g">X<i class="p" id="g1" style="height:50px;vertical-align:text-top"></i></div>
+<div id="h">X<i class="p" id="h1" style="height:50px;vertical-align:text-bottom"></i></div>
+</body>
+</html>

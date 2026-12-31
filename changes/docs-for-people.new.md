@@ -1,0 +1,1 @@
+**Docs you can start from.** [Getting started](docs/start.md) goes from an empty folder to a window with working UI, with a whole program to copy for each way of writing it: HTML and CSS, immediate mode and widgets. The [API docs](https://docs.rs/ruin) open with one too, and the common widgets each have an example. [All the docs](docs/README.md) are listed by subject.

@@ -1,0 +1,1 @@
+Samples for small devices with 16-bit screens share one painter, in which a device can fill boxes and draw letters with hardware of its own, and send one part of the page while it draws the next ([examples/small](examples/small/README.md#drawing-in-16-bit-colors)). The Raspberry Pi Pico's whole screen takes 23 ms instead of 77 in its emulator.

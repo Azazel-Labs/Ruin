@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+<head>
+<title>Coil: the tool's charge</title>
+<link rel="stylesheet" href="suit.css">
+<style>
+  svg { width: 200px; height: 200px; display: block; }
+  circle { fill: none; stroke-width: 20; }
+  .off { stroke: #0c2026; }
+  .on { stroke: var(--lit); transition: stroke-dashoffset .25s; }
+  .low .on { stroke: var(--warn); }
+  .tick { stroke: #03080a; stroke-width: 24; }
+</style>
+</head>
+<!-- `charge` is 0 to 1: three quarters of a ring, 377 long. -->
+<body data-class-low="charge < 0.3">
+  <svg viewBox="0 0 200 200">
+    <g transform="rotate(135 100 100)">
+      <circle class="off" cx="100" cy="100" r="80" stroke-dasharray="377 503"/>
+      <circle class="on" cx="100" cy="100" r="80" stroke-dasharray="377 503" data-attr-style="'stroke-dashoffset: ' + (377 - charge * 377)"/>
+      <circle class="tick" cx="100" cy="100" r="80" stroke-dasharray="4 43.1" stroke-dashoffset="2"/>
+    </g>
+  </svg>
+</body>
+</html>

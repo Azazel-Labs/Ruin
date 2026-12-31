@@ -1,0 +1,3 @@
+- A box with an `aspect-ratio` gets taller when its content doesn't fit, or wider when its width follows from its height, instead of having the content stick out. `min-height: 0` (or `min-width: 0`) keeps it in proportion whatever is in it, and so does `overflow: hidden`.
+- `aspect-ratio` works together with minimum and maximum sizes, `flex-grow` and `flex-shrink`, padding, and `stretch` in a grid as the CSS standard has it: 303 of the 332 web standards tests about ratios pass, up from 228.
+- An `img`, `svg` or `canvas` as wide as a percentage of a flex box that fits its content no longer makes that box as wide as the picture's own size.

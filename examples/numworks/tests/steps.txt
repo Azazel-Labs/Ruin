@@ -1,0 +1,37 @@
+# The keys that are pressed, by NumWorks' own names for them, for `cargo test`, simulator/check.py and chip/check.py. There's
+# a picture of the page as it starts and one after each key.
+Nine
+Two
+Down
+Eight
+Five
+Down
+Seven
+Eight
+Left
+Plus
+Plus
+Minus
+Backspace
+Eight
+Backspace
+Backspace
+Eight
+Eight
+Down
+Right
+Right
+Left
+Left
+Six
+One
+Backspace
+Nine
+Backspace
+Backspace
+Nine
+Six
+Up
+Down
+OK
+Up

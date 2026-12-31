@@ -1,0 +1,6 @@
+# What this app needs of Ruin. After a change, run `cargo xtask wrappers examples/csharp/ruin.toml`, which writes the
+# library, its header and the C# for it to the folder `ruin`. docs/wrappers.md has what else there is to choose.
+features = ["bind"]
+
+[csharp]
+extras = ["mvvm"]
