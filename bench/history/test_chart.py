@@ -68,7 +68,10 @@ class Chart(unittest.TestCase):
                 self.assertIn("Linux x64 · 2 releases", labels)
                 self.assertIn("0.219.0", labels)
                 self.assertIn("1.0.0", labels)
-                self.assertEqual(labels.count("20 µs"), 2)  # Axis limit and latest value.
+                self.assertEqual(labels.count("20 µs"), 1)
+                self.assertNotIn("1×", labels)  # A lone measurement has no competitor.
+                line = next(p for p in chart.findall("{*}path") if "stroke-linecap" in p.attrib)
+                self.assertEqual(line.get("d").count("L"), 1)
 
     def test_linear_axis_includes_zero_and_halfway_is_half_the_height(self):
         for i, us in enumerate([0, 10, 20]):
@@ -90,7 +93,7 @@ class Chart(unittest.TestCase):
         })
         for suffix in [".svg", "-dark.svg"]:
             labels = [node.text for node in ET.parse(self.data / ("completed" + suffix)).findall("{*}text")]
-            for label in ["One counter", "37 µs", "14,500 µs", "65 µs"]:
+            for label in ["One counter", "37 µs", "1×", "14,500 µs", "392×", "65 µs", "1.76×"]:
                 self.assertIn(label, labels)
             for label in ["One column", "17 µs", "42 µs", "999 µs"]:
                 self.assertNotIn(label, labels)

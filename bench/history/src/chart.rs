@@ -4,8 +4,8 @@ use crate::history::{Release, Times};
 use std::fmt::Write;
 
 pub const WIDTH: u32 = 960;
-const ROW: u32 = 116;
-const SPAN: u32 = 64;
+const ROW: u32 = 85;
+const SPAN: u32 = 37;
 type Scene = (&'static str, &'static str, &'static str);
 
 pub struct Suite {
@@ -35,7 +35,7 @@ pub const PREPARE: Suite = Suite {
 // Idle suppresses drawing. Pictures run only in Ruin. Neither compares completed frames.
 pub const COMPLETE: Suite = Suite {
     name: "completed",
-    title: "Time to draw a frame · 1× software",
+    title: "Time to draw a frame · software rendering",
     scenes: &[
         ("redraw", "Redraw", "128 buttons"),
         ("hover", "Hover a button", "128 buttons"),
@@ -63,7 +63,8 @@ pub struct Theme {
     ink: &'static str,
     muted: &'static str,
     grid: &'static str,
-    inset: &'static str,
+    fastest: &'static str,
+    badge: &'static str,
     colors: [&'static str; 5],
 }
 
@@ -72,7 +73,8 @@ pub const LIGHT: Theme = Theme {
     ink: "#1f2328",
     muted: "#59636e",
     grid: "#d1d9e0",
-    inset: "#e7edf4",
+    fastest: "#116132",
+    badge: "#daf5e4",
     colors: ["#0969da", "#b44809", "#087960", "#ad3878", "#7150bc"],
 };
 pub const DARK: Theme = Theme {
@@ -80,7 +82,8 @@ pub const DARK: Theme = Theme {
     ink: "#f0f6fc",
     muted: "#a1adb9",
     grid: "#303a46",
-    inset: "#1c2632",
+    fastest: "#79ecab",
+    badge: "#153c2c",
     colors: ["#65b0ff", "#ff995a", "#53d7b5", "#ff8dcc", "#bf9cff"],
 };
 
@@ -112,17 +115,29 @@ fn duration(us: f64) -> String {
     format!("{} µs", number(us))
 }
 
-/// First round number at or above the slowest frame. Leave room for an all-zero series.
-fn ceiling(peak: f64) -> f64 {
-    if peak == 0. {
-        return 1.;
+// Compare only measured medians from this release, on this runner. A zero
+// denominator or a lone result can't support a comparison.
+fn fastest(series: &[Vec<Option<f64>>]) -> Option<f64> {
+    let mut times = series.iter().filter_map(|s| s.last().copied().flatten());
+    let first = times.next()?;
+    let best = times.reduce(f64::min)?.min(first);
+    (best > 0.).then_some(best)
+}
+
+// Change since each library's first nonzero time, on a common linear scale
+// across the row. Missing releases stay in place and break the line.
+fn trends(series: &mut [Vec<Option<f64>>]) -> f64 {
+    let mut high = 1.0_f64;
+    for values in series {
+        let Some(first) = values.iter().flatten().copied().find(|&us| us > 0.) else {
+            continue;
+        };
+        for value in values.iter_mut().flatten() {
+            *value /= first;
+            high = high.max(*value);
+        }
     }
-    let step = 10f64.powi(peak.log10().floor() as i32);
-    [1., 1.5, 2., 2.5, 3., 4., 5., 6., 8., 10.]
-        .into_iter()
-        .map(|n| n * step)
-        .find(|&n| n >= peak)
-        .unwrap_or(peak)
+    high
 }
 
 struct Column {
@@ -133,37 +148,10 @@ struct Column {
     changes: Vec<f64>,
 }
 
-// Both scales start at zero. All the main lines in one row share the same
-// ceiling, as do the insets for series that fit in the bottom sixth.
-struct Scale {
-    high: f64,
-    cutoff: f64,
-    detail: f64,
-}
-
-impl Scale {
-    fn for_row(peaks: &[f64]) -> Self {
-        let high = ceiling(peaks.iter().copied().fold(0., f64::max));
-        let cutoff = high / 6.;
-        let small = peaks.iter().copied().filter(|&us| us <= cutoff);
-        Self {
-            high,
-            cutoff,
-            detail: ceiling(small.fold(0., f64::max)),
-        }
-    }
-}
-
-struct Plot {
-    floor: u32,
-    span: u32,
-    high: f64,
-}
-
 impl Column {
     fn new(history: &[Release], index: usize, width: f64, color: &'static str) -> Self {
-        let left = 162. + index as f64 * width + 16.;
-        let right = left + width - 32.;
+        let left = 148. + index as f64 * width + 12.;
+        let right = left + width - 24.;
         let n = history.len();
         let xs: Vec<_> = (0..n)
             .map(|i| {
@@ -200,18 +188,18 @@ impl Chart {
         writeln!(self.svg, r#"<path d="M14 {y}H946" stroke="{}"/>"#, theme.grid).unwrap();
     }
 
-    fn line(&mut self, column: &Column, plot: &Plot, values: &[Option<f64>]) {
+    fn line(&mut self, column: &Column, floor: u32, high: f64, values: &[Option<f64>]) {
         let color = column.color;
-        let y = |us: f64| f64::from(plot.floor) - f64::from(plot.span) * (us / plot.high);
+        let y = |relative: f64| f64::from(floor) - f64::from(SPAN) * (relative / high);
         let first = self.points.len();
         let mut start = true;
         self.svg.push_str("<path d=\"");
         for (&x, value) in column.xs.iter().zip(values) {
-            let Some(us) = *value else {
+            let Some(relative) = *value else {
                 start = true;
                 continue;
             };
-            let y = y(us);
+            let y = y(relative);
             self.points.push((x, y, color));
             if start {
                 // The round cap on a zero-length segment shows even an isolated measurement.
@@ -240,29 +228,58 @@ impl Chart {
         self.svg.push('\n');
     }
 
-    fn plot(&mut self, col: &Column, top: u32, values: &[Option<f64>], peak: f64, scale: &Scale, theme: Theme) {
+    fn latest(&mut self, col: &Column, top: u32, values: &[Option<f64>], best: Option<f64>, theme: Theme) {
         let (left, right) = (col.left, col.right);
         let center = (left + right) / 2.;
-        if values.iter().all(Option::is_none) {
-            self.text((center, top + 62), "–", 18, theme.muted, 400, "middle");
+        let y = top + 25;
+        let Some(us) = values.last().copied().flatten() else {
+            let y = if values.iter().all(Option::is_none) {
+                top + ROW / 2 + 4
+            } else {
+                y
+            };
+            self.text((center, y), "–", 18, theme.muted, 400, "middle");
             return;
-        }
-        let label = values
-            .last()
-            .copied()
-            .flatten()
-            .map(duration)
-            .unwrap_or_else(|| "–".into());
-        self.text((center, top + 24), &label, 18, theme.ink, 700, "middle");
-        let floor = top + ROW - 14;
-        for y in [floor - SPAN, floor - SPAN / 2, floor] {
+        };
+        let Some(best) = best else {
+            self.text((center, y), &duration(us), 16, theme.ink, 700, "middle");
+            return;
+        };
+        self.text((left, y), &duration(us), 16, theme.ink, 700, "start");
+        if us == best {
             writeln!(
                 self.svg,
-                r#"<path d="M{left:.1} {y}H{right:.1}" stroke="{}"/>"#,
-                theme.grid
+                r#"<rect x="{:.1}" y="{}" width="36" height="22" rx="6" fill="{}"/>"#,
+                right - 36.,
+                y - 16,
+                theme.badge
             )
             .unwrap();
+            self.text((right - 18., y), "1×", 15, theme.fastest, 700, "middle");
+        } else {
+            let ratio = number(us / best);
+            // Reserve 1× for a true minimum, even after rounding a close result.
+            let label = if ratio == "1" {
+                "<1.01×".into()
+            } else {
+                format!("{ratio}×")
+            };
+            self.text((right, y), &label, 15, theme.muted, 600, "end");
         }
+    }
+
+    fn plot(&mut self, col: &Column, top: u32, values: &[Option<f64>], high: f64, theme: Theme) {
+        if values.iter().all(Option::is_none) {
+            return;
+        }
+        let floor = top + ROW - 11;
+        let baseline = f64::from(floor) - f64::from(SPAN) / high;
+        writeln!(
+            self.svg,
+            r#"<path d="M{:.1} {baseline:.1}H{:.1}" stroke="{}"/>"#,
+            col.left, col.right, theme.grid
+        )
+        .unwrap();
         if !col.changes.is_empty() {
             self.svg.push_str("<path d=\"");
             for x in &col.changes {
@@ -275,45 +292,7 @@ impl Chart {
             )
             .unwrap();
         }
-        self.line(
-            col,
-            &Plot {
-                floor,
-                span: SPAN,
-                high: scale.high,
-            },
-            values,
-        );
-        if peak > 0. && peak <= scale.cutoff {
-            // The original series remains visible below the inset. Preserve the
-            // release positions and any gaps in the enlarged copy.
-            writeln!(
-                self.svg,
-                r#"<rect x="{:.1}" y="{}" width="{:.1}" height="55" rx="5" fill="{}"/>"#,
-                left - 5.,
-                top + 32,
-                right - left + 10.,
-                theme.inset
-            )
-            .unwrap();
-            self.text(
-                (center, top + 47),
-                &format!("Zoom · 0–{}", duration(scale.detail)),
-                13,
-                col.color,
-                600,
-                "middle",
-            );
-            self.line(
-                col,
-                &Plot {
-                    floor: top + 81,
-                    span: 27,
-                    high: scale.detail,
-                },
-                values,
-            );
-        }
+        self.line(col, floor, high, values);
     }
 
     pub fn new(history: &[Release], suite: &Suite, theme: Theme) -> Self {
@@ -377,17 +356,25 @@ impl Chart {
         chart.text((946., 27), &heading, 17, theme.ink, 600, "end");
         chart.text(
             (946., 50),
-            "Latest median in microseconds · lower is better",
+            "1× is fastest in each row · 2× takes twice as long",
             14,
             muted,
             400,
             "end",
         );
         chart.text((14., 80), "Scene", 17, theme.ink, 700, "start");
-        let width = (f64::from(WIDTH) - 162.) / suite.libraries.len() as f64;
+        let width = (f64::from(WIDTH) - 148.) / suite.libraries.len() as f64;
         let mut columns = Vec::new();
         for (k, &(lib, library)) in suite.libraries.iter().enumerate() {
             let col = Column::new(history, k, width, theme.colors[k]);
+            // Keep the multiplier visually paired with the time to its left.
+            writeln!(
+                chart.svg,
+                r#"<path d="M{:.1} {header}V{bottom}" stroke="{}" opacity=".65"/>"#,
+                col.left - 12.,
+                theme.grid
+            )
+            .unwrap();
             let center = (col.left + col.right) / 2.;
             chart.text((center, 80), library, 17, col.color, 700, "middle");
             if completed {
@@ -416,31 +403,27 @@ impl Chart {
         }
         for (j, &(key, name, detail)) in scenes.iter().enumerate() {
             let top = header + ROW * j as u32;
-            let series: Vec<Vec<_>> = suite
+            let mut series: Vec<Vec<_>> = suite
                 .libraries
                 .iter()
                 .map(|&(lib, _)| times.iter().map(|t| t.get(key)?.get(lib).copied()).collect())
                 .collect();
-            let peaks: Vec<_> = series
-                .iter()
-                .map(|values| values.iter().flatten().copied().fold(0., f64::max))
-                .collect();
-            let scale = Scale::for_row(&peaks);
             chart.divider(top, theme);
-            chart.text((14., top + 24), name, 16, theme.ink, 600, "start");
-            chart.text((14., top + 57), detail, 14, muted, 400, "start");
-            let base = top + ROW - 10;
-            chart.text((166., base - SPAN), &duration(scale.high), 13, muted, 400, "end");
-            chart.text((166., base - SPAN / 2), &number(scale.high / 2.), 13, muted, 400, "end");
-            chart.text((166., base), "0", 13, muted, 400, "end");
-            for ((col, values), peak) in columns.iter().zip(&series).zip(peaks) {
-                chart.plot(col, top, values, peak, &scale, theme);
+            chart.text((14., top + 32), name, 16, theme.ink, 600, "start");
+            chart.text((14., top + 54), detail, 14, muted, 400, "start");
+            let best = fastest(&series);
+            for (col, values) in columns.iter().zip(&series) {
+                chart.latest(col, top, values, best, theme);
+            }
+            let high = trends(&mut series);
+            for (col, values) in columns.iter().zip(&series) {
+                chart.plot(col, top, values, high, theme);
             }
         }
         chart.divider(bottom, theme);
         chart.text(
             (480., bottom + 46),
-            "One linear scale per row. Shaded insets enlarge the fastest lines. Dashed lines mark test or library changes.",
+            "Lines show change since each library’s first result. Down is faster. Dotted lines mark test or library changes.",
             14,
             muted,
             400,

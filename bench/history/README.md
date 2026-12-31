@@ -198,11 +198,12 @@ timed stages have none, and releases from before `Document::update_timings` have
   to prepare a frame and, separately, to finish drawing it in the 1× software suite. Each step right is one
   release measured on Linux x64 from 0.219.0 onward, in version order, using the
   [history page's Every machine selection](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&measure=median_us).
-  Each row shares one linear axis from zero, labeled on the left. The bold numbers are the latest medians
-  in microseconds. A line that fits in the bottom sixth of a row also appears in a shaded inset. Insets
-  in the same row share a second linear axis from zero, labeled in each inset. Gaps mean a measurement is
-  missing. New completed-frame scenes appear with their first
-  results. To redraw the images from stored records, run
+  The bold numbers are the latest medians in microseconds. Beside each is its time divided by the fastest
+  time in the same scene and release, before rounding. Tied winners share **1×**. A row with fewer than
+  two results or a zero minimum shows times alone. Each line tracks a library's frame time relative to its
+  first nonzero result, marked by the horizontal guide. These changes share a linear scale within each row.
+  Gaps mean a measurement is missing. New completed-frame scenes appear with their first results.
+  To redraw the images from stored records, run
   `cargo run --locked -p ruin-charts -- bench-data` with the data branch in `bench-data/`. This reads
   `index.json` and the records it names and writes only the four SVGs.
 - `index.json`: every version measured, oldest first, with its `records` (each one's platform, hardware key,
