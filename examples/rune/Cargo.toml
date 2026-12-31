@@ -1,0 +1,24 @@
+[package]
+name = "ruin-rune"
+description = "A game's UI written in Rune with HTML and CSS in it, drawn by Ruin"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, so Rune never becomes a dependency of Ruin's crates: Ruin runs no language itself.
+[workspace]
+
+[features]
+default = ["window"]
+# The game in a window (`cargo run`).
+window = ["ruin/window"]
+
+[dependencies]
+ruin = { path = "../../crates/ruin", default-features = false }
+rune = "0.14.2"
+
+[[bin]]
+name = "low-tide"
+path = "src/main.rs"
+required-features = ["window"]

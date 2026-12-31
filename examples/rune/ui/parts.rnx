@@ -1,0 +1,60 @@
+//! Pieces that more than one screen uses. A component is a function that takes its attributes as `p`, and what's
+//! between its tags as `p.children`.
+
+/// `1,240 crowns`
+pub fn crowns(n) {
+    let text = `${n}`;
+    if n >= 1000 {
+        let rest = `000${n % 1000}`;
+        text = `${n / 1000},${rest.split_at(rest.len() - 3)?.1}`;
+    }
+    `${text} crowns`
+}
+
+/// Says something at the bottom of the screen, for a moment.
+pub fn say(ui, text, bad) {
+    ui.said = text;
+    ui.said_bad = bad;
+    ui.said_count += 1;
+}
+
+pub fn Panel(p) {
+    <section class={["panel", p.get("class")]}>
+        <div class="panel-head">
+            <h2>{p.title}</h2>
+            {p.get("note")}
+        </div>
+        {p.children}
+    </section>
+}
+
+/// How far along something is, from 0 to 1.
+pub fn Meter(p) {
+    let percent = (p.value * 100.0).round() as i64;
+    <div class="meter" role="progressbar" aria-label={p.label} aria-valuenow={percent}>
+        <i style={`width: ${percent}%`}></i>
+    </div>
+}
+
+/// What a boat can do.
+pub fn Traits(p) {
+    <ul class="traits">
+        <li>{p.of.speed} knots</li>
+        <li>room for {p.of.room}</li>
+        <li>dives to {p.of.depth} m</li>
+    </ul>
+}
+
+pub fn Empty(p) {
+    <p class="empty">{p.children}</p>
+}
+
+<style>
+    .panel { background: rgb(18 53 63 / 55%); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+    .panel-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
+    h2 { font-size: 17px; }
+    .meter { height: 6px; border-radius: 3px; background: var(--deep); overflow: hidden; }
+    .meter i { display: block; height: 100%; background: var(--lamp); border-radius: 3px; transition: width 200ms linear; }
+    .traits { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--mist); font-size: 13px; }
+    .empty { color: var(--mist); padding: 24px 0; text-align: center; }
+</style>

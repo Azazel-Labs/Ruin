@@ -121,6 +121,18 @@ as any program would:
 
 Copy it to start a language of your own. For another syntax, change the first file; for another scripting language, both.
 
+## The same for a game in Rust: Rune
+
+[examples/rune](../examples/rune/README.md) is a whole small game whose UI is [Rune](https://rune-rs.github.io) with HTML
+and CSS in it, over `Reconciler`. It has what a game comes to need after the first screen: several of them in files of
+their own, components, a dialog, state that lives through a reload, and an error for each mistake at the author's line and
+column. Two files of it know nothing of the game, for copying:
+
+- [markup.rs](../examples/rune/src/markup.rs) makes plain Rune of it. Code may move to other lines here, so it keeps where
+  each piece came from, and [ui.rs](../examples/rune/src/ui.rs) puts Rune's own errors back there.
+- [ui.rs](../examples/rune/src/ui.rs) runs it, says what it made to the reconciler, and reads the files again when they're
+  saved.
+
 ## Which element is which
 
 An element with a key is matched with the last build's of the same tag and key in the same parent, wherever it was among

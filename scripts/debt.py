@@ -37,7 +37,7 @@ KINDS = {
     ".rs": "rust", ".js": "script", ".mjs": "script", ".cjs": "script", ".css": "css", ".py": "python", ".gd": "python",
     ".sh": "hash", ".toml": "hash", ".yml": "hash", ".yaml": "hash", ".lua": "lua", ".html": "html",
     **dict.fromkeys(
-        ".c .h .cpp .hpp .cs .m .mm .swift .java .kt .wgsl .hlsl .hlsli .glsl .slang .shader .cginc .usf .ush .rhai .gradle .kts".split(), "c"
+        ".c .h .cpp .hpp .cs .m .mm .swift .java .kt .wgsl .hlsl .hlsli .glsl .slang .shader .cginc .usf .ush .rhai .rnx .gradle .kts".split(), "c"
     ),
 }  # fmt: skip
 SYNTAX = {

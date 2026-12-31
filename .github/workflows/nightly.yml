@@ -9,7 +9,7 @@ name: Nightly
 # Advance, Nintendo DS, Pebble, Flipper Zero, TI-89 and NumWorks examples a run in an emulator, the ESP32, e-paper and
 # PaperS3 examples a run in Espressif's emulator of their chips, the watch, car and TV samples a run in Google's
 # emulators, the TV sample one in Apple's simulator too, and the terminal's a run in Kitty and xterm. The samples for
-# Godot, Bevy, macroquad and Rhai are built and tested in their engines. The CSS tests that browser makers share run
+# Godot, Bevy, macroquad, Rhai and Rune are built and tested in their engines. The CSS tests that browser makers share run
 # too.
 #
 # Every release passes it on the `stabilize` branch first, where the Gauntlet workflow starts it (RELEASING.md). At night
@@ -1822,6 +1822,8 @@ jobs:
               cargo test --locked && cargo test --locked --features inspector
               && cargo build --locked --examples --target wasm32-unknown-unknown
           - sample: rhai
+            run: cargo test --locked
+          - sample: rune
             run: cargo test --locked
           - sample: audio-plugin
             run: cargo test --locked

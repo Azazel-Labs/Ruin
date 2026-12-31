@@ -1,0 +1,249 @@
+//! Mistakes in a file: each is told of where it is, and leaves the page as it was. And saving a file while it runs.
+
+mod common;
+
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
+
+use common::Player;
+
+/// A UI of files made for a test.
+struct Files {
+    folder: PathBuf,
+    /// Each save is later than the last, however fast they come.
+    saves: u64,
+}
+
+impl Files {
+    fn new(name: &str, main: &str) -> Files {
+        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name).join("ui");
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut files = Files { folder, saves: 0 };
+        files.save("main.rnx", main);
+        files
+    }
+
+    fn save(&mut self, name: &str, text: &str) {
+        self.saves += 1;
+        let path = self.folder.join(name);
+        std::fs::write(&path, text).unwrap();
+        let file = std::fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(SystemTime::now() + Duration::from_secs(self.saves))
+            .unwrap();
+    }
+
+    fn open(&self) -> Player {
+        Player::with(self.folder.join("main.rnx"))
+    }
+}
+
+fn reload(p: &mut Player) {
+    let doc = p.page.document_mut();
+    p.ui.reload_if_changed(doc);
+    p.ui.build(doc);
+    p.page.settle();
+}
+
+/// What's said of a `view` that returns `body`, which is on line 3.
+fn said_of(name: &str, body: &str) -> String {
+    let main = format!("pub fn state() {{ #{{ n: 0 }} }}\npub fn view(game, ui) {{\n{body}\n}}\n");
+    Files::new(name, &main).open().ui.problems().to_owned()
+}
+
+#[track_caller]
+fn assert_said(said: &str, place: &str, message: &str) {
+    assert!(
+        said.starts_with(place) && said.contains(message),
+        "expected {place} {message}, got:\n{said}"
+    );
+}
+
+#[test]
+fn a_mistake_is_told_of_where_it_is() {
+    let cases = [
+        (
+            "tag",
+            "    <p>one</b>",
+            "ui/main.rnx:3:11: error[markup]",
+            "`</b>` doesn't close the `<p>` of line 3",
+        ),
+        (
+            "open",
+            "    <div>\n<p>one</p>",
+            "ui/main.rnx:3:5: error[markup]",
+            "this `<div>` is never closed",
+        ),
+        (
+            "brace",
+            "    <p>1 } 2</p>",
+            "ui/main.rnx:3:10: error[markup]",
+            "this `}` closes nothing",
+        ),
+        (
+            "comment",
+            "    <p>\n// one\n</p>",
+            "ui/main.rnx:4:1: error[markup]",
+            "this comment would be on the page",
+        ),
+        (
+            "handler",
+            "    <p onclik={|| 1}/>",
+            "ui/main.rnx:3:8: error[markup]",
+            "there's no `onclik`",
+        ),
+        ("syntax", "    <p>{1 +}</p>", "ui/main.rnx:3:12: error[rune]", "xpected"),
+        (
+            "unknown",
+            "    <p>{nothing(1)}</p>",
+            "ui/main.rnx:3:9: error[rune]",
+            "nothing",
+        ),
+        (
+            "method",
+            "    let a = 1;\n    <p>{a.shout(2)}</p>",
+            "ui/main.rnx:4:9: error[rune]",
+            "an i64 has no method `shout`",
+        ),
+        (
+            "field",
+            "    <p>{ui.nmae}</p>",
+            "ui/main.rnx:3:9: error[rune]",
+            "`ui` has no `nmae`",
+        ),
+        (
+            "game",
+            "    <p>{game.gold}</p>",
+            "ui/main.rnx:3:9: error[rune]",
+            "`game` has no `gold`",
+        ),
+        (
+            "shown",
+            "    <p>{game}</p>",
+            "ui/main.rnx:3:5: error[rune]",
+            "a Game can't be shown in `<p>`",
+        ),
+        (
+            "attribute",
+            "    <p id={game}/>",
+            "ui/main.rnx:3:5: error[rune]",
+            "`id` is a text",
+        ),
+        (
+            "function",
+            "    <p onclick={3}/>",
+            "ui/main.rnx:3:5: error[rune]",
+            "`onclick` is a function, and not an i64",
+        ),
+        (
+            "endless",
+            "    loop {}",
+            "ui/main.rnx:3:5: error[rune]",
+            "is there a loop that doesn't end?",
+        ),
+        (
+            "module",
+            "    1\n}\nmod boats;\nfn a() {",
+            "ui/main.rnx:5:1: error[rune]",
+            "there's no file `boats.rnx`",
+        ),
+        (
+            "css",
+            "    <p/>\n}\n<style>\n  p { colour: red; }\n</style>\nfn a() {",
+            "ui/main.rnx:6:7: error",
+            "colour",
+        ),
+        (
+            "element",
+            "    <blink>1</blink>",
+            "ui/main.rnx:3:5: warning[unknown-element]",
+            "`<blink>`",
+        ),
+    ];
+    for (name, body, place, message) in cases {
+        assert_said(&said_of(name, body), place, message);
+    }
+}
+
+#[test]
+fn a_mistake_in_a_module_is_told_of_in_its_file() {
+    let main = "mod boats;\npub fn state() { #{} }\npub fn view(game, ui) { <boats::Boat name=\"Tern\"/> }";
+    let mut files = Files::new("in-a-module", main);
+    files.save("boats.rnx", "pub fn Boat(p) {\n    <p>{p.name}</p>\n}\n");
+    let mut p = files.open();
+    assert_eq!(p.ui.problems(), "");
+    files.save("boats.rnx", "pub fn Boat(p) {\n    <p>{p.name}\n}\n");
+    reload(&mut p);
+    assert_said(
+        p.ui.problems(),
+        "ui/boats.rnx:2:5: error[markup]",
+        "this `<p>` is never closed",
+    );
+    files.save("boats.rnx", "pub fn Boat(p) {\n    <p>{p.nam}</p>\n}\n");
+    reload(&mut p);
+    assert_said(p.ui.problems(), "ui/boats.rnx:2:9: error[rune]", "`p` has no `nam`");
+    // The page is the last good one, with the panel over it.
+    assert!(p.has("Tern"), "{}", p.page.snapshot());
+}
+
+const COUNTER: &str = r#"
+pub fn state() { #{ n: 0 } }
+pub fn view(game, ui) {
+    <button onclick={|| ui.n += 1}>Pressed {ui.n}</button>
+}
+"#;
+
+#[test]
+fn a_saved_file_is_on_the_page_and_the_state_stays() {
+    let mut files = Files::new("reload", COUNTER);
+    let mut p = files.open();
+    p.click("Pressed 0");
+    p.click("Pressed 1");
+    let new = COUNTER
+        .replace("n: 0 }", "n: 0, extra: \"!\" }")
+        .replace("{ui.n}<", "{ui.n} times{ui.extra}<");
+    files.save("main.rnx", &new);
+    reload(&mut p);
+    p.click("Pressed 2 times!");
+    assert!(p.has("Pressed 3 times!"), "{}", p.page.snapshot());
+
+    // With a mistake it's as before, and still works.
+    files.save("main.rnx", &new.replace("</button>", ""));
+    reload(&mut p);
+    assert_said(p.ui.problems(), "ui/main.rnx:4:5: error[markup]", "`<button>`");
+    assert!(p.has("Pressed 3 times!"), "{}", p.page.snapshot());
+
+    files.save("main.rnx", COUNTER);
+    reload(&mut p);
+    p.click("Pressed 3");
+}
+
+#[test]
+fn a_handler_that_fails_is_told_of_until_one_goes_well() {
+    let main = r#"
+pub fn state() { #{ n: 0 } }
+pub fn view(game, ui) {
+    <>
+        <button onclick={|| ui.n.shout()}>Shout</button>
+        <button onclick={|| Err("it's locked")}>Open</button>
+        <button onclick={|one, two| 1}>Two</button>
+        <button onclick={|| ui.n += 1}>Add</button>
+    </>
+}
+"#;
+    let mut p = Files::new("handler", main).open();
+    let mut press = |button| {
+        let node = p.page.get(ruin::Role::Button, button);
+        p.page.click(node);
+        p.step();
+        p.ui.problems().to_owned()
+    };
+    assert_said(
+        &press("Shout"),
+        "ui/main.rnx:5:29: error[rune]",
+        "an i64 has no method `shout`",
+    );
+    assert_said(&press("Open"), "ui/main.rnx:6:9: error[unhandled-error]", "it's locked");
+    assert_said(&press("Two"), "ui/main.rnx:7:", "rguments");
+    assert_eq!(press("Add"), "");
+}

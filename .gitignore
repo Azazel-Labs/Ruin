@@ -24,6 +24,7 @@ __pycache__/
 /examples/ios/film/out
 /examples/ios/vision/out
 /examples/rhai/target
+/examples/rune/target
 /bench/thorvg/subprojects/*/
 /bench/thorvg/subprojects/.wraplock
 /conform/lottie/thorvg/subprojects/*/

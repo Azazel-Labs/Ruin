@@ -1,0 +1,29 @@
+//! What happened, newest first.
+
+use crate::parts::{Empty, Panel};
+
+pub fn Logbook(p) {
+    let entries = p.game.log();
+    <Panel title={`The log of ${p.game.player}`}>
+        {if entries.is_empty() {
+            <Empty>Nothing's happened yet.</Empty>
+        } else {
+            <ul class="log">
+                {for e in entries {
+                    <li key={e.id} class={e.kind}>
+                        <time>{e.when}</time>
+                        {e.text}
+                    </li>
+                }}
+            </ul>
+        }}
+    </Panel>
+}
+
+<style>
+    .log li { display: flex; gap: 16px; padding: 9px 0 9px 14px; border-left: 3px solid var(--line); }
+    .log time { color: var(--mist); width: 100px; flex: none; font-variant-numeric: tabular-nums; }
+    .log .landed { border-color: var(--lamp); }
+    .log .sold { border-color: var(--moss); }
+    .log .empty { border-color: var(--rust); text-align: left; padding: 9px 0 9px 14px; color: inherit; }
+</style>

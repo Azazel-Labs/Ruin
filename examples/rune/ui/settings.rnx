@@ -1,0 +1,38 @@
+//! The settings, in a dialog over whichever screen is open. The button in `main.rnx` opens it, and Escape closes it.
+
+pub fn Settings(p) {
+    let game = p.game;
+    let ui = p.ui;
+    <dialog id="settings" aria-labelledby="settings-title">
+        <h2 id="settings-title">Settings</h2>
+        <label for="speed">
+            How fast time goes
+            <span>{if game.speed == 0.0 { "paused" } else { format!("{:.1}×", game.speed) }}</span>
+        </label>
+        <input
+            id="speed"
+            type="range"
+            min="0"
+            max="8"
+            step="0.5"
+            value={game.speed}
+            oninput={|speed| game.speed = speed}
+        />
+        <div class="row">
+            <button class="quiet" onclick={|| ui.screen = "title"}>Back to the title</button>
+            <button class="main" commandfor="settings" command="close" autofocus>Done</button>
+        </div>
+    </dialog>
+}
+
+<style>
+    dialog {
+        width: 420px; padding: 24px; border: 1px solid var(--line); border-radius: 16px; color: var(--foam);
+        background: var(--water); box-shadow: 0 24px 80px rgb(0 0 0 / 50%);
+    }
+    dialog::backdrop { background: rgb(3 12 15 / 65%); }
+    dialog label { display: flex; justify-content: space-between; margin: 18px 0 8px; }
+    dialog label span { color: var(--lamp); }
+    dialog input { width: 100%; margin: 0; padding: 0; border: 0; accent-color: var(--lamp); }
+    dialog .row { margin-top: 24px; justify-content: space-between; }
+</style>
