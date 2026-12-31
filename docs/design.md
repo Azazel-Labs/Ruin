@@ -3109,7 +3109,7 @@ name, is the render core that knows no GPU API, with its shaders in WGSL and HLS
 |---|---|
 | Controls (G6) | Date and time inputs, `fieldset`, and touch gestures that select a range of a list. [Tool controls and flavors](#tool-controls-and-flavors) lists the missing widgets. |
 | Bindings (G7) | A `data-for` inside another ([binding.md](binding.md)). |
-| Generated content (G13) | Animation of `content`, `quotes` and the counter properties. Counter styles lack `speak-as`, image symbols and the names newer than Counter Styles 3's 55. An image that's alone in a `::before` or `::after` is what the box is, so `width` and `height` size it; the web's standard tests expect it at its own size inside the box (`css-pseudo/marker-content-012.html`). |
+| Generated content (G13) | Animation of `content`, `quotes` and the counter properties. Counter styles lack `speak-as`, image symbols and the names newer than Counter Styles 3's 55. |
 | Conditional rules (G16) | `style()` and `scroll-state()` container queries. |
 | Selectors (G17) | Column combinators. |
 | Animation (G18) | `list-style-image` doesn't animate. Animating a box from its old place to its new one (FLIP) is a proposal. |
@@ -3587,7 +3587,9 @@ differences, not a claim of complete browser compatibility. The
 - **Text strokes:** fill then centered stroke (stroke first with `paint-order: stroke`), with independent colors and inherited computed width. Width
   animation switches discretely and repaints glyph coverage. SVG text uses separate SVG fill/stroke semantics.
 - **Generated content:** draft `quotes: match-parent` and counter/content/quotes animation are
-  missing. An image alone in a `::marker` is one among text, not in the marker's place, so it has no size but its own. Automatic marks use pinned CLDR 48 data and can differ from a browser's typography; see
+  missing. An image alone in a `::marker` is one among text, not in the marker's place, so it has no size but its own. One alone in a `::before` or `::after`
+  is in the box's place, so `width` sizes it, as CSS Content 3 says and three of the web's tests check;
+  `css-pseudo/marker-content-012.html` is compared with a page that expects the opposite. Automatic marks use pinned CLDR 48 data and can differ from a browser's typography; see
   [quotation marks](quotes.md).
 - **Lists and counters:** a gradient marker is 1em square and an image marker's gap is a space, as the draft says, where
   Chrome's are smaller and fixed. A tall image marker outside its item doesn't make the first line taller. Generated list
