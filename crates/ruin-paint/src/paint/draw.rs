@@ -2,6 +2,17 @@
 
 use super::*;
 
+/// Where an animation draws.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LottieFit {
+    /// Its frame at the media's time.
+    pub(crate) frame: f32,
+    /// What fits it into the content box, centered.
+    pub(crate) to_page: vector::Transform,
+    /// The composition's frame on the page.
+    pub(crate) frame_rect: Rect,
+}
+
 impl<'a> Builder<'a> {
     pub(crate) fn ctx(&self, style: &ComputedStyle) -> LengthCtx {
         style.length_ctx(self.styles.root, self.viewport)
@@ -463,7 +474,15 @@ impl<'a> Builder<'a> {
     /// A `lottie` element's animation, at the media's time, fitted into its content box and centered. It plays
     /// once and holds its last frame, or loops with a `loop` attribute.
     pub(crate) fn lottie_content(&mut self, b: &BoxLayout, style: &ComputedStyle) {
-        let Some((anim, frame, to_page, frame_rect)) = self.lottie_fit(b, style) else {
+        let Some((
+            anim,
+            LottieFit {
+                frame,
+                to_page,
+                frame_rect,
+            },
+        )) = self.lottie_fit(b, style)
+        else {
             return;
         };
         self.cmds.push(Cmd::PushClip(RRect::new(frame_rect, [0.0; 4])));
@@ -471,34 +490,36 @@ impl<'a> Builder<'a> {
         self.cmds.push(Cmd::PopClip);
     }
 
-    /// Whether [`Builder::lottie_redraw`] can draw box `b`'s animation over `was`, what it drew in its content
-    /// box: an animation drawn in as many commands as before, none of them glyphs.
-    pub(crate) fn lottie_fits(&mut self, b: &BoxLayout, style: &ComputedStyle, was: &[Cmd]) -> bool {
-        let Some((anim, frame, to_page, _)) = self.lottie_fit(b, style) else {
-            return false;
+    /// Where [`Builder::lottie_redraw`] can draw box `b`'s animation over `was`, what it drew in its content
+    /// box, if it can: an animation drawn in as many commands as before, none of them glyphs.
+    pub(crate) fn lottie_fits(&mut self, b: &BoxLayout, style: &ComputedStyle, was: &[Cmd]) -> Option<LottieFit> {
+        let (anim, fit) = self.lottie_fit(b, style)?;
+        let [Cmd::PushClip(_), inner @ .., Cmd::PopClip] = was else {
+            return None;
         };
-        match was {
-            [Cmd::PushClip(_), inner @ .., Cmd::PopClip] => {
-                !inner.iter().any(|c| matches!(c, Cmd::Glyphs { .. }))
-                    && anim.drawn_len(frame, &to_page, &mut self.lottie) == inner.len()
-            }
-            _ => false,
-        }
+        let fits = !inner.iter().any(|c| matches!(c, Cmd::Glyphs { .. }))
+            && anim.drawn_len(fit.frame, &fit.to_page, &mut self.lottie) == inner.len();
+        fits.then_some(fit)
     }
 
-    /// Draws box `b`'s animation over `into`, what it drew in its content box, as [`Builder::lottie_content`]
-    /// draws it, when [`Builder::lottie_fits`] says it can, calling `changed` with the index in `into` of each
+    /// Draws the animation of `node`'s box over `into`, what it drew in its content box, as [`Builder::lottie_content`]
+    /// draws it, where [`Builder::lottie_fits`] says it can, calling `changed` with the index in `into` of each
     /// command that changed; returns false, changing nothing, when it can't.
     pub(crate) fn lottie_redraw(
         &mut self,
-        b: &BoxLayout,
-        style: &ComputedStyle,
+        node: NodeId,
+        fit: &LottieFit,
         into: &mut [Cmd],
         mut changed: impl FnMut(usize),
     ) -> bool {
-        let Some((anim, frame, to_page, frame_rect)) = self.lottie_fit(b, style) else {
+        let Some(Playing { animation: anim, .. }) = self.media.playing.get(&node) else {
             return false;
         };
+        let LottieFit {
+            frame,
+            to_page,
+            frame_rect,
+        } = *fit;
         let n = into.len();
         if n < 2
             || !anim.draw_in_place(frame, &to_page, &mut into[1..n - 1], &mut self.lottie, |k| {
@@ -507,21 +528,20 @@ impl<'a> Builder<'a> {
         {
             return false;
         }
-        let clip = Cmd::PushClip(RRect::new(frame_rect, [0.0; 4]));
-        if into[0] != clip {
-            into[0] = clip;
+        let clip = RRect::new(frame_rect, [0.0; 4]);
+        if !matches!(&into[0], Cmd::PushClip(was) if *was == clip) {
+            into[0] = Cmd::PushClip(clip);
             changed(0);
         }
         true
     }
 
-    /// Where a `lottie` element's animation draws, if it does: the animation, its frame at the media's time, the
-    /// transform fitting it into the content box, centered, and the composition's frame on the page.
+    /// A `lottie` element's animation, and where it draws, if it does.
     pub(crate) fn lottie_fit(
         &self,
         b: &BoxLayout,
         style: &ComputedStyle,
-    ) -> Option<(&'a lottie::Animation, f32, vector::Transform, Rect)> {
+    ) -> Option<(&'a lottie::Animation, LottieFit)> {
         if style.visibility != Visibility::Visible {
             return None;
         }
@@ -551,7 +571,12 @@ impl<'a> Builder<'a> {
             w: anim.width * s,
             h: anim.height * s,
         };
-        Some((anim, frame, to_page, frame_rect))
+        let fit = LottieFit {
+            frame,
+            to_page,
+            frame_rect,
+        };
+        Some((anim, fit))
     }
 
     /// A box's shadows, background and border, if it's visible, and a canvas's host slot. Returns whether its

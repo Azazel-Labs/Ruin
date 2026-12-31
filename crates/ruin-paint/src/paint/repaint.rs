@@ -755,8 +755,8 @@ pub(crate) fn patch_with(
         let at = b.cmds.len();
         let inner = b.local(&layout.boxes[i], style);
         // An animation is drawn over what it drew, unchanged commands untouched (a list of spinners).
-        if b.lottie_fits(&inner, style, &list.cmds[bc.content().range()]) {
-            lotties.push((i, b.origin));
+        if let Some(fit) = b.lottie_fits(&inner, style, &list.cmds[bc.content().range()]) {
+            lotties.push((i, fit));
             continue;
         }
         b.content(&inner, style);
@@ -949,16 +949,11 @@ pub(crate) fn patch_with(
             }
         }
     }
-    for &(i, origin) in lotties.iter() {
-        let b_layout = &layout.boxes[i];
-        let range = index.boxes[i].content().range();
+    for (i, fit) in lotties.iter() {
+        let range = index.boxes[*i].content().range();
         let start = range.start;
-        b.origin = origin;
-        let drawn = styles.get(b_layout.node).is_some_and(|style| {
-            let inner = b.local(b_layout, style);
-            b.lottie_redraw(&inner, style, &mut list.cmds[range], |k| {
-                changed.push(start + k..start + k + 1)
-            })
+        let drawn = b.lottie_redraw(layout.boxes[*i].node, fit, &mut list.cmds[range], |k| {
+            changed.push(start + k..start + k + 1)
         });
         debug_assert!(drawn, "an animation that fit didn't draw");
     }

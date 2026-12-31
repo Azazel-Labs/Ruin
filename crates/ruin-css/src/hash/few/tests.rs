@@ -53,3 +53,16 @@ fn holds_one_in_place_and_more_in_a_vec() {
     assert_eq!(o.remove(0), 9);
     assert!(o.is_empty());
 }
+
+#[test]
+fn set_leaves_one_item() {
+    let mut f = Few::default();
+    f.set(1);
+    assert!(matches!(f, Few::One(1)));
+    f.set(2);
+    assert_eq!(&*f, &[2]);
+    f.push(3);
+    f.set(4);
+    assert_eq!(&*f, &[4]);
+    assert!(matches!(f, Few::Many(_)));
+}

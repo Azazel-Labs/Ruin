@@ -23,6 +23,17 @@ impl<T> Few<T> {
         }
     }
 
+    /// Makes it a list of `item` alone, keeping any memory it has.
+    #[inline]
+    pub fn set(&mut self, item: T) {
+        if let Few::Many(v) = self {
+            v.clear();
+            v.push(item);
+        } else {
+            *self = Few::One(item);
+        }
+    }
+
     /// Removes and returns the item at `i`, shifting the rest down.
     ///
     /// # Panics

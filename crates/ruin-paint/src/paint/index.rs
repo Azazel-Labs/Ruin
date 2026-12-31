@@ -546,8 +546,8 @@ pub(crate) struct PatchWork {
     /// Boxes' fills and borders recolored in place: the command, and its new colors.
     pub(crate) decor_colors: Vec<(usize, DecorColor)>,
     pub(crate) changed: Vec<Range<usize>>,
-    /// Animations to draw over what they drew, once nothing else can fail: the box, and the origin it draws from.
-    pub(crate) lotties: Vec<(usize, (f32, f32))>,
+    /// Animations to draw over what they drew, once nothing else can fail: the box, and where it draws.
+    pub(crate) lotties: Vec<(usize, draw::LottieFit)>,
     /// A bit per command, marking those that changed, to merge many changes in order without sorting them.
     pub(crate) marks: Vec<u64>,
     /// The builder's list of what a text drew from, kept between builds.

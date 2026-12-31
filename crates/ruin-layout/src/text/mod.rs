@@ -679,8 +679,7 @@ fn ascii_line(
     let Some(line) = laid else { return false };
     out.id = paragraph_id();
     out.one_style = true;
-    out.lines.clear();
-    out.lines.push(Line {
+    out.lines.set(Line {
         range: 0..text.len(),
         glyphs: 0..out.glyphs.len(),
         x: 0.0,
