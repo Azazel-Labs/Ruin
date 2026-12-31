@@ -161,6 +161,30 @@ impl Builder<'_> {
     }
 }
 
+/// How many elements inside each other are drawn into layers of their own, each as big as what's drawn in it.
+const MOST_LAYERS: usize = 32;
+
+impl Builder<'_> {
+    /// Whether what `node` draws can be a layer: not when [`MOST_LAYERS`] of those it's in are, or may be. It's drawn with
+    /// no filter, mask, blend or isolation then.
+    pub(crate) fn may_layer(&self, node: NodeId) -> bool {
+        // So it's no more than this for nearly every page.
+        if usize::from(self.styles.deepest) <= MOST_LAYERS {
+            return true;
+        }
+        let parent = |&n: &NodeId| self.tree.get(n).and_then(|n| n.parent());
+        let mut around = std::iter::successors(parent(&node), parent).filter(|&n| {
+            self.styles.get(n).is_some_and(|s| {
+                !s.filter.is_empty()
+                    || s.mask_image.is_some()
+                    || s.mix_blend_mode != BlendMode::Normal
+                    || s.isolation == Isolation::Isolate
+            })
+        });
+        around.nth(MOST_LAYERS - 1).is_none()
+    }
+}
+
 /// Whether a box with `style` keeps its fade drawn at any opacity, 0 and 1 included, as while its opacity
 /// animates: it transitions its opacity and opens what a renderer can't splice into a list it drew (a backdrop,
 /// a filter, a mask, a blend or an isolated layer). A fade of it that starts at 0 or ends at 1 then patches its

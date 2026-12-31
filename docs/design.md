@@ -3177,6 +3177,14 @@ differences, not a claim of complete browser compatibility. The
 
 ### Layout, paint order and incremental updates
 
+- **How much a page can ask for:** what's past these limits is left out, and the rest of the page is drawn. Elements
+  go 512 deep (128 on the web, where a deep page has no larger stack to go to), as in browsers' parsers; what's deeper
+  has a `too-deep` warning. Functions in a value or a selector go 64 deep, and a value's `var()`s take up to 16 MB of
+  text to read; past that it's invalid. An image file has 32,768 pixels a side and 134 million in all at most (33
+  million where pointers are 32 bits). A `filter` draws 16 drop shadows, each moved up to 65,536 px, and has what's
+  within 16 million pixels around the page to draw them from. Filters, masks, blend modes and isolated groups go 32
+  deep in each other; an element further in is drawn without its own. An `<svg>` draws 100,000 elements through
+  `<use>`, and a wavy line is straight after 10,000 half waves. Those three have no warning.
 - **Custom layouts:** `display: -ruin-layout(<name>)` is Ruin's, for a layout the app defines (CSS's own is the Houdini
   Layout API, which browsers haven't shipped). Its inputs are unregistered custom properties, so they change at once
   rather than transition, and its box has no baseline, so it sits on a line as an inline box without one would.

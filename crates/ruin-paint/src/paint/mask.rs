@@ -144,7 +144,7 @@ impl Builder<'_> {
 
     /// Whether `node`, styled `style`, has a mask, or is on its way to or from one.
     pub(crate) fn may_mask(&self, node: NodeId, style: &ComputedStyle) -> bool {
-        style.mask_image.is_some() || self.track(node, Animatable::MaskImage).is_some()
+        (style.mask_image.is_some() || self.track(node, Animatable::MaskImage).is_some()) && self.may_layer(node)
     }
 
     /// Opens a box's `mask`, if it has one: see [`Self::open_mask`]. An svg `mask`'s user space is the border box's, in

@@ -43,6 +43,15 @@ pub use decode::decode_blocks;
 /// more likely a broken file than a picture.
 pub const MAX_SIDE: u32 = 1 << 15;
 
+/// The most pixels an image file may have, and one that's [drawn](Image::drawn): 134 million, which take 512 MB, and a
+/// quarter of that where pointers are 32 bits. A file of a few kilobytes can say it has a billion. An image made of pixels,
+/// blocks or a texture that the app has already may have more.
+pub const MAX_PIXELS: u64 = if cfg!(target_pointer_width = "64") {
+    1 << 27
+} else {
+    1 << 25
+};
+
 /// A GPU block format: 4 by 4 pixels a block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
@@ -84,7 +93,7 @@ pub enum Error {
     Unsupported(Cow<'static, str>),
     /// Bytes that aren't the file they start like.
     Malformed(Cow<'static, str>),
-    /// No pixels, or a side past [`MAX_SIDE`].
+    /// No pixels, a side past [`MAX_SIDE`], or more than [`MAX_PIXELS`] in a file.
     Size(u32, u32),
 }
 
@@ -180,8 +189,18 @@ fn chain(width: u32, height: u32) -> usize {
     (32 - width.max(height).leading_zeros()) as usize
 }
 
+/// Whether an image can be this size.
 fn check(width: u32, height: u32) -> Result<(), Error> {
     if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
+        return Err(Error::Size(width, height));
+    }
+    Ok(())
+}
+
+/// [`check`], for one whose pixels Ruin makes the room for.
+fn check_room(width: u32, height: u32) -> Result<(), Error> {
+    check(width, height)?;
+    if u64::from(width) * u64::from(height) > MAX_PIXELS {
         return Err(Error::Size(width, height));
     }
     Ok(())
@@ -218,7 +237,7 @@ impl Image {
     /// texture `key` (nonzero), so a GPU renderer that knows what `by` is ([`Image::drawer`]) can draw the texture
     /// itself, and one that doesn't uploads the pixels: a 3D view.
     pub fn drawn(width: u32, height: u32, key: u64, by: Arc<dyn Drawn>) -> Result<Image, Error> {
-        check(width, height)?;
+        check_room(width, height)?;
         Image::new(width, height, Source::Drawn(by)).with_texture(key)
     }
 
@@ -226,7 +245,7 @@ impl Image {
     /// holds no more than `by` does once they're there.
     #[doc(hidden)]
     pub fn drawn_when_asked(width: u32, height: u32, by: Arc<dyn Drawn>) -> Result<Image, Error> {
-        check(width, height)?;
+        check_room(width, height)?;
         Ok(Image::new(width, height, Source::Drawn(by)))
     }
 

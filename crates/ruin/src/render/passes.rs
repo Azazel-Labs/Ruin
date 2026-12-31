@@ -180,7 +180,22 @@ pub(crate) struct Pending {
     pub(crate) at: usize,
 }
 
+/// How big a pass may be, each way and in all, where the page isn't bigger: a side every computer's GPU has, and 256 MB.
+const MOST_PASS: (i32, u64) = (8192, 1 << 25);
+
 impl Build {
+    /// `b`, or what of it is near the page where a pass of it all would be too big: what a filter moves may be anywhere, and
+    /// what's in it any size.
+    pub(crate) fn fit(&self, b: [i32; 4]) -> [i32; 4] {
+        let (side, all) = MOST_PASS;
+        if empty_px(b) || (b[2].saturating_sub(b[0]) <= side && b[3].saturating_sub(b[1]) <= side && texels(b) <= all) {
+            return b;
+        }
+        let page = self.passes[0].bounds;
+        let [w, h] = [page[2] - page[0], page[3] - page[1]].map(|v| v.max(0) as usize);
+        intersect_px(b, grow(page, crate::paint::filter_room(w, h) as i32))
+    }
+
     /// The current clip's bounds in whole pixels inside the current pass, or `None` when they're empty.
     pub(crate) fn clip_pass_bounds(&self) -> Option<[i32; 4]> {
         let c = self.clip_bounds();
@@ -302,7 +317,7 @@ impl Build {
         }
         let parent_bounds = self.pass_bounds();
         // Inside a transform that moves, what it draws can be anywhere in its clips.
-        let b = if self.in_motion() {
+        let b = self.fit(if self.in_motion() {
             match self.clip_pass_bounds() {
                 Some(b) => b,
                 None => return,
@@ -314,7 +329,7 @@ impl Build {
                 (drawn[2].ceil() as i32).min(parent_bounds[2]),
                 (drawn[3].ceil() as i32).min(parent_bounds[3]),
             ]
-        };
+        });
         if b[2] <= b[0] || b[3] <= b[1] {
             return;
         }
@@ -910,7 +925,7 @@ impl RenderCore {
 
 /// How many pixels whole bounds cover.
 pub(crate) fn texels(b: [i32; 4]) -> u64 {
-    u64::from((b[2] - b[0]).max(0) as u32) * u64::from((b[3] - b[1]).max(0) as u32)
+    u64::from(b[2].saturating_sub(b[0]).max(0) as u32) * u64::from(b[3].saturating_sub(b[1]).max(0) as u32)
 }
 
 pub(crate) fn intersect_px(a: [i32; 4], b: [i32; 4]) -> [i32; 4] {

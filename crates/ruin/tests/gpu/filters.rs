@@ -34,6 +34,45 @@ fn nested_filters_can_bring_offscreen_content_into_the_viewport() {
     }
 }
 
+/// What a filter, a mask or a layer asks for past the page is left out, and what's on the page is as the CPU draws it.
+#[test]
+fn filters_far_larger_than_the_page_match_the_cpu() {
+    let Some(mut gpu) = gpu() else { return };
+    let wide = "position:absolute; left:-9000px; top:20px; width:30000px; height:20px; \
+                background:linear-gradient(90deg, #36c 0 50%, #c63 50%)";
+    for (name, css) in [
+        ("far-shadow", "filter:drop-shadow(1e9px 1e9px 1e9px red)"),
+        ("wide-shadow", "filter:drop-shadow(8px 8px 2px #0008)"),
+        ("wide-blur", "filter:blur(3px)"),
+        ("wide-backdrop", "backdrop-filter:blur(3px); background:#0f04"),
+        ("wide-mask", "mask:linear-gradient(90deg, #000 0 9040px, #0000 9040px)"),
+        (
+            "wide-turned-mask",
+            "mask:linear-gradient(#000, #0004); rotate:3deg; transform-origin:9040px 10px",
+        ),
+        ("wide-blend", "mix-blend-mode:multiply; opacity:0.6"),
+        (
+            "animated-far",
+            "animation:far 1s linear infinite; } @keyframes far { from { filter:drop-shadow(0 0 0 red) } to { filter:drop-shadow(1e9px 0 9px red) }",
+        ),
+    ] {
+        let html = format!(
+            "<style>body {{ margin:0; background:#eee }} #b {{ width:50px; height:60px; background:#fc3 }} \
+             #a {{ {wide}; {css} }}</style><div id=b></div><div id=a></div>"
+        );
+        let vp = Viewport {
+            width: 80.0,
+            height: 60.0,
+            auto_height: false,
+        };
+        let mut doc = Document::from_html("far.html", &html);
+        doc.set_time(0.5);
+        for scale in [1.0, 2.0] {
+            compare(&format!("far-filter-{name}"), &mut doc, &mut gpu, vp, scale);
+        }
+    }
+}
+
 #[test]
 fn animated_filters_retain_passes_and_match_the_cpu() {
     let Some(mut gpu) = gpu() else { return };

@@ -106,6 +106,13 @@ fn what_cant_nest_is_reported() {
     assert!(codes(&deep).contains(&"nesting-too-deep"));
     let doubling = format!("{}color: red{}", ".a { & & & & & & & & { ".repeat(12), " }".repeat(12));
     assert!(codes(&doubling).contains(&"nested-selector-too-long"));
+    // Lists without a `&` multiply as well: ten in each of nine are a billion selectors.
+    let lists = format!(
+        "{}color: red{}",
+        ".a,.b,.c,.d,.e,.f,.g,.h,.i,.j { ".repeat(9),
+        " }".repeat(9)
+    );
+    assert!(codes(&lists).contains(&"nested-selector-too-long"));
     assert_eq!(codes(".a { &::before { color: red } }"), Vec::<&str>::new());
 }
 

@@ -151,6 +151,28 @@ pub fn splice(
     viewport: (f32, f32),
     media: &Media,
 ) -> bool {
+    crate::jobs::with_room_for(styles.deepest, || {
+        splice_here(
+            list, index, old, nodes, texts, tree, atoms, styles, layout, engine, viewport, media,
+        )
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn splice_here(
+    list: &mut DisplayList,
+    index: &mut PaintIndex,
+    old: &LayoutResult,
+    nodes: &mut Vec<NodeId>,
+    texts: &mut Vec<usize>,
+    tree: &Tree,
+    atoms: &Atoms,
+    styles: &Styles,
+    layout: &LayoutResult,
+    engine: &mut TextEngine,
+    viewport: (f32, f32),
+    media: &Media,
+) -> bool {
     profiling::scope!("ruin splice paint");
     let canvas = PageCanvas::of(tree, atoms, styles, media).by;
     let (boxes, texts_now) = (old.boxes.len(), old.texts.len());
@@ -194,6 +216,7 @@ pub fn splice(
         readers: std::mem::take(&mut index.readers),
         svg_shapes: std::mem::take(&mut index.svg_shapes),
         svg_hit: None,
+        svg_used: 0,
         svg_boxes: Default::default(),
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),
@@ -236,6 +259,24 @@ pub fn splice(
 /// child: then the list is built again.
 #[allow(clippy::too_many_arguments)]
 pub fn slide(
+    list: &mut DisplayList,
+    index: &mut PaintIndex,
+    nodes: &[NodeId],
+    tree: &Tree,
+    atoms: &Atoms,
+    styles: &Styles,
+    layout: &LayoutResult,
+    engine: &mut TextEngine,
+    viewport: (f32, f32),
+    media: &Media,
+) -> bool {
+    crate::jobs::with_room_for(styles.deepest, || {
+        slide_here(list, index, nodes, tree, atoms, styles, layout, engine, viewport, media)
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn slide_here(
     list: &mut DisplayList,
     index: &mut PaintIndex,
     nodes: &[NodeId],
@@ -335,6 +376,7 @@ pub fn slide(
         readers: std::mem::take(&mut index.readers),
         svg_shapes: std::mem::take(&mut index.svg_shapes),
         svg_hit: None,
+        svg_used: 0,
         svg_boxes: Default::default(),
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),

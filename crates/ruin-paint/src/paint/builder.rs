@@ -53,6 +53,8 @@ pub(crate) struct Builder<'a> {
     /// not themselves (the outermost `use` they're drawn through); `None` while a mask draws, whose shapes aren't
     /// hit.
     pub(crate) svg_hit: Option<(usize, Option<NodeId>)>,
+    /// How many elements the svg being drawn has drawn through its `use` elements.
+    pub(crate) svg_used: u32,
     /// The bounds of svg elements, as they were first asked for.
     pub(crate) svg_boxes: svg::Boxes,
     /// Set when an svg lookup found its element outside the svg it searched first.
@@ -122,6 +124,23 @@ pub fn build_indexed(
 /// builds again with.
 #[allow(clippy::too_many_arguments)]
 pub fn rebuild(
+    list: &mut DisplayList,
+    index: &mut PaintIndex,
+    tree: &Tree,
+    atoms: &Atoms,
+    styles: &Styles,
+    layout: &LayoutResult,
+    engine: &mut TextEngine,
+    viewport: (f32, f32),
+    media: &Media,
+) {
+    crate::jobs::with_room_for(styles.deepest, || {
+        rebuild_here(list, index, tree, atoms, styles, layout, engine, viewport, media)
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn rebuild_here(
     list: &mut DisplayList,
     index: &mut PaintIndex,
     tree: &Tree,
@@ -279,6 +298,7 @@ pub fn rebuild(
         readers,
         svg_shapes,
         svg_hit: None,
+        svg_used: 0,
         svg_boxes: Default::default(),
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),

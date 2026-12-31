@@ -158,9 +158,12 @@ impl<'a> Cascader<'a> {
         styles.container_units |= self.index.container_units();
         // What a restyle starts from changed itself, so it's matched again; below it, what's styled whatever its
         // style does is matched again too, and the rest is only restyled for its parent's sake.
-        stack.extend(start.iter().rev().map(|&(node, deep)| (node, deep, true)));
+        stack.extend(start.iter().rev().map(|&(node, deep)| {
+            let level = self.tree.ancestors(node).take(MAX_DEPTH + 1).count() as u16;
+            (node, deep, true, level)
+        }));
         let document = styles.document();
-        while let Some((node, deep, rematch)) = stack.pop() {
+        while let Some((node, deep, rematch, level)) = stack.pop() {
             let n = self.tree.node(node);
             let NodeKind::Element(_) = &n.kind else { continue };
             // The parent's style is held by the parent while its children are styled.
@@ -180,8 +183,15 @@ impl<'a> Cascader<'a> {
                 line_height: style.lh(),
                 units: style.font_units(),
             });
-            let hidden = style.display == Display::None;
+            // What's in an element this deep isn't styled either, as if it were hidden, so nothing that goes down the
+            // styled elements goes deeper.
+            let bottom = usize::from(level) >= MAX_DEPTH;
+            let hidden = style.display == Display::None || bottom;
             let unboxed = style.display == Display::Contents;
+            styles.deepest = styles.deepest.max(level);
+            if bottom {
+                self.too_deep(node, styles, diags);
+            }
             if let Some(root) = root {
                 styles.root = root;
             }
@@ -282,16 +292,34 @@ impl<'a> Cascader<'a> {
                 }
                 let deep = deep || was_hidden;
                 let start = stack.len();
-                stack.extend(self.tree.children(node).map(|c| (c, deep, deep)));
+                stack.extend(self.tree.children(node).map(|c| (c, deep, deep, level + 1)));
                 stack[start..].reverse();
             } else if !hidden {
                 let start = stack.len();
-                stack.extend(self.tree.children(node).map(|c| (c, true, true)));
+                stack.extend(self.tree.children(node).map(|c| (c, true, true, level + 1)));
                 stack[start..].reverse();
             }
         }
         self.scratch.stack = stack;
         self.keep_held(styles);
+    }
+
+    /// Warns that what's in `node` isn't shown, if elements are: it's [`MAX_DEPTH`] deep.
+    #[cold]
+    fn too_deep(&self, node: NodeId, styles: &mut Styles, diags: &mut Vec<Diagnostic>) {
+        // Once: a page with one such element often has many.
+        if !self.tree.children(node).any(|c| self.tree.element(c).is_some())
+            || !styles.seen.insert((self.source, 0, "too-deep"))
+        {
+            return;
+        }
+        let n = self.tree.node(node);
+        let message =
+            format!("this is {MAX_DEPTH} elements deep, the most there can be: the elements in it aren't shown");
+        diags.push(
+            Diagnostic::warning("too-deep", n.source.unwrap_or(self.source), n.span, message)
+                .with_help("put fewer elements inside each other; an end tag may be missing before it"),
+        );
     }
 
     /// Lets go of the styles kept to share or compare from restyles of other rules or another viewport.

@@ -14,9 +14,12 @@ fn a_path_is_stroked_once_for_the_boxes_around_it() {
         )
     };
     let stroked = |body: &str| {
-        let before = STROKED.get();
-        crate::paint::tests::draw_on(body, "", (80.0, 80.0).into());
-        STROKED.get() - before
+        // On one thread, as it's counted there.
+        crate::jobs::with_room_for(100, || {
+            let before = STROKED.get();
+            crate::paint::tests::draw_on(body, "", (80.0, 80.0).into());
+            STROKED.get() - before
+        })
     };
     for clip in ["circle()", "stroke-box", "circle() margin-box"] {
         assert_eq!(stroked(&page(clip, 1, 1)), 1, "{clip}");

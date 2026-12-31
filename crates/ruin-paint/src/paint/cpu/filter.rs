@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::paint::filter::{
-    FilterStep, apply_matrix, apply_tritone, blur_reach, mul_matrix, scaled_filter_reach, shadow_matrix,
+    FilterStep, apply_matrix, apply_tritone, blur_reach, filter_scale, mul_matrix, scaled_filter_reach, shadow_matrix,
 };
 
 /// What a filter's layer set aside while it's open: the clips and fade around it, which its result composites
@@ -25,7 +25,7 @@ pub(crate) struct FilterLayer {
 
 impl Raster {
     pub(crate) fn push_filter(&mut self, steps: &Arc<[FilterStep]>) {
-        let scale = self.xf().scale;
+        let scale = filter_scale(self.xf().scale);
         let reach = scaled_filter_reach(steps, scale);
         let clips = std::mem::take(&mut self.clips);
         if let Some(outer) = clips.last() {
@@ -112,7 +112,7 @@ impl Raster {
         let Some(out) = self.region([rect.x, rect.y, rect.right(), rect.bottom()]) else {
             return;
         };
-        let scale = self.xf().scale;
+        let scale = filter_scale(self.xf().scale);
         let (w, h, l) = (self.w, self.h, self.limit);
         let l = match self.layers.iter().any(|l| l.filter.is_some()) {
             true => l,

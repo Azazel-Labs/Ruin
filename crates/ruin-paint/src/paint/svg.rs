@@ -41,6 +41,10 @@ const MAX_HREFS: usize = 8;
 /// How many `use` elements deep a drawing goes before it stops (on one that draws itself, say).
 const MAX_USES: u32 = 8;
 
+/// How many elements one svg draws through its `use` elements: ten uses each of ten of the one before, a few times over, are
+/// billions.
+const MOST_USED: u32 = 100_000;
+
 /// How many `tspan` elements deep svg text goes.
 const MAX_TSPANS: u32 = 16;
 
@@ -510,6 +514,7 @@ impl Builder<'_> {
         // The svg's own opacity is its box's layer.
         self.read_outside.set(false);
         self.svg_hit = Some((self.cmds.len(), None));
+        self.svg_used = 0;
         self.svg_element(b.node, b.node, t, 1.0, basis, None, 0);
         self.svg_hit = None;
         if self.read_outside.get() {
@@ -843,6 +848,12 @@ impl Builder<'_> {
         if style.display == Display::None {
             return;
         }
+        if depth > 0 {
+            if self.svg_used == MOST_USED {
+                return;
+            }
+            self.svg_used += 1;
+        }
         let Some(p) = self.svg_parsed(node, basis) else { return };
         let is_root = node == root;
         // Nor does one with `display: contents` have any of these.
@@ -891,13 +902,14 @@ impl Builder<'_> {
         };
         // A group fades what it draws, or with `isolation: isolate` is a layer faded whole (as a box is). One
         // with a blend mode, group or not, is a layer mixed with what's under it.
-        let blend = if bare && !is_root {
+        let may_layer = self.may_layer(node);
+        let blend = if bare && !is_root || !may_layer {
             BlendMode::Normal
         } else {
             style.mix_blend_mode
         };
         let layer = match blend {
-            BlendMode::Normal => (own < 1.0 && many).then_some(style.isolation == Isolation::Isolate),
+            BlendMode::Normal => (own < 1.0 && many).then_some(may_layer && style.isolation == Isolation::Isolate),
             _ => Some(true),
         };
         match layer {

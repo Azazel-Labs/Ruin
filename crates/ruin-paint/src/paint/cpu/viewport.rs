@@ -14,8 +14,9 @@ pub(super) fn set_origin(r: &mut Raster, margin: usize, origin: (f32, f32)) {
 
 /// The furthest input may lie outside the capture. Independent filters share the margin; nested filters accumulate it.
 /// So do a filter's backdrops, each of which may read what one before it made. One in no filter reads nothing past the
-/// page's edges ([`Raster::backdrop`]), so it needs no margin.
-pub(crate) fn filter_margin(list: &DisplayList) -> usize {
+/// page's edges ([`Raster::backdrop`]), so it needs no margin. What's further from a page of this size than
+/// [`filter_room`](crate::paint::filter::filter_room) isn't drawn.
+pub(crate) fn filter_margin(list: &DisplayList, (w, h): (usize, usize)) -> usize {
     if !list
         .cmds
         .iter()
@@ -55,7 +56,7 @@ pub(crate) fn filter_margin(list: &DisplayList) -> usize {
         }
         _ => {}
     });
-    most.max(nested + backdrops).ceil() as usize
+    (most.max(nested + backdrops).ceil() as usize).min(crate::paint::filter::filter_room(w, h))
 }
 
 pub(super) fn start_capture(r: &mut Raster, w: usize, h: usize, base: Color, margin: usize) {

@@ -103,11 +103,16 @@ impl<'a> Builder<'a> {
         // So does an inline element it's in.
         // A blend mode draws it into a layer too, mixed with what's under it as the layer's composited.
         let (opacity, faded, boxed_parent) = self.fade_around(layout.boxes[i].node, style);
-        let blend = style.mix_blend_mode;
+        let may_layer = self.may_layer(layout.boxes[i].node);
+        let blend = if may_layer {
+            style.mix_blend_mode
+        } else {
+            BlendMode::Normal
+        };
         // A view transition's two pictures of one thing add up in a layer of their own.
         let pair = (self.media.view_transition.as_ref()).is_some_and(|v| v.pairs.contains(&layout.boxes[i].node));
         let layer = opacity < 1.0 || faded || blend != BlendMode::Normal || pair;
-        let isolated = style.isolation == Isolation::Isolate || blend != BlendMode::Normal || pair;
+        let isolated = may_layer && style.isolation == Isolation::Isolate || blend != BlendMode::Normal || pair;
         let layer_at = self.cmds.len();
         if layer {
             self.cmds.push(match isolated {
@@ -643,7 +648,7 @@ impl<'a> Builder<'a> {
     /// A box's `PushFilter`, when its filter changes anything.
     pub(crate) fn box_filter(&self, node: NodeId, style: &ComputedStyle) -> Option<Cmd> {
         let animated = self.track(node, Animatable::Filter).is_some();
-        if style.filter.is_empty() && !animated {
+        if style.filter.is_empty() && !animated || !self.may_layer(node) {
             return None;
         }
         let steps = filter_steps(&style.filter, &self.ctx(style), style.color);

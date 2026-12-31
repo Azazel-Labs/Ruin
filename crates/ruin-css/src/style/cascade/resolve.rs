@@ -487,11 +487,20 @@ pub(crate) fn substitute(value: &str, style: &ComputedStyle, depth: u32) -> Opti
     substitute_in(value, &style.custom, depth)
 }
 
+/// How many bytes of text one value's `var()`s may take reading: ten in each of ten properties are 10 billion together.
+const SUBSTITUTED: usize = 16 << 20;
+
 /// [`substitute`], with the custom properties `custom` (the last of a name wins).
 pub(crate) fn substitute_in(value: &str, custom: &[(Arc<str>, Arc<str>)], depth: u32) -> Option<String> {
+    substitute_within(value, custom, depth, &mut SUBSTITUTED.clone())
+}
+
+fn substitute_within(value: &str, custom: &[(Arc<str>, Arc<str>)], depth: u32, left: &mut usize) -> Option<String> {
     if depth > 16 {
         return None;
     }
+    // One with nothing in it takes a while too.
+    *left = left.checked_sub(value.len() + 64)?;
     let toks = tokenize(value);
     let mut out = String::with_capacity(value.len());
     let mut last = 0usize;
@@ -528,8 +537,8 @@ pub(crate) fn substitute_in(value: &str, custom: &[(Arc<str>, Arc<str>)], depth:
                 value[from..toks[close].span.start as usize].trim().to_string()
             });
             let replacement = match custom.iter().rev().find(|(n, _)| **n == *name) {
-                Some((_, v)) => substitute_in(v, custom, depth + 1)?,
-                None => substitute_in(&fallback?, custom, depth + 1)?,
+                Some((_, v)) => substitute_within(v, custom, depth + 1, left)?,
+                None => substitute_within(&fallback?, custom, depth + 1, left)?,
             };
             push_apart(&mut out, &value[last..toks[i].span.start as usize]);
             push_apart(&mut out, &replacement);

@@ -328,6 +328,20 @@ impl Layouter {
         viewport: Viewport,
         changed: Option<&[NodeId]>,
     ) -> LayoutResult {
+        crate::jobs::with_room_for(styles.deepest, || {
+            self.layout_here(tree, atoms, styles, engine, viewport, changed)
+        })
+    }
+
+    fn layout_here(
+        &mut self,
+        tree: &Tree,
+        atoms: &Atoms,
+        styles: &Styles,
+        engine: &mut TextEngine,
+        viewport: Viewport,
+        changed: Option<&[NodeId]>,
+    ) -> LayoutResult {
         let kept = self.settle(None)
             && match (&mut self.built, changed) {
                 (Some(built), Some(changed)) => built.update(tree, atoms, styles, engine, viewport, changed),
@@ -469,6 +483,24 @@ impl Layouter {
         texts: &mut Vec<usize>,
     ) -> Option<LayoutResult> {
         profiling::scope!("ruin update layout");
+        crate::jobs::with_room_for(styles.deepest, || {
+            self.update_here(tree, atoms, styles, engine, viewport, changed, last, moved, texts)
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn update_here(
+        &mut self,
+        tree: &Tree,
+        atoms: &Atoms,
+        styles: &Styles,
+        engine: &mut TextEngine,
+        viewport: Viewport,
+        changed: &[NodeId],
+        last: &mut LayoutResult,
+        moved: &mut Vec<NodeId>,
+        texts: &mut Vec<usize>,
+    ) -> Option<LayoutResult> {
         let spliced = std::mem::take(&mut self.spliced);
         // Texts laid out again where they are don't place the boxes anchored to theirs (see docs/anchor.md).
         let anchored = self.built.as_ref().is_some_and(|b| b.boxes.has_anchors());
@@ -527,10 +559,11 @@ impl Layouter {
         self.spliced = true;
         let ok = self.settle(Some(last))
             && last.pass == self.pass
-            && self
-                .built
-                .as_mut()
-                .is_some_and(|b| b.splice(tree, atoms, styles, engine, viewport, splice));
+            && self.built.as_mut().is_some_and(|b| {
+                crate::jobs::with_room_for(styles.deepest, || {
+                    b.splice(tree, atoms, styles, engine, viewport, splice)
+                })
+            });
         if !ok && let Some(b) = &mut self.built {
             // Built again by the next update.
             b.info.clear();

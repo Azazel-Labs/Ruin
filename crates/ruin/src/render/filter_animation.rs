@@ -159,7 +159,7 @@ impl Build {
     ) {
         let reach = open.reach(scale);
         let limit = grow(view, reach);
-        let bounds = intersect_px(
+        let bounds = self.fit(intersect_px(
             [
                 drawn[0].floor() as i32,
                 drawn[1].floor() as i32,
@@ -167,7 +167,7 @@ impl Build {
                 drawn[3].ceil() as i32,
             ],
             limit,
-        );
+        ));
         if empty_px(bounds) {
             return;
         }
@@ -204,7 +204,7 @@ impl Build {
                     bounds[2].max(expanded[2]),
                     bounds[3].max(expanded[3]),
                 ];
-                let output_bounds = intersect_px(both, limit);
+                let output_bounds = self.fit(intersect_px(both, limit));
                 let output = self.open_pass(Some(output_bounds), PassKind::FilterStep);
                 self.passes[output].composited = true;
                 self.layer_texels += texels(output_bounds);

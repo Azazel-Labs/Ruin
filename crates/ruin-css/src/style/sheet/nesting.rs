@@ -526,6 +526,9 @@ fn resolve<'a>(nested: &[Token<'a>], parent: &[Token<'a>], scoped: bool) -> Opti
             parent_ref(&mut out, parent, single, first.span);
             out.push(synthetic(Tok::Whitespace, first.span));
             out.extend_from_slice(part);
+            if out.len() > SELECTOR_TOKENS {
+                return None;
+            }
             continue;
         }
         for (k, t) in part.iter().enumerate() {

@@ -3,7 +3,7 @@
 
 use pixelsmelt::{Alpha, Block, Channels, ErrorKind, Info, Keep, Kind, Loader, Sample, Transfer};
 
-use crate::image::{Error, Format, Image, check, encode_srgb};
+use crate::image::{Error, Format, Image, check_room, encode_srgb};
 
 /// The image in a file, or its first frame, layer, face and slice.
 pub(super) fn decode(bytes: &[u8]) -> Result<Image, Error> {
@@ -18,7 +18,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image, Error> {
     };
     let info = info.map_err(error)?;
     let (width, height) = (info.shape.width, info.shape.height);
-    check(width, height)?;
+    check_room(width, height)?;
     let animated = info.cut_from.is_some_and(|s| s.frames > 1);
     if animated
         && u64::from(width) * u64::from(height) <= super::animation::MOST_PIXELS

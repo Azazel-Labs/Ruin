@@ -31,6 +31,30 @@ pub fn patch(
     viewport: (f32, f32),
     media: &Media,
 ) -> Option<Vec<Range<usize>>> {
+    crate::jobs::with_room_for(styles.deepest, || {
+        patch_here(
+            list, index, nodes, recolored, moved, redrawn, texts, tree, atoms, styles, layout, engine, viewport, media,
+        )
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn patch_here(
+    list: &mut DisplayList,
+    index: &mut PaintIndex,
+    nodes: &[NodeId],
+    recolored: &[NodeId],
+    moved: &[NodeId],
+    redrawn: &[NodeId],
+    texts: &[usize],
+    tree: &Tree,
+    atoms: &Atoms,
+    styles: &Styles,
+    layout: &LayoutResult,
+    engine: &mut TextEngine,
+    viewport: (f32, f32),
+    media: &Media,
+) -> Option<Vec<Range<usize>>> {
     profiling::scope!("ruin patch paint");
     let PageCanvas { color: canvas, by } = PageCanvas::of(tree, atoms, styles, media);
     // A splice is this patch's, if it makes one.
@@ -81,6 +105,7 @@ pub fn patch(
         readers: std::mem::take(&mut index.readers),
         svg_shapes: std::mem::take(&mut index.svg_shapes),
         svg_hit: None,
+        svg_used: 0,
         svg_boxes: Default::default(),
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),
@@ -514,7 +539,12 @@ pub(crate) fn patch_with(
         let style = styles.get(node).ok_or(Fallback::Unstyled)?;
         let fades = b.fades(node) || fade::keeps_fade(style);
         let (opacity, faded) = b.drawn_fade(bc, node, style, fades);
-        let blend = style.mix_blend_mode;
+        let may_layer = b.may_layer(node);
+        let blend = if may_layer {
+            style.mix_blend_mode
+        } else {
+            BlendMode::Normal
+        };
         let layered = opacity < 1.0 || faded || blend != BlendMode::Normal;
         let painted = (style.opacity > 0.0 || fades) && !b.media.hides(node) && !b.media.host_draws(style);
         // One drawn now and not before, or the other way, or that starts or ends a fade's layer, is drawn again
@@ -604,7 +634,7 @@ pub(crate) fn patch_with(
         if let Some(l) = bc.layer() {
             // One that became isolated, or stopped being, is a pass more or less, and one blended another way
             // copies what's under it or stops: a rebuild.
-            let isolated = style.isolation == Isolation::Isolate || blend != BlendMode::Normal;
+            let isolated = may_layer && style.isolation == Isolation::Isolate || blend != BlendMode::Normal;
             let cmd = match list.cmds.get(l) {
                 Some(Cmd::PushLayer { blend: was, .. }) if isolated && *was == blend => {
                     Cmd::PushLayer { opacity, blend }

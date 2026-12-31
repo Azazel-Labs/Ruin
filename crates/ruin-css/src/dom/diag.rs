@@ -220,6 +220,9 @@ impl Diagnostic {
     }
 }
 
+/// How many characters of a line [`render_text`] shows.
+const LINE_SHOWN: usize = 200;
+
 /// Diagnostics as text, compiler style:
 ///
 /// ```text
@@ -250,8 +253,19 @@ pub fn render_text(diagnostics: &[Diagnostic], sources: &Sources) -> String {
             continue;
         }
         let gutter = line.to_string().len();
-        let _ = writeln!(out, "  {line:>gutter$} | {text}");
         let start_char = col as usize - 1;
+        // A minified page is one line, and all of it with each of its diagnostics would be too much to read.
+        let skipped = if start_char > LINE_SHOWN / 2 && text.chars().nth(LINE_SHOWN).is_some() {
+            start_char - LINE_SHOWN / 2
+        } else {
+            0
+        };
+        let mut shown: String = text.chars().skip(skipped).take(LINE_SHOWN).collect();
+        if skipped > 0 {
+            shown.replace_range(..shown.chars().next().map_or(0, char::len_utf8), "…");
+        }
+        let cut = text.chars().nth(skipped + LINE_SHOWN).is_some();
+        let _ = writeln!(out, "  {line:>gutter$} | {shown}{}", if cut { "…" } else { "" });
         let (end_line, end_col) = src.line_col(d.span.end.max(d.span.start));
         let len = if src.is_code() {
             // The word or the tag there.
@@ -262,7 +276,9 @@ pub fn render_text(diagnostics: &[Diagnostic], sources: &Sources) -> String {
         } else {
             text.chars().count().saturating_sub(start_char).max(1)
         };
-        let pad: String = text
+        let start_char = start_char - skipped;
+        let len = len.min(LINE_SHOWN.saturating_sub(start_char).max(1));
+        let pad: String = shown
             .chars()
             .take(start_char)
             .map(|c| if c == '\t' { '\t' } else { ' ' })
@@ -366,6 +382,27 @@ mod tests {
             text,
             "page.css:2:3: warning[unknown-property]: `colr` isn't a CSS property\n  2 |   colr: red;\n    |   ^^^^\n  help: did you mean `color`?\n"
         );
+    }
+
+    #[test]
+    fn a_long_line_is_shown_around_the_span() {
+        let mut sources = Sources::default();
+        let line = format!("{}<b>{}", "x".repeat(1000), "y".repeat(1000));
+        let id = sources.add("page.html", &line);
+        let at = |start, end| {
+            let d = Diagnostic::warning("a", id, Span::new(start, end), "b");
+            let text = render_text(&[d], &sources);
+            let mut lines = text.lines().skip(1).map(|l| l.chars().skip(6).collect::<String>());
+            (lines.next().unwrap(), lines.next().unwrap())
+        };
+        let (shown, caret) = at(1000, 1003);
+        assert_eq!(shown.chars().count(), 201);
+        assert!(shown.starts_with("…x") && shown.ends_with("y…"), "{shown}");
+        assert_eq!(shown.find("<b>").map(|k| shown[..k].chars().count()), caret.find('^'));
+        assert_eq!(caret.trim(), "^^^");
+        let (shown, caret) = at(0, 1500);
+        assert!(shown.starts_with("xx") && shown.ends_with('…'), "{shown}");
+        assert_eq!(caret, "^".repeat(200));
     }
 
     #[test]

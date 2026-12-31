@@ -10,7 +10,9 @@
 //! effect animating) rewrites the records that hold them in place, as a patch, instead of building again.
 
 use super::*;
-use crate::paint::{FilterStep, MAX_BLUR_REACH, blur_reach, mul_matrix, scaled_filter_reach, shadow_matrix};
+use crate::paint::{
+    FilterStep, MAX_BLUR_REACH, blur_reach, filter_scale, mul_matrix, scaled_filter_reach, shadow_matrix,
+};
 
 /// A filter open while building: its steps, how much the transform it opened in scales distances, and the clip
 /// it opened in (what its result composites through).
@@ -64,7 +66,7 @@ fn roomy_reach(steps: &[FilterStep], scale: f32, room: f32) -> i32 {
                     + blur_reach(roomy_sigma(sigma * scale, room)) as i32
             }
         })
-        .sum()
+        .fold(0, i32::saturating_add)
 }
 
 /// What a filter built into passes left ([`Build::pop_filter`]): the steps it was built with, how far its passes
@@ -444,7 +446,7 @@ impl Build {
         // Its passes are where it is now: a transition can't move what's inside alone.
         self.pin_motions();
         self.bounds_through_transforms();
-        let scale = self.xf().scale;
+        let scale = filter_scale(self.xf().scale);
         let room = if self.roomy { FILTER_ROOM } else { 1.0 };
         let reach = roomy_reach(steps, scale, room) as f32;
         let parent = self.pass_bounds();
@@ -510,7 +512,10 @@ impl Build {
             drawn[2].ceil() as i32,
             drawn[3].ceil() as i32,
         ];
-        let b = intersect_px(content, grow(view, roomy_reach(&f.steps, f.scale, f.room)));
+        let b = self.fit(intersect_px(
+            content,
+            grow(view, roomy_reach(&f.steps, f.scale, f.room)),
+        ));
         if empty_px(b) {
             return;
         }
@@ -548,7 +553,7 @@ impl Build {
         // their size wherever a patch moves it ([`BackdropPlace`]): a card that follows the pointer. One that changed
         // size before has room to grow ([`backdrop_room`]) where that stays inside its pass.
         self.pin_motions();
-        let scale = self.xf().scale;
+        let scale = filter_scale(self.xf().scale);
         let (parent, ..) = *self.open.last().expect("the root pass is open");
         let reach = animation
             .as_ref()
@@ -570,10 +575,10 @@ impl Build {
         } else {
             self.bounds_through_transforms();
         }
-        let Some(view) = placed.or_else(|| self.clip_pass_bounds()) else {
+        let Some(view) = placed.or_else(|| self.clip_pass_bounds()).map(|v| self.fit(v)) else {
             return;
         };
-        let b = intersect_px(grow(view, reach), within);
+        let b = self.fit(intersect_px(grow(view, reach), within));
         if empty_px(b) {
             return;
         }
@@ -669,7 +674,7 @@ impl Build {
             .iter()
             .map(|step| roomy_reach(std::slice::from_ref(step), s, room))
             .collect();
-        let after = |k: usize| reaches[k..].iter().sum::<i32>();
+        let after = |k: usize| reaches[k..].iter().fold(0, |a: i32, &b| a.saturating_add(b));
         let mut cur = Blurred::whole(src, src_b);
         let mut m: Option<[f32; 16]> = None;
         for (k, step) in steps.iter().enumerate() {
@@ -751,7 +756,7 @@ impl Build {
                         cur_b[3].max(moved[3]),
                     ];
                     let shows = grow(view, after(k + 1));
-                    let d_b = intersect_px(both, shows);
+                    let d_b = self.fit(intersect_px(both, shows));
                     if empty_px(d_b) {
                         return None;
                     }

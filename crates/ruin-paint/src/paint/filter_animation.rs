@@ -1,5 +1,6 @@
 //! Fixed-order filter segments for retained animated passes. Color functions interpolate before folding.
 
+use super::filter::{MOST_MOVED, MOST_SHADOWS};
 use super::*;
 use crate::style::transition::{AnimatedValue, filter::FilterValue};
 use crate::style::values::FilterFn;
@@ -35,17 +36,20 @@ pub fn filter_segments(values: impl IntoIterator<Item = FilterValue>, out: &mut 
     out.clear();
     let mut segment = FilterSegment::default();
     let mut variance = 0.0;
+    let mut shadows = 0;
     for value in values {
         let function = match value {
+            FilterValue::DropShadow { .. } | FilterValue::ShadowOnly { .. } if shadows == MOST_SHADOWS => continue,
             FilterValue::Blur(sigma) => {
                 variance += sigma * sigma;
                 continue;
             }
             FilterValue::DropShadow { offset, sigma, color } | FilterValue::ShadowOnly { offset, sigma, color } => {
+                shadows += 1;
                 segment.sigma = f32::sqrt(variance);
                 segment.shadow = Some(FilterShadow {
                     only: matches!(value, FilterValue::ShadowOnly { .. }),
-                    offset,
+                    offset: offset.map(|v| v.clamp(-MOST_MOVED, MOST_MOVED)),
                     sigma,
                     color,
                 });

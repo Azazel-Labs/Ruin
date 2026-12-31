@@ -500,7 +500,7 @@ impl Region {
 
     /// It grown by `by` pixels each way, inside a `w` by `h` page.
     pub(crate) fn grown(self, by: f32, w: usize, h: usize) -> Region {
-        let by = by.max(0.0).ceil() as usize;
+        let by = (by.max(0.0).ceil() as usize).min(w.max(h));
         Region {
             x0: self.x0.saturating_sub(by),
             y0: self.y0.saturating_sub(by),

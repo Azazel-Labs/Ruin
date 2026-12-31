@@ -320,7 +320,7 @@ fn a_picture_has_room_for_its_filters_and_not_for_its_backdrops() {
         let css = format!(
             "{BASE} .f {{ filter: blur(2px) }} .g {{ filter: blur(3px) }} .b {{ backdrop-filter: blur(20px) }}"
         );
-        cpu::viewport::filter_margin(&draw(body, &css, 50.0, 50.0).0)
+        cpu::viewport::filter_margin(&draw(body, &css, 50.0, 50.0).0, (50, 50))
     };
     let cards = "<div class=\"b\">a</div>".repeat(40);
     assert_eq!(margin(&cards), 0);

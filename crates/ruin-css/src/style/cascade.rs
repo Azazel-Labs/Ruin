@@ -540,6 +540,13 @@ impl NaturalSize {
     }
 }
 
+/// How many elements deep a page goes: what's in elements deeper than that isn't styled or shown, with a warning. Laying
+/// out and painting go a call deeper for each, so there has to be an end to it. It's as deep as browsers' parsers go.
+/// On the web there's no thread with a larger stack to go down on (see `with_room_for` in `ruin-layout`'s `jobs`), so
+/// it's less.
+#[doc(hidden)]
+pub const MAX_DEPTH: usize = if cfg!(target_family = "wasm") { 128 } else { 512 };
+
 /// The computed styles of a document's elements, indexed by node slot.
 #[derive(Clone, Debug, Default)]
 pub struct Styles {
@@ -583,6 +590,10 @@ pub struct Styles {
     /// Whether a style has a `content-visibility` other than `visible`, so that content may be left out of layout.
     /// Once set, it stays.
     pub skipping: bool,
+    /// How deep the elements styled are in each other, at most: what calls itself for each level they are goes by it to
+    /// have the stack it needs. It's as deep as they ever were, since they were last styled whole.
+    #[doc(hidden)]
+    pub deepest: u16,
     /// Which content is left out of layout and paint: the document decides it, and layout reads it (see
     /// [`Skips`](crate::style::computed::Skips)).
     pub skips: crate::style::computed::Skips,
@@ -649,7 +660,7 @@ struct Scratch {
     inline_scratch: InlineScratch,
     /// Elements to style: each with whether its subtree is styled whatever its style does, and whether it's
     /// matched again (or reuses its matched rules).
-    stack: Vec<(NodeId, bool, bool)>,
+    stack: Vec<(NodeId, bool, bool, u16)>,
     roots: Vec<RestyleRoot>,
     svg_tags: Vec<Atom>,
     presentation: Vec<(Atom, &'static str)>,
@@ -1228,10 +1239,11 @@ pub fn restyle_into(
         if c.tree.get(r.node).is_none() {
             continue;
         }
-        // A root right in an element that's `display: none`, or anywhere under one, is unstyled, as it would be from
-        // the start: one that was moved there loses the style it had.
+        // A root right in an element that's `display: none`, or anywhere under one, or deeper than elements are
+        // styled, is unstyled, as it would be from the start: one that was moved there loses the style it had.
         let parent = c.tree.node(r.node).parent().filter(|&p| p != c.tree.root());
-        if parent.is_some_and(|p| styles.get(p).is_none_or(|s| s.display == Display::None)) {
+        let deep = c.tree.ancestors(r.node).take(MAX_DEPTH + 1).count() > MAX_DEPTH;
+        if deep || parent.is_some_and(|p| styles.get(p).is_none_or(|s| s.display == Display::None)) {
             for d in c.tree.descendants(r.node) {
                 if let Some(old) = styles.take(d) {
                     styles.release(old);

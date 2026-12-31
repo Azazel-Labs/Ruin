@@ -372,6 +372,9 @@ fn past(line: &Line, shift: f32, [left, right]: [f32; 2], rtl: bool) -> bool {
     }
 }
 
+/// How many half waves a wavy line has at most, 20,000 pixels of them or more: it's straight from there.
+const MOST_WAVES: usize = 10_000;
+
 impl<'a> Builder<'a> {
     pub(crate) fn text(&mut self, i: usize) {
         if !self.plainly_texted(i) {
@@ -1160,11 +1163,17 @@ impl<'a> Builder<'a> {
                 let mut b = vector::PathBuilder::new();
                 b.move_to([0.0, 0.0]);
                 let (mut x, mut up) = (0.0, true);
-                while x < rect.w {
+                for _ in 0..MOST_WAVES {
+                    if x >= rect.w {
+                        break;
+                    }
                     let step = half.min(rect.w - x);
                     let y = if up { -rise } else { rise } * step / half;
                     b.quad_to([x + 0.5 * step, y], [x + step, 0.0]);
                     (x, up) = (x + step, !up);
+                }
+                if x < rect.w {
+                    b.line_to([rect.w, 0.0]);
                 }
                 self.cmds.push(Cmd::Path {
                     path: Arc::new(b.finish()),

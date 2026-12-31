@@ -496,6 +496,12 @@ impl Build {
                 } else {
                     self.clip_pass_bounds()
                 };
+                let fitted = bounds.map(|b| self.fit(b));
+                let through = through && fitted == bounds;
+                if fitted != bounds {
+                    self.bounds_through_transforms();
+                }
+                let bounds = fitted.filter(|&b| !empty_px(b));
                 let pass = self.open_pass(bounds, PassKind::Mask);
                 self.passes[pass].composited = bounds.is_some();
                 let place = through.then(|| {

@@ -145,6 +145,52 @@ impl fmt::Debug for Pool {
     }
 }
 
+/// How many elements deep a page is before [`with_room_for`] uses another thread, and the stack it has there for each.
+/// Laying out a grid in a grid takes the most: 11 KB in a release build, and 85 KB in a debug build. Some threads have
+/// 512 KB, and the main one has 1 MB on Windows.
+const SHALLOW: (u16, usize) = match cfg!(debug_assertions) {
+    true => (8, 128 << 10),
+    false => (32, 16 << 10),
+};
+
+thread_local! {
+    /// How many levels this thread has the stack for, when [`with_room_for`] started it.
+    static ROOM: std::cell::Cell<u16> = const { std::cell::Cell::new(0) };
+}
+
+/// Runs `work`, which calls itself for each of the `deepest` levels elements are inside each other: here for most pages,
+/// and on a thread with the stack that takes for a deep one, waiting until it's done. Where there are no threads, it's
+/// here for them all.
+#[doc(hidden)]
+pub fn with_room_for<R: Send>(deepest: u16, work: impl FnOnce() -> R + Send) -> R {
+    let (shallow, level) = SHALLOW;
+    if deepest <= shallow || deepest <= ROOM.get() || cfg!(target_family = "wasm") {
+        return work();
+    }
+    on_a_thread((usize::from(deepest) + 32) * level, move || {
+        ROOM.set(deepest);
+        work()
+    })
+}
+
+fn on_a_thread<R: Send>(stack: usize, work: impl FnOnce() -> R + Send) -> R {
+    let mut work = Some(work);
+    let done = std::thread::scope(|s| {
+        let work = &mut work;
+        let thread = std::thread::Builder::new()
+            .name("ruin deep page".into())
+            .stack_size(stack)
+            .spawn_scoped(s, move || work.take().map(|work| work()));
+        thread.ok().map(std::thread::ScopedJoinHandle::join)
+    });
+    match done {
+        Some(Ok(done)) => done.expect("run once"),
+        Some(Err(panic)) => std::panic::resume_unwind(panic),
+        // It couldn't start one.
+        None => work.take().expect("not run yet")(),
+    }
+}
+
 /// How many runs [`split`] keeps on the stack.
 const RUNS_ON_STACK: usize = 16;
 

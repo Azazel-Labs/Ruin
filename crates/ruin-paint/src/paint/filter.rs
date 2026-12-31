@@ -83,6 +83,7 @@ pub fn filter_reach(steps: &[FilterStep]) -> f32 {
 /// Filter reach after applying a transform's scale. Kernel rounding and the blur cap apply in device
 /// pixels, after scaling the sigma; scaling an already capped reach can discard visible input.
 pub fn scaled_filter_reach(steps: &[FilterStep], scale: f32) -> f32 {
+    let scale = filter_scale(scale);
     steps
         .iter()
         .map(|s| match s.scaled(scale) {
@@ -94,6 +95,35 @@ pub fn scaled_filter_reach(steps: &[FilterStep], scale: f32) -> f32 {
         })
         .sum()
 }
+
+/// What a filter's lengths are multiplied by where a transform scales distances by `scale`: so much and no more, or a shadow
+/// moved by a few pixels is moved by more than a number of pixels can say.
+#[doc(hidden)]
+pub fn filter_scale(scale: f32) -> f32 {
+    scale.min(1024.0)
+}
+
+/// How far past the edges of a `w` by `h` page a filter has what's drawn there, in pixels, when all of what it reaches would
+/// be too big to keep: a shadow may be moved onto the page from any distance. It's what fits in 16 million pixels with the
+/// page (a million where pointers are 32 bits), and at least as far as one blur reaches.
+#[doc(hidden)]
+pub fn filter_room(w: usize, h: usize) -> usize {
+    let most = if cfg!(target_pointer_width = "64") {
+        1u64 << 24
+    } else {
+        1 << 20
+    };
+    let (w, h) = (w as f64, h as f64);
+    // (w + 2r)(h + 2r) = most
+    let r = (((w - h) * (w - h) + 4.0 * most as f64).sqrt() - w - h) / 4.0;
+    (r.max(0.0) as usize).max(MAX_BLUR_REACH as usize)
+}
+
+/// How many drop shadows one `filter` draws: each is drawn from all those before it.
+pub(super) const MOST_SHADOWS: usize = 16;
+
+/// How far a filter's shadow is moved each way at most, in CSS pixels.
+pub(super) const MOST_MOVED: f32 = 65536.0;
 
 /// `m` applied to premultiplied color `c`, clamped to a premultiplied color.
 pub fn apply_matrix(m: &[f32; 16], c: [f32; 4]) -> [f32; 4] {
@@ -140,7 +170,9 @@ pub fn mul_matrix(a: &[f32; 16], b: &[f32; 16]) -> [f32; 16] {
     let mut out = [0.0; 16];
     for r in 0..4 {
         for c in 0..4 {
-            out[r * 4 + c] = (0..4).map(|k| a[r * 4 + k] * b[k * 4 + c]).sum();
+            let sum: f32 = (0..4).map(|k| a[r * 4 + k] * b[k * 4 + c]).sum();
+            // Far more than any color needs, and few enough that a color times it is always a number.
+            out[r * 4 + c] = if sum.is_nan() { 0.0 } else { sum.clamp(-1e9, 1e9) };
         }
     }
     out
@@ -261,16 +293,19 @@ pub fn filter_steps(fns: &[FilterFn], ctx: &LengthCtx, current: Color) -> Arc<[F
         }
         (*variance, *m) = (0.0, IDENTITY_MATRIX);
     };
+    let mut shadows = 0;
     for f in fns {
         match f {
+            FilterFn::DropShadow(_) if shadows == MOST_SHADOWS => {}
             FilterFn::Blur(l) => {
                 let s = px(*l, ctx).max(0.0);
                 variance += s * s;
             }
             FilterFn::DropShadow(s) => {
+                shadows += 1;
                 flush(&mut out, &mut variance, &mut m);
                 out.push(FilterStep::Shadow {
-                    offset: [px(s.x, ctx), px(s.y, ctx)],
+                    offset: [s.x, s.y].map(|v| px(v, ctx).clamp(-MOST_MOVED, MOST_MOVED)),
                     // Filter Effects 1: drop-shadow's third length is sigma, not box-shadow's blur radius.
                     sigma: px(s.blur, ctx).max(0.0),
                     color: s.color.resolve(current),

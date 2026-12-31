@@ -444,3 +444,13 @@ fn a_picture_cut_short_shows_what_it_has() {
     assert!(image.rgba(0)[..top] == noise[..top]);
     assert_eq!(image.rgba(0)[64 * 4 * 63..], [0; 64 * 4]);
 }
+
+#[test]
+fn a_file_has_no_more_pixels_than_there_is_room_for() {
+    // The header of a QOI file with no pixels in it.
+    let file = |w: u32, h: u32| [b"qoif", &w.to_be_bytes()[..], &h.to_be_bytes(), &[4, 0]].concat();
+    assert_eq!(Image::decode(&file(16384, 8193)).unwrap_err(), Error::Size(16384, 8193));
+    // One an app has the texture of takes no room of Ruin's.
+    assert!(Image::external(MAX_SIDE, MAX_SIDE, 1).is_ok());
+    assert!(Image::external(MAX_SIDE + 1, 1, 1).is_err());
+}

@@ -603,6 +603,45 @@ fn custom_properties_and_fallbacks() {
 }
 
 #[test]
+fn variables_that_multiply_stop() {
+    // Ten of the last in each: the ninth is a billion of the first.
+    let mut css = String::from(":root { --v0: 1px; ");
+    for i in 1..10 {
+        css.push_str(&format!("--v{i}: {}; ", format!("var(--v{}) ", i - 1).repeat(10)));
+    }
+    let d = doc(
+        r#"<div id="a"></div>"#,
+        &format!("{css} }} #a {{ width: 7px; height: 9px; width: var(--v9) }}"),
+    );
+    assert_eq!(d.by_id("a").width, Size::Auto, "invalid when it's computed");
+    assert_eq!(d.by_id("a").height, Size::Length(Length::Px(9.0)));
+}
+
+#[test]
+fn elements_go_so_deep_and_no_deeper() {
+    let page = |deep: usize| {
+        // The page's root and body are two of them.
+        let html = format!(
+            "{}<b id='b'>x</b>{}",
+            "<div>".repeat(deep - 3),
+            "</div>".repeat(deep - 3)
+        );
+        let html = format!("<html><body>{html}</body></html>");
+        doc(&html, "")
+    };
+    let styled = |d: &Doc| d.styles.get(d.node("b")).is_some_and(|s| s.display != Display::None);
+    let warnings = |d: &Doc| d.diags.iter().filter(|d| d.code == "too-deep").count();
+    let d = page(MAX_DEPTH);
+    assert!(styled(&d));
+    assert_eq!(warnings(&d), 0);
+    let d = page(MAX_DEPTH + 1);
+    assert!(!styled(&d));
+    assert_eq!(warnings(&d), 1);
+    let two = "<div>".repeat(MAX_DEPTH + 1) + &"</div>".repeat(MAX_DEPTH + 1);
+    assert_eq!(warnings(&doc(&two.repeat(2), "")), 1, "once a page");
+}
+
+#[test]
 fn math_functions_take_custom_properties() {
     let d = doc(
         r#"<div id="a"></div>"#,

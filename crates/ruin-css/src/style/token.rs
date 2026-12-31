@@ -154,7 +154,11 @@ fn unquoted_url(text: &str, from: usize) -> Option<(Tok<'_>, usize)> {
     }
 }
 
-/// Tokens of `text`, comments dropped. Spans are relative to `text`.
+/// How deep functions, and the parentheses and brackets in them, go: what's in deeper ones has no tokens, so the value it's
+/// in isn't valid. Values and selectors are read by functions that call themselves for each.
+const MAX_NESTED: u32 = 64;
+
+/// Tokens of `text`, comments dropped, and what's in more than `MAX_NESTED` functions. Spans are relative to `text`.
 pub fn tokenize(text: &str) -> Vec<Token<'_>> {
     // A guess of one token per three bytes of text saves most of the copies growing the list would make.
     let mut out = Vec::with_capacity(text.len() / 3);
@@ -192,6 +196,7 @@ pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
 /// [`tokenize_into`], of `text` from byte `i`.
 fn tokenize_from<'a>(text: &'a str, mut i: usize, out: &mut Vec<Token<'a>>) {
     let b = text.as_bytes();
+    let mut open = 0u32;
     while i < b.len() {
         let start = i;
         let c = b[i];
@@ -289,6 +294,26 @@ fn tokenize_from<'a>(text: &'a str, mut i: usize, out: &mut Vec<Token<'a>>) {
                 }
             }
         };
+        match tok {
+            // One that's never closed ends with its block.
+            Tok::LBrace | Tok::RBrace => open = 0,
+            // Outside a function they're a query's, which is read in a loop.
+            Tok::LParen | Tok::LBracket | Tok::RParen | Tok::RBracket if open == 0 => {}
+            Tok::Function(_) | Tok::LParen | Tok::LBracket => {
+                open += 1;
+                if open > MAX_NESTED {
+                    continue;
+                }
+            }
+            Tok::RParen | Tok::RBracket => {
+                open -= 1;
+                if open >= MAX_NESTED {
+                    continue;
+                }
+            }
+            _ if open > MAX_NESTED => continue,
+            _ => {}
+        }
         out.push(Token {
             integer,
             tok,
@@ -401,6 +426,21 @@ mod tests {
 
     fn toks(s: &str) -> Vec<Tok<'_>> {
         tokenize(s).into_iter().map(|t| t.tok).collect()
+    }
+
+    #[test]
+    fn functions_nest_so_deep_and_no_deeper() {
+        let deep = |n: usize| format!("{}1px{}", "calc(".repeat(n), ")".repeat(n));
+        assert_eq!(toks(&deep(64)).len(), 129);
+        // The 65th has nothing in it, and isn't there itself.
+        assert_eq!(toks(&deep(65)).len(), 128);
+        assert_eq!(toks(&deep(100_000)).len(), 128);
+        let parens = |n: usize| format!("calc({}1px{})", "(".repeat(n), ")".repeat(n));
+        assert_eq!(toks(&parens(1000)).len(), 128);
+        // A query's parentheses aren't limited, and what follows a block that left some open is read.
+        assert_eq!(toks(&"(".repeat(1000)).len(), 1000);
+        let after = toks(&format!("{}}}a", "calc(".repeat(1000))).len();
+        assert_eq!(after, 66);
     }
 
     #[test]
