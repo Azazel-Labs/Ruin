@@ -204,11 +204,11 @@ pub(crate) fn attach(
     if !media.tracks.iter().any(|t| t.property == Animatable::TextShadow) {
         return;
     }
-    let mut lowered = FastMap::default();
+    let mut lowered = SlimMap::default();
     // Blur passes use device axes. Rotate/shear the text's offsets into those axes, leaving the
     // scalar device scale to the renderer. Translation is already in the glyph source.
     let mut transforms = vec![vector::IDENTITY];
-    let mut orientations = FastMap::default();
+    let mut orientations = SlimMap::default();
     for (at, cmd) in list.cmds.iter().enumerate() {
         match cmd {
             Cmd::PushTransform(m) => transforms.push(vector::concat(transforms.last().expect("root transform"), m)),

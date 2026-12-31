@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use crate::SetError;
 use crate::dom::{NodeId, NodeKind, Tree};
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::layout::{EMPTY, LayoutResult, MAY_BREAK, Rect, TextLayout, is_control, is_unsaid};
 use crate::style::Styles;
 use crate::style::computed::{Display, UnicodeBidi, Visibility};
@@ -99,7 +99,7 @@ struct Flow {
     /// In order of both the document and the layout.
     pieces: Vec<Piece>,
     /// Each text node's.
-    of: FastMap<NodeId, Range<usize>>,
+    of: SlimMap<NodeId, Range<usize>>,
 }
 
 impl Flow {
@@ -339,13 +339,13 @@ pub(crate) struct Placer<'a> {
     layout: &'a LayoutResult,
     styles: &'a Styles,
     /// Each box's laid-out texts.
-    texts: FastMap<NodeId, Vec<u32>>,
-    flows: FastMap<NodeId, Flow>,
+    texts: SlimMap<NodeId, Vec<u32>>,
+    flows: SlimMap<NodeId, Flow>,
 }
 
 impl<'a> Placer<'a> {
     pub(crate) fn new(tree: &'a Tree, layout: &'a LayoutResult, styles: &'a Styles) -> Placer<'a> {
-        let mut texts: FastMap<NodeId, Vec<u32>> = FastMap::default();
+        let mut texts: SlimMap<NodeId, Vec<u32>> = SlimMap::default();
         for (i, t) in layout.texts.iter().enumerate() {
             texts.entry(t.owner).or_default().push(i as u32);
         }
@@ -354,7 +354,7 @@ impl<'a> Placer<'a> {
             layout,
             styles,
             texts,
-            flows: FastMap::default(),
+            flows: SlimMap::default(),
         }
     }
 

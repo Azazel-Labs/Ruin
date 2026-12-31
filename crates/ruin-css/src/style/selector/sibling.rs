@@ -1,10 +1,10 @@
 //! Prefix results for general sibling matching, scoped to one cascade over immutable selectors and tree.
 use super::*;
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 #[derive(Debug, Default)]
 pub(super) struct Cache {
-    prefixes: FastMap<([u32; 3], usize, usize, NodeId), bool>,
+    prefixes: SlimMap<([u32; 3], usize, usize, NodeId), bool>,
     #[cfg(test)]
     pub visits: usize,
 }

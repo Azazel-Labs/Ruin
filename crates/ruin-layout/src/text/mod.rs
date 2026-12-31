@@ -15,7 +15,7 @@ pub use crate::hash::{Few, SmallString};
 use std::collections::VecDeque;
 use std::hash::{Hash, Hasher};
 
-use crate::hash::{FastHasher, FastMap};
+use crate::hash::{FastHasher, FastMap, SlimMap};
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
@@ -909,7 +909,7 @@ pub struct SharedFonts<'a> {
     /// Each font's [`TextEngine`] `own_way`.
     own_way: &'a [bool],
     /// The fonts more comes after than the built-in: the engine finds what they lack.
-    chain_of: &'a FastMap<FontId, usize>,
+    chain_of: &'a SlimMap<FontId, usize>,
 }
 
 impl SharedFonts<'_> {
@@ -1002,11 +1002,11 @@ impl SharedFonts<'_> {
 pub struct TextEngine {
     faces: Vec<Face>,
     fonts: Vec<ShapingFont>,
-    instances: FastMap<(usize, u16), FontId>,
+    instances: SlimMap<(usize, u16), FontId>,
     /// The instances that are more than a face at a weight.
-    tuned: FastMap<(usize, tuned::Tuned), FontId>,
+    tuned: SlimMap<(usize, tuned::Tuned), FontId>,
     /// What the instances bigger or smaller than their files have them are drawn as (see [`TextEngine::drawn`]).
-    drawn: FastMap<FontId, (FontId, f32)>,
+    drawn: SlimMap<FontId, (FontId, f32)>,
     /// Each font instance's face and weight, in `fonts`' order.
     instance_of: Vec<(usize, u16)>,
     /// Each font instance's face's characters (CSS `unicode-range`), in `fonts`' order.
@@ -1014,10 +1014,10 @@ pub struct TextEngine {
     /// The other faces of a font's family with the same weight and style, each for its own characters (CSS
     /// `unicode-range`), newest first, then those of what comes after it in the text's list (see [`chain`]): looked
     /// in after it, before the built-in.
-    segments: FastMap<FontId, Arc<[FontId]>>,
+    segments: SlimMap<FontId, Arc<[FontId]>>,
     /// The fonts with more after them than the built-in, and which of `chains` each has.
     chains: Vec<chain::Chain>,
-    chain_of: FastMap<FontId, usize>,
+    chain_of: SlimMap<FontId, usize>,
     /// Whether a font, in `fonts`' order, is laid out only the general way: it draws only some characters, or
     /// shares its family's characters with others.
     own_way: Vec<bool>,
@@ -1061,7 +1061,7 @@ pub struct TextEngine {
     /// Whether families are looked for among the installed fonts, and which have been, by lowercase name, with
     /// whether any face was found.
     system_fonts: bool,
-    looked_up: FastMap<String, bool>,
+    looked_up: SlimMap<String, bool>,
     /// Fonts the host added for characters no font of a run nor the built-in has, in the order added (see
     /// [`TextEngine::add_fallback_face`]), at weight 400: looked in before the platform's, at the weight of the
     /// text they stand in for.
@@ -1075,19 +1075,19 @@ pub struct TextEngine {
     installed: Option<&'static system::Fonts>,
     /// Each font's edges for trimming lines, and each glyph's ink from its baseline (NaNs for none), as they're
     /// asked for (see [`TextEngine::font_edges`] and [`TextEngine::glyph_ink`]).
-    edges: FastMap<FontId, FontEdges>,
-    inks: FastMap<(FontId, u32), [f32; 2]>,
+    edges: SlimMap<FontId, FontEdges>,
+    inks: SlimMap<(FontId, u32), [f32; 2]>,
     /// What `ex`, `ch`, `cap` and `ic` are of each font asked for (see [`TextEngine::font_units`]).
-    units: FastMap<FontId, crate::style::values::FontUnits>,
+    units: SlimMap<FontId, crate::style::values::FontUnits>,
     /// Where glyphs' ink crosses bands across them, by glyph and band (see [`TextEngine::ink_crossings`]).
-    ink: FastMap<(FontId, u32, i32, i32), Crossings>,
+    ink: SlimMap<(FontId, u32, i32, i32), Crossings>,
     /// Characters' forms in vertical lines, and where each font's vertical metrics are, as they're asked for (see
     /// [`TextEngine::formed`] and [`TextEngine::standing_metrics`]).
-    forms: FastMap<(FontId, char, Form), standing::Formed>,
-    vertical_tables: FastMap<FontId, Option<standing::VerticalTables>>,
+    forms: SlimMap<(FontId, char, Form), standing::Formed>,
+    vertical_tables: SlimMap<FontId, Option<standing::VerticalTables>>,
     /// What each font says of setting math, as it's asked for (see [`TextEngine::font_math`]).
     #[cfg(feature = "math")]
-    maths: FastMap<FontId, Arc<math::FontMath>>,
+    maths: SlimMap<FontId, Arc<math::FontMath>>,
 }
 
 /// A [`TextEngine::choose`] call and what it chose.
@@ -1348,14 +1348,14 @@ impl TextEngine {
         let mut e = TextEngine {
             faces: Vec::new(),
             fonts: Vec::new(),
-            instances: FastMap::default(),
-            tuned: FastMap::default(),
-            drawn: FastMap::default(),
+            instances: SlimMap::default(),
+            tuned: SlimMap::default(),
+            drawn: SlimMap::default(),
             instance_of: Vec::new(),
             ranges: Vec::new(),
-            segments: FastMap::default(),
+            segments: SlimMap::default(),
             chains: Vec::new(),
-            chain_of: FastMap::default(),
+            chain_of: SlimMap::default(),
             own_way: Vec::new(),
             shaper: Shaper::new(),
             workers: Vec::new(),
@@ -1376,20 +1376,20 @@ impl TextEngine {
             scratch: Paragraph::default(),
             bands: Vec::new(),
             system_fonts: false,
-            looked_up: FastMap::default(),
+            looked_up: SlimMap::default(),
             added_fallbacks: Vec::new(),
             emoji_fonts: None,
             fallback_fonts: Vec::new(),
             fallbacks_tried: 0,
             installed: None,
-            edges: FastMap::default(),
-            inks: FastMap::default(),
-            units: FastMap::default(),
-            ink: FastMap::default(),
-            forms: FastMap::default(),
-            vertical_tables: FastMap::default(),
+            edges: SlimMap::default(),
+            inks: SlimMap::default(),
+            units: SlimMap::default(),
+            ink: SlimMap::default(),
+            forms: SlimMap::default(),
+            vertical_tables: SlimMap::default(),
             #[cfg(feature = "math")]
-            maths: FastMap::default(),
+            maths: SlimMap::default(),
         };
         static BUILTIN: OnceLock<[Face; 2]> = OnceLock::new();
         let faces = BUILTIN.get_or_init(|| {

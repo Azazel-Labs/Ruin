@@ -53,7 +53,7 @@ pub(crate) struct Overlays {
     /// Dialogs [`Document::show_dialog`] opened in the page, and the focus each took from its user.
     in_page: Vec<(NodeId, Focuses)>,
     /// [`Document::dialog_return_value`].
-    returned: FastMap<NodeId, String>,
+    returned: SlimMap<NodeId, String>,
 }
 
 impl Overlays {

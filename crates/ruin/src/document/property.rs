@@ -22,7 +22,7 @@ pub(crate) fn samples(media: &Media, animating: &animate::Animating, touch: &Tou
         return Samples::default();
     }
     let time = media.time;
-    let mut by_node: FastMap<NodeId, Vec<Sample>> = FastMap::default();
+    let mut by_node: SlimMap<NodeId, Vec<Sample>> = SlimMap::default();
     // One that ended has the element's own value: it's taken away at this update.
     for t in tracks.iter().filter(|t| time < t.end()) {
         let value = match shown::is(&t.name) {

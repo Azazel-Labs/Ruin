@@ -315,7 +315,7 @@ impl RenderCore {
         s.pixels = u64::from(w) * u64::from(h);
         let mut targets = vec![false; self.targets.len() + 1];
         // Each path program's tiles, read once however many pieces draw it.
-        let mut grids: FastMap<u32, Option<TileGrid>> = FastMap::default();
+        let mut grids: SlimMap<u32, Option<TileGrid>> = SlimMap::default();
         self.each_pass(|i, late| {
             let pass = &self.passes[i];
             let rect = self.pass_rect(i);

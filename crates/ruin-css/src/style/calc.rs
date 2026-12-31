@@ -15,7 +15,7 @@ pub(crate) mod tree;
 
 use std::sync::{LazyLock, Mutex, OnceLock};
 
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 use crate::style::anchor::{self, AnchorFn, AnchorRef};
 use crate::style::token::{Tok, lowercase};
@@ -342,7 +342,7 @@ const CHUNKS: usize = 256;
 static TABLE: [OnceLock<Box<[OnceLock<Program>]>>; CHUNKS] = [const { OnceLock::new() }; CHUNKS];
 
 /// What's in [`TABLE`], by the programs' ops written as bits.
-static INTERNED: LazyLock<Mutex<FastMap<Box<[u32]>, u32>>> = LazyLock::new(Mutex::default);
+static INTERNED: LazyLock<Mutex<SlimMap<Box<[u32]>, u32>>> = LazyLock::new(Mutex::default);
 
 /// What a value in an expression is. Percentages are lengths: where a math function is a number, an angle or a
 /// time, it can't have one.

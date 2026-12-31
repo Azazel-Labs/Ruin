@@ -1,6 +1,6 @@
 //! Filtered structural positions, cached for one immutable cascade pass.
 use super::*;
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 #[cfg(test)]
 mod tests;
@@ -17,14 +17,14 @@ pub struct FilteredNth {
 
 #[derive(Debug, Default)]
 pub(super) struct Cache {
-    lists: FastMap<([u32; 3], usize, NodeId), Positions>,
+    lists: SlimMap<([u32; 3], usize, NodeId), Positions>,
     #[cfg(test)]
     pub evaluations: usize,
 }
 
 #[derive(Debug, Default)]
 struct Positions {
-    ranks: FastMap<NodeId, u32>,
+    ranks: SlimMap<NodeId, u32>,
     count: u32,
 }
 impl Positions {

@@ -155,7 +155,7 @@ impl FrameCapture {
             }
         }
         // A clip trimming nothing, grouped by the command that pushed it.
-        let mut by_cmd: FastMap<u32, Finding> = FastMap::default();
+        let mut by_cmd: SlimMap<u32, Finding> = SlimMap::default();
         for (c, (tested, trimmed, cost, draws)) in by_clip.into_iter().enumerate() {
             let info = &self.table.clips[c];
             if tested == 0 || trimmed > 0 || info.cmd == NONE {
@@ -190,7 +190,7 @@ impl FrameCapture {
 
     fn covered(&self, out: &mut Vec<Finding>) {
         let draws = &self.table.draws;
-        let mut found: FastMap<(u32, u32), Finding> = FastMap::default();
+        let mut found: SlimMap<(u32, u32), Finding> = SlimMap::default();
         // What the renderer already leaves out (hidden under a big opaque rectangle, or in a layer it keeps) costs
         // nothing: only what it still draws is found.
         for (i, d) in draws.iter().enumerate() {
@@ -339,7 +339,7 @@ impl FrameCapture {
     fn gradients_and_shadows(&self, out: &mut Vec<Finding>) {
         let pixels = f64::from(self.size.0) * f64::from(self.size.1);
         let list = &self.page.list.list;
-        let mut seen = FastMap::default();
+        let mut seen = SlimMap::default();
         let mut veils: Vec<Veil> = Vec::new();
         for (i, d) in self.table.draws.iter().enumerate() {
             let Some(cmd) = list.cmds.get(d.cmd as usize) else {

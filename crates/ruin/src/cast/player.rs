@@ -3,7 +3,7 @@
 use crate::document::copied::Age;
 use crate::document::{Document, EventKind};
 use crate::dom::NodeId;
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 use super::{Ask, Change, Step, attr_goes, pseudo_of, tag_goes};
 
@@ -28,8 +28,8 @@ impl std::error::Error for Missed {}
 #[derive(Debug, Default)]
 pub struct Player {
     number: Option<u64>,
-    nodes: FastMap<u32, NodeId>,
-    ids: FastMap<NodeId, u32>,
+    nodes: SlimMap<u32, NodeId>,
+    ids: SlimMap<NodeId, u32>,
     sheets: usize,
     size: Option<(f32, f32)>,
     /// What was typed here and the app hasn't answered yet, oldest first: its answers to all but the last are old news.

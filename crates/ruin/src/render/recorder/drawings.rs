@@ -1,8 +1,8 @@
 //! What a recorder keeps to draw its frames from ([`Drawings`]): each one's display list, shared by the frames after it
 //! that changed nothing, up to a limit in bytes.
 
+use crate::hash::map::Entry;
 use std::collections::VecDeque;
-use std::collections::hash_map::Entry;
 use std::mem::size_of;
 use std::ops::Range;
 use std::panic::{RefUnwindSafe, UnwindSafe};
@@ -15,7 +15,7 @@ use crate::Change;
 use crate::document::{
     CapturedElement, Document, NodeId, PageCapture, PaintPath, RecordedFrame, RestyleCause, Viewport,
 };
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::image::Image;
 use crate::paint::{Cmd, DisplayList};
 use crate::text::GlyphFont;
@@ -33,15 +33,15 @@ pub(super) struct Drawings {
     /// What the frames held take, but for pictures.
     bytes: usize,
     /// The elements that frames held draw, as they were when first drawn: one may be gone when its frame is opened.
-    names: FastMap<(u64, NodeId), Named>,
+    names: SlimMap<(u64, NodeId), Named>,
     /// Each page's fonts, as many as its lists held need: with them, a recording is saved without the page.
-    fonts: FastMap<u64, Vec<GlyphFont>>,
+    fonts: SlimMap<u64, Vec<GlyphFont>>,
     /// Why elements were restyled, in words, as only the page knows the names in them.
-    words: FastMap<(u64, RestyleCause), Arc<str>>,
+    words: SlimMap<(u64, RestyleCause), Arc<str>>,
     /// Outlines by where they are, with how many commands held draw each: a page's lists share them.
-    paths: FastMap<usize, (u32, usize)>,
+    paths: SlimMap<usize, (u32, usize)>,
     /// Pictures, likewise. They count against the limit only once nothing else has them.
-    images: FastMap<usize, (u32, Weak<Image>)>,
+    images: SlimMap<usize, (u32, Weak<Image>)>,
 }
 
 // A list may hold a picture or an effect that the host draws itself, of which Rust can't tell that a panic leaves it
@@ -105,11 +105,11 @@ impl Drawings {
             frames: VecDeque::new(),
             last: None,
             bytes: 0,
-            names: FastMap::default(),
-            fonts: FastMap::default(),
-            words: FastMap::default(),
-            paths: FastMap::default(),
-            images: FastMap::default(),
+            names: SlimMap::default(),
+            fonts: SlimMap::default(),
+            words: SlimMap::default(),
+            paths: SlimMap::default(),
+            images: SlimMap::default(),
         }
     }
 

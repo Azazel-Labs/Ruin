@@ -1,6 +1,6 @@
 //! Resolve cascade winners and extends edges once per rule-index rebuild.
 use super::*;
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Registry {
@@ -11,7 +11,7 @@ pub(crate) enum Registry {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Styles {
-    names: FastMap<Arc<str>, usize>,
+    names: SlimMap<Arc<str>, usize>,
     definitions: Vec<Definition>,
     fallbacks: Vec<Target>,
     walk_limits: Vec<usize>,
@@ -107,8 +107,8 @@ impl Registry {
         media: &crate::style::media::Matches,
         layers: &crate::style::layers::LayerOrder,
     ) -> Self {
-        let mut winners = FastMap::default();
-        let mut names = FastMap::default();
+        let mut winners = SlimMap::default();
+        let mut names = SlimMap::default();
         let mut descriptors = Vec::new();
         for (name, definition) in predefined::descriptors() {
             names.insert(name.clone(), descriptors.len());

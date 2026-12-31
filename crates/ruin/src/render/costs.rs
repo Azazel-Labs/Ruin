@@ -200,7 +200,7 @@ impl FrameCosts {
     /// The costs by element, costliest first, `owners` naming the element each command draws for
     /// ([`Document::command_owners`](crate::document::Document::command_owners)).
     pub fn by_element(&self, owners: &[Option<NodeId>]) -> Vec<ElementCost> {
-        let mut at: FastMap<Option<NodeId>, usize> = FastMap::default();
+        let mut at: SlimMap<Option<NodeId>, usize> = SlimMap::default();
         let mut out: Vec<(ElementCost, [f64; KIND_NAMES.len()])> = Vec::new();
         for c in &self.commands {
             let node = owners.get(c.cmd as usize).copied().flatten();

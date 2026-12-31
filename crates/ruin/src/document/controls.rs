@@ -13,7 +13,7 @@
 
 use crate::Change;
 use crate::dom::{ElementState, NodeId};
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 use crate::document::Document;
 use crate::document::focus::{Key, KeyOutcome, User};
@@ -354,7 +354,7 @@ impl Document {
     }
 
     /// Every radio button that has a name, with its group (its `form` and name) and whether it's checked.
-    pub(crate) fn grouped_radios(&self) -> FastMap<NodeId, ((Option<NodeId>, &str), bool)> {
+    pub(crate) fn grouped_radios(&self) -> SlimMap<NodeId, ((Option<NodeId>, &str), bool)> {
         (self.controls.list.iter())
             .filter(|c| c.kind == Kind::Radio)
             .filter_map(|c| {

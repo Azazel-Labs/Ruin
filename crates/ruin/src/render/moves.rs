@@ -297,7 +297,7 @@ impl RenderCore {
             }
         };
         // Those that moved, and those inside them, in the order they were opened: each after the one it's in.
-        let mut now: FastMap<usize, Xf> = FastMap::default();
+        let mut now: SlimMap<usize, Xf> = SlimMap::default();
         let mut past = Vec::new();
         for k in moves[0].2..self.xf_info.len() {
             let info = &self.xf_info[k];

@@ -2,7 +2,7 @@
 //! Structural changes rebuild its order; unrelated paint/text changes reuse its resolved strings.
 use crate::document::generated::counters::Counted;
 use crate::dom::{Atoms, NodeId, Tree};
-use crate::hash::{FastMap, FastSet};
+use crate::hash::{FastSet, SlimMap};
 use crate::style::{
     Styles,
     computed::{ComputedStyle, Content, ContentPart, Display},
@@ -19,9 +19,9 @@ pub(crate) struct State {
     owners: Vec<NodeId>,
     nodes: Vec<(NodeId, Snapshot)>,
     steps: Vec<(usize, bool)>,
-    texts: FastMap<(NodeId, usize), String>,
+    texts: SlimMap<(NodeId, usize), String>,
     /// What a screen reader says in place of those that give it.
-    alternatives: FastMap<(NodeId, usize), String>,
+    alternatives: SlimMap<(NodeId, usize), String>,
     #[cfg(test)]
     pub evaluations: usize,
     #[cfg(test)]

@@ -1,5 +1,5 @@
 //! Document-wide layer order, built with the rule index, never per element.
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::style::StyleSheet;
 use std::sync::Arc;
 
@@ -24,15 +24,15 @@ impl Placement {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LayerOrder {
     ranks: Vec<Vec<u32>>,
-    keyframes: FastMap<Arc<str>, (usize, usize)>,
-    position_tries: FastMap<crate::style::anchor::AnchorName, (usize, usize)>,
+    keyframes: SlimMap<Arc<str>, (usize, usize)>,
+    position_tries: SlimMap<crate::style::anchor::AnchorName, (usize, usize)>,
 }
 
 impl LayerOrder {
     pub(crate) fn new(sheets: &[StyleSheet], media: &crate::style::media::Matches) -> Self {
         // One root per origin; anonymous nodes have no entry in the named lookup.
         let mut children = vec![Vec::new(); 3];
-        let mut named = FastMap::default();
+        let mut named = SlimMap::default();
         let mut local = Vec::new();
         for (si, sheet) in sheets.iter().enumerate() {
             let mut ids = vec![None; sheet.layers.len()];
@@ -78,11 +78,11 @@ impl LayerOrder {
                 .iter()
                 .map(|ids| ids.iter().map(|id| id.map_or(0, |id| ranks[id])).collect())
                 .collect(),
-            keyframes: FastMap::default(),
-            position_tries: FastMap::default(),
+            keyframes: SlimMap::default(),
+            position_tries: SlimMap::default(),
         };
         // Unlayered rules have the greatest rank, regardless of how many layers exist.
-        let mut winners = FastMap::default();
+        let mut winners = SlimMap::default();
         for (si, sheet) in sheets.iter().enumerate() {
             for (ki, frames) in sheet.keyframes.iter().enumerate() {
                 if !media.active(si, frames.media) {
@@ -95,7 +95,7 @@ impl LayerOrder {
                 }
             }
         }
-        let mut winners = FastMap::default();
+        let mut winners = SlimMap::default();
         for (si, sheet) in sheets.iter().enumerate() {
             for (ri, rule) in sheet.position_tries.iter().enumerate() {
                 if !media.active(si, rule.media) {

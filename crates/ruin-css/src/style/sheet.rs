@@ -217,7 +217,7 @@ fn parse_any_sheet(
     let mut container_groups = Vec::new();
     // The nesting writes a scope around each run of rules it splits: one rule is one scope.
     let mut scopes = Vec::new();
-    let mut scope_of = crate::hash::FastMap::default();
+    let mut scope_of = crate::hash::SlimMap::default();
     // Explicit stack: adversarial nesting must not consume the Rust call stack.
     let mut stack = Vec::new();
     let (mut imports, mut layer, mut media) = imports::Imports::start(place, &mut layers, &mut media_groups);

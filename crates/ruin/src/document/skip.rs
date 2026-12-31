@@ -151,7 +151,7 @@ type Shown = Option<Window>;
 
 /// What a [`Look`] keeps as it goes.
 struct Looking {
-    windows: FastMap<NodeId, Shown>,
+    windows: SlimMap<NodeId, Shown>,
     /// The last of those asked for: what's beside something is in the same.
     last: Option<(NodeId, Shown)>,
     slack: Slack,
@@ -178,7 +178,7 @@ impl Look<'_> {
         let before = turned.len();
         let was_on = std::mem::replace(&mut skips.on, true);
         let mut at = Looking {
-            windows: FastMap::default(),
+            windows: SlimMap::default(),
             last: None,
             slack: Slack {
                 room: f32::INFINITY,

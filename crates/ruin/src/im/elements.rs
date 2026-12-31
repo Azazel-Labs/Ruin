@@ -6,7 +6,7 @@ use std::panic::Location;
 use super::{Context, Kind, Problem, Response, Ui, hash_str, mix};
 use crate::document::Document;
 use crate::dom::markup::{BUILT, is_void};
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 /// A widget's style attribute when the page gave it declarations: the widget's own, and the page's after them.
 struct Styled {
@@ -29,7 +29,7 @@ impl Styled {
 /// The widgets with declarations from [`Ui::style`], by their slots: the others keep nothing for it.
 #[derive(Default)]
 pub(super) struct Styles {
-    of: FastMap<u32, Styled>,
+    of: SlimMap<u32, Styled>,
     /// What [`Ui::style`] gave the next widget.
     pub(super) pending: String,
 }

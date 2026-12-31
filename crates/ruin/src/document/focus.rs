@@ -4,7 +4,7 @@
 //! the second user's is; the same goes for `:active`, `:focus`, `:focus-visible` and `:focus-within`.
 
 use crate::dom::{ElementState, NodeId, NodeKind, USERS};
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::layout::Rect;
 use crate::style::computed::{ComputedStyle, ContentVisibility, Display, Position, Visibility};
 use crate::{Change, Modifiers};
@@ -672,7 +672,7 @@ impl Document {
         };
         let radios = self.grouped_radios();
         // The stop of each group of radio buttons so far, and whether it's checked.
-        let mut stops: FastMap<_, (bool, TabKey, NodeId)> = FastMap::default();
+        let mut stops: SlimMap<_, (bool, TabKey, NodeId)> = SlimMap::default();
         for (at, n) in self.tree.focus_order(root).enumerate() {
             if !matches!(self.tree.node(n).kind, NodeKind::Element(_)) {
                 continue;

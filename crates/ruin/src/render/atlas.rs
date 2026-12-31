@@ -642,7 +642,7 @@ pub(crate) struct ImageAtlas {
     /// The full builds in a row that drew from a quarter of it or less.
     idle: u32,
     /// Each image level's top-left texel (u in the low half, v in the high), by image id and level.
-    pub(crate) slots: FastMap<(u64, u32), u32>,
+    pub(crate) slots: SlimMap<(u64, u32), u32>,
     pub(crate) pending: Vec<ImagePending>,
     /// Whether the build being made may let pages go when it runs out of room: a full build's, which draws every
     /// image it needs (see [`ImageAtlas::evict`]).
@@ -657,7 +657,7 @@ impl ImageAtlas {
             limit,
             crowded: false,
             idle: 0,
-            slots: FastMap::default(),
+            slots: SlimMap::default(),
             pending: Vec::new(),
             may_evict: false,
             clears: 0,
@@ -806,28 +806,28 @@ pub(crate) struct Atlas {
     /// `pixels`. Kept from frame to frame for their room.
     pub(crate) pending: Vec<Pending>,
     pub(crate) pixels: Vec<u8>,
-    pub(crate) slots: FastMap<GlyphKey, Option<AtlasSlot>>,
+    pub(crate) slots: SlimMap<GlyphKey, Option<AtlasSlot>>,
     /// The glyphs last looked up, in a slot each by their glyph, subpixel offset and size, ahead of `slots`: a
     /// run of text asks for the same few again and again.
     pub(crate) recent: Box<[Option<Recent>; RECENT]>,
     /// The faces runs have drawn in since their tables were last started again, each with its index in `dense`.
-    pub(crate) faces: FastMap<FaceKey, u32>,
+    pub(crate) faces: SlimMap<FaceKey, u32>,
     /// The face last looked up in `faces`, and its index: runs side by side are mostly in one.
     pub(crate) last_face: Option<(FaceKey, usize)>,
     /// The faces' slots, looked up ahead of `recent` and `slots`. Kept when the atlas empties, to be filled
     /// again.
     pub(crate) dense: Vec<Pages>,
     /// Vector paths' masks, by [`vector::mask_key`].
-    pub(crate) paths: FastMap<MaskKey, Option<AtlasSlot>>,
+    pub(crate) paths: SlimMap<MaskKey, Option<AtlasSlot>>,
     /// The paths last looked up, ahead of `paths`, the oldest next to go: copies of an animation or an icon ask
     /// for the same few masks in turn.
     pub(crate) recent_paths: [Option<(MaskKey, Option<AtlasSlot>)>; RECENT_PATHS],
     pub(crate) next_recent_path: usize,
     /// Big paths' masks' tiles, by their slots' corners ([`AtlasSlot::uv`]).
-    pub(crate) tiles: FastMap<u32, Arc<MaskTiles>>,
+    pub(crate) tiles: SlimMap<u32, Arc<MaskTiles>>,
     /// Clip masks too big for the atlas at its limit, by key: how many pixels a side each of their texels covers
     /// (see [`Atlas::clip`]).
-    pub(crate) shrunk: FastMap<MaskKey, u32>,
+    pub(crate) shrunk: SlimMap<MaskKey, u32>,
     /// The fewest pixels a side a texel of a new clip mask covers: more than one where a page's masks fill the atlas
     /// at its limit (see [`SQUEEZES`]).
     pub(crate) clip_shrink: u32,
@@ -850,7 +850,7 @@ pub(crate) struct Atlas {
     pub(crate) textures: Textures,
     /// Glyphs' distance fields, by font, glyph, skew and stroke width/em: made once, they draw a glyph at any
     /// size, from the image atlas, which copies one in again after letting it go.
-    pub(crate) fields: FastMap<FieldKey, FieldImage>,
+    pub(crate) fields: SlimMap<FieldKey, FieldImage>,
     /// How many bytes `fields` hold, how many those not being drawn may, and how many there are when it next looks for
     /// such: a stroke whose width animates has another field for every width.
     pub(crate) field_bytes: usize,
@@ -889,16 +889,16 @@ impl Atlas {
             idle: 0,
             pending: Vec::new(),
             pixels: Vec::new(),
-            slots: FastMap::default(),
+            slots: SlimMap::default(),
             recent: Box::new([None; RECENT]),
-            faces: FastMap::default(),
+            faces: SlimMap::default(),
             last_face: None,
             dense: Vec::new(),
-            paths: FastMap::default(),
+            paths: SlimMap::default(),
             recent_paths: [None; RECENT_PATHS],
             next_recent_path: 0,
-            tiles: FastMap::default(),
-            shrunk: FastMap::default(),
+            tiles: SlimMap::default(),
+            shrunk: SlimMap::default(),
             clip_shrink: 1,
             stable_paths: true,
             may_evict: false,
@@ -908,7 +908,7 @@ impl Atlas {
             epoch: 0,
             images: ImageAtlas::new(atlas_side(textures.sheet_bytes() / 4, max)),
             textures,
-            fields: FastMap::default(),
+            fields: SlimMap::default(),
             field_bytes: 0,
             field_room: FIELD_ROOM,
             field_full: 0,

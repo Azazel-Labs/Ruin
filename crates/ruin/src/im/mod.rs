@@ -56,7 +56,7 @@ use crate::document::{
     AnimationEvent, CodeSite, Document, EditError, ElementState, Event, EventCursor, EventKind, FocusFrom, Key,
     Modifiers, NodeId, Rect, Template, TextInputHints, Translate, User,
 };
-use crate::hash::{FastHasher, FastMap, Packed};
+use crate::hash::{FastHasher, FastMap, Packed, SlimMap};
 
 mod basic;
 mod classes;
@@ -343,7 +343,7 @@ pub struct Context {
     free: Vec<u32>,
     by_id: FastMap<u64, u32>,
     /// Each widget's element and handle, and which they are.
-    by_node: FastMap<NodeId, (u32, u8)>,
+    by_node: SlimMap<NodeId, (u32, u8)>,
     stack: Vec<Open>,
     /// The memory of lists of widgets let go of, for a container that outgrows the room [`Kids`] has in place.
     pool: Vec<Vec<u32>>,
@@ -355,8 +355,8 @@ pub struct Context {
     cursor: EventCursor,
     /// The slots input landed on, to clear for the next frame.
     touched: Vec<u32>,
-    state: FastMap<u64, Stored>,
-    spin_controls: FastMap<NodeId, spin::State>,
+    state: SlimMap<u64, Stored>,
+    spin_controls: SlimMap<NodeId, spin::State>,
     windows: u32,
     /// The modal windows that are open, in the order they opened.
     modals: Vec<NodeId>,
@@ -401,9 +401,9 @@ pub struct Context {
     /// The id of a tree item the keys moved to last frame: it reports a click, so the selection follows.
     pending_select: Option<u64>,
     /// The text typed into each picker's search box, by its id.
-    filters: FastMap<u64, String>,
+    filters: SlimMap<u64, String>,
     /// How long the toasts have left, by the id of what shows them.
-    toasts: FastMap<u64, crate::components::ToastClock>,
+    toasts: SlimMap<u64, crate::components::ToastClock>,
     /// The next widget's icon, from [`Ui::icon`].
     pending_icon: String,
     /// The menu bars and menus being built, innermost last, by id, and whether each is a bar: whose open menu a
@@ -483,7 +483,7 @@ impl Context {
             slots: vec![root_slot],
             free: Vec::new(),
             by_id: FastMap::default(),
-            by_node: FastMap::default(),
+            by_node: SlimMap::default(),
             stack: Vec::new(),
             pool: Vec::new(),
             frame: 0,
@@ -491,8 +491,8 @@ impl Context {
             animations: Vec::new(),
             cursor: EventCursor::default(),
             touched: Vec::new(),
-            state: FastMap::default(),
-            spin_controls: FastMap::default(),
+            state: SlimMap::default(),
+            spin_controls: SlimMap::default(),
             windows: 0,
             modals: Vec::new(),
             popup_open: false,
@@ -522,8 +522,8 @@ impl Context {
             popups: 0,
             tree_depth: 0,
             pending_select: None,
-            filters: FastMap::default(),
-            toasts: FastMap::default(),
+            filters: SlimMap::default(),
+            toasts: SlimMap::default(),
             pending_icon: String::new(),
             menu_owners: Vec::new(),
             placed: Vec::new(),

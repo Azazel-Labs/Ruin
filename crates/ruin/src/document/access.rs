@@ -18,7 +18,7 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use crate::dom::{ElementState, NodeId, NodeKind};
-use crate::hash::{FastMap, FastSet};
+use crate::hash::{FastSet, SlimMap};
 use crate::layout::Rect;
 use crate::style::computed::{ContentVisibility, Visibility};
 
@@ -304,7 +304,7 @@ pub struct AccessNode {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AccessTree {
     nodes: Vec<AccessNode>,
-    index: FastMap<NodeId, u32>,
+    index: SlimMap<NodeId, u32>,
     focus: Option<NodeId>,
 }
 
@@ -603,7 +603,7 @@ impl Document {
             return;
         }
         let page = page.map(Arc::<str>::from);
-        let mut known: FastMap<NodeId, Option<Arc<str>>> = FastMap::default();
+        let mut known: SlimMap<NodeId, Option<Arc<str>>> = SlimMap::default();
         let root = self.tree.root();
         for n in &mut tree.nodes {
             // The page's is on its `<html>`.

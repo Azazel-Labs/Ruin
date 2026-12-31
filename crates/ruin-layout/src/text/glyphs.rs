@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use glyphux_gpu::glyphux::Segment;
 use glyphux_gpu::glyphux::io::font::{Font, FontScaling};
 
@@ -162,7 +162,7 @@ impl GlyphFont {
 #[derive(Clone, Debug, Default)]
 pub struct Glyphs {
     fonts: Vec<GlyphFont>,
-    outlines: FastMap<(FontId, u32), Outline>,
+    outlines: SlimMap<(FontId, u32), Outline>,
 }
 
 impl Glyphs {

@@ -6,7 +6,7 @@ use std::panic::{RefUnwindSafe, UnwindSafe};
 use std::sync::Arc;
 
 use crate::document::{Assembly, CapturedElement, FrameRecord, NO_ELEMENT, NodeId, PageCapture, Viewport};
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::paint::capture::set::{ListSet, ListSetBuilder};
 use crate::paint::capture::{CaptureError, Reader, Writer};
 use crate::paint::{Cmd, DisplayList};
@@ -180,9 +180,9 @@ pub(super) struct Keeper {
     kept: Kept,
     lists: ListSetBuilder,
     glyphs: Glyphs,
-    elements_at: FastMap<NodeId, u32>,
-    owners_at: FastMap<Vec<u32>, u32>,
-    words_at: FastMap<Arc<str>, u32>,
+    elements_at: SlimMap<NodeId, u32>,
+    owners_at: SlimMap<Vec<u32>, u32>,
+    words_at: SlimMap<Arc<str>, u32>,
     /// The last frame's list, by where it is, when no time changes what it draws.
     still: Option<(usize, u32, u32)>,
 }
@@ -201,9 +201,9 @@ impl Keeper {
             kept: Kept::default(),
             lists: ListSetBuilder::default(),
             glyphs,
-            elements_at: FastMap::default(),
-            owners_at: FastMap::default(),
-            words_at: FastMap::default(),
+            elements_at: SlimMap::default(),
+            owners_at: SlimMap::default(),
+            words_at: SlimMap::default(),
             still: None,
         }
     }

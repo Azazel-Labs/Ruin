@@ -11,7 +11,7 @@ use super::*;
 use crate::document::access::Role;
 use crate::document::snap::pick;
 use crate::dom::{ElementState, Side};
-use crate::hash::{FastMap, FastSet};
+use crate::hash::{FastMap, FastSet, SlimMap};
 use crate::style::computed::SnapAlign;
 use ruin_css::sort::Sort as _;
 
@@ -25,7 +25,7 @@ const PAGE: f32 = 0.875;
 const END: f32 = 0.5;
 
 /// Which way each scroll container was last scrolled, across and down.
-pub(crate) type Ways = FastMap<NodeId, [Option<Side>; 2]>;
+pub(crate) type Ways = SlimMap<NodeId, [Option<Side>; 2]>;
 /// Where every scroll container is, where those that glide are going, and which way each last went.
 pub(crate) type Scrolls = (FastMap<NodeId, (f32, f32)>, Vec<(NodeId, [f32; 2])>, Ways);
 

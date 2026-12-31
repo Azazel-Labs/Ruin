@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::dom::Side;
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::style::computed::{SnapAlign, WritingMode, scroll_sides};
 use crate::style::container::Containers;
 
@@ -22,7 +22,7 @@ pub(crate) struct Scrolling<'a> {
 impl Scrolling<'_> {
     /// Gives each of `containers` with `container-type: scroll-state` its answers in a layout.
     pub fn answer(&self, styles: &Styles, layout: &LayoutResult, containers: &mut Containers) {
-        let mut targets: FastMap<NodeId, [Option<NodeId>; 2]> = FastMap::default();
+        let mut targets: SlimMap<NodeId, [Option<NodeId>; 2]> = SlimMap::default();
         for (&n, c) in containers.iter_mut().filter(|(_, c)| c.container.scroll) {
             let Some(style) = styles.get(n) else { continue };
             if let Some((w, h)) = scroll_range_in(styles, layout, n) {

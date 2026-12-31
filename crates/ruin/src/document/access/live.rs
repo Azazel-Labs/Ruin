@@ -4,7 +4,7 @@
 //! that have neither: an engine that hands text to the system's speech, a console's narrator or a game's own.
 
 use crate::dom::NodeId;
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use ruin_css::sort::Sort as _;
 
 use crate::document::access::name::{collapse, push_words};
@@ -45,7 +45,7 @@ pub struct Announcement {
 #[derive(Debug, Default)]
 pub struct Announcer {
     started: bool,
-    said: FastMap<NodeId, Said>,
+    said: SlimMap<NodeId, Said>,
 }
 
 /// A piece of a live region's text, as it last was.
@@ -162,7 +162,7 @@ impl Announcer {
     /// Adds what went from regions that announce it, and keeps for later what went from ones that are busy.
     fn note_removed(
         &mut self,
-        gone: FastMap<NodeId, Said>,
+        gone: SlimMap<NodeId, Said>,
         tree: &AccessTree,
         busy: &[NodeId],
         out: &mut Vec<Announcement>,

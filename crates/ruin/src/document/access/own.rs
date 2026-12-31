@@ -8,7 +8,7 @@
 //! one can name element after element, each owning the next, and every reader goes down the tree a call for each level.
 
 use crate::dom::NodeId;
-use crate::hash::{FastMap, FastSet};
+use crate::hash::{FastSet, SlimMap};
 use crate::style::computed::Visibility;
 
 use crate::document::Document;
@@ -19,8 +19,8 @@ const DEEPEST: u32 = 128;
 /// Which elements of a page are owned by which: empty for a page without `aria-owns`.
 #[derive(Default)]
 pub(crate) struct Owned {
-    owner: FastMap<NodeId, NodeId>,
-    owns: FastMap<NodeId, Vec<NodeId>>,
+    owner: SlimMap<NodeId, NodeId>,
+    owns: SlimMap<NodeId, Vec<NodeId>>,
 }
 
 impl Owned {
@@ -50,7 +50,7 @@ impl Document {
         };
         // How many levels are in each element, at most: what's owned goes where it's counted, and isn't taken off where it
         // was.
-        let mut levels: FastMap<NodeId, u32> = FastMap::default();
+        let mut levels: SlimMap<NodeId, u32> = SlimMap::default();
         let all: Vec<NodeId> = self.tree.descendants(self.tree.root()).collect();
         for &n in all.iter().rev() {
             let own = levels.get(&n).copied().unwrap_or(0);

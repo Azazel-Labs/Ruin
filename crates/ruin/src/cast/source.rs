@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use crate::document::{AccessAction, Document, KeyOutcome, User};
 use crate::dom::{NodeId, NodeKind, Place, SourceId, Touch, Tree};
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::paint::Translate;
 
 use super::{Ask, Change, Step, attr_goes, pseudo_name, tag_goes};
@@ -30,8 +30,8 @@ pub struct Source {
     /// The sheets' text, as it was sent.
     css: Vec<String>,
     /// What the other end has.
-    sent: FastMap<NodeId, Sent>,
-    ids: FastMap<u32, NodeId>,
+    sent: SlimMap<NodeId, Sent>,
+    ids: SlimMap<u32, NodeId>,
     /// What was scrolled somewhere, which goes back by itself when what it holds shrinks.
     scrolled: Vec<NodeId>,
     /// What someone at the other end used: they hear what the page made of it, whether it changed or not.
@@ -353,7 +353,7 @@ impl Source {
                 continue;
             }
             // Where each child is there now: some have been moved out.
-            let places: FastMap<NodeId, usize> = s
+            let places: SlimMap<NodeId, usize> = s
                 .children
                 .iter()
                 .enumerate()
@@ -374,7 +374,7 @@ impl Source {
                     self.put(doc, parent, child, before[i], changes);
                 }
             }
-            let kept: FastMap<NodeId, ()> = want.iter().map(|&c| (c, ())).collect();
+            let kept: SlimMap<NodeId, ()> = want.iter().map(|&c| (c, ())).collect();
             gone.extend(
                 places
                     .into_iter()
@@ -542,7 +542,7 @@ impl State {
 }
 
 /// `node`, or the nearest above it that was sent.
-fn nearest(tree: &Tree, node: NodeId, sent: &FastMap<NodeId, Sent>) -> Option<NodeId> {
+fn nearest(tree: &Tree, node: NodeId, sent: &SlimMap<NodeId, Sent>) -> Option<NodeId> {
     tree.get(node)?;
     std::iter::once(node)
         .chain(tree.ancestors(node))

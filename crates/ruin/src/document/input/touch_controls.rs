@@ -24,7 +24,7 @@ use super::{Button, Gesture, Input, PadAxis, PadButton, Pointer, PointerKind, Re
 use crate::document::focus::{Key, User};
 use crate::document::{Document, ElementState, NodeId};
 use crate::dom::USERS;
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::style::property::Sample;
 
 pub use places::TouchPlace;
@@ -247,12 +247,12 @@ pub(crate) struct TouchControls {
     glides: Vec<Glide>,
     tapped: Option<Tapped>,
     /// What the controls that aren't at rest show, for the cascade.
-    shown: FastMap<NodeId, Arc<[Sample]>>,
+    shown: crate::hash::FastMap<NodeId, Arc<[Sample]>>,
     /// Whether players are moving the controls about, and the fingers that are.
     editing: bool,
     movers: Vec<places::Mover>,
     /// The controls that aren't where their page puts them, for the game to save and for the cascade.
-    placed: FastMap<NodeId, (places::Place, Arc<[Sample]>)>,
+    placed: SlimMap<NodeId, (places::Place, Arc<[Sample]>)>,
 }
 
 impl TouchControls {

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use super::{Boxes, Kind};
 use crate::flow::{AreaShape, FloatArea, NodeId, Rect as Edges, Size};
-use crate::hash::{FastHasher, FastMap};
+use crate::hash::{FastHasher, SlimMap};
 use crate::layout::Rect;
 use crate::layout::basic_shape::{self, circle, corner_radii, ellipse, inset_box, polygon_points};
 use crate::style::computed::{BasicShape, ComputedStyle, Float, FloatShape, ShapeBox, ShapeOutside};
@@ -119,7 +119,7 @@ pub(crate) struct FloatShapes {
     /// How closely images were looked at in the last layout.
     looked: Option<f32>,
     /// The shapes worked out, by a hash of what they were for.
-    made: FastMap<u64, Vec<Made>>,
+    made: SlimMap<u64, Vec<Made>>,
     /// How many there are of them, and how many there were when those no float had were last let go of.
     kept: (usize, usize),
     paths: Paths,

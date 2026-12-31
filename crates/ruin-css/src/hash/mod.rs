@@ -6,6 +6,7 @@
 
 mod few;
 pub use few::Few;
+pub mod map;
 mod names;
 pub(crate) use names::Names;
 mod packed;
@@ -18,7 +19,10 @@ pub use small_string::SmallString;
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 
-/// A [`HashMap`] with [`FastHasher`].
+/// A map with [`FastHasher`] that takes little code: see [`map`].
+pub type SlimMap<K, V> = map::Map<K, V>;
+/// A [`HashMap`] with [`FastHasher`]: for the few maps that are looked in for every element or widget, and for those that
+/// are in public fields.
 pub type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
 /// A [`HashSet`] with [`FastHasher`].
 pub type FastSet<K> = HashSet<K, BuildHasherDefault<FastHasher>>;
@@ -105,7 +109,7 @@ mod tests {
 
     #[test]
     fn maps_work() {
-        let mut m: FastMap<String, usize> = FastMap::default();
+        let mut m: SlimMap<String, usize> = SlimMap::default();
         for i in 0..1000 {
             m.insert(format!("key{i}"), i);
         }

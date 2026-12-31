@@ -361,7 +361,7 @@ pub fn layer_name(name: Option<&Arc<str>>) -> Option<&Arc<str>> {
 #[derive(Default)]
 pub(super) struct Layers {
     pub layers: Vec<Layer>,
-    named: crate::hash::FastMap<(Option<u32>, Arc<str>), u32>,
+    named: crate::hash::SlimMap<(Option<u32>, Arc<str>), u32>,
     pub declarations: Vec<LayerDeclaration>,
 }
 

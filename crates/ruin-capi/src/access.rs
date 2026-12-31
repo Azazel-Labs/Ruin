@@ -14,7 +14,7 @@
 #![cfg_attr(abi, values(RuinAccessAction = RUIN_ACCESS_ACTION_*))]
 #![cfg_attr(abi, flags(RuinAccessStates = RUIN_ACCESS_STATE_*, RuinAccessCan = RUIN_ACCESS_CAN_*))]
 
-use ruin::hash::FastMap;
+use ruin::hash::SlimMap;
 use ruin::{AccessAction, AccessNode, AccessRevision, AccessTree, Announcer, Live, NodeId, Role, TablePlace, Toggled};
 
 use crate::document::{RUIN_NO_NODE, RUIN_OUTCOME_IGNORED, RuinDocument, RuinNode, handle_of, outcome};
@@ -415,7 +415,7 @@ impl Feed {
                     let changes = tree.changes(&before);
                     self.removed.extend(changes.removed.iter().copied().map(handle_of));
                     if was == scale {
-                        let at: FastMap<NodeId, u32> = tree.iter().map(|n| n.node).zip(0..).collect();
+                        let at: SlimMap<NodeId, u32> = tree.iter().map(|n| n.node).zip(0..).collect();
                         self.changed.extend(changes.changed.iter().filter_map(|n| at.get(n)));
                     } else {
                         // Every place is another in target pixels.
@@ -467,7 +467,7 @@ impl Feed {
             }
         }
         let mut strings = strings.done();
-        let mut at: FastMap<NodeId, u32> = FastMap::default();
+        let mut at: SlimMap<NodeId, u32> = SlimMap::default();
         self.nodes.clear();
         self.controls.clear();
         for (i, n) in tree.iter().enumerate() {

@@ -8,7 +8,7 @@ use crate::style::font_face::{FaceMetrics, FaceStyle, FontFaceRule, FontSource};
 #[derive(Default)]
 pub(crate) struct WebFonts {
     /// Each file read, by the address naming it: its font's bytes, or why it can't be one.
-    files: FastMap<String, Result<Arc<Vec<u8>>, String>>,
+    files: SlimMap<String, Result<Arc<Vec<u8>>, String>>,
     /// The faces added to the engine, as the rules made them, so a rule seen again adds nothing.
     added: Vec<Face>,
 }

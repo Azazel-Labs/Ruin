@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use crate::dom::{Atoms, NodeId, Span, Tree};
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::style::StyleSheet;
 use crate::style::selector::{
     Compound, MatchAtoms, PseudoElement, Selector, SelectorError, matches_scoped, parse_list,
@@ -104,7 +104,7 @@ type Roots = Arc<[(NodeId, u32)]>;
 /// The scopes found so far, in a pass over a tree that doesn't change.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Memo {
-    found: FastMap<(u32, u32, NodeId), Roots>,
+    found: SlimMap<(u32, u32, NodeId), Roots>,
 }
 
 impl Memo {

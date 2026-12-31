@@ -116,7 +116,7 @@ impl Gliders {
         // From the outside in: a box goes along with those that hold it.
         let mut order: Vec<&Place> = after.0.iter().collect();
         order.order_by_key(|p| p.depth);
-        let mut now: FastMap<NodeId, [f32; 4]> = FastMap::default();
+        let mut now: SlimMap<NodeId, [f32; 4]> = SlimMap::default();
         let mut started: Vec<Track> = Vec::new();
         let mut gone: Vec<NodeId> = Vec::new();
         for p in order {

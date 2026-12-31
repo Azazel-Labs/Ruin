@@ -53,7 +53,7 @@ use std::hash::Hasher as _;
 use std::sync::Arc;
 
 use crate::dom::{Atom, Diagnostic, Source};
-use crate::hash::{FastHasher, FastMap, Packed};
+use crate::hash::{FastHasher, FastMap, Packed, SlimMap};
 
 use crate::Change;
 use crate::document::edit::intern_lowercase;
@@ -197,7 +197,7 @@ pub struct Reconciler {
     changed: bool,
     /// The files and functions of places, each once, and where each is.
     names: Vec<Arc<str>>,
-    name_ids: FastMap<Arc<str>, u32>,
+    name_ids: SlimMap<Arc<str>, u32>,
     problems: Vec<Diagnostic>,
 }
 
@@ -267,7 +267,7 @@ impl Reconciler {
             build: 0,
             changed: false,
             names: vec!["".into()],
-            name_ids: FastMap::default(),
+            name_ids: SlimMap::default(),
             problems: Vec::new(),
         }
     }
@@ -392,7 +392,7 @@ impl Reconciler {
                 .filter(|&s| self.slots[s as usize].seen != self.build);
             o.next.extend(rest);
             // In the order they're in the page.
-            let places: FastMap<NodeId, usize> = doc
+            let places: SlimMap<NodeId, usize> = doc
                 .tree()
                 .children(self.slots[o.slot as usize].node)
                 .enumerate()

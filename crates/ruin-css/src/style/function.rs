@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use crate::dom::{Diagnostic, SourceId, Span};
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::style::container::Group;
 
 use crate::style::property::{Invalid, Syntax, SyntaxError};
@@ -64,9 +64,9 @@ impl Function {
 /// don't hold.
 #[derive(Clone, Debug, Default)]
 pub struct Functions {
-    by_name: FastMap<Arc<str>, Function>,
+    by_name: SlimMap<Arc<str>, Function>,
     /// The `@container` groups of the sheet each one with some in its body is from.
-    containers: FastMap<Arc<str>, Arc<[Group]>>,
+    containers: SlimMap<Arc<str>, Arc<[Group]>>,
 }
 
 impl Functions {
@@ -78,7 +78,7 @@ impl Functions {
         if sheets.iter().all(|s| s.functions.is_empty()) {
             return Arc::default();
         }
-        let mut winners: FastMap<Arc<str>, _> = FastMap::default();
+        let mut winners: SlimMap<Arc<str>, _> = SlimMap::default();
         for (si, sheet) in sheets.iter().enumerate() {
             for (fi, f) in sheet.functions.iter().enumerate() {
                 if !media.active(si, f.media) {
@@ -90,7 +90,7 @@ impl Functions {
                 }
             }
         }
-        let mut containers = FastMap::default();
+        let mut containers = SlimMap::default();
         let by_name = winners
             .into_iter()
             .map(|(name, (_, (si, fi)))| {

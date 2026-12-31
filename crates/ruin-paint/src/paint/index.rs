@@ -67,7 +67,7 @@ pub struct PaintIndex {
     /// The glyphs a patch draws, kept for the next.
     pub(crate) patch_glyphs: Vec<GlyphPos>,
     /// Svg elements' parsed attributes, and the build that last used them.
-    pub(crate) svg: FastMap<NodeId, svg::Parsed>,
+    pub(crate) svg: SlimMap<NodeId, svg::Parsed>,
     pub(crate) svg_gen: u32,
     /// Working memory for drawing animations, kept between builds.
     pub(crate) lottie: lottie::Scratch,
@@ -80,7 +80,7 @@ pub struct PaintIndex {
     /// Each svg element's shapes, for hit testing, as it last drew them: where each [`Cmd::Path`] of a shape is in
     /// the svg box's content (counted from its start, so it holds where the list moves the box), and the element
     /// it's hit as, in drawing order.
-    pub(crate) svg_shapes: FastMap<NodeId, Vec<(u32, NodeId)>>,
+    pub(crate) svg_shapes: SlimMap<NodeId, Vec<(u32, NodeId)>>,
     /// Parallel to `texts`: the box of the group each text is drawn in (or [`NO_CMD`]), and whether its
     /// container may cut it short with an ellipsis (so its width counts, see [`Builder::cut_limit`]).
     pub(crate) text_space: Vec<(u32, bool)>,

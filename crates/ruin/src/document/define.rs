@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use crate::dom::{Atom, NodeId};
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::style::Origin;
 
 use crate::document::Document;
@@ -201,7 +201,7 @@ pub(crate) struct Definition {
 /// The app's definitions, by tag.
 #[derive(Default)]
 pub(crate) struct Definitions {
-    by_tag: FastMap<Atom, Definition>,
+    by_tag: SlimMap<Atom, Definition>,
     /// Whether any definition has a behavior, so input looks for one only then.
     behaviors: bool,
 }

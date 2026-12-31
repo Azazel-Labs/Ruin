@@ -1,7 +1,7 @@
 //! Reading the layout out into items, in paint order, and reading it again after an update.
 
 use super::*;
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use ruin_css::sort::Sort as _;
 
 pub(crate) mod phases;
@@ -85,16 +85,16 @@ pub(crate) struct Lift {
 pub(crate) struct Claims {
     /// Those each stacking context draws, until it's read, with where the border box each is placed against starts on
     /// the page.
-    by: FastMap<crate::flow::NodeId, Vec<Placed>>,
+    by: SlimMap<crate::flow::NodeId, Vec<Placed>>,
     /// Every one of those.
-    boxes: FastMap<crate::flow::NodeId, ()>,
+    boxes: SlimMap<crate::flow::NodeId, ()>,
     /// The stacking contexts they're in, up to what they're placed against.
-    raised: FastMap<crate::flow::NodeId, ()>,
+    raised: SlimMap<crate::flow::NodeId, ()>,
     /// The out-of-flow boxes that fade with one they aren't drawn in (see [`LayoutResult::faded_with`]).
-    apart: FastMap<crate::flow::NodeId, ()>,
+    apart: SlimMap<crate::flow::NodeId, ()>,
     /// The first box in each box that's drawn among the positioned ones of a box further out, and the box that one is
     /// placed against.
-    left: FastMap<crate::flow::NodeId, (crate::flow::NodeId, crate::flow::NodeId)>,
+    left: SlimMap<crate::flow::NodeId, (crate::flow::NodeId, crate::flow::NodeId)>,
 }
 
 /// Why a box is read among those of another (see [`Walk::collect`]).
@@ -703,7 +703,7 @@ impl Walk<'_> {
     /// Notes `child`, placed against `node`, as left by the boxes it's in up to `by`, which draws it: not when a
     /// `z-index` puts it over or under all the positioned boxes there.
     fn leaves_boxes(&mut self, child: crate::flow::NodeId, node: crate::flow::NodeId, by: crate::flow::NodeId) {
-        use std::collections::hash_map::Entry;
+        use crate::hash::map::Entry;
         let boxes = self.boxes;
         let (Kind::Element(dom) | Kind::TextBox(dom, _)) = boxes.kind(child) else {
             return;

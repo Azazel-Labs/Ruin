@@ -29,7 +29,7 @@ const BIG: f32 = (256 * 256) as f32;
 pub(crate) struct Letters {
     pub(crate) jobs: Pool,
     /// Those the build hasn't come to.
-    drawn: FastMap<GlyphKey, GlyphMask>,
+    drawn: SlimMap<GlyphKey, GlyphMask>,
     /// Those to draw.
     wanted: Vec<Letter>,
     /// About how many texels `wanted` has.
@@ -85,7 +85,7 @@ impl Letters {
 
     /// Lets go of everything, once the page is built.
     pub(crate) fn done(&mut self) {
-        self.drawn = FastMap::default();
+        self.drawn = SlimMap::default();
         self.wanted = Vec::new();
         self.wanted_fields = Vec::new();
         self.seen = Vec::new();

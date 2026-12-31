@@ -7,7 +7,7 @@
 use std::cell::Cell;
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
 
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 use crate::style::token::{Tok, lowercase};
 use crate::style::values::{Input, Length};
@@ -17,7 +17,7 @@ use crate::style::values::{Input, Length};
 pub struct AnchorName(u32);
 
 /// The names interned, by name and by number.
-type Names = (FastMap<Box<str>, u32>, Vec<&'static str>);
+type Names = (SlimMap<Box<str>, u32>, Vec<&'static str>);
 
 static NAMES: LazyLock<Mutex<Names>> = LazyLock::new(Mutex::default);
 

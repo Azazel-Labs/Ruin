@@ -490,7 +490,7 @@ impl Animation {
         // Each font's choice in the engine, its skew when the engine slants it, chosen when a document needs it.
         let mut chosen: Vec<Option<(FontId, f32)>> = vec![None; self.fonts.len()];
         // The outlines of clusters of one glyph, slanted or not, shared by every document.
-        let mut paths: FastMap<(FontId, u32, bool), Option<Arc<Path>>> = FastMap::default();
+        let mut paths: SlimMap<(FontId, u32, bool), Option<Arc<Path>>> = SlimMap::default();
         let mut set = false;
         let fonts = &mut self.fonts;
         for l in self.layers.iter_mut().chain(self.comps.values_mut().flatten()) {
@@ -550,7 +550,7 @@ fn shape(
     font: FontId,
     skew: f32,
     engine: &mut TextEngine,
-    paths: &mut FastMap<(FontId, u32, bool), Option<Arc<Path>>>,
+    paths: &mut SlimMap<(FontId, u32, bool), Option<Arc<Path>>>,
     warnings: &mut Vec<String>,
 ) -> Vec<Cluster> {
     let params = ParagraphParams {

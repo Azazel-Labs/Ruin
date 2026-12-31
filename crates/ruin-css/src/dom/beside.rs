@@ -5,7 +5,7 @@
 
 use super::Dirty;
 use super::tree::{Children, NodeId, Tree};
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 /// Which way a scroll button scrolls, on the page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,11 +71,11 @@ impl Beside {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Parts {
     /// By scroll container.
-    beside: FastMap<NodeId, Beside>,
+    beside: SlimMap<NodeId, Beside>,
     /// The scroll container each box is of, and the element each marker is of.
-    origin: FastMap<NodeId, NodeId>,
+    origin: SlimMap<NodeId, NodeId>,
     /// Elements' markers.
-    markers: FastMap<NodeId, NodeId>,
+    markers: SlimMap<NodeId, NodeId>,
     /// Those made since the last frame, which nothing has shown yet.
     new: Vec<NodeId>,
 }

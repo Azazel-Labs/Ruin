@@ -6,7 +6,7 @@ use std::fmt;
 use std::num::NonZeroU32;
 use std::panic::Location;
 
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 /// A place in code: a file, a line and a column, and the function when the language says (C's `__func__`).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -68,7 +68,7 @@ impl SiteId {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Sites {
     list: Vec<CodeSite>,
-    ids: FastMap<CodeSite, SiteId>,
+    ids: SlimMap<CodeSite, SiteId>,
     /// By slot index; shorter than the tree when its last slots have none.
     of: Vec<Option<SiteId>>,
 }

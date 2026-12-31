@@ -275,7 +275,7 @@ impl ClipShape {
 }
 
 /// Glyphs' distance fields and how many of their texels an em is, by font, glyph, skew and stroke width/em.
-pub(crate) type Fields = FastMap<(FontId, u32, u32, u32), LetterField>;
+pub(crate) type Fields = SlimMap<(FontId, u32, u32, u32), LetterField>;
 
 /// A letter's distance field, as it's drawn.
 #[derive(Clone)]
@@ -309,8 +309,8 @@ pub(crate) struct Raster {
     /// The transforms open, outermost first; the page's identity is always at the bottom.
     pub(crate) xfs: Vec<Xf>,
     /// Glyph and path masks drawn before, shared with the rasters drawing bands of the page ([`band`]).
-    pub(crate) glyphs: Arc<FastMap<GlyphMaskKey, GlyphMask>>,
-    pub(crate) paths: Arc<FastMap<vector::MaskKey, GlyphMask>>,
+    pub(crate) glyphs: Arc<SlimMap<GlyphMaskKey, GlyphMask>>,
+    pub(crate) paths: Arc<SlimMap<vector::MaskKey, GlyphMask>>,
     pub(crate) cuts: Cuts,
     /// Glyphs' distance fields: big and scaled text.
     pub(crate) fields: Arc<Fields>,

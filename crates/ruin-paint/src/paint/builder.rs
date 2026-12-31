@@ -21,7 +21,7 @@ pub(crate) struct Builder<'a> {
     /// Working memory for laying out svg text.
     pub(crate) svg_text: svg::TextScratch,
     /// Svg elements' parsed attributes.
-    pub(crate) svg: FastMap<NodeId, svg::Parsed>,
+    pub(crate) svg: SlimMap<NodeId, svg::Parsed>,
     /// Which build this is, for dropping what a rebuild didn't use from `svg`.
     pub(crate) svg_gen: u32,
     pub(crate) styles: &'a Styles,
@@ -48,7 +48,7 @@ pub(crate) struct Builder<'a> {
     /// The boxes whose drawing reads an element outside their own svg (a used symbol, a clip path, a gradient).
     pub(crate) readers: Vec<NodeId>,
     /// Each svg's shapes, for hit testing: see [`PaintIndex::svg_shapes`].
-    pub(crate) svg_shapes: FastMap<NodeId, Vec<(u32, NodeId)>>,
+    pub(crate) svg_shapes: SlimMap<NodeId, Vec<(u32, NodeId)>>,
     /// While an svg draws, where its drawing starts in `cmds`, and the element its shapes are hit as when it's
     /// not themselves (the outermost `use` they're drawn through); `None` while a mask draws, whose shapes aren't
     /// hit.

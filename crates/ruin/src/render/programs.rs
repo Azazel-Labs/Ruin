@@ -73,8 +73,8 @@ impl Cut<'_> {
 /// The programs of the last full build and of the patches since, and those let go of next, unless they're drawn again.
 #[derive(Default)]
 pub(crate) struct Programs {
-    now: FastMap<Key, Made>,
-    last: FastMap<Key, Made>,
+    now: SlimMap<Key, Made>,
+    last: SlimMap<Key, Made>,
     building: bool,
     /// The stops of those in `now`: the full build's, and those patches made.
     built: usize,

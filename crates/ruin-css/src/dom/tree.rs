@@ -17,7 +17,7 @@ use crate::dom::atom::{Atom, Atoms};
 use crate::dom::diag::{SourceId, Span};
 use crate::dom::site::{CodeSite, SiteId, Sites};
 use crate::dom::touched::{Place, Touch, Touched};
-use crate::hash::{FastMap, Few, Packed, SmallString};
+use crate::hash::{Few, Packed, SlimMap, SmallString};
 
 /// A node's address in a [`Tree`]. Its generation is never zero, so an `Option<NodeId>` is no bigger. Ids order by
 /// index, then generation.
@@ -471,18 +471,18 @@ pub struct Tree {
     elements: usize,
     /// Elements' generated boxes, `::before`, `::after`, `::marker` and `::backdrop`: nodes whose parent is the element without being
     /// among its children, so the document's own structure never has them (see [`Tree::rendered`]).
-    generated: FastMap<NodeId, [Option<NodeId>; GENERATED]>,
+    generated: SlimMap<NodeId, [Option<NodeId>; GENERATED]>,
     /// Scroll containers' boxes beside them, and the markers in those ([`Tree::beside`]): nothing until one has some.
     pub(super) parts: super::beside::Parts,
     /// The boxes in elements that show what was taken out of them, on its way out: generated boxes too, rendered after
     /// the rest ([`Tree::leaving`]).
-    pub(super) leaving: FastMap<NodeId, Vec<NodeId>>,
+    pub(super) leaving: SlimMap<NodeId, Vec<NodeId>>,
     /// What the `::first-letter` boxes among them come before, by the element each is in: [`Tree::set_first_letter`].
-    pub(super) letters: FastMap<NodeId, Letter>,
+    pub(super) letters: SlimMap<NodeId, Letter>,
     /// Where code built nodes ([`Tree::site`]): nothing until a site is set.
     sites: Sites,
     /// Elements' custom states, as `:state()` matches them ([`Tree::custom_states`]): nothing until one is set.
-    pub(crate) states: FastMap<NodeId, Packed<Atom, 2>>,
+    pub(crate) states: SlimMap<NodeId, Packed<Atom, 2>>,
     /// The elements over the page and their places there ([`Tree::top_layer`]), from the lowest.
     top_layer: Vec<(NodeId, u32)>,
     /// The page's own language ([`Tree::language`]).
@@ -490,7 +490,7 @@ pub struct Tree {
     /// The tags the app defined ([`Tree::is_defined`]), for `:defined`.
     defined: Vec<Atom>,
     /// The elements a definition has filled in ([`Tree::is_upgraded`]): nothing until one is.
-    upgraded: FastMap<NodeId, ()>,
+    upgraded: SlimMap<NodeId, ()>,
     /// The nodes that changed, once something watches ([`Tree::watch`]).
     touched: Touched,
 }
@@ -523,15 +523,15 @@ impl Tree {
             },
             len: 0,
             elements: 0,
-            generated: FastMap::default(),
+            generated: SlimMap::default(),
             parts: super::beside::Parts::default(),
-            leaving: FastMap::default(),
-            letters: FastMap::default(),
-            states: FastMap::default(),
+            leaving: SlimMap::default(),
+            letters: SlimMap::default(),
+            states: SlimMap::default(),
             top_layer: Vec::new(),
             language: None,
             defined: Vec::new(),
-            upgraded: FastMap::default(),
+            upgraded: SlimMap::default(),
             sites: Sites::default(),
             touched: Touched::default(),
         };

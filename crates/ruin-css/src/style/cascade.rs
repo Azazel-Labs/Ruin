@@ -27,7 +27,7 @@ pub(crate) use functions::check_light_dark;
 pub use highlight::{HighlightKind, HighlightStyle, highlight_styles};
 pub(crate) use resolve::*;
 
-use crate::hash::{FastHasher, FastMap, FastSet};
+use crate::hash::{FastHasher, FastMap, FastSet, SlimMap};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -105,7 +105,7 @@ pub struct RuleIndex {
     ancestor_ids: FastSet<Atom>,
     ancestor_attrs: FastSet<Atom>,
     ancestor_states: bool,
-    sibling_features: FastMap<Feature, SiblingRestyle>,
+    sibling_features: SlimMap<Feature, SiblingRestyle>,
     /// Whether any selector tests where an element is among its siblings (`:first-child` and the like), and
     /// whether one tests it of an element's ancestor (`li:nth-child(odd) span`) rather than of the element.
     positional: bool,
@@ -175,7 +175,7 @@ impl Default for RuleIndex {
             ancestor_ids: FastSet::default(),
             ancestor_attrs: FastSet::default(),
             ancestor_states: false,
-            sibling_features: FastMap::default(),
+            sibling_features: SlimMap::default(),
             positional: false,
             positional_ancestors: false,
             reads_children: false,
@@ -670,7 +670,7 @@ struct Scratch {
     /// table had `len` names.
     known: Option<KnownAtoms>,
     /// See [`Work`].
-    vars: FastMap<VarKey, Resolved>,
+    vars: SlimMap<VarKey, Resolved>,
     /// Whether one of `vars` was worked out with an `if()` or an `@function`, whose answers are of the rules and the
     /// environment: they're kept as long as `epoch` is.
     called: bool,

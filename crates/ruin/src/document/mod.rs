@@ -228,7 +228,7 @@ use transition::*;
 use tree::*;
 
 use crate::dom::{Atom, Atoms, Attr, NodeKind, StyleLink, Tree, diag, json};
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::paint::lottie::Animation;
 use crate::paint::{Media, PaintIndex, ParamRamp, Playing};
 use crate::style::computed::{PointerEvents, Visibility, WindowDrag};
@@ -328,7 +328,7 @@ pub struct Document {
     /// Where to restyle from at the next update.
     restyle: Vec<RestyleRoot>,
     /// Where each of `restyle`'s nodes is in it, so marking a node again is a lookup, not a search.
-    restyle_at: FastMap<NodeId, u32>,
+    restyle_at: SlimMap<NodeId, u32>,
     /// Text nodes whose text changed since the last update.
     texts_changed: Vec<NodeId>,
     /// Svg and lottie elements whose drawing changed with an attribute, an animation or the clock.
@@ -338,15 +338,15 @@ pub struct Document {
     /// Elements moved by [`Document::set_translate`] since the last update.
     translated: Vec<NodeId>,
     /// Labels pinned to points in 3D views ([`Document::pin3d`]), each update moving them where theirs are seen.
-    pins: FastMap<NodeId, views3d::Pin>,
+    pins: SlimMap<NodeId, views3d::Pin>,
     /// The labels among them that make room for each other.
-    pin_ranks: FastMap<NodeId, views3d::PinRank>,
+    pin_ranks: SlimMap<NodeId, views3d::PinRank>,
     /// What 3D views' cameras keep in view ([`Document::fit_camera3d`]), by view.
-    fits: FastMap<NodeId, views3d::Fitted>,
+    fits: SlimMap<NodeId, views3d::Fitted>,
     /// Users' holds on 3D views' cameras ([`Document::orbit3d`]).
-    orbits: FastMap<(NodeId, User), orbit3d::Hold>,
+    orbits: SlimMap<(NodeId, User), orbit3d::Hold>,
     /// The scenes 3D views show ([`Document::scene3d_mut`]), by view.
-    scenes: FastMap<NodeId, scenes3d::SceneSlot>,
+    scenes: SlimMap<NodeId, scenes3d::SceneSlot>,
     /// Boxes to paint again whole with nothing else about them changed: those whose background image was set or
     /// removed since the last update.
     repainted: Vec<NodeId>,

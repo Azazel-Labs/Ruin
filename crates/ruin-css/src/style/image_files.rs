@@ -9,7 +9,7 @@ use super::props::{self, Decl, ShapeDecl};
 use super::sheet::{Declaration, StyleSheet};
 use super::token::{Tok, Token, name_eq, name_value, tokenize, unescape};
 use super::values::BgImage;
-use crate::hash::{FastMap, FastSet};
+use crate::hash::{FastSet, SlimMap};
 
 /// Whether CSS text may name an image file.
 pub fn may_name(css: &str) -> bool {
@@ -20,7 +20,7 @@ pub fn may_name(css: &str) -> bool {
 pub struct Named {
     /// Whether an image file may be named through one. On most pages none is, and there's nothing in `values`.
     any: bool,
-    values: FastMap<Arc<str>, Vec<Arc<str>>>,
+    values: SlimMap<Arc<str>, Vec<Arc<str>>>,
 }
 
 impl Named {
@@ -62,7 +62,7 @@ impl Named {
         let set = |d: &Declaration| matches!(&d.decl, Decl::Pending { value, .. } if value.contains("image-set("));
         let mut any = declarations().any(set);
         each(&mut |_, value| any |= may_name(value));
-        let mut values = FastMap::<_, Vec<_>>::default();
+        let mut values = SlimMap::<_, Vec<_>>::default();
         if any {
             each(&mut |name, value| values.entry(name.clone()).or_default().push(value.clone()));
         }
@@ -78,7 +78,7 @@ impl Named {
     pub fn files(&self) -> Files<'_> {
         Files {
             named: self,
-            seen: FastMap::default(),
+            seen: SlimMap::default(),
         }
     }
 }
@@ -99,7 +99,7 @@ enum Use {
 pub struct Files<'n> {
     named: &'n Named,
     /// What was read, for the sheet of what uses it.
-    seen: FastMap<(Option<Arc<str>>, Use), Seen>,
+    seen: SlimMap<(Option<Arc<str>>, Use), Seen>,
 }
 
 impl Files<'_> {

@@ -7,7 +7,7 @@ use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
 use crate::dom::{Atom, Diagnostic, NodeId, Tree};
-use crate::hash::{FastMap, FastSet};
+use crate::hash::{FastSet, SlimMap};
 use crate::layout::LayoutResult;
 use crate::paint::Highlight;
 use crate::style::computed::{
@@ -53,7 +53,7 @@ pub(crate) struct TextMarks {
     /// How many there have been.
     count: u64,
     /// Those of names, which may have one before they have text. A name without is of 0.
-    priorities: FastMap<Atom, i32>,
+    priorities: SlimMap<Atom, i32>,
 }
 
 impl TextMarks {
@@ -279,7 +279,7 @@ pub(crate) fn highlights(
         wanted.extend(nodes.filter(|&w| seen.insert(w)));
     }
     let found = highlight_styles(input, styles, &wanted, diagnostics);
-    let found: FastMap<(HighlightKind, NodeId), HighlightStyle> = wanted.into_iter().zip(found).collect();
+    let found: SlimMap<(HighlightKind, NodeId), HighlightStyle> = wanted.into_iter().zip(found).collect();
     let mut now: Vec<Highlight> = Vec::new();
     for l in &lit {
         let first = now.len();

@@ -47,7 +47,7 @@ pub(crate) use scroll::shift;
 pub(crate) use span::Whole;
 pub(crate) use span::interior;
 
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 use crate::style::computed::BlendMode;
 use crate::style::corner;

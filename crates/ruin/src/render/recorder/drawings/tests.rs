@@ -44,7 +44,7 @@ fn recount(d: &Drawings) -> usize {
             lists.push(&h.drawing);
         }
     }
-    let mut paths = FastMap::default();
+    let mut paths = SlimMap::default();
     for cmd in lists.iter().flat_map(|l| &l.list.cmds) {
         if let Cmd::Path { path, .. } = cmd {
             paths.insert(Arc::as_ptr(path), size_of_val(path.segs()));

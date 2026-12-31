@@ -10,7 +10,7 @@ use std::any::Any;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::dom::{Atom, Atoms, Diagnostic, Severity, SourceId, Span};
-use crate::hash::{FastMap, FastSet, Few, Packed, Rare, SmallString};
+use crate::hash::{FastSet, Few, Packed, Rare, SlimMap, SmallString};
 
 /// A type that a parsed page or sheet holds.
 pub(crate) trait Wire: Sized {
@@ -26,7 +26,7 @@ pub(crate) struct Writer<'a> {
     pub(super) extra: String,
     /// Where each string is, in `text` and then `extra`, in the order they were first written.
     pub(super) places: Vec<(usize, usize)>,
-    ids: FastMap<Box<str>, usize>,
+    ids: SlimMap<Box<str>, usize>,
     /// Where the last string was found: the next is most often right after it.
     near: usize,
     /// Where the last span started: the next is written from there.
@@ -34,7 +34,7 @@ pub(crate) struct Writer<'a> {
     /// What it was given that a parsed sheet never has.
     pub(super) refused: Option<&'static str>,
     /// The values that others share, by address, and the order they were written in ([`write_chain`]).
-    kept: FastMap<usize, usize>,
+    kept: SlimMap<usize, usize>,
 }
 
 impl<'a> Writer<'a> {
@@ -44,11 +44,11 @@ impl<'a> Writer<'a> {
             text,
             extra: String::new(),
             places: Vec::new(),
-            ids: FastMap::default(),
+            ids: SlimMap::default(),
             near: 0,
             span: 0,
             refused: None,
-            kept: FastMap::default(),
+            kept: SlimMap::default(),
         }
     }
 

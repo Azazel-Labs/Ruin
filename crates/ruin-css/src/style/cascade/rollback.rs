@@ -33,7 +33,7 @@ pub(super) fn rollback(declarations: &mut Vec<ScopedDecl>) {
         /// The rules that say `revert-rule`: an important declaration's rule has its others further down.
         rules: Vec<u32>,
     }
-    let mut selected: FastMap<Arc<str>, Selection> = FastMap::default();
+    let mut selected: SlimMap<Arc<str>, Selection> = SlimMap::default();
     for d in declarations.iter() {
         if matches!(
             d.decl,

@@ -16,7 +16,7 @@ use crate::sort::Sort as _;
 use std::sync::Arc;
 
 use crate::dom::NodeId;
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 pub(crate) use rule::rule;
 pub use syntax::{Component, Multiplier, SUPPORTED, Syntax, SyntaxError, Term};
@@ -114,7 +114,7 @@ pub struct Rule {
 /// then source order), under the host's.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Registry {
-    by_name: FastMap<Arc<str>, Arc<Registration>>,
+    by_name: SlimMap<Arc<str>, Arc<Registration>>,
     /// In order of name, so what's worked out from them is the same from run to run.
     list: Vec<Arc<Registration>>,
 }
@@ -129,7 +129,7 @@ impl Registry {
         if host.is_empty() && sheets.iter().all(|s| s.properties.is_empty()) {
             return Arc::default();
         }
-        let mut winners: FastMap<Arc<str>, (_, Arc<Registration>)> = FastMap::default();
+        let mut winners: SlimMap<Arc<str>, (_, Arc<Registration>)> = SlimMap::default();
         for (si, sheet) in sheets.iter().enumerate() {
             for rule in &sheet.properties {
                 if !media.active(si, rule.media) {
@@ -142,7 +142,7 @@ impl Registry {
                 }
             }
         }
-        let mut by_name: FastMap<Arc<str>, Arc<Registration>> =
+        let mut by_name: SlimMap<Arc<str>, Arc<Registration>> =
             winners.into_iter().map(|(name, (_, r))| (name, r)).collect();
         // A host's registration wins over the sheets', as `CSS.registerProperty()` does.
         for r in host {
@@ -195,7 +195,7 @@ pub struct Sample {
 
 /// The samples of the elements (and generated boxes) with running transitions and animations of custom
 /// properties: what restyles give them, so the declarations that read them with `var()` follow.
-pub type Samples = Arc<FastMap<NodeId, Arc<[Sample]>>>;
+pub type Samples = Arc<crate::hash::FastMap<NodeId, Arc<[Sample]>>>;
 
 /// A transition of a registered property on one element.
 #[derive(Clone, Debug, PartialEq)]

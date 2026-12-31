@@ -15,7 +15,7 @@ const MOST_AROUND: u64 = 1 << 21;
 const MOST_AGAIN: usize = 1 << 23;
 
 /// The name and text of sheets that are here already, by address.
-type Known = FastMap<Arc<str>, (String, String)>;
+type Known = SlimMap<Arc<str>, (String, String)>;
 
 /// An imported sheet that isn't loaded yet.
 #[derive(Debug)]
@@ -172,7 +172,7 @@ impl Document {
     /// Where the sheet goes that is import `nth` of sheet `at`: before `at`, and before what its later imports brought.
     fn import_slot(&self, at: usize, nth: u32) -> usize {
         // Which import of `at` each sheet before it came with.
-        let mut came: FastMap<u32, u32> = FastMap::default();
+        let mut came: SlimMap<u32, u32> = SlimMap::default();
         let mut slot = at;
         for i in (0..at).rev() {
             let info = &self.sheet_info[i];

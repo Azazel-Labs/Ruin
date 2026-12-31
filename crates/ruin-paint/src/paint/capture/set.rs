@@ -178,7 +178,7 @@ impl ListSet {
 pub struct ListSetBuilder {
     set: ListSet,
     tables: Tables,
-    cmds_at: FastMap<Box<[u8]>, u32>,
+    cmds_at: SlimMap<Box<[u8]>, u32>,
 }
 
 impl Default for ListSetBuilder {
@@ -186,7 +186,7 @@ impl Default for ListSetBuilder {
         ListSetBuilder {
             set: ListSet::default(),
             tables: Tables::with_paths(),
-            cmds_at: FastMap::default(),
+            cmds_at: SlimMap::default(),
         }
     }
 }

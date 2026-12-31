@@ -145,7 +145,7 @@ pub use view3d::*;
 pub use world::*;
 pub use world_panel::*;
 
-use crate::hash::{FastHasher, FastMap, FastSet};
+use crate::hash::{FastHasher, FastSet, SlimMap};
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::sync::Arc;

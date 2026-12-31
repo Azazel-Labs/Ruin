@@ -1,6 +1,6 @@
 //! Counter instances follow tree scopes; values survive descendant edits to their instance.
 //! A discovery pass resolves automatic reversed starts without rescanning counter subtrees.
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::style::counters::{Operations, Reference};
 use std::sync::Arc;
 #[derive(Clone)]
@@ -33,7 +33,7 @@ const LIST_ITEM: &str = "list-item";
 
 #[derive(Default)]
 pub(super) struct Counters {
-    names: FastMap<Arc<str>, Vec<Instance>>,
+    names: SlimMap<Arc<str>, Vec<Instance>>,
     scopes: Vec<Vec<(Arc<str>, usize)>>,
     /// The `list-item` that a box at each depth reset inside of another list's, which ends with that box.
     lists: Vec<Option<(Arc<str>, usize)>>,
@@ -138,7 +138,7 @@ impl Counters {
                 matches!(op.start, crate::style::counters::Start::Reversed(_)),
             );
         }
-        let mut trace: FastMap<usize, (i64, Option<i32>)> = FastMap::default();
+        let mut trace: SlimMap<usize, (i64, Option<i32>)> = SlimMap::default();
         let implicit = if of == Counted::ListItem && !ops.increment.iter().any(|op| &*op.name == LIST_ITEM) {
             let name: Arc<str> = LIST_ITEM.into();
             self.ensure(&name, depth, barrier);

@@ -143,7 +143,7 @@ impl FrameReport {
         let all = costs.by_element(&owners);
         // Where each of those reported drew: all of it, and without its shadows and the layers it's in.
         let top = &all[..elements.min(all.len())];
-        let at: FastMap<Option<NodeId>, usize> = top.iter().enumerate().map(|(i, e)| (e.node, i)).collect();
+        let at: SlimMap<Option<NodeId>, usize> = top.iter().enumerate().map(|(i, e)| (e.node, i)).collect();
         let mut drew = vec![[None::<[f32; 4]>; 2]; top.len()];
         for d in &table.draws {
             let node = owners.get(d.cmd as usize).copied().flatten();

@@ -18,7 +18,7 @@ pub use track::ControlTrack;
 
 use crate::dom::{Diagnostic, ElementState, NodeId};
 use crate::fx::effect::{Param, Value};
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::layout::Rect;
 use crate::style::Styles;
 use crate::style::values::Color;
@@ -98,7 +98,7 @@ pub(crate) struct Looks {
     nodes: Vec<NodeId>,
     told: Vec<Told>,
     /// Where the app sees controls: see [`Document::place_control`].
-    pub(crate) placed: FastMap<NodeId, Rect>,
+    pub(crate) placed: SlimMap<NodeId, Rect>,
     /// Whether the warnings about looks nobody claims may be out of date.
     stale: bool,
 }

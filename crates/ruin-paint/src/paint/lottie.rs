@@ -47,7 +47,7 @@ use spec::*;
 use star::*;
 use text::*;
 
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use std::sync::Arc;
 
 use crate::dom::json::{self, Value};
@@ -89,9 +89,9 @@ pub struct Animation {
     pub in_point: f32,
     pub out_point: f32,
     layers: Vec<Layer>,
-    comps: FastMap<String, Vec<Layer>>,
+    comps: SlimMap<String, Vec<Layer>>,
     /// The image assets, by id.
-    images: FastMap<String, ImageAsset>,
+    images: SlimMap<String, ImageAsset>,
     /// The fonts it lists, with the glyphs it carries for them.
     fonts: Vec<Font>,
     /// The stretches of its timeline it names, in the file's order.
@@ -141,7 +141,7 @@ impl Animation {
         }
         let fonts = fonts(o.at("fonts"), o.at("chars"), &mut w);
         let top = layers(o.at("layers"), &mut w);
-        let (mut comps, mut images) = (FastMap::default(), FastMap::default());
+        let (mut comps, mut images) = (SlimMap::default(), SlimMap::default());
         for a in o.at("assets").items() {
             match (a.at("id").as_str(), a.get("layers")) {
                 (Some(id), Some(l)) => {

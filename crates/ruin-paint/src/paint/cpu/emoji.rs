@@ -231,7 +231,7 @@ pub struct Emojis {
     fonts: Vec<Option<bool>>,
     /// Each glyph drawn, or `None` for one that isn't in color, and whether it draws in the text's color: that one
     /// is under its color's key too.
-    glyphs: FastMap<Key, (Option<Emoji>, bool)>,
+    glyphs: SlimMap<Key, (Option<Emoji>, bool)>,
     bytes: usize,
 }
 

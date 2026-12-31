@@ -88,9 +88,9 @@ impl Effect for Recorder {
 /// The glyph outlines a capture recorded, served as a [`GlyphSource`]: a glyph it doesn't have has none.
 #[derive(Clone, Debug, Default)]
 pub struct RecordedGlyphs {
-    outlines: FastMap<(u32, u32), Outline>,
+    outlines: SlimMap<(u32, u32), Outline>,
     /// The color ones, each as a picture of it [`RECORDED_PPEM`] pixels to the em.
-    colors: FastMap<(u32, u32), ColorPicture>,
+    colors: SlimMap<(u32, u32), ColorPicture>,
 }
 
 /// How big a capture keeps a color glyph, in pixels to the em.
@@ -208,7 +208,7 @@ impl RecordedGlyphs {
 
     fn read(r: &mut Reader<'_>) -> Result<RecordedGlyphs, CaptureError> {
         let n = r.len(12)?;
-        let mut outlines = FastMap::default();
+        let mut outlines = SlimMap::default();
         for _ in 0..n {
             let key = (r.u32()?, r.u32()?);
             let contours = r.len(4)?;
@@ -228,7 +228,7 @@ impl RecordedGlyphs {
             }
             outlines.insert(key, outline.into());
         }
-        let mut colors = FastMap::default();
+        let mut colors = SlimMap::default();
         for _ in 0..r.len(36)? {
             let key = (r.u32()?, r.u32()?);
             let picture = ColorPicture {

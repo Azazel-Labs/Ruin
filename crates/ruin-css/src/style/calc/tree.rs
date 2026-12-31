@@ -4,7 +4,7 @@
 //! has its element's.
 
 use crate::dom::{Atoms, Diagnostic, NodeId, SourceId, Span, Tree};
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 use crate::style::token::{Tok, Token, name_eq, tokenize};
 
@@ -108,8 +108,8 @@ pub(crate) fn unsupported_in(source: SourceId, span: Span, place: &str) -> Diagn
 /// It holds only while the tree doesn't change: [`Memo::clear`] it for each cascade.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Memo {
-    last: FastMap<NodeId, (NodeId, u32)>,
-    counts: FastMap<NodeId, u32>,
+    last: SlimMap<NodeId, (NodeId, u32)>,
+    counts: SlimMap<NodeId, u32>,
 }
 
 impl Memo {

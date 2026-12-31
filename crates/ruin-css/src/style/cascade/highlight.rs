@@ -108,7 +108,7 @@ pub fn highlight_styles(
     }
     let mut c = Cascader::new(input, Scratch::default());
     // The elements marked text is in share ancestors.
-    let mut known: FastMap<(HighlightKind, NodeId), HighlightStyle> = FastMap::default();
+    let mut known: SlimMap<(HighlightKind, NodeId), HighlightStyle> = SlimMap::default();
     let mut path = Vec::new();
     wanted
         .iter()

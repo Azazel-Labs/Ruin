@@ -3,7 +3,7 @@
 use super::super::Role;
 use crate::Change;
 use crate::SetError;
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 /// Every one. Each is what it's called by, too.
 pub(super) const WORDS: &[&str] = &[
@@ -221,7 +221,7 @@ pub(super) fn of_char(c: char) -> Option<&'static str> {
 
 /// What's said in place of [`WORDS`].
 #[derive(Debug, Default)]
-pub(super) struct Words(FastMap<&'static str, Box<str>>);
+pub(super) struct Words(SlimMap<&'static str, Box<str>>);
 
 impl Words {
     pub(super) fn set(&mut self, word: &str, to: &str) -> Change {

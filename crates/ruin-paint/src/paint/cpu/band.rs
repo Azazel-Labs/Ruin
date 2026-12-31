@@ -237,8 +237,8 @@ impl Near {
 
 /// A raster's glyph masks, path masks, distance fields and color glyphs.
 type Masks = (
-    Arc<FastMap<GlyphMaskKey, GlyphMask>>,
-    Arc<FastMap<vector::MaskKey, GlyphMask>>,
+    Arc<SlimMap<GlyphMaskKey, GlyphMask>>,
+    Arc<SlimMap<vector::MaskKey, GlyphMask>>,
     Arc<Fields>,
     Arc<Emojis>,
 );

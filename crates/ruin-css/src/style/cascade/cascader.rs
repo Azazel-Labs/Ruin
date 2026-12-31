@@ -1409,7 +1409,7 @@ pub(crate) struct Work<'a, 'c, 'f> {
     pub(crate) animation_reverts: bool,
     /// `var()` declarations resolved so far, by the declaration's and the custom properties' addresses:
     /// elements that inherit the same custom properties share the work of substituting and parsing.
-    pub(crate) vars: &'a mut FastMap<VarKey, Resolved>,
+    pub(crate) vars: &'a mut SlimMap<VarKey, Resolved>,
     /// See [`Scratch`].
     pub(crate) declared: &'a mut Vec<Declared<'static>>,
     /// The element's declarations with `var()`s substituted, in cascade order.

@@ -152,7 +152,7 @@ pub struct ImageStats {
 
 /// The textures of pictures' own, by the ids instances name them with.
 pub(crate) struct Textures {
-    ids: FastMap<Key, u32>,
+    ids: SlimMap<Key, u32>,
     held: BTreeMap<u32, Held>,
     next: u32,
     /// How many textures the backend binds at once, and, when it's more than one, the slots let go of, by the id last
@@ -176,7 +176,7 @@ pub(crate) struct Textures {
     /// Whether a full build is being made, which draws every picture there is; and the pictures and levels it would draw
     /// from if nothing were halved.
     pub(crate) building: bool,
-    wanted: FastMap<(u64, u32), Arc<Image>>,
+    wanted: SlimMap<(u64, u32), Arc<Image>>,
     /// Whether the last full build's pictures went past the budget even as small as they get, and the bytes they took.
     over: bool,
     built: u64,
@@ -185,7 +185,7 @@ pub(crate) struct Textures {
 impl Textures {
     pub(crate) fn new(budget: u64, max: u32) -> Textures {
         Textures {
-            ids: FastMap::default(),
+            ids: SlimMap::default(),
             held: BTreeMap::new(),
             next: 0,
             at_once: 1,
@@ -199,7 +199,7 @@ impl Textures {
             blocks: false,
             icon: ICON_SIDE,
             building: false,
-            wanted: FastMap::default(),
+            wanted: SlimMap::default(),
             over: false,
             built: 0,
         }

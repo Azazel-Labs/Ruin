@@ -14,7 +14,7 @@ pub(crate) struct Bounds {
 /// The bounds of elements, each by the svg it's looked up in, itself, the viewport percentages are of and how many
 /// `use`s it's drawn through: whether they were asked for with its strokes, and what they are. Groups in each other
 /// that each ask for theirs would work out everything in them once a group otherwise.
-pub(crate) type Boxes = crate::hash::FastMap<(NodeId, NodeId, [u32; 2], u32), (bool, Option<Bounds>)>;
+pub(crate) type Boxes = crate::hash::SlimMap<(NodeId, NodeId, [u32; 2], u32), (bool, Option<Bounds>)>;
 
 /// Which bounds something is worked out from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

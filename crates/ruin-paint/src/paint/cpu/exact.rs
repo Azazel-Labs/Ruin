@@ -83,7 +83,7 @@ pub struct ExactClip<'a> {
 #[derive(Debug, Default)]
 pub struct Cuts {
     /// By a path's key, its rule and how big its pixels are.
-    kept: FastMap<(u64, bool, u32), Option<Arc<edges::Cut>>>,
+    kept: SlimMap<(u64, bool, u32), Option<Arc<edges::Cut>>>,
     /// About how many stops they have.
     stops: usize,
 }

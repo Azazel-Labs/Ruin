@@ -69,14 +69,14 @@ pub struct CascadeReport {
 pub(crate) struct Trace {
     pub node: NodeId,
     pub kind: u32,
-    sites: FastMap<usize, (DeclarationSite, (u32, u32))>,
-    matches: FastMap<(u32, u32, u32), u32>,
+    sites: SlimMap<usize, (DeclarationSite, (u32, u32))>,
+    matches: SlimMap<(u32, u32, u32), u32>,
     records: Vec<CascadeDeclaration>,
 }
 
 impl Trace {
     fn new(node: NodeId, sheets: &[StyleSheet]) -> Self {
-        let mut sites = FastMap::default();
+        let mut sites = SlimMap::default();
         for (si, sheet) in sheets.iter().enumerate() {
             for (ri, rule) in sheet.rules.iter().enumerate() {
                 let mut layer = Vec::new();
@@ -107,7 +107,7 @@ impl Trace {
             node,
             kind: 0,
             sites,
-            matches: FastMap::default(),
+            matches: SlimMap::default(),
             records: Vec::new(),
         }
     }

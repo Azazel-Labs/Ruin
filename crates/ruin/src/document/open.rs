@@ -159,16 +159,16 @@ impl Document {
             #[cfg(feature = "bind")]
             bound: false,
             restyle: Vec::new(),
-            restyle_at: FastMap::default(),
+            restyle_at: SlimMap::default(),
             texts_changed: Vec::new(),
             svgs_changed: Vec::new(),
             scrolled: Vec::new(),
             translated: Vec::new(),
-            pins: FastMap::default(),
-            pin_ranks: FastMap::default(),
-            fits: FastMap::default(),
-            orbits: FastMap::default(),
-            scenes: FastMap::default(),
+            pins: SlimMap::default(),
+            pin_ranks: SlimMap::default(),
+            fits: SlimMap::default(),
+            orbits: SlimMap::default(),
+            scenes: SlimMap::default(),
             repainted: Vec::new(),
             scroll_ranges: Vec::new(),
             movers: Default::default(),
@@ -231,7 +231,7 @@ impl Document {
             doc.link_builtin(&link);
         }
         for id in importers {
-            doc.follow_imports(id, &FastMap::default());
+            doc.follow_imports(id, &SlimMap::default());
         }
         if read_fields {
             doc.find_fields(doc.tree.root(), true);

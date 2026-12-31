@@ -10,7 +10,7 @@ mod letters;
 mod lines;
 mod scroll;
 use crate::dom::Element;
-use crate::hash::{FastMap, FastSet};
+use crate::hash::{FastSet, SlimMap};
 use crate::style::StyleChange;
 use crate::style::computed::{Content, ContentPart};
 use children::Among;
@@ -42,14 +42,14 @@ pub(crate) struct Changed<'a> {
 /// What letters and lines are to be, each by the node it's found from: a page may have thousands, and every update asks
 /// for each.
 struct ByNode<T> {
-    at: FastMap<NodeId, usize>,
+    at: SlimMap<NodeId, usize>,
     items: Vec<T>,
 }
 
 impl<T> Default for ByNode<T> {
     fn default() -> Self {
         ByNode {
-            at: FastMap::default(),
+            at: SlimMap::default(),
             items: Vec::new(),
         }
     }

@@ -56,7 +56,7 @@ impl Document {
         let mut at = self.sheets.len();
         if let Some(link) = linked {
             let owner = link.node;
-            let order: FastMap<_, _> = self
+            let order: SlimMap<_, _> = self
                 .tree
                 .descendants(self.tree.root())
                 .enumerate()
@@ -81,7 +81,7 @@ impl Document {
         self.sheets.insert(at, sheet);
         self.sheet_info.insert(at, info);
         self.index = None;
-        self.follow_imports(id, &FastMap::default());
+        self.follow_imports(id, &SlimMap::default());
     }
 
     /// Installs what the user agent's sheet has besides on a character grid, right after it.
@@ -174,7 +174,7 @@ impl Document {
         if slots.len() < 2 {
             return;
         }
-        let order: FastMap<_, _> = self
+        let order: SlimMap<_, _> = self
             .tree
             .descendants(self.tree.root())
             .enumerate()

@@ -92,7 +92,7 @@ pub(crate) struct RecordedFrame<'a> {
 struct Elements<'a, K> {
     /// The element as text; `None` for one there's nothing to say of.
     name: &'a dyn Fn(K) -> Option<CapturedElement>,
-    index: FastMap<K, u32>,
+    index: SlimMap<K, u32>,
     list: Vec<CapturedElement>,
 }
 
@@ -100,7 +100,7 @@ impl<'a, K: Copy + Eq + Hash> Elements<'a, K> {
     fn new(name: &'a dyn Fn(K) -> Option<CapturedElement>) -> Elements<'a, K> {
         Elements {
             name,
-            index: FastMap::default(),
+            index: SlimMap::default(),
             list: Vec::new(),
         }
     }

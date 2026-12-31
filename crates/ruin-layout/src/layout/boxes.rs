@@ -51,7 +51,7 @@ use crate::flow::{
 
 use crate::style::values::{Calc, LengthCtx};
 
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::layout::Kind;
 use crate::layout::frame::Frame;
 use crate::layout::walk::phases::pulls;
@@ -405,10 +405,10 @@ pub(crate) struct Boxes {
     /// laid out to measure the text or the table it's in, so that measuring that again leaves it, and all in it, as it
     /// is. Without, a few of them in each other would each double how often the next is laid out. Let go of with its
     /// cache.
-    measured: FastMap<usize, Vec<Measured>>,
+    measured: SlimMap<usize, Vec<Measured>>,
     /// By cell that was placed as it was known to come out, and not laid out: where its first and last lines are (see
     /// [`Measured::lines`]). What's in it is where another layout put it.
-    known_lines: FastMap<usize, [Option<f32>; 2]>,
+    known_lines: SlimMap<usize, [Option<f32>; 2]>,
     /// How many times a text's inline boxes were sized.
     objects_sized: usize,
     /// How many times a table's cells were laid out or measured for how tall they are.
@@ -472,16 +472,16 @@ pub(crate) struct Boxes {
     customs: Vec<CustomBox>,
     /// The tables and their parts (see [`table`]), and whether the borders of those that share them are to be worked
     /// out again.
-    tables: FastMap<NodeId, TableBox>,
+    tables: SlimMap<NodeId, TableBox>,
     tables_stale: bool,
     /// The borders of the tables whose cells share them.
-    collapsed: FastMap<NodeId, std::sync::Arc<table::Collapsed>>,
+    collapsed: SlimMap<NodeId, std::sync::Arc<table::Collapsed>>,
     /// What drawing each table and part of one goes by, from its last layout.
-    table_marks: FastMap<NodeId, crate::layout::TableMark>,
+    table_marks: SlimMap<NodeId, crate::layout::TableMark>,
     /// How far down a table moved the content of each of its cells from where the cell laid it out.
-    shifts: FastMap<NodeId, f32>,
+    shifts: SlimMap<NodeId, f32>,
     /// The tables with cells aligned by their baselines.
-    baselines: FastMap<NodeId, ()>,
+    baselines: SlimMap<NodeId, ()>,
     /// By DOM node index: what the element's style has of multi-column layout and breaks (see [`Frag`]).
     frags: Vec<Frag>,
     /// The shapes lines go around beside floats (see [`ShapeSpec`]).
@@ -489,9 +489,9 @@ pub(crate) struct Boxes {
     /// Where each multi-column box laid out put its content (see [`Plan`]).
     plans: Vec<Plan>,
     /// Where the lines and items of each flex box with lines in its gaps went.
-    flex_lines: FastMap<NodeId, FlexLines>,
+    flex_lines: SlimMap<NodeId, FlexLines>,
     /// What each subgrid has from the grid it's an item of.
-    inherited_tracks: FastMap<NodeId, subgrids::Given>,
+    inherited_tracks: SlimMap<NodeId, subgrids::Given>,
     /// Boxes of a fixed size that something inside changed in, to lay out again on their own.
     relayout: Vec<NodeId>,
     /// While `track` is set, the boxes [`Boxes::compute`] laid out somewhere else or at another size.
@@ -553,8 +553,8 @@ impl Default for Boxes {
             bands: Vec::new(),
             bottoms: Vec::new(),
             caches: Vec::new(),
-            measured: FastMap::default(),
-            known_lines: FastMap::default(),
+            measured: SlimMap::default(),
+            known_lines: SlimMap::default(),
             objects_sized: 0,
             tables_sized: 0,
             measuring: false,
@@ -584,17 +584,17 @@ impl Default for Boxes {
             #[cfg(feature = "math")]
             maths: Vec::new(),
             customs: Vec::new(),
-            tables: FastMap::default(),
+            tables: SlimMap::default(),
             tables_stale: false,
-            collapsed: FastMap::default(),
-            table_marks: FastMap::default(),
-            shifts: FastMap::default(),
-            baselines: FastMap::default(),
+            collapsed: SlimMap::default(),
+            table_marks: SlimMap::default(),
+            shifts: SlimMap::default(),
+            baselines: SlimMap::default(),
             frags: Vec::new(),
             float_shapes: FloatShapes::default(),
             plans: Vec::new(),
-            flex_lines: FastMap::default(),
-            inherited_tracks: FastMap::default(),
+            flex_lines: SlimMap::default(),
+            inherited_tracks: SlimMap::default(),
             relayout: Vec::new(),
             track: false,
             changed: Vec::new(),

@@ -1,7 +1,7 @@
 //! Inherited content languages and Selectors 4 extended language-range matching, and inherited directions
 //! (`:dir()`).
 use super::*;
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 pub(crate) mod canonical;
 mod registry;
@@ -27,8 +27,8 @@ enum Inherited {
 
 #[derive(Debug, Default)]
 pub(super) struct Cache {
-    owners: FastMap<NodeId, Option<NodeId>>,
-    tags: FastMap<NodeId, String>,
+    owners: SlimMap<NodeId, Option<NodeId>>,
+    tags: SlimMap<NodeId, String>,
     path: Vec<NodeId>,
     #[cfg(test)]
     visits: usize,
