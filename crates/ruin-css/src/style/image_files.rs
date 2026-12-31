@@ -327,14 +327,14 @@ mod tests {
         assert!(read < 40 * n, "{read} for one that uses many");
     }
 
-    /// Those left open in each other, too.
+    /// Those in each other, too, as deep as functions are read. One that's deeper isn't valid, so it has no files.
     #[test]
     fn image_sets_in_each_other_are_read() {
-        let deep = "image-set(".repeat(20_000);
-        let (files, _) = named(&format!(
-            "p{{background:{deep}var(--a), 'b.png'{}}}",
-            " 1x)".repeat(20_000)
-        ));
-        assert_eq!(files, ["b.png"]);
+        let within = |deep: usize| {
+            let (open, close) = ("image-set(".repeat(deep), " 1x)".repeat(deep));
+            named(&format!("p{{background:{open}var(--a), 'b.png'{close}}}")).0
+        };
+        assert_eq!(within(60), ["b.png"]);
+        assert!(within(20_000).is_empty());
     }
 }

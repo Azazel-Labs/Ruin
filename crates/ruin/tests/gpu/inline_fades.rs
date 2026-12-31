@@ -2,6 +2,7 @@
 //! still, transitioning, along keyframes and patched) draws on the GPU as on the CPU.
 
 use ruin::document::{Damage, Document, Viewport};
+use ruin::paint::Cmd;
 
 use crate::common::*;
 
@@ -81,34 +82,28 @@ fn inline_opacity_matches_the_cpu_reference() {
 }
 
 /// However many fades a box is in, one in another, the outermost counts on the GPU too: the shader's walk out through them
-/// has a limit, for a graphics card that never ends it otherwise, and no page may get there.
+/// has a limit, for a graphics card that never ends it otherwise, and no list may get there. A page's elements go less
+/// deep than this, so the list is put in the fades itself.
 #[test]
 fn a_box_in_a_great_many_fades_has_them_all() {
-    // Styles, layout and paint each go into a page by calling themselves, which takes more stack than a test has.
-    let deep = std::thread::Builder::new().stack_size(256 << 20).spawn(many_fades);
-    deep.unwrap().join().unwrap();
-}
-
-fn many_fades() {
     const DEEP: usize = 1500;
     let Some(mut gpu) = gpu() else { return };
-    let html = format!(
-        r#"<html><head><style>
-            body {{ margin: 0; background: white }}
-            #out {{ opacity: 0.5 }}
-            .f {{ opacity: 0.9999 }}
-            #box {{ width: 40px; height: 40px; background: #c00 }}
-        </style></head><body><div id="out">{}<div id="box"></div>{}</div></body></html>"#,
-        r#"<div class="f">"#.repeat(DEEP),
-        "</div>".repeat(DEEP),
-    );
+    let html = r#"<html><head><style>
+            html { background: white }
+            body { margin: 0 }
+            #box { width: 40px; height: 40px; background: #c00 }
+        </style></head><body><div id="box"></div></body></html>"#;
     let view = Viewport {
         width: 60.0,
         height: 60.0,
         auto_height: false,
     };
-    let mut doc = Document::from_html("deep-fades.html", &html);
-    let list = doc.frame(view).display_list;
+    let mut doc = Document::from_html("deep-fades.html", html);
+    let mut list = doc.frame(view).display_list;
+    let fades = (0..DEEP).map(|_| Cmd::PushOpacity { opacity: 0.9999 });
+    let open = std::iter::once(Cmd::PushOpacity { opacity: 0.5 }).chain(fades);
+    list.cmds = open.chain(list.cmds).collect();
+    list.cmds.extend(std::iter::repeat_n(Cmd::PopOpacity, DEEP + 1));
     let found = gpu
         .renderer
         .render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
