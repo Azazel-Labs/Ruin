@@ -158,9 +158,14 @@ may not come. A same-machine comparison takes `cpu` too.
 
 **Don't register a self-hosted runner with this repository.** It's public, so a stranger's pull request could bring
 a workflow that runs on that machine ([GitHub's advice](https://docs.github.com/en/actions/reference/security/secure-use)).
-Ruin's own profiling PC belongs to a private repository, `Azazel-Labs/ruin-profiling`, which measures only commits on
-this repository's own branches, on a real graphics card: the newest release and `main` each night, and any branch when
-asked. Main's commits are built for it as they land. A branch is built first, on GitHub, measuring nothing there:
+Ruin’s [planned profiling PC](../README.md#gpu-mode) will use a private repository, `Azazel-Labs/ruin-profiling`,
+to measure only commits on this repository’s own branches. The PC hasn’t been built yet. The current build
+and runner scripts target Windows x64. The Linux plan needs a Linux benchmark build and a private Linux
+runner that records the platform as `linux-x64`. Private runs stay separate until their release records
+are published to `bench-data`.
+
+The plan is to measure the newest release and `main` each night, and any branch when asked. Main's commits
+are built as they land. A branch is built first, on GitHub, measuring nothing there:
 
 ```sh
 gh workflow run profiling-build.yml -f ref=my-branch   # with --ref my-branch instead when the branch changes the bench
@@ -194,10 +199,12 @@ timed stages have none, and releases from before `Document::update_timings` have
 
 `bench-data` is a single commit, replaced on each store:
 
-- `frames.svg` and `completed.svg`, each with a `-dark.svg` version. [The charts](src/chart.rs) show the median times
-  to prepare a frame and, separately, to finish drawing it in the 1× software suite. Each step right is one
-  release measured on Linux x64 from 0.219.0 onward, in version order, using the
+- `frames.svg`, `completed.svg` and `gpu.svg`, each with a `-dark.svg` version. [The charts](src/chart.rs) separate
+  frame preparation, CPU mode and GPU mode. The first two use the
   [history page's Every machine selection](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&measure=median_us).
+  GPU mode previews the planned tests until a published self-hosted Linux x64 record matches the Core i5-14400F
+  and discrete GeForce GTX 1650 and has a shared scene in `rendered.1x`. CPU mode uses `software.1x`. Each step right is one
+  release measured on Linux x64 from 0.219.0 onward, in version order.
   The bold numbers are the latest medians in microseconds. Beside each is its time divided by the fastest
   time in the same scene and release, before rounding. Only the fastest results get a **1×** badge, including
   ties. Multipliers go from green near 1× to yellow at 10× and bold gold at 100× and above. The colors mean
@@ -207,7 +214,7 @@ timed stages have none, and releases from before `Document::update_timings` have
   Gaps mean a measurement is missing. New completed-frame scenes appear with their first results.
   To redraw the images from stored records, run
   `cargo run --locked -p ruin-charts -- bench-data` with the data branch in `bench-data/`. This reads
-  `index.json` and the records it names and writes only the four SVGs.
+  `index.json` and the records it names and writes only the six SVGs.
 - `index.json`: every version measured, oldest first, with its `records` (each one's platform, hardware key,
   file, harness, CPU, device label and type, and when it was measured) and `platforms` (each platform's first
   record on a GitHub-hosted runner, for Every machine and for pages from before setups); `setups`, every hardware

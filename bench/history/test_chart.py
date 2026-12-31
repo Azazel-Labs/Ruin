@@ -17,13 +17,16 @@ class Chart(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.data = Path(folder.name)
 
-    def store(self, version, times, *, platform="linux-x64", cpu="A & B", harness="one", hosted="github-hosted", software=None):
+    def store(self, version, times, *, platform="linux-x64", cpu="A & B", harness="one",
+              hosted="github-hosted", software=None, rendered=None):
         record = {
             "schema": 1, "version": version, "platform": platform, "commit": "abc", "date": "2026-12-01",
             "machine": {"cpu": cpu, "runner_environment": hosted}, "harness": {"tree": harness},
             "prepare": {"results": [{"scene": "idle", "library": lib, "median_us": us} for lib, us in times.items()]},
             "software": software or {},
         }
+        if rendered is not None:
+            record["rendered"] = rendered
         path = self.data / "record.json"
         path.write_text(json.dumps(record), encoding="utf-8")
         subprocess.run([sys.executable, "-B", STORE, "--data", self.data, "--record", path], check=True, stdout=subprocess.DEVNULL)
@@ -93,11 +96,56 @@ class Chart(unittest.TestCase):
         })
         for suffix in [".svg", "-dark.svg"]:
             labels = [node.text for node in ET.parse(self.data / ("completed" + suffix)).findall("{*}text")]
-            for label in ["One counter", "37 µs", "1×", "14,500 µs", "392×", "65 µs", "1.76×"]:
+            for label in ["CPU mode · Time to draw a frame", "One counter", "37 µs", "1×", "14,500 µs", "392×", "65 µs", "1.76×"]:
                 self.assertIn(label, labels)
             for label in ["One column", "17 µs", "42 µs", "999 µs"]:
                 self.assertNotIn(label, labels)
             self.assertNotIn("14,500 µs", (self.data / ("frames" + suffix)).read_text(encoding="utf-8"))
+
+    def test_gpu_preview_only_changes_for_the_planned_pc(self):
+        cpu = "Intel(R) Core(TM) i5-14400F"
+        adapter = {"device": "NVIDIA GeForce GTX 1650", "device type": "DiscreteGpu", "backend": "Vulkan"}
+        rows = [{"scene": "hover", "backend": lib, "complete_us": us, "completed": 120}
+                for lib, us in [("ruin-cpu", 1), ("ruin-gpu", 21), ("imgui-wgpu", 42), ("egui-wgpu", 63)]]
+        suite = {"environment": adapter, "results": rows}
+        self.store("0.219.0", {"ruin": 17}, software={"1x": {"results": [rows[0]]}})
+        for version, platform, processor, rendered in [
+            ("0.220.0", "windows-x64", cpu, {"1x": suite}),
+            ("0.221.0", "linux-x64", "Other", {"1x": suite}),
+            ("0.222.0", "linux-x64", cpu, {"1x": dict(suite, environment=dict(adapter, device="Other"))}),
+            ("0.223.0", "linux-x64", cpu, {"2x": suite}),
+            ("0.224.0", "linux-x64", cpu, {"1x": dict(suite, results=[rows[0]])}),
+            ("0.225.0", "linux-x64", cpu, {"1x": dict(suite, environment={**adapter, "device type": "Cpu"})}),
+        ]:
+            self.store(version, {}, platform=platform, cpu=processor, hosted="self-hosted", rendered=rendered)
+        for name in ("gpu.svg", "gpu-dark.svg"):
+            chart = ET.parse(self.data / name)
+            labels = [node.text for node in chart.findall("{*}text")]
+            for label in ("Coming soon", "Intel Core i5-14400F", "GeForce GTX 1650 · 4 GB",
+                          "16 GB DDR4", "512 GB NVMe SSD", "Linux x64 · 5.6 L all-aluminum case"):
+                self.assertIn(label, labels)
+            for system in ("Ruin", "Dear ImGui", "egui", "RmlUi", "ThorVG", "Chrome", "Firefox",
+                           "WebKitGTK", "Flutter (Impeller)", "Dioxus", "macOS", "Safari"):
+                self.assertIn(system, " ".join(labels))
+            self.assertEqual(labels.count("–"), 10)
+            self.assertFalse(any(label.endswith(("µs", "×")) for label in labels))
+            self.assertFalse(chart.findall("{*}circle"))
+
+        self.store("0.219.0", {}, cpu=cpu, hosted="self-hosted", rendered={"1x": suite})
+        for suffix in (".svg", "-dark.svg"):
+            chart = ET.parse(self.data / ("gpu" + suffix))
+            labels = [node.text for node in chart.findall("{*}text")]
+            for label in ("GPU mode · Time to draw a frame", "Linux x64 · 1 release", "0.219.0",
+                          "21 µs", "42 µs", "63 µs", "1×", "2×", "3×"):
+                self.assertIn(label, labels)
+            for label in ("Coming soon", "RmlUi", "ThorVG", "wgpu · lavapipe", "1 µs"):
+                self.assertNotIn(label, labels)
+            self.assertEqual(labels.count("wgpu"), 3)
+            self.assertEqual(len(chart.findall("{*}circle")), 3)
+            cpu_chart = (self.data / ("completed" + suffix)).read_text(encoding="utf-8")
+            self.assertIn(">1 µs<", cpu_chart)
+            self.assertNotIn(">21 µs<", cpu_chart)
+            self.assertIn(">17 µs<", (self.data / ("frames" + suffix)).read_text(encoding="utf-8"))
 
     def test_remeasurement_replaces_the_point(self):
         self.store("1.0.0", {"ruin": 13})

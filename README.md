@@ -849,7 +849,7 @@ words](https://github.com/Azazel-Labs/Ruin/blob/ratings/README.md).
 
 ## Fast and measured
 
-How long does it take to finish drawing a frame? CI runs each scene on one Linux machine per release.
+How long does it take to finish drawing a frame? In **CPU mode**, CI runs each scene on one Linux machine per release.
 Ruin and ThorVG draw directly on the CPU. Dear ImGui, egui and RmlUi use software graphics drivers on that
 CPU. ThorVG draws a layout placed by hand. The runner's CPU can change between releases.
 
@@ -857,12 +857,18 @@ Each cell shows the latest median in microseconds and how long it took compared 
 in that row. **1× is fastest. 2× takes twice as long.** The multipliers turn from green to yellow as the
 gap grows. The line below tracks that library over releases. Down is faster. A dash means there’s no result.
 
-<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
 
 Pick **Version** in the [performance history](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title)
 to look up a release, or **Hardware** to compare releases on one setup. See
 [how each scene is measured](bench/README.md#completed-rendering-and-the-software-fallback) and the
 [CPU time to prepare a frame](bench/README.md#frame-preparation).
+
+**GPU mode is coming soon.** We haven’t built the [Linux profiling PC](bench/README.md#gpu-mode) yet.
+We’ll measure the time to update and draw a frame offscreen separately from how long you wait to see a change
+[on screen](bench/README.md#comparing-pages-on-screen).
+
+<a href="bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 ## Web standards
 

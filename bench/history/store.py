@@ -50,8 +50,9 @@ workflow (`.github/workflows/bench.yml`) when a release is tagged. Nothing here 
 
 - `index.json`: every version measured, oldest first, with its records; every hardware setup measured, with how
   many versions each has; and which version the video shows.
-- `completed.svg` compares five libraries in the README. `frames.svg` shows frame preparation in the bench
-  guide. Both charts have dark versions and show Linux x64 releases from 0.219.0 onward. Choose
+- `completed.svg` compares five libraries in CPU mode. `gpu.svg` shows the profiling PC plan until its
+  hardware results arrive. `frames.svg` shows frame preparation in the bench guide. All three have dark
+  versions and use Linux x64 releases from 0.219.0 onward. Choose
   **All releases** in the performance history to include the earlier records.
 - `runs/<version>/<platform>@<hardware>.json`: one runner's numbers for that version, on one hardware setup: its
   CPU model and graphics device, such as `amd-epyc-9v74+llvmpipe` (see `bench/history/README.md` on `main`).

@@ -26,18 +26,24 @@ fn main() -> ExitCode {
 }
 
 fn write(data: &Path) -> Result<(), String> {
-    let history = history::releases(data)?;
+    let mut history = history::releases(data)?;
+    // A hardware run can contain just the CPU baseline or Ruin's picture tests.
+    history.gpu.retain(|release| chart::GPU.has_results(release));
     let mut files = Vec::new();
-    for suite in [chart::PREPARE, chart::COMPLETE] {
+    for (suite, records) in [
+        (chart::PREPARE, &history.hosted),
+        (chart::COMPLETE, &history.hosted),
+        (chart::GPU, &history.gpu),
+    ] {
         for (suffix, theme) in [("", chart::LIGHT), ("-dark", chart::DARK)] {
             let name = format!("{}{suffix}.svg", suite.name);
-            let chart = Chart::new(&history, &suite, theme);
+            let chart = Chart::new(records, &suite, theme);
             verify(&name, &chart).map_err(|e| format!("{name}: {e}"))?;
             println!("Ruin drew {name} ({} points)", chart.points.len());
             files.push((data.join(name), chart.svg));
         }
     }
-    // Keep the previous set intact if any of the four failed to render.
+    // Keep the previous set intact if any chart failed to render.
     for (path, svg) in files {
         fs::write(&path, svg).map_err(|e| format!("{}: {e}", path.display()))?;
     }

@@ -16,6 +16,19 @@ pub struct Suite {
     times: fn(&Release) -> &Times,
 }
 
+impl Suite {
+    fn measured(&self, times: &Times, scene: &str) -> bool {
+        times
+            .get(scene)
+            .is_some_and(|row| self.libraries.iter().any(|(lib, _)| row.contains_key(*lib)))
+    }
+
+    pub fn has_results(&self, release: &Release) -> bool {
+        let times = (self.times)(release);
+        self.scenes.iter().any(|(key, _, _)| self.measured(times, key))
+    }
+}
+
 pub const PREPARE: Suite = Suite {
     name: "frames",
     title: "CPU preparation per frame",
@@ -35,7 +48,7 @@ pub const PREPARE: Suite = Suite {
 // Idle suppresses drawing. Pictures run only in Ruin. Neither compares completed frames.
 pub const COMPLETE: Suite = Suite {
     name: "completed",
-    title: "Time to draw a frame · software rendering",
+    title: "CPU mode · Time to draw a frame",
     scenes: &[
         ("redraw", "Redraw", "128 buttons"),
         ("hover", "Hover a button", "128 buttons"),
@@ -52,6 +65,19 @@ pub const COMPLETE: Suite = Suite {
         ("egui-wgpu", "egui"),
         ("rmlui-gl3", "RmlUi"),
         ("thorvg-sw", "ThorVG"),
+    ],
+    times: |r| &r.complete,
+};
+
+// The current --rendered harness draws the shared scenes with these backends.
+pub const GPU: Suite = Suite {
+    name: "gpu",
+    title: "GPU mode · Time to draw a frame",
+    scenes: COMPLETE.scenes,
+    libraries: &[
+        ("ruin-gpu", "Ruin"),
+        ("imgui-wgpu", "Dear ImGui"),
+        ("egui-wgpu", "egui"),
     ],
     times: |r| &r.complete,
 };
@@ -199,6 +225,22 @@ impl Column {
 }
 
 impl Chart {
+    fn blank(title: &str, height: u32, theme: Theme) -> Self {
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{height}" viewBox="0 0 {WIDTH} {height}" font-family="Segoe UI, Arial, sans-serif" text-anchor="middle" role="img">
+<title>{title}</title>
+<rect width="100%" height="100%" rx="12" fill="{}"/>
+"#,
+            theme.paper
+        );
+        Self {
+            svg,
+            height,
+            points: Vec::new(),
+            heading: (27, theme.ink),
+        }
+    }
+
     fn text(&mut self, (x, y): (f64, u32), label: &str, size: u32, color: &str, weight: u32, anchor: &str) {
         let label = label.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
         writeln!(self.svg, r#"<text x="{x:.1}" y="{y}" fill="{color}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}">{label}</text>"#).unwrap();
@@ -317,36 +359,116 @@ impl Chart {
         self.line(col, floor, high, values);
     }
 
+    // The planned test matrix has no samples, timings, or ranks. Only the
+    // profiling PC's published hardware results can replace this preview.
+    fn upcoming_gpu(theme: Theme) -> Self {
+        let mut chart = Self::blank(
+            "GPU mode · Coming soon · Offscreen and on-screen comparisons",
+            412,
+            theme,
+        );
+        let (ink, muted) = (theme.ink, theme.muted);
+        chart.text((14., 27), GPU.title, 19, ink, 700, "start");
+        chart.text(
+            (14., 51),
+            "We’ll time each scene until the GPU finishes drawing it offscreen.",
+            15,
+            muted,
+            400,
+            "start",
+        );
+        let accent = theme.colors[0];
+        writeln!(
+            chart.svg,
+            r#"<rect x="811" y="12" width="134" height="30" rx="15" fill="{accent}" opacity=".13"/>"#
+        )
+        .unwrap();
+        chart.text((878., 32), "Coming soon", 16, accent, 700, "middle");
+        chart.text((14., 84), "Render size", 16, ink, 600, "start");
+        // The plan includes RmlUi and ThorVG. Only measured hardware backends
+        // belong in the live results, never their software timings.
+        for (i, &(_, library)) in COMPLETE.libraries.iter().enumerate() {
+            let x = 206. + 148. * i as f64;
+            let center = x + 74.;
+            writeln!(chart.svg, r#"<path d="M{x} 96V174" stroke="{}"/>"#, theme.grid).unwrap();
+            chart.text((center, 84), library, 17, theme.colors[i], 700, "middle");
+            for y in [121, 160] {
+                chart.text((center, y), "–", 18, muted, 400, "middle");
+            }
+        }
+        for y in [96, 135, 174] {
+            chart.divider(y, theme);
+        }
+        chart.text((14., 121), "1280 × 720 (1× scale)", 15, ink, 600, "start");
+        chart.text((14., 160), "2560 × 1440 (2× scale)", 15, ink, 600, "start");
+        chart.text(
+            (14., 205),
+            "On screen · Time from input to visible change",
+            18,
+            ink,
+            700,
+            "start",
+        );
+        chart.text(
+            (946., 205),
+            "Each compared with Ruin on the same machine",
+            15,
+            muted,
+            400,
+            "end",
+        );
+        for (y, group, systems) in [
+            (235, "Linux · Web pages", "Chrome   ·   Firefox   ·   WebKitGTK"),
+            (
+                265,
+                "Linux · Desktop apps",
+                "Flutter (Impeller)   ·   Dioxus (WebKitGTK)",
+            ),
+            (295, "macOS · Web pages", "Safari"),
+        ] {
+            chart.text((14., y), group, 15, muted, 400, "start");
+            chart.text((220., y), systems, 16, ink, 600, "start");
+        }
+        chart.divider(311, theme);
+        chart.text((14., 339), "Planned profiling PC", 17, ink, 700, "start");
+        chart.text(
+            (946., 339),
+            "Linux x64 · 5.6 L all-aluminum case",
+            15,
+            muted,
+            400,
+            "end",
+        );
+        for (x, part, spec) in [
+            (14., "Processor", "Intel Core i5-14400F"),
+            (253., "Graphics", "GeForce GTX 1650 · 4 GB"),
+            (548., "Memory", "16 GB DDR4"),
+            (740., "Storage", "512 GB NVMe SSD"),
+        ] {
+            chart.text((x, 367), part, 14, muted, 400, "start");
+            chart.text((x, 390), spec, 17, ink, 600, "start");
+        }
+        chart.svg.push_str("</svg>\n");
+        chart
+    }
+
     pub fn new(history: &[Release], suite: &Suite, theme: Theme) -> Self {
         let times: Vec<_> = history.iter().map(suite.times).collect();
         // New completed-frame workloads appear with their first result.
         let mut scenes = suite.scenes.to_vec();
-        let completed = suite.name == COMPLETE.name;
+        let gpu = suite.name == GPU.name;
+        let completed = suite.name == COMPLETE.name || gpu;
         if completed {
-            scenes.retain(|(key, _, _)| {
-                times.iter().any(|t| {
-                    t.get(*key)
-                        .is_some_and(|row| suite.libraries.iter().any(|(lib, _)| row.contains_key(*lib)))
-                })
-            });
+            scenes.retain(|(key, _, _)| times.iter().any(|t| suite.measured(t, key)));
+        }
+        if gpu && scenes.is_empty() {
+            return Self::upcoming_gpu(theme);
         }
         let header = if completed { 110 } else { 93 };
         let bottom = header + ROW * scenes.len() as u32;
         let height = bottom + 56;
         let title = suite.title;
-        let svg = format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{height}" viewBox="0 0 {WIDTH} {height}" font-family="Segoe UI, Arial, sans-serif" text-anchor="middle" role="img">
-<title>{title} by Ruin release on Linux x64</title>
-<rect width="100%" height="100%" rx="12" fill="{}"/>
-"#,
-            theme.paper
-        );
-        let mut chart = Self {
-            svg,
-            height,
-            points: Vec::new(),
-            heading: (27, theme.ink),
-        };
+        let mut chart = Self::blank(&format!("{title} by Ruin release on Linux x64"), height, theme);
         let count = history.len();
         let muted = theme.muted;
         if history.is_empty() || scenes.is_empty() {
@@ -362,7 +484,9 @@ impl Chart {
         }
         let latest = &history[count - 1];
         let mut heading = format!("v{}", latest.version);
-        if !latest.cpu.is_empty() {
+        if gpu {
+            heading.push_str(" · Core i5-14400F · GeForce GTX 1650");
+        } else if !latest.cpu.is_empty() {
             write!(heading, " · {}", latest.cpu).unwrap();
         }
         let plural = if count == 1 { "" } else { "s" };
@@ -401,6 +525,7 @@ impl Chart {
             chart.text((center, 80), library, 17, col.color, 700, "middle");
             if completed {
                 let renderer = match lib {
+                    _ if gpu => "wgpu",
                     "imgui-wgpu" | "egui-wgpu" => "wgpu · lavapipe",
                     "rmlui-gl3" => "GL3 · llvmpipe",
                     _ => "CPU",
@@ -410,7 +535,7 @@ impl Chart {
             if count > 1 {
                 chart.text((col.left, bottom + 22), &history[0].version, 14, muted, 400, "start");
             }
-            if count > 2 && !completed {
+            if count > 2 && suite.libraries.len() == 3 {
                 chart.text(
                     (col.xs[count / 2], bottom + 22),
                     &history[count / 2].version,

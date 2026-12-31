@@ -1,4 +1,4 @@
-//! Read the Linux x64 record that the history page selects for “Every machine”.
+//! The hosted Linux history and the profiling PC's hardware runs stay separate.
 
 use ruin::dom::json::{self, Value};
 use std::collections::BTreeMap;
@@ -26,7 +26,7 @@ fn field<'a>(object: &'a Value, key: &str) -> Result<&'a str, String> {
 }
 
 // Earlier releases needed substitutions or lacked scenes. Keep them in the
-// archive, outside the default comparison in page/index.html and both SVGs.
+// archive, outside the default comparison in page/index.html and the SVGs.
 pub const FIRST: &str = "0.219.0";
 
 fn version_key(version: &str) -> Result<([u32; 3], bool), String> {
@@ -64,22 +64,86 @@ fn times(suite: &Value, library: &str, metric: &str) -> Result<Times, String> {
     Ok(times)
 }
 
-pub fn releases(data: &Path) -> Result<Vec<Release>, String> {
+pub struct Histories {
+    pub hosted: Vec<Release>,
+    pub gpu: Vec<Release>,
+}
+
+// Match record.py's normalized CPU + GPU key. The CPU may have a generation
+// prefix. Neither a different graphics card nor a software fallback belongs here.
+fn profiling_pc(entry: &Value) -> bool {
+    entry.at("platform").as_str() == Some("linux-x64")
+        && entry.at("runner_environment").as_str() == Some("self-hosted")
+        && entry.at("gpu_type").as_str() == Some("DiscreteGpu")
+        && entry
+            .at("hardware")
+            .as_str()
+            .is_some_and(|key| key.ends_with("-i5-14400f+nvidia-geforce-gtx-1650"))
+}
+
+pub fn releases(data: &Path) -> Result<Histories, String> {
     let index = read(&data.join("index.json"))?;
     let Value::Array(versions) = index.at("versions") else {
         return Err("index.json has no versions array".into());
     };
+    Ok(Histories {
+        hosted: collect(data, versions, Source::Hosted)?,
+        gpu: collect(data, versions, Source::ProfilingPc)?,
+    })
+}
+
+#[derive(Clone, Copy)]
+enum Source {
+    Hosted,
+    ProfilingPc,
+}
+
+fn collect(data: &Path, versions: &[Value], source: Source) -> Result<Vec<Release>, String> {
     let mut history = Vec::new();
     let mut previous = None;
     let first = version_key(FIRST)?;
     for version in versions {
-        let entry = version.at("platforms").at("linux-x64");
         let name = field(version, "version")?;
-        if entry.is_null() || version_key(name)? < first {
+        if version_key(name)? < first {
+            continue;
+        }
+        let entry = match source {
+            Source::Hosted => version.at("platforms").at("linux-x64"),
+            Source::ProfilingPc => {
+                let Some(pc) = version.at("records").items().iter().find(|r| profiling_pc(r)) else {
+                    continue;
+                };
+                pc
+            }
+        };
+        if entry.is_null() {
             continue;
         }
         let path = field(entry, "file")?;
         let record = read(&data.join(path))?;
+        let (prepare, suite) = match source {
+            Source::Hosted => {
+                // The index falls back to a self-hosted machine for a version
+                // with no hosted run. A GPU-only run has no software results.
+                if !record.at("rendered").is_null()
+                    && record.at("software").at("1x").is_null()
+                    && record.at("machine").at("runner_environment").as_str() == Some("self-hosted")
+                {
+                    continue;
+                }
+                let prepare =
+                    times(record.at("prepare"), "library", "median_us").map_err(|e| format!("{path}: {e}"))?;
+                (prepare, record.at("software").at("1x"))
+            }
+            Source::ProfilingPc => {
+                let suite = record.at("rendered").at("1x");
+                if suite.at("environment").at("device type").as_str() != Some("DiscreteGpu") {
+                    continue;
+                }
+                (Times::new(), suite)
+            }
+        };
+        let complete = times(suite, "backend", "complete_us").map_err(|e| format!("{path}: {e}"))?;
         // A change of harness or of another library, as in page/index.html.
         let mut libraries = BTreeMap::new();
         if let Value::Object(pairs) = record.at("libraries") {
@@ -101,9 +165,8 @@ pub fn releases(data: &Path) -> Result<Vec<Release>, String> {
             version: name.to_owned(),
             cpu: cpu.to_owned(),
             changed: previous.as_ref().is_some_and(|p| p != &setup),
-            prepare: times(record.at("prepare"), "library", "median_us").map_err(|e| format!("{path}: {e}"))?,
-            complete: times(record.at("software").at("1x"), "backend", "complete_us")
-                .map_err(|e| format!("{path}: {e}"))?,
+            prepare,
+            complete,
         });
         previous = Some(setup);
     }

@@ -123,13 +123,13 @@ reported as unavailable, with why, instead of failing the build. See
 
 ## Completed rendering and the software fallback
 
-The chart shows median time through completion at 1× on Linux x64. Ruin and ThorVG draw on the CPU.
+The **CPU mode** chart shows median time through completion at 1× on Linux x64. Ruin and ThorVG draw on the CPU.
 Dear ImGui and egui use wgpu on lavapipe, and RmlUi uses GL3 on llvmpipe. The CPU runs those graphics
 drivers too. These times describe the whole rendering path on that runner. Each multiplier divides the latest
 median by the fastest median in the same row. **1× is fastest.** The line below each time shows how that
 library’s frame time changed from its first result. A dash means the runner has no result for that scene.
 
-<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="Median completed frame times by Ruin release for Ruin, Dear ImGui, egui, RmlUi and ThorVG at 1× on Linux. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median completed frame times by Ruin release for Ruin, Dear ImGui, egui, RmlUi and ThorVG at 1× on Linux. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
 
 Look up a release at [1×](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title)
 or [2×](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-2x&measure=complete_us#detail-title)
@@ -230,6 +230,34 @@ the current hosted-runner job does not supply that hardware. Use `--frames` to s
 120, after 30 warmup frames). Local `--smoke` runs only four warmup and four checked frames with no timing
 output. Do not mix the old preparation-only numbers, native CPU results, software GPU-driver results and
 hardware completed-frame results into one speed ratio.
+
+### GPU mode
+
+**Coming soon.** We haven’t built the [profiling PC](history/README.md#a-machine-of-your-own) yet.
+The plan is Linux x64 on an Intel Core i5-14400F with an NVIDIA GeForce GTX 1650 (4 GB), 16 GB DDR4
+and a 512 GB NVMe SSD in a 5.6 L all-aluminum case.
+
+We’ll run the same scenes at 1× and 2× scale. The clock starts with the update and stops when the
+GPU finishes drawing offscreen. The README will show the 1× medians. The existing `--rendered` test
+uses wgpu for Ruin, Dear ImGui and egui. [RmlUi](rmlui/README.md) needs a run on the card with its
+GL3 renderer. [ThorVG](thorvg/README.md) needs a GPU runner first. Its current runner only draws on the CPU.
+
+### Comparing pages on screen
+
+This is a separate test we plan to build. Start with one local HTML and CSS page that Ruin and Chrome
+can both draw. Use the same Inter font, 1280 × 720 viewport, scale, refresh rate and input sequence on
+the same machine. Check the captures and the active graphics device before comparing times.
+
+- **Linux browsers** will use that page in Chrome, Firefox and [WebKitGTK](https://webkitgtk.org/).
+- **Linux desktop apps** will do the same work with [Flutter widgets and Impeller](https://docs.flutter.dev/perf/impeller#linux)
+  and a [Dioxus desktop WebView](https://dioxuslabs.com/learn/0.7/getting_started/). Keep the same visible controls and updates.
+- **Safari** needs its own run alongside Ruin [on a Mac](https://developer.apple.com/documentation/safari-developer-tools/macos-enabling-webdriver).
+
+For a click, measure until the button visibly changes color. Report the median and 95th percentile in
+milliseconds. For scrolling, report the percentage of refreshes that miss an expected update. Observe the
+display the same way for every app, for example with a high-speed camera. Use tools such as
+[Chrome’s frame trace](https://developer.chrome.com/docs/devtools/performance/reference#frames) to explain
+missed frames. Keep these results separate from the offscreen times above, which exclude presentation.
 
 ## Exporting unpublished sources for a cloud run
 
