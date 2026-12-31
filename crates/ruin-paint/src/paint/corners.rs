@@ -36,11 +36,18 @@ const SAMPLED: [Animatable; 14] = [
 
 const SAMPLED_KINDS: u128 = kinds(&SAMPLED);
 pub(crate) const SHAPE_KINDS: u128 = kinds(&Animatable::CORNER_SHAPES);
+const RADII: [Animatable; 4] = [
+    Animatable::BorderTopLeftRadius,
+    Animatable::BorderTopRightRadius,
+    Animatable::BorderBottomRightRadius,
+    Animatable::BorderBottomLeftRadius,
+];
+const RADIUS_KINDS: u128 = kinds(&RADII);
 
 /// Whether animation `p` of element `node`, whose style `style` gives, is one that paint draws itself: of what a box
-/// with shaped corners draws (it's painted again as they move), or of the shapes. Asked of every animation that runs,
-/// so what's never one looks at nothing else, and `shapes` says whether any corner shape animates at all
-/// ([`Shapes::of`]).
+/// with shaped corners draws (it's painted again as they move), or of the shapes, or of a radius that cuts a mask.
+/// Asked of every animation that runs, so what's never one looks at nothing else, and `shapes` says whether any corner
+/// shape animates at all ([`Shapes::of`]).
 #[doc(hidden)]
 #[inline]
 pub fn samples_corners<'a>(
@@ -54,6 +61,7 @@ pub fn samples_corners<'a>(
         && style().is_some_and(|s| {
             kind(p) & SHAPE_KINDS != 0
                 || s.corner_shape.is_some()
+                || s.mask_image.is_some() && kind(p) & RADIUS_KINDS != 0
                 || shapes == Shapes::Moving && shapes_move(media, node)
         })
 }
@@ -211,14 +219,16 @@ impl Builder<'_> {
         self.running.kinds & SHAPE_KINDS != 0 && shapes_move(self.media, node)
     }
 
-    /// `style` with what animates of what a box `w` by `h` with shaped corners draws at its values now; `None` when
-    /// nothing of it does. ([`Builder::track`] finds none of those animations.)
+    /// `style` with what animates of what a box `w` by `h` with shaped corners draws at its values now, or of a masked
+    /// one's radii; `None` when nothing of it does. ([`Builder::track`] finds none of those animations.)
     #[inline]
     pub(crate) fn sampled(&self, node: NodeId, style: &ComputedStyle, size: (f32, f32)) -> Option<Box<ComputedStyle>> {
         let running = self.running.kinds;
         // Asked of every box that's drawn or moves, so what's none of it is told at once.
         if running & SAMPLED_KINDS == 0
-            || (style.corner_shape.is_none() && running & SHAPE_KINDS == 0)
+            || (style.corner_shape.is_none()
+                && running & SHAPE_KINDS == 0
+                && (style.mask_image.is_none() || running & RADIUS_KINDS == 0))
             || !self.has_tracks(node)
         {
             return None;
@@ -227,11 +237,14 @@ impl Builder<'_> {
     }
 
     fn sampled_now(&self, node: NodeId, style: &ComputedStyle, size: (f32, f32)) -> Option<Box<ComputedStyle>> {
-        if style.corner_shape.is_none() && !self.shapes_move(node) {
-            return None;
-        }
+        let shaped = style.corner_shape.is_some() || self.shapes_move(node);
+        let moving: &[Animatable] = match shaped {
+            true => &SAMPLED,
+            false if style.mask_image.is_some() => &RADII,
+            false => return None,
+        };
         let mut out = None;
-        for p in SAMPLED {
+        for &p in moving {
             let Some(k) = self.media.track(node, p) else { continue };
             let s: &mut Box<ComputedStyle> = out.get_or_insert_with(|| Box::new(style.clone()));
             let set_radii = |s: &mut ComputedStyle, r: [f32; 4]| {

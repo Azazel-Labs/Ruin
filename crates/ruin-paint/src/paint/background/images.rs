@@ -42,7 +42,7 @@ pub(crate) struct MaskPlace<'a> {
     pub(crate) area: Rect,
     pub(crate) tiling: Tiling<'a>,
     /// Where it shows.
-    pub(crate) cut: Rect,
+    pub(crate) cut: RRect,
     /// It shows everywhere (`mask-clip: no-clip`), and `cut` is only as far as that goes.
     pub(crate) endless: bool,
 }
@@ -117,7 +117,7 @@ impl Builder<'_> {
 
     /// A mask's layer, as a background's is drawn, but never tinted.
     pub(crate) fn mask_image(&mut self, place: MaskPlace<'_>, drawn: LayerDrawn<'_>) {
-        let cut = RRect::new(place.cut, [0.0; 4]);
+        let cut = place.cut;
         let place = Place {
             style: place.style,
             ctx: place.ctx,
