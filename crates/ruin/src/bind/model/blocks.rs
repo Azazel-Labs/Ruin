@@ -5,6 +5,11 @@ mod props;
 use super::*;
 use crate::dom::{NodeKind, SourceId, Span};
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static MOVES: Cell<usize> = const { Cell::new(0) };
+}
+
 pub(super) struct Region {
     parent: NodeId,
     after: Option<NodeId>,

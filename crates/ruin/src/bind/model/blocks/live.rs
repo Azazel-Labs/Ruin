@@ -91,6 +91,20 @@ struct Row {
     content: Fragment,
 }
 
+fn next_sibling(doc: &Document, parent: NodeId, after: Option<NodeId>) -> Option<NodeId> {
+    match after {
+        Some(prev) => doc.tree().node(prev).next_sibling(),
+        None => doc.tree().node(parent).first_child(),
+    }
+}
+
+fn move_after(doc: &mut Document, node: NodeId, parent: NodeId, after: Option<NodeId>) {
+    let before = next_sibling(doc, parent, after);
+    #[cfg(test)]
+    MOVES.set(MOVES.get() + 1);
+    _ = doc.move_node(node, parent, before);
+}
+
 impl Fragment {
     fn remove(&mut self, doc: &mut Document) {
         for p in self.parts.drain(..) {
@@ -123,11 +137,8 @@ impl Fragment {
         for (part, state) in plan.iter().zip(&mut self.parts) {
             match part {
                 Part::Node(spec) => {
-                    let before = match *after {
-                        Some(prev) => doc.tree().node(prev).next_sibling(),
-                        None => doc.tree().node(env.node).first_child(),
-                    };
                     if let Live::Empty = state {
+                        let before = next_sibling(doc, env.node, *after);
                         let Ok(n) = doc.insert_bound(env.node, before, spec.kind.clone(), spec.span, spec.source)
                         else {
                             continue;
@@ -142,7 +153,7 @@ impl Fragment {
                     };
                     let Some(current) = doc.tree().get(*node) else { continue };
                     if current.prev_sibling() != *after {
-                        _ = doc.move_node(*node, env.node, before);
+                        move_after(doc, *node, env.node, *after);
                     }
                     *after = Some(*node);
                     let here = Env {
@@ -184,7 +195,7 @@ impl Fragment {
                         }
                         continue;
                     };
-                    repeat.resize(doc, env, &*list, rows);
+                    repeat.resize(doc, env, &*list, rows, *after);
                     for (index, row) in rows.iter_mut().enumerate() {
                         let here = repeat.at(env, &*list, index);
                         row.content.update(&repeat.body, doc, buf, &here, after);
@@ -193,6 +204,23 @@ impl Fragment {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // Branches and nested loops share the row's parent. An element's own
+    // children go with it in one move, so stop at the element.
+    fn roots(&self, old_row: usize, out: &mut Vec<(NodeId, usize)>) {
+        for part in &self.parts {
+            match part {
+                Live::Node(n, ..) => out.push((*n, old_row)),
+                Live::Arm(_, body) => body.roots(old_row, out),
+                Live::Rows(rows, _) => {
+                    for row in rows {
+                        row.content.roots(old_row, out);
+                    }
+                }
+                Live::Empty => {}
             }
         }
     }
@@ -320,7 +348,7 @@ impl Repeat {
         }
     }
 
-    fn resize(&self, doc: &mut Document, env: &Env<'_>, list: &dyn List, rows: &mut Vec<Row>) {
+    fn resize(&self, doc: &mut Document, env: &Env<'_>, list: &dyn List, rows: &mut Vec<Row>, after: Option<NodeId>) {
         let Some(expr) = &self.key else {
             while rows.len() > list.len() {
                 rows.pop().unwrap().content.remove(doc);
@@ -340,22 +368,70 @@ impl Repeat {
             }
             keys.push(key);
         }
-        if rows.iter().filter_map(|r| r.key.as_ref()).eq(&keys) {
+        let new_row = |key| Row {
+            key: Some(key),
+            ..Row::default()
+        };
+        // Unchanged order, including the first draw and changes at the end.
+        if rows.iter().zip(&keys).all(|(row, key)| row.key.as_ref() == Some(key)) {
+            while rows.len() > keys.len() {
+                rows.pop().unwrap().content.remove(doc);
+            }
+            rows.extend(keys.into_iter().skip(rows.len()).map(new_row));
             return;
         }
-        let mut old = HashMap::<Rc<str>, Vec<Row>>::new();
-        for row in rows.drain(..).rev() {
-            old.entry(row.key.clone().unwrap()).or_default().push(row);
+        // Pop duplicate keys in their original order even after reporting them.
+        let mut old = HashMap::<Rc<str>, Vec<(usize, Row)>>::with_capacity(rows.len());
+        for (i, row) in rows.drain(..).enumerate().rev() {
+            old.entry(row.key.clone().unwrap()).or_default().push((i, row));
         }
+        let mut roots = Vec::with_capacity(keys.len());
         for key in keys {
-            rows.push(old.get_mut(&key).and_then(Vec::pop).unwrap_or_else(|| Row {
-                key: Some(key),
-                ..Row::default()
-            }));
+            if let Some((i, row)) = old.get_mut(&key).and_then(Vec::pop) {
+                row.content.roots(i, &mut roots);
+                rows.push(row);
+            } else {
+                rows.push(new_row(key));
+            }
         }
-        for mut row in old.into_values().flatten() {
+        for (_, mut row) in old.into_values().flatten() {
             row.content.remove(doc);
         }
+        reorder(doc, env.node, after, roots);
+    }
+}
+
+// Put surviving nodes in order before the forward update inserts new nodes
+// and runs bindings. Keep a longest nondecreasing subsequence of old row
+// numbers. Equal numbers let every sibling of a row count as a move saved.
+fn reorder(doc: &mut Document, parent: NodeId, mut after: Option<NodeId>, mut roots: Vec<(NodeId, usize)>) {
+    if roots.is_sorted_by_key(|&(_, row)| row) {
+        return;
+    }
+    roots.retain(|&(n, _)| doc.tree().get(n).is_some());
+    // For each length, keep the end with the lowest old row number.
+    let mut ends: Vec<usize> = Vec::new();
+    let mut previous = Vec::with_capacity(roots.len());
+    for (i, &(_, row)) in roots.iter().enumerate() {
+        let len = ends.partition_point(|&end| roots[end].1 <= row);
+        previous.push(len.checked_sub(1).map(|k| ends[k]));
+        if len == ends.len() {
+            ends.push(i);
+        } else {
+            ends[len] = i;
+        }
+    }
+    let mut stays = vec![false; roots.len()];
+    let mut end = ends.last().copied();
+    while let Some(i) = end {
+        stays[i] = true;
+        end = previous[i];
+    }
+    for ((node, _), stay) in roots.into_iter().zip(stays) {
+        if !stay {
+            move_after(doc, node, parent, after);
+        }
+        after = Some(node);
     }
 }
 

@@ -1,6 +1,6 @@
 //! `data-key`: a list's copies follow their records.
 
-use super::super::KEY;
+use super::super::{KEY, blocks::MOVES};
 use super::*;
 use crate::bind::Var;
 use crate::document::NodeId;
@@ -83,6 +83,73 @@ fn a_row_goes_where_its_record_goes() {
     assert!(s.doc.tree().get(b).is_none());
     s.set("ab");
     assert_ne!(s.row("b"), Some(b));
+}
+
+#[test]
+fn sorting_moves_only_the_rows_that_have_to_move() {
+    let mut s = shop(SHOP, "abcde");
+    let a = s.row("a");
+    for (names, moves) in [
+        ("bcdea", 1),
+        ("abcde", 1),
+        ("edcba", 4),
+        ("xedyba", 0), // Add x and y, drop c.
+        ("ebaxy", 2),  // Drop d, keep e, b and a in order.
+    ] {
+        MOVES.set(0);
+        s.set(names);
+        assert_eq!(MOVES.get(), moves, "{names}");
+        assert_eq!(s.rows(), names);
+        assert_eq!(s.row("a"), a);
+    }
+}
+
+#[test]
+fn a_row_can_have_several_siblings_or_none() {
+    let mut s = shop(
+        "<div><b>Start</b>{for item in shop key item.name}\
+         {if item.name == 'a'}<i>A</i>+<i>A</i>{else if item.name != 'x'}<b>{item.name}</b>{/if}\
+         {/for}<b>End</b></div>",
+        "bcxa",
+    );
+    for (names, body) in [
+        ("axbc", "<i>A</i>+<i>A</i><b>b</b><b>c</b>"),
+        ("bcax", "<b>b</b><b>c</b><i>A</i>+<i>A</i>"),
+    ] {
+        MOVES.set(0);
+        s.set(names);
+        // Moving b and c costs two moves. Moving a would cost three.
+        assert_eq!(MOVES.get(), 2, "{names}");
+        assert_fresh(&mut s.doc, &format!("<div><b>Start</b>{body}<b>End</b></div>"));
+    }
+}
+
+#[test]
+fn a_nested_loop_moves_with_its_row() {
+    let mut doc = open(
+        "<div id=list>{for row in rows key row}{for part in parts key part}\
+         <b id='{row}-{part}'>{row}{part}</b>{/for}{/for}</div>",
+    );
+    let mut binds = Bindings::new();
+    let rows = binds.var(vec!["a", "b", "c"]);
+    let parts = binds.var(vec!["1", "2"]);
+    let model = Model::new(&binds);
+    model.list("rows", &rows).list("parts", &parts);
+    bind(&model, &mut binds, &mut doc);
+    let list = doc.element_by_id("list").unwrap();
+    let a = doc.element_by_id("a-1").unwrap();
+    MOVES.set(0);
+    rows.set(vec!["b", "c", "a"]);
+    binds.flush(&mut doc);
+    assert_eq!(MOVES.get(), 2);
+    assert_eq!(doc.text_content(list), "b1b2c1c2a1a2");
+    assert_eq!(doc.element_by_id("a-1"), Some(a));
+    MOVES.set(0);
+    parts.set(vec!["2", "1"]);
+    binds.flush(&mut doc);
+    assert_eq!(MOVES.get(), 3);
+    assert_eq!(doc.text_content(list), "b2b1c2c1a2a1");
+    assert_eq!(doc.element_by_id("a-1"), Some(a));
 }
 
 #[test]
