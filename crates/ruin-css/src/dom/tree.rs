@@ -1308,7 +1308,7 @@ mod tests {
         assert_eq!(generation_of(0).get(), 1);
         for trees in [10_u32, 1000, 100_000] {
             let mut starts: Vec<u32> = (0..trees).map(|n| generation_of(n).get()).collect();
-            starts.order();
+            starts.sort_unstable();
             let least = starts.windows(2).map(|w| w[1] - w[0]).min().unwrap();
             assert!(least > (1 << 31) / trees / 3, "{trees} trees, {least} apart");
         }

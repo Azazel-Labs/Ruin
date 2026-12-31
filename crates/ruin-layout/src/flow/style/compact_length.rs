@@ -506,7 +506,7 @@ mod tests {
         all.push(CompactLength::CALC_TAG);
         all.push(CompactLength::FIT_CONTENT_CALC_TAG);
         assert!(all.iter().all(|tag| *tag <= 0xFF));
-        all.order();
+        all.sort_unstable();
         all.dedup();
         assert_eq!(
             all.len(),

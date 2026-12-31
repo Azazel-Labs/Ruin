@@ -189,8 +189,8 @@ fn markup_knows_every_role() {
     let known: Vec<_> = NAMES.iter().map(|(n, _)| *n).chain(PRESENTATION).collect();
     let mut markup: Vec<_> = role_names().collect();
     let mut ours = known.clone();
-    markup.order();
-    ours.order();
+    markup.sort_unstable();
+    ours.sort_unstable();
     assert_eq!(markup, ours);
     assert!(NAMES.iter().all(|(_, r)| Role::ALL.contains(r)));
 }
