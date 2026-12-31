@@ -140,7 +140,8 @@ fn whole_pixel(v: f64, up: bool) -> Option<usize> {
     if p < 0.0 {
         return if up { Some(0) } else { None };
     }
-    Some(p.min(f64::from(u32::MAX)) as usize)
+    // One less than what 32 bits hold, as the caller asks for the pixel after it.
+    Some(p.min(f64::from(u32::MAX - 1)) as usize)
 }
 
 /// A row of coverage, kept for the rows covered as it is ([`flat::middle`]), and its run of pixels covered whole
@@ -404,6 +405,20 @@ impl Raster {
         }
         for (d, &v) in row_rest.iter_mut().zip(cov_rest) {
             put(d, v);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Where `usize` is 32 bits, too.
+    #[test]
+    fn there_is_a_pixel_after_the_last_of_a_vast_box() {
+        for up in [false, true] {
+            let last = whole_pixel(1.0e38, up).unwrap();
+            assert!(u32::try_from(last + 1).is_ok(), "{last}");
         }
     }
 }
