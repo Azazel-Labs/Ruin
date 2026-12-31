@@ -10,9 +10,9 @@ use syn::parse::{Parse, ParseStream};
 use syn::{LitByteStr, LitStr, Token};
 
 /// `$crate; "path"`
-struct Input {
-    krate: proc_macro2::TokenStream,
-    path: LitStr,
+pub(crate) struct Input {
+    pub krate: proc_macro2::TokenStream,
+    pub path: LitStr,
 }
 
 impl Parse for Input {

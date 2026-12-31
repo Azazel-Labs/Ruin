@@ -18,6 +18,7 @@ use syn::{Expr, Ident, LitStr, Token, braced, bracketed, parenthesized};
 mod bind;
 mod css;
 mod inspect;
+mod packed;
 mod page;
 mod scene;
 mod specs;
@@ -119,6 +120,13 @@ pub fn bind(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 #[proc_macro_attribute]
 pub fn calls(args: proc_macro::TokenStream, input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     bind::calls(args, input)
+}
+
+/// A text put in the program and packed as it compiles: see `ruin::packed`.
+#[doc(hidden)]
+#[proc_macro]
+pub fn packed(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    packed::expand(input)
 }
 
 /// A page put in the program and cooked as it compiles: see `ruin::page!`.

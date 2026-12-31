@@ -34,7 +34,7 @@ const STRAIGHT: [(&str, &str); 3] = [
 
 /// The 3D shader as OpenGL takes it.
 pub(crate) fn for_opengl() -> String {
-    let mut wgsl = crate::render::shaders::VIEW3D.wgsl.to_owned();
+    let mut wgsl = crate::render::parts::VIEW3D.text();
     for (straight, divided) in STRAIGHT {
         debug_assert_eq!(wgsl.matches(straight).count(), 1, "{straight}");
         wgsl = wgsl.replacen(straight, divided, 1);
@@ -114,7 +114,7 @@ impl Shared3d {
             label: Some("ruin 3D"),
             source: wgpu::ShaderSource::Wgsl(match device.adapter_info().backend {
                 wgpu::Backend::Gl => for_opengl().into(),
-                _ => crate::render::shaders::VIEW3D.wgsl.into(),
+                _ => crate::render::parts::VIEW3D.text().into(),
             }),
         });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
