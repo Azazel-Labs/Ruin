@@ -263,12 +263,12 @@ impl Chart {
         let muted = theme.muted;
         if history.is_empty() || scenes.is_empty() {
             let message = if history.is_empty() {
-                "No Linux releases measured yet"
+                format!("No Linux releases measured from {} onward", crate::history::FIRST)
             } else {
-                "No completed frames measured yet"
+                "No completed frames measured yet".into()
             };
             chart.heading = (height / 2, muted);
-            chart.text((480., height / 2), message, 14, muted, 400, "middle");
+            chart.text((480., height / 2), &message, 14, muted, 400, "middle");
             chart.svg.push_str("</svg>\n");
             return chart;
         }

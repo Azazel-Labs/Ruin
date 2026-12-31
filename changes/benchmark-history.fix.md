@@ -1,3 +1,3 @@
-The README and front page chart frame times by release. Ruin renders and checks the light and dark SVGs
-before publication. The performance history lets you switch between a linear time axis starting at zero
-and a logarithmic one, and share a link to the release you pick.
+The README and front page chart frame times starting at 0.219.0. Ruin renders and checks the light and dark
+SVGs before publication. In the performance history, choose **All releases** to include older measurements,
+switch between linear and logarithmic time axes, or share a link to the release you pick.

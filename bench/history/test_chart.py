@@ -29,17 +29,17 @@ class Chart(unittest.TestCase):
         subprocess.run([sys.executable, "-B", STORE, "--data", self.data, "--record", path], check=True, stdout=subprocess.DEVNULL)
 
     def test_latest_linux_release_and_backfill(self):
-        self.store("0.11.0", {"ruin": 777}, platform="windows-x64")
+        self.store("0.221.0", {"ruin": 777}, platform="windows-x64")
         self.assertIn("No Linux releases", (self.data / "frames.svg").read_text(encoding="utf-8"))
-        self.store("0.10.0", {"ruin": 123}, cpu="Other", hosted="self-hosted")
-        self.store("0.10.0", {"ruin": 1250, "dear-imgui": 710, "egui": 4200})
-        self.store("0.2.0", {"ruin": 0.25})
-        self.store("0.9.0", {"egui": 5700}, harness="two")
+        self.store("0.220.0", {"ruin": 123}, cpu="Other", hosted="self-hosted")
+        self.store("0.220.0", {"ruin": 1250, "dear-imgui": 710, "egui": 4200})
+        self.store("0.219.0", {"ruin": 0.25})
+        self.store("0.219.1", {"egui": 5700}, harness="two")
         for name in ("frames.svg", "frames-dark.svg"):
             root = ET.parse(self.data / name)
             labels = {node.text: node for node in root.findall("{*}text")}
             self.assertIn("Linux x64 · 3 releases", labels)
-            self.assertIn("v0.10.0 · A & B", labels)
+            self.assertIn("v0.220.0 · A & B", labels)
             self.assertEqual(labels["710 µs"].get("font-weight"), "700")
             self.assertIn("1.25 ms", labels)
             self.assertIn("4.2 ms", labels)
@@ -48,12 +48,31 @@ class Chart(unittest.TestCase):
             self.assertTrue(marks)
             self.assertTrue(all(p.get("d").count("M") == 2 for p in marks))
             ruin = next(p for p in paths if p.get("stroke") == labels["Ruin"].get("fill"))
-            self.assertEqual(ruin.get("d").count("M"), 2)  # No line across the gap at 0.9.0.
+            self.assertEqual(ruin.get("d").count("M"), 2)  # No line across the gap at 0.219.1.
             self.assertNotIn("L", ruin.get("d"))
+
+    def test_archive_is_kept_out_of_both_charts_and_their_scales(self):
+        old = ["0.99.0", "0.218.0", "0.218.1", "0.219.0-rc.1"]
+        for version in old + ["0.219.0", "1.0.0"]:
+            us = 99999 if version in old else 20
+            row = {"scene": "counter", "backend": "ruin-cpu", "complete_us": us}
+            self.store(version, {"ruin": us}, software={"1x": {"results": [row]}})
+            if version == old[-1]:
+                self.assertIn("No Linux releases measured from 0.219.0", (self.data / "frames.svg").read_text(encoding="utf-8"))
+        index = json.loads((self.data / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual([v["version"] for v in index["versions"]], old + ["0.219.0", "1.0.0"])
+        for name in ["frames", "completed"]:
+            for suffix in [".svg", "-dark.svg"]:
+                chart = ET.parse(self.data / (name + suffix))
+                labels = [node.text for node in chart.findall("{*}text")]
+                self.assertIn("Linux x64 · 2 releases", labels)
+                self.assertIn("0.219.0", labels)
+                self.assertIn("1.0.0", labels)
+                self.assertEqual(labels.count("20 µs"), 2)  # Axis limit and latest value.
 
     def test_linear_axis_includes_zero_and_halfway_is_half_the_height(self):
         for i, us in enumerate([0, 10, 20]):
-            self.store(f"0.{i}.0", {"ruin": us})
+            self.store(f"0.{219 + i}.0", {"ruin": us})
         chart = ET.parse(self.data / "frames.svg")
         line = next(p for p in chart.findall("{*}path") if "stroke-linecap" in p.attrib)
         bottom, middle, top = map(float, re.findall(r",([\d.]+)", line.get("d")))
@@ -65,7 +84,7 @@ class Chart(unittest.TestCase):
         rows = [{"scene": "counter", "backend": lib, "complete_us": us, "completed": 120}
                 for lib, us in [("ruin-cpu", 37), ("rmlui-gl3", 14500), ("thorvg-sw", 65)]]
         rows.append({"scene": "column", "backend": "ruin-cpu", "complete_us": 42, "completed": 0})
-        self.store("0.1.0", {"ruin": 17}, software={
+        self.store("0.219.0", {"ruin": 17}, software={
             "1x": {"results": rows},
             "2x": {"results": [{"scene": "column", "backend": "ruin-cpu", "complete_us": 999}]},
         })

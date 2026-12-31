@@ -5,6 +5,10 @@ Every release of Ruin is measured by the bench on GitHub's runners, and the resu
 over versions, Ruin against Dear ImGui, egui, RmlUi and ThorVG, as ratios, times, allocations and memory, under a video
 of what every scene draws, so each number can be tied to the picture that cost it.
 
+Charts start at **0.219.0** because some earlier releases skipped scenes or ran simpler versions of them.
+Choose [All releases](https://azazel-labs.github.io/Ruin/history/?range=all) under **Releases** to include
+the archive. A link to an older version opens that range automatically.
+
 For frame times, **Time axis** starts at zero. Switch to **Logarithmic** to see smaller values when the times
 span several orders of magnitude. Each chart uses one scale across libraries. Pick **Version** to see all the
 numbers for one release and share its link.
@@ -192,7 +196,7 @@ timed stages have none, and releases from before `Document::update_timings` have
 
 - `frames.svg` and `completed.svg`, each with a `-dark.svg` version. [The charts](src/chart.rs) show the median times
   to prepare a frame and, separately, to finish drawing it in the 1× software suite. Each step right is one
-  release measured on Linux x64, in version order, using the
+  release measured on Linux x64 from 0.219.0 onward, in version order, using the
   [history page's Every machine selection](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&measure=median_us).
   Each plot has a linear axis from zero to the limit at its top left. The number at its top right is the last
   release's median. Gaps mean a measurement is missing. New completed-frame scenes appear with their first

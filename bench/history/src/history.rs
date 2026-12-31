@@ -25,6 +25,26 @@ fn field<'a>(object: &'a Value, key: &str) -> Result<&'a str, String> {
     object.at(key).as_str().ok_or_else(|| format!("missing {key}"))
 }
 
+// Earlier releases needed substitutions or lacked scenes. Keep them in the
+// archive, outside the default comparison in page/index.html and both SVGs.
+pub const FIRST: &str = "0.219.0";
+
+fn version_key(version: &str) -> Result<([u32; 3], bool), String> {
+    let (core, stable) = version
+        .split_once('-')
+        .map_or((version, true), |(core, _)| (core, false));
+    let invalid = || format!("invalid release version: {version}");
+    let mut parts = core.split('.');
+    let mut numbers = [0; 3];
+    for part in &mut numbers {
+        *part = parts.next().ok_or_else(invalid)?.parse().map_err(|_| invalid())?;
+    }
+    if parts.next().is_some() {
+        return Err(invalid());
+    }
+    Ok((numbers, stable))
+}
+
 fn times(suite: &Value, library: &str, metric: &str) -> Result<Times, String> {
     let mut times = Times::new();
     for row in suite.at("results").items() {
@@ -51,9 +71,11 @@ pub fn releases(data: &Path) -> Result<Vec<Release>, String> {
     };
     let mut history = Vec::new();
     let mut previous = None;
+    let first = version_key(FIRST)?;
     for version in versions {
         let entry = version.at("platforms").at("linux-x64");
-        if entry.is_null() {
+        let name = field(version, "version")?;
+        if entry.is_null() || version_key(name)? < first {
             continue;
         }
         let path = field(entry, "file")?;
@@ -76,7 +98,7 @@ pub fn releases(data: &Path) -> Result<Vec<Release>, String> {
             .or_else(|| entry.at("cpu").as_str())
             .unwrap_or_default();
         history.push(Release {
-            version: field(version, "version")?.to_owned(),
+            version: name.to_owned(),
             cpu: cpu.to_owned(),
             changed: previous.as_ref().is_some_and(|p| p != &setup),
             prepare: times(record.at("prepare"), "library", "median_us").map_err(|e| format!("{path}: {e}"))?,

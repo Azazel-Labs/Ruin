@@ -78,8 +78,8 @@
 <body>
 <main>
   <h1>Ruin performance history</h1>
-  <p class="sub">Every release measured by the same harness on GitHub's runners, next to Dear ImGui, egui, RmlUi and ThorVG measured in
-    the same run. <a href="../">Playground</a> · <a href="https://github.com/Azazel-Labs/Ruin/tree/main/bench">The bench</a> ·
+  <p class="sub">Ruin, Dear ImGui, egui, RmlUi and ThorVG measured in the same run.
+    <a href="../">Playground</a> · <a href="https://github.com/Azazel-Labs/Ruin/tree/main/bench">The bench</a> ·
     <a id="data-link" href="#">The data</a></p>
 
   <section id="scenes-section" hidden>
@@ -92,6 +92,9 @@
   </section>
 
   <div class="controls" role="group" aria-label="What to chart">
+    <label>Releases <select id="range">
+      <option value="recent">0.219.0 onward</option><option value="all">All releases</option>
+    </select></label>
     <label>Hardware <select id="setup" title="One history per machine: the runner's CPU model and the graphics device it drew through"></select></label>
     <label>Suite <select id="suite"></select></label>
     <label>Measure <select id="measure"></select></label>
@@ -119,6 +122,8 @@
   <div class="stage-grid" id="stages"></div>
 
   <h2>What's comparable</h2>
+  <p><b>Charts start at 0.219.0.</b> Some early versions could only run a simpler scene or had to skip it.
+    Choose <b>All releases</b> to include those measurements.</p>
   <p><b>Ratios are the numbers to follow over time.</b> Each ratio divides Ruin's time by another library's, both measured
     in the same job on the same machine, so most of a runner's speed cancels out. Below 1 means Ruin is faster.</p>
   <p><b>Raw times move with the runner.</b> GitHub's hosted runners are shared virtual machines whose CPU model changes from
@@ -332,20 +337,22 @@ function niceTicks(lo, hi, count, log) {
 
 // Commits measured between releases (bench/history/commits.py), on this runner: each the newest batch's
 // measurement of it, with the release it was measured against. Releases themselves stay their own records.
-async function commitPoints() {
-  const versions = state.index.versions, releases = new Set(versions.map(v => v.commit));
+async function commitPoints(index) {
+  const versions = index.versions, releases = new Set(versions.map(v => v.commit));
   const setup = setupOf(), out = new Map();
-  const batches = (state.index.batches || []).filter(b => b.platform === state.platform
+  const batches = (index.batches || []).filter(b => b.platform === state.platform
     && (state.hardware === "*" || (setup && b.hardware?.cpu_key === setup.cpu_key)));
   for (const entry of batches) {
     const anchor = versions.find(v => v.commit === entry.anchor && entryFor(v));
     if (!anchor) continue;
     if (!(entry.file in state.batches)) state.batches[entry.file] = await json(entry.file).catch(() => null);
+    if (index !== state.index) return [];
     const batch = state.batches[entry.file];
     if (!batch) continue;
     const base = batch.refs.find(r => r.commit === batch.anchor);
     for (const ref of batch.refs) {
       if (ref.status !== "measured" || !ref.commit || releases.has(ref.commit) || !ref.date) continue;
+      if ($("range").value !== "all" && !inRange(ref.after)) continue;
       out.set(ref.commit, { ref, batch, base, anchor: anchor.version, time: Date.parse(ref.date) });
     }
   }
@@ -369,6 +376,14 @@ const short = sha => String(sha || "").slice(0, 9);
 async function render() {
   const index = state.index, suite = SUITES[state.suite], measure = state.measure;
   const charts = $("charts");
+  if (!index.versions.length) {
+    legend([], false);
+    charts.innerHTML = "";
+    $("commits-toggle").hidden = true;
+    $("status").textContent = $("range").value === "all" ? "No measurements yet."
+      : "No measurements from 0.219.0 onward. Choose All releases to see earlier versions.";
+    return;
+  }
   if (suite.setupOnly && state.hardware === "*") {
     legend([], false);
     charts.innerHTML = "";
@@ -379,10 +394,12 @@ async function render() {
   }
   const versions = index.versions.filter(v => entryFor(v));
   const records = await Promise.all(versions.map(v => record(v.version)));
+  if (index !== state.index) return;
   let items = versions.map((v, i) => ({ kind: "version", v, rec: records[i], time: Date.parse(v.date) }));
   // Commits zoom the charts to the releases they sit between, every point one step apart in the order they landed.
   const toggle = $("commits-toggle");
-  const points = suite === SUITES.prepare ? await commitPoints() : [];
+  const points = suite === SUITES.prepare ? await commitPoints(index) : [];
+  if (index !== state.index) return;
   toggle.hidden = !points.length;
   const commits = state.commits && points.length;
   if (commits) {
@@ -391,6 +408,7 @@ async function render() {
     let last = items.findIndex(it => it.time > lastTime);
     if (last < 0) last = items.length - 1;
     const anchors = await Promise.all(points.map(p => record(p.anchor)));
+    if (index !== state.index) return;
     items = [...items.slice(first, last + 1),
       ...points.map((p, k) => ({ kind: "commit", point: p, anchorRec: anchors[k], time: p.time }))]
       .sort((a, b) => a.time - b.time);
@@ -792,12 +810,18 @@ function stageChart(rows, key, scene, device) {
 }
 
 async function detail() {
-  const v = state.index.versions.find(e => e.version === state.version);
-  if (!v) return;
   state.point = null;
+  const v = state.index.versions.find(e => e.version === state.version);
+  if (!v) {
+    $("detail-title").textContent = "Version";
+    $("detail-meta").innerHTML = $("detail-table").innerHTML = "";
+    stagesView(null, null);
+    return;
+  }
   // This setup's record of the version, or, if it has none, the first measured on this platform (or any).
   const own = await record(v.version);
   const rec = own || await record(v.version, state.platform, "*") || await load(Object.values(v.platforms)[0]);
+  if (v.version !== state.version) return;
   const suite = SUITES[state.suite];
   $("detail-title").textContent = `Ruin ${v.version}`;
   const machine = rec?.machine || {}, env = rec?.software?.["1x"]?.environment || {};
@@ -907,40 +931,59 @@ function fillMeasures() {
 function sync(fragment = "") {
   const q = new URLSearchParams(location.search);
   q.delete("platform");
-  for (const [k, v] of [["setup", `${state.platform}@${state.hardware}`], ["suite", state.suite], ["measure", state.measure], ["version", state.version]]) q.set(k, v);
+  for (const [k, v] of [["setup", $("setup").value], ["suite", state.suite], ["measure", state.measure], ["version", state.version]]) {
+    if (v) q.set(k, v); else q.delete(k);
+  }
   if (state.commits) q.set("commits", "1"); else q.delete("commits");
+  if ($("range").value === "all") q.set("range", "all"); else q.delete("range");
   if ($("axis").value === "log") q.set("axis", "log"); else q.delete("axis");
   history.replaceState(null, "", "?" + q.toString() + fragment);
 }
 
-async function main() {
-  try {
-    state.index = await json("index.json");
-  } catch (error) {
-    $("status").textContent = `The history couldn't be loaded (${error.message}). It's on the bench-data branch.`;
-    return;
-  }
+// Same first stable release as the README charts (src/history.rs). Batch refs
+// give the preceding release as a tag, while the index has bare versions.
+function inRange(version) {
+  if (!version) return false;
+  const [core, pre] = version.replace(/^v/, "").split("-", 2);
+  const order = compareVersion.compare(core, "0.219.0");
+  return order > 0 || (order === 0 && !pre);
+}
+const compareVersion = new Intl.Collator("en", { numeric: true });
+
+// Filter before picking a machine or fetching records. The most measured
+// setup across the whole archive might have no results in the selected range.
+function recentHistory(index) {
+  const versions = index.versions.filter(v => inRange(v.version));
+  const anchors = new Set(versions.map(v => v.commit));
+  const batches = (index.batches || []).filter(b => anchors.has(b.anchor));
+  const setups = (index.setups || []).map(s => ({
+    ...s, versions: s.versions.filter(inRange),
+    batches: batches.filter(b => b.platform === s.platform && b.hardware?.cpu_key === s.cpu_key).length,
+  })).filter(s => s.versions.length).sort((a, b) => b.versions.length - a.versions.length);
+  return { ...index, versions, setups, batches };
+}
+
+function newest() {
+  const versions = state.index.versions;
+  return (versions.findLast(v => entryFor(v)) || versions.at(-1))?.version;
+}
+
+function fillReleases(index, setup, version) {
+  state.index = index;
   const platforms = [...new Set(state.index.versions.flatMap(v => Object.keys(v.platforms)))].sort();
   const setups = state.index.setups || [];
   // The setup asked for, or the one with the most versions (the index lists them so), Linux first; an older link's
   // platform shows that platform's.
-  const [askedPlatform, askedHardware] = (params.get("setup") || "").split("@");
+  const [askedPlatform, askedHardware] = setup.split("@");
   const asked = askedHardware === "*" ? (platforms.includes(askedPlatform) ? { platform: askedPlatform, hardware: "*" } : null)
     : setups.find(x => x.platform === askedPlatform && x.hardware === askedHardware);
   const byPlatform = p => setups.find(x => x.platform === p);
-  const preferred = asked || byPlatform(params.get("platform")) || byPlatform("linux-x64") || setups[0];
+  const preferred = asked || byPlatform(askedPlatform) || byPlatform(params.get("platform")) || byPlatform("linux-x64") || setups[0];
   state.platform = preferred?.platform || (platforms.includes(params.get("platform")) ? params.get("platform") : platforms.includes("linux-x64") ? "linux-x64" : platforms[0]);
   state.hardware = preferred?.hardware || "*";
-  state.suite = SUITES[params.get("suite")] ? params.get("suite") : "prepare";
-  state.measure = params.get("measure") || state.measure;
-  if (params.get("axis") === "log") $("axis").value = "log";
-  state.commits = params.get("commits") === "1";
-  $("commits-toggle").setAttribute("aria-pressed", state.commits);
-  $("commits-toggle").textContent = state.commits ? "Hide commits" : "Show commits";
   const versions = state.index.versions.map(v => v.version);
   // The newest version measured on the setup shown, unless the link names one.
-  const newest = () => state.index.versions.filter(v => entryFor(v)).map(v => v.version).pop() || versions[versions.length - 1];
-  state.version = versions.includes(params.get("version")) ? params.get("version") : newest();
+  state.version = versions.includes(version) ? version : newest();
   const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
   const platformName = p => ({ "linux-x64": "Linux x64", "windows-x64": "Windows x64", "macos-arm64": "macOS arm64" })[p] || p;
   $("setup").innerHTML = platforms.map(p => {
@@ -952,10 +995,38 @@ async function main() {
         + (x.batches ? `, ${plural(x.batches, "commit batch", "commit batches")}` : ""))).join("")
       + option("*", `Every machine · ${plural(all, "release")}`) + `</optgroup>`;
   }).join("");
-  $("suite").innerHTML = Object.entries(SUITES).map(([k, s]) => `<option value="${k}"${k === state.suite ? " selected" : ""}>${esc(s.name)}</option>`).join("");
   $("version").innerHTML = versions.slice().reverse().map(v => `<option${v === state.version ? " selected" : ""}>${esc(v)}</option>`).join("");
+}
+
+async function main() {
+  let archive;
+  try {
+    archive = await json("index.json");
+  } catch (error) {
+    $("status").textContent = `The history couldn't be loaded (${error.message}). It's on the bench-data branch.`;
+    return;
+  }
+  const recent = recentHistory(archive);
+  const version = params.get("version");
+  const range = $("range");
+  // Keep shared links to archived releases working.
+  const archived = version && !inRange(version) && archive.versions.some(v => v.version === version);
+  range.value = params.get("range") === "all" || archived ? "all" : "recent";
+  const selected = () => range.value === "all" ? archive : recent;
+  fillReleases(selected(), params.get("setup") || "", version);
+  state.suite = SUITES[params.get("suite")] ? params.get("suite") : "prepare";
+  state.measure = params.get("measure") || state.measure;
+  if (params.get("axis") === "log") $("axis").value = "log";
+  state.commits = params.get("commits") === "1";
+  $("commits-toggle").setAttribute("aria-pressed", state.commits);
+  $("commits-toggle").textContent = state.commits ? "Hide commits" : "Show commits";
+  $("suite").innerHTML = Object.entries(SUITES).map(([k, s]) => `<option value="${k}"${k === state.suite ? " selected" : ""}>${esc(s.name)}</option>`).join("");
   fillMeasures();
   await loadVideo();
+  range.addEventListener("change", () => {
+    fillReleases(selected(), $("setup").value, state.version);
+    sync(); render(); detail();
+  });
   $("setup").addEventListener("change", e => {
     [state.platform, state.hardware] = e.target.value.split("@");
     if (!state.point && !entryFor(state.index.versions.find(v => v.version === state.version))) {

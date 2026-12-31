@@ -51,6 +51,6 @@ fn valid_svg_that_lost_a_series_fails_even_with_its_label_and_grid() {
 #[test]
 fn a_blank_placeholder_fails_too() {
     let mut chart = Chart::new(&[], &chart::COMPLETE, chart::LIGHT);
-    chart.svg = chart.svg.replace("No Linux releases measured yet", "");
+    chart.svg = chart.svg.replace("No Linux releases measured from 0.219.0 onward", "");
     assert!(verify("empty.svg", &chart).unwrap_err().contains("heading"));
 }
