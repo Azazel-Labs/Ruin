@@ -33,8 +33,8 @@ fn a_list_of_records_fills_data_for_and_follows_changes() {
     unsafe {
         let mut d = RuinDocument::new(Document::from_html(
             "tasks",
-            "<ul id=list><li data-for='task, i in tasks' data-class-done='task.done'>{{i + 1}}. {{task.title}};</li>\
-             </ul><p id=count>{{tasks}} for {{hero.name}}</p><p id=tags><b data-for='t in tags'>{{t}},</b></p>",
+            "<ul id=list>{for task, i in tasks}<li class:done='{task.done}'>{i + 1}. {task.title};</li>{/for}\
+             </ul><p id=count>{tasks} for {hero.name}</p><p id=tags>{for t in tags}<b>{t},</b>{/for}</p>",
         ));
         let m = ruin_model_new(&mut d);
         let fields = [view("title"), view("done")];
@@ -96,7 +96,7 @@ fn a_list_of_records_fills_data_for_and_follows_changes() {
 fn what_a_list_cant_take_is_an_error_and_changes_nothing() {
     // SAFETY: handles and views are live and exclusively used on this thread.
     unsafe {
-        let mut d = RuinDocument::new(Document::from_html("p", "<p id=p data-for='x in xs'>{{x.a}}</p>"));
+        let mut d = RuinDocument::new(Document::from_html("p", "{for x in xs}<p id=p>{x.a}</p>{/for}"));
         let m = ruin_model_new(&mut d);
         let (a, twice) = ([view("a")], [view("a"), view("a")]);
         let values = [number(1.0), number(2.0)];

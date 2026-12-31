@@ -402,8 +402,8 @@ input { width: 200px; }
     static void MarkupCalls()
     {
         using var doc = Document.FromHtml(
-            "<p id=gold>{{money(gold)}}</p><p id=bad>{{money(name)}}</p><p id=dear data-if='dear(gold, 5)'>Dear</p>"
-            + "<button id=buy data-on-activated='buy(name, gold - 1)'>Buy</button>");
+            "<p id=gold>{money(gold)}</p><p id=bad>{money(name)}</p>{if dear(gold, 5)}<p id=dear>Dear</p>{/if}"
+            + "<button id=buy on:activated='{buy(name, gold - 1)}'>Buy</button>");
         using var model = new Model(doc);
         int asked = 0;
         string sign = "g";
@@ -452,9 +452,9 @@ input { width: 200px; }
     static void Markup()
     {
         using var doc = Document.FromHtml(
-            "<p id=gold>{{gold}} {{hero.name}}</p><ul id=shop><li data-for='item, i in shop' data-class-sold='item.sold'>"
-            + "{{i + 1}} {{item.name}} {{item.price}};</li></ul><p id=tags><b data-for='t in tags'>{{t}} </b></p>"
-            + "<input id=name data-value=name>");
+            "<p id=gold>{gold} {hero.name}</p><ul id=shop>{for item, i in shop}<li class:sold='{item.sold}'>"
+            + "{i + 1} {item.name} {item.price};</li>{/for}</ul><p id=tags>{for t in tags}<b>{t} </b>{/for}</p>"
+            + "<input id=name value='{name}'>");
         using var model = new Model(doc);
         var shop = new System.Collections.Generic.List<Item>
         {
@@ -499,7 +499,7 @@ input { width: 200px; }
         model.TakeEvents();
         Check(model.Get("name").ToString() == "Ada!", model.Get("name").ToString());
 
-        using var wrong = Document.FromHtml("<p>{{gold}}</p>\n<p>{{glod}}</p>");
+        using var wrong = Document.FromHtml("<p>{gold}</p>\n<p>{glod}</p>");
         using var other = new Model(wrong);
         other.Set("gold", 1);
         try

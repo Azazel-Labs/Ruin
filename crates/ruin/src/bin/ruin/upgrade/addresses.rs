@@ -18,7 +18,7 @@ impl Links {
     pub fn add(&mut self, page: &Path, text: &str) {
         let folder = plain(page.parent().unwrap_or(Path::new("")));
         for piece in pieces(text) {
-            let Piece::Tag { name, attributes } = piece else {
+            let Piece::Tag { name, attributes, .. } = piece else {
                 continue;
             };
             let get = |n: &str| {

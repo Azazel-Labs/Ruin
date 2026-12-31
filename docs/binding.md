@@ -293,8 +293,7 @@ When a branch goes away, so do its controls. To keep a control and its state, us
 instead. If a rule sets its display, add `[hidden] { display: none !important }`.
 
 Write `{'{'}` and `{'}'}` to show braces in bound text. CSS and scripts keep their own syntax.
-Existing pages can still use `{{name}}` in text and the older `data-*` bindings. For an attribute,
-use a single pair of braces, as in `title="{name}"`.
+Double braces and the former binding attributes are errors. See [Upgrading a page](#upgrading-a-page).
 
 **`style:…` is made for what changes every frame:** a bar's width, a marker's place, a needle's turn. In
 `x + 'px ' + y + 'px'` everything but the numbers is read once, as the page is bound. From then on the numbers go to the
@@ -313,6 +312,26 @@ The program gives the name its first value, which also says whether it's a numbe
 doesn't make a name by itself: until the program does, what's typed or dragged in it goes nowhere, and asking an engine's
 view for that name (`GetData` in Unreal, `get_data` in Godot) finds nothing. The value follows the control when the
 program takes events, once a frame. Unreal's `GetData` takes them first, so it's right even in the middle of a drag.
+
+## Upgrading a page
+
+Run `ruin upgrade` in the project directory to preview edits. Run `ruin upgrade --write` to apply them.
+Check the places it leaves for you, especially format strings, markup split across strings and attributes
+that would have two values. Then run `ruin check` on the page.
+
+| Removed | Write instead |
+|---|---|
+| `{{name}}` | `{name}` |
+| `data-attr-src="avatar"` | `src="{avatar}"` |
+| `data-if="ready"` | Wrap the element in `{if ready}…{/if}`. To keep a hidden control mounted, use `hidden="{!ready}"`. |
+| `data-for="p in players" data-key="p.id"` | Wrap the row in `{for p in players key p.id}…{/for}`. |
+| `data-on-activated="buy(i)"` | `on:activated="{buy(i)}"` |
+| `data-class-low="low"`, `data-style-width="width"` | `class:low="{low}"`, `style:width="{width}"` |
+| `data-value="name"`, `data-checked="on"` | `value="{name}"`, `checked="{on}"` |
+| `data-t="title"` | Put `{t('title')}` in the element's text. |
+
+The new loop still sets `data-key` on each row. Other application data attributes and the contents of
+styles and scripts keep their own meaning.
 
 ## Expressions
 

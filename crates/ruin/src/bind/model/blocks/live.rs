@@ -13,7 +13,7 @@ impl Region {
     ) -> Binding {
         let Self {
             parent,
-            before,
+            after,
             original,
             program,
             events,
@@ -31,7 +31,7 @@ impl Region {
                 if doc.tree().get(parent).is_none() {
                     return;
                 }
-                let mut before = before.filter(|&n| doc.tree().get(n).is_some_and(|n| n.parent() == Some(parent)));
+                let mut after = after.filter(|&n| doc.tree().get(n).is_some_and(|n| n.parent() == Some(parent)));
                 let memos = Memos::default();
                 let env = Env {
                     shared: &shared,
@@ -40,7 +40,7 @@ impl Region {
                     memos: &memos,
                     game,
                 };
-                view.borrow_mut().update(&plan, doc, buf, &env, &mut before);
+                view.borrow_mut().update(&plan, doc, buf, &env, &mut after);
                 shared.keep_problems(doc);
             }),
         );
@@ -109,22 +109,26 @@ impl Fragment {
         }
     }
 
-    // Walk backwards so even a branch that was empty knows the exact sibling
-    // to insert before. No placeholder elements participate in layout.
+    // Follow the previous live sibling in document order. Empty branches need
+    // no placeholder, and the host sees calls in the same order as the rows.
     fn update(
         &mut self,
         plan: &[Part],
         doc: &mut Document,
         buf: &mut String,
         env: &Env<'_>,
-        before: &mut Option<NodeId>,
+        after: &mut Option<NodeId>,
     ) {
         self.parts.resize_with(plan.len(), || Live::Empty);
-        for (part, state) in plan.iter().zip(&mut self.parts).rev() {
+        for (part, state) in plan.iter().zip(&mut self.parts) {
             match part {
                 Part::Node(spec) => {
+                    let before = match *after {
+                        Some(prev) => doc.tree().node(prev).next_sibling(),
+                        None => doc.tree().node(env.node).first_child(),
+                    };
                     if let Live::Empty = state {
-                        let Ok(n) = doc.insert_bound(env.node, *before, spec.kind.clone(), spec.span, spec.source)
+                        let Ok(n) = doc.insert_bound(env.node, before, spec.kind.clone(), spec.span, spec.source)
                         else {
                             continue;
                         };
@@ -137,10 +141,10 @@ impl Fragment {
                         unreachable!()
                     };
                     let Some(current) = doc.tree().get(*node) else { continue };
-                    if current.next_sibling() != *before {
-                        _ = doc.move_node(*node, env.node, *before);
+                    if current.prev_sibling() != *after {
+                        _ = doc.move_node(*node, env.node, before);
                     }
-                    *before = Some(*node);
+                    *after = Some(*node);
                     let here = Env {
                         node: *node,
                         memos,
@@ -148,9 +152,7 @@ impl Fragment {
                     };
                     children.update(&spec.children, doc, buf, &here, &mut None);
                     for op in &spec.ops {
-                        if let Some(target) = resolve(doc, *node, op) {
-                            apply(op, target, doc, buf, &here);
-                        }
+                        apply(op, *node, doc, buf, &here);
                     }
                 }
                 Part::If(arms) => {
@@ -166,7 +168,7 @@ impl Fragment {
                         *chosen = next;
                     }
                     if let Some(i) = next {
-                        body.update(&arms[i].1, doc, buf, env, before);
+                        body.update(&arms[i].1, doc, buf, env, after);
                     }
                 }
                 Part::For(repeat) => {
@@ -183,9 +185,9 @@ impl Fragment {
                         continue;
                     };
                     repeat.resize(doc, env, &*list, rows);
-                    for (index, row) in rows.iter_mut().enumerate().rev() {
+                    for (index, row) in rows.iter_mut().enumerate() {
                         let here = repeat.at(env, &*list, index);
-                        row.content.update(&repeat.body, doc, buf, &here, before);
+                        row.content.update(&repeat.body, doc, buf, &here, after);
                         if let Some(key) = &row.key {
                             row.content.mark(doc, key);
                         }

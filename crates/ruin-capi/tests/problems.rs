@@ -93,7 +93,7 @@ fn a_page_that_asks_for_values_is_told_of_once_until_a_model_is_bound() {
     use ruin_capi::model::*;
     // SAFETY: handles are live and strings are copied before the next check.
     unsafe {
-        let doc = ruin_document_from_html(RuinStr::of("<p>{{gold}}</p>\n<p>{{gems}}</p>"));
+        let doc = ruin_document_from_html(RuinStr::of("<p>{gold}</p>\n<p>{gems}</p>"));
         assert_eq!(ruin_document_check(doc), 1);
         let found = problem(doc, 0).unwrap();
         assert_eq!((found.code.as_str(), found.at.0), ("not-bound", 1));

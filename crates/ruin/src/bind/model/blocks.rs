@@ -7,7 +7,7 @@ use crate::dom::{NodeKind, SourceId, Span};
 
 pub(super) struct Region {
     parent: NodeId,
-    before: Option<NodeId>,
+    after: Option<NodeId>,
     original: Vec<NodeId>,
     program: Vec<Part>,
     events: Vec<Rc<str>>,
@@ -50,7 +50,7 @@ fn control(body: &str) -> bool {
 
 fn has_control(mut text: &str) -> bool {
     while let Ok(Some(field)) = markup::next(text) {
-        if !field.legacy && control(field.body) {
+        if control(field.body) {
             return true;
         }
         text = &text[field.end..];
@@ -70,7 +70,7 @@ fn tokenize<'a>(doc: &'a Document, n: NodeId, out: &mut Vec<Token<'a>>) {
     };
     let mut offset = 0;
     while let Ok(Some(field)) = markup::next(&text[offset..]) {
-        if !field.legacy && control(field.body) {
+        if control(field.body) {
             let before = &text[..offset + field.open];
             if !before.is_empty() {
                 out.push(Token::Text(n, before));
@@ -114,7 +114,7 @@ impl Model {
                 page.templates = Some(Rc::new(names));
             }
         }
-        page.walk(doc, root, &mut Vec::new(), None, found);
+        page.walk(doc, root, found);
     }
 
     fn definition(&self, doc: &Document, node: NodeId) -> Option<NodeId> {
@@ -123,7 +123,7 @@ impl Model {
 
     // Keep ordinary siblings and their bindings intact. Adjacent blocks share
     // a range, so its insertion point is always a stable sibling or the end.
-    pub(super) fn blocks(&self, doc: &Document, parent: NodeId, path: &mut Vec<u32>, found: &mut Found) -> bool {
+    pub(super) fn blocks(&self, doc: &Document, parent: NodeId, found: &mut Found) -> bool {
         if !doc.tree().children(parent).any(|n| {
             let text = doc.tree().node(n).text().unwrap_or_default();
             has_control(text) || self.definition(doc, n).is_some() || tag(doc, n) == "template"
@@ -133,7 +133,7 @@ impl Model {
         let mut tokens = Vec::new();
         let mut original = Vec::new();
         let mut depth = 0usize;
-        for (i, n) in doc.tree().children(parent).enumerate() {
+        for n in doc.tree().children(parent) {
             let start = tokens.len();
             tokenize(doc, n, &mut tokens);
             let mut inside = depth > 0 || self.definition(doc, n).is_some() || tag(doc, n) == "template";
@@ -155,9 +155,7 @@ impl Model {
                     self.region(doc, parent, std::mem::take(&mut original), &tokens, found);
                     tokens.clear();
                 }
-                path.push(i as u32);
-                self.walk(doc, n, path, None, found);
-                path.pop();
+                self.walk(doc, n, found);
             }
         }
         if !original.is_empty() {
@@ -176,10 +174,10 @@ impl Model {
         };
         match compiler.sequence(self, &mut &*tokens, None, 0, None) {
             Ok(program) => {
-                let before = doc.tree().node(*original.last().unwrap()).next_sibling();
+                let after = doc.tree().node(original[0]).prev_sibling();
                 found.regions.push(Region {
                     parent,
-                    before,
+                    after,
                     original,
                     program,
                     events: compiler.events,
@@ -310,13 +308,6 @@ impl Compiler<'_> {
                 if tag == "template" {
                     continue;
                 }
-                if doc.attr(n, "data-for").is_some() {
-                    return Err(BindError::at(
-                        doc,
-                        n,
-                        "inside a block or component, wrap the row in `{for item in items}…{/for}`",
-                    ));
-                }
                 if matches!(tag, "style" | "script") {
                     return Err(BindError::at(
                         doc,
@@ -334,9 +325,9 @@ impl Compiler<'_> {
                     continue;
                 }
                 let mut attrs = Found::default();
-                model.attrs(doc, n, &[], scope, &mut attrs);
+                model.attrs(doc, n, scope, &mut attrs);
                 self.errors.append(&mut attrs.errors);
-                for (_, _, op) in attrs.steps {
+                for (_, op) in attrs.steps {
                     let event: Option<Rc<str>> = match &op {
                         Op::On(call) => Some(call.event.clone()),
                         Op::Checked(_) | Op::Value(_) if model.writer(&op).is_some() => Some("edited".into()),

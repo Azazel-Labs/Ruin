@@ -173,11 +173,11 @@ impl Page {
 #[test]
 fn a_struct_is_its_pages_values_and_handlers() {
     let mut page = Page::new(
-        r#"<p id="gold">{{money(gold)}} of {{total}}, {{maxHealth}} {{max_health}} {{mood}}</p>
-        <p id="near">{{near.name}}</p><p id="first">{{first}}</p>
-        <div id="items"><div data-for="item, i in items">{{i}} {{item.name}}
-          <button data-attr-id="item.name" data-on-activated="buy(i)">Buy</button></div></div>
-        <button id="second" data-on-activated="buy(1)">Second</button>"#,
+        r#"<p id="gold">{money(gold)} of {total}, {maxHealth} {max_health} {mood}</p>
+        <p id="near">{near.name}</p><p id="first">{first}</p>
+        <div id="items">{for item, i in items}<div>{i} {item.name}
+          <button id="{item.name}" on:activated="{buy(i)}">Buy</button></div>{/for}</div>
+        <button id="second" on:activated="{buy(1)}">Second</button>"#,
     );
     assert_eq!(page.bound.take_problems(), Vec::<String>::new());
     assert_eq!(page.text("gold"), "25 g of 55, 0.1 0.1 Calm");
@@ -203,11 +203,11 @@ fn a_struct_is_its_pages_values_and_handlers() {
 #[test]
 fn a_function_of_the_struct_follows_its_fields() {
     let mut page = Page::new(
-        r#"<p id="map">{{can_buy(20)}}</p><p id="shout">{{log('hi')}}</p>
-        <div id="items"><i data-for="item in items">{{item.name}} {{canBuy(item.price) ? 'yes' : 'no'}}
-          <button data-attr-id="item.name" data-on-activated="buy_if(can_buy(item.price))"
-            data-attr-disabled="!can_buy(item.price)"></button>;</i></div>
-        <button id="log" data-on-activated="log('ho')">Log</button>"#,
+        r#"<p id="map">{can_buy(20)}</p><p id="shout">{log('hi')}</p>
+        <div id="items">{for item in items}<i>{item.name} {canBuy(item.price) ? 'yes' : 'no'}
+          <button id="{item.name}" on:activated="{buy_if(can_buy(item.price))}"
+            disabled="{!can_buy(item.price)}"></button>;</i>{/for}</div>
+        <button id="log" on:activated="{log('ho')}">Log</button>"#,
     );
     assert_eq!(page.bound.take_problems(), Vec::<String>::new());
     assert_eq!(page.text("items"), "Lamp yes ;Rope yes ;Map no ;");
@@ -251,8 +251,8 @@ fn a_function_of_the_struct_follows_its_fields() {
 /// What's pressed is what was drawn, though the program has changed its list since.
 #[test]
 fn a_handler_gets_the_row_that_was_pressed() {
-    let html = r#"<div data-for="item, row in items"><button data-attr-id="item.name" data-on-activated="buy(row)">{{item.name}}
-        {{item.price}}</button></div>"#;
+    let html = r#"{for item, row in items}<div><button id="{item.name}" on:activated="{buy(row)}">{item.name}
+        {item.price}</button></div>{/for}"#;
     let names = |page: &Page| {
         page.game
             .items
@@ -313,8 +313,8 @@ fn an_item_that_holds_nan_is_itself() {
 fn a_press_goes_by_the_key_of_a_list_that_has_one() {
     let html = |key: &str| {
         format!(
-            r#"<div data-for="item, row in items" {key}><button data-attr-id="item.name" data-on-activated="buy(row)">{{{{item.price}}}}
-            </button></div>"#
+            r#"{{for item, row in items{key}}}<div><button id="{{item.name}}" on:activated="{{buy(row)}}">{{item.price}}
+            </button></div>{{/for}}"#
         )
     };
     let bought = |key: &str, items: Vec<Item>| {
@@ -328,7 +328,7 @@ fn a_press_goes_by_the_key_of_a_list_that_has_one() {
     };
     let price = Page::new(&html("")).game.items[1].price;
     let poison = || vec![item("Lamp", 1), item("Poison", price), item("Map", 1)];
-    let key = r#"data-key="item.name""#;
+    let key = " key item.name";
     // Half of its fields are the Rope's, so without a key it's taken for the Rope.
     assert_eq!(bought("", poison()), (true, "Lamp Map".into()));
     assert_eq!(bought(key, poison()), (false, "Lamp Poison Map".into()));
@@ -337,7 +337,7 @@ fn a_press_goes_by_the_key_of_a_list_that_has_one() {
     assert_eq!(bought(key, moved()), (true, "Bell".into()));
     assert_eq!(bought("", moved()), (false, "Rope Bell".into()));
     // A key of more than one field.
-    let both = r#"data-key="item.name + item.price""#;
+    let both = " key item.name + item.price";
     assert_eq!(bought(both, moved()), (false, "Rope Bell".into()));
 }
 
@@ -423,7 +423,7 @@ impl Bag {
     /// What `call` gives a method, for the last row of `list`.
     fn given(list: &str, call: &str) -> String {
         let (mut doc, mut bag, mut bound) = Bag::page(&format!(
-            r#"<div data-for="{list}"><button data-on-activated="{call}">Press</button></div>"#
+            r#"{{for {list}}}<div><button on:activated="{{{call}}}">Press</button></div>{{/for}}"#
         ));
         let mut frame = |doc: &mut Document, bag: &mut Bag| {
             bound.take_events(doc, bag);
@@ -471,8 +471,8 @@ fn an_item_is_given_as_what_it_is() {
 fn a_press_is_of_what_was_drawn_when_a_method_makes_the_key() {
     let pressed = |change: fn(&mut Vec<Item>)| {
         let (mut doc, mut bag, mut bound) = Bag::page(
-            r#"<div data-for="item, row in items" data-key="tag(row)"><button data-attr-id="item.name"
-            data-on-activated="word(item.name)">Press</button></div>"#,
+            r#"{for item, row in items key tag(row)}<div><button id="{item.name}"
+            on:activated="{word(item.name)}">Press</button></div>{/for}"#,
         );
         doc.update(VIEW);
         change(&mut bag.items);
@@ -513,8 +513,8 @@ fn an_item_that_a_method_cant_take_says_what_to_write() {
 #[test]
 fn a_map_is_a_list_of_its_entries() {
     let (mut doc, mut bag, mut bound) = Bag::page(
-        r#"<p id="all"><span data-for="e, i in prices">{{i}} {{e.key}} {{e.value}}, </span></p>
-        <p id="stock"><span data-for="e in stock">{{e.key}} {{e.value.name}} {{e.value.price}}, </span></p>"#,
+        r#"<p id="all">{for e, i in prices}<span>{i} {e.key} {e.value}, </span>{/for}</p>
+        <p id="stock">{for e in stock}<span>{e.key} {e.value.name} {e.value.price}, </span>{/for}</p>"#,
     );
     let mut show = |bag: &Bag| {
         bound.flush(&mut doc, bag);
@@ -534,8 +534,8 @@ fn a_map_is_a_list_of_its_entries() {
 #[test]
 fn whats_typed_goes_to_its_field() {
     let mut page = Page::new(
-        r#"<input id="name" data-value="name" aria-label="Name"><p id="hello">{{name}}</p>
-        <input id="gold" data-value="gold" aria-label="Gold"><button id="b" data-on-activated="rename('Bo')">Bo</button>"#,
+        r#"<input id="name" value="{name}" aria-label="Name"><p id="hello">{name}</p>
+        <input id="gold" value="{gold}" aria-label="Gold"><button id="b" on:activated="{rename('Bo')}">Bo</button>"#,
     );
     let type_in = |page: &mut Page, id: &str, text: &str| {
         let node = page.doc.element_by_id(id).unwrap();
@@ -572,9 +572,9 @@ fn whats_typed_goes_to_its_field() {
 #[test]
 fn a_page_that_names_what_isnt_there_says_what_to_write() {
     let mut page = Page::new(
-        "<p>{{glod}} {{maxMana}} {{engine}} {{total()}} {{monny(1)}} {{engineOf}} {{wake()}}</p>\n<p id=\"ok\">{{gold}}</p>\n\
-         <button data-on-activated=\"sell(gold, 2)\">Sell</button><button data-on-activated=\"buy()\">Buy</button>\
-         <button data-on-activated=\"money(1)\">Money</button>",
+        "<p>{glod} {maxMana} {engine} {total()} {monny(1)} {engineOf} {wake()}</p>\n<p id=\"ok\">{gold}</p>\n\
+         <button on:activated=\"{sell(gold, 2)}\">Sell</button><button on:activated=\"{buy()}\">Buy</button>\
+         <button on:activated=\"{money(1)}\">Money</button>",
     );
     let said = page.bound.take_problems();
     for wants in [
@@ -603,13 +603,10 @@ fn a_page_that_names_what_isnt_there_says_what_to_write() {
 /// One call that's wrong takes nothing from those that aren't, whichever comes first.
 #[test]
 fn a_call_with_the_wrong_number_of_arguments_leaves_the_others() {
-    for calls in [
-        "{{money(gold)}}|{{money(gold, 1)}}",
-        "{{money(gold, 1)}}|{{money(gold)}}",
-    ] {
+    for calls in ["{money(gold)}|{money(gold, 1)}", "{money(gold, 1)}|{money(gold)}"] {
         let mut page = Page::new(&format!(
-            "<p id=\"all\">{calls}</p><b data-for=\"item, i in items\">\
-             <button id=\"b\" data-on-activated=\"buy(i)\"></button><button data-on-activated=\"buy(i, 2)\"></button></b>"
+            "<p id=\"all\">{calls}</p>{{for item, i in items}}<b>\
+             <button id=\"b\" on:activated=\"{{buy(i)}}\"></button><button on:activated=\"{{buy(i, 2)}}\"></button></b>{{/for}}"
         ));
         let said = page.bound.take_problems();
         assert_eq!(said.len(), 2, "{said:#?}");
@@ -628,7 +625,7 @@ fn a_call_with_the_wrong_number_of_arguments_leaves_the_others() {
 #[test]
 fn only_what_the_page_names_is_read_and_only_what_changed_is_given() {
     COUNTED.set(0);
-    let mut page = Page::new("<p id=\"gold\">{{gold}}</p>");
+    let mut page = Page::new("<p id=\"gold\">{gold}</p>");
     page.game.items.clear();
     page.frame();
     assert_eq!(COUNTED.get(), 0, "the page doesn't show the total");
@@ -644,7 +641,7 @@ fn only_what_the_page_names_is_read_and_only_what_changed_is_given() {
 #[test]
 fn a_list_that_is_as_it_was_is_not_given_again() {
     let mut page =
-        Page::new(r#"<i data-for="item, row in items">{{row}} {{item.name}} <b data-if="item.price > 5">!</b></i>"#);
+        Page::new(r#"{for item, row in items}<i>{row} {item.name} {if item.price > 5}<b>!</b>{/if}</i>{/for}"#);
     page.frame();
     page.frame();
     let shown = page.bound.shown.iter().find(|s| s.name == "items").unwrap();
@@ -669,7 +666,7 @@ fn a_list_that_is_as_it_was_is_not_given_again() {
 /// One without `#[calls]` does too.
 #[test]
 fn a_struct_needs_no_methods() {
-    let mut doc = Document::from_html("item.html", "<p id=\"p\">{{name}}</p>");
+    let mut doc = Document::from_html("item.html", "<p id=\"p\">{name}</p>");
     let mut bound = PageOf::new(&mut doc, &item("Lamp", 1));
     assert_eq!(bound.take_problems(), Vec::<String>::new());
     assert_eq!(shown(&doc, doc.element_by_id("p").unwrap()), "Lamp");

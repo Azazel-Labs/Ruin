@@ -80,22 +80,23 @@ impl Model {
         let Expr::Name(name, field) = &expr else {
             return Err(bad());
         };
-        let (mut scope, field) = if field.is_some() || outer.is_some_and(|s| *s.item == **name) {
+        let (slot, field) = if field.is_some() || outer.is_some_and(|s| *s.item == **name) {
             self.check(doc, n, &expr, outer)?;
-            (
-                Scope {
-                    outer: None,
-                    item: item.into(),
-                    index: index.map(Into::into),
-                    list: list.trim().into(),
-                    slot: u32::MAX,
-                },
-                Some(expr),
-            )
+            (Slot::MAX, Some(expr.clone()))
         } else {
-            (self.scope_of(doc, n, &format!("{names} in {name}"))?, None)
+            (self.list_slot(doc, n, name)?, None)
         };
-        scope.outer = outer.cloned().map(Rc::new);
+        let scope = Scope {
+            outer: outer.cloned().map(Rc::new),
+            item: item.into(),
+            index: index.map(Into::into),
+            list: if field.is_some() {
+                list.trim().into()
+            } else {
+                name.to_string().into()
+            },
+            slot,
+        };
         let key = key
             .map(|src| self.shadow(&scope).expr(doc, n, src, Some(&scope)))
             .transpose()?;
