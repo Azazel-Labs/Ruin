@@ -385,6 +385,19 @@ impl Layouter {
         self.scrollbar
     }
 
+    /// The margins element `node`'s box was last laid out with, `[top, right, bottom, left]`, percentages and `auto`
+    /// worked out; before any of them collapse. `None` for an element with no box of its own.
+    #[doc(hidden)]
+    pub fn used_margin(&self, node: NodeId) -> Option<[f32; 4]> {
+        let built = self.built.as_ref()?;
+        let at = built.info.get(node.index())?.flow?;
+        let m = match built.boxes.parent(at) {
+            Some(holder) => built.boxes.physical(holder, at).margin,
+            None => built.boxes.layout(at).margin,
+        };
+        Some([m.top, m.right, m.bottom, m.left])
+    }
+
     /// Lays `display: -ruin-layout(<name>)` out with `layouts` (see [`crate::layout::custom`]) in place of those it had.
     /// The next pass lays everything out again, unless they're the same set.
     pub fn set_layouts(&mut self, layouts: custom::Layouts) -> Change {

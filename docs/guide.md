@@ -3118,8 +3118,8 @@ doc.set_stylesheet("app.css", ruin::css! {
 ```
 
 The inspector (feature `reflector`) reads a page: `outline` its elements, `details` one element's original markup
-location, box, attributes and computed style, `problems` its diagnostics. `Reflector` shows them in a panel built with the
-widgets in a separate document; they never enter the inspected page's tree:
+location, box with its margin, border and padding, attributes and computed style, `problems` its diagnostics. `Reflector`
+shows them in a panel built with the widgets in a separate document; they never enter the inspected page's tree:
 
 ```rust
 let mut reflector = ruin::reflector::Reflector::mount(&mut panel, panel_root)?;

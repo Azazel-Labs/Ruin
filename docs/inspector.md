@@ -19,6 +19,13 @@ Under the element's size, the details say what it is right now, in words: `focus
 `drawn by the app` for a control whose `appearance: host(<name>)` the app claimed (`Details::state`). Its computed
 properties then have the look's name and the value the app is told; where no app draws the look, they say that.
 
+Then comes its box as rings: its margin around its border around its padding, each side with its pixels, and its content's
+width and height in the middle. They're the sizes layout gave it, so `margin: auto` and percentages show what they came to
+(`Details::sizes`). A width or height its style sets is bold and underlined; the others come from what's in it or around it.
+A ring the element can't have isn't there: a table's row has none, a cell has no margin, and a table whose cells share
+borders has no padding. An inline element's margins above and below do nothing, so they show as a dash. The computed
+properties below list a `margin`, `padding` or `border-width` only where it says more than the rings, such as `auto` or `10%`.
+
 The outline is a tree. A row's arrow closes and opens what's in it, and picking an element opens the rows it's
 in. The arrow keys walk it: Up and Down move the selection, Left closes a row or goes out to the one it's in,
 and Right opens a row or goes into it. The filter box above it keeps the rows whose element or code line holds

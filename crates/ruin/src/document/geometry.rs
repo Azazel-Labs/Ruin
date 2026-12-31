@@ -50,6 +50,19 @@ impl Document {
         }
     }
 
+    /// Element `node`'s border box as big as it's drawn, before scrolling and transforms. `None` for an element with no
+    /// box of its own.
+    #[cfg(feature = "inspect")]
+    pub(crate) fn drawn_box(&self, node: NodeId) -> Option<Rect> {
+        Some(self.media.drawn_size(self.current()?.layout.box_of(node)?))
+    }
+
+    /// The margins element `node`'s box was laid out with: top, right, bottom, left.
+    #[cfg(feature = "inspect")]
+    pub(crate) fn used_margin(&self, node: NodeId) -> Option<[f32; 4]> {
+        self.layouter.used_margin(node)
+    }
+
     /// [`Document::drawn_rect`], or for an element with no box (`display: contents`), the rectangle around what's in it.
     pub(crate) fn around(&self, node: NodeId) -> Option<Rect> {
         let styles = &self.current()?.styles;

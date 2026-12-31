@@ -58,17 +58,20 @@ mod motion;
 mod remote;
 #[cfg(feature = "remote")]
 pub use remote::{RemoteEnd, RemoteInspector};
+mod rings;
 mod sections;
 mod trace;
 mod tree;
 
 pub use crate::outline::{
-    BuiltBy, Details, Line, SourceLocation, built_by, details, full_site, outline, problems, short_site,
+    BoxSizes, BuiltBy, Details, Line, SourceLocation, built_by, details, full_site, outline, problems, short_site,
     source_location, tidy_path,
 };
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_rings;
 #[cfg(test)]
 mod tests_sections;
 
@@ -298,6 +301,7 @@ impl Reflector {
                 }
             }
         }
+        rings::mount(&mut ui, panel, properties, shown.clone());
         let problems_section = section(&mut ui, panel, "rf-problems");
         ui! { &mut ui, panel, problems_section; [rows]
             div.rf-problems {
@@ -328,15 +332,7 @@ impl Reflector {
                             value: value.clone(),
                         })
                         .collect();
-                    let s: Vec<Row> = d
-                        .style
-                        .iter()
-                        .map(|(name, value)| Row {
-                            name: (*name).to_owned(),
-                            value: value.clone(),
-                        })
-                        .collect();
-                    (!d.selector.is_empty(), a, s)
+                    (!d.selector.is_empty(), a, rings::style_rows(d))
                 });
                 picked.set(has);
                 attrs.set(a);

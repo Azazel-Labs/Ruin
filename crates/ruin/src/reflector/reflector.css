@@ -23,6 +23,22 @@
 .rf-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .rf-selector { color: var(--ru-strong); font-size: 13px; overflow-wrap: anywhere; }
 .rf-size { color: var(--ru-muted); font-size: 11px; }
+/* The element's box: a ring each for its margin, border and padding, around its content. */
+.rf-rings { margin: 4px 0; color: white; font-size: 11px; line-height: 14px; }
+.rf-rings.none { display: none; }
+.rf-ring { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; min-width: 0;
+           box-sizing: border-box; padding: 2px 0; }
+.rf-ring-row { display: flex; align-items: center; align-self: stretch; }
+.rf-ring-name { position: absolute; left: 6px; top: 2px; }
+.rf-ring-row > .rf-side { flex: none; min-width: 20px; padding: 0 4px; text-align: center; }
+.rf-ring.margin { background: #5b3c38; }
+.rf-ring.border { background: #76592f; }
+.rf-ring.padding { background: #2f704f; }
+.rf-ring.bare { padding: 0; background: none; }
+.rf-ring.bare > .rf-side, .rf-ring.bare > .rf-ring-name, .rf-ring.bare > .rf-ring-row > .rf-side { display: none; }
+.rf-content { display: flex; flex: 1; flex-wrap: wrap; justify-content: center; gap: 0 4px; min-width: 0;
+              padding: 6px 4px; background: #2c6592; }
+.rf-length.set { font-weight: bold; text-decoration: underline; }
 .rf-text { margin: 0; color: var(--ru-text); overflow-wrap: anywhere; }
 .rf-heading { margin: 8px 0 2px; padding-bottom: 2px; border-bottom: 1px solid var(--ru-line); color: var(--ru-muted);
               font-size: 11px; text-transform: uppercase; }

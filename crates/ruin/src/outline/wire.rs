@@ -1,6 +1,6 @@
 //! An outline and an element's details as bytes, for a link to another computer ([`crate::remote`]).
 
-use super::{BuiltBy, Details, Line, SourceLocation};
+use super::{BoxSizes, BuiltBy, Details, Line, SourceLocation};
 use crate::document::{CodeSite, NodeId, Rect, SourceId, Span};
 use crate::paint::capture::{CaptureError, Reader, Writer};
 
@@ -137,6 +137,16 @@ pub(crate) fn write_details(w: &mut Writer, d: &Details) {
     if let Some(r) = d.rect {
         w.f32s(&[r.x, r.y, r.w, r.h]);
     }
+    w.bool(d.sizes.is_some());
+    if let Some(s) = &d.sizes {
+        w.f32s(&s.content);
+        w.bool(s.set[0]);
+        w.bool(s.set[1]);
+        for side in [s.padding, s.border, s.margin].as_flattened() {
+            w.bool(side.is_some());
+            w.f32s(&[side.unwrap_or_default()]);
+        }
+    }
     w.len(d.attrs.len());
     for (name, value) in &d.attrs {
         w.str(name);
@@ -152,6 +162,22 @@ pub(crate) fn write_details(w: &mut Writer, d: &Details) {
     for s in &d.state {
         w.str(s);
     }
+}
+
+fn read_sizes(r: &mut Reader<'_>) -> Result<BoxSizes, CaptureError> {
+    let mut sizes = BoxSizes {
+        content: r.f32s::<2>()?,
+        set: [r.bool()?, r.bool()?],
+        ..BoxSizes::default()
+    };
+    for ring in [&mut sizes.padding, &mut sizes.border, &mut sizes.margin] {
+        for side in ring {
+            let there = r.bool()?;
+            let [px] = r.f32s::<1>()?;
+            *side = there.then_some(px);
+        }
+    }
+    Ok(sizes)
 }
 
 pub(crate) fn read_details(r: &mut Reader<'_>) -> Result<Details, CaptureError> {
@@ -178,6 +204,7 @@ pub(crate) fn read_details(r: &mut Reader<'_>) -> Result<Details, CaptureError> 
         .map(|_| Ok((r.str()?, read_site(r)?)))
         .collect::<Result<Vec<_>, CaptureError>>()?;
     let rect = r.bool()?.then(|| r.f32s::<4>()).transpose()?;
+    let sizes = r.bool()?.then(|| read_sizes(r)).transpose()?;
     let n = r.len(8)?;
     let attrs = (0..n)
         .map(|_| Ok((r.str()?, r.str()?)))
@@ -199,6 +226,7 @@ pub(crate) fn read_details(r: &mut Reader<'_>) -> Result<Details, CaptureError> 
         source,
         built: BuiltBy { site, own, chain },
         rect: rect.map(|[x, y, w, h]| Rect { x, y, w, h }),
+        sizes,
         attrs,
         style,
         text,
@@ -217,7 +245,7 @@ mod tests {
         let mut page = Document::from_html(
             "menu.html",
             r#"<body><div id="box" title="A box" style="overflow: hidden; pointer-events: none; visibility: hidden"><button
-            disabled>Go</button></div><p style="display: none">Gone</p><i style="appearance: host(knob)"></i></body>"#,
+            disabled>Go</button></div><p style="display: none">Gone</p><p>Some <b>text</b></p><table><tr><td>1</table><i style="appearance: host(knob)"></i></body>"#,
         );
         page.update(Viewport {
             width: 320.0,

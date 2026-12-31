@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 use crate::document::{Document, NodeId, Rect, User};
 use crate::style::computed::{Display, PointerEvents, Visibility};
 
+mod boxes;
 pub(crate) mod cascade;
 mod css;
 pub(crate) mod events;
@@ -17,6 +18,7 @@ pub(crate) mod wire;
 
 // The two for showing sites are the inspector's.
 #[cfg_attr(not(feature = "reflector"), allow(unused_imports))]
+pub use boxes::BoxSizes;
 pub use source::{BuiltBy, SourceLocation, built_by, full_site, short_site, source_location, tidy_path};
 
 /// One element of a page's outline.
@@ -49,6 +51,8 @@ pub struct Details {
     pub built: BuiltBy,
     /// Where it's drawn, in page pixels, when it is.
     pub rect: Option<Rect>,
+    /// What its box is made of, when it has one.
+    pub sizes: Option<BoxSizes>,
     /// Its current attributes, including runtime changes.
     pub attrs: Vec<(String, String)>,
     /// The computed values of the properties that most often explain where a box went and how it looks.
@@ -237,6 +241,7 @@ pub fn details(page: &Document, node: NodeId) -> Details {
         source: source_location(page, node),
         built: built_by(page, node),
         rect: page.drawn_rect(node),
+        sizes: boxes::box_sizes(page, node),
         attrs,
         style,
         text: clip(text.trim(), TEXT_SHOWN),

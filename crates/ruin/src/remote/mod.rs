@@ -59,7 +59,7 @@ pub use viewer::{PickBy, Viewer, ViewerEvent};
 pub use watch::{Happened, Watch};
 
 pub use crate::outline::cascade::CascadeAsk;
-pub use crate::outline::{BuiltBy, Details, Line, SourceLocation};
+pub use crate::outline::{BoxSizes, BuiltBy, Details, Line, SourceLocation};
 
 #[cfg(test)]
 mod tests;

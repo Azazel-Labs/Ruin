@@ -17,7 +17,7 @@ use crate::outline::{Details, Line};
 use crate::render::{FrameReport, read_report, write_report};
 
 /// The version of what goes over a link. Both ends have to have the same.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 /// The longest ask a device reads before and after a viewer said hello.
 pub(crate) const MOST_HELLO: usize = 256;
