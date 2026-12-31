@@ -1,0 +1,30 @@
+[package]
+name = "final-grade-glue"
+description = "What the calculator's C code calls"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+[lib]
+# The calculator's half in Rust, and, for writing the header, a library.
+crate-type = ["staticlib", "rlib"]
+doctest = false
+
+[features]
+# For the test that writes `grade.h`.
+headers = ["safer-ffi/headers"]
+
+[dependencies]
+final-grade = { path = ".." }
+ruin-small = { path = "../../small/core" }
+# Functions for C, and what they're given, checked.
+safer-ffi = { version = "0.1.13", default-features = false, features = ["alloc"] }
+
+[target.'cfg(target_os = "none")'.dependencies]
+# A heap that's a plain array.
+emballoc = "0.3"
+panic-halt = "1"
+
+[lints]
+workspace = true

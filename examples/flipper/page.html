@@ -1,0 +1,42 @@
+<style>
+  body { margin: 0; width: 128px; height: 64px; display: flex; flex-direction: column; background: #fff; color: #000;
+    font: 700 11px/12px Inter; font-feature-settings: "calt" 0, "liga" 0 }
+  .top { display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; height: 13px; padding: 0 3px;
+    background: #000; color: #fff }
+  .rolls { display: flex; gap: 2px }
+  .roll { width: 5px; height: 5px; border: 1px solid #fff; border-radius: 1px }
+  .left { background: #fff }
+  /* A die that's kept comes down onto the table. */
+  .dice { display: flex; justify-content: space-between; align-items: flex-start; flex-shrink: 0; box-sizing: border-box;
+    height: 33px; padding: 3px 1px 0 1px; border-bottom: 1px solid #000 }
+  .die { display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; width: 22px;
+    height: 22px; padding: 3px; border: 1px solid #000; border-radius: 4px; background: #fff }
+  .kept { margin-top: 7px }
+  .die:focus { background: #000 }
+  .line { display: flex; justify-content: space-between }
+  .pip { width: 4px; height: 4px; border-radius: 1px }
+  .full { background: #000 }
+  .die:focus .full { background: #fff }
+  .foot { display: flex; justify-content: space-between; align-items: center; flex-grow: 1; padding: 0 3px 0 2px }
+  .button { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 38px; height: 14px;
+    border: 1px solid #000; border-radius: 4px; background: #fff }
+  .button:focus { background: #000; color: #fff }
+  .hand { display: flex; justify-content: flex-end; width: 82px }
+</style>
+<body>
+  <div class="top">
+    <div class="best" id="best" data-also="Best0123456789">Five dice</div>
+    <div class="rolls"><div class="roll" data-alt="roll left" id="roll1"></div><div class="roll" data-alt="roll left" id="roll2"></div><div class="roll" data-alt="roll left" id="roll3"></div></div>
+  </div>
+  <div class="dice">
+    <div class="die" data-alt="die kept" tabindex="0" id="die1"><div class="line"><div class="pip" data-alt="pip full" id="a1"></div><div class="pip" data-alt="pip full" id="a2"></div><div class="pip" data-alt="pip full" id="a3"></div></div><div class="line"><div class="pip" data-alt="pip full" id="a4"></div><div class="pip" data-alt="pip full" id="a5"></div><div class="pip" data-alt="pip full" id="a6"></div></div><div class="line"><div class="pip" data-alt="pip full" id="a7"></div><div class="pip" data-alt="pip full" id="a8"></div><div class="pip" data-alt="pip full" id="a9"></div></div></div>
+    <div class="die" data-alt="die kept" tabindex="0" id="die2"><div class="line"><div class="pip" data-alt="pip full" id="b1"></div><div class="pip" data-alt="pip full" id="b2"></div><div class="pip" data-alt="pip full" id="b3"></div></div><div class="line"><div class="pip" data-alt="pip full" id="b4"></div><div class="pip" data-alt="pip full" id="b5"></div><div class="pip" data-alt="pip full" id="b6"></div></div><div class="line"><div class="pip" data-alt="pip full" id="b7"></div><div class="pip" data-alt="pip full" id="b8"></div><div class="pip" data-alt="pip full" id="b9"></div></div></div>
+    <div class="die" data-alt="die kept" tabindex="0" id="die3"><div class="line"><div class="pip" data-alt="pip full" id="c1"></div><div class="pip" data-alt="pip full" id="c2"></div><div class="pip" data-alt="pip full" id="c3"></div></div><div class="line"><div class="pip" data-alt="pip full" id="c4"></div><div class="pip" data-alt="pip full" id="c5"></div><div class="pip" data-alt="pip full" id="c6"></div></div><div class="line"><div class="pip" data-alt="pip full" id="c7"></div><div class="pip" data-alt="pip full" id="c8"></div><div class="pip" data-alt="pip full" id="c9"></div></div></div>
+    <div class="die" data-alt="die kept" tabindex="0" id="die4"><div class="line"><div class="pip" data-alt="pip full" id="d1"></div><div class="pip" data-alt="pip full" id="d2"></div><div class="pip" data-alt="pip full" id="d3"></div></div><div class="line"><div class="pip" data-alt="pip full" id="d4"></div><div class="pip" data-alt="pip full" id="d5"></div><div class="pip" data-alt="pip full" id="d6"></div></div><div class="line"><div class="pip" data-alt="pip full" id="d7"></div><div class="pip" data-alt="pip full" id="d8"></div><div class="pip" data-alt="pip full" id="d9"></div></div></div>
+    <div class="die" data-alt="die kept" tabindex="0" id="die5"><div class="line"><div class="pip" data-alt="pip full" id="e1"></div><div class="pip" data-alt="pip full" id="e2"></div><div class="pip" data-alt="pip full" id="e3"></div></div><div class="line"><div class="pip" data-alt="pip full" id="e4"></div><div class="pip" data-alt="pip full" id="e5"></div><div class="pip" data-alt="pip full" id="e6"></div></div><div class="line"><div class="pip" data-alt="pip full" id="e7"></div><div class="pip" data-alt="pip full" id="e8"></div><div class="pip" data-alt="pip full" id="e9"></div></div></div>
+  </div>
+  <div class="foot">
+    <div class="button" tabindex="0" id="button"><div id="says" data-also="RollAgain">Roll</div></div>
+    <div class="hand" id="hand" data-also="PairTwopairsThreealikeFullhouseStraightFouralikeFivealike!Nothing0123456789">OK rolls</div>
+  </div>
+</body>

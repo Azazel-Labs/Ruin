@@ -1,0 +1,59 @@
+/* No background: the page is see-through, over the game. It's made for a screen 1080 pixels high, as Unreal scales a UI. */
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; color: #fff; }
+b { font-weight: 800; }
+
+.bars { position: absolute; left: 60px; right: 60px; top: 42px; display: flex; align-items: flex-start; gap: 39px; text-shadow: 0 1.5px 6px rgba(0, 0, 0, 0.7); }
+.side { flex: 1; }
+.name { display: flex; align-items: baseline; gap: 21px; margin-bottom: 9px; padding: 0 12px; font-size: 36px; line-height: 42px; font-style: italic; text-transform: uppercase; }
+.name span { font-size: 22px; font-weight: 700; font-style: normal; opacity: 0.8; }
+.foe .name { justify-content: flex-end; }
+.bar { position: relative; display: flex; justify-content: space-evenly; height: 39px; overflow: hidden; border: 4px solid #fff; background: rgba(8, 12, 22, 0.78); box-shadow: 0 4px 21px rgba(0, 0, 0, 0.45); }
+.me .bar { transform: skewX(24deg); }
+.foe .bar { transform: skewX(-24deg); }
+.bar i { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.me .bar i { transform-origin: right center; }
+.foe .bar i { transform-origin: left center; }
+.fill { background: linear-gradient(180deg, #7ff0ff, #18a5f2 55%, #0b74d8); transition: transform 90ms ease-out; }
+.foe .fill { background: linear-gradient(180deg, #ffc36b, #ff7a1f 55%, #e24a07); }
+.late { background: #fff; transition: transform 550ms ease-in 380ms; }
+.bar u { position: relative; width: 4px; height: 100%; background: rgba(8, 12, 22, 0.75); }
+.bar.low { animation: low 700ms ease-in-out infinite alternate; }
+@keyframes low { from { border-color: #fff; } to { border-color: #ff3b3b; } }
+.foe { opacity: 0; transition: opacity 250ms; }
+.foe.on { opacity: 1; }
+.knocked { width: 144px; padding-top: 9px; text-align: center; font-style: italic; }
+.knocked b { display: block; font-size: 75px; line-height: 66px; }
+.knocked span { font-size: 22px; font-weight: 800; letter-spacing: 3px; color: #ffb340; }
+
+/* Its left top corner is the page's: a transform puts its foot over a fighter. */
+.tag { position: absolute; left: -105px; top: -66px; width: 210px; opacity: 0; text-align: center; text-shadow: 0 1.5px 6px rgba(0, 0, 0, 0.8); transition: opacity 200ms; }
+.tag.on { opacity: 1; }
+.tag b { display: block; font-size: 21px; line-height: 30px; font-style: italic; text-transform: uppercase; }
+.cells { display: flex; justify-content: center; gap: 6px; }
+.cells i { width: 36px; height: 12px; border: 1.5px solid rgba(255, 255, 255, 0.85); background: #ff7a1f; transform: skewX(-24deg); transition: background-color 250ms; }
+.cells.lost-1 i:nth-child(n + 3), .cells.lost-2 i:nth-child(n + 2), .cells.lost-3 i { background: rgba(8, 12, 22, 0.7); }
+
+.pop { position: absolute; left: 0; top: 0; }
+.pop b { position: absolute; left: -150px; top: -45px; width: 300px; text-align: center; font-size: 57px; line-height: 66px; font-style: italic; color: #ffe14d; opacity: 0; text-shadow: 0 0 3px #7a2500, 0 4px 0 #b43a00, 0 9px 21px rgba(0, 0, 0, 0.5); }
+.pop.go b { animation: pop 750ms ease-out; }
+@keyframes pop { 0% { opacity: 0; transform: scale(2.2); } 16% { opacity: 1; transform: scale(1); } 60% { opacity: 1; } 100% { opacity: 0; transform: translateY(-96px); } }
+
+.combo { position: absolute; right: 81px; top: 345px; width: 420px; text-align: right; font-style: italic; opacity: 0; transform: translateX(90px); transition: opacity 180ms, transform 260ms cubic-bezier(0.3, 1.5, 0.5, 1); text-shadow: 0 4px 0 rgba(150, 50, 0, 0.9), 0 9px 27px rgba(0, 0, 0, 0.5); }
+.combo.on { opacity: 1; transform: translateX(0); }
+.hits { position: relative; height: 156px; }
+.hits b { position: absolute; right: 138px; top: 0; font-size: 165px; line-height: 156px; opacity: 0; }
+.hits b.go { opacity: 1; animation: slam 260ms ease-out; }
+@keyframes slam { from { transform: scale(1.7); } to { transform: scale(1); } }
+.hits span { position: absolute; right: 0; bottom: 21px; width: 120px; text-align: left; font-size: 45px; line-height: 51px; font-weight: 800; text-transform: uppercase; }
+.combo em { display: block; height: 51px; font-size: 39px; line-height: 51px; font-weight: 800; color: #ffd23c; text-transform: uppercase; }
+.left { height: 9px; margin-left: 90px; background: rgba(8, 12, 22, 0.6); transform: skewX(-24deg); }
+.left i { display: block; height: 9px; background: #ffd23c; transform-origin: right center; }
+
+.ko { position: absolute; left: 0; right: 0; top: 330px; text-align: center; font-size: 255px; line-height: 285px; font-weight: 800; font-style: italic; opacity: 0; color: #fff; text-shadow: 0 0 6px #7a1200, 0 12px 0 #e24a07, 0 27px 60px rgba(0, 0, 0, 0.55); }
+.ko.go { animation: ko 1.2s ease-out; }
+@keyframes ko { 0% { opacity: 0; transform: scale(3) rotate(-8deg); } 14% { opacity: 1; transform: scale(1) rotate(-4deg); } 72% { opacity: 1; transform: scale(1.05) rotate(-4deg); } 100% { opacity: 0; transform: scale(1.3) rotate(-4deg); } }
+
+.hurt { position: absolute; left: 0; top: 0; right: 0; bottom: 0; opacity: 0; box-shadow: inset 0 0 180px 45px rgba(255, 20, 20, 0.85); }
+.hurt.go { animation: hurt 600ms ease-out; }
+@keyframes hurt { from { opacity: 1; } to { opacity: 0; } }

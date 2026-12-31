@@ -1,0 +1,1465 @@
+# player
+The secret life of a button => Cuộc sống bí mật của một nút bấm
+{} minutes, drawn as you watch => {} phút, vẽ ngay khi bạn xem
+Play => Play
+Again => Xem lại
+Loading the film => Đang tải phim
+Getting the film ready => Đang chuẩn bị phim
+Waiting for the connection => Đang chờ kết nối
+There’s a newer film. Load the page again. => Có phim mới hơn. Hãy tải lại trang.
+The secret life of a button, a film. Space plays and pauses, the arrow keys go back and forward, M is sound, C is subtitles, L is the language, F fills the screen. => Cuộc sống bí mật của một nút bấm, một bộ phim. Phím cách để phát và tạm dừng, các phím mũi tên để lùi và tiến, M là âm thanh, C là phụ đề, L là ngôn ngữ, F là toàn màn hình.
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Show => Hiển thị
+After that => Sau đó
+Elsewhere => Nơi khác
+the opening => mở đầu
+hatching => nở ra
+the family tree => cây gia đình
+style => kiểu dáng
+rules that disagree => những quy tắc bất đồng
+layout => bố cục
+the box => chiếc hộp
+who asks whom => ai hỏi ai
+from text to letters => từ văn bản đến chữ cái
+letters that join => những chữ nối nhau
+words => những từ
+a row => một hàng
+a grid => một lưới
+out of line => ngoài hàng
+the memory => trí nhớ
+the queue => hàng đợi
+the press => máy in
+the mirror => tấm gương
+what’s in the box => trong hộp có gì
+edges => mép
+the pixels => các điểm ảnh
+the distance to the edge => khoảng cách đến cạnh
+borders and shadows => viền và bóng
+gradients => chuyển màu
+the rectangles => các hình chữ nhật
+layers => lớp
+see-through color => màu trong suốt
+clipping and glass => cắt xén và kính
+pictures => hình ảnh
+frames cut in nine => khung cắt làm chín
+pictures that move => những hình biết cử động
+letters => chữ cái
+small text => chữ nhỏ
+big text => chữ lớn
+emoji => emoji
+icons => biểu tượng
+who does the sums => ai làm phép tính
+drawing without a GPU => vẽ không cần GPU
+the same picture => cùng một bức hình
+from one to the other and back => từ bên này sang bên kia, rồi về
+the last hop to the screen => bước nhảy cuối đến màn hình
+the rest of its life => phần đời còn lại
+only what changed => chỉ những gì đã đổi
+the way back => đường về
+input => đầu vào
+the focus => tiêu điểm
+events => sự kiện
+data binding => liên kết dữ liệu
+something changes => có gì đó thay đổi
+what the GPU keeps => GPU giữ những gì
+a fade => chuyển dần
+where a page lives => trang sống ở đâu
+by post => qua bưu điện
+something big => một thứ lớn
+the whole way => cả chặng đường
+in another universe, Impeller => ở một vũ trụ khác, Impeller
+in another universe, the system’s own => ở một vũ trụ khác, mượn của hệ thống
+in another universe, the game engine’s => ở một vũ trụ khác, của engine trò chơi
+in another universe, the browser => ở một vũ trụ khác, trình duyệt
+in another universe, asked for every frame => ở một vũ trụ khác, hỏi ở mọi khung hình
+in another universe, painting it all again => ở một vũ trụ khác, vẽ lại tất cả
+in another universe, Vello => ở một vũ trụ khác, Vello
+why this way => vì sao lại thế này
+a page inside a world => một trang bên trong một thế giới
+everywhere => khắp nơi
+
+# 0-button
+NATURE FILM => PHIM THIÊN NHIÊN
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Show => Hiển thị
+This is a button. => Đây là một nút bấm.
+To reach your screen, it takes seven steps. => Để đến được màn hình của bạn, nó phải qua bảy bước.
+Let’s take them one at a time. => Ta hãy xem từng bước một.
+<small>A <svg => <small><svg
+<h1><span>The</span> <span>secret</span> <span>life</span><br><span>of</span> <span>a</span> <span>button<i>.</i></span></h1> => <h1><span>Cuộc</span> <span>sống</span> <span>bí</span> <span>mật</span><br><span>của</span> <span>một</span> <span>nút</span> <span>bấm<i>.</i></span></h1>
+
+# step-1
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Show => Hiển thị
+what is on the page => trên trang có những gì
+
+# 1-hatch
+One <i>document</i> => Một <i>tài liệu</i>
+from HTML, immediate mode or widgets => từ HTML, chế độ tức thời hay widget
+Every button starts as a line of code. => Mỗi nút bấm bắt đầu từ một dòng mã.
+Some hatch from HTML. => Có nút nở ra từ HTML.
+Others, from Rust. => Có nút nở ra từ Rust.
+Either way, out comes the same button. => Đằng nào thì cũng ra cùng một nút bấm.
+
+# 2-family
+Paused => Tạm dừng
+a heading => một tiêu đề
+a button => một nút bấm
+Settings => Cài đặt
+Quit => Thoát
+no idea where I stand, though => nhưng tôi chẳng biết mình đứng ở đâu
+SCENE GRAPH? => ĐỒ THỊ CẢNH?
+A document => Tài liệu
+says what each thing is => nói mỗi thứ là gì
+A scene graph => Đồ thị cảnh
+says where each thing goes => nói mỗi thứ nằm ở đâu
+It joins a family: the rest of the page. => Nó gia nhập một gia đình: phần còn lại của trang.
+Together, they make a tree. => Cùng nhau, chúng tạo thành một cái cây.
+It looks a lot like a scene graph. => Trông rất giống một đồ thị cảnh.
+But a scene graph says where each thing goes. => Nhưng đồ thị cảnh nói mỗi thứ nằm ở đâu.
+A document says only what each thing is. => Còn tài liệu chỉ nói mỗi thứ là gì.
+Where they go comes later. That is layout. => Chúng nằm ở đâu thì để sau. Đó là bố cục.
+
+# step-2
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Show => Hiển thị
+how each thing looks => mỗi thứ trông ra sao
+
+# 3-dress
+Style => Kiểu dáng
+Paused => Tạm dừng
+Settings => Cài đặt
+Quit => Thoát
+no match! => không khớp!
+each rule finds its match => mỗi quy tắc tìm đúng chỗ của mình
+They all arrive plain and gray. => Tất cả đều đến với vẻ mộc mạc và xám xịt.
+A style sheet is a list of rules. => Bảng kiểu là một danh sách quy tắc.
+This one fits every button. => Quy tắc này hợp với mọi nút bấm.
+This one, only Play. => Quy tắc này, chỉ hợp với Play.
+This one keeps trying, until it finds Quit. => Quy tắc này cứ thử mãi, cho đến khi gặp Thoát.
+And the heading has a rule of its own. => Còn tiêu đề thì có quy tắc riêng.
+
+# 3-rules
+Settings => Cài đặt
+Quit => Thoát
+by name => theo tên
+by class => theo lớp
+by kind => theo loại
+any button => mọi nút bấm
+only this kind of button => chỉ loại nút này
+line 12 => dòng 12
+line 40 => dòng 40
+font: heavy => chữ: đậm
+Style, really => Kiểu dáng, thật ra là
+each button finds its rules => mỗi nút tự tìm quy tắc của mình
+In truth, the rules do not go looking for buttons. => Thật ra, các quy tắc không đi tìm nút bấm.
+Each button looks up its own. => Mỗi nút bấm tự tra quy tắc của mình.
+They are filed by name, by class and by kind, => Chúng được xếp theo tên, theo lớp và theo loại,
+so it opens only a few drawers. => nên nó chỉ cần mở vài ngăn kéo.
+Sometimes two of them disagree. One says gray. One says red. => Đôi khi hai quy tắc bất đồng. Một bảo xám. Một bảo đỏ.
+The more exact one wins: a rule for Play beats a rule for every button. => Cái cụ thể hơn sẽ thắng: quy tắc cho Play thắng quy tắc cho mọi nút.
+And if it is a tie, the later one wins. => Còn nếu hòa, cái đến sau sẽ thắng.
+Some things nobody has to say. => Có những điều chẳng ai cần nói ra.
+The font can come down from the parent. => Phông chữ có thể truyền xuống từ cha mẹ.
+
+# step-3
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Show => Hiển thị
+where each thing goes => mỗi thứ nằm ở đâu
+
+# 4-territory
+Layout => Bố cục
+Paused => Tạm dừng
+Settings => Cài đặt
+Quit => Thoát
+180 to spare => còn dư 180
+FWEEP! => TU TU!
+Where the standard puts them => Nơi tiêu chuẩn đặt chúng
+BY THE RULES => ĐÚNG LUẬT
+of the web’s own standard => theo tiêu chuẩn của chính web
+flex, grid, floats, text => flex, lưới, float, chữ
+a scene graph that lays itself out => đồ thị cảnh tự sắp xếp chính nó
+All dressed up, and nowhere to stand. => Ăn mặc chỉnh tề rồi, mà chẳng có chỗ đứng.
+First, each one is measured. => Trước hết, từng nút được đo.
+That leaves some space over, => Vậy là còn dư chút chỗ trống,
+which is shared out evenly. => được chia đều ra.
+And that is just where the web’s own standard puts them. => Và đó đúng là nơi tiêu chuẩn của web đặt chúng.
+If the window gets narrower, => Nếu cửa sổ hẹp lại,
+it all happens again. => mọi thứ lại diễn ra từ đầu.
+
+# 4-box
+Settings => Cài đặt
+content: 236 by 92 => nội dung: 236 x 92
+padding: 30 and 44 => đệm: 30 và 44
+border: 14 => viền: 14
+margin: 56 => lề: 56
+sorry! => xin lỗi!
+not 120 => không phải 120
+Play’s margin => lề của Play
+Settings’ margin => lề của Cài đặt
+The box => Chiếc hộp
+four of them, one round the other => bốn lớp, lớp này bọc lớp kia
+How big is a button? Start with the word inside it. => Một nút bấm lớn chừng nào? Hãy bắt đầu từ chữ bên trong.
+Around the word goes padding. That is room to breathe. => Quanh chữ là phần đệm. Đó là chỗ để thở.
+Around that, a border. => Quanh phần đệm là đường viền.
+And outside it all, a margin, to keep the neighbors back. => Và ngoài cùng là lề, để giữ hàng xóm cách xa.
+But stack two, and their margins do not add up. => Nhưng xếp chồng hai nút, lề của chúng không cộng lại.
+They overlap, and the bigger one wins. => Chúng chồng lên nhau, và cái lớn hơn thắng.
+
+# 4-ask
+Settings => Cài đặt
+Quit => Thoát
+widths => chiều rộng
+heights => chiều cao
+the page: 900 wide => trang: rộng 900
+the menu: 560 wide => trình đơn: rộng 560
+506 wide => rộng 506
+66 tall => cao 66
+284 tall => cao 284
+354 tall => cao 354
+The questions => Những câu hỏi
+from parent to child, and back => từ cha mẹ đến con, rồi quay lại
+Nobody can be placed until everybody has a size. So they talk. => Chưa ai có chỗ khi mọi người chưa có kích thước. Thế là chúng trò chuyện.
+The page tells its menu how wide to be. => Trang bảo trình đơn phải rộng bao nhiêu.
+The menu tells its buttons, and so on, down to the words. => Trình đơn bảo các nút, cứ thế, xuống đến từng chữ.
+Then the answers come back: if I am that wide, I am this tall. => Rồi câu trả lời quay lại: nếu tôi rộng chừng đó, tôi cao chừng này.
+And each parent grows, to hold its children. => Và mỗi cha mẹ lớn lên, để ôm trọn các con.
+Mostly, widths go down, and heights come back up. => Thường thì chiều rộng đi xuống, còn chiều cao quay trở lên.
+
+# 4-letters
+Paused => Tạm dừng
+Settings => Cài đặt
+Quit => Thoát
+A b c 1 => A b c 1
+another font => phông khác
+a little closer => gần thêm chút
+the order it is typed in => thứ tự gõ
+Start => Bắt đầu
+Map => Bản đồ
+From text to letters => Từ văn bản đến chữ cái
+before a word is measured => trước khi đo một từ
+But before a word can be measured, its letters need a font. => Nhưng trước khi đo được một từ, các chữ cái cần có phông.
+If that font lacks one, another font lends it. => Nếu phông đó thiếu chữ nào, một phông khác cho mượn.
+Some pairs look too far apart, so they move a little closer. => Vài cặp trông quá xa nhau, nên chúng nhích lại gần một chút.
+Arabic runs from right to left. => Tiếng Ả Rập chạy từ phải sang trái.
+Ruin puts it in order, even in the middle of an English line. => Ruin xếp nó đúng thứ tự, ngay cả giữa một dòng tiếng Anh.
+That is a lot of work for a word, so it is done once, and kept. => Bấy nhiêu việc cho một từ là nhiều, nên chỉ làm một lần rồi giữ lại.
+The next time the word is needed, it is ready. => Lần sau cần đến từ ấy, nó đã sẵn sàng.
+
+# 14-join
+alone => đứng một mình
+first => ở đầu
+in the middle => ở giữa
+last => ở cuối
+its shapes => các hình dạng
+its rules => các quy tắc
+nobody beside it => không có ai bên cạnh
+one after it => một chữ theo sau
+one on each side => mỗi bên một chữ
+one before it => một chữ đứng trước
+peace => hòa bình
+Letters that join => Những chữ nối nhau
+a shape for each neighbor => mỗi chữ bên cạnh, một hình dạng
+So far, each letter has had one shape. => Đến giờ, mỗi chữ cái chỉ có một hình dạng.
+In Arabic, a letter has up to four: => Trong tiếng Ả Rập, một chữ cái có tới bốn:
+alone, first, in the middle, and last. => đứng một mình, ở đầu, ở giữa và ở cuối.
+That is so they can join, like handwriting. => Nhờ vậy chúng nối được với nhau, như chữ viết tay.
+The font holds every shape, and the rules for where each one goes. => Phông chữ giữ mọi hình dạng, và quy tắc cho biết hình nào đặt ở đâu.
+Here are four letters, as they are typed. => Đây là bốn chữ cái, như khi được gõ ra.
+Each one looks at its neighbors, and takes the shape that fits. => Mỗi chữ nhìn hàng xóm của mình, và chọn hình dạng phù hợp.
+And these two, side by side, become one. => Còn hai chữ này, đứng cạnh nhau, trở thành một.
+Salaam. It means peace. => Salaam. Nghĩa là hòa bình.
+
+# 4-words
+no room! => hết chỗ!
+Big => Lớn
+or => hay
+small => nhỏ
+the baseline => đường chân chữ
+Every button has a word to say, and every word needs a place to stand. They come in from the left and fill the line, one after another, until the line is full. Then the next line starts. => Mỗi nút bấm có một từ để nói, và mỗi từ cần một chỗ để đứng. Chúng đi vào từ bên trái và lấp đầy dòng, từ này nối từ kia, cho đến khi dòng đã đầy. Rồi dòng tiếp theo bắt đầu.
+Words => Những từ
+lines, a baseline, and floats => dòng, đường chân chữ và float
+Words fill a line, one by one, until the next will not fit. => Các từ lấp đầy một dòng, từng từ một, cho đến khi từ kế tiếp không vừa.
+Then they start another. => Rồi chúng bắt đầu dòng mới.
+Big or small, they all stand on the same line: the baseline. => Lớn hay nhỏ, tất cả đều đứng trên cùng một đường: đường chân chữ.
+Put a picture at the side, and the words go around it. => Đặt một bức hình bên cạnh, và các từ đi vòng quanh nó.
+Make the box narrower, and the lines break again. => Thu hẹp chiếc hộp, và các dòng lại ngắt lại.
+The paragraph gets taller, and pushes down whatever comes after. => Đoạn văn cao lên, và đẩy mọi thứ phía sau xuống.
+<p><span class="wd" style="--at: 1.00s">A</span> <span class="wd" style="--at: 1.38s">button</span> <span class="wd" style="--at: 1.76s">on</span> <span class="wd" style="--at: 2.14s">its</span> <span class="wd" style="--at: 2.52s">way</span> <span class="wd" style="--at: 2.90s">to</span> <span class="wd" style="--at: 3.28s">a</span> <span class="wd hop">screen</span> <span class="wd" style="--at: 6.70s">has</span> <span class="wd" style="--at: 7.08s">to</span> <span class="wd" style="--at: 7.46s">stop</span> <span class="wd" style="--at: 7.84s">and</span> <span class="wd" style="--at: 8.22s">find</span> <span class="wd" style="--at: 8.60s">its</span> <span class="wd" style="--at: 8.98s">place</span></p> => <p><span class="wd" style="--at: 1.00s">Một</span> <span class="wd" style="--at: 1.57s">nút</span> <span class="wd" style="--at: 2.14s">bấm</span> <span class="wd" style="--at: 2.71s">đang</span> <span class="wd" style="--at: 3.28s">đến</span> <span class="wd hop">màn hình</span> <span class="wd" style="--at: 6.70s">phải</span> <span class="wd" style="--at: 7.08s">dừng</span> <span class="wd" style="--at: 7.46s">lại</span> <span class="wd" style="--at: 7.84s">và</span> <span class="wd" style="--at: 8.22s">tìm</span> <span class="wd" style="--at: 8.60s">chỗ</span> <span class="wd" style="--at: 8.98s">của</span> <span class="wd" style="--at: 9.36s">mình</span></p>
+
+# 4-flex
+Settings => Cài đặt
+Quit => Thoát
+2 shares => 2 phần
+1 share => 1 phần
+no narrower! => hẹp nữa thì không!
+no, thank you => thôi, cảm ơn
+Load => Tải
+A row => Một hàng
+flex: give and take => flex: cho và nhận
+In a row, there is give and take. => Trong một hàng, có cho và có nhận.
+If there is room to spare, some ask for more: => Nếu còn dư chỗ, vài nút xin thêm:
+two shares, or one, or none. => hai phần, một phần, hoặc không phần nào.
+If it is tight, they all give a little. => Nếu chật, tất cả đều nhường một chút.
+But nobody gets narrower than their longest word. => Nhưng không ai hẹp hơn từ dài nhất của mình.
+Or a row may wrap. Then nobody has to squeeze. => Hoặc hàng có thể xuống dòng. Khi đó không ai phải chen chúc.
+Whoever does not fit starts a new line, just as words do. => Ai không vừa thì bắt đầu dòng mới, y như các từ vậy.
+
+# 4-grid
+Settings => Cài đặt
+Quit => Thoát
+2 shares => 2 phần
+1 share => 1 phần
+map => bản đồ
+bag => túi
+bar => thanh
+A grid => Một lưới
+rows and columns at once => hàng và cột cùng lúc
+A row goes one way. A grid goes both ways at once. => Hàng đi theo một chiều. Lưới đi theo cả hai chiều cùng lúc.
+Some columns have a set size. The rest share what is left. => Vài cột có kích thước cố định. Phần còn lại chia nhau chỗ dư.
+One thing can take several squares, and the others fill in around it. => Một thứ có thể chiếm nhiều ô, và những thứ khác lấp quanh nó.
+Or give each piece a name, and draw a little plan. => Hoặc đặt tên cho từng mảnh, rồi vẽ một sơ đồ nhỏ.
+If the box gets narrow, use another plan. => Nếu chiếc hộp hẹp lại, hãy dùng sơ đồ khác.
+The same pieces, now arranged for a phone. => Vẫn những mảnh ấy, giờ xếp cho điện thoại.
+
+# 4-pin
+Settings => Cài đặt
+Quit => Thoát
+New! => Mới!
+Maps => Bản đồ
+Friends => Bạn bè
+Skills => Kỹ năng
+Quests => Nhiệm vụ
+Letters => Thư từ
+Shop => Cửa hàng
+Sound => Âm thanh
+Credits => Tác giả
+New game! => Trò mới!
+Out of line => Ngoài hàng
+pinned, or tied to another => ghim lại, hoặc buộc vào nút khác
+Not everyone stands in line. Some step out, and the rest close up. => Không phải ai cũng đứng trong hàng. Vài nút bước ra, số còn lại khép vào.
+A badge is pinned to a corner of its button. => Huy hiệu được ghim vào một góc của nút.
+A health bar is pinned to the window, and the page scrolls under it. => Thanh máu được ghim vào cửa sổ, và trang cuộn bên dưới nó.
+And a tooltip is tied to its button. Where one goes, the other follows. => Còn chú giải thì buộc vào nút của nó. Nút đi đâu, nó theo đó.
+No room above? Then it tries below. => Phía trên hết chỗ? Vậy nó thử phía dưới.
+And nobody in line has to move for any of them. => Và chẳng ai trong hàng phải nhích đi vì chúng.
+
+# 4-keep
+Settings => Cài đặt
+Quit => Thoát
+Load => Tải
+Shop => Cửa hàng
+Sound => Âm thanh
+&nbsp;again => &nbsp;lại
+Exit => Hết
+It fits! => Vừa rồi!
+The memory => Trí nhớ
+answers, written down => các câu trả lời, ghi lại
+That is a lot of questions. So Ruin writes down the answers. => Nhiều câu hỏi thật đấy. Nên Ruin ghi lại các câu trả lời.
+Now one label changes. => Giờ một nhãn thay đổi.
+Its button is asked again. Then the row, and the page. => Nút của nó được hỏi lại. Rồi đến hàng, và trang.
+Everyone else already has an answer, and nobody bothers them. => Những nút khác đều đã có câu trả lời, và không ai làm phiền chúng.
+And if the new word fits where the old one was, => Và nếu từ mới vừa với chỗ của từ cũ,
+not even the row is asked. => thì ngay cả hàng cũng không bị hỏi.
+So on a page of thousands, a small change stays small. => Nên trên một trang có hàng nghìn thứ, thay đổi nhỏ vẫn cứ nhỏ.
+
+# step-4
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Show => Hiển thị
+what to draw, and in what order => vẽ gì, và theo thứ tự nào
+
+# 5-queue
+Paused => Tạm dừng
+Settings => Cài đặt
+Quit => Thoát
+New game! => Trò mới!
+PAINT => TÔ MÀU
+Paint, in order => Tô màu, theo thứ tự
+not always the order of the tree => không phải lúc nào cũng theo cây
+Paint works from back to front. => Tô màu đi từ sau ra trước.
+Whoever is drawn last ends up on top. => Ai được vẽ cuối cùng thì nằm trên cùng.
+In this order, the tooltip gets covered. => Theo thứ tự này, chú giải bị che mất.
+So it asks to go last. => Nên nó xin được đi cuối.
+And now nothing covers it. => Và giờ không gì che nó nữa.
+
+# 6-press
+Paint => Tô màu
+PAINT => TÔ MÀU
+SPLAT! => BẸP!
+DISPLAY LIST => DANH SÁCH VẼ
+shadow => bóng
+5 right, 5 down => phải 5, xuống 5
+rectangle => hình chữ nhật
+corners of 16 => góc bo 16
+border => viền
+3 wide => rộng 3
+4 glyphs => 4 nét chữ
+shaped and placed => đã tạo hình và đặt chỗ
+4 commands => 4 lệnh
+Ruin draws from the list, not the tree => Ruin vẽ từ danh sách, không phải từ cây
+Up close, a button is not one thing. => Nhìn gần, một nút bấm không phải là một thứ.
+It is four simple shapes. => Nó là bốn hình đơn giản.
+A shadow. => Một cái bóng.
+A rectangle. => Một hình chữ nhật.
+A border. => Một đường viền.
+And a word. => Và một từ.
+That list is all Ruin draws from. => Danh sách ấy là tất cả những gì Ruin cần để vẽ.
+
+# step-5
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Show => Hiển thị
+a copy, kept up by its changes => một bản sao, luôn mới nhờ các thay đổi
+
+# 7-mirror
+Mirror => Gương
+DISPLAY LIST => DANH SÁCH VẼ
+shadow => bóng
+rectangle => hình chữ nhật
+border => viền
+a copy, kept up by its changes => một bản sao, luôn mới nhờ các thay đổi
+PAGE THREAD => LUỒNG CỦA TRANG
+RENDER THREAD => LUỒNG VẼ
+glyphs => nét chữ
+1 change => 1 thay đổi
+A computer can do several jobs at once, each on a thread. => Máy tính làm được nhiều việc cùng lúc, mỗi việc trên một luồng.
+The page works on one thread. => Trang làm việc trên một luồng.
+Drawing has its own copy of the list, on another. => Phần vẽ có bản sao danh sách của riêng mình, trên một luồng khác.
+When something changes, => Khi có gì đó thay đổi,
+only the change makes the trip. => chỉ riêng thay đổi ấy lên đường.
+And they match again. => Và chúng lại giống nhau.
+
+# 7-parcel
+PAGE THREAD => LUỒNG CỦA TRANG
+RENDER THREAD => LUỒNG VẼ
+What’s in the <i>box</i> => Trong <i>hộp</i> có gì
+no box, no frame => không có hộp, không có khung hình
+me first? => tôi trước à?
+1, then 2 => 1, rồi 2
+tomato => đỏ cà chua
+a shadow => một cái bóng
+boxes opened => số hộp đã mở
+times drawn => số lần vẽ
+ITEM 2: RECTANGLE => MỤC 2: HÌNH CHỮ NHẬT
+ITEM 4: LETTERS => MỤC 4: CHỮ CÁI
+THE TIME => THỜI GIAN
+as Ruin’s own window sends it => như chính cửa sổ của Ruin gửi đi
+So what is in that little parcel? => Vậy trong gói hàng nhỏ ấy có gì?
+Which items on the list changed, and what they are now. => Mục nào trong danh sách đã đổi, và giờ chúng là gì.
+If only the clock moved, the box is almost empty. => Nếu chỉ có đồng hồ nhích đi, chiếc hộp gần như trống không.
+Each one builds on the last, so they go in order, and none may be lost. => Mỗi hộp dựa trên hộp trước, nên chúng đi đúng thứ tự, và không được mất hộp nào.
+If drawing falls behind, it opens what is waiting, and draws once. => Nếu phần vẽ bị chậm, nó mở hết những gì đang chờ, rồi vẽ một lần.
+There are only two boxes. Empty ones go back, to be filled again. => Chỉ có hai chiếc hộp. Hộp rỗng quay về, để được chất đầy lần nữa.
+So the page can never get too far ahead. => Nhờ vậy trang không bao giờ chạy quá xa phía trước.
+content: "changes" => content: "thay đổi"
+
+# step-6
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Show => Hiển thị
+the color of every pixel => màu của từng điểm ảnh
+
+# 6-edges
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Show => Hiển thị
+Edges => Mép
+where a shape ends => nơi một hình kết thúc
+edges => mép
+layers => lớp
+pictures => hình ảnh
+letters => chữ cái
+sums => phép tính
+
+# 8-pixels
+Draw => Vẽ
+all => cả
+none => không
+half => nửa
+each pixel works out its own edge => mỗi điểm ảnh tự tính cạnh của mình
+A screen is a grid of tiny squares. => Màn hình là một lưới những ô vuông tí hon.
+Each one asks: how much of me does the button cover? => Mỗi ô tự hỏi: nút bấm che bao nhiêu phần của tôi?
+All of me? Then its color. => Che hết? Vậy thì lấy màu của nó.
+None of me? Then I stay as I am. => Không che gì? Vậy tôi giữ nguyên.
+Half of me? Then half its color. => Che một nửa? Vậy lấy một nửa màu của nó.
+And from far away, the edge is smooth. => Và nhìn từ xa, đường cạnh thật mịn.
+
+# 9-ruler
+Draw => Vẽ
+<b>6</b> of radius &minus; 4.6 = <i>1.4 pixels inside</i> => bán kính <b>6</b> &minus; 4,6 = <i>1,4 điểm ảnh ở trong</i>
+3.5 pixels => 3,5 điểm ảnh
+4.6 pixels to the middle => 4,6 điểm ảnh đến tâm
+the same sums for every box => cùng một phép tính cho mọi hộp
+How does it know? It measures. => Sao nó biết được? Nó đo.
+By a side, that is the distance to the side. => Ở gần một cạnh, đó là khoảng cách đến cạnh ấy.
+In a corner, it measures to the middle of the curve, => Ở góc, nó đo đến tâm của đường cong,
+and takes that from the radius. => rồi lấy bán kính trừ đi.
+There is no picture of a button in there. => Trong đó không có bức hình nào của nút bấm.
+Only sums, so it is sharp at any size. => Chỉ có phép tính, nên nó sắc nét ở mọi kích cỡ.
+
+# 11-shadow
+Draw => Vẽ
+borders and shadows => viền và bóng
+With that ruler, the rest comes easily. => Có cây thước ấy, phần còn lại thật dễ.
+A border is a big box, minus a smaller one, => Đường viền là một hộp lớn trừ đi một hộp nhỏ hơn,
+and nobody visits the empty middle. => và không ai ghé vào khoảng trống ở giữa.
+A box’s soft shadow is that box, out of focus. => Bóng mềm của hộp chính là chiếc hộp ấy, bị mất nét.
+To blur a picture, every pixel reads hundreds of others. => Để làm nhòe một bức hình, mỗi điểm ảnh phải đọc hàng trăm điểm khác.
+But a box is simple, so there is a formula. => Nhưng hộp thì đơn giản, nên có một công thức.
+Four samples are enough for each pixel, => Bốn mẫu là đủ cho mỗi điểm ảnh,
+and the shadow comes out finished. => và chiếc bóng hiện ra hoàn chỉnh.
+
+# 12-color
+Draw => Vẽ
+gradients => chuyển màu
+A gradient is a strip of colors. => Chuyển màu là một dải màu.
+Each pixel asks: how far along am I? => Mỗi điểm ảnh hỏi: tôi ở đâu trên dải ấy?
+Across, out from the middle, or around. One strip does for all. => Chạy ngang, tỏa từ giữa, hay xoay vòng. Một dải dùng được cho tất cả.
+
+# 10-quads
+shadow => bóng
+border => viền
+box => hộp
+4 letters => 4 chữ cái
+where, and how big => ở đâu, lớn bao nhiêu
+16 bytes => 16 byte
+what => gì
+4 bytes => 4 byte
+clip => vùng cắt
+moved => dời
+more => thêm
+color => màu
+Draw, on the GPU => Vẽ, trên GPU
+a small program, run everywhere at once => một chương trình nhỏ, chạy khắp nơi cùng lúc
+A full HD screen has two million pixels. => Màn hình Full HD có hai triệu điểm ảnh.
+A GPU works on thousands of them at once. => GPU xử lý hàng nghìn điểm cùng một lúc.
+And only where there is something to draw. => Và chỉ ở nơi có gì đó để vẽ.
+So everything on the list gets a rectangle, => Nên mọi thứ trong danh sách đều có một hình chữ nhật,
+and every letter gets one, too. => và mỗi chữ cái cũng có một hình.
+Each one is a tiny record. => Mỗi hình là một bản ghi tí hon.
+A letter takes just 36 bytes. => Một chữ cái chỉ tốn 36 byte.
+
+# 6-layers
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Show => Hiển thị
+edges => mép
+layers => lớp
+pictures => hình ảnh
+letters => chữ cái
+sums => phép tính
+Layers => Lớp
+what shows through what => cái gì lộ ra qua cái gì
+
+# 12-through
+Draw => Vẽ
+Quit => Thoát
+half new => nửa mới
+half old => nửa cũ
+red over blue => đỏ trên xanh
+blue over red => xanh trên đỏ
+each fades by itself => mỗi cái tự mờ đi
+drawn, then faded => vẽ xong, rồi làm mờ
+see-through things => những thứ trong suốt
+Some things are see-through. Then it matters what is behind them. => Có những thứ trong suốt. Khi đó, những gì phía sau cũng quan trọng.
+Each pixel mixes the two: some of the new color, and some of the old. => Mỗi điểm ảnh trộn cả hai: một phần màu mới, một phần màu cũ.
+So the order matters, too. => Vì thế thứ tự cũng quan trọng.
+Red over blue is not the same as blue over red. => Đỏ trên xanh không giống xanh trên đỏ.
+Fade two at once, and where they cross, one shows through the other. => Làm mờ hai cái cùng lúc, và chỗ chúng giao nhau, cái này lộ qua cái kia.
+If they should fade as one, => Nếu chúng phải mờ đi như một,
+Ruin draws them together first, and fades the result. => Ruin vẽ chúng chung với nhau trước, rồi làm mờ kết quả.
+That takes a little more work, so you have to ask for it. => Việc đó tốn công hơn một chút, nên bạn phải yêu cầu.
+
+# 16-window
+Draw => Vẽ
+the row:<br>all of it => hàng:<br>trọn vẹn
+the window:<br>half => cửa sổ:<br>một nửa
+Honey => Mật ong
+Toast => Bánh mì
+Cherry => Anh đào
+Mint => Bạc hà
+Figs => Quả sung
+Rice => Gạo
+Beans => Đậu
+Limes => Chanh
+Salt => Muối
+half its color => nửa màu của nó
+Next train: 9:04 => Chuyến tàu tới: 9:04
+Board => Lên tàu
+windows and frosted glass => cửa sổ và kính mờ
+This list is longer than its window. => Danh sách này dài hơn cửa sổ của nó.
+So every row is told where its window is. => Nên mỗi hàng được cho biết cửa sổ của mình ở đâu.
+A pixel works out the row, then the window, => Điểm ảnh tính hàng trước, rồi đến cửa sổ,
+and multiplies the two. => và nhân hai thứ với nhau.
+Frosted glass takes a copy of what is behind, => Kính mờ lấy một bản sao của những gì phía sau,
+blurs it across, and then down, => làm nhòe theo chiều ngang, rồi theo chiều dọc,
+and lays the pane on top. => và đặt tấm kính lên trên.
+
+# 6-pictures
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Show => Hiển thị
+edges => mép
+layers => lớp
+pictures => hình ảnh
+letters => chữ cái
+sums => phép tính
+Pictures => Hình ảnh
+photos, art and frames => ảnh chụp, hình vẽ và khung
+
+# 12-picture
+Draw => Vẽ
+16 bytes => 16 byte
+icons => biểu tượng
+photos => ảnh chụp
+packed => đã nén
+a game => trò chơi
+the GPU’s memory => bộ nhớ của GPU
+plain => thường
+16 pixels => 16 điểm ảnh
+A GPU that can’t read BC7 gets it unpacked. => GPU không đọc được BC7 thì nhận bản đã giải nén.
+the game’s own texture => chất liệu của chính trò chơi
+light, from the game => ánh sáng, từ trò chơi
+color, for the page => màu sắc, cho trang
+pictures, kind by kind => hình ảnh, từng loại một
+Pictures come in kinds, and each is kept its own way. => Hình ảnh có nhiều loại, và mỗi loại được giữ theo một cách.
+Tiny plain ones share one sheet. => Những hình tí hon, đơn giản dùng chung một tấm.
+A photo gets a place of its own. => Ảnh chụp thì có chỗ riêng.
+Ruin halves it, and halves it again, => Ruin thu nhỏ còn một nửa, rồi lại một nửa nữa,
+and sends only the size it needs. => và chỉ gửi đi kích cỡ cần dùng.
+Game art often comes packed, => Hình của trò chơi thường đến ở dạng nén,
+with its smaller copies already made. => với các bản nhỏ hơn đã làm sẵn.
+It goes over still packed, in a quarter of the room. => Nó được gửi đi vẫn ở dạng nén, và chỉ chiếm một phần tư chỗ.
+The GPU unpacks each square as it is read. => GPU giải nén từng ô vuông ngay khi đọc.
+A game’s live picture is never copied. => Hình trực tiếp của trò chơi không bao giờ bị sao chép.
+Pixels read it in place, new every frame, => Các điểm ảnh đọc nó tại chỗ, mới trong từng khung hình,
+from the smaller copy that fits, if it has them. => từ bản nhỏ hơn vừa khớp, nếu có.
+And if it holds light, each pixel turns that into color. => Và nếu nó chứa ánh sáng, mỗi điểm ảnh biến ánh sáng thành màu.
+Whatever the kind, a pixel mixes the four nearest colors. => Dù là loại nào, điểm ảnh cũng trộn bốn màu gần nhất.
+Once nothing draws a picture, its room is given back. => Khi không còn gì vẽ một hình nữa, chỗ của nó được trả lại.
+A few wait a while, in case they return. => Vài hình chờ một lúc, phòng khi chúng quay lại.
+
+# 12-nine
+Draw => Vẽ
+Sail => Ra khơi
+corner => góc
+side => cạnh
+middle => giữa
+one picture => một hình
+still 9 => vẫn là 9
+frames, cut in nine => khung, cắt làm chín
+And some buttons are made of a picture. => Và có những nút được làm từ một bức hình.
+Brass, say, with a rivet in each corner. => Bằng đồng chẳng hạn, mỗi góc một chiếc đinh tán.
+Stretch it, and the rivets stretch too. => Kéo giãn nó, và đinh tán cũng giãn theo.
+So the artist marks four cuts, and now it is nine pieces. => Vậy nên họa sĩ đánh dấu bốn đường cắt, và giờ nó thành chín mảnh.
+The corners keep their size. => Các góc giữ nguyên kích thước.
+The sides grow one way. The middle grows both. => Các cạnh lớn theo một chiều. Phần giữa lớn theo cả hai.
+Or a side can repeat, so a rope stays a rope. => Hoặc một cạnh có thể lặp lại, để dây thừng vẫn là dây thừng.
+On the list, that is nine small records, at most, => Trong danh sách, đó là nhiều nhất chín bản ghi nhỏ,
+and all nine read the same picture. => và cả chín cùng đọc một bức hình.
+Make the button as wide as a house, and it is still nine. => Làm nút rộng bằng cả ngôi nhà, thì vẫn là chín.
+
+# 12-moving
+Draw => Vẽ
+Fly => Bay
+bird.gif => chim.gif
+next page in 0.1 s => tờ kế tiếp: 0,1 s
+out of sight => khuất tầm nhìn
+pictures that move => những hình biết cử động
+Not every picture sits still. => Không phải hình nào cũng đứng yên.
+A GIF is a flip book, in a single file. => GIF là một cuốn sách lật, gói trong một tệp.
+Each page says how long it stays. => Mỗi tờ cho biết nó ở lại bao lâu.
+And a page can hold only what changed. => Và một tờ có thể chỉ chứa phần đã thay đổi.
+Ruin does not open the whole book. One page at a time is enough. => Ruin không mở cả cuốn. Mỗi lần một tờ là đủ.
+Each becomes a picture, like any other. => Mỗi tờ trở thành một hình như mọi hình khác.
+Then everybody rests, until the next page is due. => Rồi tất cả nghỉ ngơi, cho đến lượt tờ kế tiếp.
+Out of sight, it stops, right where it was. => Khuất tầm nhìn, nó dừng lại, đúng chỗ đang dở.
+And back in sight, on it flies. => Và khi hiện ra, nó lại bay tiếp.
+
+# 6-letters
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Show => Hiển thị
+Letters => Thư từ
+edges => mép
+layers => lớp
+pictures => hình ảnh
+letters => chữ cái
+sums => phép tính
+text, emoji and icons => chữ, emoji và biểu tượng
+
+# 13-letter
+Draw => Vẽ
+4 letters => 4 chữ cái
+3 pictures => 3 hình
+small letters, from pictures => chữ nhỏ, từ hình ảnh
+A letter is harder. It is all curves. => Chữ cái thì khó hơn. Nó toàn đường cong.
+Working those out in every pixel, every time, is slow. => Tính chúng trong mọi điểm ảnh, lần nào cũng tính, thì chậm.
+So Ruin does it once, for the size it needs, => Nên Ruin chỉ làm một lần, ở kích cỡ cần dùng,
+and keeps the little picture on a sheet. => rồi giữ bức hình nhỏ trên một tấm.
+To write a word, each letter copies its picture, => Để viết một từ, mỗi chữ cái sao chép hình của mình,
+in whatever color the word is. => theo màu của từ ấy.
+A letter can also fall between two pixels, => Chữ cái cũng có thể rơi vào giữa hai điểm ảnh,
+so there are up to four of each, a quarter apart. => nên mỗi chữ có tới bốn hình, cách nhau một phần tư.
+And if letters join, it keeps a picture of each shape, not of each letter. => Và nếu các chữ nối nhau, nó giữ hình của từng hình dạng, không phải của từng chữ cái.
+
+# 14-field
+Draw => Vẽ
+1.4 outside => 1,4 ở ngoài
+1.5 inside => 1,5 ở trong
+3.5 inside => 3,5 ở trong
+2.1 outside => 2,1 ở ngoài
+red => đỏ
+green => lục
+blue => lam
+big letters, from distances => chữ lớn, từ khoảng cách
+Now make that picture bigger. => Giờ hãy phóng to bức hình ấy.
+It turns soft. It only knows one size. => Nó bị nhòe. Nó chỉ biết một kích cỡ.
+So a letter that grows, or turns, is kept another way. => Nên một chữ cái lớn lên, hay xoay, được giữ theo cách khác.
+It is called a multi-channel signed distance field. => Nó tên là trường khoảng cách có dấu đa kênh.
+MSDF, for short. => Viết tắt theo tiếng Anh là MSDF.
+Every dot holds how far away the outline is, and on which side. => Mỗi chấm ghi đường nét cách bao xa, và nằm ở phía nào.
+And it holds that three times, in red, green and blue, => Và nó ghi ba lần, trong màu đỏ, lục và lam,
+to keep the corners sharp. => để giữ các góc sắc nét.
+So any pixel can find the edge, => Nhờ vậy mọi điểm ảnh đều tìm được đường cạnh,
+and one little picture is sharp at any size, => và một bức hình nhỏ sắc nét ở mọi kích cỡ,
+turned, tilted, or right up close. => dù xoay, nghiêng, hay nhìn thật gần.
+
+# 14-emoji
+Draw => Vẽ
+the word’s font => phông của từ
+a font made for color => phông dành cho màu
+a finished picture => một bức hình hoàn chỉnh
+a recipe => một công thức
+painted at 160 => vẽ ở cỡ 160
+text at 40 pixels, up close => chữ 40 điểm ảnh, nhìn gần
+emoji, from color fonts => emoji, từ phông màu
+And then, there are emoji. => Và rồi, còn có emoji.
+The word can change its color. The face stays yellow. => Từ có thể đổi màu. Khuôn mặt vẫn vàng.
+The word’s font has no faces in it, => Phông của từ không có khuôn mặt nào,
+so this one comes from another font, made for color. => nên khuôn mặt này đến từ một phông khác, dành cho màu.
+Some of those hold a finished picture. This one holds a recipe: => Có phông giữ một bức hình hoàn chỉnh. Phông này giữ một công thức:
+ten shapes, one on top of another, each with its own paint. => mười hình, chồng lên nhau, mỗi hình có màu sơn riêng.
+Ruin paints the face once, => Ruin vẽ khuôn mặt một lần,
+up to four times bigger than it needs to be, => lớn hơn mức cần tới bốn lần,
+and shrinks that to fit. => rồi thu nhỏ cho vừa.
+So there is room to grow, and next time, it is ready. => Nên nó còn chỗ để lớn, và lần sau, nó đã sẵn sàng.
+
+# 15-curves
+Draw => Vẽ
+icons, charts and maps => biểu tượng, biểu đồ và bản đồ
+Icons and charts are curves, too. => Biểu tượng và biểu đồ cũng là đường cong.
+Small, an icon gets a picture, like a letter. => Khi nhỏ, biểu tượng có một bức hình, như chữ cái.
+Zoomed in, a picture would go soft again, => Khi phóng to, bức hình sẽ lại bị nhòe,
+so big, zoomed or changing shapes use their curves. => nên các hình lớn, được phóng to hoặc thay đổi thì dùng chính đường cong.
+Sorted into squares, so each pixel checks only a few. => Xếp vào các ô vuông, để mỗi điểm ảnh chỉ kiểm tra vài đường.
+You can zoom in all the way. => Bạn có thể phóng to thỏa thích.
+
+# 6-sums
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Show => Hiển thị
+edges => mép
+layers => lớp
+pictures => hình ảnh
+letters => chữ cái
+sums => phép tính
+Who does the sums? => Ai làm phép tính?
+many small workers, or a few quick ones => nhiều thợ nhỏ, hoặc vài thợ nhanh
+
+# 17-bands
+Breakfast => Bữa sáng
+Toast? => Bánh mì?
+Yes => Có
+Draw, on the CPU => Vẽ, trên CPU
+a few workers, and shortcuts => vài người thợ, và lối tắt
+No GPU? The processor can draw it all. => Không có GPU? Bộ xử lý vẽ được hết.
+It has a few workers, not thousands, => Nó có vài người thợ, không phải hàng nghìn,
+so each one takes a band of the screen, => nên mỗi người nhận một dải màn hình,
+small enough to fit its quick, nearby memory. => đủ nhỏ để vừa bộ nhớ nhanh ở ngay bên cạnh.
+They do the sums only where there is an edge, => Họ chỉ tính toán ở nơi có cạnh,
+and fill the rest of the row in one go. => còn lại thì tô kín cả hàng trong một lượt.
+And what a solid box covers up => Và những gì bị một hộp đặc che khuất
+is never drawn at all. The GPU skips it, too. => thì không được vẽ chút nào. GPU cũng bỏ qua.
+
+# 18-match
+moved => dời
+Draw, on the CPU => Vẽ, trên CPU
+new => mới
+the same list => cùng danh sách
+the same edges => cùng đường cạnh
+the same shadows => cùng bóng
+the same letters => cùng chữ cái
+the same picture, either way => cùng một bức hình, cách nào cũng vậy
+And when a page scrolls? => Còn khi một trang được cuộn?
+It slides over the pixels it already has, => Nó trượt những điểm ảnh đã có đi,
+and draws only the new strip. => và chỉ vẽ dải mới.
+Two ways to draw a button, => Hai cách vẽ một nút bấm,
+but one list, and the same sums. => nhưng một danh sách, và cùng phép tính.
+So the two pictures match, => Nên hai bức hình khớp nhau,
+on a gaming PC, or a tiny board with no GPU. => trên máy chơi game, hay bảng mạch tí hon không có GPU.
+
+# 18-switch
+in a browser => trong trình duyệt
+its programs => các chương trình của nó
+the page => trang
+a copy => một bản sao
+Are you back? => Bạn về chưa?
+after 1 s => sau 1 giây
+after 2 s => sau 2 giây
+after 4 s => sau 4 giây
+Draw, by turns => Vẽ, lần lượt
+from one to the other, and back => từ bên này sang bên kia, rồi về
+Two that match can also take turns. => Hai bên vẽ giống nhau thì cũng có thể thay phiên.
+In a browser, the GPU’s programs have to be made first, => Trong trình duyệt, các chương trình của GPU phải được làm trước,
+and that takes a while. => và việc đó mất một lúc.
+So the processor draws from the first moment, => Nên bộ xử lý vẽ ngay từ giây phút đầu,
+and hands over when they are ready. => rồi bàn giao khi chúng đã sẵn sàng.
+And once in a while, a GPU just stops. => Và thỉnh thoảng, GPU cứ thế dừng lại.
+Its driver crashes, or is updated, and everything on it is gone. => Trình điều khiển của nó bị lỗi, hoặc được cập nhật, và mọi thứ trên đó biến mất.
+But the page never lived there. The GPU only had a copy. => Nhưng trang chưa bao giờ sống ở đó. GPU chỉ có một bản sao.
+So Ruin opens it again, and sends the whole list once more. => Nên Ruin mở lại nó, và gửi cả danh sách thêm một lần nữa.
+If it stops again soon, the processor takes over. => Nếu nó sớm dừng lần nữa, bộ xử lý sẽ làm thay.
+It asks after a second: are you back? Then two. Then four. => Nó hỏi sau một giây: bạn về chưa? Rồi hai giây. Rồi bốn.
+And when it is, the page carries on, as if nothing had happened. => Và khi GPU trở lại, trang đi tiếp, như chưa có gì xảy ra.
+
+# step-7
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Show => Hiển thị
+from a picture to the screen => từ bức hình đến màn hình
+
+# 18-wait
+Show => Hiển thị
+slowed down here => ở đây được làm chậm lại
+finished, but not seen yet => xong rồi, nhưng chưa ai thấy
+a click => một cú nhấp
+work it out => tính toán
+draw => vẽ
+wait => chờ
+you see it => bạn thấy nó
+the engine => engine
+a finished picture waits for its beat => một bức hình đã xong đợi đến nhịp của nó
+The picture is finished. But it is not on the screen yet. => Bức hình đã xong. Nhưng nó chưa lên màn hình.
+Most screens change on a beat of their own: => Hầu hết màn hình thay đổi theo nhịp của riêng chúng:
+sixty times a second, or more. => sáu mươi lần một giây, hoặc hơn.
+So a finished picture waits for the next beat. => Nên một bức hình đã xong phải chờ nhịp kế tiếp.
+And if another is ready early, it waits in line behind it. => Và nếu một bức khác xong sớm, nó xếp hàng phía sau.
+All that waiting is part of the time between a click, and seeing it. => Toàn bộ sự chờ đợi ấy nằm trong khoảng từ lúc nhấp đến lúc bạn thấy.
+So Ruin's window asks for a short line: two pictures, at most. => Nên cửa sổ của Ruin xin một hàng ngắn: nhiều nhất hai bức hình.
+In a game, the engine keeps the beat. => Trong trò chơi, engine là người giữ nhịp.
+
+# 18-loop
+And after that? => Còn sau đó?
+the rest of its life goes round => phần đời còn lại cứ xoay vòng
+It rests => Nó nghỉ
+You touch it => Bạn chạm vào nó
+Something changes => Có gì đó thay đổi
+through the steps, again => lại đi qua các bước
+
+# 19-hush
+Settings => Cài đặt
+Quit => Thoát
+Only what <i>changed</i> => Chỉ những gì đã <i>đổi</i>
+Inventory => Túi đồ
+Player one => Người chơi một
+THIS FRAME => KHUNG HÌNH NÀY
+styled => tạo kiểu
+laid out => xếp chỗ
+painted => tô màu
+an idle frame does next to nothing => khung hình rảnh gần như không làm gì
+That was one frame. Now, the next. => Đó là một khung hình. Giờ đến khung tiếp theo.
+Nothing has changed, so there is almost nothing to do. => Không có gì thay đổi, nên gần như chẳng có việc gì.
+Touch one button… => Chạm vào một nút…
+and Ruin works out that one again. => và Ruin chỉ tính lại nút ấy.
+
+# 19-back
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Show => Hiển thị
+The way back => Đường về
+what you do, and what the page does about it => bạn làm gì, và trang đáp lại ra sao
+
+# 19-door
+Settings => Cài đặt
+Quit => Thoát
+the page => trang
+Enter => Enter
+INPUT => ĐẦU VÀO
+400 across => ngang 400
+210 down => xuống 210
+Press Enter => Nhấn Enter
+the tooltip => chú giải
+the button => nút bấm
+the menu => trình đơn
+not on me => không ở trên tôi
+yes, me! => có, tôi đây!
+about 4 mm around => khoảng 4 mm xung quanh
+mine, then => vậy là của tôi
+Input => Đầu vào
+all of it by one door => tất cả qua một cánh cửa
+A mouse, a finger, a key, a gamepad. => Chuột, ngón tay, phím, tay cầm.
+They all come in by the same door. => Tất cả đều đi vào qua cùng một cánh cửa.
+A pointer is just a spot: so far across, so far down. => Con trỏ chỉ là một điểm: ngang chừng này, xuống chừng này.
+Ruin goes from the front to the back, and asks: is it on you? => Ruin đi từ trước ra sau, và hỏi: nó có ở trên bạn không?
+The first to say yes has it. => Ai nói có đầu tiên thì được nhận.
+A finger is wide, so a near miss still finds the button. => Ngón tay thì rộng, nên trượt một chút vẫn trúng nút.
+And if nobody says yes, the game can have it. => Và nếu không ai nói có, trò chơi có thể nhận.
+
+# 19-focus
+Map => Bản đồ
+Skills => Kỹ năng
+Enter => Enter
+the focus => tiêu điểm
+for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => cho <i style="font-style: normal; color: var(--tomato)">phím</i> và <i style="font-style: normal; color: var(--tomato)">tay cầm</i>
+Items => Vật phẩm
+Back to the game => Trở lại trò chơi
+back where it was => về lại chỗ cũ
+where to? => đi đâu đây?
+Focus => Tiêu điểm
+A key has no spot, so it goes to whoever has the focus. => Phím không có vị trí, nên nó đến với ai đang giữ tiêu điểm.
+Press an arrow, or push a stick, => Nhấn một mũi tên, hoặc đẩy cần,
+and the focus hops to the nearest that way. => và tiêu điểm nhảy sang nút gần nhất theo hướng ấy.
+Go back the other way, and it returns to where it came from. => Đi ngược lại, và nó trở về nơi nó đã đến.
+And up to eight can play at one screen, each with a focus of their own. => Và tới tám người có thể chơi trên một màn hình, mỗi người một tiêu điểm.
+
+# 19-event
+Settings => Cài đặt
+Quit => Thoát
+the page => trang
+the menu => trình đơn
+down… => nhấn…
+…and up => …và thả
+a click! => một cú nhấp!
+…up here => …thả ở đây
+not a click => không phải cú nhấp
+activated => đã kích hoạt
+I heard that => tôi nghe rồi
+Volume => Âm lượng
+edited => đã sửa
+Name => Tên
+submitted => đã gửi
+thank you! => cảm ơn!
+Events => Sự kiện
+what happened, and to whom => chuyện gì đã xảy ra, và với ai
+Down on Play, and up on Play: that is a click. => Nhấn trên Play, và thả trên Play: đó là một cú nhấp.
+Slide off before letting go, and it is not. => Trượt ra ngoài trước khi thả, thì không phải.
+By mouse, by key, or by gamepad, the news is the same: activated. => Bằng chuột, phím hay tay cầm, tin báo vẫn như nhau: đã kích hoạt.
+The button is told first, then its parent, and on up the family. => Nút bấm được báo trước, rồi đến cha mẹ nó, cứ thế ngược lên cả nhà.
+Anyone on the way can be listening. => Bất cứ ai trên đường đi đều có thể lắng nghe.
+And it waits on a list, until the game is ready to read it. => Và nó chờ trong danh sách, đến khi trò chơi sẵn sàng đọc.
+
+# 19-names
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Name => Tên
+10 changes, <b>1 visit</b> => 10 thay đổi, <b>1 lần ghé</b>
+Gold <b>23</b>, for Ada => Vàng <b>23</b>, của Ada
+<i>Data</i> binding => Liên kết <i>dữ liệu</i>
+THE GAME => TRÒ CHƠI
+gold => vàng
+name => tên
+The shop => Cửa hàng
+Gold => Vàng
+Lamp, 12 => Đèn, 12
+you can => mua được
+Map, 40 => Bản đồ, 40
+too dear => đắt quá
+noted, once => ghi lại, một lần
+same => như cũ
+a value, and who reads it => một giá trị, và ai đọc nó
+The game knows how much gold you have. => Trò chơi biết bạn có bao nhiêu vàng.
+The page only knows its name. => Trang chỉ biết tên của nó.
+Once, at the start, Ruin notes who reads which name. => Một lần, lúc bắt đầu, Ruin ghi lại ai đọc tên nào.
+Buy a lamp, and the gold goes down. => Mua một cây đèn, và vàng giảm xuống.
+Only the ones that read it get a visit. => Chỉ những ai đọc nó mới được ghé thăm.
+If the answer is the same as before, nothing on the page changes. => Nếu câu trả lời vẫn như trước, không gì trên trang thay đổi.
+Change it ten times in one frame, and it is still one visit. => Đổi nó mười lần trong một khung hình, vẫn chỉ một lần ghé.
+It works backwards, too. Type a name, and the game has it. => Chiều ngược lại cũng được. Gõ một cái tên, và trò chơi có nó.
+And off go the changes, through the same steps again. => Rồi các thay đổi lại lên đường, qua đúng những bước ấy.
+
+# 19-change
+It rests => Nó nghỉ
+You touch it => Bạn chạm vào nó
+Something changes => Có gì đó thay đổi
+through the steps, again => lại đi qua các bước
+and only that is worked out again => và chỉ phần đó được tính lại
+
+# 10-tables
+shadow => bóng
+border => viền
+box => hộp
+what => gì
+4 bytes => 4 byte
+clip => vùng cắt
+color => màu
+the GPU’s memory => bộ nhớ của GPU
+What the GPU <i>keeps</i> => Những gì GPU <i>giữ</i>
+processor => bộ xử lý
+where => ở đâu
+move => dời
+letter P => chữ P
+… and a hundred more => … và cả trăm thứ nữa
+row => hàng
+shine => ánh sáng
+clips => vùng cắt
+the window => cửa sổ
+the list => danh sách
+moves => bước dời
+stays put => đứng yên
+0 px up => lên 0 px
+24 px up => lên 24 px
+48 px up => lên 48 px
+72 px up => lên 72 px
+96 px up => lên 96 px
+120 px up => lên 120 px
+144 px up => lên 144 px
+168 px up => lên 168 px
+drawn in order: => vẽ theo thứ tự:
+the processor’s copy => bản sao của bộ xử lý
+1 color => 1 màu
+1 move => 1 bước dời
+0 bytes => 0 byte
+the page, kept as tables => trang, được giữ dưới dạng bảng
+You might think the GPU is sent the whole page again for every frame. => Bạn có thể nghĩ mỗi khung hình GPU lại nhận cả trang từ đầu.
+It is not. => Không phải vậy.
+It keeps the page, in a few long tables. => Nó giữ trang trong vài bảng dài.
+This is the scene, as the GPU knows it. => Đây là cảnh, theo cách GPU biết.
+No tree, this time. Just rows. => Lần này không có cây. Chỉ có các hàng.
+One table says what there is, and where. => Một bảng nói có những gì, và ở đâu.
+One holds the colors. Others hold the clips, and the moves. => Một bảng giữ màu. Các bảng khác giữ vùng cắt và bước dời.
+Each thing just gives the numbers of the rows it needs. => Mỗi thứ chỉ đưa ra số của những hàng nó cần.
+So scroll a list, and one row says how far. => Cuộn một danh sách, và một hàng cho biết cuộn bao xa.
+A hundred things move with it. => Cả trăm thứ dời đi cùng nó.
+Change a color, and four bytes go over. => Đổi một màu, và bốn byte được gửi sang.
+Something new goes at the end, and is still drawn in its place. => Thứ mới nằm ở cuối, mà vẫn được vẽ đúng chỗ của nó.
+The processor keeps a copy of every table, => Bộ xử lý giữ bản sao của mọi bảng,
+so it knows which rows to send. => nên nó biết phải gửi những hàng nào.
+And if nothing has changed, it sends nothing at all. => Và nếu không có gì thay đổi, nó không gửi gì cả.
+
+# 19-fade
+one note => một mẩu giấy
+from => từ
+to => đến
+starting => bắt đầu
+now => bây giờ
+for => trong
+along => theo
+four bytes => bốn byte
+works out the shade => tự tính sắc độ
+A fade => Chuyển dần
+all the shades in between => mọi sắc độ ở giữa
+Point at a button, and it can fade to a new color. => Trỏ vào một nút, và nó có thể chuyển dần sang màu mới.
+Who works out all the shades in between? => Ai tính hết các sắc độ ở giữa?
+Not the page. It writes one note: from this color, to that one, => Không phải trang. Nó viết một mẩu giấy: từ màu này, đến màu kia,
+starting now, for this long, along this curve. => bắt đầu từ bây giờ, trong chừng này, theo đường cong này.
+The GPU keeps the note. After that, each frame tells it only the time. => GPU giữ mẩu giấy. Sau đó, mỗi khung hình chỉ cho nó biết thời gian.
+That is four bytes. The rest, it works out by itself. => Đó là bốn byte. Phần còn lại nó tự tính.
+Move away halfway, and it turns around, from the shade it has reached. => Rời đi giữa chừng, và nó quay lại, từ sắc độ đã đạt tới.
+
+# 7-homes
+Where a page <i>lives</i> => Trang <i>sống</i> ở đâu
+your turn => đến lượt bạn
+listens => lắng nghe
+keeps the page => giữ trang
+draws => vẽ
+one key, so one thread at a time => một chìa khóa, nên mỗi lúc một luồng
+on the game’s thread, or its own => trên luồng của trò chơi, hoặc của riêng nó
+Remember threads? A page lives on one, and the game says which. => Còn nhớ các luồng không? Trang sống trên một luồng, và trò chơi chọn luồng nào.
+It can share the game’s own. That is simple, but they take turns. => Nó có thể dùng chung với trò chơi. Đơn giản, nhưng phải thay phiên nhau.
+Or it can have a thread to itself, and then both work at once. => Hoặc nó có luồng riêng, và khi đó cả hai cùng làm việc.
+Ruin’s own window has three: => Cửa sổ của Ruin có ba luồng:
+one listens, one keeps the page, one draws. => một luồng lắng nghe, một luồng giữ trang, một luồng vẽ.
+A page can even move house. => Một trang thậm chí có thể dọn nhà.
+But only one thread may touch it at a time. => Nhưng mỗi lúc chỉ một luồng được chạm vào nó.
+
+# 19-post
+PAGE THREAD => LUỒNG CỦA TRANG
+THE GAME => TRÒ CHƠI
+gold => vàng
+By <i>post</i> => Qua <i>bưu điện</i>
+GAME THREAD => LUỒNG TRÒ CHƠI
+MY COPY => BẢN SAO CỦA TÔI
+Buy => Mua
+gold 23 => vàng 23
+gold 30 => vàng 30
+gold 18 => vàng 18
+gold 25 => vàng 25
+Buy: activated => Mua: đã kích hoạt
+Map: activated => Bản đồ: đã kích hoạt
+how does the gold get there? => vàng đến đó bằng cách nào?
+sold! => đã bán!
+a thread each, and copies between => mỗi bên một luồng, và bản sao ở giữa
+But what if the game and the page are on different threads? => Nhưng nếu trò chơi và trang ở hai luồng khác nhau thì sao?
+The game does not reach across. It sends a copy of its numbers. => Trò chơi không với tay sang. Nó gửi một bản sao các con số của mình.
+The page keeps that copy, and follows it. => Trang giữ bản sao ấy, và làm theo nó.
+And the clicks come back the same way. => Và các cú nhấp cũng quay về theo cách đó.
+So neither has to stop and wait. => Nên không bên nào phải dừng lại chờ.
+
+# 7-big
+Something <i>big</i> => Một thứ thật <i>lớn</i>
+a look => một dáng vẻ
+a size => một kích thước
+a place => một chỗ đứng
+one thread => một luồng
+page: the inventory => trang: túi đồ
+hello? => a lô?
+game thread => luồng trò chơi
+page thread => luồng của trang
+game => trò chơi
+done => xong
+the inventory => túi đồ
+the health bar => thanh máu
+its list => danh sách riêng
+its copy => bản sao riêng
+on threads of their own => trên luồng của riêng mình
+nearly there… => sắp xong…
+the inventory opens => túi đồ mở ra
+Now for something big. Somebody opens the inventory. => Giờ đến một thứ lớn. Ai đó mở túi đồ.
+Hundreds of new things need a look, a size, and a place. => Hàng trăm thứ mới cần dáng vẻ, kích thước và chỗ đứng.
+That can take longer than one frame. => Việc đó có thể lâu hơn một khung hình.
+If the page shares the game’s thread, the game has to wait. => Nếu trang dùng chung luồng với trò chơi, trò chơi phải chờ.
+On its own thread, the game plays on, and draws the copy it has. => Nếu trang có luồng riêng, trò chơi cứ tiếp tục, và vẽ bản sao nó đang có.
+Then the whole change lands at once. Never half a page. => Rồi cả thay đổi đến cùng một lúc. Không bao giờ chỉ nửa trang.
+And pages can be kept apart, each with its own list, and its own copy. => Và các trang có thể tách riêng, mỗi trang có danh sách và bản sao của mình.
+So while the big one is busy, the health bar keeps up. => Nên khi trang lớn đang bận, thanh máu vẫn theo kịp.
+
+# 20-again
+Document => Tài liệu
+Style => Kiểu dáng
+Layout => Bố cục
+Paint => Tô màu
+Mirror => Gương
+Draw => Vẽ
+Show => Hiển thị
+shadow => bóng
+border => viền
+box => hộp
+the word Play => từ Play
+So, the whole way, once more. => Vậy thì, cả chặng đường, một lần nữa.
+The document says what there is. => Tài liệu nói có những gì.
+Style says how it looks. => Kiểu dáng nói nó trông ra sao.
+Layout says where it goes. => Bố cục nói nó nằm ở đâu.
+Paint says what to draw, and in what order. => Tô màu nói vẽ gì, và theo thứ tự nào.
+The mirror takes only what changed. => Gương chỉ nhận những gì đã đổi.
+And every pixel does its own small sum. => Và mỗi điểm ảnh tự làm phép tính nhỏ của mình.
+Show puts it on the screen, right on the beat. => Hiển thị đưa nó lên màn hình, đúng nhịp.
+And there it is: a button. => Và đây rồi: một nút bấm.
+
+# 9-cut
+pictures => hình ảnh
+letters => chữ cái
+<i>Meanwhile,</i> elsewhere => <i>Trong khi đó,</i> ở nơi khác
+34 triangles => 34 tam giác
+4 of 4 => 4 trên 4
+2 of 4 => 2 trên 4
+0 of 4 => 0 trên 4
+boxes => hộp
+blurs => độ nhòe
+the app => ứng dụng
+Impeller, on a desktop => Impeller, trên máy tính
+the same button, another way => cùng nút bấm ấy, theo cách khác
+This is not the only universe with a button in it. => Đây không phải vũ trụ duy nhất có nút bấm.
+In another, it belongs to Impeller, => Ở một vũ trụ khác, nó thuộc về Impeller,
+which draws the apps made with Flutter. => thứ vẽ nên các ứng dụng làm bằng Flutter.
+On a phone, Impeller cuts a shape into triangles. => Trên điện thoại, Impeller cắt một hình thành các tam giác.
+GPUs were built for triangles. => GPU được làm ra để vẽ tam giác.
+Then every pixel is tested in four places, to smooth the edge. => Rồi mỗi điểm ảnh được thử ở bốn chỗ, để làm mịn cạnh.
+And its programs for the GPU are all made before the app ships, => Và các chương trình GPU của nó đều được làm xong trước khi ứng dụng ra mắt,
+so none is still being made as you scroll. => nên không có chương trình nào còn đang làm dở khi bạn cuộn.
+On a desktop, it measures distances too. => Trên máy tính, nó cũng đo khoảng cách.
+Some ideas turn up in every universe. => Có những ý tưởng xuất hiện trong mọi vũ trụ.
+
+# 20-phone
+<i>Meanwhile,</i> elsewhere => <i>Trong khi đó,</i> ở nơi khác
+the same button, another way => cùng nút bấm ấy, theo cách khác
+an app => một ứng dụng
+a box => một chiếc hộp
+system => hệ thống
+a phone => một chiếc điện thoại
+a game’s world => thế giới trò chơi
+a tiny board => một bo mạch tí hon
+its pieces => các mảnh
+In some universes, an app does not draw its own button. => Ở vài vũ trụ, ứng dụng không tự vẽ nút của mình.
+This one belongs to React Native. => Nút này thuộc về React Native.
+It asks the phone for pieces: a box here, and some words in it. => Nó xin điện thoại các mảnh: một cái hộp ở đây, và vài chữ trong đó.
+On Android, they are Android’s. On an iPhone, the iPhone’s. => Trên Android, đó là đồ của Android. Trên iPhone, là của iPhone.
+So the app can look and feel at home on each. => Nhờ vậy, ở đâu ứng dụng cũng thấy như ở nhà.
+But somebody has to be there to ask: a system, with pieces to lend. => Nhưng phải có ai đó để hỏi: một hệ thống, có sẵn mảnh để cho mượn.
+Inside a game, or on a tiny board, there may be nobody. => Bên trong trò chơi, hay trên một bo mạch tí hon, có thể chẳng có ai.
+So Ruin brings its own. => Nên Ruin tự mang theo đồ của mình.
+
+# 20-engine
+Settings => Cài đặt
+the engine => engine
+<i>Meanwhile,</i> elsewhere => <i>Trong khi đó,</i> ở nơi khác
+the same button, another way => cùng nút bấm ấy, theo cách khác
+a widget => một widget
+a page => một trang
+box => hộp
+border => viền
+text => chữ
+Quit => Thoát
+the window => cửa sổ
+a font atlas => atlas phông chữ
+one batch => một lô
+only this one => chỉ cái này
+Game engines have universes, too. This one is Unreal’s. => Engine trò chơi cũng có vũ trụ của mình. Đây là của Unreal.
+What draws its buttons is called Slate, and it keeps things simple. => Thứ vẽ các nút của nó tên là Slate, và nó giữ mọi thứ đơn giản.
+Each widget hands over what to draw: boxes, borders, text. => Mỗi widget đưa ra những gì cần vẽ: hộp, viền, chữ.
+The letters come from a sheet, a font atlas, much like ours. => Chữ cái lấy từ một tấm, gọi là atlas phông chữ, rất giống của chúng ta.
+Things that are alike go to the GPU in one batch. => Những thứ giống nhau đến GPU trong cùng một lô.
+And the whole window can remember, => Và cả cửa sổ có thể ghi nhớ,
+so only what changed is worked out again. => nên chỉ những gì thay đổi mới được tính lại.
+And it all lives in the engine, with the engine’s own tools. => Và tất cả sống trong engine, với công cụ của chính engine.
+A page from Ruin can live there, right beside it. => Một trang của Ruin có thể sống ở đó, ngay bên cạnh.
+
+# 20-browser
+border => viền
+box => hộp
+a game => trò chơi
+<i>Meanwhile,</i> elsewhere => <i>Trong khi đó,</i> ở nơi khác
+the same button, another way => cùng nút bấm ấy, theo cách khác
+the browser => trình duyệt
+The Daily Button => Nhật báo Nút Bấm
+slides the tiles => đẩy các ô gạch
+busy with the page => đang bận với trang
+a bank => một ngân hàng
+a stranger => một người lạ
+text => chữ
+forms => biểu mẫu
+video => video
+scripts => tập lệnh
+printing => in ấn
+fonts => phông
+safety => an toàn
+old pages => trang cũ
+maps => bản đồ
+And this universe, you visit every day. => Còn vũ trụ này, ngày nào bạn cũng ghé thăm.
+It is the browser. => Đó là trình duyệt.
+It draws a page onto tiles, and keeps them until they change. => Nó vẽ trang lên các ô gạch, và giữ chúng đến khi có thay đổi.
+In Chrome, a thread of its own slides them along when you scroll, => Trong Chrome, một luồng riêng đẩy chúng đi khi bạn cuộn,
+even while the page is busy. => kể cả khi trang đang bận.
+And most sites get a process each, which keeps them apart. => Và phần lớn các trang web có tiến trình riêng, nhờ đó chúng tách biệt nhau.
+In Firefox, a page becomes a list, and the GPU draws it. Sound familiar? => Trong Firefox, trang trở thành một danh sách, và GPU vẽ nó. Nghe quen không?
+But a browser has to carry the whole web, and that is a lot to pack. => Nhưng trình duyệt phải mang theo cả thế giới web, và hành lý đó nặng lắm.
+A game’s menu can travel lighter. => Menu của trò chơi có thể đi nhẹ hơn.
+
+# 20-asked
+<i>Meanwhile,</i> elsewhere => <i>Trong khi đó,</i> ở nơi khác
+the same button, another way => cùng nút bấm ấy, theo cách khác
+the program => chương trình
+no => không
+frame 1 => khung 1
+frame 2 => khung 2
+frame 3 => khung 3
+frame 4 => khung 4
+yes! => có!
+frame 5 => khung 5
+frame 6 => khung 6
+two for the box, two for each letter => hai cho cái hộp, hai cho mỗi chữ
+a tool => một công cụ
+Here, a button is not a thing at all. It is a question. => Ở đây, nút hoàn toàn không phải một vật. Nó là một câu hỏi.
+This is Dear ImGui. => Đây là Dear ImGui.
+In every frame, the program says: a button here. Was it pressed? => Ở mọi khung hình, chương trình nói: một nút ở đây. Có ai bấm không?
+And the answer comes back at once. => Và câu trả lời đến ngay lập tức.
+Out go triangles, for the game to draw. => Kết quả là các tam giác, để trò chơi vẽ.
+That makes a tool quick to write, and it is never out of step. => Nhờ vậy viết một công cụ rất nhanh, và nó không bao giờ bị lỗi thời.
+It is meant for those who build a game, its makers say, more than those who play it. => Nó dành cho người làm trò chơi, tác giả của nó nói, hơn là cho người chơi.
+And if you like to ask that way, Ruin answers, too. => Và nếu bạn thích hỏi kiểu đó, Ruin cũng trả lời.
+
+# 19-paint
+<i>Meanwhile,</i> elsewhere => <i>Trong khi đó,</i> ở nơi khác
+the same button, another way => cùng nút bấm ấy, theo cách khác
+<b>nothing</b>remembered => <b>không gì</b>được nhớ
+frame => khung hình
+Ruin: already painted => Ruin: đã tô rồi
+In the plainest universe of all, a program just paints. => Trong vũ trụ mộc mạc nhất, chương trình chỉ việc tô.
+The background, then the box, then the letters. => Nền, rồi hộp, rồi chữ cái.
+And for the next frame, it wipes the screen, and paints it all again. => Và ở khung hình kế tiếp, nó xóa màn hình, rồi tô lại tất cả.
+It is simple. Nothing is remembered, so nothing can be out of date. => Thật đơn giản. Không nhớ gì, nên không gì có thể lỗi thời.
+Many games live here. Their world moves in every frame anyway. => Nhiều trò chơi sống ở đây. Thế giới của chúng đằng nào cũng chuyển động mỗi khung hình.
+But when a page holds still, that is a lot of paint to change nothing. => Nhưng khi một trang đứng yên, chừng ấy sơn chẳng để thay đổi điều gì.
+So Ruin remembers. => Nên Ruin ghi nhớ.
+
+# 15-tiles
+a button => một nút bấm
+Settings => Cài đặt
+Sound => Âm thanh
+<i>Meanwhile,</i> elsewhere => <i>Trong khi đó,</i> ở nơi khác
+the same button, another way => cùng nút bấm ấy, theo cách khác
+a box => một chiếc hộp
+a map => một bản đồ
+a tiger => một con hổ
+one tile, 4 pixels by 4 => một ô gạch, 4 x 4 điểm ảnh
+nothing to work out in here => ở đây không có gì để tính
+Change how the game looks, sounds and plays. => Đổi hình ảnh, âm thanh và cách chơi.
+Graphics => Đồ họa
+Back => Quay lại
+measure the distance => đo khoảng cách
+a word => một từ
+copy letters off a sheet => chép chữ cái từ một tấm
+a curve => một đường cong
+only then, use the curves => chỉ khi đó mới dùng đường cong
+One more universe. Here, everything can be a curve. => Thêm một vũ trụ nữa. Ở đây, mọi thứ đều có thể là đường cong.
+This is Vello. It is made for shapes of every kind: => Đây là Vello. Nó được làm cho đủ mọi loại hình:
+a button, a map, a tiger. => một nút bấm, một bản đồ, một con hổ.
+It covers each outline in tiles, four pixels by four. => Nó phủ mỗi đường nét bằng các ô gạch, bốn nhân bốn điểm ảnh.
+Only the tiles along an edge need careful sums. => Chỉ những ô gạch dọc theo cạnh mới cần tính toán kỹ.
+Between them, it simply fills. => Giữa chúng, nó chỉ việc tô kín.
+For a grand drawing that never stops changing, => Với một bức vẽ lớn không ngừng thay đổi,
+that is a fine place to live. => đó là một nơi tuyệt vời để sống.
+But most of a page is boxes and words. => Nhưng phần lớn một trang là hộp và chữ.
+So Ruin keeps a short way for each. => Nên Ruin giữ một lối tắt cho mỗi thứ.
+
+# 20-why
+Settings => Cài đặt
+Sound => Âm thanh
+boxes => hộp
+Change how the game looks, sounds and plays. => Đổi hình ảnh, âm thanh và cách chơi.
+Graphics => Đồ họa
+Back => Quay lại
+words => chữ
+nothing has moved => không gì dịch chuyển
+with a GPU => có GPU
+without one => không có GPU
+Why this way? => Vì sao lại thế này?
+every universe has its reasons => vũ trụ nào cũng có lý do của nó
+So why does our button live the way it does? => Vậy vì sao nút bấm của chúng ta sống như thế?
+Because pages are mostly boxes and words, and mostly, they hold still. => Vì các trang chủ yếu là hộp và chữ, và phần lớn thời gian chúng đứng yên.
+Because it should look the same with a GPU, or without one. => Vì nó phải trông như nhau, dù có GPU hay không.
+And because so many people can already write one. => Và vì đã có biết bao người biết viết ra một nút như thế.
+It is only HTML and CSS. => Chỉ là HTML và CSS thôi.
+In other universes, other choices are the right ones. => Ở những vũ trụ khác, những lựa chọn khác mới là đúng.
+But this universe is called Ruin. => Nhưng vũ trụ này tên là Ruin.
+
+# 16-world
+Mint => Bạc hà
+Buy => Mua
+In a game’s <i>world</i> => Trong <i>thế giới</i> trò chơi
+Tea shop => Quán trà
+Ginger => Gừng
+the camera => máy quay
+your screen => màn hình của bạn
+the page, from the side => trang, nhìn từ bên cạnh
+inside => bên trong
+outside => bên ngoài
+a picture of it => hình chụp của nó
+drawn for your pixels => vẽ cho điểm ảnh của bạn
+what you see => những gì bạn thấy
+how far away it is => nó cách bao xa
+its boxes => các hộp của nó
+kept => giữ lại
+its letters => các chữ cái
+its pictures => các hình ảnh
+where the camera is => máy quay ở đâu
+sent => gửi đi
+a page you can walk up to => một trang bạn có thể bước tới
+In a game, a page can stand inside the world. => Trong trò chơi, một trang có thể đứng bên trong thế giới.
+This shop is HTML and CSS, in a room made by Unreal Engine. => Cửa hàng này là HTML và CSS, trong căn phòng làm bằng Unreal Engine.
+The usual way is to take a picture of the page, => Cách thông thường là chụp một bức hình của trang,
+and hang that in the room. => rồi treo nó trong phòng.
+But a picture has only so many dots. => Nhưng một bức hình chỉ có chừng ấy chấm.
+Walk up to it, and there they all are. => Lại gần, và chúng hiện ra hết.
+So Ruin takes no picture. => Nên Ruin không chụp hình.
+It draws the page straight into the room. => Nó vẽ trang thẳng vào căn phòng.
+From the camera, a line goes out through every pixel of your screen. => Từ máy quay, một đường thẳng đi qua từng điểm ảnh trên màn hình của bạn.
+Where it meets the page, Ruin asks what it always asks: => Nơi đường ấy gặp trang, Ruin hỏi điều nó vẫn luôn hỏi:
+inside the shape, or outside? => bên trong hình, hay bên ngoài?
+So walk as close as you like. => Nên bạn cứ lại gần tùy thích.
+The edges are worked out again, for the pixels you have. => Các cạnh được tính lại, cho đúng những điểm ảnh bạn có.
+Each pixel also knows how far away the room is. => Mỗi điểm ảnh cũng biết căn phòng cách bao xa.
+If something stands in front, the page stays hidden behind it. => Nếu có thứ gì đứng phía trước, trang vẫn bị che sau nó.
+And here, a page can have depth of its own. => Và ở đây, một trang có thể có chiều sâu riêng.
+One line of CSS lifts a button off it, => Một dòng CSS nhấc một nút bấm lên khỏi trang,
+and another bends the whole page around you. => và một dòng khác uốn cong cả trang quanh bạn.
+When you look around, nothing on the page is sent again. => Khi bạn nhìn quanh, không có gì trên trang bị gửi lại.
+All that changes is one small record: where the camera is. => Thứ duy nhất đổi là một bản ghi nhỏ: máy quay ở đâu.
+So that is not a picture of a button, on a wall. => Nên đó không phải hình của một nút bấm trên tường.
+That is the button. => Đó chính là nút bấm.
+
+# 21-migrate
+Same page, <i>any screen</i> => Cùng một trang, <i>mọi màn hình</i>
+desktop => máy tính
+browser => trình duyệt
+phone => điện thoại
+the smallest get theirs compiled ahead => thiết bị nhỏ nhất nhận bản biên dịch sẵn
+UI for games, apps and gadgets. => Giao diện cho trò chơi, ứng dụng và thiết bị.
+Every frame of this film is a page drawn by Ruin. => Mỗi khung hình của phim này là một trang do Ruin vẽ.
+And the same page goes almost anywhere: => Và cùng trang ấy đi được gần như khắp nơi:
+to desktops, browsers, phones, game engines… => đến máy tính, trình duyệt, điện thoại, engine trò chơi…
+even a Game Boy Advance. => đến cả Game Boy Advance.
+Hold on. => Khoan đã.
+This film… there is no video! => Bộ phim này… làm gì có video nào!
+Ruin is drawing it, right now, as you watch! => Ruin đang vẽ nó, ngay lúc này, khi bạn đang xem!
+Extraordinary. => Thật phi thường.

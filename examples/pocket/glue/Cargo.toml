@@ -1,0 +1,29 @@
+[package]
+name = "lantern-glue"
+description = "What the Pocket's C code calls"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+[lib]
+# The program's half in Rust, and, for writing the header, a library.
+crate-type = ["staticlib", "rlib"]
+doctest = false
+
+[features]
+# For the test that writes `ruin.h`.
+headers = ["safer-ffi/headers"]
+
+[dependencies]
+lantern = { path = ".." }
+# Functions for C, and what they're given, checked.
+safer-ffi = { version = "0.1.13", default-features = false, features = ["alloc"] }
+
+[target.'cfg(target_os = "none")'.dependencies]
+# Memory from C's own heap.
+libc_alloc = "1"
+panic-halt = "1"
+
+[lints]
+workspace = true

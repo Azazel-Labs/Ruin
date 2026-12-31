@@ -1,0 +1,4 @@
+# The one that the console's standard library was written against.
+[toolchain]
+channel = "nightly-2026-04-13"
+components = ["rust-src"]

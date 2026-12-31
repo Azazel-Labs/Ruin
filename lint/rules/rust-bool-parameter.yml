@@ -1,0 +1,80 @@
+id: rust-bool-parameter
+language: Rust
+severity: error
+message: "`$NAME($PARAM: bool)`: a call says only `true` or `false` here. Take an enum whose values say what they mean."
+note: |
+  `doc.key_down(user, key, true)` doesn't say what's true; `doc.key_down(user, key, Press::Held)` does. A bool is fine
+  where the function's name says what it turns on or off and it's the function's last parameter and only bool:
+  `set_visible(true)`, `set_class(node, "open", true)`, `show_grid(false)`, or a builder's `.closable(true)`.
+  `ruin_css::when!(Hex: Rgba else Rgb)` gives an enum of two `Hex::when(alpha)`, for a caller that has a bool.
+files:
+  - "crates/**"
+  - "plugins/**"
+ignores:
+  # Its C functions are checked in ruin.h.
+  - "crates/ruin-capi/**"
+  # What's inside the libraries: `pub` there is for Ruin's other crates, and nobody using Ruin calls it.
+  - "crates/ruin-css/src/style/**"
+  - "crates/ruin-css/src/dom/**"
+  - "crates/ruin-layout/src/flow/**"
+  # Swift and Kotlin call this, where a function throws what went wrong.
+  - "crates/ruin-app/**"
+  - "**/tests/**"
+  - "**/tests.rs"
+  - "**/benches/**"
+rule:
+  kind: parameter
+  all:
+    - has:
+        field: pattern
+        pattern: $PARAM
+    - has:
+        field: type
+        regex: ^bool$
+    - inside:
+        kind: parameters
+        inside:
+          kind: function_item
+          all:
+            - has:
+                field: name
+                pattern: $NAME
+            - has:
+                kind: visibility_modifier
+                regex: ^pub$
+    # The name says it, in the last place, and it's the only one.
+    - not:
+        all:
+          - not:
+              follows:
+                stopBy: end
+                kind: parameter
+                has:
+                  field: type
+                  regex: ^bool$
+          - not:
+              precedes:
+                stopBy: end
+                kind: parameter
+          - inside:
+              kind: parameters
+              inside:
+                kind: function_item
+                has:
+                  field: name
+                  regex: ^((set|show|enable)_|when$)
+    # A builder's: `self` by value, one bool, and nothing else.
+    - not:
+        inside:
+          kind: parameters
+          all:
+            - has:
+                kind: self_parameter
+                regex: ^(mut )?self$
+            - not:
+                has:
+                  kind: parameter
+                  nthChild:
+                    position: 2
+                    ofRule:
+                      kind: parameter

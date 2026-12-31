@@ -1,0 +1,6 @@
+# Public functions that broke a rule in lint/rules when it came in: the rule, the file and the function. No line may be
+# added; `python3 scripts/lint.py --update` takes out those that keep it now.
+c-bool-parameter examples/epaper/board/chip/uc8179.chip.c timer_start
+c-bool-parameter examples/pebble/watch/src/c/ruin.h ruin_time
+rust-bool-parameter crates/ruin-paint/src/paint/capture/wire.rs bool
+rust-bool-parameter crates/ruin/src/im/props.rs when_or

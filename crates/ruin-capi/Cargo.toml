@@ -1,0 +1,80 @@
+[package]
+name = "ruin-capi"
+description = "Ruin's C API: documents, input and the render core behind a C ABI, for engines and apps in any language, drawn with their own GPU code"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+# Built from source into the engine that links it: crates.io has `ruin` for Rust.
+publish = false
+
+[lib]
+# libruin_capi.a or ruin_capi.lib to link statically, a shared library to load, and the crate for Rust tests.
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[features]
+# What a desktop game wants. `--no-default-features` leaves all of it out: name what you keep. For a platform where Ruin may
+# start no threads and ask the system nothing about its screens or its user, that's `--no-default-features --features api`.
+default = ["api", "math", "screen", "settings", "threads"]
+# Everything ruin.h declares, but for what's experimental. These five add functions: a library without one of them doesn't
+# have its functions. `cargo xtask wrappers` makes a header and wrappers with only what a library has.
+api = ["bind", "components", "gpu", "im", "views3d"]
+# Values, lists and functions that a page's markup reads and calls (`ruin_model_*`).
+bind = ["ruin/bind"]
+# The look of Ruin's own components, for markup that uses their classes (`ruin_document_set_theme`).
+components = ["ruin/components"]
+# Drawing pages with the program's own GPU code: the render core, its records and passes, and the shaders (`ruin_core_*`).
+# Without it, a page is drawn on the CPU (`ruin_document_render_cpu`).
+gpu = []
+# Immediate mode, a UI built from code every frame (`ruin_im_*` and `ruin_ui_*`).
+im = ["components", "ruin/im"]
+# 3D views in a page, with their meshes, models and voxels (`ruin_view3d_*`).
+views3d = []
+# MathML, with its font built in (400 KB).
+math = ["ruin/math"]
+# `ruin_screen_density_for_window` measures a window's screen, on Windows. Without it, it says it doesn't know.
+screen = ["ruin/screen"]
+# `ruin_document_follow_user_settings` asks the system whether the user wants less motion, more contrast and so on. Without
+# it, it changes nothing.
+settings = ["ruin/settings"]
+# Big batches of work are split across rayon's global pool, as a Rust user of Ruin gets them. Without it, a document works
+# on the thread that updates it, unless it's given the engine's own workers (`ruin_jobs_new`).
+threads = ["ruin/threads"]
+# Google's Noto Color Emoji in every page (5 MB, under the SIL Open Font License: crates/ruin-emoji/OFL.txt). The Unity and
+# Lumina integrations build with it.
+emoji = ["dep:ruin-emoji"]
+# Development-only overlay and Ctrl+Shift+W routing; omit from shipping builds.
+inspector = ["ruin/reflector"]
+# Experimental: the browser (ruin_browser_*), which shows web pages written for browsers. Its functions may change
+# in any release; ruin.h declares them when RUIN_FEATURE_BROWSER is defined.
+browser = ["components", "ruin/browser"]
+# Ruin's stages in Tracy, on the engine's timeline (docs/profiling.md). Compiles Tracy's client into the library: an
+# engine with a Tracy client of its own would have two.
+tracy = ["ruin/tracy"]
+# The same for an engine on another device than Tracy's viewer: it listens on the network, not on its machine alone.
+tracy-lan = ["ruin/tracy-lan"]
+
+[dependencies]
+ruin.workspace = true
+ruin-emoji = { path = "../ruin-emoji", optional = true }
+
+[dev-dependencies]
+# The retained widgets, which C has none of: src/parity holds the front ends to the same controls.
+ruin = { workspace = true, features = ["im", "widgets"] }
+# The header generator, so a test fails when include/ruin.h is stale.
+ruin-capi-gen = { path = "gen" }
+
+# The workspace's lints, but for unsafe code: the C boundary takes raw pointers, so this crate denies it rather than
+# forbidding it, and lib.rs allows it here alone. Every unsafe block says why it's sound.
+[lints.rust]
+rust_2018_idioms = { level = "warn", priority = -1 }
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+unused_qualifications = "warn"
+# `#[cfg_attr(abi, ...)]` is a note for ruin-capi-gen: nothing ever sets `abi`, so the compiler skips it.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(abi)"] }
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"

@@ -1,0 +1,375 @@
+<!doctype html>
+<html>
+<head>
+<title>City map</title>
+<style>
+  /* An open-world game's map: the whole island of Saltmere, one 3D view from the sea around it down to the street.
+     From far off it's flat, as a printed map is; as it's zoomed in, streets and names come, then buildings, and the
+     map tilts as they rise. A small Rust app (city_demo.rs and city_demo/) makes the island, moves the camera and
+     draws it. What's over it is this page: the names and icons are pinned to their places and make room for each other
+     (`:state(crowded)`), and the legend, the cards and the sat nav are markup and CSS.
+     Drag to pan, scroll or pinch to zoom, click anywhere for a waypoint, and press Drive to follow the route there. */
+  :root {
+    --ink: oklch(97% 0.008 95);
+    --dim: oklch(76% 0.02 220);
+    --faint: oklch(60% 0.025 225);
+    --glass: oklch(21% 0.03 225 / 0.9);
+    --deep: oklch(16% 0.028 228 / 0.94);
+    --line: oklch(100% 0 0 / 0.1);
+    --route: oklch(70% 0.185 35);
+    --you: oklch(86% 0.13 195);
+    --story: oklch(83% 0.15 88);
+    --side: oklch(93% 0.02 95);
+    --home: oklch(78% 0.15 152);
+    --food: oklch(76% 0.13 60);
+    --shop: oklch(74% 0.11 255);
+    --car: oklch(76% 0.03 230);
+    --care: oklch(68% 0.19 22);
+    --travel: oklch(78% 0.11 205);
+    --sight: oklch(77% 0.12 320);
+  }
+  body {
+    margin: 0; height: 100vh; overflow: hidden; position: relative; user-select: none;
+    color: var(--ink); font-family: sans-serif; font-size: 13px; background: #14495f;
+  }
+  button { font: inherit; color: inherit }
+
+  /* The map: the whole window. */
+  island-map {
+    display: block; position: absolute; inset: 0; overflow: hidden; cursor: crosshair; outline: none;
+    background: #123f54; touch-action: none;
+  }
+
+  /* Names, laid on the map. One with no room fades out, and so does one for another zoom. */
+  .name {
+    position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; text-align: center;
+    color: oklch(99% 0.01 95); text-shadow: 0 0 5px oklch(20% 0.03 220 / 0.95), 0 1px 2px oklch(16% 0.03 220);
+    transition: opacity 260ms;
+  }
+  .name.gone, .name:state(crowded) { opacity: 0 }
+  .city-name { font-size: 25px; font-weight: bold; letter-spacing: 9px; text-transform: uppercase }
+  .region { font-size: 13px; letter-spacing: 4px; text-transform: uppercase; color: oklch(95% 0.03 110 / 0.92) }
+  .water {
+    font-size: 16px; font-style: italic; letter-spacing: 5px; color: oklch(88% 0.06 210);
+    text-shadow: 0 0 5px oklch(35% 0.07 220 / 0.8);
+  }
+  .water.small { font-size: 12px; letter-spacing: 2px }
+  .town { font-size: 14px; font-weight: bold; letter-spacing: 0.6px }
+  .quarter { font-size: 12px; font-weight: bold; letter-spacing: 2.6px; text-transform: uppercase }
+
+  /* A place's icon, pinned by its middle. With no room it's a dot of its color. */
+  .blip {
+    position: absolute; left: 0; top: 0; width: 28px; height: 28px; padding: 0; border-radius: 50%; cursor: pointer;
+    border: 2px solid oklch(18% 0.03 228); background: var(--c); display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 7px oklch(0% 0 0 / 0.45); transition: opacity 200ms, scale 200ms, border-color 120ms;
+    i { width: 15px; height: 15px; background: oklch(20% 0.03 228); transition: opacity 160ms }
+  }
+  .blip:hover, .blip:focus-visible { border-color: var(--ink); scale: 1.14; z-index: 3; outline: none }
+  .blip:state(crowded) { scale: 0.34; i { opacity: 0 } }
+  .blip.gone { opacity: 0; scale: 0.2; pointer-events: none }
+  .blip.picked { border-color: var(--ink); background: var(--ink); z-index: 4; scale: 1.2 }
+
+  .story { --c: var(--story) }
+  .side { --c: var(--side) }
+  .home { --c: var(--home) }
+  .food { --c: var(--food) }
+  .shop { --c: var(--shop) }
+  .car { --c: var(--car) }
+  .care { --c: var(--care) }
+  .travel { --c: var(--travel) }
+  .sight { --c: var(--sight) }
+  .story i { clip-path: polygon(50% 0%, 64% 34%, 100% 38%, 73% 62%, 82% 98%, 50% 78%, 18% 98%, 27% 62%, 0% 38%, 36% 34%) }
+  .side i { clip-path: polygon(38% 0%, 62% 0%, 58% 64%, 42% 64%, 38% 0%, 38% 78%, 62% 78%, 62% 100%, 38% 100%, 38% 78%) }
+  .home i { clip-path: polygon(50% 4%, 98% 48%, 84% 48%, 84% 96%, 60% 96%, 60% 66%, 40% 66%, 40% 96%, 16% 96%, 16% 48%, 2% 48%) }
+  .food i { clip-path: polygon(8% 22%, 78% 22%, 78% 34%, 98% 34%, 98% 62%, 76% 62%, 66% 92%, 20% 92%) }
+  .shop i { clip-path: polygon(30% 30%, 30% 16%, 40% 6%, 60% 6%, 70% 16%, 70% 30%, 92% 30%, 84% 96%, 16% 96%, 8% 30%) }
+  .car i { clip-path: polygon(2% 56%, 18% 24%, 82% 24%, 98% 56%, 98% 86%, 82% 86%, 82% 74%, 18% 74%, 18% 86%, 2% 86%) }
+  .care i { clip-path: polygon(36% 4%, 64% 4%, 64% 36%, 96% 36%, 96% 64%, 64% 64%, 64% 96%, 36% 96%, 36% 64%, 4% 64%, 4% 36%, 36% 36%) }
+  .travel i { clip-path: polygon(46% 2%, 46% 58%, 2% 58%, 20% 94%, 80% 94%, 98% 58%, 54% 58%, 54% 50%, 88% 50%) }
+  .sight i { clip-path: polygon(0% 26%, 28% 26%, 36% 12%, 64% 12%, 72% 26%, 100% 26%, 100% 86%, 0% 86%) }
+
+  /* You, and where you're going. */
+  .you {
+    position: absolute; left: 0; top: 0; width: 40px; height: 40px; pointer-events: none; z-index: 5;
+    transition: opacity 200ms;
+    b {
+      position: absolute; inset: 7px; border-radius: 50%; background: oklch(24% 0.04 225); border: 2px solid var(--you);
+      box-shadow: 0 2px 8px oklch(0% 0 0 / 0.6);
+    }
+    i {
+      position: absolute; left: 13px; top: 11px; width: 14px; height: 16px; background: var(--you);
+      clip-path: polygon(50% 0%, 100% 100%, 50% 74%, 0% 100%);
+    }
+    u { position: absolute; inset: 4px; border-radius: 50%; border: 2px solid var(--you); animation: pulse 2s ease-out infinite }
+  }
+  .you.gone { opacity: 0 }
+  @keyframes pulse {
+    from { transform: scale(0.7); opacity: 0.9 }
+    to { transform: scale(1.7); opacity: 0 }
+  }
+  .flag {
+    position: absolute; left: 0; top: 0; width: 30px; height: 40px; pointer-events: none; display: none; z-index: 5;
+    b {
+      position: absolute; left: 1px; top: 0; width: 24px; height: 24px; border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg); background: var(--route); border: 2px solid var(--ink);
+      box-shadow: 0 0 10px oklch(0% 0 0 / 0.4);
+    }
+    i { position: absolute; left: 11px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink) }
+  }
+  .flag.on { display: block; animation: drop 320ms ease-out }
+  @keyframes drop { from { opacity: 0 } }
+
+  /* The screen's frame. */
+  .shade {
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+      linear-gradient(oklch(15% 0.03 228 / 0.72), oklch(15% 0.03 228 / 0) 96px),
+      linear-gradient(0deg, oklch(15% 0.03 228 / 0.72), oklch(15% 0.03 228 / 0) 90px);
+  }
+  .top {
+    position: absolute; left: 26px; right: 26px; top: 16px; height: 36px; display: flex; align-items: center;
+    justify-content: space-between; pointer-events: none;
+  }
+  .title { width: 260px; b { font-size: 19px; letter-spacing: 5px } span { margin-left: 12px; color: var(--dim); letter-spacing: 1px } }
+  .clock { width: 260px; text-align: right; color: var(--dim); letter-spacing: 1px; b { color: var(--ink); margin-left: 10px } }
+  .tabs { display: flex; gap: 6px; pointer-events: auto }
+  .tabs button {
+    height: 34px; padding: 0 20px; border: 0; border-radius: 17px; letter-spacing: 2px; font-weight: bold; font-size: 12px;
+    color: var(--dim); background: oklch(18% 0.03 228 / 0.6); transition: background-color 140ms, color 140ms;
+  }
+  .tabs button:hover { color: var(--ink) }
+  .tabs button.on { color: oklch(20% 0.03 228); background: var(--ink) }
+  :focus-visible { outline: 2px solid var(--you); outline-offset: 2px }
+  island-map:focus-visible { outline: none }
+
+  /* The legend: a kind of place a row. A row opens to a list of them, nearest first; its eye hides them. */
+  .legend {
+    position: absolute; left: 26px; top: 74px; bottom: 96px; width: 236px; display: flex; flex-direction: column;
+    pointer-events: none; transition: translate 260ms, opacity 200ms;
+  }
+  .legend > div { pointer-events: auto; border-radius: 14px; background: var(--glass); border: 1px solid var(--line) }
+  .sorts { padding: 6px; flex: none }
+  .sort { display: flex; align-items: center; border-radius: 9px; transition: background-color 120ms }
+  .sort:hover, .sort.open { background: oklch(100% 0 0 / 0.08) }
+  .sort > button { border: 0; background: transparent; height: 32px; padding: 0 }
+  .sort .pick { flex: 1; display: flex; align-items: center; gap: 10px; padding-left: 7px; text-align: left }
+  .sort s {
+    width: 20px; height: 20px; border-radius: 50%; background: var(--c); display: flex; align-items: center; justify-content: center;
+    i { width: 11px; height: 11px; background: oklch(20% 0.03 228) }
+  }
+  .sort em { margin-left: auto; font-style: normal; color: var(--faint); font-variant-numeric: tabular-nums }
+  .sort .eye { width: 34px; display: flex; align-items: center; justify-content: center; opacity: 0.55 }
+  .sort .eye:hover { opacity: 1 }
+  .eye i {
+    width: 15px; height: 15px; background: var(--ink);
+    clip-path: polygon(0% 50%, 22% 24%, 50% 14%, 78% 24%, 100% 50%, 78% 76%, 50% 86%, 22% 76%);
+  }
+  .sort.off .pick { opacity: 0.4 }
+  .sort.off .eye { opacity: 0.22 }
+  .places { margin-top: 10px; padding: 6px; min-height: 0; overflow: auto; display: none }
+  .places.on { display: block }
+  .places button {
+    width: 100%; padding: 7px 9px; border: 0; border-radius: 9px; background: transparent; display: flex; gap: 8px;
+    justify-content: space-between; text-align: left; transition: background-color 120ms;
+  }
+  .places button:hover, .places button.picked { background: oklch(100% 0 0 / 0.1) }
+  .places span { color: var(--faint); white-space: nowrap; font-variant-numeric: tabular-nums }
+
+  /* What's picked, and the way there. */
+  .side-panel {
+    position: absolute; right: 26px; top: 74px; width: 268px; display: none; flex-direction: column; gap: 10px;
+    padding: 16px; box-sizing: border-box; border-radius: 14px; background: var(--glass); border: 1px solid var(--line);
+  }
+  .side-panel.on { display: flex; animation: slide 260ms ease-out }
+  @keyframes slide { from { opacity: 0; transform: translateX(16px) } }
+  .side-panel h2 { margin: 0; font-size: 18px; line-height: 1.2 }
+  .side-panel p { margin: 0; color: var(--dim); line-height: 1.4 }
+  .side-panel .kind { font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--dim) }
+  .trip { display: flex; align-items: baseline; gap: 12px; b { font-size: 22px; color: var(--route) } span { color: var(--dim) } }
+  .steps { margin: 0; padding: 10px 0 0; border-top: 1px solid var(--line); list-style: none; display: flex; flex-direction: column; gap: 9px }
+  .steps li { display: flex; align-items: center; gap: 10px; span { flex: 1; min-width: 0 } em { font-style: normal; color: var(--faint); white-space: nowrap } }
+  .go { display: flex; gap: 8px }
+  .go button {
+    height: 38px; border: 0; border-radius: 10px; font-weight: bold; padding: 0 16px; background: oklch(100% 0 0 / 0.1);
+    transition: background-color 120ms;
+  }
+  .go button:hover { background: oklch(100% 0 0 / 0.18) }
+  .go .main { flex: 1; color: oklch(18% 0.04 35); background: var(--route) }
+  .go .main:hover { background: oklch(78% 0.16 38) }
+
+  /* A turn's arrow. */
+  .turn { flex: none; width: 18px; height: 18px; background: var(--ink); clip-path: polygon(50% 0%, 90% 44%, 62% 44%, 62% 100%, 38% 100%, 38% 44%, 10% 44%) }
+  .turn.left, .turn.right { clip-path: polygon(58% 6%, 100% 40%, 58% 74%, 58% 52%, 34% 52%, 34% 100%, 10% 100%, 10% 28%, 58% 28%) }
+  .turn.left { transform: scaleX(-1) }
+  .turn.bear-right { transform: rotate(38deg) }
+  .turn.bear-left { transform: rotate(-38deg) }
+  .turn.back { transform: rotate(180deg) }
+  .turn.arrive { clip-path: circle(38%); background: var(--route) }
+
+  /* Where the middle of the map is (or the pointer), its scale, and its buttons. */
+  .plate {
+    position: absolute; left: 26px; bottom: 26px; display: flex; flex-direction: column; gap: 2px; padding: 9px 16px; min-width: 150px;
+    border-radius: 10px; background: var(--deep); border: 1px solid var(--line); pointer-events: none;
+    b { font-size: 15px } span { color: var(--dim); font-size: 12px }
+  }
+  .tools { position: absolute; right: 26px; bottom: 26px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end }
+  .tools div { display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--deep); border: 1px solid var(--line) }
+  .tools button {
+    width: 42px; height: 42px; border: 0; padding: 0; background: transparent; font-size: 20px; display: flex; align-items: center;
+    justify-content: center; transition: background-color 120ms;
+  }
+  .tools button:hover { background: oklch(100% 0 0 / 0.12) }
+  #flat { font-size: 13px; font-weight: bold }
+  #north i { width: 12px; height: 24px; background: linear-gradient(var(--route) 50%, var(--dim) 50%); clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%) }
+  #me i { width: 14px; height: 17px; background: var(--you); clip-path: polygon(50% 0%, 100% 100%, 50% 74%, 0% 100%) }
+  .reticle {
+    position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; display: none;
+    border: 2px solid var(--ink); box-shadow: 0 0 6px oklch(0% 0 0 / 0.5); pointer-events: none;
+  }
+  .keys {
+    position: absolute; left: 300px; right: 110px; bottom: 26px; height: 24px; display: none; align-items: center;
+    justify-content: center; gap: 20px; color: var(--dim); pointer-events: none;
+    span { display: flex; align-items: center; gap: 6px }
+  }
+  .with-pad .reticle { display: block }
+  .with-pad .keys { display: flex }
+
+  /* The road: what's over the map while driving. */
+  .drive { position: absolute; inset: 0; pointer-events: none; display: none }
+  .next {
+    position: absolute; left: 26px; bottom: 262px; width: 280px; box-sizing: border-box; padding: 14px 16px; border-radius: 14px;
+    display: flex; align-items: center; gap: 14px; background: var(--deep); border: 1px solid var(--line);
+    .turn { width: 38px; height: 38px }
+    div { display: flex; flex-direction: column; gap: 1px; min-width: 0 }
+    b { font-size: 24px } span { font-size: 14px } em { font-style: normal; color: var(--faint); font-size: 12px }
+  }
+  .next.idle { display: none }
+  .mini {
+    position: absolute; left: 26px; bottom: 26px; width: 280px; height: 224px; box-sizing: border-box; border-radius: 14px; overflow: hidden;
+    border: 2px solid oklch(16% 0.03 228); background: #123f54; box-shadow: 0 4px 18px oklch(0% 0 0 / 0.45); pointer-events: auto; cursor: pointer;
+  }
+  .mini-you {
+    position: absolute; left: 0; top: 0; width: 20px; height: 22px; background: oklch(20% 0.03 228);
+    clip-path: polygon(50% 0%, 100% 100%, 50% 76%, 0% 100%);
+    i { position: absolute; left: 4px; top: 5px; width: 12px; height: 13px; background: var(--you); clip-path: polygon(50% 0%, 100% 100%, 50% 74%, 0% 100%) }
+  }
+  .dash {
+    position: absolute; right: 26px; bottom: 26px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
+    text-shadow: 0 1px 4px oklch(0% 0 0 / 0.7);
+    b { font-size: 44px; line-height: 1 } span { font-size: 15px } em { font-style: normal; color: var(--dim) }
+  }
+  .trip-left {
+    position: absolute; right: 26px; top: 74px; padding: 10px 16px; border-radius: 12px; background: var(--deep); border: 1px solid var(--line);
+    display: flex; gap: 14px; align-items: baseline; b { color: var(--route); font-size: 16px } span { color: var(--dim) }
+  }
+  .trip-left.idle { display: none }
+  .again {
+    position: absolute; left: 50%; top: 84px; width: 180px; margin-left: -90px; padding: 9px 0; border-radius: 18px; text-align: center;
+    background: var(--route); color: oklch(18% 0.04 35); font-weight: bold; opacity: 0; transition: opacity 200ms;
+  }
+  .again.on { opacity: 1 }
+  .steer { position: absolute; left: 50%; bottom: 26px; width: 236px; margin-left: -118px; display: flex; gap: 10px; pointer-events: auto }
+  .steer button {
+    flex: 1; height: 52px; border: 1px solid var(--line); border-radius: 14px; background: var(--deep); display: flex; align-items: center; justify-content: center;
+    transition: background-color 120ms;
+  }
+  .steer button:hover, .steer button:active { background: oklch(34% 0.04 228 / 0.95) }
+  .steer .stop { font-weight: bold; letter-spacing: 1px }
+
+  .driving .drive { display: block }
+  .driving .legend, .driving .side-panel, .driving .plate, .driving .tools, .driving .keys, .driving .reticle { display: none }
+
+  /* A phone: the legend's a row of icons to swipe under the tabs, and what's picked comes up from the bottom. */
+  @media (max-width: 640px), (max-height: 480px) {
+    .title, .clock { display: none }
+    .top { left: 10px; right: 10px; top: 8px; justify-content: center }
+    .legend { left: 0; right: 0; top: 50px; bottom: auto; width: auto }
+    .legend > .sorts { display: flex; gap: 6px; padding: 0 10px; overflow-x: auto; background: transparent; border: 0; border-radius: 0; scrollbar-width: none }
+    .sort, .sort:hover { flex: none; border-radius: 19px; background: var(--deep); border: 1px solid var(--line) }
+    .sort.open { background: oklch(38% 0.04 228) }
+    .sort .pick { height: 36px; padding: 0 13px 0 8px; gap: 7px; white-space: nowrap }
+    .sort em { display: none }
+    .sort .eye { display: none }
+    .places { margin: 8px 10px 0; max-height: 200px }
+    .places button { padding: 11px 9px }
+    .side-panel { left: 10px; right: 10px; top: auto; bottom: 10px; width: auto; padding: 14px; gap: 8px }
+    .side-panel.on { animation: rise 260ms ease-out }
+    .steps { display: none }
+    .go button { height: 44px }
+    .plate { left: 10px; bottom: 10px; padding: 7px 12px }
+    .tools { right: 10px; bottom: 10px }
+    .picking .plate { display: none }
+    .picking .tools { bottom: 206px }
+    .city-name { font-size: 19px; letter-spacing: 6px }
+    .region { font-size: 11px; letter-spacing: 2px }
+    .water { font-size: 13px; letter-spacing: 3px }
+    .next { left: 10px; right: 10px; top: 50px; bottom: auto; width: auto }
+    .mini { left: 10px; bottom: 84px; width: 150px; height: 150px }
+    .dash { right: 14px; bottom: 90px }
+    .steer { left: 10px; right: 10px; bottom: 14px; width: auto; margin: 0 }
+    .trip-left { top: auto; bottom: 246px; left: 10px; right: auto; padding: 6px 12px }
+    .again { top: 150px }
+  }
+  /* A short window: the list keeps a few rows, and the buttons lie under what's picked. */
+  @media (min-width: 641px) and (min-height: 481px) and (max-height: 640px) {
+    .sort > button { height: 26px }
+    .picking .tools { flex-direction: row }
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(20px) } }
+  @media (min-width: 641px) and (max-height: 480px) {
+    .side-panel { left: auto; width: 280px }
+    .picking .plate { display: flex }
+    .picking .tools { bottom: 10px; right: 300px }
+    .next { right: auto; width: 260px }
+    .steer { left: auto; right: 130px; width: 220px }
+    .mini { bottom: 10px; width: 180px; height: 130px }
+    .trip-left { left: auto; right: 10px; top: 50px; bottom: auto }
+    .dash { bottom: 14px }
+  }
+</style>
+</head>
+<body>
+<island-map id="map" tabindex="0" autofocus navkeys="app" aria-label="Map of Saltmere">
+  <span class="flag" id="flag"><b></b><i></i></span>
+  <span class="you" id="you"><u></u><b></b><i id="you-way"></i></span>
+</island-map>
+<div class="shade"></div>
+<div class="reticle"></div>
+
+<header class="top">
+  <div class="title"><b>SALTMERE</b><span id="area">Gull Bay</span></div>
+  <div class="tabs"><button id="tab-map" class="on">MAP</button><button id="tab-drive">DRIVE</button></div>
+  <div class="clock">Thu<b id="clock">17:42</b></div>
+</header>
+
+<aside class="legend">
+  <div class="sorts" id="sorts"></div>
+  <div class="places" id="places"></div>
+</aside>
+
+<section class="side-panel" id="card">
+  <span class="kind" id="w-kind">Waypoint</span>
+  <h2 id="w-name">-</h2>
+  <p id="w-about">-</p>
+  <div class="trip"><b id="w-time">-</b><span id="w-far">-</span></div>
+  <div class="go"><button id="go" class="main">Drive</button><button id="clear">Clear</button></div>
+  <ol class="steps" id="steps"></ol>
+</section>
+
+<div class="plate"><b id="street">-</b><span id="district">-</span></div>
+<div class="tools">
+  <div><button id="north" aria-label="Turn north up"><i id="needle"></i></button><button id="flat" aria-label="Flat or raised">2D</button><button id="me" aria-label="Go to where you are"><i></i></button></div>
+  <div><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button></div>
+</div>
+<div class="keys"><span>LT RT Zoom</span><span>A Waypoint</span><span>X Clear</span><span>Y Drive</span><span>R3 2D / 3D</span></div>
+
+<div class="drive">
+  <div class="trip-left idle" id="left"><b id="left-time">-</b><span id="left-far">-</span></div>
+  <div class="again" id="again">Finding a new way</div>
+  <div class="next idle" id="next"><i class="turn" id="next-turn"></i><div><b id="next-far">-</b><span id="next-road">-</span><em id="next-then">-</em></div></div>
+  <div class="mini" id="mini"><span class="mini-you" id="mini-you"><i></i></span></div>
+  <div class="steer"><button id="steer-left" aria-label="Turn left"><i class="turn left"></i></button><button id="stop" class="stop">STOP</button><button id="steer-right" aria-label="Turn right"><i class="turn right"></i></button></div>
+  <div class="dash"><b id="speed">0</b><em>km/h</em><span id="on-road">-</span></div>
+</div>
+</body>
+</html>

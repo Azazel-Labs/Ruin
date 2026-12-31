@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>How wide boxes that shrink to fit are when their text wraps</title>
+<style>
+body { margin: 0; width: 800px; font: 20px/1 Ahem; }
+button { font: 20px/1 Ahem; padding: 0; border: 0; margin: 0 }
+.r { width: 110px; overflow: hidden }
+</style>
+</head>
+<body>
+<div class="r" id="a"><button id="a1" style="display:block">XX XX XX</button></div>
+<div class="r" id="b"><div id="b1" style="float:left">XX XX XX</div></div>
+<div class="r" id="c"><div id="c1" style="width:fit-content">XX XX XX</div></div>
+<div class="r" id="d"><div id="d1" style="width:fit-content"><p id="d2" style="margin:0">XX XX XX</p></div></div>
+<div class="r" id="e"><div id="e1" style="float:left"><p id="e2" style="margin:0">XX XX XX</p></div></div>
+<div class="r" id="f" style="position:relative;height:60px"><div id="f1" style="position:absolute">XX XX XX</div></div>
+<div class="r" id="g" style="display:flex;flex-direction:column;align-items:start"><div id="g1">XX XX XX</div></div>
+<div class="r" id="h" style="display:grid;justify-items:start"><div id="h1">XX XX XX</div></div>
+<div class="r" id="i"><b id="i1" style="display:inline-block">XX XX XX</b></div>
+<div class="r" id="j" style="width:30px"><div id="j1" style="float:left">XX XX XX</div></div>
+<div class="r" id="k" style="display:flex"><div id="k1">XX XX XX</div></div>
+<div class="r" id="l"><div id="l1" style="float:left">XX <b style="font-weight:400">XX</b> XX<br>X</div></div>
+</body>
+</html>

@@ -1,0 +1,20 @@
+[package]
+name = "xylophone-arm7"
+description = "What the Nintendo DS's other chip runs: it reads the touch screen and plays the sounds"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+license = "MIT-0"
+publish = false
+
+[[bin]]
+name = "xylophone-arm7"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+nds7 = { git = "https://github.com/homebrew-oxide/libnds-oxide", rev = "0b7068cdf34dfc5ad9b63340ce62f46a2688b90c" }
+
+# The library's macro that starts the program allows itself what it needs, which `forbid` would refuse.
+[lints.rust]
+unsafe_code = "deny"

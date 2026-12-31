@@ -1,0 +1,4 @@
+- Line names inside `repeat()` work when no other line of the template has a name.
+- A flex or grid box lines up with what's beside it by its first item when that has no text, rather than by its bottom.
+- Vertical text in a grid is as short as its longest word where a row asks for its `min-content`, rather than as long as its longest line.
+- Percentage gaps of a grid that's as tall as its content are of that height, whatever its `min-height`.

@@ -1,0 +1,36 @@
+[package]
+name = "market-psp"
+description = "The night market as a program for the PSP"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+[workspace]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+market = { path = ".." }
+# DEBT(until the crate `psp` has Rust's standard library, and safe code for the buttons): this is a fork of it that has
+# them. Cargo.lock holds the commit.
+psp = { git = "https://github.com/AndrewAltimit/rust-psp", tag = "v1.1.2", features = ["std", "embedded-graphics"] }
+embedded-graphics-core = "0.4"
+
+[lints]
+workspace = true
+
+# The first PSP has 24 MB for a program and all it uses, so only what draws is built for speed alone. Other settings can
+# crash this Rust's compiler for the console's chip (`opt-level = "s"`), or make a function longer than the chip can jump
+# (`lto = "fat"`). With `lto = "thin"` the program is too large for the first PSP.
+[profile.release]
+opt-level = 2
+lto = "off"
+codegen-units = 1
+panic = "abort"
+
+[profile.release.package.ruin-paint]
+opt-level = 3
+[profile.release.package.glyphux-gpu]
+opt-level = 3

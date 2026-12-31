@@ -1,0 +1,7 @@
+{
+  "name": "UC8179 panel",
+  "author": "Azazel Labs",
+  "pins": ["VCC", "GND", "SCK", "MOSI", "CS", "DC", "RST", "BUSY"],
+  "controls": [],
+  "display": { "width": 800, "height": 480 }
+}

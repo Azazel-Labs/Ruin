@@ -1,0 +1,45 @@
+<!doctype html>
+<html>
+<head>
+<title>Alien Cake Addict</title>
+<link rel="stylesheet" href="cake.css">
+</head>
+<body>
+  <!-- Over the cake in the world: the game moves it there every frame. -->
+  <div class="tag" id="tag"><div class="fresh"><i id="fresh"></i></div><b id="left">5.0</b></div>
+
+  <div class="card score" id="score-card">
+    <div class="label">Sugar rush</div>
+    <div class="big" id="score">0</div>
+    <div class="gauge"><i class="crash"></i><i class="fill" id="rush"></i></div>
+    <div class="row"><span>Crash at &minus;5</span><span id="mood">Peckish</span></div>
+  </div>
+
+  <div class="card eaten">
+    <svg viewBox="0 0 24 24"><path d="M11 2h2v4h-2zM5 9a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3H5zM3 14h18v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>
+    <div><b id="eaten">0</b><span>cakes eaten</span></div>
+    <div><b id="streak">0</b><span>in a row</span></div>
+  </div>
+
+  <div class="card map">
+    <div class="label">Scanner</div>
+    <div class="board"><i class="cake" id="map-cake"></i><i class="alien" id="map-alien"></i></div>
+  </div>
+
+  <div class="pops"><div class="pop" id="pop-0"></div><div class="pop" id="pop-1"></div></div>
+
+  <div class="keys">
+    <kbd id="key-up" class="up"><i></i></kbd>
+    <kbd id="key-left" class="left"><i></i></kbd><kbd id="key-down" class="down"><i></i></kbd><kbd id="key-right" class="right"><i></i></kbd>
+  </div>
+
+  <div class="over" id="over">
+    <div class="sheet">
+      <h1>Sugar crash!</h1>
+      <p>You ate <b id="total">0</b> cakes. The aliens are proud of you.</p>
+      <button id="again">Eat more cake</button>
+      <small>or press Space</small>
+    </div>
+  </div>
+</body>
+</html>

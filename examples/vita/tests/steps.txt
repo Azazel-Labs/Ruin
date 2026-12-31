@@ -1,0 +1,8 @@
+# What's pressed and touched, and when: seconds since the program started, then a button (cross, left, right), or `tap` and
+# a place on the screen, or `swipe` and where from and to, and how long it's held.
+4.0 right 0.1
+5.5 cross 0.1
+7.0 tap 880 250 0.1
+8.5 tap 795 478 0.1
+10.0 swipe 700 250 330 250 0.6
+12.0 left 0.1

@@ -1,0 +1,37 @@
+[package]
+name = "ereader"
+description = "A sample reading app for e-readers: the reMarkable, and Kobo's newer ones"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, so that what it needs isn't needed to build the rest.
+[workspace]
+
+[features]
+default = ["window"]
+# A window, to look at it on a computer. The e-readers have none.
+window = ["ruin/window-software"]
+
+[dependencies]
+ruin = { path = "../../crates/ruin", default-features = false, features = ["threads"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Fingers and buttons.
+evdev = "0.12.2"
+# The reMarkable's screen, and Kobo's: they make the system calls, so that nothing here is `unsafe`.
+libremarkable = { version = "0.7.0", default-features = false, features = ["framebuffer"] }
+mezzotint = { version = "0.1.1", features = ["hwtcon"] }
+
+# The tests draw whole screens of an e-reader, which takes a minute if Ruin isn't optimized.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true
+
+[lints.rust]
+unsafe_code = "forbid"

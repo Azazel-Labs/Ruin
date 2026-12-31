@@ -1,0 +1,1 @@
+A float with `clear` goes right under the floats it clears. When floats on the other side divided the room there, it went a step further down than it had to, and so did a box with `clear` that keeps beside floats.

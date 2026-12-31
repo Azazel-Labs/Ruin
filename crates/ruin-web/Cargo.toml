@@ -1,0 +1,35 @@
+[package]
+name = "ruin-web"
+description = "The playground's renderer for the web: one page kept between frames, drawn with WebGPU where the browser has it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+# A module for wasm-bindgen to wrap (`cdylib`), and a library for the tests.
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["samples", "inspector"]
+# The pages the playground offers, and the Rust that some come with. Without them it's Ruin as an app's web build has it.
+samples = ["dep:katex-rs"]
+# The inspector (Alt+Shift+W) and the perf overlay, about 0.3 MB of the download. A debug build has them anyway.
+inspector = []
+# Draws with WebGL 2, for a browser that has no WebGPU: a build of its own, which the page loads only there.
+webgl = ["ruin/webgl"]
+
+[dependencies]
+ruin = { workspace = true, features = ["wgpu", "math", "im", "widgets", "reflector"] }
+# The notebook sample reads LaTeX with it.
+katex-rs = { workspace = true, optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = ["console", "HtmlCanvasElement", "OffscreenCanvas"] }
+
+[lints]
+workspace = true

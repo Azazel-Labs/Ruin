@@ -1,0 +1,27 @@
+# A workspace of its own, so the plugin framework never becomes a dependency of Ruin's crates.
+[workspace]
+resolver = "3"
+members = ["nice-plug-ruin", "phosphor", "xtask"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+license = "MIT-0"
+publish = false
+
+[workspace.dependencies]
+# Without Ruin's threads: a pool of them would outlive the plugin, and a host that unloads its library then crashes.
+ruin = { path = "../../crates/ruin", default-features = false, features = ["surface"] }
+nice-plug = "0.4.2"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+# Sound and Ruin's CPU renderer both want optimizations, even while you work on them.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+codegen-units = 1
+lto = "thin"

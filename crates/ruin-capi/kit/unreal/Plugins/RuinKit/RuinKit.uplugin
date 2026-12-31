@@ -1,0 +1,21 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1.0",
+	"FriendlyName": "Ruin UI, from a package",
+	"Description": "Pages written in HTML and CSS, drawn by Ruin on Unreal's GPU. C++ alone: Ruin's library comes in a package that someone built for the platform.",
+	"Category": "User Interface",
+	"CanContainContent": false,
+	"Modules": [
+		{
+			"Name": "RuinRender",
+			"Type": "Runtime",
+			"LoadingPhase": "PostConfigInit"
+		},
+		{
+			"Name": "RuinKit",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}

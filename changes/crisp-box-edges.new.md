@@ -1,0 +1,1 @@
+**A page can have its boxes on whole pixels.** `-ruin-box-rendering: crisp-edges`, on `:root` or on one element, draws the edges of boxes, borders, outlines and tables' lines at the nearest pixel of the screen, so that all are sharp, as browsers do. Without it a box is drawn where layout has it, as before, so that it moves smoothly.

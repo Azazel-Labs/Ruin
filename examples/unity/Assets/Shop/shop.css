@@ -1,0 +1,4 @@
+body { margin: 0; padding: 32px; font: 20px sans-serif; color: #f4ead8; background: #1d1a24 }
+.item { display: flex; justify-content: space-between; align-items: center; width: 360px; padding: 8px 0 }
+button { font: inherit; padding: 6px 18px; border: 0; border-radius: 8px; color: #1d1a24; background: #f2b84b }
+button:disabled { opacity: 0.35 }

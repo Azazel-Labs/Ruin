@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+<head>
+  <title>Stream overlay</title>
+  <style>
+    body { margin: 0; font-family: Inter; color: #f4f1ea; font-size: 20px }
+    #goal { position: absolute; left: 32px; bottom: 32px; width: 420px; padding: 18px 22px; border-radius: 14px;
+            background: rgb(18 20 32 / 0.86); border: 1px solid rgb(255 255 255 / 0.14) }
+    #goal h1 { margin: 0 0 10px; font-size: 18px; font-weight: 600; color: #ffb454 }
+    #track { height: 12px; border-radius: 6px; background: rgb(255 255 255 / 0.14); overflow: hidden }
+    #bar { height: 12px; border-radius: 6px; width: 0; background: linear-gradient(90deg, #ff7a59, #ffb454);
+           transition: width 600ms ease-out }
+    #count { margin: 10px 0 0; font-variant-numeric: tabular-nums }
+    #alerts { position: absolute; right: 32px; top: 32px; margin: 0; padding: 0; list-style: none; width: 340px }
+    #alerts li { margin-bottom: 10px; padding: 14px 18px; border-radius: 12px; background: rgb(18 20 32 / 0.86);
+                 border-left: 4px solid #59c2ff; animation: come 500ms ease-out }
+    @keyframes come { from { transform: translate(380px, 0); opacity: 0 } }
+    #live { position: absolute; left: 32px; top: 32px; padding: 6px 14px; border-radius: 8px; background: #e5484d;
+            font-weight: 700; animation: glow 4s linear infinite alternate }
+    @keyframes glow { to { opacity: 0.5 } }
+    #private { position: absolute; left: 32px; top: 90px }
+    button { margin-top: 12px; padding: 8px 16px; border: 0; border-radius: 8px; background: #59c2ff; color: #10131c;
+             font: inherit; font-weight: 600 }
+    button:hover { background: #8ad4ff }
+  </style>
+</head>
+<body>
+  <div id="live">LIVE</div>
+  <p id="private" data-cast="none">Only the streamer sees this.</p>
+  <ul id="alerts"></ul>
+  <div id="goal">
+    <h1>Road to a hundred noodles</h1>
+    <div id="track"><div id="bar"></div></div>
+    <p id="count">0 of 100</p>
+    <button id="more">Another bowl</button>
+  </div>
+</body>
+</html>

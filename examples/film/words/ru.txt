@@ -1,0 +1,1465 @@
+# player
+The secret life of a button => Тайная жизнь кнопки
+{} minutes, drawn as you watch => {} минут, нарисованные у вас на глазах
+Play => Play
+Again => Ещё раз
+Loading the film => Фильм загружается
+Getting the film ready => Фильм готовится
+Waiting for the connection => Ждём соединения
+There’s a newer film. Load the page again. => Есть фильм новее. Загрузите страницу снова.
+The secret life of a button, a film. Space plays and pauses, the arrow keys go back and forward, M is sound, C is subtitles, L is the language, F fills the screen. => Тайная жизнь кнопки, фильм. Пробел запускает и ставит на паузу, стрелки перематывают назад и вперёд, M — звук, C — субтитры, L — язык, F — на весь экран.
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Show => Показ
+After that => Потом
+Elsewhere => Другие миры
+the opening => начало
+hatching => вылупление
+the family tree => семейное древо
+style => стиль
+rules that disagree => правила, которые спорят
+layout => раскладка
+the box => блок
+who asks whom => кто кого спрашивает
+from text to letters => от текста к буквам
+letters that join => буквы, которые соединяются
+words => слова
+a row => ряд
+a grid => сетка
+out of line => вне строя
+the memory => память
+the queue => очередь
+the press => пресс
+the mirror => зеркало
+what’s in the box => что в коробке
+edges => края
+the pixels => пиксели
+the distance to the edge => расстояние до края
+borders and shadows => рамки и тени
+gradients => градиенты
+the rectangles => прямоугольники
+layers => слои
+see-through color => прозрачный цвет
+clipping and glass => обрезка и стекло
+pictures => картинки
+frames cut in nine => рамки из девяти частей
+pictures that move => картинки, которые движутся
+letters => буквы
+small text => мелкий текст
+big text => крупный текст
+emoji => эмодзи
+icons => значки
+who does the sums => кто считает
+drawing without a GPU => рисуем без GPU
+the same picture => та же картинка
+from one to the other and back => от одного к другому и обратно
+the last hop to the screen => последний прыжок на экран
+the rest of its life => вся остальная жизнь
+only what changed => только то, что изменилось
+the way back => обратный путь
+input => ввод
+the focus => фокус
+events => события
+data binding => привязка данных
+something changes => что-то меняется
+what the GPU keeps => что хранит GPU
+a fade => плавный переход
+where a page lives => где живёт страница
+by post => по почте
+something big => что-то большое
+the whole way => весь путь
+in another universe, Impeller => в другой вселенной, Impeller
+in another universe, the system’s own => в другой вселенной, взято у системы
+in another universe, the game engine’s => в другой вселенной, в игровом движке
+in another universe, the browser => в другой вселенной, браузер
+in another universe, asked for every frame => в другой вселенной, вопрос в каждом кадре
+in another universe, painting it all again => в другой вселенной, всё заново
+in another universe, Vello => в другой вселенной, Vello
+why this way => почему так
+a page inside a world => страница внутри мира
+everywhere => везде
+
+# 0-button
+NATURE FILM => ФИЛЬМ О ПРИРОДЕ
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Show => Показ
+This is a button. => Это кнопка.
+To reach your screen, it takes seven steps. => Чтобы попасть на ваш экран, ей нужно пройти семь шагов.
+Let’s take them one at a time. => Рассмотрим их по одному.
+<small>A <svg => <small><svg
+<h1><span>The</span> <span>secret</span> <span>life</span><br><span>of</span> <span>a</span> <span>button<i>.</i></span></h1> => <h1><span>Тайная</span> <span>жизнь</span><br><span>кнопки<i>.</i></span></h1>
+
+# step-1
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Show => Показ
+what is on the page => что есть на странице
+
+# 1-hatch
+One <i>document</i> => Один <i>документ</i>
+from HTML, immediate mode or widgets => из HTML, immediate mode или виджетов
+Every button starts as a line of code. => Любая кнопка начинается со строчки кода.
+Some hatch from HTML. => Одни вылупляются из HTML.
+Others, from Rust. => Другие — из Rust.
+Either way, out comes the same button. => Так или иначе, на свет появляется одна и та же кнопка.
+
+# 2-family
+Paused => Пауза
+a heading => заголовок
+a button => кнопка
+Settings => Опции
+Quit => Выход
+no idea where I stand, though => только я не знаю, где стою
+SCENE GRAPH? => ГРАФ СЦЕНЫ?
+A document => Документ
+says what each thing is => говорит, что есть что
+A scene graph => Граф сцены
+says where each thing goes => говорит, где что стоит
+It joins a family: the rest of the page. => Она попадает в семью: ко всей остальной странице.
+Together, they make a tree. => Вместе они образуют дерево.
+It looks a lot like a scene graph. => Оно очень похоже на граф сцены.
+But a scene graph says where each thing goes. => Но граф сцены говорит, где что стоит.
+A document says only what each thing is. => А документ говорит только, что есть что.
+Where they go comes later. That is layout. => Кто где встанет, решится позже. Это раскладка.
+
+# step-2
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Show => Показ
+how each thing looks => как всё выглядит
+
+# 3-dress
+Style => Стиль
+Paused => Пауза
+Settings => Опции
+Quit => Выход
+no match! => не подходит!
+each rule finds its match => каждое правило находит своих
+They all arrive plain and gray. => Все они приходят простыми и серыми.
+A style sheet is a list of rules. => Таблица стилей — это список правил.
+This one fits every button. => Вот это подходит каждой кнопке.
+This one, only Play. => Это — только Play.
+This one keeps trying, until it finds Quit. => Это всё пробует и пробует, пока не найдёт Выход.
+And the heading has a rule of its own. => А у заголовка есть своё правило.
+
+# 3-rules
+Settings => Опции
+Quit => Выход
+by name => по имени
+by class => по классу
+by kind => по виду
+any button => любая кнопка
+only this kind of button => только такая кнопка
+line 12 => строка 12
+line 40 => строка 40
+font: heavy => шрифт: жирный
+Style, really => Стиль, как он есть
+each button finds its rules => каждая кнопка находит свои правила
+In truth, the rules do not go looking for buttons. => На самом деле правила не ищут кнопки.
+Each button looks up its own. => Это каждая кнопка ищет свои правила.
+They are filed by name, by class and by kind, => Они разложены по имени, по классу и по виду,
+so it opens only a few drawers. => поэтому она открывает лишь несколько ящиков.
+Sometimes two of them disagree. One says gray. One says red. => Иногда два из них спорят. Одно говорит: серый. Другое: красный.
+The more exact one wins: a rule for Play beats a rule for every button. => Побеждает более точное: правило для Play сильнее правила для всех кнопок.
+And if it is a tie, the later one wins. => А если ничья, побеждает то, что позже.
+Some things nobody has to say. => Кое-что говорить вообще не нужно.
+The font can come down from the parent. => Шрифт может достаться от родителя.
+
+# step-3
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Show => Показ
+where each thing goes => где что стоит
+
+# 4-territory
+Layout => Раскладка
+Paused => Пауза
+Settings => Опции
+Quit => Выход
+180 to spare => 180 лишних
+FWEEP! => ТРУУУ!
+Where the standard puts them => Там, где их ставит стандарт
+BY THE RULES => ПО ПРАВИЛАМ
+of the web’s own standard => самого стандарта веба
+flex, grid, floats, text => flex, сетка, float, текст
+a scene graph that lays itself out => граф сцены, который сам себя расставляет
+All dressed up, and nowhere to stand. => Все нарядные, а встать негде.
+First, each one is measured. => Сначала каждую измеряют.
+That leaves some space over, => Остаётся немного места,
+which is shared out evenly. => и его делят поровну.
+And that is just where the web’s own standard puts them. => Именно туда их и ставит стандарт веба.
+If the window gets narrower, => Если окно станет уже,
+it all happens again. => всё повторится снова.
+
+# 4-box
+Settings => Опции
+content: 236 by 92 => содержимое: 236 на 92
+padding: 30 and 44 => отступ внутри: 30 и 44
+border: 14 => рамка: 14
+margin: 56 => отступ снаружи: 56
+sorry! => простите!
+not 120 => не 120
+Play’s margin => отступ Play
+Settings’ margin => отступ Опций
+The box => Блок
+four of them, one round the other => их четыре, один вокруг другого
+How big is a button? Start with the word inside it. => Какого размера кнопка? Начнём со слова внутри.
+Around the word goes padding. That is room to breathe. => Вокруг слова — внутренний отступ. Чтобы было чем дышать.
+Around that, a border. => Вокруг него — рамка.
+And outside it all, a margin, to keep the neighbors back. => А снаружи — внешний отступ, чтобы соседи не подходили близко.
+But stack two, and their margins do not add up. => Но поставьте две друг на друга, и их отступы не сложатся.
+They overlap, and the bigger one wins. => Они накладываются, и побеждает больший.
+
+# 4-ask
+Settings => Опции
+Quit => Выход
+widths => ширина
+heights => высота
+the page: 900 wide => страница: ширина 900
+the menu: 560 wide => меню: ширина 560
+506 wide => ширина 506
+66 tall => высота 66
+284 tall => высота 284
+354 tall => высота 354
+The questions => Вопросы
+from parent to child, and back => от родителя к ребёнку и обратно
+Nobody can be placed until everybody has a size. So they talk. => Никого нельзя поставить, пока у каждого нет размера. Поэтому они говорят.
+The page tells its menu how wide to be. => Страница говорит меню, какой ширины ему быть.
+The menu tells its buttons, and so on, down to the words. => Меню говорит кнопкам, и так далее, до самых слов.
+Then the answers come back: if I am that wide, I am this tall. => Потом приходят ответы: если я такой ширины, то вот такой высоты.
+And each parent grows, to hold its children. => И каждый родитель растёт, чтобы вместить своих детей.
+Mostly, widths go down, and heights come back up. => Обычно ширина идёт вниз, а высота возвращается наверх.
+
+# 4-letters
+Paused => Пауза
+Settings => Опции
+Quit => Выход
+A b c 1 => A b c 1
+another font => другой шрифт
+a little closer => чуть ближе
+the order it is typed in => в порядке набора
+Start => Старт
+Map => Карта
+From text to letters => От текста к буквам
+before a word is measured => прежде чем измерить слово
+But before a word can be measured, its letters need a font. => Но прежде чем измерить слово, его буквам нужен шрифт.
+If that font lacks one, another font lends it. => Если в нём какой-то нет, её одолжит другой шрифт.
+Some pairs look too far apart, so they move a little closer. => Некоторые пары стоят слишком далеко, и они чуть сближаются.
+Arabic runs from right to left. => Арабский идёт справа налево.
+Ruin puts it in order, even in the middle of an English line. => Ruin ставит его в нужном порядке даже посреди английской строки.
+That is a lot of work for a word, so it is done once, and kept. => Для одного слова это много работы, поэтому её делают раз и сохраняют.
+The next time the word is needed, it is ready. => Когда слово понадобится снова, оно уже готово.
+
+# 14-join
+alone => одна
+first => в начале
+in the middle => в середине
+last => в конце
+its shapes => её формы
+its rules => её правила
+nobody beside it => рядом никого
+one after it => одна после
+one on each side => с обеих сторон
+one before it => одна перед ней
+peace => мир
+Letters that join => Буквы, которые соединяются
+a shape for each neighbor => форма для каждой соседки
+So far, each letter has had one shape. => До сих пор у каждой буквы была одна форма.
+In Arabic, a letter has up to four: => В арабском у буквы их до четырёх:
+alone, first, in the middle, and last. => отдельно, в начале, в середине и в конце.
+That is so they can join, like handwriting. => Так они могут соединяться, как в письме от руки.
+The font holds every shape, and the rules for where each one goes. => В шрифте есть каждая форма и правила, где какой место.
+Here are four letters, as they are typed. => Вот четыре буквы, как их набирают.
+Each one looks at its neighbors, and takes the shape that fits. => Каждая смотрит на соседок и берёт подходящую форму.
+And these two, side by side, become one. => А эти две, встав рядом, становятся одной.
+Salaam. It means peace. => Салам. Это значит «мир».
+
+# 4-words
+no room! => нет места!
+Big => Большие
+or => или
+small => малые
+the baseline => базовая линия
+Every button has a word to say, and every word needs a place to stand. They come in from the left and fill the line, one after another, until the line is full. Then the next line starts. => У каждой кнопки есть слово, и каждому слову нужно место, где встать. Они входят слева и заполняют строку, одно за другим, пока строка не кончится. Тогда начинается следующая.
+Words => Слова
+lines, a baseline, and floats => строки, базовая линия и float
+Words fill a line, one by one, until the next will not fit. => Слова заполняют строку одно за другим, пока следующее не перестанет помещаться.
+Then they start another. => Тогда они начинают новую.
+Big or small, they all stand on the same line: the baseline. => Большие и малые, все стоят на одной линии: базовой.
+Put a picture at the side, and the words go around it. => Поставьте сбоку картинку, и слова её обойдут.
+Make the box narrower, and the lines break again. => Сузьте блок, и строки переломятся заново.
+The paragraph gets taller, and pushes down whatever comes after. => Абзац становится выше и сдвигает вниз всё, что идёт после.
+<p><span class="wd" style="--at: 1.00s">A</span> <span class="wd" style="--at: 1.38s">button</span> <span class="wd" style="--at: 1.76s">on</span> <span class="wd" style="--at: 2.14s">its</span> <span class="wd" style="--at: 2.52s">way</span> <span class="wd" style="--at: 2.90s">to</span> <span class="wd" style="--at: 3.28s">a</span> <span class="wd hop">screen</span> <span class="wd" style="--at: 6.70s">has</span> <span class="wd" style="--at: 7.08s">to</span> <span class="wd" style="--at: 7.46s">stop</span> <span class="wd" style="--at: 7.84s">and</span> <span class="wd" style="--at: 8.22s">find</span> <span class="wd" style="--at: 8.60s">its</span> <span class="wd" style="--at: 8.98s">place</span></p> => <p><span class="wd" style="--at: 1.00s">Кнопка</span> <span class="wd" style="--at: 1.57s">по</span> <span class="wd" style="--at: 2.14s">пути</span> <span class="wd" style="--at: 2.71s">на</span> <span class="wd" style="--at: 3.28s">ваш</span> <span class="wd hop">экран</span> <span class="wd" style="--at: 6.70s">должна</span> <span class="wd" style="--at: 7.08s">остановиться</span> <span class="wd" style="--at: 7.46s">и</span> <span class="wd" style="--at: 7.84s">найти</span> <span class="wd" style="--at: 8.22s">своё</span> <span class="wd" style="--at: 8.60s">место</span></p>
+
+# 4-flex
+Settings => Опции
+Quit => Выход
+2 shares => 2 доли
+1 share => 1 доля
+no narrower! => уже нельзя!
+no, thank you => нет, спасибо
+Load => Открыть
+A row => Ряд
+flex: give and take => flex: отдавать и брать
+In a row, there is give and take. => В ряду то отдают, то берут.
+If there is room to spare, some ask for more: => Если есть лишнее место, кто-то просит ещё:
+two shares, or one, or none. => две доли, или одну, или ни одной.
+If it is tight, they all give a little. => Если тесно, каждый немного уступает.
+But nobody gets narrower than their longest word. => Но никто не станет уже своего самого длинного слова.
+Or a row may wrap. Then nobody has to squeeze. => А ещё ряд может переноситься. Тогда тесниться не нужно.
+Whoever does not fit starts a new line, just as words do. => Кто не поместился, начинает новую строку, совсем как слова.
+
+# 4-grid
+Settings => Опции
+Quit => Выход
+2 shares => 2 доли
+1 share => 1 доля
+map => карта
+bag => сумка
+bar => панель
+A grid => Сетка
+rows and columns at once => строки и столбцы сразу
+A row goes one way. A grid goes both ways at once. => Ряд идёт в одну сторону. Сетка — сразу в обе.
+Some columns have a set size. The rest share what is left. => У одних столбцов размер задан. Другие делят то, что осталось.
+One thing can take several squares, and the others fill in around it. => Что-то может занять несколько клеток, а остальные встанут вокруг.
+Or give each piece a name, and draw a little plan. => Или дайте каждой части имя и нарисуйте маленький план.
+If the box gets narrow, use another plan. => Если блок станет узким, возьмите другой план.
+The same pieces, now arranged for a phone. => Те же части, но теперь расставлены для телефона.
+
+# 4-pin
+Settings => Опции
+Quit => Выход
+New! => Новое!
+Maps => Карты
+Friends => Друзья
+Skills => Навыки
+Quests => Задания
+Letters => Письма
+Shop => Лавка
+Sound => Звук
+Credits => Авторы
+New game! => Новая игра!
+Out of line => Вне строя
+pinned, or tied to another => приколоты или привязаны
+Not everyone stands in line. Some step out, and the rest close up. => Не все стоят в строю. Кто-то выходит, и остальные смыкаются.
+A badge is pinned to a corner of its button. => Значок приколот к углу своей кнопки.
+A health bar is pinned to the window, and the page scrolls under it. => Полоска здоровья приколота к окну, и страница прокручивается под ней.
+And a tooltip is tied to its button. Where one goes, the other follows. => А подсказка привязана к своей кнопке. Куда одна, туда и другая.
+No room above? Then it tries below. => Сверху нет места? Тогда она пробует снизу.
+And nobody in line has to move for any of them. => И никому в строю не приходится ради них двигаться.
+
+# 4-keep
+Settings => Опции
+Quit => Выход
+Load => Открыть
+Shop => Лавка
+Sound => Звук
+&nbsp;again => &nbsp;снова
+Exit => Конец
+It fits! => Влезло!
+The memory => Память
+answers, written down => записанные ответы
+That is a lot of questions. So Ruin writes down the answers. => Вопросов много. Поэтому Ruin записывает ответы.
+Now one label changes. => И вот меняется одна надпись.
+Its button is asked again. Then the row, and the page. => Её кнопку спрашивают снова. Потом ряд и страницу.
+Everyone else already has an answer, and nobody bothers them. => У всех остальных ответ уже есть, и их никто не беспокоит.
+And if the new word fits where the old one was, => А если новое слово помещается на месте старого,
+not even the row is asked. => не спрашивают даже ряд.
+So on a page of thousands, a small change stays small. => Так на странице из тысяч вещей малая перемена остаётся малой.
+
+# step-4
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Show => Показ
+what to draw, and in what order => что рисовать и в каком порядке
+
+# 5-queue
+Paused => Пауза
+Settings => Опции
+Quit => Выход
+New game! => Новая игра!
+PAINT => КРАСКИ
+Paint, in order => Красим по порядку
+not always the order of the tree => не всегда в порядке дерева
+Paint works from back to front. => Красят от дальнего к ближнему.
+Whoever is drawn last ends up on top. => Кого рисуют последним, тот и сверху.
+In this order, the tooltip gets covered. => В таком порядке подсказку закроют.
+So it asks to go last. => Поэтому она просится в конец.
+And now nothing covers it. => И теперь её ничто не закрывает.
+
+# 6-press
+Paint => Краски
+PAINT => КРАСКИ
+SPLAT! => ШЛЁП!
+DISPLAY LIST => СПИСОК РИСОВАНИЯ
+shadow => тень
+5 right, 5 down => 5 вправо, 5 вниз
+rectangle => прямоугольник
+corners of 16 => углы по 16
+border => рамка
+3 wide => ширина 3
+4 glyphs => 4 глифа
+shaped and placed => готовы и на местах
+4 commands => 4 команды
+Ruin draws from the list, not the tree => Ruin рисует по списку, а не по дереву
+Up close, a button is not one thing. => Вблизи кнопка — это не одна вещь.
+It is four simple shapes. => Это четыре простые фигуры.
+A shadow. => Тень.
+A rectangle. => Прямоугольник.
+A border. => Рамка.
+And a word. => И слово.
+That list is all Ruin draws from. => Этот список — всё, по чему рисует Ruin.
+
+# step-5
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Show => Показ
+a copy, kept up by its changes => копия, которую обновляют перемены
+
+# 7-mirror
+Mirror => Зеркало
+DISPLAY LIST => СПИСОК РИСОВАНИЯ
+shadow => тень
+rectangle => прямоугольник
+border => рамка
+a copy, kept up by its changes => копия, которую обновляют перемены
+PAGE THREAD => ПОТОК СТРАНИЦЫ
+RENDER THREAD => ПОТОК РИСОВАНИЯ
+glyphs => глифы
+1 change => 1 перемена
+A computer can do several jobs at once, each on a thread. => Компьютер может делать несколько дел сразу, каждое в своём потоке.
+The page works on one thread. => Страница работает в одном потоке.
+Drawing has its own copy of the list, on another. => У рисования своя копия списка, в другом.
+When something changes, => Когда что-то меняется,
+only the change makes the trip. => в путь отправляется только перемена.
+And they match again. => И они снова одинаковы.
+
+# 7-parcel
+PAGE THREAD => ПОТОК СТРАНИЦЫ
+RENDER THREAD => ПОТОК РИСОВАНИЯ
+What’s in the <i>box</i> => Что в <i>коробке</i>
+no box, no frame => нет коробки — нет кадра
+me first? => я первая?
+1, then 2 => 1, потом 2
+tomato => томатный
+a shadow => тень
+boxes opened => открыто коробок
+times drawn => нарисовано раз
+ITEM 2: RECTANGLE => ПУНКТ 2: ПРЯМОУГОЛЬНИК
+ITEM 4: LETTERS => ПУНКТ 4: БУКВЫ
+THE TIME => ВРЕМЯ
+as Ruin’s own window sends it => как её шлёт окно самого Ruin
+So what is in that little parcel? => Так что же в этой маленькой посылке?
+Which items on the list changed, and what they are now. => Какие пункты списка изменились и какими они стали.
+If only the clock moved, the box is almost empty. => Если сдвинулись только часы, коробка почти пуста.
+Each one builds on the last, so they go in order, and none may be lost. => Каждая опирается на прошлую, поэтому идут по порядку, и терять нельзя ни одной.
+If drawing falls behind, it opens what is waiting, and draws once. => Если рисование отстаёт, оно открывает всё, что ждёт, и рисует один раз.
+There are only two boxes. Empty ones go back, to be filled again. => Коробок всего две. Пустые возвращаются, чтобы их наполнили снова.
+So the page can never get too far ahead. => Поэтому страница никогда не убежит слишком далеко вперёд.
+content: "changes" => content: "изменения"
+
+# step-6
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Show => Показ
+the color of every pixel => цвет каждого пикселя
+
+# 6-edges
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Show => Показ
+Edges => Края
+where a shape ends => где кончается фигура
+edges => края
+layers => слои
+pictures => картинки
+letters => буквы
+sums => счёт
+
+# 8-pixels
+Draw => Рисунок
+all => весь
+none => ничуть
+half => половина
+each pixel works out its own edge => каждый пиксель сам считает свой край
+A screen is a grid of tiny squares. => Экран — это сетка из крошечных квадратиков.
+Each one asks: how much of me does the button cover? => Каждый спрашивает: какую часть меня закрывает кнопка?
+All of me? Then its color. => Всего целиком? Тогда её цвет.
+None of me? Then I stay as I am. => Ничуть? Тогда остаюсь как есть.
+Half of me? Then half its color. => Половину? Тогда половина её цвета.
+And from far away, the edge is smooth. => А издалека край выглядит гладким.
+
+# 9-ruler
+Draw => Рисунок
+<b>6</b> of radius &minus; 4.6 = <i>1.4 pixels inside</i> => <b>6</b> радиус &minus; 4,6 = <i>1,4 пикселя внутри</i>
+3.5 pixels => 3,5 пикселя
+4.6 pixels to the middle => 4,6 пикселя до центра
+the same sums for every box => один расчёт для всех блоков
+How does it know? It measures. => Откуда он знает? Он измеряет.
+By a side, that is the distance to the side. => У стороны это расстояние до стороны.
+In a corner, it measures to the middle of the curve, => В углу он измеряет до центра закругления
+and takes that from the radius. => и вычитает это из радиуса.
+There is no picture of a button in there. => Никакой картинки кнопки там нет.
+Only sums, so it is sharp at any size. => Только расчёты, поэтому она чёткая в любом размере.
+
+# 11-shadow
+Draw => Рисунок
+borders and shadows => рамки и тени
+With that ruler, the rest comes easily. => С такой линейкой остальное легко.
+A border is a big box, minus a smaller one, => Рамка — это большой блок минус блок поменьше,
+and nobody visits the empty middle. => а в пустую середину никто не заходит.
+A box’s soft shadow is that box, out of focus. => Мягкая тень блока — это сам блок, только не в фокусе.
+To blur a picture, every pixel reads hundreds of others. => Чтобы размыть картинку, каждый пиксель читает сотни других.
+But a box is simple, so there is a formula. => Но блок прост, и для него есть формула.
+Four samples are enough for each pixel, => Каждому пикселю хватает четырёх проб,
+and the shadow comes out finished. => и тень выходит сразу готовой.
+
+# 12-color
+Draw => Рисунок
+gradients => градиенты
+A gradient is a strip of colors. => Градиент — это полоска цветов.
+Each pixel asks: how far along am I? => Каждый пиксель спрашивает: как далеко я по ней?
+Across, out from the middle, or around. One strip does for all. => Поперёк, от центра или по кругу. Одной полоски хватает на всё.
+
+# 10-quads
+shadow => тень
+border => рамка
+box => блок
+4 letters => 4 буквы
+where, and how big => где и какого размера
+16 bytes => 16 байт
+what => что
+4 bytes => 4 байта
+clip => обрезка
+moved => сдвиг
+more => ещё
+color => цвет
+Draw, on the GPU => Рисунок на GPU
+a small program, run everywhere at once => маленькая программа, сразу везде
+A full HD screen has two million pixels. => В экране Full HD два миллиона пикселей.
+A GPU works on thousands of them at once. => GPU работает с тысячами из них одновременно.
+And only where there is something to draw. => И только там, где есть что рисовать.
+So everything on the list gets a rectangle, => Поэтому всё в списке получает прямоугольник,
+and every letter gets one, too. => и каждая буква тоже.
+Each one is a tiny record. => Каждый — это крошечная запись.
+A letter takes just 36 bytes. => Букве хватает всего 36 байт.
+
+# 6-layers
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Show => Показ
+edges => края
+layers => слои
+pictures => картинки
+letters => буквы
+sums => счёт
+Layers => Слои
+what shows through what => что просвечивает сквозь что
+
+# 12-through
+Draw => Рисунок
+Quit => Выход
+half new => половина нового
+half old => половина старого
+red over blue => красный на синем
+blue over red => синий на красном
+each fades by itself => каждый бледнеет сам
+drawn, then faded => рисуем, потом бледнеет
+see-through things => прозрачные вещи
+Some things are see-through. Then it matters what is behind them. => Некоторые вещи прозрачны. Тогда важно, что за ними.
+Each pixel mixes the two: some of the new color, and some of the old. => Каждый пиксель смешивает оба: немного нового цвета и немного старого.
+So the order matters, too. => Значит, порядок тоже важен.
+Red over blue is not the same as blue over red. => Красный на синем — не то же, что синий на красном.
+Fade two at once, and where they cross, one shows through the other. => Если бледнеют двое, то там, где они пересекаются, один виден сквозь другой.
+If they should fade as one, => Если они должны бледнеть как одно целое,
+Ruin draws them together first, and fades the result. => Ruin сначала рисует их вместе, а потом делает бледнее результат.
+That takes a little more work, so you have to ask for it. => Это чуть больше работы, поэтому об этом нужно попросить.
+
+# 16-window
+Draw => Рисунок
+the row:<br>all of it => строка:<br>целиком
+the window:<br>half => окно:<br>половина
+Honey => Мёд
+Toast => Тост
+Cherry => Вишня
+Mint => Мята
+Figs => Инжир
+Rice => Рис
+Beans => Фасоль
+Limes => Лаймы
+Salt => Соль
+half its color => половина цвета
+Next train: 9:04 => Поезд: 9:04
+Board => Войти
+windows and frosted glass => окна и матовое стекло
+This list is longer than its window. => Этот список длиннее своего окна.
+So every row is told where its window is. => Поэтому каждой строке говорят, где её окно.
+A pixel works out the row, then the window, => Пиксель считает строку, потом окно,
+and multiplies the two. => и перемножает их.
+Frosted glass takes a copy of what is behind, => Матовое стекло берёт копию того, что позади,
+blurs it across, and then down, => размывает её вдоль, потом поперёк,
+and lays the pane on top. => и кладёт сверху стекло.
+
+# 6-pictures
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Show => Показ
+edges => края
+layers => слои
+pictures => картинки
+letters => буквы
+sums => счёт
+Pictures => Картинки
+photos, art and frames => фото, рисунки и рамки
+
+# 12-picture
+Draw => Рисунок
+16 bytes => 16 байт
+icons => значки
+photos => фото
+packed => сжатые
+a game => игра
+the GPU’s memory => память GPU
+plain => простая
+16 pixels => 16 пикселей
+A GPU that can’t read BC7 gets it unpacked. => GPU, который не читает BC7, получает её распакованной.
+the game’s own texture => текстура самой игры
+light, from the game => свет, из игры
+color, for the page => цвет, для страницы
+pictures, kind by kind => картинки, вид за видом
+Pictures come in kinds, and each is kept its own way. => Картинки бывают разные, и каждый вид хранят по-своему.
+Tiny plain ones share one sheet. => Крошечные и простые живут на одном листе.
+A photo gets a place of its own. => Фотография получает своё место.
+Ruin halves it, and halves it again, => Ruin уменьшает её вдвое, потом ещё раз вдвое,
+and sends only the size it needs. => и отправляет только нужный размер.
+Game art often comes packed, => Игровая графика часто приходит сжатой,
+with its smaller copies already made. => с уже готовыми уменьшенными копиями.
+It goes over still packed, in a quarter of the room. => Она так и едет сжатой и занимает вчетверо меньше места.
+The GPU unpacks each square as it is read. => GPU распаковывает каждый квадрат, когда читает его.
+A game’s live picture is never copied. => Живую картинку из игры никогда не копируют.
+Pixels read it in place, new every frame, => Пиксели читают её на месте, новую в каждом кадре,
+from the smaller copy that fits, if it has them. => из подходящей уменьшенной копии, если такая есть.
+And if it holds light, each pixel turns that into color. => А если в ней свет, каждый пиксель превращает его в цвет.
+Whatever the kind, a pixel mixes the four nearest colors. => Какой бы ни был вид, пиксель смешивает четыре ближайших цвета.
+Once nothing draws a picture, its room is given back. => Когда картинку больше никто не рисует, её место освобождают.
+A few wait a while, in case they return. => Некоторые ждут ещё немного, вдруг вернутся.
+
+# 12-nine
+Draw => Рисунок
+Sail => В путь
+corner => угол
+side => сторона
+middle => середина
+one picture => одна картинка
+still 9 => всё ещё 9
+frames, cut in nine => рамки из девяти частей
+And some buttons are made of a picture. => А некоторые кнопки сделаны из картинки.
+Brass, say, with a rivet in each corner. => Скажем, из латуни, с заклёпкой в каждом углу.
+Stretch it, and the rivets stretch too. => Растяните её, и заклёпки растянутся тоже.
+So the artist marks four cuts, and now it is nine pieces. => Поэтому художник отмечает четыре разреза, и вот уже девять частей.
+The corners keep their size. => Углы сохраняют свой размер.
+The sides grow one way. The middle grows both. => Стороны растут в одну сторону. Середина в обе.
+Or a side can repeat, so a rope stays a rope. => Или сторона может повторяться, и верёвка остаётся верёвкой.
+On the list, that is nine small records, at most, => В списке это не больше девяти маленьких записей,
+and all nine read the same picture. => и все девять читают одну и ту же картинку.
+Make the button as wide as a house, and it is still nine. => Сделайте кнопку шириной с дом, и их всё равно девять.
+
+# 12-moving
+Draw => Рисунок
+Fly => Лети
+bird.gif => птица.gif
+next page in 0.1 s => новый лист: 0,1 с
+out of sight => вне поля зрения
+pictures that move => картинки, которые движутся
+Not every picture sits still. => Не всякая картинка сидит на месте.
+A GIF is a flip book, in a single file. => GIF — это книжечка-мультик в одном файле.
+Each page says how long it stays. => На каждом листке сказано, сколько он остаётся.
+And a page can hold only what changed. => А на листке может быть только то, что изменилось.
+Ruin does not open the whole book. One page at a time is enough. => Ruin не открывает всю книжечку. Хватает одного листка за раз.
+Each becomes a picture, like any other. => Каждый становится картинкой, как любая другая.
+Then everybody rests, until the next page is due. => Потом все отдыхают, пока не придёт черёд следующего листка.
+Out of sight, it stops, right where it was. => Скрывшись из виду, она замирает там, где была.
+And back in sight, on it flies. => А показавшись снова, летит дальше.
+
+# 6-letters
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Show => Показ
+Letters => Письма
+edges => края
+layers => слои
+pictures => картинки
+letters => буквы
+sums => счёт
+text, emoji and icons => текст, эмодзи и значки
+
+# 13-letter
+Draw => Рисунок
+4 letters => 4 буквы
+3 pictures => 3 картинки
+small letters, from pictures => мелкие буквы, из картинок
+A letter is harder. It is all curves. => С буквой сложнее. Она вся из кривых.
+Working those out in every pixel, every time, is slow. => Считать их в каждом пикселе каждый раз слишком медленно.
+So Ruin does it once, for the size it needs, => Поэтому Ruin делает это один раз, в нужном размере,
+and keeps the little picture on a sheet. => и хранит картинку на листе.
+To write a word, each letter copies its picture, => Чтобы написать слово, каждая буква копирует свою картинку
+in whatever color the word is. => в том цвете, какой у слова.
+A letter can also fall between two pixels, => Буква может попасть и между двумя пикселями,
+so there are up to four of each, a quarter apart. => поэтому каждой бывает до четырёх, со сдвигом на четверть.
+And if letters join, it keeps a picture of each shape, not of each letter. => А если буквы соединяются, он хранит картинку каждой формы, а не каждой буквы.
+
+# 14-field
+Draw => Рисунок
+1.4 outside => 1,4 снаружи
+1.5 inside => 1,5 внутри
+3.5 inside => 3,5 внутри
+2.1 outside => 2,1 снаружи
+red => красный
+green => зелёный
+blue => синий
+big letters, from distances => крупные буквы, из расстояний
+Now make that picture bigger. => А теперь увеличим эту картинку.
+It turns soft. It only knows one size. => Она расплывается. Она знает только один размер.
+So a letter that grows, or turns, is kept another way. => Поэтому буква, которая растёт или вращается, хранится иначе.
+It is called a multi-channel signed distance field. => Это называется многоканальным полем расстояний со знаком.
+MSDF, for short. => Коротко, по-английски: MSDF.
+Every dot holds how far away the outline is, and on which side. => Каждая точка знает, как далеко контур и с какой он стороны.
+And it holds that three times, in red, green and blue, => И знает это трижды: в красном, зелёном и синем,
+to keep the corners sharp. => чтобы углы остались острыми.
+So any pixel can find the edge, => Так любой пиксель может найти край,
+and one little picture is sharp at any size, => и одна маленькая картинка чёткая в любом размере,
+turned, tilted, or right up close. => повёрнутая, наклонённая или совсем вблизи.
+
+# 14-emoji
+Draw => Рисунок
+the word’s font => шрифт слова
+a font made for color => шрифт, созданный для цвета
+a finished picture => готовая картинка
+a recipe => рецепт
+painted at 160 => нарисовано в 160
+text at 40 pixels, up close => текст 40 пикселей, вблизи
+emoji, from color fonts => эмодзи, из цветных шрифтов
+And then, there are emoji. => А ещё есть эмодзи.
+The word can change its color. The face stays yellow. => Слово может сменить цвет. Личико остаётся жёлтым.
+The word’s font has no faces in it, => В шрифте слова личек нет,
+so this one comes from another font, made for color. => поэтому это взято из другого, созданного для цвета.
+Some of those hold a finished picture. This one holds a recipe: => В одних лежит готовая картинка. В этом — рецепт:
+ten shapes, one on top of another, each with its own paint. => десять фигур, одна на другой, у каждой своя краска.
+Ruin paints the face once, => Ruin рисует личико один раз,
+up to four times bigger than it needs to be, => до четырёх раз крупнее, чем нужно,
+and shrinks that to fit. => и уменьшает до нужного размера.
+So there is room to grow, and next time, it is ready. => Так ему есть куда расти, а в следующий раз оно уже готово.
+
+# 15-curves
+Draw => Рисунок
+icons, charts and maps => значки, графики и карты
+Icons and charts are curves, too. => Значки и графики — тоже кривые.
+Small, an icon gets a picture, like a letter. => Мелкий значок получает картинку, как буква.
+Zoomed in, a picture would go soft again, => При увеличении картинка опять расплылась бы,
+so big, zoomed or changing shapes use their curves. => поэтому крупные, увеличенные и меняющиеся фигуры берут свои кривые.
+Sorted into squares, so each pixel checks only a few. => Они разложены по квадратам, чтобы пиксель проверял лишь несколько.
+You can zoom in all the way. => Приближать можно сколько угодно.
+
+# 6-sums
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Show => Показ
+edges => края
+layers => слои
+pictures => картинки
+letters => буквы
+sums => счёт
+Who does the sums? => Кто считает?
+many small workers, or a few quick ones => много маленьких работников или несколько быстрых
+
+# 17-bands
+Breakfast => Завтрак
+Toast? => Тост?
+Yes => Да
+Draw, on the CPU => Рисунок на CPU
+a few workers, and shortcuts => несколько рабочих и короткие пути
+No GPU? The processor can draw it all. => Нет GPU? Процессор может нарисовать всё сам.
+It has a few workers, not thousands, => У него несколько рабочих, а не тысячи,
+so each one takes a band of the screen, => поэтому каждый берёт полосу экрана,
+small enough to fit its quick, nearby memory. => такую, чтобы поместилась в его быструю память под рукой.
+They do the sums only where there is an edge, => Считают они только там, где есть край,
+and fill the rest of the row in one go. => а остаток строки заливают за один раз.
+And what a solid box covers up => А то, что закрыл сплошной блок,
+is never drawn at all. The GPU skips it, too. => не рисуют вовсе. GPU тоже это пропускает.
+
+# 18-match
+moved => сдвиг
+Draw, on the CPU => Рисунок на CPU
+new => новое
+the same list => тот же список
+the same edges => те же края
+the same shadows => те же тени
+the same letters => те же буквы
+the same picture, either way => одна картинка в обоих случаях
+And when a page scrolls? => А когда страница прокручивается?
+It slides over the pixels it already has, => Он сдвигает пиксели, которые у него уже есть,
+and draws only the new strip. => и рисует только новую полоску.
+Two ways to draw a button, => Два способа нарисовать кнопку,
+but one list, and the same sums. => но один список и одни и те же расчёты.
+So the two pictures match, => Поэтому обе картинки совпадают
+on a gaming PC, or a tiny board with no GPU. => и на игровом ПК, и на крошечной плате без GPU.
+
+# 18-switch
+in a browser => в браузере
+its programs => его программы
+the page => страница
+a copy => копия
+Are you back? => Ты вернулся?
+after 1 s => через 1 с
+after 2 s => через 2 с
+after 4 s => через 4 с
+Draw, by turns => Рисунок, по очереди
+from one to the other, and back => от одного к другому и обратно
+Two that match can also take turns. => Двое, что рисуют одинаково, могут и сменять друг друга.
+In a browser, the GPU’s programs have to be made first, => В браузере программы для GPU сначала нужно сделать,
+and that takes a while. => а на это уходит время.
+So the processor draws from the first moment, => Поэтому процессор рисует с первого мгновения
+and hands over when they are ready. => и передаёт дело, когда они готовы.
+And once in a while, a GPU just stops. => А изредка GPU просто останавливается.
+Its driver crashes, or is updated, and everything on it is gone. => Его драйвер падает или обновляется, и всё, что там было, пропадает.
+But the page never lived there. The GPU only had a copy. => Но страница никогда там не жила. У GPU была только копия.
+So Ruin opens it again, and sends the whole list once more. => Поэтому Ruin открывает его снова и отправляет весь список ещё раз.
+If it stops again soon, the processor takes over. => Если он скоро остановится опять, за дело берётся процессор.
+It asks after a second: are you back? Then two. Then four. => Он спрашивает через секунду: ты вернулся? Потом через две. Потом через четыре.
+And when it is, the page carries on, as if nothing had happened. => И когда тот вернётся, страница живёт дальше, будто ничего не случилось.
+
+# step-7
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Show => Показ
+from a picture to the screen => от картинки к экрану
+
+# 18-wait
+Show => Показ
+slowed down here => здесь замедлено
+finished, but not seen yet => готовы, но ещё не видны
+a click => клик
+work it out => посчитать
+draw => рисовать
+wait => ждать
+you see it => вы видите
+the engine => движок
+a finished picture waits for its beat => готовая картинка ждёт своего такта
+The picture is finished. But it is not on the screen yet. => Картинка готова. Но на экране её ещё нет.
+Most screens change on a beat of their own: => Большинство экранов меняется в своём ритме:
+sixty times a second, or more. => шестьдесят раз в секунду или чаще.
+So a finished picture waits for the next beat. => Поэтому готовая картинка ждёт следующего такта.
+And if another is ready early, it waits in line behind it. => А если другая готова раньше срока, она встаёт в очередь за ней.
+All that waiting is part of the time between a click, and seeing it. => Всё это ожидание — часть времени между кликом и тем, что вы увидите.
+So Ruin's window asks for a short line: two pictures, at most. => Поэтому окно Ruin просит короткую очередь: не больше двух картинок.
+In a game, the engine keeps the beat. => В игре такт отбивает движок.
+
+# 18-loop
+And after that? => А что потом?
+the rest of its life goes round => вся остальная жизнь идёт по кругу
+It rests => Она отдыхает
+You touch it => Вы её трогаете
+Something changes => Что-то меняется
+through the steps, again => снова через шаги
+
+# 19-hush
+Settings => Опции
+Quit => Выход
+Only what <i>changed</i> => Только то, что <i>изменилось</i>
+Inventory => Инвентарь
+Player one => Игрок один
+THIS FRAME => ЭТОТ КАДР
+styled => стиль
+laid out => раскладка
+painted => краски
+an idle frame does next to nothing => кадр без перемен почти ничего не делает
+That was one frame. Now, the next. => Это был один кадр. А вот следующий.
+Nothing has changed, so there is almost nothing to do. => Ничего не изменилось, и делать почти нечего.
+Touch one button… => Коснитесь одной кнопки…
+and Ruin works out that one again. => и Ruin пересчитает только её.
+
+# 19-back
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Show => Показ
+The way back => Обратный путь
+what you do, and what the page does about it => что делаете вы и чем отвечает страница
+
+# 19-door
+Settings => Опции
+Quit => Выход
+the page => страница
+Enter => Enter
+INPUT => ВВОД
+400 across => 400 вправо
+210 down => 210 вниз
+Press Enter => Нажмите Enter
+the tooltip => подсказка
+the button => кнопка
+the menu => меню
+not on me => не на мне
+yes, me! => да, я!
+about 4 mm around => около 4 мм вокруг
+mine, then => тогда мне
+Input => Ввод
+all of it by one door => всё через одну дверь
+A mouse, a finger, a key, a gamepad. => Мышь, палец, клавиша, геймпад.
+They all come in by the same door. => Все входят в одну и ту же дверь.
+A pointer is just a spot: so far across, so far down. => Указатель — это просто точка: столько вправо, столько вниз.
+Ruin goes from the front to the back, and asks: is it on you? => Ruin идёт от ближнего к дальнему и спрашивает: он на тебе?
+The first to say yes has it. => Кто первым скажет «да», тому он и достанется.
+A finger is wide, so a near miss still finds the button. => Палец широкий, поэтому, чуть промахнувшись, он всё равно найдёт кнопку.
+And if nobody says yes, the game can have it. => А если никто не скажет «да», его может взять игра.
+
+# 19-focus
+Map => Карта
+Skills => Навыки
+Enter => Enter
+the focus => фокус
+for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => для <i style="font-style: normal; color: var(--tomato)">клавиш</i> и <i style="font-style: normal; color: var(--tomato)">геймпадов</i>
+Items => Вещи
+Back to the game => Назад в игру
+back where it was => снова там, где был
+where to? => куда?
+Focus => Фокус
+A key has no spot, so it goes to whoever has the focus. => У клавиши нет своей точки, поэтому она идёт к тому, у кого фокус.
+Press an arrow, or push a stick, => Нажмите стрелку или отклоните стик,
+and the focus hops to the nearest that way. => и фокус прыгнет к ближайшему в ту сторону.
+Go back the other way, and it returns to where it came from. => Пойдите обратно, и он вернётся туда, откуда пришёл.
+And up to eight can play at one screen, each with a focus of their own. => За одним экраном могут играть до восьми человек, у каждого свой фокус.
+
+# 19-event
+Settings => Опции
+Quit => Выход
+the page => страница
+the menu => меню
+down… => нажали…
+…and up => …отпустили
+a click! => клик!
+…up here => …отпустили тут
+not a click => не клик
+activated => нажата
+I heard that => я слышала
+Volume => Громкость
+edited => изменено
+Name => Имя
+submitted => отправлено
+thank you! => спасибо!
+Events => События
+what happened, and to whom => что случилось и с кем
+Down on Play, and up on Play: that is a click. => Нажать на Play и отпустить на Play — это клик.
+Slide off before letting go, and it is not. => Соскользнуть, не отпустив, — уже нет.
+By mouse, by key, or by gamepad, the news is the same: activated. => Мышью, клавишей или геймпадом, новость одна: нажата.
+The button is told first, then its parent, and on up the family. => Первой узнаёт кнопка, потом её родитель, и так вверх по семье.
+Anyone on the way can be listening. => Слушать может любой по пути.
+And it waits on a list, until the game is ready to read it. => И новость ждёт в списке, пока игра не будет готова её прочесть.
+
+# 19-names
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Name => Имя
+10 changes, <b>1 visit</b> => 10 перемен, <b>1 визит</b>
+Gold <b>23</b>, for Ada => Золото <b>23</b>, для Ады
+<i>Data</i> binding => Привязка <i>данных</i>
+THE GAME => ИГРА
+gold => золото
+name => имя
+The shop => Лавка
+Gold => Золото
+Lamp, 12 => Лампа, 12
+you can => хватит
+Map, 40 => Карта, 40
+too dear => дорого
+noted, once => записано один раз
+same => то же
+a value, and who reads it => значение и кто его читает
+The game knows how much gold you have. => Игра знает, сколько у вас золота.
+The page only knows its name. => Страница знает только его имя.
+Once, at the start, Ruin notes who reads which name. => Один раз, в начале, Ruin записывает, кто какое имя читает.
+Buy a lamp, and the gold goes down. => Купите лампу, и золота станет меньше.
+Only the ones that read it get a visit. => Навестят только тех, кто его читает.
+If the answer is the same as before, nothing on the page changes. => Если ответ прежний, на странице ничего не меняется.
+Change it ten times in one frame, and it is still one visit. => Измените его десять раз за кадр, а визит всё равно один.
+It works backwards, too. Type a name, and the game has it. => Работает и в обратную сторону. Введите имя, и оно уже у игры.
+And off go the changes, through the same steps again. => И перемены снова отправляются через те же шаги.
+
+# 19-change
+It rests => Она отдыхает
+You touch it => Вы её трогаете
+Something changes => Что-то меняется
+through the steps, again => снова через шаги
+and only that is worked out again => и только это считают заново
+
+# 10-tables
+shadow => тень
+border => рамка
+box => блок
+what => что
+4 bytes => 4 байта
+clip => обрезка
+color => цвет
+the GPU’s memory => память GPU
+What the GPU <i>keeps</i> => Что <i>хранит</i> GPU
+processor => процессор
+where => где
+move => сдвиг
+letter P => буква P
+… and a hundred more => … и ещё сотня
+row => строка
+shine => блик
+clips => обрезки
+the window => окно
+the list => список
+moves => сдвиги
+stays put => на месте
+0 px up => 0 px вверх
+24 px up => 24 px вверх
+48 px up => 48 px вверх
+72 px up => 72 px вверх
+96 px up => 96 px вверх
+120 px up => 120 px вверх
+144 px up => 144 px вверх
+168 px up => 168 px вверх
+drawn in order: => рисуем по порядку:
+the processor’s copy => копия у процессора
+1 color => 1 цвет
+1 move => 1 сдвиг
+0 bytes => 0 байт
+the page, kept as tables => страница, сохранённая в таблицах
+You might think the GPU is sent the whole page again for every frame. => Можно подумать, что GPU получает всю страницу заново в каждом кадре.
+It is not. => Это не так.
+It keeps the page, in a few long tables. => Он хранит страницу в нескольких длинных таблицах.
+This is the scene, as the GPU knows it. => Вот сцена, какой её знает GPU.
+No tree, this time. Just rows. => На этот раз без дерева. Просто строки.
+One table says what there is, and where. => Одна таблица говорит, что есть и где.
+One holds the colors. Others hold the clips, and the moves. => В одной цвета. В других обрезки и сдвиги.
+Each thing just gives the numbers of the rows it needs. => Каждая вещь просто называет номера нужных ей строк.
+So scroll a list, and one row says how far. => Прокрутите список, и одна строка скажет, насколько.
+A hundred things move with it. => Вместе с ней сдвинется сотня вещей.
+Change a color, and four bytes go over. => Смените цвет, и в путь отправятся четыре байта.
+Something new goes at the end, and is still drawn in its place. => Новое встаёт в конец, но рисуется всё равно на своём месте.
+The processor keeps a copy of every table, => Процессор хранит копию каждой таблицы,
+so it knows which rows to send. => поэтому знает, какие строки отправить.
+And if nothing has changed, it sends nothing at all. => А если ничего не изменилось, он не отправляет ничего.
+
+# 19-fade
+one note => одна записка
+from => от
+to => до
+starting => начало
+now => сейчас
+for => длится
+along => по
+four bytes => четыре байта
+works out the shade => считает оттенок
+A fade => Плавный переход
+all the shades in between => все оттенки между
+Point at a button, and it can fade to a new color. => Наведите на кнопку, и она может плавно сменить цвет.
+Who works out all the shades in between? => Кто считает все оттенки между?
+Not the page. It writes one note: from this color, to that one, => Не страница. Она пишет одну записку: от этого цвета до того,
+starting now, for this long, along this curve. => начиная сейчас, вот столько, по этой кривой.
+The GPU keeps the note. After that, each frame tells it only the time. => GPU хранит записку. Дальше каждый кадр сообщает ему только время.
+That is four bytes. The rest, it works out by itself. => Это четыре байта. Остальное он считает сам.
+Move away halfway, and it turns around, from the shade it has reached. => Уйдите на полпути, и она повернёт назад с того оттенка, до которого дошла.
+
+# 7-homes
+Where a page <i>lives</i> => Где <i>живёт</i> страница
+your turn => твоя очередь
+listens => слушает
+keeps the page => хранит страницу
+draws => рисует
+one key, so one thread at a time => ключ один, значит, и поток один
+on the game’s thread, or its own => в потоке игры или в своём
+Remember threads? A page lives on one, and the game says which. => Помните потоки? Страница живёт в одном из них, а в каком, решает игра.
+It can share the game’s own. That is simple, but they take turns. => Она может делить поток с игрой. Это просто, но работают они по очереди.
+Or it can have a thread to itself, and then both work at once. => А может получить свой, и тогда оба работают одновременно.
+Ruin’s own window has three: => У окна самого Ruin их три:
+one listens, one keeps the page, one draws. => один слушает, один хранит страницу, один рисует.
+A page can even move house. => Страница может даже переехать.
+But only one thread may touch it at a time. => Но трогать её может только один поток за раз.
+
+# 19-post
+PAGE THREAD => ПОТОК СТРАНИЦЫ
+THE GAME => ИГРА
+gold => золото
+By <i>post</i> => По <i>почте</i>
+GAME THREAD => ПОТОК ИГРЫ
+MY COPY => МОЯ КОПИЯ
+Buy => Купить
+gold 23 => золото 23
+gold 30 => золото 30
+gold 18 => золото 18
+gold 25 => золото 25
+Buy: activated => Купить: нажата
+Map: activated => Карта: нажата
+how does the gold get there? => как туда попадает золото?
+sold! => продано!
+a thread each, and copies between => у каждого свой поток, а между ними копии
+But what if the game and the page are on different threads? => А если игра и страница в разных потоках?
+The game does not reach across. It sends a copy of its numbers. => Игра не лезет в чужой поток. Она посылает копию своих чисел.
+The page keeps that copy, and follows it. => Страница хранит эту копию и следует ей.
+And the clicks come back the same way. => И клики возвращаются так же.
+So neither has to stop and wait. => Поэтому никому не нужно останавливаться и ждать.
+
+# 7-big
+Something <i>big</i> => Что-то <i>большое</i>
+a look => вид
+a size => размер
+a place => место
+one thread => один поток
+page: the inventory => страница: инвентарь
+hello? => алло?
+game thread => поток игры
+page thread => поток страницы
+game => игра
+done => готово
+the inventory => инвентарь
+the health bar => здоровье
+its list => свой список
+its copy => своя копия
+on threads of their own => в своих потоках
+nearly there… => почти готово…
+the inventory opens => открывается инвентарь
+Now for something big. Somebody opens the inventory. => А теперь что-то большое. Кто-то открывает инвентарь.
+Hundreds of new things need a look, a size, and a place. => Сотням новых вещей нужны вид, размер и место.
+That can take longer than one frame. => Это может занять больше одного кадра.
+If the page shares the game’s thread, the game has to wait. => Если поток у страницы и игры общий, игре придётся ждать.
+On its own thread, the game plays on, and draws the copy it has. => Если у страницы свой поток, игра идёт дальше и рисует ту копию, что есть.
+Then the whole change lands at once. Never half a page. => Потом вся перемена приходит разом. И никогда — полстраницы.
+And pages can be kept apart, each with its own list, and its own copy. => Страницы можно держать и порознь, каждую со своим списком и своей копией.
+So while the big one is busy, the health bar keeps up. => Пока большая занята, полоска здоровья не отстаёт.
+
+# 20-again
+Document => Документ
+Style => Стиль
+Layout => Раскладка
+Paint => Краски
+Mirror => Зеркало
+Draw => Рисунок
+Show => Показ
+shadow => тень
+border => рамка
+box => блок
+the word Play => слово Play
+So, the whole way, once more. => Итак, весь путь ещё раз.
+The document says what there is. => Документ говорит, что есть.
+Style says how it looks. => Стиль говорит, как это выглядит.
+Layout says where it goes. => Раскладка говорит, где это стоит.
+Paint says what to draw, and in what order. => Краски говорят, что рисовать и в каком порядке.
+The mirror takes only what changed. => Зеркало берёт только то, что изменилось.
+And every pixel does its own small sum. => И каждый пиксель делает свой маленький расчёт.
+Show puts it on the screen, right on the beat. => Показ выводит её на экран, точно в такт.
+And there it is: a button. => И вот она: кнопка.
+
+# 9-cut
+pictures => картинки
+letters => буквы
+<i>Meanwhile,</i> elsewhere => <i>Тем временем</i> в другом месте
+34 triangles => 34 треугольника
+4 of 4 => 4 из 4
+2 of 4 => 2 из 4
+0 of 4 => 0 из 4
+boxes => блоки
+blurs => размытие
+the app => приложение
+Impeller, on a desktop => Impeller на компьютере
+the same button, another way => та же кнопка, но иначе
+This is not the only universe with a button in it. => Это не единственная вселенная, в которой есть кнопка.
+In another, it belongs to Impeller, => В другой она принадлежит Impeller,
+which draws the apps made with Flutter. => который рисует приложения, сделанные на Flutter.
+On a phone, Impeller cuts a shape into triangles. => На телефоне Impeller режет фигуру на треугольники.
+GPUs were built for triangles. => Видеокарты создавались для треугольников.
+Then every pixel is tested in four places, to smooth the edge. => Потом каждый пиксель проверяют в четырёх точках, чтобы сгладить край.
+And its programs for the GPU are all made before the app ships, => А все его программы для GPU готовы ещё до выхода приложения,
+so none is still being made as you scroll. => так что ни одна не собирается, пока вы листаете.
+On a desktop, it measures distances too. => На компьютере он тоже измеряет расстояния.
+Some ideas turn up in every universe. => Некоторые идеи появляются в каждой вселенной.
+
+# 20-phone
+<i>Meanwhile,</i> elsewhere => <i>Тем временем</i> в другом месте
+the same button, another way => та же кнопка, но иначе
+an app => приложение
+a box => блок
+system => система
+a phone => телефон
+a game’s world => мир игры
+a tiny board => крошечная плата
+its pieces => его детали
+In some universes, an app does not draw its own button. => В некоторых вселенных приложение не рисует свою кнопку само.
+This one belongs to React Native. => Эта принадлежит React Native.
+It asks the phone for pieces: a box here, and some words in it. => Он просит у телефона детали: здесь рамку, а в ней несколько слов.
+On Android, they are Android’s. On an iPhone, the iPhone’s. => На Android это детали Android. На iPhone — детали iPhone.
+So the app can look and feel at home on each. => Так приложение везде чувствует себя как дома.
+But somebody has to be there to ask: a system, with pieces to lend. => Но должно быть у кого просить: система, у которой есть что одолжить.
+Inside a game, or on a tiny board, there may be nobody. => Внутри игры или на крошечной плате может никого и не быть.
+So Ruin brings its own. => Поэтому Ruin приносит свои.
+
+# 20-engine
+Settings => Опции
+the engine => движок
+<i>Meanwhile,</i> elsewhere => <i>Тем временем</i> в другом месте
+the same button, another way => та же кнопка, но иначе
+a widget => виджет
+a page => страница
+box => блок
+border => рамка
+text => текст
+Quit => Выход
+the window => окно
+a font atlas => атлас шрифтов
+one batch => одна партия
+only this one => только эта
+Game engines have universes, too. This one is Unreal’s. => У игрового движка своя вселенная. Эта принадлежит Unreal.
+What draws its buttons is called Slate, and it keeps things simple. => Его кнопки рисует Slate, и устроен он просто.
+Each widget hands over what to draw: boxes, borders, text. => Каждый виджет отдаёт то, что нужно нарисовать: блоки, рамки, текст.
+The letters come from a sheet, a font atlas, much like ours. => Буквы берутся с листа, атласа шрифтов, очень похожего на наш.
+Things that are alike go to the GPU in one batch. => Похожее отправляется в GPU одной партией.
+And the whole window can remember, => А ещё всё окно может помнить,
+so only what changed is worked out again. => и тогда заново считается только то, что изменилось.
+And it all lives in the engine, with the engine’s own tools. => И всё это живёт в движке, с его собственными инструментами.
+A page from Ruin can live there, right beside it. => Страница из Ruin может жить там же, совсем рядом.
+
+# 20-browser
+border => рамка
+box => блок
+a game => игра
+<i>Meanwhile,</i> elsewhere => <i>Тем временем</i> в другом месте
+the same button, another way => та же кнопка, но иначе
+the browser => браузер
+The Daily Button => Кнопка дня
+slides the tiles => двигает плитки
+busy with the page => занят страницей
+a bank => банк
+a stranger => незнакомец
+text => текст
+forms => формы
+video => видео
+scripts => скрипты
+printing => печать
+fonts => шрифты
+safety => защита
+old pages => старые сайты
+maps => карты
+And this universe, you visit every day. => А в этой вселенной вы бываете каждый день.
+It is the browser. => Это браузер.
+It draws a page onto tiles, and keeps them until they change. => Он рисует страницу на плитках и хранит их, пока они не изменятся.
+In Chrome, a thread of its own slides them along when you scroll, => В Chrome отдельный поток двигает их, когда вы прокручиваете,
+even while the page is busy. => даже пока страница занята.
+And most sites get a process each, which keeps them apart. => И почти каждый сайт получает свой процесс, чтобы держаться отдельно.
+In Firefox, a page becomes a list, and the GPU draws it. Sound familiar? => В Firefox страница становится списком, и её рисует GPU. Знакомо?
+But a browser has to carry the whole web, and that is a lot to pack. => Но браузер должен нести на себе всю Сеть, а это большой багаж.
+A game’s menu can travel lighter. => Меню игры может путешествовать налегке.
+
+# 20-asked
+<i>Meanwhile,</i> elsewhere => <i>Тем временем</i> в другом месте
+the same button, another way => та же кнопка, но иначе
+the program => программа
+no => нет
+frame 1 => кадр 1
+frame 2 => кадр 2
+frame 3 => кадр 3
+frame 4 => кадр 4
+yes! => да!
+frame 5 => кадр 5
+frame 6 => кадр 6
+two for the box, two for each letter => два на рамку, по два на каждую букву
+a tool => инструмент
+Here, a button is not a thing at all. It is a question. => Здесь кнопка вовсе не вещь. Она вопрос.
+This is Dear ImGui. => Это Dear ImGui.
+In every frame, the program says: a button here. Was it pressed? => В каждом кадре программа говорит: здесь кнопка. Её нажали?
+And the answer comes back at once. => И ответ приходит сразу.
+Out go triangles, for the game to draw. => Получаются треугольники, которые рисует игра.
+That makes a tool quick to write, and it is never out of step. => Поэтому инструмент пишется быстро и никогда не отстаёт.
+It is meant for those who build a game, its makers say, more than those who play it. => Он, говорят авторы, больше для тех, кто делает игру, чем для тех, кто в неё играет.
+And if you like to ask that way, Ruin answers, too. => А если вам нравится спрашивать так, Ruin тоже ответит.
+
+# 19-paint
+<i>Meanwhile,</i> elsewhere => <i>Тем временем</i> в другом месте
+the same button, another way => та же кнопка, но иначе
+<b>nothing</b>remembered => <b>ничего</b>в памяти
+frame => кадр
+Ruin: already painted => Ruin: уже готово
+In the plainest universe of all, a program just paints. => В самой простой из вселенных программа просто красит.
+The background, then the box, then the letters. => Фон, потом блок, потом буквы.
+And for the next frame, it wipes the screen, and paints it all again. => А для следующего кадра стирает экран и красит всё заново.
+It is simple. Nothing is remembered, so nothing can be out of date. => Это просто. Ничего не запоминают, значит, ничего и не устареет.
+Many games live here. Their world moves in every frame anyway. => Здесь живёт много игр. Их мир всё равно движется в каждом кадре.
+But when a page holds still, that is a lot of paint to change nothing. => Но когда страница неподвижна, это много краски, чтобы ничего не изменить.
+So Ruin remembers. => Поэтому Ruin помнит.
+
+# 15-tiles
+a button => кнопка
+Settings => Опции
+Sound => Звук
+<i>Meanwhile,</i> elsewhere => <i>Тем временем</i> в другом месте
+the same button, another way => та же кнопка, но иначе
+a box => блок
+a map => карта
+a tiger => тигр
+one tile, 4 pixels by 4 => одна плитка, 4 на 4 пикселя
+nothing to work out in here => тут считать нечего
+Change how the game looks, sounds and plays. => Настройте вид, звук и управление игры.
+Graphics => Графика
+Back => Назад
+measure the distance => измерить расстояние
+a word => слово
+copy letters off a sheet => скопировать буквы с листа
+a curve => кривая
+only then, use the curves => и лишь тогда брать кривые
+One more universe. Here, everything can be a curve. => Ещё одна вселенная. Здесь кривой может быть всё.
+This is Vello. It is made for shapes of every kind: => Это Vello. Он создан для фигур любого рода:
+a button, a map, a tiger. => кнопки, карты, тигра.
+It covers each outline in tiles, four pixels by four. => Он покрывает каждый контур плитками, четыре пикселя на четыре.
+Only the tiles along an edge need careful sums. => Аккуратный расчёт нужен только плиткам вдоль края.
+Between them, it simply fills. => Между ними он просто заливает.
+For a grand drawing that never stops changing, => Для большого рисунка, который всё время меняется,
+that is a fine place to live. => это прекрасное место для жизни.
+But most of a page is boxes and words. => Но страница — это в основном блоки и слова.
+So Ruin keeps a short way for each. => Поэтому у Ruin для каждого есть короткий путь.
+
+# 20-why
+Settings => Опции
+Sound => Звук
+boxes => блоки
+Change how the game looks, sounds and plays. => Настройте вид, звук и управление игры.
+Graphics => Графика
+Back => Назад
+words => слова
+nothing has moved => ничего не сдвинулось
+with a GPU => с GPU
+without one => без GPU
+Why this way? => Почему так?
+every universe has its reasons => у каждой вселенной свои причины
+So why does our button live the way it does? => Так почему же наша кнопка живёт именно так?
+Because pages are mostly boxes and words, and mostly, they hold still. => Потому что страницы — это в основном блоки и слова, и чаще всего они неподвижны.
+Because it should look the same with a GPU, or without one. => Потому что она должна выглядеть одинаково и с GPU, и без него.
+And because so many people can already write one. => И потому что очень многие уже умеют такую написать.
+It is only HTML and CSS. => Это всего лишь HTML и CSS.
+In other universes, other choices are the right ones. => В других вселенных верны другие решения.
+But this universe is called Ruin. => Но эта вселенная называется Ruin.
+
+# 16-world
+Mint => Мята
+Buy => Купить
+In a game’s <i>world</i> => В <i>мире</i> игры
+Tea shop => Чайная
+Ginger => Имбирь
+the camera => камера
+your screen => ваш экран
+the page, from the side => страница, сбоку
+inside => внутри
+outside => снаружи
+a picture of it => её картинка
+drawn for your pixels => нарисована для ваших пикселей
+what you see => что вы видите
+how far away it is => как далеко это
+its boxes => её блоки
+kept => на месте
+its letters => её буквы
+its pictures => её картинки
+where the camera is => где камера
+sent => отправлено
+a page you can walk up to => страница, к которой можно подойти
+In a game, a page can stand inside the world. => В игре страница может стоять прямо в мире.
+This shop is HTML and CSS, in a room made by Unreal Engine. => Эта лавка — HTML и CSS, в комнате, сделанной на Unreal Engine.
+The usual way is to take a picture of the page, => Обычно со страницы делают картинку
+and hang that in the room. => и вешают её в комнате.
+But a picture has only so many dots. => Но точек в картинке лишь столько, сколько есть.
+Walk up to it, and there they all are. => Подойдите ближе, и вот они все.
+So Ruin takes no picture. => Поэтому Ruin картинку не делает.
+It draws the page straight into the room. => Он рисует страницу прямо в комнате.
+From the camera, a line goes out through every pixel of your screen. => От камеры через каждый пиксель вашего экрана идёт линия.
+Where it meets the page, Ruin asks what it always asks: => Там, где она встречает страницу, Ruin спрашивает то же, что и всегда:
+inside the shape, or outside? => внутри фигуры или снаружи?
+So walk as close as you like. => Так что подходите как угодно близко.
+The edges are worked out again, for the pixels you have. => Края считаются заново, для тех пикселей, что у вас есть.
+Each pixel also knows how far away the room is. => Каждый пиксель знает и то, как далеко комната.
+If something stands in front, the page stays hidden behind it. => Если что-то стоит впереди, страница остаётся за ним.
+And here, a page can have depth of its own. => А ещё у страницы здесь может быть своя глубина.
+One line of CSS lifts a button off it, => Одна строка CSS приподнимает над ней кнопку,
+and another bends the whole page around you. => а другая изгибает всю страницу вокруг вас.
+When you look around, nothing on the page is sent again. => Когда вы оглядываетесь, ничего на странице не отправляют заново.
+All that changes is one small record: where the camera is. => Меняется только одна маленькая запись: где камера.
+So that is not a picture of a button, on a wall. => Так что это не картинка кнопки на стене.
+That is the button. => Это и есть кнопка.
+
+# 21-migrate
+Same page, <i>any screen</i> => Одна страница, <i>любой экран</i>
+desktop => компьютер
+browser => браузер
+phone => телефон
+the smallest get theirs compiled ahead => самые маленькие получают её уже собранной
+UI for games, apps and gadgets. => Интерфейсы для игр, приложений и гаджетов.
+Every frame of this film is a page drawn by Ruin. => Каждый кадр этого фильма — страница, нарисованная Ruin.
+And the same page goes almost anywhere: => И та же страница попадает почти куда угодно:
+to desktops, browsers, phones, game engines… => на компьютеры, в браузеры, телефоны, игровые движки…
+even a Game Boy Advance. => даже на Game Boy Advance.
+Hold on. => Погодите.
+This film… there is no video! => Этот фильм… здесь нет никакого видео!
+Ruin is drawing it, right now, as you watch! => Ruin рисует его прямо сейчас, пока вы смотрите!
+Extraordinary. => Поразительно.

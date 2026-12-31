@@ -1,0 +1,5 @@
+module CRuin [system] {
+    header "../../../../include/ruin.h"
+    link "ruin_capi"
+    export *
+}

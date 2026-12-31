@@ -1,0 +1,37 @@
+<!-- The top screen's far layer: the harbor at night. It's a little wider than the screen, as each eye sees it shifted. -->
+<style>
+  body { margin: 0; width: 416px; height: 240px; position: relative; overflow: hidden;
+    background: linear-gradient(#0a1030, #25306b 55%, #6a4f86 72%) }
+  div { position: absolute }
+  .star { width: 2px; height: 2px; border-radius: 1px; background: #dfe6ff }
+  .moon { left: 318px; top: 26px; width: 34px; height: 34px; border-radius: 17px; background: #f8efc8;
+    box-shadow: 0 0 22px 6px rgb(248 239 200 / .35) }
+  .far { left: -30px; top: 132px; width: 190px; height: 90px; border-radius: 50%; background: #1b2352 }
+  .near { left: 250px; top: 146px; width: 230px; height: 90px; border-radius: 50%; background: #141b42 }
+  .sea { left: 0; top: 176px; width: 416px; height: 64px; background: linear-gradient(#2a4a86, #101b42) }
+  .path { left: 322px; width: 26px; height: 2px; border-radius: 1px; background: #f8efc8 }
+  .tower { left: 58px; top: 82px; width: 14px; height: 58px; border-radius: 2px 2px 0 0;
+    background: linear-gradient(#e9dfd0 33%, #c8503c 33%, #c8503c 66%, #e9dfd0 66%) }
+  .lamp { left: 60px; top: 72px; width: 10px; height: 10px; border-radius: 3px; background: #ffd27a;
+    box-shadow: 0 0 18px 7px rgb(255 199 79 / .5) }
+</style>
+<body>
+  <div class="star" style="left: 30px; top: 52px"></div>
+  <div class="star" style="left: 92px; top: 40px"></div>
+  <div class="star" style="left: 137px; top: 14px"></div>
+  <div class="star" style="left: 201px; top: 33px"></div>
+  <div class="star" style="left: 262px; top: 17px"></div>
+  <div class="star" style="left: 287px; top: 58px"></div>
+  <div class="star" style="left: 366px; top: 44px"></div>
+  <div class="star" style="left: 402px; top: 66px"></div>
+  <div class="moon"></div>
+  <div class="far"></div>
+  <div class="tower"></div>
+  <div class="lamp"></div>
+  <div class="near"></div>
+  <div class="sea"></div>
+  <div class="path" style="top: 184px"></div>
+  <div class="path" style="top: 193px; margin-left: -5px; width: 34px; opacity: .7"></div>
+  <div class="path" style="top: 204px; margin-left: 4px; width: 20px; opacity: .5"></div>
+  <div class="path" style="top: 217px; margin-left: -2px; opacity: .3"></div>
+</body>

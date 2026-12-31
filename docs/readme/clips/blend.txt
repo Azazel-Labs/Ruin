@@ -1,0 +1,12 @@
+# Every blend mode side by side: the same glowing rings and letters drift over the same sunset in each tile,
+# mixed in by the tile's mix-blend-mode, so each mode is seen over the dark sea, the sun and the sky. A few tiles
+# are hovered on the way, and the clip ends where it began (two drifts of 4 seconds), so it loops.
+wait 1.2
+move 570 275 0.7
+wait 1.3
+move 350 585 0.8
+wait 1.2
+move 790 585 0.8
+wait 1.0
+leave
+wait 0.2

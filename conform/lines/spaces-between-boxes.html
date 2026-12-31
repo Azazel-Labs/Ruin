@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>White space between inline blocks</title>
+<style>
+body { margin: 0; width: 800px; font: 20px/1 Ahem; }
+.p { display: inline-block; width: 10px; height: 10px; background: teal; }
+button, input, textarea, select { font: 20px/1 Ahem; }
+</style>
+</head>
+<body>
+<style>.q{display:inline-block;width:30px;height:20px;background:teal}</style>
+<div id="a"><i class="q" id="a1"></i> <i class="q" id="a2"></i>
+<i class="q" id="a3"></i></div>
+<div id="b" style="width:80px"><i class="q" id="b1"></i> <i class="q" id="b2"></i> <i class="q" id="b3"></i></div>
+<div id="c" style="width:60px"><i class="q" id="c1"></i><i class="q" id="c2"></i><i class="q" id="c3"></i></div>
+<div id="d" style="width:70px;white-space:nowrap"><i class="q" id="d1"></i><i class="q" id="d2"></i><i class="q" id="d3"></i></div>
+<div id="e">X <span> <i class="q" id="e1"></i> </span> <i class="q" id="e2"></i></div>
+<div id="f" style="width:100px">XXX<i class="q" id="f1"></i>XXX</div>
+<div id="h" style="word-spacing:5px"><i class="q" id="h1"></i> <i class="q" id="h2"></i></div>
+<div id="j" style="letter-spacing:5px">XX<i class="q" id="j1"></i>X<i class="q" id="j2"></i></div>
+</body>
+</html>

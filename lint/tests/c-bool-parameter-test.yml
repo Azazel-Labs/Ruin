@@ -1,0 +1,11 @@
+id: c-bool-parameter
+valid:
+  - "RuinChange ruin_document_set_checked(RuinDocument* doc, RuinNode node, bool checked);"
+  - "RuinStatus ruin_document_show_perf_overlay(RuinDocument* doc, bool shown);"
+  - "RuinModelValue ruin_value_bool(bool on);"
+  - "RuinStatus ruin_view3d_end(RuinView3d* view, bool* out_changed);"
+  - "RuinStatus ruin_document_pad_button(RuinDocument* doc, uint32_t index, RuinPress press);"
+invalid:
+  - "RuinStatus ruin_document_pad_button(RuinDocument* doc, uint32_t index, bool down);"
+  - "RuinStatus ruin_document_set_loop(RuinDocument* doc, bool on, uint32_t times);"
+  - "static void press(bool down) { }"

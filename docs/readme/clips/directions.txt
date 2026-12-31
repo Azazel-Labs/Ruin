@@ -1,0 +1,16 @@
+# One stylesheet, both directions: the box flips the page to Arabic, right to left, and back.
+wait 1.0
+move #rtl 0.6
+wait 0.3
+click
+wait 1.4
+move "المميزة" 0.6
+wait 0.5
+move "رد" 0.6
+wait 0.8
+move #rtl 0.6
+wait 0.3
+click
+wait 1.0
+move "Starred" 0.5
+wait 0.8

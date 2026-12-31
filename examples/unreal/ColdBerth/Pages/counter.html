@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head>
+<title>What's printed on the counter, beside the lever and the button</title>
+<!-- 10 pixels to a centimetre. The kiosk (Source/ColdBerth/BerthKiosk.cpp) gives it `open`, `pad`, `at` (which of the two has
+     the focus: `lever`, `button` or neither), `deal` and `can`. The gamepad button shown is the one to press now: the way
+     there, and then what works it. -->
+<style>
+  :root { --lit: #7be9ff; --warm: #ffc861; }
+  html, body { margin: 0; height: 100%; background: transparent; }
+  body { font-family: "Inter", sans-serif; font-weight: 700; font-size: 40px; color: var(--lit); opacity: 0; transition: opacity .3s; }
+  body.open { opacity: 1; }
+  /* A dark plate each, so that it reads on lit metal. */
+  div { position: absolute; top: 25px; height: 180px; display: flex; flex-direction: column; justify-content: center; align-items: center;
+    gap: 8px; box-sizing: border-box; background: #020c10f2; border: 4px solid #6fdff044; transition: border-color .12s; }
+  div.on { border-color: var(--lit); }
+  #light { left: 285px; width: 175px; } #trade { left: 705px; width: 255px; }
+  .can { color: var(--warm); }
+  img { height: 100px; }
+  body:not(.pad) img, [hidden] { display: none; }
+</style>
+</head>
+<body data-class-open="open" data-class-pad="pad">
+  <div id="light" data-class-on="at == 'lever'">
+    <img src="pad:dpad-right" data-if="at == ''"><img src="pad:left-stick" data-if="at == 'lever'"><img src="pad:dpad-left" data-if="at == 'button'">
+    Light
+  </div>
+  <div id="trade" data-class-on="at == 'button'" data-class-can="can">
+    <img src="pad:dpad-right" data-if="at == 'lever'"><img src="pad:south" data-if="at == 'button' && can">
+    {{deal}}
+  </div>
+</body>
+</html>

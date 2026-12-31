@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Shrink-to-fit width, percentages and margins of inline blocks</title>
+<style>
+body { margin: 0; width: 800px; font: 20px/1 Ahem; }
+.p { display: inline-block; width: 10px; height: 10px; background: teal; }
+button, input, textarea, select { font: 20px/1 Ahem; }
+</style>
+</head>
+<body>
+<style>.b{display:inline-block}</style>
+<div id="a" style="width:100px"><div class="b" id="a1">XX XX XX</div></div>
+<div id="b" style="width:30px"><div class="b" id="b1">XX XX</div></div>
+<div id="c" style="width:200px"><div class="b" id="c1" style="width:50%">X</div><div class="b" id="c2" style="width:50%">X</div></div>
+<div id="d" style="width:200px"><div class="b" id="d1" style="margin:5px 10px -5px">X</div><i class="p" id="d2"></i></div>
+<div id="e" style="width:200px"><div class="b" id="e1" style="margin-left:-10px">X</div></div>
+<div id="f" style="width:200px"><div class="b" id="f1" style="min-width:60px;max-height:10px">X</div><i class="p" id="f2"></i></div>
+<div id="g" style="width:200px"><div class="b" id="g1" style="margin:0 auto">X</div></div>
+<div id="h" style="width:200px"><div class="b" id="h1"><div id="h2" style="width:50%">X</div>XXXX</div></div>
+</body>
+</html>

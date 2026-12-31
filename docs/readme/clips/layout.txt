@@ -1,0 +1,8 @@
+# The cards wrap as the page narrows to a phone's width and widens again.
+wait 0.6
+resize 620 440 1.4
+wait 0.5
+resize 360 440 1.2
+wait 0.9
+resize 960 440 1.8
+wait 0.6
