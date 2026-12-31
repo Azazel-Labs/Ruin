@@ -111,14 +111,14 @@ pub(super) fn descend(
     let path: &[&str] = match part {
         Part::Checkmark => {
             let mut one = Compound::default();
-            push(&mut one.attrs, is_switch());
+            one.attrs.push(is_switch());
             let not = Selector {
                 parts: vec![(one, Combinator::Descendant)],
                 specificity: 1 << 10,
                 element: PseudoElement::None,
                 part: Vec::new(),
             };
-            push(&mut control.logical, Logical::Not(vec![not]));
+            control.logical.push(Logical::Not(vec![not]));
             &["ruin-check"]
         }
         Part::PickerIcon => &["ruin-arrow"],
@@ -126,7 +126,7 @@ pub(super) fn descend(
         Part::SliderTrack => &["ruin-track"],
         Part::SliderFill => &["ruin-track", "ruin-fill"],
         Part::SliderThumb if switch => {
-            push(&mut control.attrs, is_switch());
+            control.attrs.push(is_switch());
             &["ruin-check"]
         }
         Part::SliderThumb => &["ruin-track", "ruin-thumb"],

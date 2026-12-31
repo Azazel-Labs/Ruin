@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 
 use crate::dom::{Atom, Atoms, ElementState, NodeId, NodeKind, Span, Tree, USERS};
 
+use crate::hash::{Packed, Rare};
 use crate::style::token::{Tok, Token, lowercase};
 
 mod control;
@@ -326,17 +327,17 @@ impl Pseudo {
 pub struct Compound {
     pub tag: Option<Atom>,
     pub id: Option<Atom>,
-    pub classes: Vec<Atom>,
-    pub attrs: Vec<AttrSel>,
+    pub classes: Packed<Atom, 2>,
+    pub attrs: Rare<AttrSel>,
     pub pseudos: Vec<Pseudo>,
     /// Logical pseudo-classes, whose selector subjects test this same element.
-    pub logical: Vec<Logical>,
+    pub logical: Rare<Logical>,
     /// Structural positions in a sibling list filtered by complex selectors.
-    pub filtered_nth: Vec<FilteredNth>,
+    pub filtered_nth: Rare<FilteredNth>,
     /// Inherited content-language and direction tests (`:lang()`, `:dir()`).
-    pub languages: Vec<Language>,
+    pub languages: Rare<Language>,
     /// `:has()` lists, tested from this element.
-    pub has: Vec<Has>,
+    pub has: Rare<Has>,
     /// Two distinct IDs in one compound cannot both match.
     pub impossible: bool,
 }
@@ -647,7 +648,7 @@ fn parse_any(
             }
             Tok::Delim('.') => match toks.get(i + 1).map(|t| t.tok) {
                 Some(Tok::Ident(name)) => {
-                    push(&mut cur.classes, atoms.intern(&crate::style::token::name_value(name)));
+                    cur.classes.push(atoms.intern(&crate::style::token::name_value(name)));
                     classes += 1;
                     i += 1;
                 }
@@ -750,7 +751,7 @@ fn parse_any(
                             ids += specificity >> 20;
                             classes += (specificity >> 10) & 1023;
                             types += specificity & 1023;
-                            push(&mut cur.logical, logic);
+                            cur.logical.push(logic);
                             i = close + 1;
                             cur_empty = false;
                             continue;
@@ -777,7 +778,7 @@ fn parse_any(
                             ids += specificity >> 20;
                             classes += (specificity >> 10) & 1023;
                             types += specificity & 1023;
-                            push(&mut cur.has, has);
+                            cur.has.push(has);
                             i = close + 1;
                             cur_empty = false;
                             continue;
@@ -785,14 +786,11 @@ fn parse_any(
                         if n == "lang" || n == "dir" {
                             let close = logical::close(toks, i + 1)?;
                             let args = &toks[i + 2..close];
-                            push(
-                                &mut cur.languages,
-                                if n == "lang" {
-                                    language::parse(args, *span, atoms)?
-                                } else {
-                                    language::parse_dir(args, *span, atoms)?
-                                },
-                            );
+                            cur.languages.push(if n == "lang" {
+                                language::parse(args, *span, atoms)?
+                            } else {
+                                language::parse_dir(args, *span, atoms)?
+                            });
                             classes += 1;
                             i = close + 1;
                             cur_empty = false;
@@ -917,7 +915,7 @@ fn parse_any(
                             } = filtered::parse(n, args, *span, atoms, depth, warnings)?;
                             if let Some(of) = filter {
                                 debug_assert!(!of_type);
-                                push(&mut cur.filtered_nth, FilteredNth { a, b, last, of });
+                                cur.filtered_nth.push(FilteredNth { a, b, last, of });
                                 ids += specificity >> 20;
                                 classes += (specificity >> 10) & 1023;
                                 types += specificity & 1023;
@@ -974,7 +972,7 @@ fn parse_any(
                     .position(|t| matches!(t.tok, Tok::RBracket))
                     .map(|p| i + p)
                     .ok_or_else(|| err(t.span, "`[` is never closed", None))?;
-                push(&mut cur.attrs, attribute(&toks[i + 1..close], t.span, atoms)?);
+                cur.attrs.push(attribute(&toks[i + 1..close], t.span, atoms)?);
                 classes += 1;
                 i = close;
             }

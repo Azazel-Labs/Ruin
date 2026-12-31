@@ -10,7 +10,7 @@ use std::any::Any;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::dom::{Atom, Atoms, Diagnostic, Severity, SourceId, Span};
-use crate::hash::{FastMap, FastSet, Few, Packed, SmallString};
+use crate::hash::{FastMap, FastSet, Few, Packed, Rare, SmallString};
 
 /// A type that a parsed page or sheet holds.
 pub(crate) trait Wire: Sized {
@@ -559,6 +559,16 @@ impl<T: Wire> Wire for Vec<T> {
             items.push(T::read(r)?);
         }
         Some(items)
+    }
+}
+
+impl<T: Wire> Wire for Rare<T> {
+    fn write(&self, w: &mut Writer<'_>) {
+        w.count(self.len() as u32);
+        self.iter().for_each(|v| v.write(w));
+    }
+    fn read(r: &mut Reader<'_>) -> Option<Self> {
+        Some(Vec::read(r)?.into())
     }
 }
 

@@ -1,6 +1,7 @@
 //! The property table: every property Ruin knows, its syntax and milestone, and the ones it never will.
 
 use super::*;
+use crate::hash::Names;
 
 /// A property Ruin knows.
 pub struct PropSpec {
@@ -1201,18 +1202,17 @@ pub const UNSUPPORTED: &[(&str, &str)] = &[(
 )];
 
 pub fn spec(name: &str) -> Option<&'static PropSpec> {
-    // Built once: a sheet looks up every declaration's name.
-    static INDEX: std::sync::OnceLock<crate::hash::FastMap<&'static str, &'static PropSpec>> =
-        std::sync::OnceLock::new();
-    let index = INDEX.get_or_init(|| {
-        let mut index = crate::hash::FastMap::default();
-        for p in PROPERTIES {
-            // The first entry of a name wins, as a search in order would find it.
-            index.entry(p.name).or_insert(p);
+    const NAMES: [&str; PROPERTIES.len()] = {
+        let mut names = [""; PROPERTIES.len()];
+        let mut i = 0;
+        while i < names.len() {
+            names[i] = PROPERTIES[i].name;
+            i += 1;
         }
-        index
-    });
-    index.get(name).copied()
+        names
+    };
+    static INDEX: Names<2048> = Names::new(&NAMES);
+    INDEX.find(name, |i| PROPERTIES[i].name).map(|i| &PROPERTIES[i])
 }
 
 /// Checks a property name: its spec, or why it can't be used.

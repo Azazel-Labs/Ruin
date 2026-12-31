@@ -6,8 +6,12 @@
 
 mod few;
 pub use few::Few;
+mod names;
+pub(crate) use names::Names;
 mod packed;
 pub use packed::Packed;
+mod rare;
+pub use rare::Rare;
 mod small_string;
 pub use small_string::SmallString;
 

@@ -210,7 +210,7 @@ pub(crate) fn active_type(toks: &[Token<'_>], atoms: &mut Atoms) -> Option<Vec<S
         out.push(Selector {
             parts: vec![(
                 Compound {
-                    attrs: vec![attribute(name, AttrOp::Includes(name_value(n).into_owned()))],
+                    attrs: vec![attribute(name, AttrOp::Includes(name_value(n).into_owned()))].into(),
                     ..Compound::default()
                 },
                 Combinator::Descendant,

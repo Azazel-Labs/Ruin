@@ -17,7 +17,6 @@ fn selectors_keep_no_room_to_spare() {
             assert_eq!(s.parts.capacity(), s.parts.len(), "{text}");
             for (c, _) in &s.parts {
                 let room = [
-                    (c.classes.capacity(), c.classes.len()),
                     (c.attrs.capacity(), c.attrs.len()),
                     (c.pseudos.capacity(), c.pseudos.len()),
                     (c.logical.capacity(), c.logical.len()),

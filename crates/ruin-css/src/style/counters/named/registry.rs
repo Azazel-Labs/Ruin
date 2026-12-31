@@ -3,7 +3,14 @@ use super::*;
 use crate::hash::FastMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Registry {
+pub(crate) enum Registry {
+    /// Only those CSS comes with, which are made as they're asked for.
+    Predefined,
+    /// Those and a page's own.
+    Page(Styles),
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Styles {
     names: FastMap<Arc<str>, usize>,
     definitions: Vec<Definition>,
     fallbacks: Vec<Target>,
@@ -29,31 +36,60 @@ impl Resolved {
         self.registry.format_id(self.id, value, self.rtl)
     }
     pub fn prefix(&self) -> &str {
-        &self.registry.definitions[self.id].prefix
+        &self.registry.definition(self.id).prefix
     }
     pub fn suffix(&self) -> &str {
-        &self.registry.definitions[self.id].suffix
+        &self.registry.definition(self.id).suffix
     }
 }
 impl Registry {
+    fn place(&self, name: &str) -> Option<usize> {
+        match self {
+            Registry::Predefined => predefined::place(name),
+            Registry::Page(own) => own.names.get(name).copied(),
+        }
+    }
+    fn definition(&self, id: usize) -> &Definition {
+        match self {
+            Registry::Predefined => predefined::definition(id),
+            Registry::Page(own) => &own.definitions[id],
+        }
+    }
+    /// What stands in for a value that a style has no text for.
+    fn fallback(&self, id: usize) -> Target {
+        match self {
+            Registry::Predefined => {
+                let named = predefined::place(&predefined::definition(id).fallback);
+                named.map_or(Target::Builtin(Style::Decimal), Target::Named)
+            }
+            Registry::Page(own) => own.fallbacks[id].clone(),
+        }
+    }
+    /// How many styles there are to try from one on, itself among them.
+    fn walk_limit(&self, id: usize) -> usize {
+        match self {
+            // None of them leads back to itself.
+            Registry::Predefined => predefined::COUNT,
+            Registry::Page(own) => own.walk_limits[id],
+        }
+    }
     fn format_id(&self, id: usize, value: i32, rtl: bool) -> String {
         let mut at = id;
         // Visit each reachable node at most once, even in a small cycle in a large registry.
-        for _ in 0..self.walk_limits[id] {
-            if let Some(text) = self.definitions[at].representation(value, rtl) {
+        for _ in 0..self.walk_limit(id) {
+            if let Some(text) = self.definition(at).representation(value, rtl) {
                 return text;
             }
-            match &self.fallbacks[at] {
-                Target::Named(next) => at = *next,
+            match self.fallback(at) {
+                Target::Named(next) => at = next,
                 Target::Builtin(style) => return style.format(value),
             }
         }
         value.to_string()
     }
     pub(super) fn format(&self, name: &str, value: i32) -> String {
-        self.names
-            .get(name)
-            .map_or_else(|| value.to_string(), |&id| self.format_id(id, value, false))
+        self.place(name)
+            .map_or_else(|| value.to_string(), |id| self.format_id(id, value, false))
     }
     pub(crate) fn for_sheets(
         sheets: &[crate::style::StyleSheet],
@@ -159,27 +195,26 @@ impl Registry {
         let definitions: Vec<_> = ready.into_iter().map(Option::unwrap).collect();
         let fallbacks: Vec<_> = definitions.iter().map(|d| target(&d.fallback)).collect();
         let walk_limits = walk_limits(&fallbacks);
-        Self {
+        Self::Page(Styles {
             names,
             definitions,
             fallbacks,
             walk_limits,
-        }
-    }
-    pub(super) fn style(self: &Arc<Self>, name: &str, rtl: bool) -> Option<Style> {
-        self.names.get(name).map(|&id| {
-            Style::Custom(Arc::new(Resolved {
-                registry: self.clone(),
-                id,
-                name: name.into(),
-                rtl,
-            }))
         })
     }
+    pub(super) fn style(self: &Arc<Self>, name: &str, rtl: bool) -> Option<Style> {
+        self.place(name).map(|id| self.style_at(id, name, rtl))
+    }
+    pub(super) fn style_at(self: &Arc<Self>, id: usize, name: &str, rtl: bool) -> Style {
+        Style::Custom(Arc::new(Resolved {
+            registry: self.clone(),
+            id,
+            name: name.into(),
+            rtl,
+        }))
+    }
     pub(super) fn suffix(&self, name: &str) -> &str {
-        self.names
-            .get(name)
-            .map_or(". ", |&id| self.definitions[id].suffix.as_ref())
+        self.place(name).map_or(". ", |id| self.definition(id).suffix.as_ref())
     }
     fn resolve(self: &Arc<Self>, style: &mut Style, rtl: bool) {
         let custom = matches!(style, Style::Custom(_));
@@ -208,7 +243,7 @@ impl Registry {
     fn needs_resolution(self: &Arc<Self>, style: &Style, rtl: bool) -> bool {
         match style {
             Style::Custom(resolved) => !Arc::ptr_eq(self, &resolved.registry) || rtl != resolved.rtl,
-            _ => style.name().is_some_and(|name| self.names.contains_key(name)),
+            _ => style.name().is_some_and(|name| self.place(name).is_some()),
         }
     }
     pub(crate) fn compute(self: &Arc<Self>, style: &mut crate::style::ComputedStyle) {
