@@ -3095,6 +3095,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ruin-charts"
+version = "0.222.0"
+dependencies = [
+ "ruin",
+]
+
+[[package]]
 name = "ruin-conform"
 version = "0.222.0"
 dependencies = [

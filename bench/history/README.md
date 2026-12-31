@@ -19,8 +19,10 @@ When a release is tagged `vX.Y.Z`, the [Bench workflow](../../.github/workflows/
 2. **video** (Linux): `--video`, untimed: every scene's first frames in Ruin, one after another, each under a
    caption naming it. Skipped when a later release is stored already, as only the newest release's video is kept.
 3. **store**: [store.py](store.py) writes the records, and the video if it's the newest release, to `bench-data`.
-   It rebuilds the index and the chart in the README and on the front page. This is the only job with write
-   access (`contents: write`). Every other job reads only.
+   It rebuilds the index, then runs [ruin-charts](src/main.rs) to generate the SVGs for the README and front
+   page. Ruin renders each at 2× on the CPU and checks the heading and the plotted points. A diagnostic
+   or a missing mark stops publication. This is the only job with write access (`contents: write`).
+   Every other job reads only.
 
 To measure an earlier release, or measure one again, dispatch the workflow with `ref` set to its tag and
 `store` ticked. Several tags, separated by spaces, are measured in parallel and stored together by the run's one
@@ -188,14 +190,15 @@ timed stages have none, and releases from before `Document::update_timings` have
 
 `bench-data` is a single commit, replaced on each store:
 
-- `frames.svg` and `completed.svg`, each with a `-dark.svg` version. [chart.py](chart.py) draws the median times
+- `frames.svg` and `completed.svg`, each with a `-dark.svg` version. [The charts](src/chart.rs) show the median times
   to prepare a frame and, separately, to finish drawing it in the 1× software suite. Each step right is one
   release measured on Linux x64, in version order, using the
   [history page's Every machine selection](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&measure=median_us).
   Each plot has a linear axis from zero to the limit at its top left. The number at its top right is the last
   release's median. Gaps mean a measurement is missing. New completed-frame scenes appear with their first
   results. To redraw the images from stored records, run
-  `python bench/history/store.py --data bench-data --migrate` in a checkout with the data branch in `bench-data/`.
+  `cargo run --locked -p ruin-charts -- bench-data` with the data branch in `bench-data/`. This reads
+  `index.json` and the records it names and writes only the four SVGs.
 - `index.json`: every version measured, oldest first, with its `records` (each one's platform, hardware key,
   file, harness, CPU, device label and type, and when it was measured) and `platforms` (each platform's first
   record on a GitHub-hosted runner, for Every machine and for pages from before setups); `setups`, every hardware

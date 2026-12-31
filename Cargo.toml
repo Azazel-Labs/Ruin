@@ -12,6 +12,7 @@ members = [
     "crates/ruin-capi/gen",
     "crates/ruin-emoji",
     "crates/ruin-app",
+    "bench/history",
     "conform",
     "xtask",
 ]

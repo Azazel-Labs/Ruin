@@ -8,8 +8,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-STORE = ROOT / "bench/history/store.py"
+STORE = Path(__file__).resolve().with_name("store.py")
 
 
 class Chart(unittest.TestCase):
@@ -65,6 +64,7 @@ class Chart(unittest.TestCase):
     def test_completed_frames_have_their_own_chart_and_scale(self):
         rows = [{"scene": "counter", "backend": lib, "complete_us": us, "completed": 120}
                 for lib, us in [("ruin-cpu", 37), ("rmlui-gl3", 14500), ("thorvg-sw", 65)]]
+        rows.append({"scene": "column", "backend": "ruin-cpu", "complete_us": 42, "completed": 0})
         self.store("0.1.0", {"ruin": 17}, software={
             "1x": {"results": rows},
             "2x": {"results": [{"scene": "column", "backend": "ruin-cpu", "complete_us": 999}]},
@@ -73,7 +73,7 @@ class Chart(unittest.TestCase):
             labels = [node.text for node in ET.parse(self.data / ("completed" + suffix)).findall("{*}text")]
             for label in ["One counter", "37 µs", "14.5 ms", "65 µs"]:
                 self.assertIn(label, labels)
-            for label in ["One column", "17 µs", "999 µs"]:
+            for label in ["One column", "17 µs", "42 µs", "999 µs"]:
                 self.assertNotIn(label, labels)
             self.assertNotIn("14.5 ms", (self.data / ("frames" + suffix)).read_text(encoding="utf-8"))
 

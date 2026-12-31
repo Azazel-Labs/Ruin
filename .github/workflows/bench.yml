@@ -543,6 +543,11 @@ jobs:
         with:
           persist-credentials: false
           path: harness
+      # Build once from the harness, before the step with the write token. A retry
+      # below draws again from the fresh index, including any concurrent store.
+      - name: Build the README chart generator
+        working-directory: harness
+        run: cargo build --locked -p ruin-charts
       # By pattern and merged, as download-artifact puts a lone artifact straight in `path`, not in a directory of
       # its own: every record's file name is its ref and platform, so they don't collide.
       - uses: actions/download-artifact@v8
@@ -592,7 +597,7 @@ jobs:
             records=()
             for record in ../records/record/*.json; do [ -f "$record" ] && records+=(--record "$record"); done
             for batch in ../batches/*.json; do [ -f "$batch" ] && records+=(--batch "$batch"); done
-            python3 ../harness/bench/history/store.py --data . "${video[@]}" "${records[@]}"
+            python3 ../harness/bench/history/store.py --data . --charts ../harness/target/debug/ruin-charts "${video[@]}" "${records[@]}"
             git add -A
             tree=$(git write-tree)
             commit=$(git commit-tree "$tree" -m "Record the bench results of Ruin $REFS")

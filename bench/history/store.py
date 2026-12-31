@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Adds a release's records to a checkout of the `bench-data` branch, with the scenes video if it's the newest
-release, and same-machine batches of commits (batch.py), and rewrites its index and the README's chart.
+release, and same-machine batches of commits (batch.py), and rebuilds its index and the README charts.
 
     python bench/history/store.py --data bench-data --record v0.98.0-linux-x64.json --record v0.98.0-windows-x64.json \
         [--video video/ [--video-version 0.98.0]] [--batch batch.json ...]
@@ -33,12 +33,12 @@ import argparse
 import json
 import re
 import shutil
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import chart  # noqa: E402
 import record as recorder  # noqa: E402
 
 SCHEMA = 1
@@ -266,6 +266,7 @@ def batches(data: Path) -> list:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--data", required=True, type=Path, help="the bench-data checkout")
+    p.add_argument("--charts", type=Path, help="prebuilt ruin-charts executable (otherwise run it with Cargo)")
     p.add_argument("--record", type=Path, action="append", default=[], help="a record.py record; repeat for each")
     p.add_argument("--batch", type=Path, action="append", default=[], help="a batch.py batch; repeat for each")
     p.add_argument("--video", type=Path, help="the --video output directory: scenes.mp4 and scenes.json")
@@ -322,7 +323,11 @@ def main() -> None:
             old.unlink()
     history = index(args.data)
     (args.data / "index.json").write_text(json.dumps(history, indent=1) + "\n", encoding="utf-8")
-    chart.write(args.data, history["versions"])
+    if args.charts:
+        subprocess.run([args.charts, args.data], check=True)
+    else:
+        subprocess.run(["cargo", "run", "--quiet", "--locked", "-p", "ruin-charts", "--", args.data.resolve()],
+                       cwd=Path(__file__).resolve().parents[2], check=True)
     (args.data / "README.md").write_text(README, encoding="utf-8")
 
 

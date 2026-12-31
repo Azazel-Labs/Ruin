@@ -455,6 +455,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
       # And the Rust of docs/binding.md, whose C is the c-api job's.
       - run: cargo test -p ruin --features wgpu,im,derive --test gpu_smoke --example bind_shop --locked -- --test-threads=1
+      - name: Draw and check the README charts with Ruin
+        run: |
+          cargo test -p ruin-charts --locked
+          python3 -B -m unittest discover -s bench/history -p test_chart.py
       - uses: actions/upload-artifact@v7
         if: always()
         with:
