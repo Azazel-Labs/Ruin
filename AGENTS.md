@@ -132,7 +132,7 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   C++, `scripts/lint.py` checks the form. It's not for what CSS Ruin
   doesn't support, which has its diagnostics, nor for a limit that's meant to stay: a plain comment says that.
   `python scripts/debt.py` lists them all with their age, beside skipped tests and silenced warnings, and Pages publishes the
-  list at https://azazel-labs.github.io/Ruin/debt/ on each push to main.
+  list at https://azazel-labs.github.io/Ruin/tech-debt/ on each push to main.
 - `bench/` is a workspace of its own: Dear ImGui and egui are its dependencies only, never the crates'. Its
   `--smoke` run prints allocations and bytes, which don't depend on the machine, so it's fine to run locally.
 - Timing and profiling run on CI runners, never on a developer machine. GitHub's have no real graphics card, so

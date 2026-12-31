@@ -10,10 +10,11 @@ what tends to hide one: TODO, FIXME, HACK and XXX in comments, `todo!()` and its
 failure is let through, and silenced warnings.
 
     python scripts/debt.py                # print the list
-    python scripts/debt.py --site FOLDER  # write it as FOLDER/debt/index.html, and as debt.json beside that
+    python scripts/debt.py --site FOLDER  # write it as FOLDER/tech-debt/index.html, and as debt.json beside that
 
-Pages does the second on each push to main (https://azazel-labs.github.io/Ruin/debt/), so the list is never committed. It
-says what's there and fails on none of it. A line's age is from `git blame`, which needs the repository's whole history.
+Pages does the second on each push to main (https://azazel-labs.github.io/Ruin/tech-debt/), so the list is never committed.
+The page was at debt/ once, which leads there. It says what's there and fails on none of it. A line's age is from `git blame`,
+which needs the repository's whole history.
 """
 import argparse, bisect, collections, concurrent.futures, datetime, html, json, os, pathlib, re, subprocess, sys
 
@@ -326,21 +327,43 @@ It's made again on each push to main, and is also here <a href="debt.json">as JS
 </html>
 """
 
+# At the page's old address, debt/. It keeps the part of the page that a link names.
+MOVED = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tech debt in Ruin's code</title>
+<link rel="canonical" href="https://azazel-labs.github.io/Ruin/tech-debt/">
+<script>location.replace("../tech-debt/" + location.search + location.hash)</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<p>This page is now at <a href="../tech-debt/">tech-debt/</a>.</p>
+</body>
+</html>
+"""
+
+
+def write(site, items, commit, now):
+    """The list on the site, as a page and as JSON, and what leads there from its old address."""
+    data = json.dumps({"commit": commit, "made": int(now), "items": items}, indent=1, ensure_ascii=False) + "\n"
+    for name, text in [("tech-debt", page(items, commit, now)), ("debt", MOVED)]:
+        folder = pathlib.Path(site, name)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "index.html").write_text(text, encoding="utf-8", newline="\n")
+        (folder / "debt.json").write_text(data, encoding="utf-8", newline="\n")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--site", metavar="FOLDER", help="write FOLDER/debt/index.html and debt.json")
+    parser.add_argument("--site", metavar="FOLDER", help="write FOLDER/tech-debt/index.html and debt.json")
     args = parser.parse_args()
     items, now = collect(), datetime.datetime.now(datetime.timezone.utc).timestamp()
     if not args.site:
         sys.stdout.reconfigure(encoding="utf-8")
         print(told(items, now))
         return
-    folder, commit = pathlib.Path(args.site, "debt"), git("rev-parse", "HEAD").strip()
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "index.html").write_text(page(items, commit, now), encoding="utf-8", newline="\n")
-    data = {"commit": commit, "made": int(now), "items": items}
-    (folder / "debt.json").write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    write(args.site, items, git("rev-parse", "HEAD").strip(), now)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 """Tests of scripts/debt.py, which lists the shortcuts the code admits to."""
+import json
 import pathlib
 import subprocess
 import tempfile
@@ -109,6 +110,14 @@ class Told(unittest.TestCase):
         self.assertIn("/blob/0123456789abcdef/a.rs#L3", page)
         self.assertIn("<summary>dead_code <span>1</span></summary>", page)
         self.assertIn("January 3, 1970", page)
+
+    def test_the_old_address_leads_to_the_page(self):
+        with tempfile.TemporaryDirectory() as site:
+            debt.write(site, self.items, "0123456789abcdef", 86400 * 2)
+            self.assertIn("a &lt;b&gt;", pathlib.Path(site, "tech-debt/index.html").read_text(encoding="utf-8"))
+            self.assertIn('"../tech-debt/" + location.search + location.hash', pathlib.Path(site, "debt/index.html").read_text(encoding="utf-8"))
+            for folder in ["tech-debt", "debt"]:
+                self.assertEqual(json.loads(pathlib.Path(site, folder, "debt.json").read_text(encoding="utf-8"))["items"], self.items)
 
 
 if __name__ == "__main__":
