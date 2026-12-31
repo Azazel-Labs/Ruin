@@ -950,7 +950,7 @@ impl Leaf {
             || !self.outdented()
                 && !content.runs.iter().any(grows)
                 && crate::text::breaks_as_one(&content.runs)
-                && (content.text.is_ascii() || !content.text.contains('\u{ad}'));
+                && (content.text.as_bytes().is_ascii() || !content.text.contains('\u{ad}'));
         if !plain || self.fit().is_some() {
             return None;
         }

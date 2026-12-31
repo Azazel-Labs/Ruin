@@ -590,6 +590,8 @@ pub struct Styles {
     /// Whether a style has a `content-visibility` other than `visible`, so that content may be left out of layout.
     /// Once set, it stays.
     pub skipping: bool,
+    /// Whether a style is a query container's, so that what a layout left has any to look for. Once set, it stays.
+    pub containing: bool,
     /// How deep the elements styled are in each other, at most: what calls itself for each level they are goes by it to
     /// have the stack it needs. It's as deep as they ever were, since they were last styled whole.
     #[doc(hidden)]
@@ -886,6 +888,8 @@ impl Styles {
     fn rare(&mut self, style: &ComputedStyle) -> u8 {
         let replaces = style.content.replacement().is_some();
         self.replacing |= replaces;
+        self.containing |=
+            style.container.kind != crate::style::container::ContainerKind::Normal || style.container.scroll;
         (u8::from(counted(style)) * COUNTED) | (u8::from(replaces) * REPLACES)
     }
 

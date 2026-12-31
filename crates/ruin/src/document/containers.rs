@@ -12,6 +12,10 @@ pub(crate) const PASSES: usize = 8;
 /// The query containers a layout left: every element with a box whose `container-type` isn't `normal`, with its
 /// content box's size and, when a rule asks, how it's scrolled and snapped to.
 pub(crate) fn of(styles: &Styles, layout: &LayoutResult, scrolling: Option<scroll_state::Scrolling<'_>>) -> Containers {
+    // Ruin's own controls have container units, so a page with them comes here each frame.
+    if !styles.containing {
+        return Containers::default();
+    }
     let mut containers: Containers = layout
         .boxes
         .iter()

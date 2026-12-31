@@ -735,10 +735,13 @@ impl<'a> Parser<'a> {
             self.problem(duplicate_attribute(&name), name_span, value_span);
             return true;
         }
-        attribute_problems(&name, &value, tag, |p| self.problem(p, name_span, value_span));
+        // As it's written, which nearly all are: a short one of its own is checked each time it's read as text.
+        let written = &self.text[value_span.start as usize..value_span.end as usize];
+        let given = if value == *written { written } else { value.as_str() };
+        attribute_problems(&name, given, tag, |p| self.problem(p, name_span, value_span));
         match &*name {
-            "id" => element.id = Some(self.atoms.intern(value.trim())),
-            "class" => element.classes = value.split_ascii_whitespace().map(|c| self.atoms.intern(c)).collect(),
+            "id" => element.id = Some(self.atoms.intern(given.trim())),
+            "class" => element.classes = given.split_ascii_whitespace().map(|c| self.atoms.intern(c)).collect(),
             _ => {}
         }
         element.attrs.push(Attr {
