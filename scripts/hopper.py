@@ -352,7 +352,9 @@ def checked_in(root):
 def back(root):
     """What was undone of what was checked in from here, the oldest first. A branch has what others lost too, once it has
     been rebased onto the hopper."""
-    here = [c for c in undone(root) if follows(root, c, "HEAD")]
+    # But for what a commit here brings back by hand.
+    by_hand = re.findall(rf"(?m)^{BACK_ON}: (\w+)", changes.git("log", "--format=%b", "origin/hopper..HEAD", root=root))
+    here = [c for c in undone(root) if c not in by_hand and follows(root, c, "HEAD")]
     known = checked_in(root)
     mine = [c for c in here if c in known]
     if others := [c for c in here if c not in known]:

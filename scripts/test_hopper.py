@@ -476,6 +476,16 @@ class Back(Repos):
                 self.checked()
                 self.step()
 
+    def test_what_was_brought_back_by_hand_is_left_as_it_is(self):
+        self.taken_off()
+        (off,) = hopper.undone(self.work)
+        self.git("fetch", "--quiet", "origin", "hopper:refs/remotes/origin/hopper")
+        self.git("rebase", "--quiet", "origin/hopper")
+        self.write("feature.txt", "mended")
+        by_hand = self.commit(f"A feature, mended\n\n{hopper.BACK_ON}: {off}")
+        self.assertEqual(self.lands(), by_hand)
+        self.assertEqual(hopper.undone(self.work), {})
+
     def test_each_that_was_undone_is_named(self):
         """The last one checked in stays, and gets to main."""
         self.write("bad.txt", "1\n")
