@@ -23,9 +23,9 @@ pub use imports::{Import, MOST_IMPORTS, Place};
 #[doc(hidden)]
 pub use inline::with_declaration;
 pub use numbers::{MOST_NUMBERS, NumberValue, ReadStyle};
-pub use shared::{SharedSheet, parse_sheet_in, parse_sheet_shared};
 #[doc(hidden)]
-pub use shared::{SheetText, read_sheet_in};
+pub use shared::read_sheet_in;
+pub use shared::{SharedSheet, parse_sheet_in, parse_sheet_shared};
 
 use crate::dom::{Atoms, Diagnostic, SourceId, Span};
 

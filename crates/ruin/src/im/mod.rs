@@ -452,7 +452,7 @@ impl Context {
             doc.remove(k)?;
         }
         doc.set_class(root, crate::components::ROOT_CLASS, true);
-        doc.set_built_in_stylesheet(crate::components::THEME_NAME, THEME);
+        doc.set_stylesheet(crate::components::THEME_NAME, THEME);
         doc.set_event_log(true);
         let root_slot = Slot {
             id: ROOT_SEED,

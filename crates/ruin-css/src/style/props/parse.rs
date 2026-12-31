@@ -98,7 +98,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(
                 out,
-                Decl::Navigation(side, crate::style::navigation::parse(i).ok_or(None)?.map(Box::new)),
+                Decl::Navigation(side, crate::style::navigation::parse(i).ok_or(None)?),
             );
         }
         "display" => match (lists::layout(i)?, clamp::legacy_box(i)) {
@@ -107,7 +107,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             _ => push(out, Decl::Display(lists::display(i)?)),
         },
         "list-style" => lists::shorthand(i, out)?,
-        "list-style-image" => push(out, Decl::ListStyleImage(take_image(i)?.ok_or(None)?.map(Box::new))),
+        "list-style-image" => push(out, Decl::ListStyleImage(take_image(i)?.ok_or(None)?)),
         "list-style-type" => push(out, Decl::ListStyleType(lists::kind(i)?)),
         "list-style-position" => push(
             out,
@@ -897,9 +897,9 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(
                 out,
                 if name == "fill" {
-                    Decl::Fill(Box::new(paint))
+                    Decl::Fill(paint)
                 } else {
-                    Decl::Stroke(Box::new(paint))
+                    Decl::Stroke(paint)
                 },
             );
         }
@@ -1467,7 +1467,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             } else {
                 Some((i.color().ok_or(None)?, i.color().ok_or(None)?))
             };
-            push(out, Decl::ScrollbarColor(colors.map(Box::new)))
+            push(out, Decl::ScrollbarColor(colors))
         }
         _ if font_details::parse(name, i, out)? => {}
         // Gap decorations, or nothing that's parsed here.

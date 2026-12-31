@@ -384,7 +384,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::ListStyleType(v) => s.list_style_type = v.clone(),
         Decl::ListStylePosition(v) => s.list_style_position = *v,
         Decl::ListStyleImage(v) => {
-            s.list_style_image = lists::computed_image(v.as_deref(), root.density, &s.length_ctx(root, viewport))
+            s.list_style_image = lists::computed_image(v, root.density, &s.length_ctx(root, viewport))
         }
         Decl::Quotes(v) => s.quotes = v.clone(),
         Decl::CounterSet(v) => crate::style::counters::Operations::edit(&mut s.counters, |ops| ops.set = v.clone()),
@@ -434,7 +434,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
                 border_image(s).source = v.as_ref().map(|v| v.picked(root.density));
             }
         }
-        Decl::BorderImageSlice(v, fill) => (border_image(s).slice, border_image(s).fill) = (**v, *fill),
+        Decl::BorderImageSlice(v, fill) => (border_image(s).slice, border_image(s).fill) = (*v, *fill),
         Decl::BorderImageWidth(v) => border_image(s).width = *v,
         Decl::BorderImageOutset(v) => border_image(s).outset = *v,
         Decl::BorderImageRepeat(v) => border_image(s).repeat = *v,
@@ -442,7 +442,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::PointerEvents(v) => s.pointer_events = *v,
         Decl::Navigation(side, v) => {
             s.navigation_inherit &= !(1 << side);
-            crate::style::navigation::set(&mut s.navigation, *side, v.as_deref().cloned());
+            crate::style::navigation::set(&mut s.navigation, *side, v.clone());
         }
         Decl::RubyPosition(v) => s.ruby.position = *v,
         Decl::RubyAlign(v) => s.ruby.align = *v,
@@ -475,11 +475,11 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::SpatialNavigationContain(v) => s.spatial.set_contains_navigation(*v),
         Decl::ScrollbarWidth(v) => s.scrollbar_width = *v,
         Decl::Overscroll(axis, v) => s.overscroll[*axis] = *v,
-        Decl::ScrollbarColor(v) => s.scrollbar_color = v.as_deref().copied(),
-        Decl::Fill(v) => Arc::make_mut(&mut s.svg).fill = (**v).clone(),
+        Decl::ScrollbarColor(v) => s.scrollbar_color = *v,
+        Decl::Fill(v) => Arc::make_mut(&mut s.svg).fill = v.clone(),
         Decl::FillRule(v) => Arc::make_mut(&mut s.svg).fill_rule = *v,
         Decl::FillOpacity(v) => Arc::make_mut(&mut s.svg).fill_opacity = *v,
-        Decl::Stroke(v) => Arc::make_mut(&mut s.svg).stroke = (**v).clone(),
+        Decl::Stroke(v) => Arc::make_mut(&mut s.svg).stroke = v.clone(),
         Decl::StopColor(v) => Arc::make_mut(&mut s.svg).stop_color = *v,
         Decl::StopOpacity(v) => Arc::make_mut(&mut s.svg).stop_opacity = *v,
         Decl::ClipRule(v) => Arc::make_mut(&mut s.svg).clip_rule = *v,

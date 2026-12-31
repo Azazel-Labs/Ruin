@@ -216,7 +216,7 @@ fn a_page_is_cooked_with_all_it_links_to() {
             let (sheet, _) = read_sheet_in(
                 cooked,
                 &import.place,
-                &crate::style::SheetText::whole(&css.as_str().into()),
+                &css,
                 SourceId(2),
                 0,
                 Origin::Author,

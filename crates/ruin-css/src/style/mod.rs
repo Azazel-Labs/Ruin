@@ -67,7 +67,7 @@ pub use sheet::{
     parse_sheet_shared, read_inline,
 };
 #[doc(hidden)]
-pub use sheet::{MOST_IMPORTS, MOST_NUMBERS, NumberValue, ReadStyle, SheetText, read_sheet_in, with_declaration};
+pub use sheet::{MOST_IMPORTS, MOST_NUMBERS, NumberValue, ReadStyle, read_sheet_in, with_declaration};
 
 use crate::dom::Status;
 use crate::dom::json;

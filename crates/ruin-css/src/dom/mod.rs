@@ -15,7 +15,7 @@ pub mod tree;
 pub use crate::hash::{Few, Packed, SmallString};
 pub use atom::{Atom, AtomMap, Atoms};
 pub use beside::{Beside, Rendered, Side};
-pub use diag::{Diagnostic, Severity, Source, SourceId, SourceText, Sources, Span};
+pub use diag::{Diagnostic, Severity, Source, SourceId, Sources, Span};
 pub use letter::{LETTER, LINE, Letter};
 pub use markup::{Markup, Status, StyleBlock, StyleLink, parse};
 pub use site::{CodeSite, SiteId};
