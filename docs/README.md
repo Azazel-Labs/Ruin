@@ -57,6 +57,7 @@ New to Ruin? [Getting started](start.md) takes you from an empty folder to a win
 
 ## How Ruin is made
 
+- [A map of the code](code-map.md): where things are, and what the words in it mean.
 - [Design](design.md): how it works inside, and why.
 - [What's left of CSS](css-backlog.md), and [of tables](tables-plan.md).
 - [Contributing](../CONTRIBUTING.md), and [the careful review](careful-review.md) before a release.

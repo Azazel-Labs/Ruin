@@ -2,6 +2,8 @@
 
 Ruin is a UI system written in HTML and CSS conventions for agents to author. [`docs/design.md`](docs/design.md)
 has the plan, the subset and the milestones; read it before changing what Ruin supports.
+[`docs/code-map.md`](docs/code-map.md) says where things are in the code and what its words mean (patch, splice, slide,
+resize, redraw); when you add a word like those, add it there.
 
 ## Keep the subset honest
 

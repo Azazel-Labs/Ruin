@@ -21,6 +21,8 @@ cargo run -p ruin --features cli --release -- view examples/input.html
 cargo run -p ruin --features cli --release -- playground
 ```
 
+[A map of the code](docs/code-map.md) says where things are, and what the words in it mean.
+
 ### The SDKs
 
 The samples for phones, watches, consoles, small chips and game engines need their platform's SDK. Only the ones you want
