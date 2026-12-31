@@ -34,9 +34,9 @@ Don't assume that CSS which works in a browser works here. Look it up, then let 
 
 ### Versions
 
-Install the new `ruin` command first. Run `ruin upgrade` in the project folder to preview changes to pages, styles and code, including [retired binding syntax](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/binding.md#upgrading-a-page). `ruin upgrade --write` applies the changes and lists places to review.
-
 Ruin releases often, and its API still changes between versions. The links below are to the newest code, on `main`, which may be ahead of the version you have. The `ruin` crate has a copy of this file (`llms.txt`, beside its `Cargo.toml`) whose links are to its own version. If yours has none, put the version's tag (such as `v0.218.0`) in place of `main` in a link.
+
+Install the new `ruin` command first. Run `ruin upgrade` in the project folder to preview changes to pages, styles and code, including [retired binding syntax](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/binding.md#upgrading-a-page). `ruin upgrade --write` applies the changes and lists places to review.
 
 ## Documentation
 
