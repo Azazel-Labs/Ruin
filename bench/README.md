@@ -21,6 +21,13 @@ each of two cores ([`history/two-cores.sh`](history/two-cores.sh)): sharing a co
 
 This is a workspace of its own, so these libraries never become dependencies of Ruin's crates.
 
+## Frame preparation
+
+The CPU time to prepare a frame and hand it to the GPU is measured separately from the time to
+[finish drawing it](#completed-rendering-and-the-software-fallback).
+
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;measure=median_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/frames-dark.svg"><img alt="Median CPU time to prepare a frame for Ruin, Dear ImGui and egui across Linux releases in seven scenes. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/frames.svg"></picture></a>
+
 | Scene | What changes each frame |
 |---|---|
 | Idle | Nothing, on a dashboard of 1,500 cards (about 10,500 Ruin nodes). |
@@ -118,8 +125,9 @@ reported as unavailable, with why, instead of failing the build. See
 
 The chart shows median time through completion at 1× on Linux x64. Ruin and ThorVG draw on the CPU.
 Dear ImGui and egui use wgpu on lavapipe, and RmlUi uses GL3 on llvmpipe. The CPU runs those graphics
-drivers too. These times describe the whole rendering path on that runner. Each plot starts at zero and
-has its own scale. A dash means the runner has no result for that scene.
+drivers too. These times describe the whole rendering path on that runner. Each row shares a linear scale
+from zero. Shaded insets repeat the fastest lines on a finer scale, also shared across the row. A dash
+means the runner has no result for that scene.
 
 <a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="Median completed frame times by Ruin release for Ruin, Dear ImGui, egui, RmlUi and ThorVG at 1× on Linux. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
 

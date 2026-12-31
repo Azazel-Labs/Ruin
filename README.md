@@ -849,17 +849,19 @@ words](https://github.com/Azazel-Labs/Ruin/blob/ratings/README.md).
 
 ## Fast and measured
 
-For each release, CI measures the CPU time to prepare a frame and hand it to the GPU. Ruin, Dear ImGui and
-egui run the same scenes on the same machine. Each plot starts at zero and has its own scale. Compare the
-latest times in **bold** across a row. The Linux runner's CPU can change between releases.
+How long does it take to finish drawing a frame? CI runs each scene on one Linux machine per release.
+Ruin and ThorVG draw directly on the CPU. Dear ImGui, egui and RmlUi use software graphics drivers on that
+CPU. ThorVG draws a layout placed by hand. The runner's CPU can change between releases.
 
-<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;measure=median_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/frames-dark.svg"><img alt="Median CPU time per frame for Ruin, Dear ImGui and egui across Linux releases in seven scenes. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/frames.svg"></picture></a>
+Read across a row to compare the latest medians in **microseconds**. All five plots start at zero and
+share a scale. The shaded boxes magnify the fastest lines. A dash means the scene has no result.
 
-Pick **Version** in the [performance history](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&measure=median_us#detail-title)
-to look up a release, or **Hardware** to compare releases on one setup.
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
 
-The [completed-frame benchmarks](bench/README.md#completed-rendering-and-the-software-fallback) also include
-RmlUi and ThorVG. They measure through the last pixel drawn, with a separate chart for those times.
+Pick **Version** in the [performance history](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title)
+to look up a release, or **Hardware** to compare releases on one setup. See
+[how each scene is measured](bench/README.md#completed-rendering-and-the-software-fallback) and the
+[CPU time to prepare a frame](bench/README.md#frame-preparation).
 
 ## Web standards
 

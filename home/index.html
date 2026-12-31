@@ -286,9 +286,9 @@ footer p { margin-top: 24px; font-size: 15px; color: #c9c1b3; }
 <section class="two">
   <div>
     <h2>Fast<i>.</i></h2>
-    <p>How much CPU time does it take to prepare a frame? For each release we run the same scenes in Ruin, Dear ImGui and egui on the same machine.</p>
-    <a class="frames" href="history/?setup=linux-x64@*&amp;measure=median_us"><img src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/frames.svg" width="960" height="807" loading="lazy" alt="Median CPU time per frame by release on Linux x64 for seven scenes. Lower is better."></a>
-    <p class="small">The runner’s CPU can change between releases. <a href="history/?setup=linux-x64@*&amp;measure=median_us#detail-title">Look up a version</a> or compare releases on one machine.</p>
+    <p>How long does it take to finish drawing a frame? Ruin and ThorVG draw directly on the CPU. Dear ImGui, egui and RmlUi use software graphics drivers on the same machine.</p>
+    <a class="frames" href="history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><img src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg" loading="lazy" alt="Median time to finish a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release on Linux x64. Lower is better."></a>
+    <p class="small">The runner’s CPU can change between releases. <a href="history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us#detail-title">Look up a version</a> or compare releases on one machine.</p>
   </div>
   <div>
     <h2>CSS you already know<i>.</i></h2>

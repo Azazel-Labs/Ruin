@@ -27,6 +27,49 @@ fn an_all_zero_series_still_has_a_scale_and_a_visible_point() {
 }
 
 #[test]
+fn five_libraries_share_one_linear_axis_and_the_fast_lines_keep_their_original_points() {
+    // The middle release is missing in one series. Both copies must keep the gap.
+    let releases: Vec<_> = (0..3)
+        .map(|i| {
+            let mut row = std::collections::BTreeMap::from([
+                ("ruin-cpu".into(), 10.),
+                ("imgui-wgpu".into(), 500.),
+                ("egui-wgpu".into(), 1000.),
+                ("rmlui-gl3".into(), 0.),
+                ("thorvg-sw".into(), 20.),
+            ]);
+            if i == 1 {
+                row.remove("ruin-cpu");
+            }
+            Release {
+                version: format!("0.219.{i}"),
+                cpu: String::new(),
+                changed: false,
+                prepare: Times::new(),
+                complete: Times::from([("hover".into(), row)]),
+            }
+        })
+        .collect();
+    for theme in [chart::LIGHT, chart::DARK] {
+        let chart = Chart::new(&releases, &chart::COMPLETE, theme);
+        verify("shared.svg", &chart).unwrap();
+        assert_eq!(chart.svg.matches("Zoom · 0–20 µs").count(), 2);
+        assert_eq!(chart.svg.matches("1,000 µs").count(), 2);
+        let points = &chart.points;
+        assert_eq!(points.len(), 14 + 5);
+        let (middle, top, zero) = (points[4].1, points[7].1, points[10].1);
+        assert!(zero > top);
+        assert_eq!(middle, (zero + top) / 2.);
+        // The full-scale points sit at 1% and 2% of the same height.
+        assert!((points[0].1 - (zero - (zero - top) * 0.01)).abs() < 1e-6);
+        assert!((points[13].1 - (zero - (zero - top) * 0.02)).abs() < 1e-6);
+        assert_eq!(points[0].0, points[2].0);
+        assert_eq!(points[1].0, points[3].0);
+        assert!(points[2].1 < points[0].1);
+    }
+}
+
+#[test]
 fn a_release_chart_survives_export_and_reopening_as_an_svg() {
     // Publish the original text labels so they remain selectable. Also check that
     // the self-contained version with outlined labels draws the same data.

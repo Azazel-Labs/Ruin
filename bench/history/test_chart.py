@@ -41,8 +41,8 @@ class Chart(unittest.TestCase):
             self.assertIn("Linux x64 · 3 releases", labels)
             self.assertIn("v0.220.0 · A & B", labels)
             self.assertEqual(labels["710 µs"].get("font-weight"), "700")
-            self.assertIn("1.25 ms", labels)
-            self.assertIn("4.2 ms", labels)
+            self.assertIn("1,250 µs", labels)
+            self.assertIn("4,200 µs", labels)
             paths = root.findall("{*}path")
             marks = [p for p in paths if "stroke-dasharray" in p.attrib]
             self.assertTrue(marks)
@@ -90,11 +90,11 @@ class Chart(unittest.TestCase):
         })
         for suffix in [".svg", "-dark.svg"]:
             labels = [node.text for node in ET.parse(self.data / ("completed" + suffix)).findall("{*}text")]
-            for label in ["One counter", "37 µs", "14.5 ms", "65 µs"]:
+            for label in ["One counter", "37 µs", "14,500 µs", "65 µs"]:
                 self.assertIn(label, labels)
             for label in ["One column", "17 µs", "42 µs", "999 µs"]:
                 self.assertNotIn(label, labels)
-            self.assertNotIn("14.5 ms", (self.data / ("frames" + suffix)).read_text(encoding="utf-8"))
+            self.assertNotIn("14,500 µs", (self.data / ("frames" + suffix)).read_text(encoding="utf-8"))
 
     def test_remeasurement_replaces_the_point(self):
         self.store("1.0.0", {"ruin": 13})
