@@ -7,6 +7,7 @@ use crate::dom::{Atom, NodeKind, SourceId, Span};
 use crate::hash::FastSet;
 use crate::style::Origin;
 use crate::style::selector::{Compound, Selector};
+use ruin_css::sort::Sort as _;
 
 /// Calls `each` with every compound of `s`, those in its `:is()`, `:not()`, `:has()` and `:nth-child(of)` too.
 fn compounds<'a>(s: &'a Selector, each: &mut impl FnMut(&'a Compound)) {
@@ -160,7 +161,7 @@ impl Document {
             .filter(|&&c| !on_page.iter().any(|&(p, _)| p == c))
             .map(|&c| self.atoms.name(c))
             .collect();
-        unused.sort_unstable();
+        unused.order();
         for (class, at) in on_page {
             let name = self.atoms.name(class);
             let Some((source, span)) = at.filter(|_| !in_rules.contains(&class) && !bound(name)) else {

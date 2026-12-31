@@ -1314,7 +1314,7 @@ fn draw_units(
     }
     added.clear();
     added.extend(index.node_texts.drain(sorted..));
-    added.sort_unstable();
+    added.order();
     added.dedup();
     for &e in added.iter() {
         let at = index.node_texts.partition_point(|&x| x < e);

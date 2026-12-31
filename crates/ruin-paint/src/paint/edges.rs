@@ -30,6 +30,7 @@ use curve::*;
 #[cfg(test)]
 pub(crate) use cut::CUT;
 pub use cut::Cut;
+use ruin_css::sort::Sort as _;
 
 /// A program's stops: two floats each, as the GPU renderer's stops buffer holds them. Integers (offsets, counts,
 /// flags) are whole floats, exact below 2^24.
@@ -289,13 +290,13 @@ impl PathProgram {
             // Bands between the levels the boxes start and end at, each across the spans the boxes there cover.
             levels.clear();
             levels.extend(boxes.iter().flat_map(|b| [b[1], b[3]]));
-            levels.sort_by(f32::total_cmp);
+            levels.order_by(f32::total_cmp);
             levels.dedup();
             for w in levels.windows(2) {
                 let (y0, y1) = (w[0], w[1]);
                 spans.clear();
                 spans.extend(boxes.iter().filter(|b| b[1] <= y0 && b[3] >= y1).map(|b| [b[0], b[2]]));
-                spans.sort_by(|p, q| p[0].total_cmp(&q[0]));
+                spans.order_by(|p, q| p[0].total_cmp(&q[0]));
                 let mut run: Option<[f32; 2]> = None;
                 for &s in &spans {
                     run = match run {

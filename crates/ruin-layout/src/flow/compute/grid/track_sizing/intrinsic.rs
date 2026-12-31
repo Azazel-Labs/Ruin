@@ -1,6 +1,7 @@
 //! Resolving intrinsic track sizes: distributing items' contributions to base sizes and growth limits.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// Whether a track:
 ///   - has an Auto MIN track sizing function
@@ -52,7 +53,7 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
         }
     }
     if needs_sort {
-        items[..non_flex_item_count].sort_by_key(|item| item.span(axis));
+        items[..non_flex_item_count].order_by_key(|item| item.span(axis));
     }
     let items = items.as_mut_slice();
 

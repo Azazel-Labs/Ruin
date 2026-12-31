@@ -2,6 +2,7 @@
 
 use super::raised::Raised;
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// The font metrics (as fractions of the font size) and edges an inline element's line fragments are measured
 /// with.
@@ -220,7 +221,7 @@ impl Builder<'_> {
                 }
             }
         }
-        inner.sort_by_key(|(at, _)| *at);
+        inner.order_by_key(|(at, _)| *at);
         inner
     }
 

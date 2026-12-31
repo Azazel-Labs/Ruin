@@ -419,7 +419,7 @@ impl fmt::Debug for Model {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let names = self.shared.names.borrow();
         let mut names: Vec<&String> = names.names().collect();
-        names.sort();
+        names.sort_unstable();
         f.debug_struct("Model").field("names", &names).finish_non_exhaustive()
     }
 }

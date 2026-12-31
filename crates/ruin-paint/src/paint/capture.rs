@@ -13,6 +13,7 @@ mod list;
 #[doc(hidden)]
 pub mod set;
 
+use ruin_css::sort::Sort as _;
 use std::sync::Mutex;
 
 use super::*;
@@ -161,7 +162,7 @@ impl RecordedGlyphs {
 
     fn write(&self, w: &mut Writer) {
         let mut keys: Vec<_> = self.outlines.keys().copied().collect();
-        keys.sort_unstable();
+        keys.order();
         w.len(keys.len());
         for key in keys {
             w.u32(key.0);
@@ -192,7 +193,7 @@ impl RecordedGlyphs {
             }
         }
         let mut keys: Vec<_> = self.colors.keys().copied().collect();
-        keys.sort_unstable();
+        keys.order();
         w.len(keys.len());
         for key in keys {
             let p = &self.colors[&key];

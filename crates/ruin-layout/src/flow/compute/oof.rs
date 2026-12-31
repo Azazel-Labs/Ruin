@@ -18,6 +18,7 @@ use crate::flow::tree::{
 use crate::flow::util::sys::{Vec, f32_max};
 use crate::flow::util::{MaybeMath, MaybeResolve, ResolveOrZero};
 use crate::flow::{AxisStaticEdge, BoxSizing, Direction};
+use ruin_css::sort::Sort as _;
 
 use super::common::sizing_keyword::resolve_absolute_sizing_keywords;
 
@@ -565,7 +566,7 @@ pub(crate) fn layout_oof_box<Tree: LayoutContainingBlock>(
                                 (i, room.end - room.start, p.fits())
                             })
                             .collect();
-                        tried.sort_by(|a, b| b.1.total_cmp(&a.1));
+                        tried.order_by(|a, b| b.1.total_cmp(&a.1));
                         tried.into_iter().find(|t| t.2).map(|t| t.0)
                     }
                 };

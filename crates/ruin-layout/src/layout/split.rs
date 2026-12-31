@@ -8,6 +8,7 @@
 
 use super::inline_builder::Cut;
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// How a run comes by a node.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -544,7 +545,7 @@ impl InlineText {
             self.spans.extend_from_slice(&b.spans);
             return;
         }
-        b.cuts.sort_unstable_by_key(|c| c.span);
+        b.cuts.order_by_key(|c| c.span);
         let mut cuts = b.cuts.iter().peekable();
         for (i, s) in b.spans.iter().enumerate() {
             self.spans.push(s.clone());

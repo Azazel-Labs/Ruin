@@ -1,5 +1,6 @@
 //! The page's end: what changed since the last look, by comparing the nodes the tree says were touched.
 
+use ruin_css::sort::Sort as _;
 use std::ops::Range;
 
 use crate::document::{AccessAction, Document, KeyOutcome, User};
@@ -382,7 +383,7 @@ impl Source {
             );
             self.sent.get_mut(&parent).expect("a sent node").children = want;
         }
-        gone.sort_unstable();
+        gone.order();
         for (child, parent) in gone {
             // One that's elsewhere now was moved there.
             if let Some(s) = self.sent.get(&child).filter(|c| c.parent == Some(parent)) {

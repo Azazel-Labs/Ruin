@@ -3,8 +3,9 @@
 xtask = "run --quiet --package xtask --"
 # Ruin's C API as a shared library alone, for a game to ship. It's faster than what `cargo build` makes, as Cargo
 # doesn't optimize across crates for a package that it makes a Rust library of too. On Linux it's also 7% smaller, on Windows
-# as big. In target/release.
-library = ["rustc", "--release", "-p", "ruin-capi", "--lib", "--crate-type", "cdylib", "--config", "profile.release.lto='fat'"]
+# as big. In target/release. Rust's own linker on Linux keeps one copy of functions that came out the same (`--icf`), as
+# Windows' does by itself.
+library = ["rustc", "--release", "-p", "ruin-capi", "--lib", "--crate-type", "cdylib", "--config", "profile.release.lto='fat'", "--config", "target.'cfg(all(target_os = \"linux\", target_env = \"gnu\", target_arch = \"x86_64\"))'.rustflags=['-Clink-arg=-Wl,--icf=all']"]
 
 # The playground's web build (ruin-web) uses WebAssembly's 128-bit SIMD, which every current browser has.
 [target.wasm32-unknown-unknown]

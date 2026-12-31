@@ -5,6 +5,7 @@ mod intrinsic;
 
 use flexible::*;
 use intrinsic::*;
+use ruin_css::sort::Sort as _;
 
 use super::types::{GridItem, GridTrack, TrackCounts};
 use crate::flow::CompactLength;
@@ -530,7 +531,7 @@ pub(super) fn resolve_item_baselines(
         .iter_mut()
         .filter(|item| item.takes_part(AbstractAxis::Block))
         .collect();
-    items.sort_by_key(|item| item.placement(AbstractAxis::Block).start);
+    items.order_by_key(|item| item.placement(AbstractAxis::Block).start);
 
     // Iterate over grid rows
     let mut remaining_items = &mut items[0..];

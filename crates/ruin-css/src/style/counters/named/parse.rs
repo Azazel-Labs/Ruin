@@ -1,6 +1,7 @@
 //! Counter-style descriptors parse independently; invalid repetitions preserve the last valid value.
 use super::*;
 use crate::dom::{Diagnostic, SourceId, Span};
+use crate::sort::Sort as _;
 use crate::style::{
     token::{Tok, Token, lowercase, name_value, unescape},
     values::Input,
@@ -194,7 +195,7 @@ fn descriptor(name: &str, i: &mut Input<'_, '_>, out: &mut Descriptors) -> Resul
                         break;
                     }
                 }
-                ranges.sort_unstable();
+                ranges.order();
                 let mut merged: Vec<(i32, i32)> = Vec::new();
                 for (lo, hi) in ranges {
                     if let Some(last) = merged.last_mut()

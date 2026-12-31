@@ -1387,7 +1387,7 @@ impl<'a> Lanes<'a> {
         }
         for track in &mut tracks {
             // Only an item put in room left behind is out of order.
-            track.sort_by(|&a, &b| self.placed[a].at.total_cmp(&self.placed[b].at));
+            track.order_by(|&a, &b| self.placed[a].at.total_cmp(&self.placed[b].at));
             for pair in track.windows(2) {
                 let before = self.placed[pair[1]].at - self.gap;
                 rooms[pair[0]] = f32_min(rooms[pair[0]], before);

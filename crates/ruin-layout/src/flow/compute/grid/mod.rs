@@ -20,6 +20,7 @@ use alignment::{align_and_position_item, align_tracks};
 use explicit_grid::{AutoRepeatStrategy, compute_explicit_grid_size_in_axis, initialize_grid_tracks};
 use implicit_grid::compute_grid_size_estimate;
 use placement::{ItemPlacement, place_grid_items};
+use ruin_css::sort::Sort as _;
 use subgrid::{Placed, Subgrids, used_gap};
 use track_sizing::{
     determine_if_item_crosses_flexible_or_intrinsic_tracks, resolve_item_baselines, resolve_item_track_indexes,
@@ -1133,7 +1134,7 @@ fn gather_items<Tree: LayoutGridContainer>(
         .any(|item| tree.get_grid_child_style(item.node).order() != 0)
     {
         let mut paired: Vec<_> = items.drain(..).zip(placements.drain(..)).collect();
-        paired.sort_by_key(|(item, _)| tree.get_grid_child_style(item.node).order());
+        paired.order_by_key(|(item, _)| tree.get_grid_child_style(item.node).order());
         for (item, placement) in paired {
             items.push(item);
             placements.push(placement);

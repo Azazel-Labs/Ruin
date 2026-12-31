@@ -386,7 +386,7 @@ mod tests {
         for n in [0, 1, 2, 7, 500] {
             for mut items in [near(n), far(n), back(n)] {
                 let mut sorted = items.clone();
-                sorted.sort_unstable();
+                sorted.order();
                 super::sort_near(&mut items);
                 assert_eq!(items, sorted);
             }

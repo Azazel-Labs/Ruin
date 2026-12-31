@@ -2,6 +2,7 @@
 //! [`Skips`](crate::style::computed::Skips)).
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// Has a box whose content is left out (see [`Skips`](crate::style::computed::Skips)) laid out as size containment
 /// has it: as big as its style says its content is, or as its content was.
@@ -53,7 +54,7 @@ impl Built {
             })
             .map(|&n| (tree.ancestors(n).count(), n))
             .collect();
-        out.sort_unstable();
+        out.order();
         out.dedup();
         let mut inside = Vec::new();
         out.into_iter()

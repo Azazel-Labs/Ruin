@@ -1,6 +1,7 @@
 //! Where a glyph's ink crosses a band across it: the gaps an underline or overline leaves for descenders and
 //! accents (CSS `text-decoration-skip-ink`). Found from the outline once for each glyph and band, and cached.
 
+use ruin_css::sort::Sort as _;
 use std::sync::Arc;
 
 use crate::text::{FontId, OutlineSegment, TextEngine};
@@ -64,7 +65,7 @@ pub fn crossings(outline: &[Vec<OutlineSegment>], lo: f32, hi: f32, out: &mut Ve
                 hits.push((a[0] + t * (b[0] - a[0]), if y1 > y0 { 1 } else { -1 }));
             }
         }
-        hits.sort_by(|p, q| p.0.total_cmp(&q.0));
+        hits.order_by(|p, q| p.0.total_cmp(&q.0));
         let mut winding = 0;
         for w in hits.windows(2) {
             winding += w[0].1;
@@ -73,7 +74,7 @@ pub fn crossings(outline: &[Vec<OutlineSegment>], lo: f32, hi: f32, out: &mut Ve
             }
         }
     }
-    out.sort_by(|p, q| p[0].total_cmp(&q[0]));
+    out.order_by(|p, q| p[0].total_cmp(&q[0]));
     let mut merged: Vec<[f32; 2]> = Vec::with_capacity(out.len());
     for &[x0, x1] in out.iter() {
         match merged.last_mut() {

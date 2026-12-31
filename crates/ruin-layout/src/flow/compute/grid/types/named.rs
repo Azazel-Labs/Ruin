@@ -5,6 +5,7 @@ use crate::flow::{
     GridPlacement, Line, NonNamedGridPlacement, RepetitionCount,
 };
 use core::{borrow::Borrow, cmp::Ordering, fmt::Debug};
+use ruin_css::sort::Sort as _;
 
 use super::{GridLine, MAX_GRID_TRACKS, OriginZeroLine};
 use crate::flow::geometry::AbsoluteAxis;
@@ -564,7 +565,7 @@ impl<S: CheapCloneStr> NamedLineResolver<S> {
         }
         // The maps are in no order: the same names have to be the same list each time.
         for names in &mut names {
-            names.sort_unstable_by(|a, b| a.as_ref().cmp(b.as_ref()));
+            names.order_by(|a, b| a.as_ref().cmp(b.as_ref()));
             names.dedup();
         }
         names
@@ -627,7 +628,7 @@ impl<S: CheapCloneStr> NamedLineResolver<S> {
 
         // Stable sort by line number preserves the source order of names within each line
         let mut sorted_pairs: Vec<&(u32, S)> = pairs.iter().collect();
-        sorted_pairs.sort_by_key(|(line, _)| *line);
+        sorted_pairs.order_by_key(|(line, _)| *line);
 
         let line_count = explicit_track_count as usize + 1;
         let mut line_names = GridLineNames::with_capacity(sorted_pairs.len(), line_count + 1);

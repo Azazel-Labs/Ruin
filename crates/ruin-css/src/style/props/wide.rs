@@ -1,6 +1,7 @@
 //! CSS-wide keywords: expand shorthands once, then copy one computed property.
 
 use super::*;
+use crate::sort::Sort as _;
 use std::sync::LazyLock;
 
 /// These copies resolve lengths that ordinary computed styles leave relative until layout or paint.
@@ -94,7 +95,7 @@ fn all_longhands() -> &'static [&'static str] {
                 .then_some(name)
             })
             .collect();
-        names.sort_unstable();
+        names.order();
         names.dedup();
         names
     });

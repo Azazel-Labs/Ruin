@@ -304,7 +304,7 @@ fn palette(pixels: &[[u8; 3]]) -> (Vec<[u8; 3]>, Vec<u8>) {
         *counts.entry(hundredths(*p)).or_default() += 1;
     }
     let mut colors: Vec<([u8; 3], u32)> = counts.into_iter().collect();
-    colors.sort_unstable();
+    colors.order();
     // Boxes of colors, the one that says most about the picture halved until there are enough.
     let mut boxes: Vec<Vec<([u8; 3], u32)>> = Vec::new();
     if colors.len() <= 256 {

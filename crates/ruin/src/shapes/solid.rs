@@ -351,7 +351,7 @@ fn unite(lines: &[Vec<P>], rule: FillRule, work: &mut Work) -> Option<Vec<Vec<P>
             }
         }
     }
-    edge.sort_unstable();
+    edge.order();
     edge.dedup();
 
     let mut from: Vec<Vec<usize>> = vec![Vec::new(); points.len()];

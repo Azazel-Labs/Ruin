@@ -4,6 +4,7 @@
 
 mod unheard;
 
+use ruin_css::sort::Sort as _;
 use std::sync::Arc;
 
 use crate::document::Document;
@@ -172,7 +173,7 @@ impl Document {
                 );
             }
             let mut grid: Vec<&str> = names.grid.iter().map(|g| &**g).collect();
-            grid.sort_unstable();
+            grid.order();
             grid.dedup();
             for u in names.grid_lines.iter().filter(|u| !names.has_line(&u.name)) {
                 if names.grid_unknown {

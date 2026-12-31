@@ -3,6 +3,7 @@
 use super::*;
 use crate::style::HighlightStyle;
 use crate::style::transition::AnimatedValue;
+use ruin_css::sort::Sort as _;
 
 /// How far a host moves a box, as CSS's `translate` property with lengths and percentages: pixels, plus shares of
 /// the box's own width and height. Painted alone, with nothing restyled or laid out (see
@@ -935,7 +936,7 @@ pub(crate) fn attach_tracks(
         now.iter()
             .filter_map(|&(c, k)| (old_tracks.get(k as usize) != list.tracks.get(k as usize)).then_some(c as usize)),
     );
-    now.sort_unstable();
+    now.order();
     now.dedup();
     if old_track_count != list.tracks.len() {
         // Linked binding records follow the tracks, so their addresses change with the track count.

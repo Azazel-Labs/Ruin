@@ -5,6 +5,7 @@
 use super::*;
 use crate::paint::edges::{self, PathProgram};
 use crate::paint::{ClipOp, ClipPart, CutEdge, ExactShape};
+use ruin_css::sort::Sort as _;
 
 /// The most edges a polygon covered from its points has: one with more is covered from its edges.
 pub const MAX_EXACT_EDGES: usize = 16;
@@ -636,7 +637,7 @@ fn polygons_interior(parts: &[ExactPart], xf: &Xf, y: usize, reg: Region) -> Opt
             reached.push((from.max(reg.x0), to.min(reg.x1)));
         }
     }
-    reached.sort_unstable();
+    reached.order();
     let mut best = (0, 0);
     let mut at = reg.x0;
     let gap = |a: usize, b: usize, best: &mut (usize, usize)| {

@@ -4,6 +4,7 @@
 //! lines it's on.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 use std::collections::BTreeSet;
 
 /// The colors a text's highlights give its glyphs: from which byte on, and up to the next's.
@@ -18,7 +19,7 @@ impl Inks {
             edges.push((h.range.start, true, k));
             edges.push((h.range.end, false, k));
         }
-        edges.sort_unstable();
+        edges.order();
         let mut on = BTreeSet::new();
         let at_one_byte = edges.chunk_by(|a, b| a.0 == b.0).map(|edges| {
             for &(_, starts, k) in edges {

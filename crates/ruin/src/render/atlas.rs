@@ -3,6 +3,7 @@
 use super::letters::Letters;
 use super::*;
 use crate::paint::edges::TileCover;
+use ruin_css::sort::Sort as _;
 
 /// Where a glyph's mask is in the atlas, in the forms instances take it: worked out once when the mask is put in,
 /// rather than for every glyph drawn with it.
@@ -544,7 +545,7 @@ impl Packer {
             .filter(|&at| self.head(at) == at)
             .filter_map(|at| Some((cost(&self.pages[at]).filter(|&c| c > 0)?, at)))
             .collect();
-        old.sort_unstable();
+        old.order();
         let mut evicted = 0;
         for &(_, head) in &old {
             if free >= self.pages.len() / 4 {

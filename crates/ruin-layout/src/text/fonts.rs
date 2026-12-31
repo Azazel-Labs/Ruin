@@ -6,6 +6,7 @@ use crate::style::computed::{FontStyle, StyleSynthesis};
 use crate::style::font_face::FontFaceRule;
 use glyphux_gpu::glyphux::io::font::FontMetrics;
 use ruin_css::Change;
+use ruin_css::sort::Sort as _;
 
 /// The size installed fonts that draw each size its own way are drawn for, at any size: the body text of a phone's
 /// apps. Such a font may start out drawn for headings, as Apple's do, whose thin strokes are lost in text.
@@ -106,7 +107,7 @@ impl TextEngine {
         ShapingFont::new(u32::MAX, data.clone(), 0)?;
         let ranges = (!ranges.is_empty()).then(|| {
             let mut r: Vec<(u32, u32)> = ranges.iter().map(|&(a, b)| (a.min(b), a.max(b))).collect();
-            r.sort_unstable();
+            r.order();
             let mut merged: Vec<(u32, u32)> = Vec::with_capacity(r.len());
             for (lo, hi) in r {
                 match merged.last_mut() {

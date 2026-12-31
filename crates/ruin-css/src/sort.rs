@@ -17,6 +17,11 @@ pub trait Sort<T> {
 
     /// `sort_by_key`: what's equal stays in the order it was in.
     fn order_by_key<K: Ord>(&mut self, key: impl FnMut(&T) -> K);
+
+    /// `sort`, for lists of pairs and the like: a list of plain numbers has the standard library's.
+    fn order(&mut self)
+    where
+        T: Ord;
 }
 
 impl<T> Sort<T> for [T] {
@@ -46,6 +51,14 @@ impl<T> Sort<T> for [T] {
     #[inline]
     fn order_by_key<K: Ord>(&mut self, mut key: impl FnMut(&T) -> K) {
         self.order_by(|a, b| key(a).cmp(&key(b)));
+    }
+
+    #[inline]
+    fn order(&mut self)
+    where
+        T: Ord,
+    {
+        self.order_by(T::cmp);
     }
 }
 

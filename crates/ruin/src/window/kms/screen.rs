@@ -1,6 +1,7 @@
 //! The screen, through the kernel's display interface (DRM/KMS): the card and connector it's on, its resolution, and
 //! two buffers in memory, one shown while the other's drawn on.
 
+use ruin_css::sort::Sort as _;
 use std::io::{self, ErrorKind};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
@@ -326,7 +327,7 @@ fn cards() -> Result<Vec<PathBuf>, String> {
         .flatten()
         .filter_map(|entry| Some((number(&entry.path())?, entry.path())))
         .collect();
-    cards.sort();
+    cards.order();
     Ok(cards.into_iter().map(|(_, path)| path).collect())
 }
 

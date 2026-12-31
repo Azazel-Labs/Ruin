@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::style::values::LengthAuto;
+use ruin_css::sort::Sort as _;
 
 /// A part of a text: the fragments of inline elements that are over the parts before it, then its glyphs.
 #[derive(Default)]
@@ -76,7 +77,7 @@ impl Builder<'_> {
                 }
             }
         }
-        all.sort_unstable();
+        all.order();
         let mut parts = vec![Part::default()];
         let mut from = (0, 0);
         for (n, start, k) in all {

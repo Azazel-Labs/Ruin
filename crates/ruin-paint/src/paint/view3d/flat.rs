@@ -10,6 +10,7 @@
 //! and `V`. A line's vertex carries its segment's other end and the point beyond its own end, so the vertex
 //! stage can widen it on screen, join it to the next and fit its dashes; it's drawn as a quad.
 
+use ruin_css::sort::Sort as _;
 use std::borrow::Cow;
 use std::sync::Arc;
 
@@ -833,9 +834,9 @@ fn cells(loops: &[Vec<[f32; 2]>]) -> Vec<Cell> {
             });
         }
     }
-    edges.sort_by(|a, b| a.y0.total_cmp(&b.y0));
+    edges.order_by(|a, b| a.y0.total_cmp(&b.y0));
     let mut ys: Vec<f32> = edges.iter().flat_map(|e| [e.y0, e.y1]).collect();
-    ys.sort_by(f32::total_cmp);
+    ys.order_by(f32::total_cmp);
     ys.dedup();
     let mut sweep = Sweep {
         edges: &edges,
@@ -889,7 +890,7 @@ impl Sweep<'_> {
                 ends: [e.x(ya), e.x(yb)],
             })
         }));
-        self.order.sort_by(|a, b| a.middle.total_cmp(&b.middle));
+        self.order.order_by(|a, b| a.middle.total_cmp(&b.middle));
         if depth < 16
             && let Some(y) = self.order.windows(2).find_map(|w| crossing(&w[0], &w[1], [ya, ym, yb]))
         {

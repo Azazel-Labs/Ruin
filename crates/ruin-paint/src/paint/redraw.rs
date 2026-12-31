@@ -281,7 +281,7 @@ pub(crate) fn apply(
             d
         }));
         let mut drew = index.node_texts.split_off(sorted);
-        drew.sort_unstable();
+        drew.order();
         drew.dedup();
         for x in drew {
             let at = index.node_texts.partition_point(|&y| y < x);

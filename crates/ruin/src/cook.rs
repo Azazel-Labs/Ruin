@@ -10,6 +10,7 @@
 //! the very build of Ruin that cooked it ([`BUILD`]). Anything else is parsed. So a page can change while it's made, and a fix
 //! to Ruin's parser leaves nothing old in use. Nothing is ever cooked by itself while a program runs.
 
+use ruin_css::sort::Sort as _;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -60,7 +61,7 @@ pub fn folder(from: impl AsRef<Path>, to: Option<&Path>) -> io::Result<Vec<Cooke
         pages.push(from.to_owned());
         from.parent().unwrap_or(Path::new(""))
     };
-    pages.sort();
+    pages.order();
     let cook = |page: PathBuf| {
         let doc = Document::open(&page)?;
         let mut cooked = match to {

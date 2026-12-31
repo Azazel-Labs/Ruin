@@ -11,6 +11,7 @@
 
 mod track;
 
+use ruin_css::sort::Sort as _;
 use std::sync::Arc;
 
 pub use track::ControlTrack;
@@ -477,7 +478,7 @@ impl Document {
             warned.push(name);
             let node = self.tree.node(n);
             let mut claimed: Vec<&str> = self.media.looks.iter().map(|l| &**l).collect();
-            claimed.sort_unstable();
+            claimed.order();
             let help = match claimed.is_empty() {
                 true => "an app that draws it says so with `Document::claim_look` (`ruin_document_claim_look` in C)"
                     .to_owned(),

@@ -1,6 +1,7 @@
 //! The algorithm's set-up: its constants, the flex items, the space they have and their base sizes.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// Compute the layout of a flex container with no children. Equivalent to running the remainder of
 /// [`compute_preliminary`] with zero flex items, without generating items or lines.
@@ -326,7 +327,7 @@ pub(crate) fn generate_anonymous_flex_items(
         .iter()
         .any(|item| tree.get_flexbox_child_style(item.node).order() != 0)
     {
-        items.sort_by_key(|item| tree.get_flexbox_child_style(item.node).order());
+        items.order_by_key(|item| tree.get_flexbox_child_style(item.node).order());
     }
 }
 

@@ -2,6 +2,7 @@
 //! shows a frame being drawn and what each part of it cost.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// One step of a frame: everything one command of its display list draws (a box's background, a run of text, a layer
 /// put on the page), as [`FrameCapture::steps`] lists it.
@@ -62,7 +63,7 @@ impl FrameCapture {
             .filter(|&c| !draws[c].is_empty() || matches!(cmds[c], Cmd::Effect { .. } | Cmd::Host { .. }))
             .map(|c| (groups.iter().find(|g| g.0 == c).map_or(c, |g| g.1.end - 1), c))
             .collect();
-        order.sort_unstable();
+        order.order();
         let mut steps = Vec::with_capacity(order.len() + 1);
         if !canvas.is_empty() {
             steps.push(self.step(NONE, canvas));

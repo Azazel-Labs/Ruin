@@ -3,6 +3,7 @@
 use super::*;
 use crate::style::math::Names;
 use custom::custom_box;
+use ruin_css::sort::Sort as _;
 
 impl Built {
     pub(crate) fn new(
@@ -251,7 +252,7 @@ impl Built {
                 })
                 .map(|p| (tree.ancestors(p).count(), p)),
         );
-        parents.sort_unstable();
+        parents.order();
         parents.dedup();
         let mut kids = std::mem::take(&mut self.splice_kids);
         let built_kids = std::mem::take(&mut self.splice_built);
@@ -1050,7 +1051,7 @@ impl Built {
             out.top = top;
         }
         self.splits_fade(tree, styles, &mut out.faded);
-        out.faded.sort_unstable();
+        out.faded.order();
         if let Some(steps) = steps {
             steps.finish(&out);
         }

@@ -2,6 +2,7 @@
 //! read once, on the first look up, and only each file's table directory and its `name`, `OS/2`, `head` and
 //! `fvar` tables are read then. A family's files are read whole when a page first uses it.
 
+use ruin_css::sort::Sort as _;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -42,7 +43,7 @@ impl Fonts {
         for dir in dirs {
             collect(dir, 0, &mut files);
         }
-        files.sort();
+        files.order();
         files.dedup();
         for path in files {
             let Ok(mut file) = File::open(&path) else { continue };

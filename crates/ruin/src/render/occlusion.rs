@@ -28,6 +28,7 @@
 //! opaque draw later in the pass writes over whole, so the frame is the same.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// What of its biggest corner radius a rounded occluder is taken in by on each side, for the rectangle left to
 /// be inside its corners' arcs: where the arc meets the diagonal, 1 - 1/sqrt(2) of the radius in on each axis.
@@ -971,8 +972,8 @@ impl RenderCore {
             }
             // Sorted, for a backend's draws to find them by instance (spliced instances come after the rest);
             // a trimmed instance's rectangles stay in order.
-            hidden.sort_unstable_by_key(|h| h.start);
-            trims.sort_by_key(|t| t.0);
+            hidden.order_by_key(|h| h.start);
+            trims.order_by_key(|t| t.0);
             self.hidden[p] = hidden;
             self.trims[p] = trims;
         }

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::Change;
+use ruin_css::sort::Sort as _;
 
 /// The draw data of a display list, kept from frame to frame and updated in place ([`ruin::render`] says what
 /// a backend does with it).
@@ -898,7 +899,7 @@ impl RenderCore {
                 self.motions.push((k, track as u32));
             }
         }
-        self.motions.sort_unstable();
+        self.motions.order();
         self.find_clip_motions(list);
     }
 

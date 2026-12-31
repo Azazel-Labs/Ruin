@@ -1,5 +1,6 @@
 //! A perimeter volume: a floor's outline and how high it stands, with handles on its corners, walls, top and bottom.
 
+use ruin_css::sort::Sort as _;
 use ruin_css::{Change, SetError};
 
 use super::super::math::{add, along, cross, dot, length, mix, scale, sub, unit};
@@ -72,7 +73,7 @@ impl Prism {
         let mut walls: Vec<(f64, f64, usize)> = (0..n)
             .map(|i| (at(i)[0].min(at(i + 1)[0]), at(i)[0].max(at(i + 1)[0]), i))
             .collect();
-        walls.sort_by(|a, b| a.0.total_cmp(&b.0));
+        walls.order_by(|a, b| a.0.total_cmp(&b.0));
         walls.iter().enumerate().any(|(k, &(_, end, i))| {
             // Those that begin before this one ends, from left to right.
             (walls[k + 1..].iter().take_while(|w| w.0 <= end)).any(|&(_, _, j)| {

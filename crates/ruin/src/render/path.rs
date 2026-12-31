@@ -2,6 +2,7 @@
 //! program covers, the program in the stops. Nothing goes in the atlas, so a path stays sharp at any zoom and
 //! through perspective, and one that changes (a morph) rewrites its program where it was when it fits.
 
+use ruin_css::sort::Sort as _;
 use std::collections::HashMap;
 
 use super::stats::{clip_holds, moved_by};
@@ -246,7 +247,7 @@ impl Build {
         }
         let lines = |v: &mut Vec<f32>, lo: f32, hi: f32| {
             v.retain(|&l| l >= lo && l <= hi);
-            v.sort_by(f32::total_cmp);
+            v.order_by(f32::total_cmp);
             v.dedup();
         };
         lines(&mut xs, b[0], b[2]);
@@ -483,7 +484,7 @@ fn slivers(g: &edges::TileGrid, ink: &edges::StrokeInk, bounds: [f32; 4]) -> Opt
                 }
             }
         }
-        row_runs.sort_by(|p, q| p[1].total_cmp(&q[1]).then(p[0].total_cmp(&q[0])));
+        row_runs.order_by(|p, q| p[1].total_cmp(&q[1]).then(p[0].total_cmp(&q[0])));
         for &r in &row_runs {
             match above.remove(&key(r[0], r[2], r[1])) {
                 Some(i) => {
@@ -595,7 +596,7 @@ pub(crate) fn pieces(g: &edges::TileGrid, bounds: [f32; 4], fills: bool) -> Opti
             }
         }
         // The program's piece first: a patch finds where the program was from the first instance.
-        done.sort_by_key(|p| p.2);
+        done.order_by_key(|p| p.2);
         Some(
             done.into_iter()
                 .filter_map(|(c0, c1, fill, r0, r1)| {

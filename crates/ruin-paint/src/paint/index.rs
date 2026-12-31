@@ -1109,7 +1109,7 @@ impl PaintIndex {
         }
         let copies = |ix: &PaintIndex| {
             let mut c = ix.copies.clone();
-            c.sort_unstable();
+            c.order();
             c
         };
         if copies(self) != copies(fresh) {

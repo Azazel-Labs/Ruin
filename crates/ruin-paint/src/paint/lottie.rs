@@ -40,6 +40,7 @@ use model::*;
 use modifiers::*;
 use outline::*;
 pub use playback::{Marker, Playback};
+use ruin_css::sort::Sort as _;
 use ruin_css::{Change, SetError};
 use shapes::*;
 use spec::*;
@@ -193,7 +194,7 @@ impl Animation {
                 files.push(f);
             }
         }
-        files.sort_unstable();
+        files.order();
         files
     }
 

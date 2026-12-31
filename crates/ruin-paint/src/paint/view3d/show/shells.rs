@@ -1,5 +1,6 @@
 //! Where most of a cloud of points is, and any surface where an amount in a space is as much.
 
+use ruin_css::sort::Sort as _;
 use std::sync::Arc;
 
 use super::super::math::{add, scale, sub};
@@ -276,14 +277,14 @@ impl Shells {
         volume.blur(reach);
         // The density that so many of the points have at least.
         let mut found: Vec<f32> = points.iter().map(|p| volume.amount(*p)).collect();
-        found.sort_by(f32::total_cmp);
+        found.order_by(f32::total_cmp);
         let mut shares: Vec<f32> = shares
             .iter()
             .copied()
             .filter(|s| *s > 0.0)
             .map(|s| s.min(1.0))
             .collect();
-        shares.sort_by(f32::total_cmp);
+        shares.order_by(f32::total_cmp);
         let shell = |share: f32| {
             let last = (share * many).ceil() as usize;
             // A hair less than the last one's, which is then in it.
