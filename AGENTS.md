@@ -114,9 +114,11 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 - **Incremental paths match a fresh frame.** `ruin::document`'s tests apply changes to a live document and compare
   `Document::update`'s frame with `Document::frame`'s after each one; the GPU parity test does the same for
   patched instances. A new mutation, cache or in-place update gets the same kind of test.
-- **No Rust file over 1500 lines.** Split a long file into modules by what its parts do, and move a big test
-  block to its own `tests.rs`. `scripts/long-files.py` checks this in CI; the files that were longer when the limit
-  came in are listed in `scripts/long-files.txt` and may only shrink.
+- **No Rust file over 1500 lines, and no function in the crates over 200.** Split a long file into modules by what its parts
+  do, and move a big test block to its own `tests.rs`. Split a long function into its steps, each a function that says what
+  it does (`Document::update_with` and `document/update/` are an example). `scripts/long-files.py` checks this in CI; the
+  functions that were longer when the limit came in are listed in `scripts/long-files.txt` and may only shrink. One with a
+  line or two for each property or command goes there as a `table`.
 - **A setter returns `Change`, and a bool can be read at the call.** `lint/README.md` has these rules for the public API in
   Rust and C, and `scripts/lint.py` checks them in CI; functions that broke one when it came in are listed in
   `scripts/lint-old.txt`, which may only shrink.

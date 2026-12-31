@@ -170,7 +170,7 @@ jobs:
           "$RUNNER_TEMP/actionlint"
       - run: rustup toolchain install
       - run: cargo fmt --all --check
-      - name: Keep Rust files under 1500 lines
+      - name: Keep Rust files and functions short
         run: python3 scripts/long-files.py
       - name: Check the API's rules (lint/README.md)
         run: |
