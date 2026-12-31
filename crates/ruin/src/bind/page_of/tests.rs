@@ -391,6 +391,10 @@ impl Bag {
         self.got = format!("threw {}", rock.weight);
     }
 
+    fn tag(&self, row: usize) -> String {
+        self.items.get(row).map_or(String::new(), |i| i.name.to_lowercase())
+    }
+
     /// What no page can give, which is no reason not to compile.
     fn load(&mut self, from: &std::path::Path) {
         self.got = from.display().to_string();
@@ -459,6 +463,30 @@ fn an_item_is_given_as_what_it_is() {
     assert_eq!(Bag::given("e in stock", "number(e.key)"), "number 30");
     assert_eq!(Bag::given("e in stock", "look(e.value)"), "looked at Axe");
     assert_eq!(Bag::given("e in stock", "number(e.value.price)"), "number 7");
+}
+
+/// A key that a method makes from the struct as it is now, though the page still has the list as it was: what was pressed is
+/// what was drawn.
+#[test]
+fn a_press_is_of_what_was_drawn_when_a_method_makes_the_key() {
+    let pressed = |change: fn(&mut Vec<Item>)| {
+        let (mut doc, mut bag, mut bound) = Bag::page(
+            r#"<div data-for="item, row in items" data-key="tag(row)"><button data-attr-id="item.name"
+            data-on-activated="word(item.name)">Press</button></div>"#,
+        );
+        doc.update(VIEW);
+        change(&mut bag.items);
+        let rope = doc.element_by_id("Rope").unwrap();
+        press(&mut doc, rope);
+        bound.take_events(&doc, &mut bag);
+        assert_eq!(bound.take_problems(), Vec::<String>::new());
+        bag.got
+    };
+    assert_eq!(pressed(|_| {}), "word Rope");
+    assert_eq!(pressed(|items| items.clear()), "word Rope");
+    assert_eq!(pressed(|items| items.swap(0, 1)), "word Rope");
+    assert_eq!(pressed(|items| items.insert(0, item("Bell", 1))), "word Rope");
+    assert_eq!(pressed(|items| items[1].name = "Cord".into()), "word Rope");
 }
 
 #[test]

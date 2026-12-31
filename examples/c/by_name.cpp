@@ -512,6 +512,28 @@ void presses_go_by_the_whole_item() {
     CHECK(game.said(), "");
 }
 
+/// So does a press whose handler is given a plain value: it's the one that was drawn, whatever the key's method says of the
+/// list as it is now.
+void a_key_from_a_method_keeps_what_was_drawn() {
+    for (const char *key : {"name_of(item)", "item.name"}) {
+        const std::string page = std::string(R"html(<body style="margin: 0; font: 16px sans-serif">
+<p id="items"><button data-for="item in items" data-key=")html") + key +
+                                 R"html(" data-attr-id="item.name" data-on-activated="note(item.name)">{{item.name}}</button></p></body>)html";
+        const auto pressed = [&page](std::vector<Item> now) {
+            Game game(page.c_str());
+            game.shop.items = std::move(now);
+            game.press("Map");
+            CHECK(game.said(), "");
+            return game.shop.did;
+        };
+        CHECK(pressed({{"Lamp", 12}, {"Map", 40}, {"Rope", 5}}), "Map;");
+        CHECK(pressed({{"Map", 40}, {"Rope", 5}}), "Map;");
+        CHECK(pressed({{"Lamp", 12}, {"Rope", 5}, {"Map", 40}}), "Map;");
+        CHECK(pressed({{"Bell", 1}, {"Lamp", 12}, {"Map", 40}, {"Rope", 5}}), "Map;");
+        CHECK(pressed({{"Lamp", 12}, {"Chart", 40}, {"Rope", 5}}), "Map;");
+    }
+}
+
 const char *const STOCK = R"html(<body style="margin: 0; font: 16px sans-serif">
 <p id="prices"><button data-for="e in prices" data-attr-id="e.key" data-on-activated="note(e.key)">{{e.key}} {{e.value}}</button></p>
 <p id="shelf"><button data-for="e in shelf" data-attr-id="e.key" data-on-activated="praise(e.value)">{{e.value.name}} {{e.value.price}}</button></p>
@@ -607,6 +629,7 @@ int main() {
     presses_what_was_drawn();
     presses_go_by_the_key();
     presses_go_by_the_whole_item();
+    a_key_from_a_method_keeps_what_was_drawn();
     gives_the_item_itself();
     calls_from_where_its_right();
     takes_what_is_typed();

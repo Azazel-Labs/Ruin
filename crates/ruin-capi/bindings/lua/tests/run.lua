@@ -242,6 +242,40 @@ test("a press is of what was drawn, though the game changed its list since", fun
     end
 end)
 
+test("a press in a list whose key a function makes is of what was drawn too", function()
+    --- Clicks Rope and Rope's row once `change` has changed the shop, and says what each handler got.
+    local function press(key, change)
+        local state = { shop = { { id = 1, name = "Lamp" }, { id = 2, name = "Rope" }, { id = 3, name = "Map" } } }
+        local got = {}
+        local page = ruin.page([[<div data-for="item, row in shop" ]] .. key .. [[><button data-attr-id="'id-' + row"
+            data-on-activated="buy(item.id)">{{item.name}}</button><button data-attr-id="'item-' + row"
+            data-on-activated="take(item)">Take</button></div>]])
+        page:bind {
+            state = state,
+            functions = { slug = function(item) return item.name:lower() end },
+            handlers = {
+                buy = function(id) got[#got + 1] = id end,
+                take = function(item) got[#got + 1] = item.id .. " " .. item.name end,
+            },
+        }
+        page:update(300, 200)
+        change(state.shop)
+        assert(page:click "id-1" and page:click "item-1")
+        page:update(300, 200)
+        equal(page:problems(), "")
+        return table.concat(got, ", ")
+    end
+    for _, key in ipairs { [[data-key="slug(item)"]], [[data-key="item.id"]], "" } do
+        equal(press(key, function() end), "2, 2 Rope")
+        equal(press(key, function(shop) table.remove(shop, 1) end), "2, 2 Rope")
+        equal(press(key, function(shop) shop[2], shop[3] = shop[3], shop[2] end), "2, 2 Rope")
+        equal(press(key, function(shop) table.insert(shop, 1, { id = 4, name = "Bell" }) end), "2, 2 Rope")
+        equal(press(key, function(shop) shop[2].name = "Cord" end), "2, 2 Cord")
+        -- What has gone is still what was pressed, for a handler that's given its number alone.
+        equal(press(key, function(shop) table.remove(shop, 2) end), "2")
+    end
+end)
+
 test("typing writes the state", function()
     local state = { name = "Ada" }
     local page = ruin.page [[<input id="i" data-value="name"><p id="p">{{name}}</p>]]

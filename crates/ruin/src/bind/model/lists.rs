@@ -24,6 +24,8 @@ pub(super) struct ListCopies {
     /// Its bindings: where each node is in a copy, and what it does.
     pub(super) steps: Vec<(Vec<u32>, Op)>,
     pub(super) copies: Vec<Copied>,
+    /// The [`stamp`](List::stamp) of the list that the copies show.
+    pub(super) drawn: Option<(u32, u64)>,
     pub(super) scope: Scope,
     /// What tells its records apart: [`KEY`].
     pub(super) key: Option<Expr>,
@@ -67,6 +69,7 @@ impl ListCopies {
             Some(Source::List(l) | Source::Data(_, l)) => Some(l),
             _ => None,
         };
+        self.drawn = list.as_ref().map(|l| l.stamp());
         let len = list.as_ref().map_or(0, |l| l.len());
         match (&list, self.key.is_some()) {
             (Some(list), true) => {
@@ -191,8 +194,14 @@ impl ListCopies {
 
     /// Where the record that was drawn as row `drawn` is in the list now, which may have changed since: the nearest with
     /// its key, or `None` when it's gone. Without a key nothing says which it was, so it's the one in that row.
+    ///
+    /// The keys of a list that hasn't changed aren't worked out again. A function may make them of the program's own list,
+    /// which may have changed though this one has not: the bindings give it to the page only after they take its events.
     fn row_now(&self, drawn: usize, list: &dyn List, shared: &Rc<Shared>, game: AnyGame<'_>) -> Option<usize> {
         let Some(key) = &self.key else { return Some(drawn) };
+        if self.drawn == Some(list.stamp()) {
+            return Some(drawn);
+        }
         let (len, memos) = (list.len(), Memos::default());
         let is_it =
             |row: &usize| *row < len && self.key_at(key, list, *row, &memos, shared, game) == self.copies[drawn].key;

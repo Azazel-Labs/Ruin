@@ -281,6 +281,39 @@ class Pages(unittest.TestCase):
                     with self.subTest(change=i, key=key, kind=type(kind(Item(1, "", 0))).__name__):
                         self.assertEqual(got(key, change, shown, kind), name)
 
+    def test_a_key_that_a_function_makes_keeps_what_was_pressed(self):
+        def got(key, change, assigned):
+            page, given = ruin.Page(
+                f"""<p data-for="item, i in shop" {key}><button data-attr-id="'b' + i" data-on-activated="buy(item.id)">B</button>
+                <button data-attr-id="'n' + i" data-on-activated="buy(item)">N</button></p>"""
+            ), []
+            shop = page["shop"] = [{"id": i, "name": name} for i, name in enumerate(("Lamp", "Rope", "Map"), 1)]
+            page.handler("buy")(given.append)
+            page.function("slug")(lambda item: item["name"].lower())
+            page.update(400, 300)
+            page.click("b1")
+            page.click("n1")
+            change(shop)
+            if assigned:
+                page["shop"] = list(shop)
+            page.update(400, 300)
+            return [item["id"] if isinstance(item, dict) else item for item in given]
+
+        changes = [
+            (lambda shop: None, [2, 2]),
+            (lambda shop: shop.pop(0), [2, 2]),
+            (lambda shop: shop.insert(1, shop.pop()), [2, 2]),
+            (lambda shop: shop.insert(0, {"id": 4, "name": "Bell"}), [2, 2]),
+            (lambda shop: shop[1].update(name="Cord"), [2, 2]),
+            # What has gone is still what was pressed, for a handler that's given its number alone.
+            (lambda shop: shop.pop(1), [2]),
+        ]
+        for i, (change, expected) in enumerate(changes):
+            for key in 'data-key="slug(item)"', 'data-key="item.id"', "":
+                for assigned in False, True:
+                    with self.subTest(change=i, key=key, assigned=assigned):
+                        self.assertEqual(got(key, change, assigned), expected)
+
     def test_whole_values_and_plain_ones(self):
         class Color(enum.Enum):
             RED = "red"

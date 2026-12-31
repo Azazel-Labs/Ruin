@@ -218,6 +218,12 @@ impl Live {
         })
     }
 
+    /// Takes what the user has done since the last time: what they changed is in the values then, and what they pressed in
+    /// the calls.
+    fn hear(&mut self) {
+        self.binds.take_events(&self.doc, self.heard.read(&self.doc));
+    }
+
     fn element(&self, id: &str) -> Result<NodeId, PageError> {
         self.doc
             .element_by_id(id)
@@ -401,7 +407,16 @@ impl Page {
     pub fn set(&self, name: &str, value: Value) -> Result<(), PageError> {
         self.with(|p| {
             let value = Data::from(value);
+            let is_list = |n: &Named| n.var.with(|d| matches!(d, Data::List(_)));
+            if p.bound && p.values.get(name).is_some_and(is_list) {
+                // What was pressed since the last time is of the list that's shown, which is there until now.
+                p.hear();
+            }
             if let Some(named) = p.values.get_mut(name) {
+                if named.var.version() != named.seen {
+                    // The user has changed it, and the app hears of that in the next `take`.
+                    return Ok(());
+                }
                 named.var.set(value);
                 named.seen = named.var.version();
                 return Ok(());
@@ -474,7 +489,7 @@ impl Page {
     pub fn take(&self) -> Result<Taken, PageError> {
         self.with(|p| {
             p.bind()?;
-            p.binds.take_events(&p.doc, p.heard.read(&p.doc));
+            p.hear();
             let mut changed = HashMap::new();
             for (name, n) in &mut p.values {
                 if n.var.version() != n.seen {

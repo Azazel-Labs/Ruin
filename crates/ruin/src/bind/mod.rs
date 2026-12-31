@@ -358,6 +358,11 @@ impl<T> Var<T> {
         self.0.version.get()
     }
 
+    /// Which value this is, and its [`version`](Self::version): the same two mean that nothing has changed.
+    fn stamp(&self) -> (u32, u64) {
+        (self.0.id, self.version())
+    }
+
     fn runtime(&self) -> &Runtime {
         &self.0.rt
     }

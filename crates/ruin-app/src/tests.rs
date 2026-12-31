@@ -136,6 +136,36 @@ fn what_is_typed_is_taken_once() {
     assert_eq!(page.take().unwrap().changed, HashMap::new());
 }
 
+/// An app may change a list after a press and before it asks what was pressed: that's of the list that was shown.
+#[test]
+fn a_press_is_of_the_list_that_was_shown() {
+    let page = Page::from_html(
+        r#"<button data-for="item, i in shop" data-key="item" data-attr-id="item" data-on-activated="buy(item, i)">{{item}}</button>
+        <input id="name" data-value="name">"#,
+    );
+    let shop = |items: &[&str]| Value::List {
+        items: items.iter().map(|i| text(i)).collect(),
+    };
+    page.set_handler("buy", Some(2)).unwrap();
+    page.set("shop", shop(&["lamp", "map"])).unwrap();
+    page.set("name", text("Ada")).unwrap();
+    page.update(300, 200, 1.0).unwrap();
+    page.click("map").unwrap();
+    page.click("name").unwrap();
+    page.key("End", true, "End", false, false, false, false, false).unwrap();
+    assert!(page.type_text("!").unwrap());
+    page.set("shop", shop(&["rope"])).unwrap();
+    // What the user typed counts, as it does without a list.
+    page.set("name", text("Bo")).unwrap();
+    let taken = page.take().unwrap();
+    let given: Vec<_> = taken.calls[0].arguments.iter().map(|a| a.value.clone()).collect();
+    assert_eq!((taken.calls.len(), given), (1, vec![text("map"), number(1.0)]));
+    assert_eq!(taken.changed, HashMap::from([("name".to_owned(), text("Ada!"))]));
+    page.update(300, 200, 1.0).unwrap();
+    page.click("rope").unwrap();
+    assert_eq!(page.take().unwrap().calls.len(), 1);
+}
+
 #[test]
 fn an_element_can_be_kept_and_is_found_again() {
     let page = Page::from_html(

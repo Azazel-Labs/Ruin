@@ -323,6 +323,16 @@ static class ByNameTests
             Is(Drop(b => b.Items = new List<Item> { new Item(), new Item { Name = "Rope 2", Price = b.Items[1].Price } }), "");
             Is(Drop(b => b.Items = new List<Item> { new Item { Name = "Rope", Price = b.Items[1].Price } }), "dropped 0");
         }
+        // A plain value of the item that was drawn is the same, whatever the method says of the list as it is now.
+        foreach (string list in new[] { "items", "made" })
+        {
+            string Word(Action<Bag> change) => Pressed($"item in {list}", "word(item.name)", change, null, "id_of(item)");
+            Is(Word(b => { }), "word Rope");
+            Is(Word(b => b.Items.RemoveAt(0)), "word Rope");
+            Is(Word(b => b.Items.Reverse()), "word Rope");
+            Is(Word(b => b.Items.Insert(0, new Item { Name = "Bell" })), "word Rope");
+            Is(Word(b => b.Items[1] = new Item { Name = "Cord", Price = 1 }), "word Rope");
+        }
         // Without one, an object is itself, whatever changed in it.
         Is(Pressed("item in items", "look(item)", b => (b.Items[1].Name, b.Items[1].Price) = ("Saw", 99)), "looked at Saw");
     }

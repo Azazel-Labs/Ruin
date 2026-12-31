@@ -108,6 +108,10 @@ impl Record for Data {
 }
 
 impl List for Var<Data> {
+    fn stamp(&self) -> (u32, u64) {
+        Var::stamp(self)
+    }
+
     fn len(&self) -> usize {
         self.with(|d| match d {
             Data::List(l) => l.len(),

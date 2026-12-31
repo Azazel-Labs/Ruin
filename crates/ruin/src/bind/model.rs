@@ -392,6 +392,9 @@ trait List {
     fn len(&self) -> usize;
     fn item(&self, i: usize, field: Option<&str>) -> Value;
 
+    /// Another for a list that has changed, and for another list.
+    fn stamp(&self) -> (u32, u64);
+
     /// The same, with a list or a record whole.
     fn data(&self, i: usize, field: Option<&str>) -> Data {
         self.item(i, field).into()
@@ -399,6 +402,10 @@ trait List {
 }
 
 impl<T: Record> List for Var<Vec<T>> {
+    fn stamp(&self) -> (u32, u64) {
+        Var::stamp(self)
+    }
+
     fn len(&self) -> usize {
         self.with(Vec::len)
     }
@@ -719,6 +726,7 @@ impl Model {
                 template,
                 steps: l.steps,
                 copies: Vec::new(),
+                drawn: None,
                 scope: l.scope,
                 key: l.key,
                 node: l.node,
