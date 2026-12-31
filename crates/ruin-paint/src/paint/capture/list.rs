@@ -15,7 +15,7 @@ pub(crate) struct Tables {
     images_at: FastMap<usize, u32>,
     paths_at: FastMap<usize, u32>,
     /// The paths' numbers by [`Path::key`], as one made again for each frame is somewhere else each time.
-    paths_by_key: FastMap<u64, u32>,
+    paths_by_key: HotMap<u64, u32>,
 }
 
 impl Tables {

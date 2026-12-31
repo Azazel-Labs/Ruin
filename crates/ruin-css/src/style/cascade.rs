@@ -27,7 +27,7 @@ pub(crate) use functions::check_light_dark;
 pub use highlight::{HighlightKind, HighlightStyle, highlight_styles};
 pub(crate) use resolve::*;
 
-use crate::hash::{FastHasher, FastMap, FastSet};
+use crate::hash::{FastHasher, FastMap, FastSet, HotMap};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -76,10 +76,10 @@ pub struct RuleIndex {
     functions: Arc<crate::style::function::Functions>,
     /// The host's registrations ([`RuleIndex::set_registered`]), kept through media rebuilds.
     host_properties: Arc<[Arc<crate::style::property::Registration>]>,
-    by_id: FastMap<Atom, Vec<Entry>>,
-    by_class: FastMap<Atom, Vec<Entry>>,
-    by_tag: FastMap<Atom, Vec<Entry>>,
-    by_attr: FastMap<Atom, Vec<Entry>>,
+    by_id: HotMap<Atom, Vec<Entry>>,
+    by_class: HotMap<Atom, Vec<Entry>>,
+    by_tag: HotMap<Atom, Vec<Entry>>,
+    by_attr: HotMap<Atom, Vec<Entry>>,
     universal: Vec<Entry>,
     /// The rules in `@starting-style`, which an element that starts being rendered matches too, for what it was
     /// before.
@@ -159,10 +159,10 @@ impl Default for RuleIndex {
             web: false,
             media,
             layers,
-            by_id: FastMap::default(),
-            by_class: FastMap::default(),
-            by_tag: FastMap::default(),
-            by_attr: FastMap::default(),
+            by_id: HotMap::default(),
+            by_class: HotMap::default(),
+            by_tag: HotMap::default(),
+            by_attr: HotMap::default(),
             universal: Vec::new(),
             starting: Vec::new(),
             highlights: Vec::new(),
@@ -609,7 +609,7 @@ pub struct Styles {
     pub layout_samples: crate::style::transition::LayoutSamples,
     /// Replaced elements' natural sizes in CSS pixels (an `img`'s image), set by whoever loads what they show:
     /// layout sizes them by these where CSS and their attributes leave it to them.
-    pub natural_sizes: FastMap<NodeId, NaturalSize>,
+    pub natural_sizes: HotMap<NodeId, NaturalSize>,
     /// The elements styled with `::before` or `::after` boxes ([`ComputedStyle::generated`]) since the caller
     /// last took them: what makes the boxes takes them and gives each its style with [`Styles::set_own`].
     pub generated: Vec<NodeId>,
@@ -629,7 +629,7 @@ pub struct Styles {
     /// The `style` attributes a program changes the numbers of, as they were read. One counts while its text is what
     /// the element's attribute says.
     #[doc(hidden)]
-    pub read_styles: FastMap<NodeId, crate::style::ReadStyle>,
+    pub read_styles: HotMap<NodeId, crate::style::ReadStyle>,
     /// Whether restyles leave an element that goes to `display: none` shown, where its `transition` has it stay until
     /// the end: the caller starts that from `transition_from`, and has it in `custom_samples` from then on.
     pub leaving: bool,
@@ -651,7 +651,7 @@ struct Scratch {
     matched_of: Vec<Option<Matched>>,
     /// The different sets of matched rules elements have had, each once, and the index of each.
     matched_sets: Vec<Box<[(u32, u32)]>>,
-    matched_ids: FastMap<Box<[(u32, u32)]>, u32>,
+    matched_ids: HotMap<Box<[(u32, u32)]>, u32>,
     /// What elements of the same tag and classes may match.
     kinds: kinds::Kinds,
     /// The room for an element's declarations, which it holds none of between elements.

@@ -1,8 +1,8 @@
 //! What a recorder keeps to draw its frames from ([`Drawings`]): each one's display list, shared by the frames after it
 //! that changed nothing, up to a limit in bytes.
 
+use crate::hash::map::Entry;
 use std::collections::VecDeque;
-use std::collections::hash_map::Entry;
 use std::mem::size_of;
 use std::ops::Range;
 use std::panic::{RefUnwindSafe, UnwindSafe};

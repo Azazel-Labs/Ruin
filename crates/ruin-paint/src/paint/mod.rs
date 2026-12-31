@@ -77,7 +77,7 @@ pub use crate::image;
 pub use delta::{FrameDelta, Mirror};
 pub use splice::{slide, splice};
 
-use crate::hash::FastMap;
+use crate::hash::{FastMap, HotMap};
 use std::ops::Range;
 use std::sync::Arc;
 

@@ -5,7 +5,7 @@
 use super::ComputedStyle;
 use super::Display;
 use crate::dom::NodeId;
-use crate::hash::FastMap;
+use crate::hash::HotMap;
 use crate::style::values::Length;
 use std::sync::{Arc, LazyLock};
 
@@ -87,9 +87,9 @@ pub struct Skips {
     /// Whether `auto` boxes away from the view are left out. Off, every one is laid out.
     pub on: bool,
     /// The `auto` boxes near enough to the view to be laid out: any other is left out.
-    pub shown: FastMap<NodeId, ()>,
+    pub shown: HotMap<NodeId, ()>,
     /// The size of the content of boxes when it was last laid out, for `contain-intrinsic-size: auto`.
-    pub sizes: FastMap<NodeId, (f32, f32)>,
+    pub sizes: HotMap<NodeId, (f32, f32)>,
 }
 
 impl Skips {

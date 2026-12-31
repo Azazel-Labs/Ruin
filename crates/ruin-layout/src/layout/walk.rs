@@ -703,7 +703,7 @@ impl Walk<'_> {
     /// Notes `child`, placed against `node`, as left by the boxes it's in up to `by`, which draws it: not when a
     /// `z-index` puts it over or under all the positioned boxes there.
     fn leaves_boxes(&mut self, child: crate::flow::NodeId, node: crate::flow::NodeId, by: crate::flow::NodeId) {
-        use std::collections::hash_map::Entry;
+        use crate::hash::map::Entry;
         let boxes = self.boxes;
         let (Kind::Element(dom) | Kind::TextBox(dom, _)) = boxes.kind(child) else {
             return;

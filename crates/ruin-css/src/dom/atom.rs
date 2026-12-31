@@ -3,7 +3,7 @@
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use crate::hash::FastMap;
+use crate::hash::HotMap;
 
 /// An interned string; compare atoms from the same [`Atoms`] only.
 ///
@@ -35,7 +35,7 @@ impl std::fmt::Debug for Atom {
 /// the list: one allocation for each new name.
 #[derive(Clone, Debug, Default)]
 pub struct Atoms {
-    map: FastMap<Arc<str>, Atom>,
+    map: HotMap<Arc<str>, Atom>,
     names: Vec<Arc<str>>,
     /// `svg`'s atom once interned, asked for with every text that changes (is it in a drawing?).
     svg: Option<Atom>,

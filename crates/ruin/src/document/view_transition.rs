@@ -310,7 +310,7 @@ impl Document {
         let parent = root.unwrap_or(self.tree.root());
         let overlay = self.view_box(parent, 0, "", "", String::new());
         let mut groups = Vec::new();
-        let (mut pictures, mut pairs) = (FastMap::default(), Vec::new());
+        let (mut pictures, mut pairs) = (crate::hash::HotMap::default(), Vec::new());
         let mut add = |doc: &mut Document, was: Option<&Was>, now: Option<&Now>| {
             let key = was.map(|w| &w.key).or(now.map(|n| &n.0)).expect("one of them").clone();
             let classes = now.map(|n| &n.1).or(was.map(|w| &w.classes)).expect("one of them");

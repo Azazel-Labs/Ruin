@@ -15,7 +15,7 @@ pub use crate::hash::{Few, SmallString};
 use std::collections::VecDeque;
 use std::hash::{Hash, Hasher};
 
-use crate::hash::{FastHasher, FastMap};
+use crate::hash::{FastHasher, FastMap, HotMap};
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
@@ -1031,7 +1031,7 @@ pub struct TextEngine {
     builtin: usize,
     /// Shaped paragraphs, by a hash of their text, runs and line height: where each is in `entries`. (The map
     /// keeps room for more than it holds, so it holds only an index.)
-    shaped: FastMap<u64, u32>,
+    shaped: HotMap<u64, u32>,
     entries: Vec<Shaped>,
     /// What each of `entries` is: free, or laid out since the last [`TextEngine::trim`] or not. Apart from the
     /// entries, so a trim reads one byte for each.
@@ -1362,7 +1362,7 @@ impl TextEngine {
             cells: None,
             glyphs: Glyphs::new(),
             builtin: 0,
-            shaped: FastMap::default(),
+            shaped: HotMap::default(),
             entries: Vec::new(),
             marks: Vec::new(),
             free_entries: Vec::new(),
