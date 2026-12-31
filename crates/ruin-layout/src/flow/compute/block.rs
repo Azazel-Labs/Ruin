@@ -823,11 +823,11 @@ fn compute_inner(
     // (`parent_size`), not the box's own width. These only differ when the box has a
     // non-stretch width. Fall back to the box's own width when the parent size is
     // unknown (e.g. at the root of the layout tree).
-    let percentage_resolution_width = parent_size.width.unwrap_or(container_outer_width);
-    let resolved_padding =
-        raw_padding.resolve_or_zero(Some(percentage_resolution_width), |val, basis| tree.calc(val, basis));
-    let resolved_border =
-        raw_border.resolve_or_zero(Some(percentage_resolution_width), |val, basis| tree.calc(val, basis));
+    let [resolved_padding, resolved_border] = match parent_size.width {
+        Some(_) => [padding, border],
+        None => [raw_padding, raw_border]
+            .map(|edges| edges.resolve_or_zero(Some(container_outer_width), |val, basis| tree.calc(val, basis))),
+    };
     let resolved_content_box_inset = resolved_padding + resolved_border + scrollbar_gutter;
     let (mut intrinsic_outer_height, first_child_top_margin_set, last_child_bottom_margin_set, mut first_baseline) =
         perform_final_layout_on_in_flow_children(

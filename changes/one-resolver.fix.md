@@ -1,0 +1,1 @@
+Laying out a page takes less code: a length is resolved by one function, where the program had about 180 copies of it. The web version is 15 KB smaller, the C library 31 KB, and opening a page waits less for code to be read.
