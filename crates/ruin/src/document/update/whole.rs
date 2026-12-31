@@ -3,8 +3,7 @@
 use super::*;
 
 impl Document {
-    /// Computes styles, lays out and paints, from scratch.
-    /// Runs the whole pipeline. `live` keeps its layout tree for updates; otherwise it's built aside.
+    /// Computes styles, lays out and paints, from scratch. `live` keeps its layout tree for updates; otherwise it's built aside.
     pub(crate) fn run(&mut self, viewport: Viewport, live: bool, watch: &mut Stopwatch) -> (Frame, PaintIndex) {
         profiling::scope!("ruin full update");
         if live {
@@ -129,142 +128,9 @@ impl Document {
             }
         };
         watch.lap(Stage::Layout);
-        let mut starting = std::mem::take(&mut styles.transition_from);
-        // Every element's animations, those already running going on as they were (a transform's percentages of
-        // the boxes just laid out).
+        let starting = std::mem::take(&mut styles.transition_from);
         if live {
-            let tree = &self.tree;
-            let mut nodes: Vec<NodeId> = if self.animating.still(&styles) {
-                Vec::new()
-            } else {
-                tree.descendants(tree.root())
-                    .chain(tree.generated_boxes())
-                    .chain(tree.scroll_parts())
-                    .filter(|&n| styles.get(n).is_some())
-                    .collect()
-            };
-            nodes.extend(
-                self.media
-                    .tracks
-                    .iter()
-                    .filter(|t| t.animation.is_some())
-                    .map(|t| t.node),
-            );
-            nodes.sort_unstable();
-            nodes.dedup();
-            let registry = self.index.as_ref().expect("the rule index").registry().clone();
-            let cx = animate::animation_ctx!(self, viewport, &styles, &layout);
-            self.animating.awaiting_layout = true;
-            self.animating
-                .sync(&mut self.media, &cx, nodes.into_iter(), &mut Vec::new());
-            // Full restyles must reconcile the same transition state as incremental edits.
-            // Initial/newly rendered elements have no before-change style to transition from, but for what
-            // `@starting-style` says.
-            starting.retain(|&(n, _)| {
-                self.current
-                    .as_ref()
-                    .is_none_or(|(before, _)| before.styles.get(n).is_none() || !rendered(tree, &before.styles, n))
-            });
-            let mut from: Vec<_> = match &self.current {
-                Some((before, _)) => tree
-                    .descendants(tree.root())
-                    .chain(tree.generated_boxes())
-                    .chain(tree.scroll_parts())
-                    .filter_map(|n| {
-                        let old = before.styles.get(n)?;
-                        let new = styles.get(n)?;
-                        ((old.transitions.is_some() || new.transitions.is_some()) && rendered(tree, &before.styles, n))
-                            .then(|| (n, AnimatedValues::of(old)))
-                    })
-                    .collect(),
-                None => Vec::new(),
-            };
-            from.append(&mut starting);
-            from.order_by_key(|(node, _)| *node);
-            from.dedup_by_key(|(node, _)| *node);
-            // The custom properties this restyle started transitions or animations of: their elements are restyled
-            // with their values now, and laid out again.
-            property::transition(
-                &mut self.media,
-                &registry,
-                tree,
-                &styles,
-                (viewport.width, viewport.height),
-                &from,
-            );
-            let mut animated = Vec::new();
-            let resampled = property::samples(&self.media, &self.animating, &self.input.touch);
-            let roots = property::changed(&styles.custom_samples, &resampled, &self.tree);
-            styles.custom_samples = resampled;
-            if !roots.is_empty() {
-                let mut changes = Vec::new();
-                property::Restyle {
-                    tree: &mut self.tree,
-                    atoms: &mut self.atoms,
-                    sheets: &self.sheets,
-                    index: self.index.as_ref().expect("the rule index"),
-                    page: self.page,
-                    viewport: (viewport.width, viewport.height),
-                    context: &mut self.generated_context,
-                    media: &self.media,
-                    engine: &mut self.engine,
-                }
-                .run(&mut styles, &roots, &mut diagnostics, &mut changes, None);
-                self.animating.sync(
-                    &mut self.media,
-                    &animate::animation_ctx!(self, viewport, &styles, &layout),
-                    changes.iter().map(|c| c.node),
-                    &mut Vec::new(),
-                );
-                animated.extend(changes.iter().filter(|c| c.layout).map(|c| c.node));
-            }
-            let tree = &self.tree;
-            transition(
-                &mut self.media,
-                TransitionCtx {
-                    tree,
-                    styles: &styles,
-                    layout: self.current.as_ref().map_or(&layout, |(before, _)| &before.layout),
-                    fresh: Some(&layout),
-                    late: false,
-                    viewport: (viewport.width, viewport.height),
-                    registry: &registry,
-                },
-                &mut from,
-                true,
-                &mut Vec::new(),
-            );
-            let tree = &self.tree;
-            // Layout tracks this restyle started, turned or stopped: their boxes are laid out again at the values
-            // they have now, as a fresh frame lays them out.
-            styles
-                .layout_samples
-                .resample(&self.media.tracks, self.media.time, &mut animated);
-            animated.retain(|&n| tree.get(n).is_some() && styles.get(n).is_some());
-            if !animated.is_empty() {
-                watch.lap(Stage::Animate);
-                if let Some(new) = self.layouter.update(
-                    &self.tree,
-                    &self.atoms,
-                    &styles,
-                    &mut self.engine,
-                    viewport,
-                    &animated,
-                    &mut layout,
-                    &mut Vec::new(),
-                    &mut Vec::new(),
-                ) {
-                    let old = std::mem::replace(&mut layout, new);
-                    self.layouter.recycle(old);
-                }
-                watch.lap(Stage::Layout);
-                // Transform animations of percentages of boxes that changed size are worked out again.
-                self.animating.resize(
-                    &mut self.media,
-                    &animate::animation_ctx!(self, viewport, &styles, &layout),
-                    &mut Vec::new(),
-                );
-            }
+            self.start_animations(viewport, &mut styles, &mut layout, &mut diagnostics, starting, watch);
         }
         styles.transition_from.clear();
         if live {
@@ -399,5 +265,151 @@ impl Document {
             diagnostics,
         };
         (frame, paint_index)
+    }
+
+    /// Starts every element's animations and transitions after a full restyle, those already running going on as they were
+    /// (a transform's percentages of the boxes just laid out), and styles and lays out again what they changed. `starting`
+    /// has what `@starting-style` says elements come from.
+    fn start_animations(
+        &mut self,
+        viewport: Viewport,
+        styles: &mut Styles,
+        layout: &mut LayoutResult,
+        diagnostics: &mut Vec<Diagnostic>,
+        mut starting: Vec<(NodeId, AnimatedValues)>,
+        watch: &mut Stopwatch,
+    ) {
+        let tree = &self.tree;
+        let mut nodes: Vec<NodeId> = if self.animating.still(styles) {
+            Vec::new()
+        } else {
+            tree.descendants(tree.root())
+                .chain(tree.generated_boxes())
+                .chain(tree.scroll_parts())
+                .filter(|&n| styles.get(n).is_some())
+                .collect()
+        };
+        nodes.extend(
+            self.media
+                .tracks
+                .iter()
+                .filter(|t| t.animation.is_some())
+                .map(|t| t.node),
+        );
+        nodes.sort_unstable();
+        nodes.dedup();
+        let registry = self.index.as_ref().expect("the rule index").registry().clone();
+        let cx = animate::animation_ctx!(self, viewport, styles, layout);
+        self.animating.awaiting_layout = true;
+        self.animating
+            .sync(&mut self.media, &cx, nodes.into_iter(), &mut Vec::new());
+        // Full restyles must reconcile the same transition state as incremental edits.
+        // Initial/newly rendered elements have no before-change style to transition from, but for what
+        // `@starting-style` says.
+        starting.retain(|&(n, _)| {
+            self.current
+                .as_ref()
+                .is_none_or(|(before, _)| before.styles.get(n).is_none() || !rendered(tree, &before.styles, n))
+        });
+        let mut from: Vec<_> = match &self.current {
+            Some((before, _)) => tree
+                .descendants(tree.root())
+                .chain(tree.generated_boxes())
+                .chain(tree.scroll_parts())
+                .filter_map(|n| {
+                    let old = before.styles.get(n)?;
+                    let new = styles.get(n)?;
+                    ((old.transitions.is_some() || new.transitions.is_some()) && rendered(tree, &before.styles, n))
+                        .then(|| (n, AnimatedValues::of(old)))
+                })
+                .collect(),
+            None => Vec::new(),
+        };
+        from.append(&mut starting);
+        from.order_by_key(|(node, _)| *node);
+        from.dedup_by_key(|(node, _)| *node);
+        // The custom properties this restyle started transitions or animations of: their elements are restyled
+        // with their values now, and laid out again.
+        property::transition(
+            &mut self.media,
+            &registry,
+            tree,
+            styles,
+            (viewport.width, viewport.height),
+            &from,
+        );
+        let mut animated = Vec::new();
+        let resampled = property::samples(&self.media, &self.animating, &self.input.touch);
+        let roots = property::changed(&styles.custom_samples, &resampled, &self.tree);
+        styles.custom_samples = resampled;
+        if !roots.is_empty() {
+            let mut changes = Vec::new();
+            property::Restyle {
+                tree: &mut self.tree,
+                atoms: &mut self.atoms,
+                sheets: &self.sheets,
+                index: self.index.as_ref().expect("the rule index"),
+                page: self.page,
+                viewport: (viewport.width, viewport.height),
+                context: &mut self.generated_context,
+                media: &self.media,
+                engine: &mut self.engine,
+            }
+            .run(styles, &roots, diagnostics, &mut changes, None);
+            self.animating.sync(
+                &mut self.media,
+                &animate::animation_ctx!(self, viewport, styles, layout),
+                changes.iter().map(|c| c.node),
+                &mut Vec::new(),
+            );
+            animated.extend(changes.iter().filter(|c| c.layout).map(|c| c.node));
+        }
+        let tree = &self.tree;
+        transition(
+            &mut self.media,
+            TransitionCtx {
+                tree,
+                styles,
+                layout: self.current.as_ref().map_or(layout, |(before, _)| &before.layout),
+                fresh: Some(layout),
+                late: false,
+                viewport: (viewport.width, viewport.height),
+                registry: &registry,
+            },
+            &mut from,
+            true,
+            &mut Vec::new(),
+        );
+        let tree = &self.tree;
+        // Layout tracks this restyle started, turned or stopped: their boxes are laid out again at the values
+        // they have now, as a fresh frame lays them out.
+        styles
+            .layout_samples
+            .resample(&self.media.tracks, self.media.time, &mut animated);
+        animated.retain(|&n| tree.get(n).is_some() && styles.get(n).is_some());
+        if !animated.is_empty() {
+            watch.lap(Stage::Animate);
+            if let Some(new) = self.layouter.update(
+                &self.tree,
+                &self.atoms,
+                styles,
+                &mut self.engine,
+                viewport,
+                &animated,
+                layout,
+                &mut Vec::new(),
+                &mut Vec::new(),
+            ) {
+                let old = std::mem::replace(layout, new);
+                self.layouter.recycle(old);
+            }
+            watch.lap(Stage::Layout);
+            // Transform animations of percentages of boxes that changed size are worked out again.
+            self.animating.resize(
+                &mut self.media,
+                &animate::animation_ctx!(self, viewport, styles, layout),
+                &mut Vec::new(),
+            );
+        }
     }
 }

@@ -2,6 +2,39 @@
 
 use super::*;
 
+mod commands;
+mod moved;
+
+/// A patch under way: what it has changed so far, for what's written to the GPU after it.
+struct Patching {
+    /// The build it draws with, over the core's own records.
+    b: Build,
+    /// The instances written, and those that have another color.
+    writes: Vec<Range<u32>>,
+    recolors: Vec<Range<u32>>,
+    /// The clip records written.
+    clip_writes: Vec<usize>,
+    /// The stops of clip programs written over their old ones.
+    stop_writes: Vec<Range<usize>>,
+    /// The transforms that changed, with their records and how (see [`RenderCore::mark_moved`]).
+    moves: Vec<(usize, usize, u8)>,
+    /// The commands that outgrew their room, drawn anew once the rest is patched.
+    grown: Vec<Range<usize>>,
+    /// Whether what's opaque isn't now, or the other way, in what's recolored.
+    opacity: bool,
+    /// The `PopClip` that closes the mask clip being patched.
+    closes: Option<usize>,
+    /// The first transform record a changed transform altered, and the first that isn't relative: it and every one after it
+    /// that isn't are composed again. One that's relative has its record written as it's patched.
+    xforms_from: usize,
+    deep_from: usize,
+    /// The transform records written, from the first to past the last.
+    written_from: usize,
+    written_to: usize,
+    /// The bytes of what moved with a transform.
+    clips_moved: u64,
+}
+
 impl RenderCore {
     /// A build that goes on from the last: with the core's own records, to change or add to, until
     /// [`RenderCore::take_back`] has them again.
@@ -556,12 +589,103 @@ impl RenderCore {
     ) -> Result<(), RenderFallback> {
         profiling::scope!("ruin patch draws");
         self.fallback_cmd = None;
-        // The commands to visit, in one pass over those that changed: a mask clip that changed is rewritten in
-        // place, and everything inside it is built again, so what its new bounds show or hide is culled again.
+        let zooms = self.find_visits(list, ranges);
+        let retrack = self.cpu_tracks != list.tracks || self.track_bindings != list.animated;
+        self.patchable(list, retrack)?;
+        if zooms && let Some(why) = self.outgrows_transform(list, ranges, Some) {
+            return Err(why);
+        }
+        // The stops the GPU has: a patch writes only what it appends or writes over, unless the buffer grows.
+        let stops = (self.cpu_stops.len(), self.capacity(Buffer::Stops));
+        let mut p = self.start_patch();
+        let visit = std::mem::take(&mut self.patch_visit);
+        let mut patched = Ok(());
+        for i in visit.iter().flat_map(|r| r.clone()) {
+            patched = self.patch_cmd(&mut p, list, i, &visit, engine);
+            if patched.is_err() {
+                self.fallback_cmd = Some(i as u32);
+                break;
+            }
+        }
+        self.patch_visit = visit;
+        self.take_back(&mut p.b);
+        self.patch_textured.append(&mut p.b.textured);
+        // Recolored gradients' stops and strips, written over their old ones.
+        p.stop_writes.append(&mut p.b.stops_written);
+        self.patch_restopped = std::mem::take(&mut p.b.restopped);
+        if patched.is_ok() {
+            for &k in &p.clip_writes {
+                self.write(Src::Clips, k..k + 1);
+            }
+        }
+        let clips_written = (p.clip_writes.len() * size_of::<ClipRecord>()) as u64;
+        self.patch_clips = std::mem::take(&mut p.clip_writes);
+        if patched.is_ok() {
+            patched = self.move_inside(&mut p, list);
+        }
+        // Each patched gradient appends its stops; past a bound, a full upload compacts them.
+        if patched.is_ok() && self.cpu_stops.len() > 2 * self.prepared_stops + 256 {
+            patched = Err(RenderFallback::StopsGrown);
+        }
+        if let Err(why) = patched {
+            self.drop_patch(p, list, why);
+            return Err(why);
+        }
+        self.write_patch(&mut p, clips_written, stops);
+        self.find_motions(list);
+        if retrack {
+            self.make_track_records(list);
+            // What moves with the clock is where it is at the list's time, as a build puts it.
+            self.move_with_clock(list.time);
+        } else {
+            self.advance(list.time);
+        }
+        let shapes_changed = bind_shape_radii(list, &self.records, &self.xf_info, &mut self.track_records);
+        // Whether anything but colors and gradients' stops changed, for what's hidden ([`RenderCore::occlude_patched`]).
+        let moved = !p.moves.is_empty();
+        self.patch_moves = p.moves;
+        self.patch_reshaped = moved
+            || p.xforms_from < usize::MAX
+            || p.written_from < p.written_to
+            || p.clips_moved > 0
+            || retrack
+            || shapes_changed
+            || list.size != self.page
+            || !p.grown.is_empty();
+        self.patch_opacity = p.opacity;
+        if retrack || shapes_changed {
+            self.write(Src::Tracks, 0..self.track_records.len());
+            self.uploaded += size_of_val(self.track_records.as_slice()) as u64;
+        }
+        if list.canvas != self.canvas {
+            self.canvas = list.canvas;
+            self.cpu_colors[0] = pack(list.canvas);
+            self.write(Src::Colors, 0..1);
+            self.uploaded += 4;
+        }
+        if list.size != self.page {
+            self.resize_page(list);
+        }
+        if !p.grown.is_empty() {
+            let edit = Splice::redrawn(p.grown);
+            let bytes = self.try_splice(list, &edit, engine, true)?;
+            self.uploaded += bytes;
+            // They changed, and are likely to again: a build gives them room to grow too.
+            self.changing.resize(self.changing.len().max(list.cmds.len()), false);
+            for i in edit.added().iter().flat_map(|r| r.clone()) {
+                self.changing[i] = true;
+            }
+        }
+        Ok(())
+    }
+
+    /// Lists the commands to visit for a patch of `ranges` in `patch_visit`, in one pass over those that changed: a mask clip
+    /// that changed is rewritten in place, and everything inside it is built again, so what its new bounds show or hide is
+    /// culled again. Says whether any zooms, as few patches do: then what looks for transforms that outgrew what was made
+    /// for them needn't go over every command again to find none.
+    fn find_visits(&mut self, list: &DisplayList, ranges: &[Range<usize>]) -> bool {
         let mut visit = std::mem::take(&mut self.patch_visit);
         visit.clear();
-        // Few patches zoom anything: whether this one does is noted on the way, so that what looks for transforms that
-        // outgrew what was made for them needn't go over every command again to find none.
         let mut zooms = false;
         for r in ranges {
             let mut end = r.end;
@@ -578,6 +702,12 @@ impl RenderCore {
             }
         }
         self.patch_visit = visit;
+        zooms
+    }
+
+    /// Whether `list` is one that the last build can be patched for, whatever changed in it. `retrack` says that its
+    /// transitions are others.
+    fn patchable(&mut self, list: &DisplayList, retrack: bool) -> Result<(), RenderFallback> {
         // A canvas color that comes or goes adds or takes away the first instance.
         if !self.same_projection_plan(list) {
             return Err(RenderFallback::ProjectionPlanChanged);
@@ -603,7 +733,6 @@ impl RenderCore {
         self.atlas.stable_paths = false;
         // Other transitions are written over the old, after the cold records: more than the buffer has room for
         // are uploaded with them.
-        let retrack = self.cpu_tracks != list.tracks || self.track_bindings != list.animated;
         if retrack && self.host_radius_topology_changed(list) {
             return Err(RenderFallback::HostRadius);
         }
@@ -621,649 +750,98 @@ impl RenderCore {
         if needed as u64 > self.capacity(Buffer::Colds) {
             return Err(RenderFallback::TrackRoom);
         }
-        if zooms && let Some(why) = self.outgrows_transform(list, ranges, Some) {
-            return Err(why);
-        }
-        let mut colds_written = std::mem::take(&mut self.patch_colds);
-        colds_written.clear();
-        // The stops the GPU has: a patch writes only what it appends or writes over, unless the buffer grows.
-        let (stops_were, stops_room) = (self.cpu_stops.len(), self.capacity(Buffer::Stops));
-        let mut b = Build {
-            colds_written,
-            patch: Some(Patch::default()),
-            ..self.lend()
+        Ok(())
+    }
+
+    /// A patch with nothing patched yet, in the lists of the last.
+    #[inline]
+    fn start_patch(&mut self) -> Patching {
+        let emptied = |mut ranges: Vec<Range<u32>>| {
+            ranges.clear();
+            ranges
         };
-        let mut writes = std::mem::take(&mut self.patch_writes);
-        writes.clear();
-        let mut recolors = std::mem::take(&mut self.patch_colors);
-        recolors.clear();
-        // Whether what's opaque isn't now, or the other way, in what's recolored.
-        let mut opacity = false;
-        let visit = std::mem::take(&mut self.patch_visit);
+        let colds_written = emptied(std::mem::take(&mut self.patch_colds));
         let mut clip_writes = std::mem::take(&mut self.patch_clips);
         clip_writes.clear();
-        // The stops of clip programs written over their old ones.
-        let mut stop_writes: Vec<Range<usize>> = Vec::new();
-        // The `PopClip` that closes the mask clip being patched.
-        let mut closes = None;
-        // The first transform record a changed transform altered, and the first that isn't relative: it and every
-        // one after it that isn't are composed again. One that's relative has its record written here.
-        let (mut xforms_from, mut deep_from) = (usize::MAX, usize::MAX);
-        let (mut written_from, mut written_to) = (usize::MAX, 0);
-        let mut ok = true;
-        // Why `ok` went false.
-        let mut why = RenderFallback::Outgrown;
-        // The commands that outgrew their room, drawn anew once the rest is patched.
-        let mut grown: Vec<Range<usize>> = Vec::new();
-        // The transforms that changed, with their records and how (see `RenderCore::mark_moved`).
         let mut moves = std::mem::take(&mut self.patch_moves);
         moves.clear();
-        let backdrops = !self.backdrops_through.is_empty();
-        // The command being patched: the one that fell back, when one did.
-        let mut at = None;
-        for i in visit.iter().flat_map(|r| r.clone()) {
-            at = Some(i as u32);
-            let (Some(cmd), Some(&rec)) = (list.cmds.get(i), self.records.get(i)) else {
-                (ok, why) = (false, RenderFallback::CommandCountChanged);
-                break;
-            };
-            // A backdrop moved with a box that was resized (a hover card filled for another place) keeps its passes
-            // while they hold its clip's new shape.
-            if backdrops && self.reshape_backdrop(list, i, &mut b.clips, &mut clip_writes) {
-                continue;
-            }
-            match cmd {
-                Cmd::PushClipPath(c) if closes.is_none() => {
-                    let Some(end) = clip_end(&list.cmds, i) else {
-                        (ok, why) = (false, RenderFallback::ClipPathChanged);
-                        break;
-                    };
-                    // Only drawing inside, through transforms and projections drawn directly (a piece of a 3D
-                    // scene, in the clip it was cut by): a clip, layer or canvas there was built against the old one.
-                    let opens = list.cmds[i + 1..end].iter().any(|c| {
-                        matches!(
-                            c,
-                            Cmd::PushClip(_)
-                                | Cmd::PushClipPath(_)
-                                | Cmd::PushLayer { .. }
-                                | Cmd::PushOpacity { .. }
-                                | Cmd::PushMask { .. }
-                                | Cmd::PushFilter(_)
-                                | Cmd::Backdrop { .. }
-                                | Cmd::Host { .. }
-                                | Cmd::Effect { .. }
-                        )
-                    }) || (i + 1..end).any(|k| {
-                        matches!(list.cmds[k], Cmd::PushProjection(_))
-                            && (self.projection_plan.is_empty() || self.records[k].first == LAYERED)
-                    });
-                    if opens {
-                        (ok, why) = (false, RenderFallback::ClipPathChanged);
-                        break;
-                    }
-                    closes = Some(end);
-                    // The clip's record is the one what's inside it was drawn in.
-                    if end == i + 1 {
-                        continue;
-                    }
-                    let index = self.records[i + 1].clip as usize;
-                    b.clip = rec.clip;
-                    b.xform = rec.xform;
-                    let from = b.stops.len();
-                    let mut record = b.clip_path(c, &mut self.atlas);
-                    if b.full || index >= b.clips.len() {
-                        (ok, why) = (false, RenderFallback::ClipPathChanged);
-                        break;
-                    }
-                    // One covered exactly that keeps its program's length writes it over the old.
-                    if let Some(r) = reuse_program(&b.clips[index], &mut record, from, &mut b.stops) {
-                        stop_writes.push(r);
-                    }
-                    b.clips[index] = record;
-                    clip_writes.push(index);
-                    continue;
-                }
-                Cmd::PopClip if closes == Some(i) => {
-                    closes = None;
-                    continue;
-                }
-                Cmd::PushLayer { opacity, .. } if rec.count == 1 || rec.first == NO_COMPOSITE => {
-                    // The composite's opacity is in its cold record, and the transition of it in its kind.
-                    if rec.count == 1 {
-                        let at = rec.first as usize;
-                        let more = b.hot[at].more;
-                        b.colds[more as usize].param = *opacity;
-                        b.colds_written.push(more..more + 1);
-                        if tag(&mut b.hot[at..at + 1], track_of(list, i)) {
-                            writes.push(rec.first..rec.first + 1);
-                        }
-                    }
-                    continue;
-                }
-                // A layer built as a fade past the budget has its fade's record, as a `PushOpacity` does.
-                Cmd::PushOpacity { opacity } | Cmd::PushLayer { opacity, .. }
-                    if matches!(cmd, Cmd::PushOpacity { .. }) || (rec.count == 0 && rec.first != NO_COMPOSITE) =>
-                {
-                    // Everything inside refers to its record: rewriting that fades it all.
-                    let k = rec.first as usize;
-                    match b.clips.get_mut(k) {
-                        Some(c) if c.fades() => {
-                            c.rect[0] = *opacity;
-                            c.flags = FADES | track_of(list, i) << 16;
-                            clip_writes.push(k);
-                        }
-                        _ => {
-                            (ok, why) = (false, RenderFallback::ClipChanged);
-                            break;
-                        }
-                    }
-                    continue;
-                }
-                // The end of a fade holds nothing.
-                Cmd::PopOpacity => continue,
-                Cmd::PushTransform(t) => {
-                    // Everything inside refers to its record: rewriting that moves it all. One that's relative
-                    // stays so only while it only moves. One a transition moves is its value now, and one that
-                    // starts or stops moving is built again.
-                    let k = rec.first as usize;
-                    let motion = motion_of(list, i);
-                    let t = &match motion {
-                        Some(m) => list.tracks[m].transform_at(list.time).unwrap_or(*t),
-                        None => *t,
-                    };
-                    // One a patch changes where it can't patch it is built loose next time (see
-                    // [`XfInfo::loose`]); one a transition moves is built moving while it does.
-                    if let Some(info) = b.xf_info.get(k).filter(|info| motion.is_none() && info.local != *t) {
-                        moves.push((i, k, moved_how(&info.local, t)));
-                    }
-                    if let (Some(m), Some(info)) = (motion, b.xf_info.get_mut(k))
-                        && info.moving
-                    {
-                        let track = &list.tracks[m];
-                        let scales = track.scales();
-                        let now = Motion {
-                            most: scales[1],
-                            reshapes: track.reshapes(),
-                        };
-                        // Another transition of it, that has the text inside drawn otherwise.
-                        if info.text_motion() != now && !info.holds_text_motion(now) {
-                            (ok, why) = (false, RenderFallback::TransformChanged);
-                            break;
-                        }
-                        if !info.motion_paths && info.motion != scales {
-                            info.motion = scales;
-                            xforms_from = xforms_from.min(k);
-                            deep_from = deep_from.min(k);
-                        }
-                    }
-                    // Text inside one drawn from its record may come to be drawn otherwise.
-                    let holds_text = b.xf_info.get(k).is_none_or(|info| {
-                        !info.relative || info.holds_text_moved(&b.xf_info[info.parent as usize].xf, t)
-                    });
-                    match b.xf_info.get_mut(k) {
-                        Some(info) if info.moving != motion.is_some() || !holds_text => {
-                            (ok, why) = (false, RenderFallback::TransformChanged);
-                            break;
-                        }
-                        // Another transition of it, that scales it past what the paths inside were made for.
-                        Some(info) if motion.is_some_and(|m| !info.holds_motion(list.tracks[m].scales())) => {
-                            (ok, why) = (false, RenderFallback::TransformChanged);
-                            break;
-                        }
-                        // One the same (a range joined across it) changes nothing.
-                        Some(info) if info.local == *t => {}
-                        Some(info) if info.simple && k > 0 && (!info.relative || vector::is_translation(t)) => {
-                            info.local = *t;
-                            xforms_from = xforms_from.min(k);
-                            if info.relative {
-                                b.xforms[k] = XformRecord::at(&b.xf_info, k);
-                                (written_from, written_to) = (written_from.min(k), written_to.max(k + 1));
-                            } else {
-                                deep_from = deep_from.min(k);
-                            }
-                        }
-                        _ => {
-                            (ok, why) = (false, RenderFallback::TransformHoldsPass);
-                            break;
-                        }
-                    }
-                    continue;
-                }
-                // A projection drawn directly is a transform record too: rewriting it turns all that's inside. One
-                // that turns into or out of view (a face behind it, through a map that flattens it) is built again:
-                // text inside draws from glyph fields only while it's seen in perspective.
-                Cmd::PushProjection(h) if rec.first != LAYERED && !self.projection_plan.is_empty() => {
-                    let k = rec.first as usize;
-                    let seen = |h: &vector::Projective| vector::invert_projective(h).is_some();
-                    match b.xf_info.get_mut(k) {
-                        Some(info) if info.h == Some(*h) => {}
-                        Some(info) if info.h.is_some_and(|was| seen(&was) != seen(h)) => {
-                            (ok, why) = (false, RenderFallback::TransformChanged);
-                            break;
-                        }
-                        Some(info) if info.h.is_some() && info.simple && k > 0 => {
-                            info.h = Some(*h);
-                            xforms_from = xforms_from.min(k);
-                            deep_from = deep_from.min(k);
-                        }
-                        _ => {
-                            ok = false;
-                            break;
-                        }
-                    }
-                    continue;
-                }
-                // The end of a transform holds nothing: one in a range is the end of a group the range was joined
-                // across. Nor does a projection's drawn directly (drawn through its record, which is open there).
-                Cmd::PopTransform => continue,
-                Cmd::PopProjection
-                    if !self.projection_plan.is_empty()
-                        && b.xf_info.get(rec.xform as usize).is_some_and(|x| x.h.is_some()) =>
-                {
-                    continue;
-                }
-                // A filter whose steps only changed parameters its passes have room for rewrites them in place;
-                // its end holds nothing. One that can't is built again, with room to change more.
-                Cmd::PushFilter(steps) => {
-                    let log = self.filter_logs.binary_search_by_key(&i, |l| l.cmd);
-                    if let Ok(k) = log
-                        && self.filter_logs[k].rewrite(
-                            steps,
-                            &mut b.hot,
-                            &mut b.colds,
-                            &mut b.colds_written,
-                            &mut writes,
-                        )
-                    {
-                        continue;
-                    }
-                    if self.changing.len() < list.cmds.len() {
-                        self.changing.resize(list.cmds.len(), false);
-                    }
-                    self.changing[i] = true;
-                    (ok, why) = (false, RenderFallback::PassChanged);
-                    break;
-                }
-                Cmd::PopFilter => continue,
-                Cmd::PushClip(_)
-                | Cmd::PushClipPath(_)
-                | Cmd::PopClip
-                | Cmd::PopLayer
-                | Cmd::PushMask { .. }
-                | Cmd::MaskContent
-                | Cmd::PopMask
-                | Cmd::PushProjection(_)
-                | Cmd::PopProjection
-                | Cmd::Backdrop { .. } => {
-                    (ok, why) = (false, RenderFallback::PassChanged);
-                    break;
-                }
-                // On a sheet of its own: a build makes that again.
-                Cmd::Host { .. } | Cmd::Effect { .. } if list.in_world && rec.pass == 0 => {
-                    (ok, why) = (false, RenderFallback::HostChanged);
-                    break;
-                }
-                Cmd::Host { node, shape } => {
-                    // A canvas drawn straight into its pass moves with no upload. One with a texture of its
-                    // own, or one coming into or out of view, needs a new texture or pass.
-                    let shape = &host_shape(&xf_at(&b.xf_info, rec.xform as usize), shape);
-                    let page = self.passes[rec.pass as usize].bounds;
-                    let bounds = host_bounds(shape, b.clips[rec.clip as usize].bounds, page);
-                    let Some(h) = self.hosts.iter_mut().find(|h| h.cmd == i) else {
-                        (ok, why) = (false, RenderFallback::HostChanged);
-                        break;
-                    };
-                    if h.shape == *shape && h.node == *node {
-                        continue;
-                    }
-                    match bounds {
-                        Some(b) if !h.masked && shape.is_rect() && h.node == *node => {
-                            h.shape = *shape;
-                            h.bounds = b;
-                        }
-                        _ => {
-                            (ok, why) = (false, RenderFallback::HostChanged);
-                            break;
-                        }
-                    }
-                    continue;
-                }
-                Cmd::Effect {
-                    node,
-                    shape,
-                    scale,
-                    call,
-                } => {
-                    // An effect that moved, or whose inputs changed (set live, or a transition of them starting or
-                    // ending), draws where it is now with what it has now: its shapes are made again each frame. One
-                    // drawn another way, or coming into or out of view, is in another pass's items.
-                    let shape = host_shape(&xf_at(&b.xf_info, rec.xform as usize), shape);
-                    let page = self.passes[rec.pass as usize].bounds;
-                    let bounds = host_bounds(
-                        &shape.outset(call.reach * scale),
-                        b.clips[rec.clip as usize].bounds,
-                        page,
-                    );
-                    let Some(h) = self.hosts.iter_mut().find(|h| h.cmd == i) else {
-                        (ok, why) = (false, RenderFallback::HostChanged);
-                        break;
-                    };
-                    match (&mut h.effect, bounds) {
-                        (Some(e), Some(bounds)) if h.node == *node && e.scale == *scale => {
-                            e.call = call.clone();
-                            (h.shape, h.bounds) = (shape, bounds);
-                        }
-                        _ => {
-                            (ok, why) = (false, RenderFallback::HostChanged);
-                            break;
-                        }
-                    }
-                    continue;
-                }
-                _ => {}
-            }
-            // A box that only changed color keeps its instance and takes the new color.
-            if rec.count == 1 && closes.is_none() && track_of(list, i) == 0 {
-                let at = rec.first as usize;
-                if let Some(color) = cmd::only_recolored(cmd, &b.hot[at], &b.colds) {
-                    if b.colors[at] != color {
-                        opacity |= opacity_changes(b.colors[at], color);
-                        b.colors[at] = color;
-                        recolors.push(rec.first..rec.first + 1);
-                    }
-                    if self.changing.len() < list.cmds.len() {
-                        self.changing.resize(list.cmds.len(), false);
-                    }
-                    self.changing[i] = true;
-                    let r = &mut self.records[i];
-                    (r.key, r.at, r.whole) = (0, [0.0; 2], NOT_WHOLE);
-                    continue;
-                }
-            }
-            // A glyph run that only changed color (a theme, a hover) keeps its instances and takes the new color.
-            // Inside a mask clip that changed, it's culled against the clip's new bounds again.
-            let mut key = 0;
-            let mut at = [0.0; 2];
-            let stale = rec.key == STALE_KEY;
-            if let Cmd::Glyphs {
-                font,
-                size,
-                color,
-                skew,
-                blur,
-                stroke,
-                mask,
-                origin,
-                glyphs,
-            } = cmd
-            {
-                at = run_at(*origin);
-                key = if stale {
-                    STALE_KEY
-                } else {
-                    glyph_key(*font, *size, [*skew, *blur, *stroke], *mask, list.run(*glyphs))
-                };
-                if !stale && key == rec.key && at == rec.at && closes.is_none() {
-                    let color = pack(*color);
-                    let range = rec.first as usize..(rec.first + rec.count) as usize;
-                    // It may start or stop following a transition too (see `tag`).
-                    let track = track_of(list, i) << 16;
-                    let (mut recolored, mut retagged) = (false, false);
-                    for (h, c) in b.hot[range.clone()].iter_mut().zip(&mut b.colors[range]) {
-                        let kind = (h.kind & KIND) | track;
-                        retagged |= kind != h.kind;
-                        h.kind = kind;
-                        if kind & KIND == BARE_GLYPH && *c != color {
-                            *c = color;
-                            recolored = true;
-                        }
-                    }
-                    if retagged {
-                        writes.push(rec.first..rec.first + rec.count);
-                    }
-                    if recolored {
-                        recolors.push(rec.first..rec.first + rec.count);
-                    }
-                    continue;
-                }
-            }
-            b.clip = rec.clip;
-            b.xform = rec.xform;
-            let end = (rec.first + rec.count) as usize;
-            b.patch = Some(Patch {
-                at: rec.first as usize,
-                end,
-                within: (rec.pass > 0).then(|| self.passes[rec.pass as usize].bounds.map(|v| v as f32)),
-                fits: true,
-                // A glyph run with other glyphs draws other instances: they're written without comparing each.
-                changed: matches!(cmd, Cmd::Glyphs { .. }) && (stale || key != rec.key || at != rec.at),
-                recolored: false,
-                opacity: false,
-                run_at: at,
-            });
-            if self.changing.len() < list.cmds.len() {
-                self.changing.resize(list.cmds.len(), false);
-            }
-            self.changing[i] = true;
-            b.index = i;
-            b.cmd(cmd, &list.glyphs, &mut self.atlas, engine);
-            if b.programs.looks_ahead(programs::PATCHED) {
-                b.programs_of(list, &visit, i + 1, &self.records, &self.atlas.letters.jobs);
-            }
-            let patch = b.patch.expect("patching");
-            // Fewer instances than it has room for is fine (the rest draw nothing); more isn't.
-            if b.full || b.images_full || !patch.fits {
-                // One that only draws and outgrew its room (text that got longer) draws nothing where it was, and
-                // is drawn anew after the rest, in its place among them, as a splice draws what it adds.
-                if !b.full && !b.images_full && closes.is_none() && cmd.draws_only() {
-                    b.hot[rec.first as usize..end].fill(Hot::default());
-                    if rec.count > 0 {
-                        writes.push(rec.first..rec.first + rec.count);
-                        recolors.push(rec.first..rec.first + rec.count);
-                    }
-                    match grown.last_mut() {
-                        Some(last) if last.end == i => last.end = i + 1,
-                        _ => grown.push(i..i + 1),
-                    }
-                    continue;
-                }
-                ok = false;
-                if b.full || b.images_full {
-                    why = RenderFallback::AtlasFull;
-                }
-                break;
-            }
-            // The room it no longer fills draws nothing. It's written with the rest: runs side by side (a table of
-            // numbers) then make one copy, which costs less than a copy each without their room.
-            let blank = Hot::default();
-            let mut changed = patch.changed;
-            // What it drew follows its transition, if it has one (built afresh, it follows none; what it had on
-            // the GPU, compared with that, did or didn't).
-            let track = track_of(list, i);
-            if track != 0 {
-                changed |= tag(&mut b.hot[rec.first as usize..patch.at], track);
-            }
-            if changed {
-                b.hot[patch.at..end].fill(blank);
-            } else {
-                for h in &mut b.hot[patch.at..end] {
-                    changed |= !hot_words(h).iter().all(|&w| w == 0);
-                    *h = blank;
-                }
-            }
-            // What draws the same is left as it is on the GPU, and colors that are the same likewise: text that
-            // changes in one color has only its instances written.
-            if rec.count > 0 && changed {
-                writes.push(rec.first..rec.first + rec.count);
-            }
-            opacity |= patch.opacity;
-            if rec.count > 0 && patch.recolored {
-                recolors.push(rec.first..rec.first + rec.count);
-            }
-            // A run given other glyphs is likely given others again (see [`STALE_KEY`]).
-            if matches!(cmd, Cmd::Glyphs { .. }) && key != rec.key {
-                key = STALE_KEY;
-            }
-            let r = &mut self.records[i];
-            (r.key, r.at, r.whole) = (key, at, NOT_WHOLE);
+        Patching {
+            writes: emptied(std::mem::take(&mut self.patch_writes)),
+            recolors: emptied(std::mem::take(&mut self.patch_colors)),
+            clip_writes,
+            stop_writes: Vec::new(),
+            moves,
+            grown: Vec::new(),
+            opacity: false,
+            closes: None,
+            xforms_from: usize::MAX,
+            deep_from: usize::MAX,
+            written_from: usize::MAX,
+            written_to: 0,
+            clips_moved: 0,
+            b: Build {
+                colds_written,
+                patch: Some(Patch::default()),
+                ..self.lend()
+            },
         }
-        if !ok {
-            self.fallback_cmd = at;
+    }
+
+    /// Keeps the lists of a patch for the next to fill.
+    fn keep_lists(&mut self, p: &mut Patching) {
+        self.patch_writes = std::mem::take(&mut p.writes);
+        self.patch_colors = std::mem::take(&mut p.recolors);
+        self.patch_colds = std::mem::take(&mut p.b.colds_written);
+    }
+
+    /// Gives up a patch, for the build after it, which has what moved here ready to move again.
+    fn drop_patch(&mut self, mut p: Patching, list: &DisplayList, why: RenderFallback) {
+        let moved = matches!(
+            why,
+            RenderFallback::TransformChanged
+                | RenderFallback::TransformHoldsPass
+                | RenderFallback::TransformZoomed
+                | RenderFallback::MaskResized
+                | RenderFallback::BackdropResized
+        );
+        if moved {
+            let mut marks = Vec::new();
+            for &(i, k, how) in &p.moves {
+                self.mark_moved(&mut marks, i, k, list.cmds.len(), how);
+            }
+            self.mark_unvisited_moves(&mut marks, list);
+            self.promote_moves(marks);
+        } else {
+            self.xf_seen.clear();
         }
-        self.take_back(&mut b);
-        self.patch_textured.extend(b.textured);
-        let mut colds_written = b.colds_written;
-        // Recolored gradients' stops and strips, written over their old ones.
-        stop_writes.extend(b.stops_written);
-        self.patch_restopped = b.restopped;
-        self.patch_visit = visit;
-        if ok {
-            for &k in &clip_writes {
-                self.write(Src::Clips, k..k + 1);
-            }
-        }
-        let clips_written = clip_writes.len() * size_of::<ClipRecord>();
-        let mut clips_moved = 0;
-        self.patch_clips = clip_writes;
-        // The transform records that changed, from the first to the last: those inside a scroll container that
-        // only move from it (its rows) stay as they are when it scrolls, and aren't visited.
-        if ok && xforms_from < self.xf_info.len() {
-            let deep = self.xf_deep.partition_point(|&k| (k as usize) < deep_from);
-            let mut recut = [None; 2];
-            for &k in &self.xf_deep[deep..] {
-                let k = k as usize;
-                let info = self.xf_info[k];
-                self.xf_info[k].xf = compose_info(&self.xf_info[info.parent as usize].xf, &info);
-                // Where a zoom is going, for its next cut.
-                let (was, now) = (&info.xf.fwd, &self.xf_info[k].xf.fwd);
-                if was[..4] != now[..4] {
-                    self.xf_info[k].trail = [info.trail[1], crate::paint::edges::max_scale(was)];
-                }
-                // What's inside was made for some scales of it.
-                if !info.scales_within(&self.xf_info[k].xf) || !info.holds_text(&self.xf_info[k].xf) {
-                    (ok, why) = (false, RenderFallback::TransformZoomed);
-                    // The transform that changed: this one, or the one it's in that moved first.
-                    let moved = moves.iter().find(|m| m.1 == k).or(moves.first());
-                    self.fallback_cmd = moved.map(|m| m.0 as u32);
-                    recut = [Some(k), moved.map(|m| m.1).filter(|&j| j != k)];
-                    break;
-                }
-                let record = XformRecord::at(&self.xf_info, k);
-                if record != self.cpu_xforms[k] {
-                    self.cpu_xforms[k] = record;
-                    (written_from, written_to) = (written_from.min(k), written_to.max(k + 1));
-                }
-            }
-            // The build after cuts the programs of one zoomed past them again, for as far as the zoom is going.
-            for k in recut.into_iter().flatten() {
-                self.recut(k);
-            }
-            // The clips inside them move with them.
-            clips_moved = self.move_clips();
-            // A canvas drawn straight into its pass moves with the transforms around it, as one that moved itself
-            // does.
-            for h in &mut self.hosts {
-                let (shape, reach) = match (self.records.get(h.cmd), list.cmds.get(h.cmd)) {
-                    (Some(_), Some(Cmd::Host { shape, .. })) => (shape, 0.0),
-                    (Some(_), Some(Cmd::Effect { shape, scale, call, .. })) => (shape, call.reach * scale),
-                    _ => {
-                        (ok, why) = (false, RenderFallback::HostChanged);
-                        self.fallback_cmd = Some(h.cmd as u32);
-                        break;
-                    }
-                };
-                let rec = self.records[h.cmd];
-                if (rec.xform as usize) < xforms_from {
-                    continue;
-                }
-                let shape = host_shape(&xf_at(&self.xf_info, rec.xform as usize), shape);
-                if shape == h.shape {
-                    continue;
-                }
-                let page = self.passes[rec.pass as usize].bounds;
-                match host_bounds(&shape.outset(reach), self.cpu_clips[rec.clip as usize].bounds, page) {
-                    Some(bounds) if !h.masked && (h.effect.is_some() || shape.is_rect()) => {
-                        h.shape = shape;
-                        h.bounds = bounds;
-                    }
-                    _ => {
-                        (ok, why) = (false, RenderFallback::HostChanged);
-                        self.fallback_cmd = Some(h.cmd as u32);
-                        break;
-                    }
-                }
-            }
-            // So do the masks inside them, as long as they keep their size.
-            if ok {
-                match self.move_masks(&mut writes, &mut colds_written) {
-                    Ok(bytes) => clips_moved += bytes,
-                    Err(cmd) => {
-                        (ok, why) = (false, RenderFallback::MaskResized);
-                        self.fallback_cmd = Some(cmd as u32);
-                    }
-                }
-            }
-        }
-        // And the backdrops inside them, or whose boxes were resized, as long as their passes hold them.
-        let reshaped = self.backdrops_through.iter().any(|p| p.reshaped);
-        if ok && (reshaped || xforms_from < self.xf_info.len()) {
-            match self.move_backdrops(&mut writes, &mut colds_written) {
-                Ok(bytes) => clips_moved += bytes,
-                Err(cmd) => {
-                    (ok, why) = (false, RenderFallback::BackdropResized);
-                    self.fallback_cmd = Some(cmd as u32);
-                }
-            }
-        }
-        // Each patched gradient appends its stops; past a bound, a full upload compacts them.
-        if !ok || self.cpu_stops.len() > 2 * self.prepared_stops + 256 {
-            let moved = matches!(
-                why,
-                RenderFallback::TransformChanged
-                    | RenderFallback::TransformHoldsPass
-                    | RenderFallback::TransformZoomed
-                    | RenderFallback::MaskResized
-                    | RenderFallback::BackdropResized
-            );
-            if !ok && moved {
-                let mut marks = Vec::new();
-                for &(i, k, how) in &moves {
-                    self.mark_moved(&mut marks, i, k, list.cmds.len(), how);
-                }
-                self.mark_unvisited_moves(&mut marks, list);
-                self.promote_moves(marks);
-            } else {
-                self.xf_seen.clear();
-            }
-            self.patch_writes = writes;
-            self.patch_colors = recolors;
-            self.patch_colds = colds_written;
-            return Err(if ok { RenderFallback::StopsGrown } else { why });
-        }
+        self.keep_lists(&mut p);
+    }
+
+    /// Writes what a patch changed to the GPU's buffers. `stops_were` is how many stops they had, and `stops_room` how many
+    /// bytes there was room for.
+    fn write_patch(&mut self, p: &mut Patching, clips_written: u64, (stops_were, stops_room): (usize, u64)) {
         // The records kept here are what the GPU has: writing a few unchanged ones between two runs of changed
         // ones costs less than another copy (a resize moves a little of everything).
-        merge_ranges(&mut writes, HOT_GAP);
-        merge_ranges(&mut recolors, COLOR_GAP);
-        merge_ranges(&mut colds_written, COLD_GAP);
-        self.uploaded = clips_written as u64 + clips_moved;
-        for r in &writes {
+        merge_ranges(&mut p.writes, HOT_GAP);
+        merge_ranges(&mut p.recolors, COLOR_GAP);
+        merge_ranges(&mut p.b.colds_written, COLD_GAP);
+        self.uploaded = clips_written + p.clips_moved;
+        for r in &p.writes {
             self.write(Src::Hot, r.start as usize..r.end as usize);
             self.uploaded += u64::from(r.end - r.start) * size_of::<Hot>() as u64;
         }
-        for r in &recolors {
+        for r in &p.recolors {
             self.write(Src::Colors, r.start as usize..r.end as usize);
             self.uploaded += u64::from(r.end - r.start) * size_of::<u32>() as u64;
         }
-        for r in &colds_written {
+        for r in &p.b.colds_written {
             self.write(Src::Colds, r.start as usize..r.end as usize);
             self.uploaded += u64::from(r.end - r.start) * size_of::<Cold>() as u64;
         }
-        self.patch_colors = recolors;
-        self.patch_writes = writes;
-        self.patch_colds = colds_written;
-        if written_from < written_to {
-            self.write(Src::Xforms, written_from..written_to);
-            self.uploaded += ((written_to - written_from) * size_of::<XformRecord>()) as u64;
+        self.keep_lists(p);
+        if p.written_from < p.written_to {
+            self.write(Src::Xforms, p.written_from..p.written_to);
+            self.uploaded += ((p.written_to - p.written_from) * size_of::<XformRecord>()) as u64;
         }
         self.fit(Buffer::Stops, size_of_val(self.cpu_stops.as_slice()));
         if self.capacity(Buffer::Stops) > stops_room {
@@ -1273,69 +851,28 @@ impl RenderCore {
         } else {
             // What it appended, and what it wrote over in place.
             let len = self.cpu_stops.len();
-            stop_writes.push(stops_were.min(len)..len);
-            for r in stop_writes {
+            p.stop_writes.push(stops_were.min(len)..len);
+            for r in std::mem::take(&mut p.stop_writes) {
                 self.uploaded += (r.len() * size_of::<StopRecord>()) as u64;
                 self.write(Src::Stops, r);
             }
         }
-        self.find_motions(list);
-        if retrack {
-            self.make_track_records(list);
-            // What moves with the clock is where it is at the list's time, as a build puts it.
-            self.move_with_clock(list.time);
-        } else {
-            self.advance(list.time);
+    }
+
+    /// Takes in that the page grew or shrank: the root pass covers it, and is its size when no view was set.
+    fn resize_page(&mut self, list: &DisplayList) {
+        self.page = list.size;
+        self.passes[0].bounds = [0, 0, list.size.0.ceil() as i32, list.size.1.ceil() as i32];
+        // A canvas drawn straight into the root target stays inside the page.
+        let page = self.passes[0].bounds;
+        for h in self.hosts.iter_mut().filter(|h| h.pass == 0) {
+            h.bounds = intersect_px(h.bounds, page);
         }
-        let shapes_changed = bind_shape_radii(list, &self.records, &self.xf_info, &mut self.track_records);
-        // Whether anything but colors and gradients' stops changed, for what's hidden ([`RenderCore::occlude_patched`]).
-        let moved = !moves.is_empty();
-        self.patch_moves = moves;
-        self.patch_reshaped = moved
-            || xforms_from < usize::MAX
-            || written_from < written_to
-            || clips_moved > 0
-            || retrack
-            || shapes_changed
-            || list.size != self.page
-            || !grown.is_empty();
-        self.patch_opacity = opacity;
-        if retrack || shapes_changed {
-            self.write(Src::Tracks, 0..self.track_records.len());
-            self.uploaded += size_of_val(self.track_records.as_slice()) as u64;
+        if self.view.is_none() {
+            let g = self.root_globals(list);
+            self.write_root_globals(&g);
+            self.uploaded += size_of::<Globals>() as u64;
         }
-        if list.canvas != self.canvas {
-            self.canvas = list.canvas;
-            self.cpu_colors[0] = pack(list.canvas);
-            self.write(Src::Colors, 0..1);
-            self.uploaded += 4;
-        }
-        // A page that grew or shrank: the root pass covers it, and is its size when no view was set.
-        if list.size != self.page {
-            self.page = list.size;
-            self.passes[0].bounds = [0, 0, list.size.0.ceil() as i32, list.size.1.ceil() as i32];
-            // A canvas drawn straight into the root target stays inside the page.
-            let page = self.passes[0].bounds;
-            for h in self.hosts.iter_mut().filter(|h| h.pass == 0) {
-                h.bounds = intersect_px(h.bounds, page);
-            }
-            if self.view.is_none() {
-                let g = self.root_globals(list);
-                self.write_root_globals(&g);
-                self.uploaded += size_of::<Globals>() as u64;
-            }
-        }
-        if !grown.is_empty() {
-            let edit = Splice::redrawn(grown);
-            let bytes = self.try_splice(list, &edit, engine, true)?;
-            self.uploaded += bytes;
-            // They changed, and are likely to again: a build gives them room to grow too.
-            self.changing.resize(self.changing.len().max(list.cmds.len()), false);
-            for i in edit.added().iter().flat_map(|r| r.clone()) {
-                self.changing[i] = true;
-            }
-        }
-        Ok(())
     }
 
     /// Lets go of the textures a patch or splice stopped drawing with, or says that the page's pictures no longer suit
