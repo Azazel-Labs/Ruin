@@ -1026,8 +1026,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   CSS's other math functions: `round()` (`nearest`, `up`, `down`, `to-zero`), `mod()`, `rem()`, `abs()`, `sign()`,
   `sin()`, `cos()`, `tan()`, `asin()`, `acos()`, `atan()`, `atan2()`, `pow()`, `sqrt()`, `hypot()`, `log()`,
   `exp()` and `progress()`, and the constants `e`, `pi`, `infinity` and `NaN`; `sibling-index()` and
-  `sibling-count()` are where the element is among its parent's element children, so `width: calc(sibling-index()
-  * 20px)` steps across a list and follows it as children come and go. A number, angle or time is worked out
+  `sibling-count()` are where the element is among its parent's element children, so
+  `width: calc(sibling-index() * 20px)` steps across a list and follows it as children come and go. A number, angle or time is worked out
   as the sheet is read, so the lengths in it must be absolute (`sign(1em - 10px)` is a length's sign only inside a
   length). `random(10px, 50px)` is a number for each element that stays the same
   from then on; a third argument is its step, and a first one says who shares it (`random(--size, 10px, 50px)` is one
@@ -1124,7 +1124,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   whether it's round, for `shape` (`rect` unless set), as [a watch](#a-watch-app)'s window does by itself. In Rust,
   the first also says how many bits of gray a screen without colors has, for `monochrome`, as
   [electronic paper](#electronic-paper) is.
-- `env()` reads the host's `safe-area-inset-*`, `safe-area-max-inset-*`, `keyboard-inset-*`, `preferred-text-scale` and, in a window
+- **Values from the host:** `env()` reads its `safe-area-inset-*`, `safe-area-max-inset-*`, `keyboard-inset-*`, `preferred-text-scale` and, in a window
   that sets one, `titlebar-area-*` (`Document::set_env_variables`, `ruin_document_set_env_variables`), with
   a fallback as `var()` takes one: `padding-top: env(safe-area-inset-top, 12px)`. All are 0 until the host
   sets them, except `titlebar-area-*`, which take the fallback; changing them restyles what reads them.

@@ -41,8 +41,8 @@ anchor's box has its final size and place. No second layout pass.
   across all three cells of an axis), with what `normal` aligns to there. The containing block it replaces stays the
   limit an overflowing box is kept inside. A right-to-left root makes the initial containing block right-to-left, as
   in browsers.
-- **`anchor()` is a calc operation.** It's interned with the rest of a `calc()` program, so `calc(anchor(bottom)
-  + 4px)` is one length. The out-of-flow pass tells the tree which box, which inset and which flips it's resolving
+- **`anchor()` is a calc operation.** It's interned with the rest of a `calc()` program, so
+  `calc(anchor(bottom) + 4px)` is one length. The out-of-flow pass tells the tree which box, which inset and which flips it's resolving
   for, and the tree's calc resolver evaluates the operation against that. An `anchor()` with no anchor and no
   fallback makes the property `auto`, as CSS says.
 - **Fallbacks are tried in the pass.** Each option is the box's own insets, margins, sizes, alignment and area,
