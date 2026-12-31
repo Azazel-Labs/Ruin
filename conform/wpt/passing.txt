@@ -12066,7 +12066,6 @@ css/css-pseudo/marker-content-005.html
 css/css-pseudo/marker-content-006.html
 css/css-pseudo/marker-content-008.tentative.html
 css/css-pseudo/marker-content-010.html
-css/css-pseudo/marker-content-012.html
 css/css-pseudo/marker-content-015.html
 css/css-pseudo/marker-content-016.html
 css/css-pseudo/marker-content-017.html
