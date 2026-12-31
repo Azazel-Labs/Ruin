@@ -322,7 +322,10 @@ mod tests {
     #[test]
     fn a_shader_asked_for_again_is_parsed_once_more_and_kept() {
         use std::borrow::Cow;
-        static ONE: Parsed = Parsed::new(&["@vertex fn a() -> @builtin(position) ", "vec4f { return vec4f(1.0); }"]);
+        static ONE: Parsed = Parsed::new(&[
+            Packed::plain("@vertex fn a() -> @builtin(position) "),
+            Packed::plain("vec4f { return vec4f(1.0); }"),
+        ]);
         let source = || ONE.source(Stage::Vertex);
         let first = source();
         assert!(matches!(first, wgpu::ShaderSource::Naga(Cow::Owned(_))));
