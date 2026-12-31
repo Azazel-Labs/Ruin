@@ -20,7 +20,7 @@ threads = ["ruin-layout/threads"]
 # Formulas' lines and signs: ruin's feature `math`.
 math = ["ruin-layout/math"]
 # JPEG images: ruin's feature `jpeg`.
-jpeg = ["pixelsmelt/jpeg", "ruin-css/jpeg"]
+jpeg = ["pixelsmelt/jpeg"]
 # Lottie animations: ruin's feature `lottie`.
 lottie = []
 # Frames as a terminal's cells: ruin's feature `terminal`.

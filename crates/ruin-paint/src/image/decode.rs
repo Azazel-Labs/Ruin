@@ -94,6 +94,11 @@ fn is_linear(info: &Info) -> bool {
 }
 
 pub(super) fn error(e: pixelsmelt::Error) -> Error {
+    if e.kind() == ErrorKind::FeatureDisabled && e.file() == Some(Kind::Jpeg) {
+        return Error::Unsupported(
+            "JPEG: this program was built without Ruin's feature `jpeg`, which reads them".into(),
+        );
+    }
     let what = e.to_string().into();
     match e.kind() {
         ErrorKind::Unsupported | ErrorKind::UnknownFormat | ErrorKind::FeatureDisabled | ErrorKind::LimitExceeded => {

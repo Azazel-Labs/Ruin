@@ -90,13 +90,10 @@ fn options(i: &mut Input<'_, '_>) -> Parsed<Arc<[ImageOption]>> {
     Ok(all.into())
 }
 
-/// Whether Ruin reads images of MIME type `mime`.
+/// Whether Ruin reads images of MIME type `mime`. Not whether this build does: what a page is cooked with is another build of
+/// Ruin than the program that opens it, and what's cooked keeps the answer.
 fn reads(mime: &str) -> bool {
     let name = mime.split(';').next().unwrap_or_default().trim();
-    let jpeg = ["image/jpeg", "image/jpg"];
-    if cfg!(not(feature = "jpeg")) && jpeg.iter().any(|j| name.eq_ignore_ascii_case(j)) {
-        return false;
-    }
     [
         "image/png",
         "image/apng",

@@ -96,6 +96,23 @@ fn a_page_in_the_program_is_cooked_as_it_compiles() {
     assert_eq!((rect.w, rect.h), (120.0, 30.0));
 }
 
+/// What a page is cooked with is Ruin as it's built for the compiler, whose features aren't the program's: so a page asks
+/// for the same images cooked as it does from its text.
+#[cfg(feature = "components")]
+#[test]
+fn a_page_in_the_program_asks_for_the_images_its_text_does() {
+    let mut cooked = crate::page!("cooked/photo.html");
+    let mut parsed = Document::from_html("photo.html", include_str!("cooked/photo.html"));
+    assert!(cooked.was_cooked() && !parsed.was_cooked());
+    for doc in [&mut cooked, &mut parsed] {
+        doc.update(viewport());
+        let mut wanted = doc.wanted_images();
+        wanted.sort();
+        assert_eq!(wanted, ["art.webp", "photo.jpg"]);
+        assert_eq!(doc.diagnostics(), []);
+    }
+}
+
 /// A page changed since it was cooked, and a sheet replaced while it's open, are what their text says now.
 #[test]
 fn what_changed_is_parsed() {

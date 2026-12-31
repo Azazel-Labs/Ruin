@@ -190,7 +190,7 @@ fn lossy_files_decode_within_a_few_levels_of_pillow() {
             Ok(image) => image,
             // Left out of this build, which it says.
             Err(Error::Unsupported(e)) if cfg!(not(feature = "jpeg")) && name.ends_with(".jpg") => {
-                assert!(e.contains("jpeg"), "{e}");
+                assert!(e.contains("Ruin's feature `jpeg`"), "{e}");
                 continue;
             }
             Err(e) => {
