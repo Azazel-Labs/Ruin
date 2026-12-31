@@ -165,3 +165,52 @@ fn a_key_that_reads_nothing_known_says_so() {
     let expected = "model.html:1:75: `data-key=\"itme.name\"`: the model has no value named `itme`";
     assert_eq!(told.iter().map(|e| &*e.message).collect::<Vec<_>>(), [expected]);
 }
+
+/// The page still shows what the list had when it was drawn, and a press on it is for the record that was pressed.
+#[test]
+fn a_press_reaches_the_record_that_was_drawn() {
+    let page = |key: &str| {
+        format!(
+            "<div data-for='item, i in shop' {key}><button data-on-activated='pick(i, item.name, item)'>x</button></div>"
+        )
+    };
+    // Presses `b` of `abcd`, and gives what the handler gets when the list has become `now` before it's called.
+    let press = |html: &str, now: &str| {
+        let mut doc = open(html);
+        let (mut binds, got) = (Bindings::new(), Rc::new(RefCell::new(Vec::new())));
+        let shop = binds.var(items("abcd"));
+        let model = Model::new(&binds);
+        model.data("shop", &shop);
+        let heard = got.clone();
+        model.handler_with("pick", Some(3), move |args| {
+            let (row, name) = (args[0].shown(), args[1].shown().to_string());
+            assert_eq!(args[2], item(&name, 1.0), "the item is the one its name is from");
+            heard.borrow_mut().push(format!("{row} {name}"));
+            Ok(())
+        });
+        let root = doc.tree().root();
+        let bound = model.bind(&mut binds, &mut doc, root);
+        assert!(bound.errors.is_empty(), "{:?}", bound.errors);
+        binds.flush(&mut doc);
+        doc.update(viewport());
+        for key in [Key::Tab, Key::Tab, Key::Enter] {
+            for down in [true, false] {
+                let shift = false;
+                doc.input(User::FIRST, Input::Nav { key, down, shift });
+            }
+        }
+        shop.set(items(now));
+        binds.take_events(&doc, doc.events());
+        assert!(model.take_problems().is_empty());
+        got.take()
+    };
+    let keyed = page("data-key=item.name");
+    assert_eq!(press(&keyed, "abcd"), ["1 b"]);
+    assert_eq!(press(&keyed, "bcd"), ["0 b"]);
+    assert_eq!(press(&keyed, "xyacdb"), ["5 b"]);
+    assert_eq!(press(&keyed, "acd"), [""; 0]);
+    assert_eq!(press(&keyed, "a"), [""; 0]);
+    assert_eq!(press(&keyed, ""), [""; 0]);
+    // Nothing says which record it was here, so it's the one in the same row.
+    assert_eq!(press(&page(""), "acd"), ["1 c"]);
+}

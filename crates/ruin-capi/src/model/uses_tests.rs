@@ -170,3 +170,68 @@ fn a_call_says_which_row_and_field_its_arguments_are_from() {
         ruin_model_free(m);
     }
 }
+
+/// The page still shows what the list had when it was drawn, and a press on it is for the record that was pressed.
+#[test]
+fn a_press_in_a_list_with_keys_follows_its_record() {
+    // SAFETY: every pointer is to something that lives until the end of the block, and every string is a literal.
+    unsafe {
+        let mut d = RuinDocument::new(Document::from_html(
+            "party.html",
+            r#"<div data-for="e, i in party" data-key="e.id"><button data-on-activated="pick(i, e.id, e)">Pick</button></div>"#,
+        ));
+        let d = &raw mut d;
+        let m = ruin_model_new(d);
+        let set = |ids: &[f64]| {
+            let cells: Vec<_> = ids.iter().map(|&id| number(id)).collect();
+            ruin_model_set_list(m, view("party"), &view("id"), 1, cells.as_ptr(), ids.len())
+        };
+        let page = Viewport {
+            width: 400.0,
+            height: 300.0,
+            auto_height: false,
+        };
+        let press = |ids: &[f64]| {
+            for down in [true, false] {
+                let (key, shift) = (Key::Enter, false);
+                (*d).doc.input(User::FIRST, Input::Nav { key, down, shift });
+            }
+            set(ids);
+            assert_eq!(ruin_model_take_events(m, d), RUIN_OK);
+            let mut call = std::mem::zeroed::<RuinCall>();
+            let called = ruin_model_next_call(m, &mut call).then(|| {
+                let rows = [0, 1, 2].map(|arg| {
+                    let mut from = std::mem::zeroed::<RuinOrigin>();
+                    assert!(ruin_model_call_origin(m, arg, &mut from));
+                    from.row
+                });
+                let args = [0, 1, 2].map(|i| (*call.args.add(i)).number);
+                assert_eq!(ruin_model_flush(m, d), RUIN_OK);
+                (args, rows)
+            });
+            assert!(!ruin_model_next_call(m, &mut call));
+            // The page forgets the press, as it does each frame.
+            (*d).doc.update(page);
+            called
+        };
+        set(&[6.0, 7.0, 8.0, 9.0]);
+        assert_eq!(ruin_model_handler(m, view("pick"), 3), RUIN_OK);
+        assert_eq!(ruin_model_bind(m, d, 0), RUIN_OK, "{}", said(ruin_model_problems(m)));
+        (*d).doc.update(page);
+        for key in [Key::Tab, Key::Tab] {
+            for down in [true, false] {
+                let shift = false;
+                (*d).doc.input(User::FIRST, Input::Nav { key, down, shift });
+            }
+        }
+        assert_eq!(press(&[7.0, 8.0, 9.0]), Some(([0.0, 7.0, 0.0], [1; 3])), "it moved up");
+        assert_eq!(
+            press(&[5.0, 6.0, 8.0, 7.0]),
+            Some(([3.0, 7.0, 3.0], [0; 3])),
+            "it moved down"
+        );
+        assert_eq!(press(&[6.0, 8.0, 9.0]), None, "it's gone");
+        assert_eq!(press(&[]), None, "all are gone");
+        ruin_model_free(m);
+    }
+}

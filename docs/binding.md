@@ -408,8 +408,12 @@ which item it is:
   one that was pressed can get its press. Give the list a `data-key` and it can't.
 
 It's best to hear what was pressed first in each frame, before the program changes its items, and then to show them:
-`take_events`, your own changes, `flush`. In C, `ruin_model_call_origin` says which list and row an argument is from, and
-`ruin_model_call_key` which fields the list's key reads, to look for it.
+`take_events`, your own changes, `flush`.
+
+**With a `Model` in Rust, and in C, give the list a `data-key`.** Then a handler gets the item that was pressed, from the row it's
+in now, and isn't called when that item is gone. Without a key it gets whatever is in that row now. In C,
+`ruin_model_call_origin` says which list an argument is from and the row it was drawn in, and `ruin_model_call_key` which fields
+the list's key reads.
 
 **A map is a list of its entries,** in Rust (`HashMap`, `BTreeMap`), C# (`Dictionary`), GDScript (a Dictionary of the script's
 own), Unreal (`TMap`) and Lumina (`THashMap`): `data-for="entry in prices"`, then

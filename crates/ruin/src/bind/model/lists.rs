@@ -151,22 +151,7 @@ impl ListCopies {
         let mut seen = HashSet::with_capacity(len);
         (0..len)
             .map(|index| {
-                let value = Env {
-                    shared,
-                    node: self.parent,
-                    item: Some(Item {
-                        name: &self.scope.list,
-                        list,
-                        index,
-                    }),
-                    memos: &memos,
-                    game,
-                }
-                .eval(key);
-                let key: Rc<str> = match value {
-                    Value::Str(s) => s,
-                    v => v.to_string().into(),
-                };
+                let key = self.key_at(key, list, index, &memos, shared, game);
                 if !seen.insert(key.clone()) {
                     let message = format!("two records of `{}` have the `{KEY}` `{key}`", self.scope.list);
                     shared.problem(self.parent, message);
@@ -174,6 +159,50 @@ impl ListCopies {
                 key
             })
             .collect()
+    }
+
+    /// The key of record `index`.
+    fn key_at(
+        &self,
+        key: &Expr,
+        list: &dyn List,
+        index: usize,
+        memos: &Memos,
+        shared: &Rc<Shared>,
+        game: AnyGame<'_>,
+    ) -> Rc<str> {
+        let value = Env {
+            shared,
+            node: self.parent,
+            item: Some(Item {
+                name: &self.scope.list,
+                list,
+                index,
+            }),
+            memos,
+            game,
+        }
+        .eval(key);
+        match value {
+            Value::Str(s) => s,
+            v => v.to_string().into(),
+        }
+    }
+
+    /// Where the record that was drawn as row `drawn` is in the list now, which may have changed since: the nearest with
+    /// its key, or `None` when it's gone. Without a key nothing says which it was, so it's the one in that row.
+    fn row_now(&self, drawn: usize, list: &dyn List, shared: &Rc<Shared>, game: AnyGame<'_>) -> Option<usize> {
+        let Some(key) = &self.key else { return Some(drawn) };
+        let (len, memos) = (list.len(), Memos::default());
+        let is_it =
+            |row: &usize| *row < len && self.key_at(key, list, *row, &memos, shared, game) == self.copies[drawn].key;
+        if is_it(&drawn) {
+            return Some(drawn);
+        }
+        (1..=drawn.max(len))
+            .flat_map(|far| [drawn.checked_sub(far), Some(drawn + far)])
+            .flatten()
+            .find(is_it)
     }
 
     /// Has a copy for each of `keys`, in their order: the one that had the key before, or a new one.
@@ -222,8 +251,8 @@ impl ListCopies {
         self.copies.reverse();
     }
 
-    /// The arguments of the call step `step` makes for the copy whose element for it is `node`; `None` for a node
-    /// that's none's.
+    /// The arguments of the call step `step` makes for the copy whose element for it is `node`, and where they were from when
+    /// it was drawn; `None` for a node that's none's, or when the list has a key and the record is gone.
     pub(super) fn arguments(
         &self,
         step: usize,
@@ -232,11 +261,12 @@ impl ListCopies {
         shared: &Rc<Shared>,
         game: AnyGame<'_>,
     ) -> Option<(Vec<Data>, Vec<Option<Origin>>)> {
-        let index = self.copies.iter().position(|c| c.nodes[step] == Some(node))?;
+        let drawn = self.copies.iter().position(|c| c.nodes[step] == Some(node))?;
         let (Source::List(list) | Source::Data(_, list)) = shared.source(self.scope.slot, &self.scope.list, node)?
         else {
             return None;
         };
+        let index = self.row_now(drawn, &*list, shared, game)?;
         let args = calls.arguments(&Env {
             shared,
             node,
@@ -248,7 +278,7 @@ impl ListCopies {
             memos: &Memos::default(),
             game,
         });
-        Some((args, calls.origins(Some((&self.scope.list, index, self.key.as_ref())))))
+        Some((args, calls.origins(Some((&self.scope.list, drawn, self.key.as_ref())))))
     }
 }
 
