@@ -1,1 +1,0 @@
-A sample for the Raspberry Pi Pico: a tea timer in HTML and CSS on a plug-on screen with four buttons, in 76 KB ([examples/pico](examples/pico/README.md)). It runs in an emulator, and hasn't run on a real Pico yet.

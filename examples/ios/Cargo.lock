@@ -1869,7 +1869,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "ruin"
-version = "0.221.0"
+version = "0.222.0"
 dependencies = [
  "arboard",
  "bytemuck",
@@ -1896,7 +1896,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-css"
-version = "0.221.0"
+version = "0.222.0"
 dependencies = [
  "unicode-segmentation",
 ]
@@ -1910,7 +1910,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-layout"
-version = "0.221.0"
+version = "0.222.0"
 dependencies = [
  "brotli-decompressor",
  "bytemuck",
@@ -1924,7 +1924,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-paint"
-version = "0.221.0"
+version = "0.222.0"
 dependencies = [
  "pixelsmelt",
  "profiling",
@@ -1935,7 +1935,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-precompiled"
-version = "0.221.0"
+version = "0.222.0"
 dependencies = [
  "naga",
  "wgpu",

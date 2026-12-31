@@ -1,1 +1,0 @@
-The C API opens and closes dialogs and popovers: `ruin_document_show_modal`, `ruin_document_show_dialog`, `ruin_document_close_dialog`, `ruin_document_show_popover`, `ruin_document_hide_popover` and `ruin_document_toggle_popover`. Its event log says when one opens or closes, by a button or Escape too.

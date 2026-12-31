@@ -1,1 +1,0 @@
-- An `<html>` or `<body>` with `display: none` no longer fills the page with its background color.

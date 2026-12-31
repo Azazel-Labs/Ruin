@@ -1,1 +1,0 @@
-Fields of right-to-left text put the caret, clicks and selections where the letters are, Left and Right go the way they point, and long text scrolls. A right-to-left line that's cut short ends in its `…` at the left. Letter spacing and lines that break inside a word no longer pull joined Arabic letters apart.

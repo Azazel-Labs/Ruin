@@ -1,1 +1,0 @@
-Scrolling, long lists and feeds that rows are added to take up to a fifth less work each frame: looking for what's hidden under opaque boxes costs little on a page with few of them, and a row that only a list moves is placed directly.

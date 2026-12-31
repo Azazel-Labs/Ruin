@@ -1,1 +1,0 @@
-**Plain elements and styles in immediate mode and C.** `Ui::element("ul", ..)` builds any tag with what's inside it, and `Ui::style("width: 40%")` gives the next widget a style that can change every frame, as `ruin::widgets` and `ui!` could already. In C they're `ruin_ui_element` and `ruin_ui_style`.

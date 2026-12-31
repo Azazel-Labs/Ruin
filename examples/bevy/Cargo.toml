@@ -28,7 +28,7 @@ inspector = ["ruin/reflector"]
 
 [dependencies]
 # From crates.io, but for this repository's own when it's built here (.cargo/config.toml). Each release moves the version.
-ruin = { version = "0.221.0", features = ["wgpu-30", "derive", "settings"] }
+ruin = { version = "0.222.0", features = ["wgpu-30", "derive", "settings"] }
 ruin-emoji = { path = "../../crates/ruin-emoji", optional = true }
 bevy = { version = "0.20.1", default-features = false, features = [
     "std",

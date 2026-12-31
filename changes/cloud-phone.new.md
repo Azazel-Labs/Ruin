@@ -1,1 +1,0 @@
-A sample for Cloud Phone, which gives cheap phones with buttons apps from a browser on a server: a till for a market stall, worked by the number keys ([examples/cloud-phone](examples/cloud-phone/README.md)). Ruin runs there as WebAssembly, and `ruin::cast` makes its page the browser's own. The sample has run in Chrome set up like the phone, and not on Cloud Phone yet.

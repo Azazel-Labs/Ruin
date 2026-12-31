@@ -1,1 +1,0 @@
-A text's `lang` picks the shapes its font has for that language, such as Urdu's own 4, 6 and 7, and text in Urdu uses an installed Nastaliq font. With system fonts on, macOS, iOS, Android and Linux now have fallback fonts for many more scripts, among them Bengali, Tamil and Amharic's.

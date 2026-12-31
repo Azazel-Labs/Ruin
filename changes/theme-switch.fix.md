@@ -1,1 +1,0 @@
-Switching a theme on a page of thousands of elements takes less work: finding a style to share touches little memory, and what's animated or glides is asked of the page's few styles rather than of every element.

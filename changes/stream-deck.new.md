@@ -1,1 +1,0 @@
-A sample for the Stream Deck: one page in HTML and CSS behind all fifteen keys, for someone who's about to go live ([examples/streamdeck](examples/streamdeck/README.md)). It runs with a virtual Stream Deck, and hasn't run on a real one yet.

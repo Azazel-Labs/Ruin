@@ -1,1 +1,0 @@
-- For screen readers, a label, table cell or heading with a password field in it is named by its other words, and such a field is one for passwords whatever `role` it's given.

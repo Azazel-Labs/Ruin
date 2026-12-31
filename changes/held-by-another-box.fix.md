@@ -1,1 +1,0 @@
-- On a live page, a `position: fixed` or `absolute` box in one of a set size is no longer drawn twice when a box between them starts to hold it, as one does that gets a `transform`.
