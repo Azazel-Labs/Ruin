@@ -315,7 +315,7 @@ jobs:
           done
       - name: Add the performance history page
         run: mkdir -p site/history && cp bench/history/page/index.html site/history/index.html
-      - name: Add the list of known shortcuts
+      - name: Add the list of tech debt
         run: python3 scripts/debt.py --site site
       - name: Add the press kit
         run: python3 scripts/press.py site/press

@@ -60,7 +60,7 @@ SILENCED = {
 }
 
 SECTIONS = {
-    "debt": ("Known shortcuts", "Marked <code>DEBT(until …)</code> in the code, with what has to happen before each can go."),
+    "debt": ("Tech debt", "Marked <code>DEBT(until …)</code> in the code, with what has to happen before each can go."),
     "old": ("TODO and FIXME", "Notes of the older kind, which don't say when they're due. Most came with the layout code that began as a copy of Taffy."),
     "unfinished": ("Unfinished code", "<code>todo!()</code>, <code>unimplemented!()</code> and the like, which stop the program when reached."),
     "skipped": ("Skipped tests, and failures let through", "Tests that only run when asked for, and steps on GitHub whose failure doesn't count."),
@@ -283,7 +283,7 @@ PAGE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Known shortcuts in Ruin's code</title>
+<title>Tech debt in Ruin's code</title>
 <style>
   :root {{ color-scheme: light dark; --plane: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --accent: #1f6dc4; }}
   @media (prefers-color-scheme: dark) {{
@@ -313,7 +313,7 @@ PAGE = """<!DOCTYPE html>
 </head>
 <body>
 <main>
-<h1>Known shortcuts in Ruin's code</h1>
+<h1>Tech debt in Ruin's code</h1>
 <p>What the code itself says is temporary, unfinished or switched off, read from <a href="{commit_link}">{commit}</a> on {day}.
 It's made again on each push to main, and is also here <a href="debt.json">as JSON</a>. What Ruin doesn't support of CSS is
 <a href="../conform/">another list</a>.</p>

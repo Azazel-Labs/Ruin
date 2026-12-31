@@ -47,7 +47,7 @@ MENU = [
     ("Performance", "history/", ()),
     ("CSS support", "conform/", ()),
     ("Press kit", "press/", ()),
-    ("Known shortcuts", "debt/", ()),
+    ("Tech debt", "debt/", ()),
 ]
 
 # Notes that became part of another page: the old folder in notes/, and the one it leads to.
