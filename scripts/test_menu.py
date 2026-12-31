@@ -78,6 +78,23 @@ class Menu(unittest.TestCase):
         self.assertFalse((self.site / "notes/newest/4").exists())
         self.assertNotIn("newest/", self.read("notes/index.html"))
 
+    def test_a_sections_title_in_the_notes_links_to_it(self):
+        sections = """<p class="when">Released December 29, 2026</p>
+            <section class="feature beside" id="css"><figure></figure><h2><b>New:</b> cards that\nline up</h2><p><a href="b">b</a></p></section>
+            <section><h2>No name</h2></section>
+            <section id="untitled"><h3>Small</h3></section>
+            <section id="linked"><h2>See <a href="c">c</a></h2></section></body></html>"""
+        self.note("notes/0.221", "Much.", after=sections)
+        self.run_it()
+        page = self.read("notes/0.221/index.html")
+        self.assertIn('<h2><a class="here" href="#css"><b>New:</b> cards that\nline up</a></h2>', page)
+        self.assertEqual(page.count('class="here"'), 1)
+        for once in ["<h2>No name</h2>", '<h2>See <a href="c">c</a></h2>', menu.TITLE_STYLE, menu.TITLE_SCRIPT]:
+            self.assertEqual(page.count(once), 1)
+        self.run_it()
+        self.assertEqual(self.read("notes/0.221/index.html"), page)
+        self.assertNotIn("copied", self.read("notes/0.219/index.html"))
+
     def test_every_page_has_the_menu_once(self):
         self.run_it("index.html")
         self.run_it()

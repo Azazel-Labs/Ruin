@@ -13,6 +13,7 @@ named after the release it's about, as 0.219, or the first and the last of sever
 moved, MOVED leads its old address to the new one.
 
 The README's three pictures of release notes are made here too, so a release changes them by itself: see write_newest.
+In the notes, each section's title links to itself, so that someone can send a friend that one part: see link_titles.
 """
 import base64
 import datetime
@@ -124,6 +125,54 @@ def menu(site, page):
         f'<button type="button" popovertarget="site-menu-list"><i></i>Menu <b>{here[0] if here else ""}</b></button>\n'
         f'<ul id="site-menu-list" popover>\n{links}</ul>\n</nav>\n{END}\n'
     )
+
+
+# A section's title in the release notes. The mark after it always shows, as a phone has nothing to hover with. A press puts
+# the section's address in the address bar, as any link does, and copies it.
+TITLE_STYLE = """<style>
+h2 a.here { color: inherit; text-decoration: none; border: 0 }
+h2 a.here::after { content: "\\2060\\a0#"; color: #ff4f2b; font-weight: 500; opacity: .55 }
+h2 a.here:hover::after, h2 a.here:focus-visible::after { opacity: 1 }
+#copied {
+  position: fixed; inset: auto 0 calc(24px + env(safe-area-inset-bottom, 0px)); width: fit-content; margin: auto; padding: 10px 18px; border-radius: 99px;
+  background: #141414; color: #f3ede2; box-shadow: 0 0 0 1px #fff3; font: 600 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+#copied:empty { display: none }
+</style>
+"""
+TITLE_SCRIPT = """<output id="copied"></output>
+<script>
+let copied;
+for (const a of document.querySelectorAll("h2 a.here")) a.addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(a.href) } catch { return }
+  const note = document.getElementById("copied");
+  note.textContent = "Link copied";
+  clearTimeout(copied);
+  copied = setTimeout(() => (note.textContent = ""), 1800);
+});
+</script>
+"""
+
+
+def link_titles(site, page):
+    """Makes the title of each section with an id a link to it."""
+    file = site / page
+    text = file.read_text(encoding="utf-8")
+    if 'class="here"' in text:
+        return
+    parts = re.split(r"(?=<section\b)", text)
+    for i, part in enumerate(parts):
+        if name := re.match(r'<section\b[^>]*\bid="([^"]+)"', part):
+            link = rf'\1<a class="here" href="#{name[1]}">\2</a>\3'
+            parts[i] = re.sub(r"(<h2\b[^>]*>)((?:(?!</?a\b).)*?)(</h2>)", link, part, count=1, flags=re.S)
+    linked = "".join(parts)
+    if linked == text:
+        return
+    top, _, rest = linked.partition("</head>")
+    # The body's end can be left out.
+    body, end, after = rest.partition("</body>")
+    text = f"{top}{TITLE_STYLE}</head>{body}{TITLE_SCRIPT}{end}{after}"
+    file.write_text(text, encoding="utf-8", newline="\n")
 
 
 def pages_of(site):
@@ -377,6 +426,9 @@ def main(site, *pages):
     write_lists(site)
     write_moved(site)
     write_newest(site)
+    for file in site.glob("notes/*/index.html"):
+        if file.parent.name[0].isdigit() and file.parent.name not in MOVED:
+            link_titles(site, file.relative_to(site))
     pages = pages_of(site)
     for page in pages:
         add_menu(site, page)
