@@ -1,46 +1,6 @@
 use super::*;
 
 #[test]
-fn retired_bindings_are_errors_and_never_run() {
-    for (tag, attr) in [
-        ("p", "data-if"),
-        ("p", "data-for"),
-        ("p", "data-t"),
-        ("p", "data-attr-title"),
-        ("p", "data-style-width"),
-        ("p", "data-class-low"),
-        ("button", "data-on-activated"),
-        ("input", "data-value"),
-        ("input", "data-checked"),
-    ] {
-        let end = if tag == "input" {
-            String::new()
-        } else {
-            format!("</{tag}>")
-        };
-        let mut doc = open(&format!("<{tag} {attr}='name'>{end}"));
-        assert!(doc.diagnostics().iter().any(|d| d.code == "old-binding"), "{attr}");
-        let mut binds = Bindings::new();
-        let model = Model::new(&binds);
-        model.value("name", &binds.var(true));
-        let root = doc.tree().root();
-        let result = model.bind(&mut binds, &mut doc, root);
-        assert_eq!(result.errors.len(), 1, "{attr}");
-        assert!(result.errors[0].message.contains("ruin upgrade"));
-        assert!(result.bindings.is_empty());
-    }
-    let mut doc = open("<p id='old' title='{{name}}'>{{name}}</p><p id='new' data-key='demo'>{name}</p>");
-    let mut binds = Bindings::new();
-    let model = Model::new(&binds);
-    model.value("name", &binds.var("Ada".to_owned()));
-    let root = doc.tree().root();
-    let result = model.bind(&mut binds, &mut doc, root);
-    assert_eq!(result.errors.len(), 2);
-    assert_eq!(doc.text_content(doc.element_by_id("old").unwrap()), "{{name}}");
-    assert_eq!(doc.text_content(doc.element_by_id("new").unwrap()), "Ada");
-}
-
-#[test]
 fn alternatives_replace_only_the_active_siblings() {
     let mut doc = open(
         "<div id='p'><b id='first'>Start</b>{if score > 10}<p>{score}</p><i>High</i>{else if score}Low{else}<b>Empty</b>{/if}<i id='last'>End</i></div>",

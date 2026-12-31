@@ -8,7 +8,6 @@ use std::process::ExitCode;
 
 mod addresses;
 mod answers;
-mod bindings;
 mod cargo;
 mod code;
 mod controls;
@@ -103,12 +102,7 @@ fn look<'a>(project: &'a Project, rules: &[Rule], ruin: Version) -> Vec<Edit<'a>
     for file in &project.files {
         let (text, mut found) = (&*file.text, Vec::new());
         match file.holds {
-            Holds::Html => {
-                markup::find(text, 0, rules, &controls, &mut found);
-                if bindings::enabled(rules) {
-                    bindings::find(text, text, 0, None, &mut found);
-                }
-            }
+            Holds::Html => markup::find(text, 0, rules, &controls, &mut found),
             Holds::Css => {
                 let css = Css {
                     rules,

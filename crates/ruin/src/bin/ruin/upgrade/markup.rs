@@ -12,7 +12,6 @@ use super::rules::{Kind, Rule};
 pub struct Attribute {
     pub name: Range<usize>,
     pub value: Range<usize>,
-    pub end: usize,
 }
 
 /// What `text` is made of, as far as an upgrade cares.
@@ -20,10 +19,7 @@ pub enum Piece {
     Tag {
         name: Range<usize>,
         attributes: Vec<Attribute>,
-        end: usize,
-        close: Option<Range<usize>>,
     },
-    Text(Range<usize>),
     /// What's in a `<style>`.
     Style(Range<usize>),
     Script(Range<usize>),
@@ -38,35 +34,12 @@ pub fn looks_like(text: &str) -> bool {
 
 pub fn pieces(text: &str) -> Vec<Piece> {
     let b = text.as_bytes();
-    let mut out: Vec<Piece> = Vec::new();
-    let mut stack: Vec<usize> = Vec::new();
+    let mut out = Vec::new();
     let mut i = 0;
-    while i < b.len() {
-        let k = ruin::dom::markup::text_end(&text[i..]);
-        if k > 0 {
-            out.push(Piece::Text(i..i + k));
-            if i + k == b.len() {
-                break;
-            }
-        }
+    while let Some(k) = text[i..].find('<') {
         i += k + 1;
         if text[i..].starts_with("!--") {
             i = text[i..].find("-->").map_or(b.len(), |e| i + e + 3);
-            continue;
-        }
-        if text[i..].starts_with('/') {
-            let Some(end) = text[i..].find('>').map(|j| i + j) else {
-                break;
-            };
-            let tag = text[i + 1..end].trim();
-            if let Some(&index) = stack.last()
-                && let Piece::Tag { name, close, .. } = &mut out[index]
-                && text[name.clone()].eq_ignore_ascii_case(tag)
-            {
-                *close = Some(i - 1..end + 1);
-                stack.pop();
-            }
-            i = end + 1;
             continue;
         }
         if !b.get(i).is_some_and(u8::is_ascii_alphabetic) {
@@ -95,33 +68,13 @@ pub fn pieces(text: &str) -> Vec<Piece> {
                     i = value.end;
                 }
             }
-            attributes.push(Attribute {
-                name: attribute,
-                value,
-                end: i,
-            });
+            attributes.push(Attribute { name: attribute, value });
         }
         let start = (i + 1).min(b.len());
-        let complete = i < b.len();
-        let empty = complete
-            && (text[..i].ends_with('/') || ruin::dom::markup::is_void(&text[name.clone()].to_ascii_lowercase()));
-        i = start;
-        if complete && !empty {
-            stack.push(out.len());
-        }
-        out.push(Piece::Tag {
-            name: name.clone(),
-            attributes,
-            end: start,
-            close: empty.then_some(start..start),
-        });
-        for (tag, close) in [("style", "</style"), ("script", "</script"), ("textarea", "</textarea")] {
+        for (tag, close) in [("style", "</style"), ("script", "</script")] {
             if text[name.clone()].eq_ignore_ascii_case(tag) {
                 let body = start..text[start..].find(close).map_or(b.len(), |e| start + e);
                 i = body.end;
-                if tag == "textarea" {
-                    break;
-                }
                 out.push(if tag == "style" {
                     Piece::Style(body)
                 } else {
@@ -129,6 +82,7 @@ pub fn pieces(text: &str) -> Vec<Piece> {
                 });
             }
         }
+        out.push(Piece::Tag { name, attributes });
     }
     out
 }
@@ -141,7 +95,7 @@ fn run(b: &[u8], from: usize, more: impl Fn(u8) -> bool) -> usize {
 /// Notes the form controls in `text`, and which elements have which classes and ids.
 pub fn controls(text: &str, out: &mut Controls) {
     for piece in pieces(text) {
-        if let Piece::Tag { name, attributes, .. } = piece {
+        if let Piece::Tag { name, attributes } = piece {
             out.add(
                 &text[name],
                 attributes
@@ -165,7 +119,6 @@ pub fn find(text: &str, at: usize, rules: &[Rule], controls: &Controls, out: &mu
     };
     for piece in pieces(text) {
         match piece {
-            Piece::Text(_) => {}
             Piece::Style(r) => css(r, out),
             Piece::Script(r) => code::find(&text[r.clone()], at + r.start, Language::Script, rules, controls, out),
             Piece::Tag { attributes, .. } => {

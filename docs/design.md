@@ -849,11 +849,9 @@ On a [bound page](binding.md), `{expr}` supplies text and attribute values. `{if
 `{for …}` repeats them. `class:`, `style:` and `on:` bind individual classes, CSS properties and events.
 A named `<template>` defines a component for that page. Binding removes the definition and expands each
 instance into ordinary children in the same tree. There is no separate shadow tree or browser template API.
-The parser reports double braces and retired binding attributes as errors (`old-binding` or
-`braces-in-attribute`). [Upgrading a page](binding.md#upgrading-a-page) covers the replacements.
 
 Attributes cover identity/classes, inline styles, media addresses, control values and selection, focus, drag/drop
-and SVG geometry/presentation. `data-*` supports selectors and host data. `navkeys="app"` gives a widget
+and SVG geometry/presentation. `data-*` supports selectors, bindings and host data. `navkeys="app"` gives a widget
 its own directional keys and committed text after native controls; `navkeys="dpad"` leaves controls Left and
 Right (a checkbox turns off and on) and moves the focus on Up and Down, for menus driven by a pad. `navscope`
 keeps directional focus inside an element (Tab still leaves), and `-ruin-spatial-navigation-contain: contain` looks

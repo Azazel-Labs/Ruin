@@ -74,8 +74,7 @@ pub fn rules(text: &'static str, from: Option<Version>) -> Result<Vec<Rule>, Str
     Ok(out)
 }
 
-/// Changes with their own source transformations.
-pub const BRACE_BINDINGS: &str = "brace-bindings";
+/// The changes that have code of their own: `addresses.rs` and `answers.rs`.
 pub const LINKED_ADDRESSES: &str = "linked-addresses";
 pub const C_ANSWERS: &str = "c-answers";
 
@@ -89,15 +88,13 @@ fn says(kind: Kind) -> bool {
 
 fn rule(line: &'static str, since: Version) -> Option<Rule> {
     if let Some(name) = line.strip_prefix("with ") {
-        return [LINKED_ADDRESSES, C_ANSWERS, BRACE_BINDINGS]
-            .contains(&name)
-            .then_some(Rule {
-                kind: Kind::With,
-                old: name,
-                new: "",
-                of: Kinds::NONE,
-                since,
-            });
+        return [LINKED_ADDRESSES, C_ANSWERS].contains(&name).then_some(Rule {
+            kind: Kind::With,
+            old: name,
+            new: "",
+            of: Kinds::NONE,
+            since,
+        });
     }
     let kinds = [
         ("css property ", Kind::Property),

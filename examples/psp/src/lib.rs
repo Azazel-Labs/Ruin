@@ -45,7 +45,7 @@ impl Market {
                 );
             }
         }
-        let doc = Document::from_html("page.html", &include_str!("../page.html").replace("{art}", &art));
+        let doc = Document::from_html("page.html", &include_str!("../page.html").replace("{{art}}", &art));
         let rows = std::array::from_fn(|i| node(&doc, &format!("row{i}")));
         let mut market = Market {
             doc,

@@ -214,6 +214,7 @@ impl Document {
         self.unloaded_lints(&mut out);
         self.unmatched_lints(&mut out);
         self.script_lints(&mut out);
+        self.brace_lints(&mut out);
         out
     }
 }

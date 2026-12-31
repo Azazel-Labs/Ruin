@@ -4,6 +4,7 @@ mod blocks;
 mod calls;
 mod data;
 mod expr;
+mod lists;
 mod markup;
 mod names;
 mod one_way;
@@ -23,10 +24,9 @@ use crate::document::{Document, EVENTS, NodeId, StyleError, is_event_name};
 use crate::bind::{AnyGame, Binding, Bindings, Var};
 use crate::style::{MOST_NUMBERS, NumberValue};
 use calls::{Calls, Memos, Named};
-use expr::{Expr, Name, Place};
+use expr::{Expr, Name, Names as _, Place};
+use lists::{Anchor, KEY, ListCopies};
 use names::{Slot, Source, Sources};
-
-const KEY: &str = "data-key";
 
 /// A value an expression in markup works with.
 #[derive(Clone, Debug, PartialEq)]
@@ -706,7 +706,77 @@ impl Model {
             bound.bindings.push(region.bind(self, binds, doc, game));
         }
 
-        for (node, op) in found.steps {
+        // Each list's place: before the node after its element, or the copies of the list that was there.
+        let elements: Vec<NodeId> = found.lists.iter().map(|l| l.node).collect();
+        let places: Vec<(NodeId, Option<NodeId>)> = elements
+            .iter()
+            .map(|&n| {
+                let node = doc.tree().node(n);
+                (node.parent().unwrap_or(n), node.next_sibling())
+            })
+            .collect();
+        let mut lists: Vec<Rc<RefCell<ListCopies>>> = Vec::new();
+        for (l, (parent, _)) in found.lists.into_iter().zip(&places) {
+            doc.set_attr(l.node, "data-for", None);
+            // Each copy gets its own.
+            doc.set_attr(l.node, KEY, None);
+            let template = match doc.take_template(l.node) {
+                Ok(t) => t,
+                Err(e) => {
+                    let message = format!("`data-for` can't be on this element: {e}");
+                    bound.errors.push(BindError::at(doc, l.node, message));
+                    continue;
+                }
+            };
+            lists.push(Rc::new(RefCell::new(ListCopies {
+                parent: *parent,
+                anchor: Anchor::Node(None),
+                template,
+                steps: l.steps,
+                copies: Vec::new(),
+                drawn: None,
+                scope: l.scope,
+                key: l.key,
+                node: l.node,
+            })));
+        }
+        for (i, list) in lists.iter().enumerate() {
+            let next = places[elements.iter().position(|&e| e == list.borrow().node).unwrap_or(i)].1;
+            let anchor = match next.and_then(|n| lists.iter().find(|l| l.borrow().node == n)) {
+                Some(l) => Anchor::List(l.clone()),
+                None => Anchor::Node(next),
+            };
+            list.borrow_mut().anchor = anchor;
+        }
+
+        // Lists first: a select's value is set once its options are there.
+        for list in lists {
+            let shared = self.shared.clone();
+            let copies = list.clone();
+            let b = binds.add_of(
+                doc,
+                game,
+                Box::new(move |doc, buf, game| {
+                    copies.borrow_mut().update(doc, buf, &shared, game);
+                    shared.keep_problems(doc);
+                }),
+            );
+            bound.bindings.push(b);
+            for (i, (_, op)) in list.borrow().steps.iter().enumerate() {
+                let Op::On(calls) = op else { continue };
+                let (shared, list, calls) = (self.shared.clone(), list.clone(), calls.clone());
+                binds.add_listener(calls.event.clone(), b, move |doc, node, game| {
+                    let args = list.borrow().arguments(i, &calls, node, &shared, game);
+                    if let Some((args, origins)) = args {
+                        shared.origins.replace(origins);
+                        shared.handle(doc, &calls.handler, &args, node);
+                        shared.origins.borrow_mut().clear();
+                    }
+                });
+            }
+        }
+        for (node, _, op) in found.steps {
+            let Some(node) = resolve(doc, node, &op) else { continue };
             if let Op::On(calls) = op {
                 let b = binds.add(doc, Box::new(|_, _, _| ()));
                 let shared = self.shared.clone();
@@ -786,30 +856,75 @@ impl Model {
         }))
     }
 
-    /// Bind ordinary nodes in place. Only structural blocks need a blueprint.
-    fn walk(&self, doc: &Document, node: NodeId, found: &mut Found) {
+    /// Finds what's bound in `node` and below: `path` is where `node` is in the list template being read, if any.
+    fn walk(&self, doc: &Document, node: NodeId, path: &mut Vec<u32>, scope: Option<&Scope>, found: &mut Found) {
         let tree = doc.tree();
         let Some(n) = tree.get(node) else { return };
         if let Some(text) = n.text() {
             if text.contains('{') {
-                match self.segments(doc, node, text, None) {
-                    Ok(segs) => found.steps.push((node, Op::Text(segs))),
+                match self.segments(doc, node, text, scope) {
+                    Ok(segs) => found.push(scope, node, path, Op::Text(segs)),
                     Err(message) => found.errors.push(BindError::at(doc, node, message)),
                 }
             }
             return;
         }
-        if let Some(e) = n.element() {
-            self.attrs(doc, node, None, found);
-            let tag = doc.atoms().name(e.tag);
-            if tag.starts_with("ruin-") || matches!(tag, "style" | "script" | "textarea" | "input" | "template") {
-                return;
+        let Some(e) = n.element() else {
+            // The document itself.
+            self.element(doc, node, path, scope, found);
+            return;
+        };
+        let atoms = doc.atoms();
+        let tag = atoms.name(e.tag);
+        if let Some(a) = e.attrs.iter().find(|a| atoms.name(a.name) == "data-for") {
+            match (scope, self.scope_of(doc, node, a.value.as_str())) {
+                (Some(_), _) => {
+                    let message = "a `data-for` inside another isn't bound: the inner list stays as written";
+                    found.errors.push(BindError::at(doc, node, message));
+                }
+                (None, Err(message)) => found.errors.push(BindError::at(doc, node, message)),
+                (None, Ok(s)) => {
+                    let mut inner = Found::default();
+                    self.element(doc, node, &mut Vec::new(), Some(&s), &mut inner);
+                    found.errors.append(&mut inner.errors);
+                    let key = e.attrs.iter().find(|a| atoms.name(a.name) == KEY).and_then(|a| {
+                        let src = a.value.as_str();
+                        let key = self.expr(doc, node, src, Some(&s));
+                        key.map_err(|m| {
+                            found
+                                .errors
+                                .push(BindError::at(doc, node, format!("`{KEY}=\"{src}\"`: {m}")))
+                        })
+                        .ok()
+                    });
+                    found.lists.push(ListFound {
+                        node,
+                        scope: s,
+                        key,
+                        steps: inner.steps.into_iter().map(|(_, p, op)| (p, op)).collect(),
+                    });
+                    return;
+                }
             }
         }
-        if !self.blocks(doc, node, found) {
-            for c in tree.children(node) {
-                self.walk(doc, c, found);
-            }
+        // A control's own parts, and a text area's text, are its value's to show.
+        if tag.starts_with("ruin-") || matches!(tag, "style" | "script" | "textarea" | "input" | "template") {
+            self.attrs(doc, node, path, scope, found);
+            return;
+        }
+        self.element(doc, node, path, scope, found);
+    }
+
+    /// An element's own bindings and its children's.
+    fn element(&self, doc: &Document, node: NodeId, path: &mut Vec<u32>, scope: Option<&Scope>, found: &mut Found) {
+        self.attrs(doc, node, path, scope, found);
+        if scope.is_none() && self.blocks(doc, node, path, found) {
+            return;
+        }
+        for (i, c) in doc.tree().children(node).enumerate() {
+            path.push(i as u32);
+            self.walk(doc, c, path, scope, found);
+            path.pop();
         }
     }
 
@@ -933,7 +1048,19 @@ impl Model {
         Ok(())
     }
 
-    fn list_slot(&self, doc: &Document, node: NodeId, list: &str) -> Result<Slot, String> {
+    /// Reads `{for …}`'s `item in items` or `item, i in items`.
+    fn scope_of(&self, doc: &Document, node: NodeId, src: &str) -> Result<Scope, String> {
+        let bad = || format!("`data-for=\"{src}\"`: write `item in items` or `item, index in items`");
+        let (names, list) = src.split_once(" in ").ok_or_else(bad)?;
+        let (item, index) = match names.split_once(',') {
+            Some((i, x)) => (i.trim(), Some(x.trim())),
+            None => (names.trim(), None),
+        };
+        let word = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_');
+        if !word(item) || !index.is_none_or(word) || !word(list.trim()) {
+            return Err(bad());
+        }
+        let list = list.trim();
         self.shared.read.borrow_mut().insert(list.to_owned());
         self.used(doc, node, list, Used::List);
         let mut known = self.shared.names.borrow_mut();
@@ -946,7 +1073,13 @@ impl Model {
             None if self.shared.late.get() => {}
             None => return Err(format!("the model has no list named `{list}`")),
         }
-        Ok(slot)
+        Ok(Scope {
+            outer: None,
+            item: item.into(),
+            index: index.map(Into::into),
+            list: list.into(),
+            slot,
+        })
     }
 }
 
@@ -954,12 +1087,14 @@ impl Model {
 enum Op {
     Text(Vec<Seg>),
     Interpolated(Rc<str>, Vec<Seg>),
+    Show(Expr),
     Class(Rc<str>, Expr),
     Attr(Rc<str>, Expr),
     /// A CSS property in the element's `style`.
     Style(Rc<Style>),
     Value(Expr),
     Checked(Expr),
+    T(Rc<str>),
     /// Nothing until its event: see [`Bindings::add_listener`].
     On(Rc<Calls>),
 }
@@ -1012,11 +1147,37 @@ struct Scope {
     slot: Slot,
 }
 
+/// What [`Model::walk`] found: bindings (each a node, where it is in its template, and what it does), lists and
+/// errors.
 #[derive(Default)]
 struct Found {
-    steps: Vec<(NodeId, Op)>,
+    steps: Vec<(NodeId, Vec<u32>, Op)>,
+    lists: Vec<ListFound>,
     regions: Vec<blocks::Region>,
     errors: Vec<BindError>,
+}
+
+impl Found {
+    fn push(&mut self, scope: Option<&Scope>, node: NodeId, path: &[u32], op: Op) {
+        let path = if scope.is_some() { path.to_vec() } else { Vec::new() };
+        self.steps.push((node, path, op));
+    }
+}
+
+struct ListFound {
+    node: NodeId,
+    scope: Scope,
+    /// What tells its records apart: [`KEY`].
+    key: Option<Expr>,
+    steps: Vec<(Vec<u32>, Op)>,
+}
+
+/// The node a binding writes: for a translation, the element's text.
+fn resolve(doc: &mut Document, node: NodeId, op: &Op) -> Option<NodeId> {
+    match op {
+        Op::T(_) => crate::bind::text_node(doc, node),
+        _ => doc.tree().get(node).map(|_| node),
+    }
 }
 
 /// What expressions read: the model, and a list's record.
@@ -1129,6 +1290,10 @@ fn apply(op: &Op, node: NodeId, doc: &mut Document, buf: &mut String, env: &Env<
                 doc.set_text(node, buf);
             }
         }
+        Op::Show(e) => {
+            let show = env.eval(e).truthy();
+            doc.set_attr(node, "hidden", (!show).then_some(""));
+        }
         Op::Class(class, e) => {
             let on = env.eval(e).truthy();
             doc.set_class(node, class, on);
@@ -1155,7 +1320,12 @@ fn apply(op: &Op, node: NodeId, doc: &mut Document, buf: &mut String, env: &Env<
             if let Change::Failed(StyleError::Invalid(why)) = doc.set_style(node, property, Some(buf))
                 && env.shared.knows(value)
             {
-                env.shared.problem(node, format!("`style:{property}`: {why}"));
+                let syntax = if doc.attr(node, &format!("style:{property}")).is_some() {
+                    "style:"
+                } else {
+                    "data-style-"
+                };
+                env.shared.problem(node, format!("`{syntax}{property}`: {why}"));
             }
         }
         Op::Value(e) => {
@@ -1168,6 +1338,14 @@ fn apply(op: &Op, node: NodeId, doc: &mut Document, buf: &mut String, env: &Env<
         Op::Checked(e) => {
             let on = env.eval(e).truthy();
             doc.set_checked(node, on);
+        }
+        Op::T(key) => {
+            let text = env.translate(Translation {
+                key,
+                attribute: None,
+                args: &[],
+            });
+            doc.set_text(node, &text);
         }
         Op::On(_) => {}
     }

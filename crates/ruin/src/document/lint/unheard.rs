@@ -189,6 +189,28 @@ impl Document {
         }
     }
 
+    /// `braces-in-attribute`: only single braces bind attributes. An attribute of the app's own,
+    /// `data-…`, may say what it likes.
+    pub(super) fn brace_lints(&self, out: &mut Vec<Diagnostic>) {
+        for n in self.tree.descendants(self.tree.root()) {
+            let node = self.tree.node(n);
+            let (Some(e), Some(source)) = (node.element(), node.source) else {
+                continue;
+            };
+            for a in e.attrs.iter() {
+                let (name, value) = (self.atoms.name(a.name), a.value.as_str());
+                let braces = value.split_once("{{").is_some_and(|(_, after)| after.contains("}}"));
+                if !braces || name.starts_with("data-") {
+                    continue;
+                }
+                let message = format!("use single braces to bind the `{name}` attribute");
+                let single = value.replace("{{", "{").replace("}}", "}");
+                let help = format!("write `{name}=\"{single}\"`");
+                out.push(Diagnostic::warning("braces-in-attribute", source, a.value_span, message).with_help(help));
+            }
+        }
+    }
+
     /// `no-glyph`: characters no font here has, which are drawn as empty boxes. Each is reported once.
     pub(super) fn glyph_lints(&mut self, out: &mut Vec<Diagnostic>) {
         let unseen = ["style", "script", "title", "template"].map(|t| self.atoms.get(t));
@@ -299,18 +321,25 @@ mod tests {
 
     /// It's told of once, and not as a missing file or class too.
     #[test]
-    fn double_braces_are_source_errors() {
-        let mut doc = Document::from_html(
-            "t.html",
-            "<style>.card { margin: 0 }</style><img src='{{portrait}}'><p>{{name}}</p>",
+    fn a_value_in_an_attribute_is_a_warning() {
+        let help = |html: &str| -> Vec<String> {
+            let found = Document::from_html("t.html", html).lints();
+            assert!(found.iter().all(|d| d.code == "braces-in-attribute"), "{found:?}");
+            found.into_iter().map(|d| d.help.unwrap()).collect()
+        };
+        let css = "<style>.card { margin: 0 }</style>";
+        assert_eq!(help("<img src='{{ portrait }}'>"), [r#"write `src="{ portrait }"`"#]);
+        assert_eq!(
+            help(&format!(
+                "{css}<p class='card {{{{kind}}}}-x' title='{{{{a}}}}{{{{b}}}}'>x</p>"
+            )),
+            [r#"write `class="card {kind}-x"`"#, r#"write `title="{a}{b}"`"#]
         );
-        let found = doc.diagnostics();
-        assert_eq!(found.len(), 2, "{found:?}");
-        assert_eq!(found[0].code, "braces-in-attribute");
-        assert!(found[0].help.as_deref().unwrap().contains("src=\"{portrait}\""));
-        assert_eq!(found[1].code, "old-binding");
-        assert!(found[1].message.contains("{name}"));
-        assert!(doc.lints().is_empty());
+        assert_eq!(
+            help(r#"<p title="it's {{name}}">x</p>"#),
+            [r#"write `title="it's {name}"`"#]
+        );
+        assert_eq!(help("<p title='{{' data-mine='{{x}}'>{{x}}</p>"), [""; 0]);
     }
 
     #[test]
@@ -321,7 +350,7 @@ mod tests {
         );
         assert_eq!(codes("<script>go()</script>"), ["script-not-run"]);
         assert_eq!(codes("<script type='text/rhai'>go()</script>"), [""; 0]);
-        assert_eq!(codes("<button on:activated='{go()}'>x</button>"), [""; 0]);
+        assert_eq!(codes("<button data-on-activated='go()'>x</button>"), [""; 0]);
     }
 
     #[test]

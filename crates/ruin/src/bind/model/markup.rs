@@ -5,15 +5,16 @@ pub(super) struct Field<'a> {
     pub open: usize,
     pub body: &'a str,
     pub end: usize,
+    pub legacy: bool,
 }
 
-// Quoted braces belong to the expression.
+// A brace inside a quoted string belongs to the expression. Double braces
+// still read pages made with earlier releases, but never introduce blocks.
 pub(super) fn next(text: &str) -> Result<Option<Field<'_>>, String> {
     let Some(open) = text.find('{') else { return Ok(None) };
-    if text[open..].starts_with("{{") {
-        return Err(crate::dom::markup::old_braces(&text[open..]));
-    }
-    let start = open + 1;
+    let legacy = text[open..].starts_with("{{");
+    let width = if legacy { 2 } else { 1 };
+    let start = open + width;
     let mut quote = None;
     for (offset, c) in text[start..].char_indices() {
         if let Some(q) = quote {
@@ -24,14 +25,19 @@ pub(super) fn next(text: &str) -> Result<Option<Field<'_>>, String> {
             quote = Some(c);
         } else if c == '}' {
             let close = start + offset;
+            if legacy && !text[close..].starts_with("}}") {
+                break;
+            }
             return Ok(Some(Field {
                 open,
                 body: &text[start..close],
-                end: close + 1,
+                end: close + width,
+                legacy,
             }));
         }
     }
-    Err(format!("`{{` with no `}}` in \"{}\"", text.trim()))
+    let (left, right) = if legacy { ("{{", "}}") } else { ("{", "}") };
+    Err(format!("`{left}` with no `{right}` in \"{}\"", text.trim()))
 }
 
 impl Model {
@@ -59,7 +65,7 @@ impl Model {
         Ok(segs)
     }
 
-    pub(super) fn attrs(&self, doc: &Document, node: NodeId, scope: Option<&Scope>, found: &mut Found) {
+    pub(super) fn attrs(&self, doc: &Document, node: NodeId, path: &[u32], scope: Option<&Scope>, found: &mut Found) {
         let atoms = doc.atoms();
         let Some(e) = doc.tree().element(node) else { return };
         for a in e.attrs.iter() {
@@ -82,7 +88,7 @@ impl Model {
                         self.used(doc, node, name, Used::Edited);
                     }
                     self.tell_one_way(doc, node, &op, value, scope);
-                    found.steps.push((node, op));
+                    found.push(scope, node, path, op);
                 }
                 Err(m) => found
                     .errors
@@ -109,7 +115,7 @@ impl Model {
         // An event is a call to make later, never a function run while drawing.
         if name.starts_with("on:") || name.starts_with("class:") || name.starts_with("style:") {
             let field = next(value)?
-                .filter(|s| s.open == 0 && s.end == value.len())
+                .filter(|s| !s.legacy && s.open == 0 && s.end == value.len())
                 .ok_or("give a single expression in braces")?;
             let (kind, part) = name.split_once(':').unwrap();
             if part.is_empty() {
@@ -121,10 +127,23 @@ impl Model {
                 _ => style(part, field.body)?,
             }));
         }
-        if let Some(why) = crate::dom::markup::old_binding(tag, name, value) {
-            return Err(why);
+        if let Some(what) = name.strip_prefix("data-") {
+            let legacy = match what {
+                "t" => Some(Op::T(value.into())),
+                "if" => Some(Op::Show(read(value)?)),
+                "value" => Some(Op::Value(read(value)?)),
+                "checked" => Some(Op::Checked(read(value)?)),
+                _ if what.starts_with("class-") => Some(Op::Class(what[6..].into(), read(value)?)),
+                _ if what.starts_with("attr-") => Some(Op::Attr(what[5..].into(), read(value)?)),
+                _ if what.starts_with("style-") => Some(style(&what[6..], value)?),
+                _ if what.starts_with("on-") => Some(Op::On(self.calls(doc, node, &what[3..], value, scope)?)),
+                _ => None,
+            };
+            if legacy.is_some() {
+                return Ok(legacy);
+            }
         }
-        if !value.contains('{') || name.starts_with("on") {
+        if !value.contains('{') || value.contains("{{") || name.starts_with("on") {
             return Ok(None);
         }
         let mut parts = self.segments(doc, node, value, scope)?;

@@ -34,8 +34,6 @@ For SVG export, [`ruin::svg`](../crates/ruin/src/svg/mod.rs) reads the display l
 - In **`ruin/src/bind/model`**, `markup.rs` reads brace expressions in text and attributes. `blocks.rs` groups siblings
   into branches, loops and component instances. `blocks/props.rs` resolves their inputs and `blocks/live.rs` keeps the
   active nodes and keyed rows up to date.
-- `ruin-css/src/dom/markup/bindings.rs` identifies retired bindings for the parser and model.
-  `ruin/src/bin/ruin/upgrade/bindings.rs` rewrites them in pages and embedded markup.
 - **`ruin-css`, `ruin-layout` and `ruin-paint`** are its stages, apart so that a change compiles less. Each only knows those
   before it. `ruin` has them at the same paths, so `ruin::paint` is `ruin-paint`'s `paint`.
 - **`ruin-capi`** is the C library that engines and other languages use. **`ruin-web`** is the playground's page and

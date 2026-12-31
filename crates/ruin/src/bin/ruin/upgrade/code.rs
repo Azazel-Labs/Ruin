@@ -4,7 +4,6 @@
 use std::ops::Range;
 
 use super::answers;
-use super::bindings;
 use super::controls::Controls;
 use super::css::{Css, Found, What};
 use super::markup;
@@ -157,54 +156,20 @@ fn unescaped(text: &str) -> String {
 /// Finds the old names in `code`, which starts `at` in its file.
 pub fn find(code: &str, at: usize, lang: Language, rules: &[Rule], controls: &Controls, out: &mut Vec<Found>) {
     let with_answers = rules.iter().any(|r| r.kind == Kind::With && r.old == C_ANSWERS);
-    let braces = bindings::enabled(rules);
-    let has_bindings = |s: &str| braces && (s.contains("{{") || s.contains("data-"));
-    if !with_answers && !has_bindings(code) && !rules.iter().any(|r| code.contains(r.old)) {
+    if !with_answers && !rules.iter().any(|r| code.contains(r.old)) {
         return;
     }
     let (strings, rest) = split(code, lang);
     for s in strings {
-        let raw = &code[s.span.clone()];
-        if !has_bindings(raw) && !rules.iter().any(|r| raw.contains(r.old)) {
+        let text = &code[s.span.clone()];
+        if !rules.iter().any(|r| text.contains(r.old)) {
             continue;
         }
-        let text = if s.raw { raw.to_string() } else { unescaped(raw) };
+        let text = if s.raw { text.to_string() } else { unescaped(text) };
         let at = at + s.span.start;
         // To look a function up by its name.
         names(&text, at, rules, out);
         if markup::looks_like(&text) {
-            if has_bindings(raw) {
-                let delimiter = code[..s.span.start].chars().next_back();
-                let prefix = code[..s.span.start].trim_end_matches(['"', '\'', '#', 'r']).trim_end();
-                let formatted = match lang {
-                    Language::Rust => ["format!", "format_args!", "write!", "writeln!", "print!", "println!"]
-                        .iter()
-                        .any(|name| {
-                            prefix
-                                .rsplit_once('(')
-                                .is_some_and(|(call, _)| call.trim_end().ends_with(name))
-                        }),
-                    Language::Hash => {
-                        prefix.ends_with(['f', 'F'])
-                            || code[s.span.end..]
-                                .trim_start_matches(['"', '\''])
-                                .starts_with(".format(")
-                    }
-                    Language::CSharp => prefix.ends_with('$'),
-                    _ => false,
-                };
-                let start = out.len();
-                bindings::find(&text, raw, at, delimiter, out);
-                if formatted && out.len() > start {
-                    out.truncate(start);
-                    out.push(Found {
-                        span: at..at + raw.len(),
-                        what: What::Left(
-                            "check the binding in this format string and keep the host language's brace escapes".into(),
-                        ),
-                    });
-                }
-            }
             markup::find(&text, at, rules, controls, out);
         } else {
             Css {

@@ -118,9 +118,8 @@ ruin upgrade            # shows what it would change, and writes nothing
 ruin upgrade --write    # changes it
 ```
 
-It reads your pages, style sheets, and the CSS and markup in your code. Each edit shows the affected lines before
-and after the change. [Upgrading a page](binding.md#upgrading-a-page) lists the replacements for double braces
-and old binding attributes. These now produce errors (`old-binding` or `braces-in-attribute`).
+It reads your pages, style sheets, and the CSS and markup in your code, and replaces the names that Ruin has given up. Each
+change is shown with its line before and after, and nothing else in the line moves: spacing and comments stay as you have them.
 
 ```text
 ui/hud.css:613
@@ -1174,7 +1173,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **What a page asks for and doesn't get:** `ruin check` warns about characters no font here has, which are drawn as
   empty boxes (`no-glyph`), a rule for `body` or `html` on a page without one, as Ruin doesn't add them
   (`rule-without-element`), a class no rule has that's a letter or two from one in a rule (`unknown-class`),
-  and JavaScript in a `<script>` or an attribute such as `onclick` (`script-not-run`). On a page made from text, `Document::lints` also names
+  double braces in an attribute (`braces-in-attribute`, use `title="{name}"`), and JavaScript, a
+  `<script>` or an attribute such as `onclick` (`script-not-run`). On a page made from text, `Document::lints` also names
   each style sheet, image, animation and font it was never given (`file-not-loaded`), and `ruin::bind::unbound` says when
   a page asks for values, as in `{gold}`, and no model was ever bound to it (`not-bound`). In C, `ruin_document_check`
   finds all of these with the page's other problems, and `ruin_document_problem` reads each: its severity, kind, file,

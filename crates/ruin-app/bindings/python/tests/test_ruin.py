@@ -18,10 +18,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 import ruin  # noqa: E402
 
-SHOP = """<p id="gold">{money(gold)}</p>
-<div id="list">{for item, i in shop}<button id="{item.name}"
-  on:activated="{buy(i)}">{item.name} </button>{/for}</div>
-<input id="name" value="{name}"> <input id="size" type="range" min="0" max="10" value="{size}">"""
+SHOP = """<p id="gold">{{money(gold)}}</p>
+<div id="list"><button data-for="item, i in shop" data-attr-id="item.name"
+  data-on-activated="buy(i)">{{item.name}} </button></div>
+<input id="name" data-value="name"> <input id="size" type="range" min="0" max="10" data-value="size">"""
 
 
 @dataclasses.dataclass
@@ -49,9 +49,9 @@ def shop() -> ruin.Page:
     return page
 
 
-BOOKS = """<ul id="list">{for book, i in books}<li><button id="{'b' + i}" on:activated="{finish(book)}">
-{label(book)}</button><button id="{'n' + i}" on:activated="{number(i, book.title)}">N</button><button
-id="{'w' + i}" on:activated="{finish(book.writer)}">W</button></li>{/for}</ul>"""
+BOOKS = """<ul id="list"><li data-for="book, i in books"><button data-attr-id="'b' + i" data-on-activated="finish(book)">
+{{label(book)}}</button><button data-attr-id="'n' + i" data-on-activated="number(i, book.title)">N</button><button
+data-attr-id="'w' + i" data-on-activated="finish(book.writer)">W</button></li></ul>"""
 
 
 def books(*shown) -> tuple[ruin.Page, list]:
@@ -123,8 +123,8 @@ class Pages(unittest.TestCase):
                 return self.health * 100
 
         page = ruin.Page(
-            "<p id='a'>{who.percent} {color} {pair} {none}</p>{if on}<p id='b'>on</p>{/if}"
-            "<p id='c'>{for n in squares}<i>{n},</i>{/for}</p>"
+            "<p id='a'>{{who.percent}} {{color}} {{pair}} {{none}}</p><p id='b' data-if='on'>on</p>"
+            "<p id='c'><i data-for='n in squares'>{{n}},</i></p>"
         )
         page["who"], page["color"], page["pair"], page["none"] = Player(), Color.RED, (1, 2), None
         page["on"], page["squares"] = True, [n * n for n in range(4)]
@@ -153,7 +153,7 @@ class Pages(unittest.TestCase):
     def test_what_a_handler_changes_in_an_item_is_shown(self):
         for book in Book("Emma"), {"title": "Emma"}:
             with self.subTest(type(book).__name__):
-                page = ruin.Page("{for b in books}<button id='it' on:activated='{rename(b)}'>{b.title}</button>{/for}")
+                page = ruin.Page("<button id='it' data-for='b in books' data-on-activated='rename(b)'>{{b.title}}</button>")
                 page["books"] = [book]
 
                 @page.handler
@@ -233,8 +233,8 @@ class Pages(unittest.TestCase):
         def got(key, change, shown, kind):
             """What the handlers get for the item drawn last, when the list changes after the press."""
             page, given = ruin.Page(
-                f"""{{for item, i in shop{key}}}<p><button id="{{'b' + i}}" on:activated="{{buy(item)}}">B</button>
-                <button id="{{'n' + i}}" on:activated="{{number(i)}}">N</button></p>{{/for}}"""
+                f"""<p data-for="item, i in shop" {key}><button data-attr-id="'b' + i" data-on-activated="buy(item)">B</button>
+                <button data-attr-id="'n' + i" data-on-activated="number(i)">N</button></p>"""
             ), []
             page["shop"] = [kind(item) for item in (Item(1, "Lamp", 12), Item(2, "Rope", 5))[-shown:]]
             page.handler("buy")(given.append)
@@ -277,15 +277,15 @@ class Pages(unittest.TestCase):
         ]
         for i, (change, shown, *expected) in enumerate(changes):
             for kind in (lambda item: item), (lambda item: dict(vars(item))):
-                for key, name in zip((' key item.id', "", ' key slug(item)'), expected):
+                for key, name in zip(('data-key="item.id"', "", 'data-key="slug(item)"'), expected):
                     with self.subTest(change=i, key=key, kind=type(kind(Item(1, "", 0))).__name__):
                         self.assertEqual(got(key, change, shown, kind), name)
 
     def test_a_key_that_a_function_makes_keeps_what_was_pressed(self):
         def got(key, change, assigned):
             page, given = ruin.Page(
-                f"""{{for item, i in shop{key}}}<p><button id="{{'b' + i}}" on:activated="{{buy(item.id)}}">B</button>
-                <button id="{{'n' + i}}" on:activated="{{buy(item)}}">N</button></p>{{/for}}"""
+                f"""<p data-for="item, i in shop" {key}><button data-attr-id="'b' + i" data-on-activated="buy(item.id)">B</button>
+                <button data-attr-id="'n' + i" data-on-activated="buy(item)">N</button></p>"""
             ), []
             shop = page["shop"] = [{"id": i, "name": name} for i, name in enumerate(("Lamp", "Rope", "Map"), 1)]
             page.handler("buy")(given.append)
@@ -309,7 +309,7 @@ class Pages(unittest.TestCase):
             (lambda shop: shop.pop(1), [2]),
         ]
         for i, (change, expected) in enumerate(changes):
-            for key in ' key slug(item)', ' key item.id', "":
+            for key in 'data-key="slug(item)"', 'data-key="item.id"', "":
                 for assigned in False, True:
                     with self.subTest(change=i, key=key, assigned=assigned):
                         self.assertEqual(got(key, change, assigned), expected)
@@ -319,9 +319,9 @@ class Pages(unittest.TestCase):
             RED = "red"
 
         page, given = ruin.Page(
-            """<button id="a" on:activated="{tell(list, hero, hero.bag, hero.name, gold)}">A</button>
-            {for n, i in list}<button id="{'n' + i}" on:activated="{tell(n, i)}">N</button>{/for}
-            {for c in colors}<button id="c" on:activated="{tell(c, 1.5, gold * 2, 'x', pick(hero), none)}">C</button>{/for}"""
+            """<button id="a" data-on-activated="tell(list, hero, hero.bag, hero.name, gold)">A</button>
+            <button data-for="n, i in list" data-attr-id="'n' + i" data-on-activated="tell(n, i)">N</button>
+            <button data-for="c in colors" id="c" data-on-activated="tell(c, 1.5, gold * 2, 'x', pick(hero), none)">C</button>"""
         ), []
         page["list"], page["gold"], page["colors"], page["none"] = [10, 20.0, 30], 4, (Color.RED,), None
         page["hero"] = {"name": "Ada", "bag": ["rope"]}
@@ -346,7 +346,7 @@ class Pages(unittest.TestCase):
         class Tagged:
             tags = property(lambda self: (t for t in ("a", "b")))
 
-        page, given = ruin.Page("<button id='a' on:activated='{tell(it.tags)}'>{count(it.tags)}</button>"), []
+        page, given = ruin.Page("<button id='a' data-on-activated='tell(it.tags)'>{{count(it.tags)}}</button>"), []
         page["it"] = Tagged()
         page.function("count")(len)
         page.handler("tell")(given.append)
@@ -357,7 +357,7 @@ class Pages(unittest.TestCase):
 
     def test_an_element_can_be_kept(self):
         page = ruin.Page(
-            """<ul id="shop">{for item in shop key item.id}<li>{item.name}</li>{/for}</ul>
+            """<ul id="shop"><li data-for="item in shop" data-key="item.id">{{item.name}}</li></ul>
             <p id="note">Closed</p><input id="name" value="Ada"><input id="gift" type="checkbox">"""
         )
         page["shop"] = [{"id": 1, "name": "lamp"}, {"id": 2, "name": "map"}]
@@ -412,7 +412,7 @@ class Pages(unittest.TestCase):
         self.assertEqual(text.text, "Hi")
 
     def test_exceptions_come_out_where_the_page_is_used(self):
-        page = ruin.Page("<p>{half(n)}</p><button id='b' on:activated='{fail()}'>Fail</button>")
+        page = ruin.Page("<p>{{half(n)}}</p><button id='b' data-on-activated='fail()'>Fail</button>")
         page["n"] = 4
         page.function("half")(lambda n: 1 / n)
 
@@ -439,7 +439,7 @@ class Pages(unittest.TestCase):
         with self.assertRaisesRegex(ruin.Error, "nowhere.html"):
             ruin.open("nowhere.html")
         with self.assertRaisesRegex(ruin.Error, "gold"):
-            ruin.Page("<p>{gold}</p>").update(100, 100)
+            ruin.Page("<p>{{gold}}</p>").update(100, 100)
         with self.assertRaisesRegex(ruin.PageWarning, "colour"):
             ruin.Page("<p style='colour: red'>Red</p>").update(100, 100)
 
@@ -503,7 +503,7 @@ class Pages(unittest.TestCase):
     def test_a_program_ends_well_with_a_page_still_there(self):
         # As docs/python.md writes one: Python went first, and giving `a` back to it crashed on Windows.
         shown = """import ruin
-page = ruin.Page("<p id='it'>{a()}</p>")
+page = ruin.Page("<p id='it'>{{a()}}</p>")
 @page.function
 def a(): return 1
 page.update(99, 99)
@@ -525,7 +525,7 @@ page.update(99, 99)
     @unittest.skipUnless(os.environ.get("RUIN_TEST_WINDOW"), "opens a window")
     def test_a_program_ends_well_after_its_window(self):
         ran = run("""import ruin
-page = ruin.Page("<p>{a()}</p>")
+page = ruin.Page("<p>{{a()}}</p>")
 @page.function
 def a(): return 1
 page.after(0.05, page.close)

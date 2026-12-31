@@ -1,4 +1,4 @@
-//! Functions of the app's own in expressions, and handlers named by `on:EVENT`.
+//! Functions of the app's own in expressions, and handlers named by `data-on-EVENT`.
 
 use super::*;
 use crate::Submit;
@@ -40,7 +40,7 @@ pub(super) fn activate(doc: &mut Document, binds: &mut Bindings, id: &str) {
 
 #[test]
 fn a_function_is_called_only_when_its_answer_can_differ() {
-    let mut doc = open("<p class:low='{poor(gold)}'>{money(gold)} {name}, {money(gold * 2)}</p>");
+    let mut doc = open("<p data-class-low='poor(gold)'>{{money(gold)}} {{name}}, {{money(gold * 2)}}</p>");
     let mut binds = Bindings::new();
     let (gold, name, sign) = (binds.var(30u32), binds.var("Ada".to_owned()), binds.var("g".to_owned()));
     let model = Model::new(&binds);
@@ -93,7 +93,8 @@ fn a_function_is_called_only_when_its_answer_can_differ() {
 
 #[test]
 fn a_list_calls_a_function_for_the_rows_that_changed() {
-    let mut doc = open("<ul>{for item in shop}<li>{item.name} {tag(item.price)}</li>{/for}</ul><p>{total(shop)}</p>");
+    let mut doc =
+        open("<ul><li data-for='item in shop'>{{item.name}} {{tag(item.price)}}</li></ul><p>{{total(shop)}}</p>");
     let mut binds = Bindings::new();
     let shop = binds.var(Data::List(vec![item("Lamp", 12.0), item("Rope", 3.0)]));
     let model = Model::new(&binds);
@@ -134,9 +135,9 @@ fn a_list_calls_a_function_for_the_rows_that_changed() {
 fn what_is_wrong_with_a_call_is_a_problem_with_its_place() {
     let mut doc = Document::from_html(
         "hud.html",
-        "<p>{nothing(1)}</p>\n<p>{money()}</p>\n<button on:activated='{nobody()}'></button>\n\
-         <button on:clicked='{buy(1)}'></button>\n<button on:press='{1 + 1}'></button>\n\
-         <button on:press='{buy(gold, 2)}'></button>\n<p id=ok>{money(name)}!</p>",
+        "<p>{{nothing(1)}}</p>\n<p>{{money()}}</p>\n<button data-on-activated='nobody()'></button>\n\
+         <button data-on-clicked='buy(1)'></button>\n<button data-on-press='1 + 1'></button>\n\
+         <button data-on-press='buy(gold, 2)'></button>\n<p id=ok>{{money(name)}}!</p>",
     );
     let mut binds = Bindings::new();
     let name = binds.var("Ada".to_owned());
@@ -186,7 +187,7 @@ fn what_is_wrong_with_a_call_is_a_problem_with_its_place() {
 
 #[test]
 fn functions_can_come_after_the_page_is_bound() {
-    let mut doc = open("<p>{money(3)}</p><button id=b on:activated='{buy(3)}'>Buy</button>");
+    let mut doc = open("<p>{{money(3)}}</p><button id=b data-on-activated='buy(3)'>Buy</button>");
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
     model.set_accepts_late_names(true);
@@ -213,8 +214,8 @@ fn functions_can_come_after_the_page_is_bound() {
 
 #[test]
 fn an_event_calls_the_handler_its_element_names() {
-    let html = "<p>{gold}</p><div on:activated=\"{note('list')}\">{for item, i in shop}<p>{item.name}\
-                <button id=buy on:activated='{buy(i, item, item.price * 1)}'>Buy</button></p>{/for}</div>\
+    let html = "<p>{{gold}}</p><div data-on-activated=\"note('list')\"><p data-for='item, i in shop'>{{item.name}}\
+                <button id=buy data-on-activated='buy(i, item, item.price * 1)'>Buy</button></p></div>\
                 <button id=other>Other</button>";
     let mut doc = open(html);
     let mut binds = Bindings::new();
@@ -268,7 +269,7 @@ fn an_event_calls_the_handler_its_element_names() {
 
 #[test]
 fn a_handler_has_what_was_typed_before_it() {
-    let mut doc = open("<input id=name value='{name}'><button id=add on:activated='{add(name)}'>Add</button>");
+    let mut doc = open("<input id=name data-value=name><button id=add data-on-activated='add(name)'>Add</button>");
     let mut binds = Bindings::new();
     let name = binds.var(String::new());
     let model = Model::new(&binds);
@@ -294,7 +295,7 @@ fn a_handler_has_what_was_typed_before_it() {
 /// A console has no keys: its own keyboard hands over the whole text, and may submit it.
 #[test]
 fn what_a_consoles_keyboard_hands_over_is_the_programs() {
-    let mut doc = open("<input id=name value='{name}' on:submitted='{add(name)}'>");
+    let mut doc = open("<input id=name data-value=name data-on-submitted='add(name)'>");
     let mut binds = Bindings::new();
     let name = binds.var(String::new());
     let model = Model::new(&binds);
@@ -320,9 +321,9 @@ fn what_a_consoles_keyboard_hands_over_is_the_programs() {
 #[test]
 fn values_named_after_the_page_is_bound_are_found_everywhere() {
     let mut doc = open(
-        "<p>{late} {who.name} {rows}</p>\
-         {for late, i in rows}<div>{i} {late} {who.name}\
-         <button id=\"{'b' + i}\" on:activated='{pick(late, i, who, rows)}'>Pick</button></div>{/for}",
+        "<p>{{late}} {{who.name}} {{rows}}</p>\
+         <div data-for='late, i in rows'>{{i}} {{late}} {{who.name}}\
+         <button data-attr-id=\"'b' + i\" data-on-activated='pick(late, i, who, rows)'>Pick</button></div>",
     );
     let mut binds = Bindings::new();
     let model = Model::new(&binds);

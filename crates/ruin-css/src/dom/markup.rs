@@ -97,15 +97,12 @@ fn start_closes(open: &str, start: &str) -> bool {
 
 #[path = "markup/attributes.rs"]
 mod attributes;
-mod bindings;
 mod built;
 mod checks;
 mod cooked;
 mod elements;
 
 pub use attributes::{ARIA_ROLES, ATTRIBUTES, PLANNED_ARIA};
-#[doc(hidden)]
-pub use bindings::{binding_name, old_binding, old_braces};
 #[doc(hidden)]
 pub use built::BUILT;
 pub use checks::{
@@ -376,12 +373,6 @@ impl<'a> Parser<'a> {
     fn text_run(&mut self, end: usize) {
         let start = self.pos;
         let raw = &self.text[start..end];
-        if let Some(i) = raw.find("{{") {
-            let tail = &raw[i..];
-            let len = tail.find("}}").map_or(2, |j| j + 2);
-            self.error("old-binding", Span::new(start + i, start + i + len), old_braces(tail))
-                .help = Some("run `ruin upgrade` to update the page".into());
-        }
         self.pos = end;
         let mut decoded = self.decode(raw, start);
         let parent = self.parent();
@@ -744,15 +735,6 @@ impl<'a> Parser<'a> {
         // As it's written, which nearly all are: a short one of its own is checked each time it's read as text.
         let written = &self.text[value_span.start as usize..value_span.end as usize];
         let given = if value == *written { written } else { value.as_str() };
-        if let Some(why) = old_binding(tag, &name, given) {
-            self.error("old-binding", name_span, why).help = Some("run `ruin upgrade` to update the page".into());
-        } else if let Some(i) = given.find("{{") {
-            self.error("braces-in-attribute", value_span, old_braces(&given[i..]))
-                .help = Some(format!(
-                "write `{name}=\"{}\"`",
-                given.replace("{{", "{").replace("}}", "}")
-            ));
-        }
         let bound = given.contains('{') && given.contains('}');
         attribute_problems(&name, given, tag, |p| {
             if !bound || !p.in_value {
@@ -872,8 +854,7 @@ const WINDOWS_1252: [char; 32] = [
 
 /// Keep comparisons such as `{if hp < 10}` in one text run. Outside a brace
 /// expression the HTML parser still diagnoses a stray less-than sign.
-#[doc(hidden)]
-pub fn text_end(text: &str) -> usize {
+fn text_end(text: &str) -> usize {
     let mut start = 0;
     while let Some(i) = text[start..].find('<') {
         let lt = start + i;

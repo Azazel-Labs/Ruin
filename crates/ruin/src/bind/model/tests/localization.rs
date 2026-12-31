@@ -11,10 +11,10 @@ fn content(doc: &Document, id: &str) -> String {
 #[test]
 fn requests_keep_types_attributes_empty_results_and_opaque_text() {
     let mut doc = open(
-        r#"<p id="items">{t('items', count: count, enabled: enabled, 'user-name': name)}</p>
-        <input id="field" placeholder="{t_attr('input', 'placeholder', count: count)}">
-        <p id="literal">{t('literal')}</p><p id="empty">{t('empty')}</p>
-        <p id="missing">{t('missing')}</p><p id="missing_attr">{t_attr('input','absent')}</p>"#,
+        r#"<p id="items">{{t('items', count: count, enabled: enabled, 'user-name': name)}}</p>
+        <input id="field" data-attr-placeholder="t_attr('input', 'placeholder', count: count)">
+        <p id="literal" data-t="literal"></p><p id="empty" data-t="empty">before</p>
+        <p id="missing" data-t="missing"></p><p id="missing_attr">{{t_attr('input','absent')}}</p>"#,
     );
     let mut binds = Bindings::new();
     let count = binds.var(1u32);
@@ -50,7 +50,7 @@ fn requests_keep_types_attributes_empty_results_and_opaque_text() {
                 if lang.get() { "Choisir" } else { "Choose" },
                 r.arg("count").unwrap()
             ),
-            ("literal", None) => "{0} {name} <b>literal</b> & \u{2068}אבג\u{2069}".into(),
+            ("literal", None) => "{0} {{name}} <b>literal</b> & \u{2068}אבג\u{2069}".into(),
             ("empty", None) => String::new(),
             _ => return None,
         })
@@ -71,7 +71,7 @@ fn requests_keep_types_attributes_empty_results_and_opaque_text() {
         assert_eq!(content(&doc, "items"), format!("{n} {label}: \u{2068}אבג\u{2069}"));
         assert_eq!(
             content(&doc, "literal"),
-            "{0} {name} <b>literal</b> & \u{2068}אבג\u{2069}"
+            "{0} {{name}} <b>literal</b> & \u{2068}אבג\u{2069}"
         );
         assert_eq!(content(&doc, "empty"), "");
         assert_eq!(content(&doc, "missing"), "missing");
@@ -102,8 +102,8 @@ fn requests_keep_types_attributes_empty_results_and_opaque_text() {
 #[test]
 fn dynamic_keys_attributes_and_list_arguments_are_tracked() {
     let mut doc = open(
-        r#"<p id="dynamic">{t_attr(key, attribute, count: number + 1)}</p>
-        <ul>{for item in items}<li>{t('row', value: item)}</li>{/for}</ul>"#,
+        r#"<p id="dynamic">{{t_attr(key, attribute, count: number + 1)}}</p>
+        <ul><li data-for="item in items">{{t('row', value: item)}}</li></ul>"#,
     );
     let mut binds = Bindings::new();
     let (key, attr, number, items) = (
@@ -143,7 +143,7 @@ fn translation_argument_errors_are_reported_when_binding() {
         "t_attr('x')",
         "t('x',)",
     ] {
-        let mut doc = open(&format!("<p>{{{bad}}}</p>"));
+        let mut doc = open(&format!("<p>{{{{{bad}}}}}</p>"));
         let mut binds = Bindings::new();
         let model = Model::new(&binds);
         let root = doc.tree().root();
@@ -163,7 +163,7 @@ fn translation_argument_errors_are_reported_when_binding() {
 
 #[test]
 fn replacing_translator_refreshes_only_translations_and_none_is_missing() {
-    let mut doc = open("<p id='a'>{t('hello')}</p><p id='b'>{value}</p>");
+    let mut doc = open("<p id='a' data-t='hello'></p><p id='b'>{{value}}</p>");
     let mut binds = Bindings::new();
     let value = binds.var("untouched");
     let model = Model::new(&binds);

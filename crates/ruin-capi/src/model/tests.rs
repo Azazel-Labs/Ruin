@@ -86,7 +86,7 @@ unsafe extern "C" fn translate(
                     "Choose".into()
                 }
             }
-            "literal" => "{0} {x} <b>text</b> \u{2068}אבג\u{2069}".into(),
+            "literal" => "{0} {{x}} <b>text</b> \u{2068}אבג\u{2069}".into(),
             "empty" => return true,
             _ => {
                 assert_eq!(ruin_translation_write(output, RuinStr::of("discard")), RUIN_OK);
@@ -107,9 +107,9 @@ fn c_model_formats_typed_messages_and_updates_live_text_and_attributes() {
     unsafe {
         let mut d = RuinDocument::new(Document::from_html(
             "i18n",
-            r#"<p id="items">{t('items',count: count)}</p>
-            <input id="field" placeholder="{t_attr('input','placeholder')}">
-            <p id="literal">{t('literal')}</p><p id="empty">{t('empty')}</p><p id="missing">{t('missing')}</p>"#,
+            r#"<p id="items">{{t('items',count: count)}}</p>
+            <input id="field" data-attr-placeholder="t_attr('input','placeholder')">
+            <p id="literal" data-t="literal"></p><p id="empty" data-t="empty">old</p><p id="missing" data-t="missing"></p>"#,
         ));
         let m = ruin_model_new(&mut d);
         let mut locale = Locale {
@@ -136,7 +136,7 @@ fn c_model_formats_typed_messages_and_updates_live_text_and_attributes() {
             assert_eq!(content(&d, "items"), want);
             assert_eq!(content(&d, "empty"), "");
             assert_eq!(content(&d, "missing"), "missing");
-            assert_eq!(content(&d, "literal"), "{0} {x} <b>text</b> \u{2068}אבג\u{2069}");
+            assert_eq!(content(&d, "literal"), "{0} {{x}} <b>text</b> \u{2068}אבג\u{2069}");
             let field = d.doc.tree().element(d.doc.element_by_id("field").unwrap()).unwrap();
             assert_eq!(
                 field
@@ -175,7 +175,7 @@ fn c_model_reports_bad_values_and_binding_errors_without_hiding_valid_bindings()
     unsafe {
         let mut d = RuinDocument::new(Document::from_html(
             "model",
-            "<p>{unknown}</p><p id='ok'>{value}</p><p>{t('x', value)}</p>",
+            "<p>{{unknown}}</p><p id='ok'>{{value}}</p><p>{{t('x', value)}}</p>",
         ));
         let m = ruin_model_new(&mut d);
         assert_eq!(ruin_model_set(m, view("value"), text("before")), RUIN_CHANGED);
