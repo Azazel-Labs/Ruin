@@ -133,6 +133,25 @@ pub(crate) struct Ctx<'a> {
     pub layout: &'a LayoutResult,
 }
 
+/// The [`Ctx`] of document `$doc` with `$styles` and `$layout`: a macro, as it borrows only the fields it reads, and the
+/// animations and tracks beside them are changed by it.
+macro_rules! animation_ctx {
+    ($doc:ident, $viewport:expr, $styles:expr, $layout:expr) => {
+        $crate::document::animate::Ctx {
+            styles: $styles,
+            sheets: &$doc.sheets,
+            index: $doc.index.as_ref().expect("the rule index"),
+            tree: &$doc.tree,
+            atoms: &$doc.atoms,
+            #[cfg(feature = "event-trace")]
+            frame: $doc.events.frame,
+            viewport: ($viewport.width, $viewport.height),
+            layout: $layout,
+        }
+    };
+}
+pub(super) use animation_ctx;
+
 impl Ctx<'_> {
     /// The size of `node`'s box its transform's percentages are of (its `transform-box`), or nothing for one not
     /// laid out yet.

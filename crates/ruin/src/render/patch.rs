@@ -3,6 +3,41 @@
 use super::*;
 
 impl RenderCore {
+    /// A build that goes on from the last: with the core's own records, to change or add to, until
+    /// [`RenderCore::take_back`] has them again.
+    #[inline]
+    fn lend(&mut self) -> Build {
+        let mut programs = std::mem::take(&mut self.build_scratch.programs);
+        programs.begin_patch();
+        Build {
+            hot: std::mem::take(&mut self.cpu_hot),
+            colors: std::mem::take(&mut self.cpu_colors),
+            colds: std::mem::take(&mut self.cpu_colds),
+            clips: std::mem::take(&mut self.cpu_clips),
+            stops: std::mem::take(&mut self.cpu_stops),
+            xforms: std::mem::take(&mut self.cpu_xforms),
+            xf_info: std::mem::take(&mut self.xf_info),
+            programs,
+            layer_budget: self.layer_budget,
+            squeeze: self.squeeze,
+            edges_from: self.edges_from,
+            ..Build::idle()
+        }
+    }
+
+    /// Has back what it lent to `b`.
+    #[inline]
+    fn take_back(&mut self, b: &mut Build) {
+        self.build_scratch.programs = std::mem::take(&mut b.programs);
+        self.cpu_hot = std::mem::take(&mut b.hot);
+        self.cpu_colors = std::mem::take(&mut b.colors);
+        self.cpu_colds = std::mem::take(&mut b.colds);
+        self.cpu_clips = std::mem::take(&mut b.clips);
+        self.cpu_stops = std::mem::take(&mut b.stops);
+        self.cpu_xforms = std::mem::take(&mut b.xforms);
+        self.xf_info = std::mem::take(&mut b.xf_info);
+    }
+
     /// Updates the commands in `ranges` (indices into `list.cmds`) after they changed in place, with the list's
     /// length and every other command the same (its page size may differ): the display list
     /// [`RenderCore::prepare`] last uploaded, patched.
@@ -245,64 +280,15 @@ impl RenderCore {
         let mut open = std::mem::take(&mut work.open);
         open.clear();
         open.push((0, 1.0, [0.0; 4], 0));
-        let mut programs = std::mem::take(&mut self.build_scratch.programs);
-        programs.begin_patch();
         let mut b = Build {
-            hot: std::mem::take(&mut self.cpu_hot),
-            colors: std::mem::take(&mut self.cpu_colors),
-            colds: std::mem::take(&mut self.cpu_colds),
-            colds_written: Vec::new(),
-            clips: std::mem::take(&mut self.cpu_clips),
-            stops: std::mem::take(&mut self.cpu_stops),
-            stops_written: Vec::new(),
-            restopped: Vec::new(),
-            xforms: std::mem::take(&mut self.cpu_xforms),
-            xf_info: std::mem::take(&mut self.xf_info),
             passes,
-            hosts: Vec::new(),
             open,
-            masks: Vec::new(),
-            item_pool: Vec::new(),
-            programs,
-            clip: 0,
-            xform: 0,
-            full: false,
-            images_full: false,
-            textured: Vec::new(),
-            records: Vec::new(),
-            patch: None,
             roomy,
-            prev: Prev::default(),
-            prev_shift: 0,
-            index: 0,
-            run_key: 0,
-            run_whole: NOT_WHOLE,
-            moving: false,
-            motion_scales: [1.0; 2],
-            motion_reshapes: false,
-            rounding: false,
             any_moving: !self.motions.is_empty(),
-            layer_budget: self.layer_budget,
-            layer_texels: 0,
-            path_texels: 0.0,
-            path_budget: f32::INFINITY,
-            squeeze: self.squeeze,
-            edges_from: self.edges_from,
-            faded: Vec::new(),
-            blends: Vec::new(),
-            filters: Vec::new(),
-            projections: Vec::new(),
             // Every projection added is drawn directly (see `spliced_projection_plan`).
             projection_plan: vec![false; projections_added],
-            projection_next: 0,
-            animated_filters: Vec::new(),
-            filter_logs: Vec::new(),
-            backdrops: Vec::new(),
             clips_through: std::mem::take(&mut self.clips_through),
-            masks_through: Vec::new(),
-            backdrops_through: Vec::new(),
-            in_world: false,
-            sheet: None,
+            ..self.lend()
         };
         let through_were = b.clips_through.len();
         work.records.clear();
@@ -319,10 +305,8 @@ impl RenderCore {
             work.items.extend(b.passes[0].items.drain(..).map(|item| (k, item)));
         }
         let failed = b.full || b.images_full;
+        self.take_back(&mut b);
         let b_textured = b.textured;
-        self.build_scratch.programs = b.programs;
-        (self.cpu_hot, self.cpu_colors, self.cpu_colds) = (b.hot, b.colors, b.colds);
-        (self.cpu_clips, self.cpu_stops, self.cpu_xforms, self.xf_info) = (b.clips, b.stops, b.xforms, b.xf_info);
         (work.passes, work.open) = (b.passes, b.open);
         // The clips added inside transforms, after the others: a clip is still opened after those around it.
         self.clips_through = b.clips_through;
@@ -644,63 +628,10 @@ impl RenderCore {
         colds_written.clear();
         // The stops the GPU has: a patch writes only what it appends or writes over, unless the buffer grows.
         let (stops_were, stops_room) = (self.cpu_stops.len(), self.capacity(Buffer::Stops));
-        let mut programs = std::mem::take(&mut self.build_scratch.programs);
-        programs.begin_patch();
         let mut b = Build {
-            hot: std::mem::take(&mut self.cpu_hot),
-            colors: std::mem::take(&mut self.cpu_colors),
-            colds: std::mem::take(&mut self.cpu_colds),
             colds_written,
-            clips: std::mem::take(&mut self.cpu_clips),
-            stops: std::mem::take(&mut self.cpu_stops),
-            stops_written: Vec::new(),
-            restopped: Vec::new(),
-            xforms: std::mem::take(&mut self.cpu_xforms),
-            xf_info: std::mem::take(&mut self.xf_info),
-            passes: Vec::new(),
-            hosts: Vec::new(),
-            open: Vec::new(),
-            masks: Vec::new(),
-            item_pool: Vec::new(),
-            programs,
-            clip: 0,
-            xform: 0,
-            full: false,
-            images_full: false,
-            textured: Vec::new(),
-            records: Vec::new(),
             patch: Some(Patch::default()),
-            roomy: false,
-            prev: Prev::default(),
-            prev_shift: 0,
-            index: 0,
-            run_key: 0,
-            run_whole: NOT_WHOLE,
-            moving: false,
-            motion_scales: [1.0; 2],
-            motion_reshapes: false,
-            rounding: false,
-            any_moving: false,
-            layer_budget: self.layer_budget,
-            layer_texels: 0,
-            path_texels: 0.0,
-            path_budget: f32::INFINITY,
-            squeeze: self.squeeze,
-            edges_from: self.edges_from,
-            faded: Vec::new(),
-            blends: Vec::new(),
-            filters: Vec::new(),
-            projections: Vec::new(),
-            projection_plan: Vec::new(),
-            projection_next: 0,
-            animated_filters: Vec::new(),
-            filter_logs: Vec::new(),
-            backdrops: Vec::new(),
-            clips_through: Vec::new(),
-            masks_through: Vec::new(),
-            backdrops_through: Vec::new(),
-            in_world: false,
-            sheet: None,
+            ..self.lend()
         };
         let mut writes = std::mem::take(&mut self.patch_writes);
         writes.clear();
@@ -1179,19 +1110,12 @@ impl RenderCore {
         if !ok {
             self.fallback_cmd = at;
         }
+        self.take_back(&mut b);
         self.patch_textured.extend(b.textured);
-        self.build_scratch.programs = b.programs;
-        self.cpu_hot = b.hot;
-        self.cpu_colors = b.colors;
-        self.cpu_colds = b.colds;
         let mut colds_written = b.colds_written;
-        self.cpu_clips = b.clips;
-        self.cpu_stops = b.stops;
         // Recolored gradients' stops and strips, written over their old ones.
         stop_writes.extend(b.stops_written);
         self.patch_restopped = b.restopped;
-        self.cpu_xforms = b.xforms;
-        self.xf_info = b.xf_info;
         self.patch_visit = visit;
         if ok {
             for &k in &clip_writes {

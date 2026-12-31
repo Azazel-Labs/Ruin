@@ -341,17 +341,7 @@ impl Document {
         let mut animated = (media_changed || !changes.is_empty() || !self.animating.idle(&self.media))
             && self.animating.sync(
                 &mut self.media,
-                &animate::Ctx {
-                    styles: &frame.styles,
-                    sheets: &self.sheets,
-                    index: self.index.as_ref().expect("the rule index"),
-                    tree: &self.tree,
-                    atoms: &self.atoms,
-                    #[cfg(feature = "event-trace")]
-                    frame: self.events.frame,
-                    viewport: (viewport.width, viewport.height),
-                    layout: &frame.layout,
-                },
+                &animate::animation_ctx!(self, viewport, &frame.styles, &frame.layout),
                 changes
                     .iter()
                     .filter(|_| !media_changed)
@@ -364,17 +354,7 @@ impl Document {
         if !scrolled.is_empty() {
             animated |= self.animating.follow(
                 &mut self.media,
-                &animate::Ctx {
-                    styles: &frame.styles,
-                    sheets: &self.sheets,
-                    index: self.index.as_ref().expect("the rule index"),
-                    tree: &self.tree,
-                    atoms: &self.atoms,
-                    #[cfg(feature = "event-trace")]
-                    frame: self.events.frame,
-                    viewport: (viewport.width, viewport.height),
-                    layout: &frame.layout,
-                },
+                &animate::animation_ctx!(self, viewport, &frame.styles, &frame.layout),
                 Some(scrolled.as_slice()),
                 translated,
             );
@@ -424,17 +404,7 @@ impl Document {
                 );
                 animated |= self.animating.sync(
                     &mut self.media,
-                    &animate::Ctx {
-                        styles: &frame.styles,
-                        sheets: &self.sheets,
-                        index: self.index.as_ref().expect("the rule index"),
-                        tree: &self.tree,
-                        atoms: &self.atoms,
-                        #[cfg(feature = "event-trace")]
-                        frame: self.events.frame,
-                        viewport: (viewport.width, viewport.height),
-                        layout: &frame.layout,
-                    },
+                    &animate::animation_ctx!(self, viewport, &frame.styles, &frame.layout),
                     changes[before..].iter().map(|c| c.node),
                     translated,
                 );
@@ -777,17 +747,7 @@ impl Document {
             watch.lap(Stage::Layout);
             // Transform animations of percentages of boxes that changed size are worked out again, and
             // scroll-driven ones follow their timelines as this layout has them.
-            let cx = animate::Ctx {
-                styles: &frame.styles,
-                sheets: &self.sheets,
-                index: self.index.as_ref().expect("the rule index"),
-                tree: &self.tree,
-                atoms: &self.atoms,
-                #[cfg(feature = "event-trace")]
-                frame: self.events.frame,
-                viewport: (viewport.width, viewport.height),
-                layout: &frame.layout,
-            };
+            let cx = animate::animation_ctx!(self, viewport, &frame.styles, &frame.layout);
             self.animating.resize(&mut self.media, &cx, nodes);
             self.animating.follow(&mut self.media, &cx, None, nodes);
             // Anchored boxes are placed again: where they follow their anchors to, and whether they show.
@@ -1164,17 +1124,7 @@ impl Document {
             nodes.sort_unstable();
             nodes.dedup();
             let registry = self.index.as_ref().expect("the rule index").registry().clone();
-            let cx = animate::Ctx {
-                styles: &styles,
-                sheets: &self.sheets,
-                index: self.index.as_ref().expect("the rule index"),
-                tree,
-                atoms: &self.atoms,
-                #[cfg(feature = "event-trace")]
-                frame: self.events.frame,
-                viewport: (viewport.width, viewport.height),
-                layout: &layout,
-            };
+            let cx = animate::animation_ctx!(self, viewport, &styles, &layout);
             self.animating.awaiting_layout = true;
             self.animating
                 .sync(&mut self.media, &cx, nodes.into_iter(), &mut Vec::new());
@@ -1233,17 +1183,7 @@ impl Document {
                 .run(&mut styles, &roots, &mut diagnostics, &mut changes, None);
                 self.animating.sync(
                     &mut self.media,
-                    &animate::Ctx {
-                        styles: &styles,
-                        sheets: &self.sheets,
-                        index: self.index.as_ref().expect("the rule index"),
-                        tree: &self.tree,
-                        atoms: &self.atoms,
-                        #[cfg(feature = "event-trace")]
-                        frame: self.events.frame,
-                        viewport: (viewport.width, viewport.height),
-                        layout: &layout,
-                    },
+                    &animate::animation_ctx!(self, viewport, &styles, &layout),
                     changes.iter().map(|c| c.node),
                     &mut Vec::new(),
                 );
@@ -1292,17 +1232,7 @@ impl Document {
                 // Transform animations of percentages of boxes that changed size are worked out again.
                 self.animating.resize(
                     &mut self.media,
-                    &animate::Ctx {
-                        styles: &styles,
-                        sheets: &self.sheets,
-                        index: self.index.as_ref().expect("the rule index"),
-                        tree: &self.tree,
-                        atoms: &self.atoms,
-                        #[cfg(feature = "event-trace")]
-                        frame: self.events.frame,
-                        viewport: (viewport.width, viewport.height),
-                        layout: &layout,
-                    },
+                    &animate::animation_ctx!(self, viewport, &styles, &layout),
                     &mut Vec::new(),
                 );
             }
@@ -1329,17 +1259,7 @@ impl Document {
             // Scroll-driven animations follow their timelines as this layout has them.
             self.animating.follow(
                 &mut self.media,
-                &animate::Ctx {
-                    styles: &styles,
-                    sheets: &self.sheets,
-                    index: self.index.as_ref().expect("the rule index"),
-                    tree: &self.tree,
-                    atoms: &self.atoms,
-                    #[cfg(feature = "event-trace")]
-                    frame: self.events.frame,
-                    viewport: (viewport.width, viewport.height),
-                    layout: &layout,
-                },
+                &animate::animation_ctx!(self, viewport, &styles, &layout),
                 None,
                 &mut Vec::new(),
             );

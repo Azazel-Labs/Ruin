@@ -196,6 +196,72 @@ fn place(
     Some((before.unwrap_or(start), space, p, k))
 }
 
+/// How long an index's lists are before something is drawn again, for [`Drawn::since`].
+pub(super) struct Marks {
+    boxes: usize,
+    texts: usize,
+    scenes: usize,
+    node_texts: usize,
+}
+
+impl Marks {
+    pub(super) fn of(index: &PaintIndex) -> Marks {
+        Marks {
+            boxes: index.drawn_boxes.len(),
+            texts: index.drawn_texts.len(),
+            scenes: index.scenes.len(),
+            node_texts: index.node_texts.len(),
+        }
+    }
+}
+
+/// What was drawn again apart from the list, its places from 0: taken out of the index while what's there makes room.
+pub(super) struct Drawn {
+    boxes: Vec<u32>,
+    texts: Vec<u32>,
+    scenes: Vec<DrawnScene>,
+    /// How many of the index's `node_texts` are in order; those after them are its own.
+    sorted: usize,
+}
+
+impl Drawn {
+    /// What `index` has had added since `marks`.
+    pub(super) fn since(marks: &Marks, index: &mut PaintIndex) -> Drawn {
+        Drawn {
+            boxes: index.drawn_boxes.split_off(marks.boxes),
+            texts: index.drawn_texts.split_off(marks.texts),
+            scenes: index.scenes.split_off(marks.scenes),
+            sorted: marks.node_texts,
+        }
+    }
+
+    /// Puts it back in `index`, now that its commands are in the list from `s` on.
+    pub(super) fn place(self, index: &mut PaintIndex, s: u32) {
+        for &j in &self.boxes {
+            index.boxes[j as usize].add(s);
+        }
+        for &t in &self.texts {
+            let range = &mut index.texts[t as usize];
+            *range = range.start + s..range.end + s;
+        }
+        index.drawn_boxes.extend(self.boxes);
+        index.drawn_texts.extend(self.texts);
+        index.scenes.extend(self.scenes.into_iter().map(|mut d| {
+            d.cmds = d.cmds.start + s..d.cmds.end + s;
+            d
+        }));
+        let mut drew = index.node_texts.split_off(self.sorted);
+        drew.order();
+        drew.dedup();
+        for x in drew {
+            let at = index.node_texts.partition_point(|&y| y < x);
+            if index.node_texts.get(at) != Some(&x) {
+                index.node_texts.insert(at, x);
+            }
+        }
+    }
+}
+
 /// Draws each of `redraws`, which [`plan`] placed, again: from the last, so the places before stay put. Records
 /// the splice in `index` for [`PaintIndex::take_splice`]; `changed`, commands changed in place before, move too
 /// (those cut go).
@@ -228,8 +294,7 @@ pub(crate) fn apply(
             near.find_placed(index, holders, i, s);
         }
         forget(index, i..i + r.boxes as usize, r.texts.0 as usize..r.texts.1 as usize);
-        let (db, dt, sorted) = (index.drawn_boxes.len(), index.drawn_texts.len(), index.node_texts.len());
-        let (ds, glyphs_before) = (index.scenes.len(), list.glyphs.len());
+        let (marks, glyphs_before) = (Marks::of(index), list.glyphs.len());
         b.glyphs = std::mem::take(&mut list.glyphs);
         b.index = Some(std::mem::take(index));
         (b.origin, b.space, b.unit) = (PaintIndex::origin(layout, r.space), r.space, r.unit);
@@ -237,9 +302,7 @@ pub(crate) fn apply(
         *index = b.index.take().expect("the index lent to the builder");
         list.glyphs = std::mem::take(&mut b.glyphs);
         let n = b.cmds.len() as u32;
-        let new_boxes = index.drawn_boxes.split_off(db);
-        let new_texts = index.drawn_texts.split_off(dt);
-        let new_scenes = index.scenes.split_off(ds);
+        let new = Drawn::since(&marks, index);
         // A scene that drew as many commands as it did is written over what it drew, as a patch is, unless a group
         // starts or ends elsewhere among them: one box lost its background as the next one got its own.
         let over = r.scene && s < e && in_step(&list.cmds[s as usize..e as usize], &b.cmds);
@@ -267,28 +330,7 @@ pub(crate) fn apply(
                 }
             }
         }
-        for &j in &new_boxes {
-            index.boxes[j as usize].add(s);
-        }
-        for &t in &new_texts {
-            let range = &mut index.texts[t as usize];
-            *range = range.start + s..range.end + s;
-        }
-        index.drawn_boxes.extend(new_boxes);
-        index.drawn_texts.extend(new_texts);
-        index.scenes.extend(new_scenes.into_iter().map(|mut d| {
-            d.cmds = d.cmds.start + s..d.cmds.end + s;
-            d
-        }));
-        let mut drew = index.node_texts.split_off(sorted);
-        drew.order();
-        drew.dedup();
-        for x in drew {
-            let at = index.node_texts.partition_point(|&y| y < x);
-            if index.node_texts.get(at) != Some(&x) {
-                index.node_texts.insert(at, x);
-            }
-        }
+        new.place(index, s);
         // Those added after it (drawn before, from the last) move with what's after it.
         let by = i64::from(n) - i64::from(e - s);
         for a in edit.added.iter_mut() {
