@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Adds a release's records to a checkout of the `bench-data` branch, with the scenes video if it's the newest
-release, and same-machine batches of commits (batch.py), and rewrites its index.
+release, and same-machine batches of commits (batch.py), and rewrites its index and the README's chart.
 
     python bench/history/store.py --data bench-data --record v0.98.0-linux-x64.json --record v0.98.0-windows-x64.json \
         [--video video/ [--video-version 0.98.0]] [--batch batch.json ...]
@@ -38,6 +38,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chart  # noqa: E402
 import record as recorder  # noqa: E402
 
 SCHEMA = 1
@@ -49,6 +50,8 @@ workflow (`.github/workflows/bench.yml`) when a release is tagged. Nothing here 
 
 - `index.json`: every version measured, oldest first, with its records; every hardware setup measured, with how
   many versions each has; and which version the video shows.
+- `frames.svg` and `completed.svg`, each with a dark version: the README's charts of frame preparation
+  and completed frames by release on Linux x64.
 - `runs/<version>/<platform>@<hardware>.json`: one runner's numbers for that version, on one hardware setup: its
   CPU model and graphics device, such as `amd-epyc-9v74+llvmpipe` (see `bench/history/README.md` on `main`).
 - `batches/<id>/<platform>.json`: commits measured back to back on one machine with the release they're compared
@@ -317,7 +320,9 @@ def main() -> None:
             shutil.rmtree(old)
         elif old.exists():
             old.unlink()
-    (args.data / "index.json").write_text(json.dumps(index(args.data), indent=1) + "\n", encoding="utf-8")
+    history = index(args.data)
+    (args.data / "index.json").write_text(json.dumps(history, indent=1) + "\n", encoding="utf-8")
+    chart.write(args.data, history["versions"])
     (args.data / "README.md").write_text(README, encoding="utf-8")
 
 

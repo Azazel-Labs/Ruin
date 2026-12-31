@@ -160,6 +160,13 @@ class Menu(unittest.TestCase):
         (self.site / "history/index.html").unlink()
         self.assertIn("notes/0.219/index.html: its link to ../../history/ leads nowhere", self.fails())
 
+    def test_history_links_check_the_page_without_its_settings(self):
+        link = "history/?setup=linux-x64@*&amp;measure=median_us"
+        self.write("index.html", self.read("index.html") + f'<a href="{link}#detail-title">Version</a>')
+        self.run_it()
+        (self.site / "history/index.html").unlink()
+        self.assertIn(f"index.html: its link to {link} leads nowhere", self.fails())
+
     def test_fails_when_a_note_lacks_what_the_list_shows(self):
         self.dated("notes/0.220", "2026-12-28", "2026-12-28")
         (self.site / "notes/0.220/media/cover.jpg").unlink()

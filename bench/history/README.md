@@ -5,6 +5,10 @@ Every release of Ruin is measured by the bench on GitHub's runners, and the resu
 over versions, Ruin against Dear ImGui, egui, RmlUi and ThorVG, as ratios, times, allocations and memory, under a video
 of what every scene draws, so each number can be tied to the picture that cost it.
 
+For frame times, **Time axis** starts at zero. Switch to **Logarithmic** to see smaller values when the times
+span several orders of magnitude. Each chart uses one scale across libraries. Pick **Version** to see all the
+numbers for one release and share its link.
+
 ## How a release gets measured
 
 When a release is tagged `vX.Y.Z`, the [Bench workflow](../../.github/workflows/bench.yml) runs on that tag:
@@ -14,7 +18,8 @@ When a release is tagged `vX.Y.Z`, the [Bench workflow](../../.github/workflows/
    each runner's results into one record.
 2. **video** (Linux): `--video`, untimed: every scene's first frames in Ruin, one after another, each under a
    caption naming it. Skipped when a later release is stored already, as only the newest release's video is kept.
-3. **store**: [store.py](store.py) writes the records, and the video if it's the newest release, to `bench-data`. This is the only job with write
+3. **store**: [store.py](store.py) writes the records, and the video if it's the newest release, to `bench-data`.
+   It rebuilds the index and the chart in the README and on the front page. This is the only job with write
    access (`contents: write`). Every other job reads only.
 
 To measure an earlier release, or measure one again, dispatch the workflow with `ref` set to its tag and
@@ -183,6 +188,14 @@ timed stages have none, and releases from before `Document::update_timings` have
 
 `bench-data` is a single commit, replaced on each store:
 
+- `frames.svg` and `completed.svg`, each with a `-dark.svg` version. [chart.py](chart.py) draws the median times
+  to prepare a frame and, separately, to finish drawing it in the 1× software suite. Each step right is one
+  release measured on Linux x64, in version order, using the
+  [history page's Every machine selection](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&measure=median_us).
+  Each plot has a linear axis from zero to the limit at its top left. The number at its top right is the last
+  release's median. Gaps mean a measurement is missing. New completed-frame scenes appear with their first
+  results. To redraw the images from stored records, run
+  `python bench/history/store.py --data bench-data --migrate` in a checkout with the data branch in `bench-data/`.
 - `index.json`: every version measured, oldest first, with its `records` (each one's platform, hardware key,
   file, harness, CPU, device label and type, and when it was measured) and `platforms` (each platform's first
   record on a GitHub-hosted runner, for Every machine and for pages from before setups); `setups`, every hardware

@@ -28,17 +28,18 @@
   a { color: var(--accent); }
   .sub { color: var(--ink-2); }
   .controls { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 18px 0 10px; }
-  .controls label { color: var(--ink-2); display: flex; gap: 6px; align-items: center; }
+  .controls label:not([hidden]) { color: var(--ink-2); display: flex; gap: 6px; align-items: center; }
   select, button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 4px 8px; }
   button[aria-pressed="true"] { border-color: var(--accent); }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 12px; color: var(--ink); }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 14px; }
   .card { background: var(--surface); border-radius: 10px; padding: 12px 12px 6px; position: relative; }
   .card svg { display: block; width: 100%; height: auto; overflow: visible; }
   .card .note { color: var(--ink-2); font-size: 12px; }
   svg text { fill: var(--ink-2); font-size: 11px; }
+  .grid svg text { font-size: 12px; }
   .tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--axis);
     border-radius: 6px; padding: 6px 8px; font-size: 12px; box-shadow: 0 2px 10px rgb(0 0 0 / 0.15); z-index: 10; display: none; }
   .tip table { border-collapse: collapse; }
@@ -94,6 +95,9 @@
     <label>Hardware <select id="setup" title="One history per machine: the runner's CPU model and the graphics device it drew through"></select></label>
     <label>Suite <select id="suite"></select></label>
     <label>Measure <select id="measure"></select></label>
+    <label id="axis-control" hidden>Time axis <select id="axis">
+      <option value="linear">Linear from zero</option><option value="log">Logarithmic</option>
+    </select></label>
     <button id="commits-toggle" aria-pressed="false" hidden
       title="Commits between releases, measured on one machine against the release before them">Show commits</button>
     <button id="table-toggle" aria-pressed="false">Show as tables</button>
@@ -278,6 +282,7 @@ function fmt(value, measure) {
 
 function tickLabel(t, measure) {
   if (measure.startsWith("ratio")) return String(t) + "×";
+  if (measure.endsWith("_us")) return t >= 1000 ? `${t / 1000} ms` : `${t} µs`;
   if (measure === "held" || measure === "bytes") return fmt(t, measure);
   return t >= 10000 ? +(t / 1000).toPrecision(3) + "k" : String(+t.toPrecision(6));
 }
@@ -304,7 +309,10 @@ function legend(series, commits) {
     + (state.measure.startsWith("ratio") ? `<span><i class="swatch" style="background:var(--ink-2)"></i>Parity (1×)</span>` : "")
     + `<span><svg width="14" height="12" aria-hidden="true"><line x1="7" x2="7" y1="0" y2="12" stroke="var(--ink-2)" stroke-dasharray="3 2"/></svg>Harness or compared libraries changed</span>`
     + (commits ? `<span><svg width="12" height="12" aria-hidden="true"><path d="M6,1.5L10.5,6L6,10.5L1.5,6Z" fill="var(--ink-2)"/></svg>A commit between releases, measured on one machine with the release before it</span>` : "");
-  $("measure-note").textContent = NOTES[state.measure.split(":")[0]] || "";
+  const timing = state.measure.endsWith("_us");
+  $("axis-control").hidden = !timing || state.tables;
+  $("measure-note").textContent = (NOTES[state.measure.split(":")[0]] || "")
+    + (timing && !state.tables && $("axis").value === "log" ? " Equal vertical steps mean equal factors. Zero times are omitted." : "");
 }
 
 function niceTicks(lo, hi, count, log) {
@@ -395,7 +403,7 @@ async function render() {
   charts.innerHTML = "";
   if (!scenes.length) { $("status").textContent = "No results for this hardware setup and suite yet."; return; }
   $("status").textContent = "";
-  const log = measure.startsWith("ratio");
+  const log = measure.startsWith("ratio") || (measure.endsWith("_us") && $("axis").value === "log");
   // The scenes of pictures compare Ruin's own ways of drawing them: a ratio to another library has nothing to show there.
   const other = measure.startsWith("ratio:") && measure.slice(6);
   const compared = scene => !other || records.some(rec => rec
@@ -432,9 +440,11 @@ function sceneTable(items, series, values, measure) {
 }
 
 function chart(items, series, values, measure, log, scene) {
-  const W = 400, H = 210, m = { l: 46, r: 10, t: 8, b: 34 };
+  const W = 440, H = 240, m = { l: 62, r: 26, t: 12, b: 34 };
   const all = values.flat().filter(v => v != null && v > (log ? 0 : -Infinity));
-  let lo = log ? Math.min(1, ...all) : 0, hi = Math.max(log ? 1 : 0, ...all);
+  // Only a ratio has a meaningful reference at 1. Time charts span the actual measurements.
+  const ratio = measure.startsWith("ratio");
+  let lo = log ? Math.min(ratio ? 1 : Infinity, ...all) : 0, hi = Math.max(ratio ? 1 : 0, ...all);
   if (!all.length) { lo = log ? 0.5 : 0; hi = log ? 2 : 1; }
   if (log) { lo /= 1.15; hi *= 1.15; } else hi = hi * 1.08 || 1;
   const ticks = niceTicks(lo, hi, 4, log);
@@ -452,11 +462,11 @@ function chart(items, series, values, measure, log, scene) {
     body += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)" stroke-width="1"/>`
       + `<text x="${m.l - 6}" y="${y(t) + 3.5}" text-anchor="end">${tickLabel(t, measure)}</text>`;
   }
-  if (log) body += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(1)}" y2="${y(1)}" stroke="var(--ink-2)" stroke-width="1"/>`;
-  else body += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)" stroke-width="1"/>`;
+  if (ratio) body += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(1)}" y2="${y(1)}" stroke="var(--ink-2)" stroke-width="1"/>`;
+  if (!log) body += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)" stroke-width="1"/>`;
   // Version labels: as many as fit, always the first and last. Commits go unlabeled between them.
   const releases = items.map((it, i) => it.kind === "version" ? i : -1).filter(i => i >= 0);
-  const every = Math.max(1, Math.ceil(releases.length / 7));
+  const every = Math.max(1, Math.ceil(releases.length / 6));
   // The other libraries' versions changing resets the comparison as much as the harness changing.
   const libs = r => JSON.stringify(Object.entries(r?.libraries || {}).filter(([k]) => !k.startsWith("glyphux")).sort());
   releases.forEach((i, k) => {
@@ -536,6 +546,7 @@ function chart(items, series, values, measure, log, scene) {
     if (it.kind === "version") {
       state.version = it.v.version;
       $("version").value = state.version;
+      sync("#detail-title");
       detail();
     } else {
       detailCommit(it.point);
@@ -893,12 +904,13 @@ function fillMeasures() {
   $("measure").innerHTML = suite.measures.map(([k, n]) => `<option value="${k}"${k === state.measure ? " selected" : ""}>${n}</option>`).join("");
 }
 
-function sync() {
+function sync(fragment = "") {
   const q = new URLSearchParams(location.search);
   q.delete("platform");
   for (const [k, v] of [["setup", `${state.platform}@${state.hardware}`], ["suite", state.suite], ["measure", state.measure], ["version", state.version]]) q.set(k, v);
   if (state.commits) q.set("commits", "1"); else q.delete("commits");
-  history.replaceState(null, "", "?" + q.toString());
+  if ($("axis").value === "log") q.set("axis", "log"); else q.delete("axis");
+  history.replaceState(null, "", "?" + q.toString() + fragment);
 }
 
 async function main() {
@@ -921,6 +933,7 @@ async function main() {
   state.hardware = preferred?.hardware || "*";
   state.suite = SUITES[params.get("suite")] ? params.get("suite") : "prepare";
   state.measure = params.get("measure") || state.measure;
+  if (params.get("axis") === "log") $("axis").value = "log";
   state.commits = params.get("commits") === "1";
   $("commits-toggle").setAttribute("aria-pressed", state.commits);
   $("commits-toggle").textContent = state.commits ? "Hide commits" : "Show commits";
@@ -953,7 +966,8 @@ async function main() {
   });
   $("suite").addEventListener("change", e => { state.suite = e.target.value; fillMeasures(); sync(); render(); redetail(); });
   $("measure").addEventListener("change", e => { state.measure = e.target.value; sync(); render(); });
-  $("version").addEventListener("change", e => { state.version = e.target.value; sync(); detail(); });
+  $("axis").addEventListener("change", () => { sync(); render(); });
+  $("version").addEventListener("change", e => { state.version = e.target.value; sync("#detail-title"); detail(); });
   $("table-toggle").addEventListener("click", e => {
     state.tables = !state.tables;
     e.target.setAttribute("aria-pressed", state.tables);
@@ -969,8 +983,10 @@ async function main() {
     render();
   });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { render(); redetail(); });
-  await render();
   await detail();
+  await render();
+  // The charts inserted above the version picker move it after the browser follows the README link.
+  if (location.hash === "#detail-title") $("detail-title").scrollIntoView();
 }
 main();
 </script>

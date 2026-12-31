@@ -849,22 +849,17 @@ words](https://github.com/Azazel-Labs/Ruin/blob/ratings/README.md).
 
 ## Fast and measured
 
-Each scene is built the same way in Ruin, Dear ImGui and egui, and timed on CI for every release: the CPU time
-of a frame, including handing it to the GPU. These are medians for `main` on December 25, 2026 (afa0df68) on a
-GitHub-hosted Linux runner (AMD EPYC 9V45), losses included:
+For each release, CI measures the CPU time to prepare a frame and hand it to the GPU. Ruin, Dear ImGui and
+egui run the same scenes on the same machine. Each plot starts at zero and has its own scale. Compare the
+latest times in **bold** across a row. The Linux runner's CPU can change between releases.
 
-| Scene | Ruin | Dear ImGui | egui |
-|---|---:|---:|---:|
-| Idle dashboard | **0.4 µs** | 1,013 µs | 11,507 µs |
-| Hovering a button | **16 µs** | 184 µs | 1,300 µs |
-| Scrolling a long list | **10 µs** | 13 µs | 78 µs |
-| A grid of animated spinners | **30 µs** | 36 µs | 92 µs |
-| Switching the theme | **0.9 ms** | 1.0 ms | 20.5 ms |
-| Live numbers ticking | 233 µs | **207 µs** | 4,067 µs |
-| Resizing the window | 1.6 ms | **1.0 ms** | 11.0 ms |
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;measure=median_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/frames-dark.svg"><img alt="Median CPU time per frame for Ruin, Dear ImGui and egui across Linux releases in seven scenes. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/frames.svg"></picture></a>
 
-The [performance history](https://azazel-labs.github.io/Ruin/history/) has every release on every runner,
-stage by stage, and [`bench/`](bench/README.md) explains how each scene is measured.
+Pick **Version** in the [performance history](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&measure=median_us#detail-title)
+to look up a release, or **Hardware** to compare releases on one setup.
+
+The [completed-frame benchmarks](bench/README.md#completed-rendering-and-the-software-fallback) also include
+RmlUi and ThorVG. They measure through the last pixel drawn, with a separate chart for those times.
 
 ## Web standards
 

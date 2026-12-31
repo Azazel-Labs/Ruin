@@ -26,13 +26,13 @@ class Home(unittest.TestCase):
             page = (site / "index.html").read_text(encoding="utf-8")
             self.assertNotIn("{{", page)
             self.assertEqual(re.findall(r'href="notes/([\d.]+)/"', page), ["0.12", "0.11", "0.10"])
-            for text in ["<p>Menus &amp; more.</p>", 'src="notes/0.12/media/a.jpg"', "14,273<span>of 21,317", "<th>Dear ImGui</th>",
+            for text in ["<p>Menus &amp; more.</p>", 'src="notes/0.12/media/a.jpg"', "14,273<span>of 21,317", "bench-data/frames.svg",
                          f'href="{home.CODE}/docs/start.md"']:  # fmt: skip
                 self.assertIn(text, page)
             self.assertIn('"playground/vr.html" + location.search', (site / "vr.html").read_text(encoding="utf-8"))
             (site / "docs/start").mkdir(parents=True)
             (site / "docs/start/index.html").touch()
-            self.assertIn('href="docs/start/"', home.page(site, PAGE, (home.ROOT / "README.md").read_text(encoding="utf-8")))
+            self.assertIn('href="docs/start/"', home.page(site, PAGE))
 
     def test_old_links_to_the_playground_go_there(self):
         self.assertGreater(len(SAMPLES), 60)

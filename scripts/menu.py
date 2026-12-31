@@ -415,8 +415,9 @@ def broken(site):
         if page not in ("index.html", "notes/index.html", "films/index.html"):
             text = text[text.index(START.encode()) : text.index(END.encode())]
         for link in re.findall(r'(?:href|src|poster)="([^"#]+)(?:#[^"]*)?"', text.decode()):
-            to = file.parent / link
-            if "://" not in link and not (to / "index.html" if link.endswith("/") else to).is_file():
+            path = link.partition("?")[0]
+            to = file.parent / path
+            if "://" not in link and not (to / "index.html" if path.endswith("/") else to).is_file():
                 out.append(f"{page}: its link to {link} leads nowhere")
     return out
 

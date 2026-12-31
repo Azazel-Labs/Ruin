@@ -1,0 +1,87 @@
+"""The README charts come from the same release records as the history page."""
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+STORE = ROOT / "bench/history/store.py"
+
+
+class Chart(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.data = Path(folder.name)
+
+    def store(self, version, times, *, platform="linux-x64", cpu="A & B", harness="one", hosted="github-hosted", software=None):
+        record = {
+            "schema": 1, "version": version, "platform": platform, "commit": "abc", "date": "2026-12-01",
+            "machine": {"cpu": cpu, "runner_environment": hosted}, "harness": {"tree": harness},
+            "prepare": {"results": [{"scene": "idle", "library": lib, "median_us": us} for lib, us in times.items()]},
+            "software": software or {},
+        }
+        path = self.data / "record.json"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        subprocess.run([sys.executable, "-B", STORE, "--data", self.data, "--record", path], check=True, stdout=subprocess.DEVNULL)
+
+    def test_latest_linux_release_and_backfill(self):
+        self.store("0.11.0", {"ruin": 777}, platform="windows-x64")
+        self.assertIn("No Linux releases", (self.data / "frames.svg").read_text(encoding="utf-8"))
+        self.store("0.10.0", {"ruin": 123}, cpu="Other", hosted="self-hosted")
+        self.store("0.10.0", {"ruin": 1250, "dear-imgui": 710, "egui": 4200})
+        self.store("0.2.0", {"ruin": 0.25})
+        self.store("0.9.0", {"egui": 5700}, harness="two")
+        for name in ("frames.svg", "frames-dark.svg"):
+            root = ET.parse(self.data / name)
+            labels = {node.text: node for node in root.findall("{*}text")}
+            self.assertIn("Linux x64 · 3 releases", labels)
+            self.assertIn("v0.10.0 · A & B", labels)
+            self.assertEqual(labels["710 µs"].get("font-weight"), "700")
+            self.assertIn("1.25 ms", labels)
+            self.assertIn("4.2 ms", labels)
+            paths = root.findall("{*}path")
+            marks = [p for p in paths if "stroke-dasharray" in p.attrib]
+            self.assertTrue(marks)
+            self.assertTrue(all(p.get("d").count("M") == 2 for p in marks))
+            ruin = next(p for p in paths if p.get("stroke") == labels["Ruin"].get("fill"))
+            self.assertEqual(ruin.get("d").count("M"), 2)  # No line across the gap at 0.9.0.
+            self.assertNotIn("L", ruin.get("d"))
+
+    def test_linear_axis_includes_zero_and_halfway_is_half_the_height(self):
+        for i, us in enumerate([0, 10, 20]):
+            self.store(f"0.{i}.0", {"ruin": us})
+        chart = ET.parse(self.data / "frames.svg")
+        line = next(p for p in chart.findall("{*}path") if "stroke-linecap" in p.attrib)
+        bottom, middle, top = map(float, re.findall(r",([\d.]+)", line.get("d")))
+        self.assertLess(top, bottom)
+        self.assertEqual(middle, (top + bottom) / 2)
+        self.assertIn("20 µs", [node.text for node in chart.findall("{*}text")])
+
+    def test_completed_frames_have_their_own_chart_and_scale(self):
+        rows = [{"scene": "counter", "backend": lib, "complete_us": us, "completed": 120}
+                for lib, us in [("ruin-cpu", 37), ("rmlui-gl3", 14500), ("thorvg-sw", 65)]]
+        self.store("0.1.0", {"ruin": 17}, software={
+            "1x": {"results": rows},
+            "2x": {"results": [{"scene": "column", "backend": "ruin-cpu", "complete_us": 999}]},
+        })
+        for suffix in [".svg", "-dark.svg"]:
+            labels = [node.text for node in ET.parse(self.data / ("completed" + suffix)).findall("{*}text")]
+            for label in ["One counter", "37 µs", "14.5 ms", "65 µs"]:
+                self.assertIn(label, labels)
+            for label in ["One column", "17 µs", "999 µs"]:
+                self.assertNotIn(label, labels)
+            self.assertNotIn("14.5 ms", (self.data / ("frames" + suffix)).read_text(encoding="utf-8"))
+
+    def test_remeasurement_replaces_the_point(self):
+        self.store("1.0.0", {"ruin": 13})
+        self.store("1.0.0", {"ruin": 0.75, "ruin-im": 20})
+        chart = ET.parse(self.data / "frames.svg")
+        self.assertEqual(len(chart.findall("{*}circle")), 1)
+        labels = [node.text for node in chart.findall("{*}text")]
+        self.assertIn("0.75 µs", labels)
+        self.assertNotIn("13 µs", labels)

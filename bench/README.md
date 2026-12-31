@@ -116,6 +116,17 @@ reported as unavailable, with why, instead of failing the build. See
 
 ## Completed rendering and the software fallback
 
+The chart shows median time through completion at 1× on Linux x64. Ruin and ThorVG draw on the CPU.
+Dear ImGui and egui use wgpu on lavapipe, and RmlUi uses GL3 on llvmpipe. The CPU runs those graphics
+drivers too. These times describe the whole rendering path on that runner. Each plot starts at zero and
+has its own scale. A dash means the runner has no result for that scene.
+
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="Median completed frame times by Ruin release for Ruin, Dear ImGui, egui, RmlUi and ThorVG at 1× on Linux. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+
+Look up a release at [1×](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title)
+or [2×](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-2x&measure=complete_us#detail-title)
+in the history page's **Version** list.
+
 Egui runs UI construction, layout and tessellation on the CPU, then passes meshes to a renderer. Its official
 wgpu backend normally uses a GPU; it is not a native CPU widget rasterizer. See the
 [egui architecture](https://github.com/emilk/egui/blob/main/ARCHITECTURE.md) and
