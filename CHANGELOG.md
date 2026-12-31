@@ -457,6 +457,21 @@ game's `Cargo.toml`, the macro looked for a dependency that the game doesn't hav
 - A window where most of the page changes every frame, such as while it's resized, a list scrolls or many numbers
   count, now takes less time to draw: the page goes straight into the window rather than being drawn in pieces and
   copied. Small changes are drawn as before.
+- Costs more, on purpose: `ruin_web_bg.wasm` (web) goes from 13,962,080 to 14,591,843, +4.5%. 0.222 has more of CSS:
+  grid lanes, subgrids, lines cut short after a number of them, layers of masks and more. It's 0.6 MB, or 4.5%, more
+  than 0.221. It isn't measured which part takes how much. 0.223 is to win size back.
+- Costs more, on purpose: `libruin_capi.so` (library) goes from 20,056,272 to 20,928,952, +4.4%. 0.222 has more of
+  CSS: grid lanes, subgrids, lines cut short after a number of them, layers of masks and more. It's 0.9 MB, or 4.4%,
+  more than 0.221. It isn't measured which part takes how much. 0.223 is to win size back.
+- Costs more, on purpose: `ruin-layout` (crate) goes from 1,365,667 to 1,461,778, +7.0%. Most of what's new in its
+  code is grid lanes, subgrids, columns, and lines cut short after a number of them. It's 96 KB, or 7%, more than
+  0.221. It isn't measured which part takes how much. 0.223 is to win size back.
+- Costs more, on purpose: `scrolling (ruin-im), peak` (memory) goes from 3,223,280 to 3,387,312, +5.1%. Nearly all of
+  it came before 0.222, which adds 20 KB, or 0.6%, to 0.221's, as it does to every page. What it's from isn't
+  measured.
+- Costs more, on purpose: `feed (ruin-im)` may be slower than in 0.180.0. 14% slower than 0.180.0, and not explained
+  yet: at most 4% of it is from 0.222's new CSS, and the rest came before. It's held to 0.221.0 from now on, and 0.223
+  is to win speed back.
 
 ## 0.221.0
 
