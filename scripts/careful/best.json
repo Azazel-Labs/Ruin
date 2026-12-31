@@ -4,17 +4,17 @@
   "crate": {
    "ruin": 2700819,
    "ruin-css": 677069,
-   "ruin-layout": 1365667,
+   "ruin-layout": 1461778,
    "ruin-macros": 29606,
    "ruin-paint": 735439,
    "ruin-precompiled": 65711
   },
   "web": {
-   "ruin_web_bg.wasm": 13962080,
+   "ruin_web_bg.wasm": 14591843,
    "ruin_web.js": 86734
   },
   "library": {
-   "libruin_capi.so": 20056272
+   "libruin_capi.so": 20928952
   },
   "dependencies": {
    "document only": 48,
@@ -92,7 +92,7 @@
    "scrolling (ruin), held": 50690558,
    "scrolling (ruin), peak": 59427848,
    "scrolling (ruin-im), held": 3208721,
-   "scrolling (ruin-im), peak": 3223280,
+   "scrolling (ruin-im), peak": 3387312,
    "long-list (ruin), held": 1928041,
    "long-list (ruin), peak": 1933625,
    "long-list (ruin-im), held": 2699326,
@@ -172,7 +172,7 @@
    "times": 0.746
   },
   "feed (ruin-im)": {
-   "release": "0.180.0"
+   "release": "0.221.0"
   }
  },
  "raised": [
@@ -438,6 +438,66 @@
     "on": "2026-12-29",
     "said": "fine (to: Is that growth OK for 0.221?)",
     "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA8ymXD7gACgvY11VPL6YLTg"
+   }
+  },
+  {
+   "what": "web: ruin_web_bg.wasm",
+   "from": 13962080,
+   "to": 14591843,
+   "why": "0.222 has more of CSS: grid lanes, subgrids, lines cut short after a number of them, layers of masks and more. It's 0.6 MB, or 4.5%, more than 0.221. It isn't measured which part takes how much. 0.223 is to win size back.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-30",
+    "said": "Yes, but we should queue up a 223 feature to win a lot of speed, size and just wins across the board in that version, gana be heavy optimization time.",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA4srpyv8sVfWni6w3a4NnT7"
+   }
+  },
+  {
+   "what": "library: libruin_capi.so",
+   "from": 20056272,
+   "to": 20928952,
+   "why": "0.222 has more of CSS: grid lanes, subgrids, lines cut short after a number of them, layers of masks and more. It's 0.9 MB, or 4.4%, more than 0.221. It isn't measured which part takes how much. 0.223 is to win size back.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-30",
+    "said": "Yes, but we should queue up a 223 feature to win a lot of speed, size and just wins across the board in that version, gana be heavy optimization time.",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA4srpyv8sVfWni6w3a4NnT7"
+   }
+  },
+  {
+   "what": "crate: ruin-layout",
+   "from": 1365667,
+   "to": 1461778,
+   "why": "Most of what's new in its code is grid lanes, subgrids, columns, and lines cut short after a number of them. It's 96 KB, or 7%, more than 0.221. It isn't measured which part takes how much. 0.223 is to win size back.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-30",
+    "said": "Yes, but we should queue up a 223 feature to win a lot of speed, size and just wins across the board in that version, gana be heavy optimization time.",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA4srpyv8sVfWni6w3a4NnT7"
+   }
+  },
+  {
+   "what": "memory: scrolling (ruin-im), peak",
+   "from": 3223280,
+   "to": 3387312,
+   "why": "Nearly all of it came before 0.222, which adds 20 KB, or 0.6%, to 0.221's, as it does to every page. What it's from isn't measured.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-30",
+    "said": "Yes, but we should queue up a 223 feature to win a lot of speed, size and just wins across the board in that version, gana be heavy optimization time.",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA4srpyv8sVfWni6w3a4NnT7"
+   }
+  },
+  {
+   "what": "speed: feed (ruin-im)",
+   "from": "0.180.0",
+   "to": "0.221.0",
+   "why": "14% slower than 0.180.0, and not explained yet: at most 4% of it is from 0.222's new CSS, and the rest came before. It's held to 0.221.0 from now on, and 0.223 is to win speed back.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-30",
+    "said": "Yes, but we should queue up a 223 feature to win a lot of speed, size and just wins across the board in that version, gana be heavy optimization time.",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA4srpyv8sVfWni6w3a4NnT7"
    }
   }
  ]
