@@ -151,6 +151,24 @@ If part of the same page is written in HTML, `library.bind(&model, &mut binds, d
 gives that subtree the same definitions. Keep its root separate from the definitions and your own
 front end's root.
 
+### Inspecting components before mounting
+
+```rust
+for tag in library.names() {
+    let info = library.describe(&doc, tag)?;
+    println!("{tag} accepts {:?} and emits {:?}", info.inputs, info.events);
+}
+```
+
+`describe` uses the binding compiler without creating controls or calling application code. It returns
+sorted, unique names. `inputs` includes outside names read in branches and fallback content. A page
+can supply some of those names itself. A loop's item and index stay local. `editable` lists inputs
+connected to controls. `slots` uses `""` for the default slot. `events` includes forwarded actions and
+`payloads` lists the ones that can carry a value.
+
+An editor can keep the result until definitions change. The Rune example uses it to check call sites
+on screens that haven't opened yet. Mounting still checks actual values and which slots are filled.
+
 ### Calling a component through the model
 
 A front end using C can open a `health-bar` host with fixed binding expressions such as

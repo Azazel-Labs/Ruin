@@ -15,6 +15,7 @@ pub(in crate::bind::model) struct Instance {
     slots: HashMap<String, Content>,
     events: RefCell<HashSet<String>>,
     frontend: bool,
+    pub(super) inspecting: Option<Box<RefCell<ComponentInfo>>>,
 }
 
 impl Instance {
@@ -26,6 +27,7 @@ impl Instance {
             slots: slots.iter().map(|&name| (name.into(), Content::default())).collect(),
             events: RefCell::default(),
             frontend: true,
+            inspecting: None,
         }
     }
 
@@ -65,6 +67,7 @@ impl Instance {
             slots,
             events: RefCell::default(),
             frontend: false,
+            inspecting: None,
         })
     }
 
@@ -106,6 +109,15 @@ impl Instance {
         Ok(event)
     }
 
+    fn declare(&self, event: &str, args: &[Expr]) -> bool {
+        if let Some(info) = &self.inspecting
+            && args.len() == 2
+        {
+            info.borrow_mut().payloads.push(event.to_owned());
+        }
+        self.events.borrow_mut().insert(event.to_owned())
+    }
+
     // Replacing a fallback removes its controls, but their events remain part
     // of the component's interface. Follow literal forwarding declarations
     // without binding a listener or evaluating the caller's arguments.
@@ -116,7 +128,7 @@ impl Instance {
             && let Ok(Expr::App { name, args, .. }) = expr::parse(field.body, &Cell::new(0))
             && name == "emit"
             && let Ok(event) = Self::event_name(&args)
-            && self.events.borrow_mut().insert(event.to_owned())
+            && self.declare(event, &args)
             && let Some(parent) = &self.caller.component
             && let Some(next) = doc.attr(self.host, &format!("on:{event}"))
         {
@@ -134,7 +146,7 @@ impl Instance {
         scope: Option<&Scope>,
     ) -> Result<Option<Rc<Calls>>, String> {
         let event = Self::event_name(args)?;
-        self.events.borrow_mut().insert(event.to_owned());
+        self.declare(event, args);
         if self.frontend {
             // A private handler, unreachable by a markup identifier. No front end
             // value or callback ever becomes a string for the parser to evaluate.
@@ -179,6 +191,9 @@ impl Compiler<'_> {
         let name = doc.attr(n, "name").unwrap_or_default();
         if name.contains(['{', '}']) {
             return Err(BindError::at(doc, n, "a slot needs a fixed name"));
+        }
+        if let Some(info) = &instance.inspecting {
+            info.borrow_mut().slots.push(name.to_owned());
         }
         let Some(group) = instance.slots.get(name) else {
             let fallback = self.children(model, n, scope)?;

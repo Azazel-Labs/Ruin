@@ -50,6 +50,50 @@ fn one_file_serves_markup_and_a_frontend_without_interpreting_its_strings() {
 }
 
 #[test]
+fn an_editor_can_inspect_a_linked_template_before_mounting_it() {
+    let mut doc = open("<link rel=components href='menu.html'><main></main>");
+    doc.load_components("menu.html",r#"
+        <template name="x-row"><button on:activated="{emit('select', row.id)}">{row.name}</button><slot name="private"></slot></template>
+        <template name="x-menu"><slot name="heading">{title}</slot>
+        <input value="{query}">
+        {for row, i in rows key row.id}
+            <x-row row="{row}" on:select="{emit('pick', $event)}"><slot slot="private">{i}</slot></x-row>
+        {/for}
+        {if clearable}<button on:activated="{emit('clear')}">Clear</button>{/if}
+        <slot name="heading"></slot>
+        </template>"#);
+    let library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    let before = doc.tree().descendants(doc.tree().root()).count();
+    assert_eq!(library.names(), ["x-menu", "x-row"]);
+    let info = library.describe(&doc, "x-menu").unwrap();
+    assert_eq!(info.inputs, ["clearable", "query", "rows", "title"]);
+    assert_eq!(info.editable, ["query"]);
+    assert_eq!(info.slots, ["", "heading"]);
+    assert_eq!(info.events, ["clear", "pick"]);
+    assert_eq!(info.payloads, ["pick"]);
+    assert_eq!(library.describe(&doc, "x-row").unwrap().events, ["select"]);
+    assert_eq!(doc.tree().descendants(doc.tree().root()).count(), before);
+    assert!(library.describe(&doc, "x-unknown").is_err());
+}
+
+#[test]
+fn inspection_reports_bad_definitions_at_their_source() {
+    let mut doc = open("<link rel=components href='menu.html'>");
+    doc.load_components(
+        "menu.html",
+        r#"<template name="x-bad"><button on:activated="{emit(event)}"></button></template>"#,
+    );
+    let library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    let errors = library.describe(&doc, "x-bad").unwrap_err();
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.message.contains("menu.html:") && e.message.contains("literal event name")),
+        "{errors:?}"
+    );
+}
+
+#[test]
 fn a_cached_binding_still_checks_the_nested_target() {
     let mut doc = open(
         "<template name='x-field'><input value='{value}'></template><template name='x-settings'><x-field bind:value='{settings.name}'/></template><main></main>",

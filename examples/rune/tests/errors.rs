@@ -199,6 +199,22 @@ pub fn view(game, ui) {
 }
 
 #[test]
+fn a_misspelled_event_is_caught_before_the_screen_mounts() {
+    let main = r#"
+pub fn state() { #{ open: false } }
+pub fn view(game, ui) {
+    if ui.open { <inventory-item on:equpi={|| 0} /> } else { <p>Home</p> }
+}
+"#;
+    let p = components("inactive-listener", main).open();
+    let problems = p.ui.problems();
+    assert!(
+        problems.contains("no event `equpi`") && problems.contains("`equip`") && problems.contains("ui/main.rnx:4:"),
+        "{problems}"
+    );
+}
+
+#[test]
 fn rune_reports_unknown_templates_inputs_and_actions() {
     for (name, call, problem) in [
         ("unknown", "<missing-card />", "unknown component"),

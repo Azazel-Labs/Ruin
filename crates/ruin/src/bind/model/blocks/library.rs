@@ -13,6 +13,22 @@ pub struct ComponentEvent {
     pub name: String,
 }
 
+/// A template's inferred interface before mounting. Lists are sorted and unique.
+/// These are possible uses, including conditional branches and slot fallbacks.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ComponentInfo {
+    /// Names read from outside the component, excluding local loop names.
+    pub inputs: Vec<String>,
+    /// Inputs used by controls that can write back.
+    pub editable: Vec<String>,
+    /// Slot names. The empty string denotes the default slot.
+    pub slots: Vec<String>,
+    /// Events exposed to callers, including those forwarded from other components.
+    pub events: Vec<String>,
+    /// Events that can carry a value.
+    pub payloads: Vec<String>,
+}
+
 /// Named HTML templates and their live instances in one document. Enable `bind`.
 /// Load linked component files before collecting the definitions. Leave those
 /// definitions in the document while using the library.
@@ -111,6 +127,72 @@ impl ComponentLibrary {
             definitions: Rc::new(names),
             ..Self::default()
         })
+    }
+
+    /// The component tags defined in this document, in alphabetical order.
+    pub fn names(&self) -> Vec<&str> {
+        let mut names: Vec<_> = self.definitions.keys().map(String::as_str).collect();
+        names.sort_unstable();
+        names
+    }
+
+    /// Inspect a template without a host, application values, or running a handler.
+    /// The compiler resolves loop variables and nested components just as it does
+    /// for a real call. Keep the result for the lifetime of these definitions.
+    ///
+    /// ```
+    /// use ruin::{Document, bind::ComponentLibrary};
+    /// let doc = Document::from_html("ui.html",
+    ///     "<template name='x-field'><slot></slot><input value='{text}'></template>");
+    /// let library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    /// let info = library.describe(&doc, "x-field").unwrap();
+    /// assert_eq!(info.editable, ["text"]);
+    /// assert_eq!(info.slots, [""]);
+    /// ```
+    pub fn describe(&self, doc: &Document, name: &str) -> Result<ComponentInfo, Vec<BindError>> {
+        profiling::scope!("ruin inspect component");
+        let Some(&definition) = self.definitions.get(name).filter(|&&n| doc.tree().get(n).is_some()) else {
+            return Err(vec![BindError::at(
+                doc,
+                doc.tree().root(),
+                format!("unknown component `<{name}>`"),
+            )]);
+        };
+        let binds = Bindings::new();
+        let mut model = Model::new(&binds);
+        model.set_accepts_late_names(true);
+        model.templates = Some(self.definitions.clone());
+        let mut call = Instance::frontend(&model, definition, definition, &[]);
+        call.inspecting = Some(Box::default());
+        let instance = Rc::new(call);
+        model.component = Some(instance.clone());
+        let mut errors = vec![];
+        let mut compiler = Compiler::new(doc, &mut errors);
+        compiler.expansions = 1;
+        compiler.changing_slots = true;
+        let program = compiler.children(&model, definition, None);
+        let editable = compiler.editable;
+        if let Err(error) = program {
+            errors.push(error);
+        }
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        let mut info = instance.inspecting.as_ref().expect("inspection").take();
+        info.inputs = model.shared.read.take().into_iter().collect();
+        info.editable = editable.into_iter().collect();
+        info.events = instance.emitted().into_iter().collect();
+        for list in [
+            &mut info.inputs,
+            &mut info.editable,
+            &mut info.slots,
+            &mut info.events,
+            &mut info.payloads,
+        ] {
+            list.sort_unstable();
+            list.dedup();
+        }
+        Ok(info)
     }
 
     /// Whether a tag names an HTML template in this library.

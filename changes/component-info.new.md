@@ -1,0 +1,1 @@
+Editors and front ends can discover component tags with `ComponentLibrary::names` and inspect inputs, editable fields, slots and events with `describe` before mounting. Rune checks call sites even on screens that have yet to open.

@@ -862,6 +862,8 @@ available in the page. Each set of input names and filled slots shares a compile
 Values, handlers and live children belong to each host. When input or slot names change, Ruin validates the new bindings and applies them
 to the host's existing nodes. Each slot keeps its place among siblings, even with an empty fallback.
 Only the selected content of a changed slot is replaced. Each filled slot has its own reconciler.
+Front ends can inspect each definition before mounting with `ComponentLibrary::describe`. The compiler
+infers external inputs, editable names, slots and events from the template, including fallback content.
 Emitted actions carry the host node, name and optional value, available as `$event` in a listener. Binding one
 component as the root of a model also keeps its host and reads the definitions from the document.
 ID lookup skips the contents of unexpanded definitions.

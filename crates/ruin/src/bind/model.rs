@@ -9,7 +9,7 @@ mod names;
 mod one_way;
 mod translation;
 use crate::Change;
-pub use blocks::{ComponentEvent, ComponentLibrary};
+pub use blocks::{ComponentEvent, ComponentInfo, ComponentLibrary};
 pub use calls::{Answer, Argument, Function, Handler, Outcome};
 pub use data::{Data, find_row};
 pub use translation::{Translation, TranslationArg};

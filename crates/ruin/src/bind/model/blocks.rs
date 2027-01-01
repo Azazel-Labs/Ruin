@@ -7,7 +7,7 @@ mod props;
 use super::*;
 use crate::dom::{NodeKind, SourceId, Span};
 pub(super) use instance::Instance;
-pub use library::{ComponentEvent, ComponentLibrary};
+pub use library::{ComponentEvent, ComponentInfo, ComponentLibrary};
 pub(super) use props::Input;
 
 #[cfg(test)]

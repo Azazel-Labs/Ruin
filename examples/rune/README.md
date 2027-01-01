@@ -121,6 +121,7 @@ Use `<volume-slider bind:value={ui.settings.volume} />` with a template that has
 `<input type="range" value="{value}">`. The edit reaches the Rune field before the template's
 event handler runs. A later change to that field updates the same control.
 
+Rune checks input and event names when it loads each view, even on screens that haven't opened yet.
 Save a `.rnx` file to update the running view. Saving `page.html` or a linked component file builds
 a fresh page with the current game and UI state. Give fields a stable `id` so focus and edits can
 follow them. A broken save displays the problem over the working view. Save the fix to try again.

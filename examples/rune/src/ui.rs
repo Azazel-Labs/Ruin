@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
-use ruin::bind::{ComponentLibrary, Data, Model};
+use ruin::bind::{ComponentInfo, ComponentLibrary, Data, Model};
 use ruin::document::AnimationEventKind;
 use ruin::dom::diag::render_text;
 use ruin::reconcile::{Element, Reconciler};
@@ -463,14 +463,6 @@ impl Build<'_> {
                 ));
             }
         }
-        for name in site.given.iter().filter_map(|n| n.strip_prefix("on:")) {
-            if !library.emits(host, name) {
-                self.errors.push_str(&format!(
-                    "{}:{}:{}: error[component]: `<{}>` has no event `{name}`\n",
-                    site.file, site.line, site.column, site.tag
-                ));
-            }
-        }
     }
 }
 
@@ -482,6 +474,45 @@ impl Child {
             .iter()
             .find(|(name, _)| name == "slot")
             .map_or("", |(_, v)| v)
+    }
+}
+
+// Check every call site, even one on a screen the player hasn't visited.
+// Filled slots and the types of actual values are still checked at build time.
+fn check_site(site: &Site, info: &ComponentInfo) -> Option<String> {
+    for name in site.fixed.iter().map(|(n, _)| n).chain(&site.given) {
+        if let Some(event) = name.strip_prefix("on:") {
+            if !info.events.iter().any(|e| e == event) {
+                return Some(format!(
+                    "`<{}>` has no event `{event}`. {}",
+                    site.tag,
+                    available("events", &info.events)
+                ));
+            }
+        } else if let Some(input) = name.strip_prefix("bind:") {
+            if !info.editable.iter().any(|i| i == input) {
+                return Some(format!(
+                    "`{name}` needs an editable control in `<{}>`. {}",
+                    site.tag,
+                    available("editable inputs", &info.editable)
+                ));
+            }
+        } else if name != "key" && !ruin::dom::markup::is_known_attribute(name) && !info.inputs.contains(name) {
+            return Some(format!(
+                "unknown input `{name}` on `<{}>`. {}",
+                site.tag,
+                available("inputs", &info.inputs)
+            ));
+        }
+    }
+    None
+}
+
+fn available(kind: &str, names: &[String]) -> String {
+    if names.is_empty() {
+        format!("This template has no {kind}.")
+    } else {
+        format!("Available {kind} include `{}`.", names.join("`, `"))
     }
 }
 
@@ -948,6 +979,7 @@ impl Program {
             });
             return Err(all.take(5).collect());
         };
+        let mut interfaces = HashMap::new();
         for site in &mut files.sites {
             site.template = components.contains(&site.tag);
             let error =
@@ -963,6 +995,20 @@ impl Program {
                     Some("only a component template can emit this event".to_owned())
                 } else if site.given.iter().any(|n| n == "slot") {
                     Some("a slot assignment needs a fixed name".to_owned())
+                } else if site.template {
+                    let info = match interfaces.entry(site.tag.as_str()) {
+                        std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+                        std::collections::hash_map::Entry::Vacant(entry) => {
+                            let info = components.describe(doc, &site.tag).map_err(|errors| {
+                                errors
+                                    .into_iter()
+                                    .map(|e| format!("error[component]: {e}\n"))
+                                    .collect::<String>()
+                            })?;
+                            entry.insert(info)
+                        }
+                    };
+                    check_site(site, info)
                 } else {
                     None
                 };
