@@ -19,6 +19,70 @@ fn formatting_a_wrapper_does_not_erase_the_inner_fallback() {
 }
 
 #[test]
+fn optional_forwarded_values_do_not_become_required_in_the_wrapper() {
+    let mut doc = open(
+        r#"<template name="x-label">{text ?? 'Guest'}</template>
+      <template name="x-card"><x-label text="{caption}"/></template><x-card id="card"/>"#,
+    );
+    let mut lib = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    let info = lib.describe(&doc, "x-card").unwrap();
+    let host = doc.element_by_id("card").unwrap();
+    lib.show(&mut doc, host, &[]).unwrap();
+    assert_eq!(doc.text_content(host), "Guest");
+    assert!(
+        lib.missing_inputs(host).is_empty(),
+        "{info:?} {:?}",
+        lib.missing_inputs(host)
+    );
+    assert_eq!(info.optional, ["caption"]);
+}
+
+#[test]
+fn an_optional_nested_field_stays_optional_when_forwarded() {
+    let mut doc = open(
+        r#"<template name="x-label">{text ?? 'Guest'}</template>
+      <template name="x-card"><x-label text="{player.name}"/></template><x-card id="card"/>"#,
+    );
+    let mut lib = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    let host = doc.element_by_id("card").unwrap();
+    lib.show(&mut doc, host, &[("player", Data::Map(vec![]))]).unwrap();
+    assert_eq!(doc.text_content(host), "Guest");
+    assert!(lib.missing_fields(host).is_empty(), "{:?}", lib.missing_fields(host));
+}
+
+#[test]
+fn a_required_read_still_warns_and_host_attributes_still_follow_the_data() {
+    let mut doc = open(
+        r#"<template name="x-badge">{text ?? 'Guest'}</template>
+        <template name="x-card"><x-badge text="{player.name}" title="{player.hint}"/>{player.id}</template>
+        <x-card id="host" player="{hero}"/>"#,
+    );
+    let mut binds = Bindings::new();
+    let hero = binds.var(Data::Map(vec![]));
+    let model = Model::new(&binds);
+    model.data("hero", &hero);
+    bind(&model, &mut binds, &mut doc);
+    let host = doc.element_by_id("host").unwrap();
+    let badge = doc.tree().children(host).next().unwrap();
+    assert_eq!(doc.text_content(host), "Guest");
+    let problems = model.take_problems();
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    for field in ["player.hint", "player.id"] {
+        assert!(problems.iter().any(|p| p.message.contains(field)));
+    }
+    hero.set(Data::map([
+        ("name", "Ada".into()),
+        ("hint", "Online".into()),
+        ("id", 2.into()),
+    ]));
+    binds.flush(&mut doc);
+    assert_eq!(doc.text_content(host), "Ada2");
+    assert_eq!(doc.attr(badge, "text"), Some("Ada"));
+    assert_eq!(doc.attr(badge, "title"), Some("Online"));
+    assert!(doc.diagnostics().is_empty());
+}
+
+#[test]
 fn nested_slots_with_the_same_loop_variable_and_live_event_payloads() {
     let mut doc = open(
         r#"<template name="x-team">{for item in members key item.id}<button id="pick-{team}-{item.id}" on:activated="{emit('pick', item)}">{item.id}</button><slot></slot>{/for}</template>

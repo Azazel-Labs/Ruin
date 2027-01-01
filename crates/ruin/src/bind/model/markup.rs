@@ -64,7 +64,7 @@ impl Model {
         doc: &Document,
         node: NodeId,
         scope: Option<&Scope>,
-        component: Option<&blocks::Instance>,
+        component: Option<&Model>,
         found: &mut Found,
     ) {
         let atoms = doc.atoms();
@@ -83,7 +83,9 @@ impl Model {
             }
             // An emitted event has already been wired to its source inside the template.
             if let Some(event) = name.strip_prefix("on:")
-                && component.is_some_and(|c| c.emits(event))
+                && component
+                    .and_then(|m| m.component.as_deref())
+                    .is_some_and(|c| c.emits(event))
             {
                 continue;
             }
@@ -96,7 +98,24 @@ impl Model {
                 value,
                 tag: atoms.name(e.tag),
             };
-            match self.attribute(&attr) {
+            // The child has already checked its input at each use, including
+            // any defaults. Keeping that value on its host for selectors
+            // mustn't add an unconditional read to the wrapper's interface.
+            let mirror;
+            let model = if component
+                .and_then(|m| m.props.as_ref()?.get(name))
+                .is_some_and(blocks::Input::was_read)
+                && value.contains('{')
+            {
+                mirror = Model {
+                    reflecting: true,
+                    ..self.clone()
+                };
+                &mirror
+            } else {
+                self
+            };
+            match model.attribute(&attr) {
                 Ok(None) => continue,
                 Ok(Some(op)) => {
                     if let Op::Value(Expr::Name(name, field)) | Op::Checked(Expr::Name(name, field)) = &op {

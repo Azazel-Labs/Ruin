@@ -16,7 +16,7 @@ impl Input {
         }
     }
 
-    pub(super) fn was_read(&self) -> bool {
+    pub(in crate::bind::model) fn was_read(&self) -> bool {
         self.read.get()
     }
 }

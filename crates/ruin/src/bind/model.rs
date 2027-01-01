@@ -282,6 +282,8 @@ pub struct Model {
     shared: Rc<Shared>,
     props: Option<Rc<HashMap<String, blocks::Input>>>,
     component: Option<Rc<blocks::Instance>>,
+    /// Compiling the host attribute of an input already read by a template.
+    reflecting: bool,
     templates: Option<Rc<HashMap<String, NodeId>>>,
 }
 
@@ -550,6 +552,7 @@ impl Model {
         Model {
             props: None,
             component: None,
+            reflecting: false,
             templates: None,
             shared: Rc::new(Shared {
                 names: RefCell::default(),
@@ -969,8 +972,9 @@ impl Model {
             self.shared.check_function(name, given)?;
         }
         'names: for (name, field, default) in names {
+            let optional = self.reflecting || default.is_some();
             if self.component.is_some() && field.is_some() {
-                name.required_field.set(default.is_none());
+                name.required_field.set(!optional);
             }
             let mut here = scope;
             let mut depth = 0;
@@ -1004,18 +1008,20 @@ impl Model {
                 here = s.outer.as_deref();
                 depth += 1;
             }
-            self.shared.record_read(name, default);
+            if !self.reflecting {
+                self.shared.record_read(name, default);
+            }
             let what = field.map_or(Used::Value, |f| Used::Field(f.to_owned()));
             self.used(doc, node, name, what);
             let mut known = self.shared.names.borrow_mut();
             let slot = known.slot(name);
-            name.place.set(if default.is_some() {
+            name.place.set(if optional {
                 Place::Optional(slot)
             } else {
                 Place::Model(slot)
             });
             match known.at(slot) {
-                None if default.is_some() || self.shared.late.get() => {}
+                None if optional || self.shared.late.get() => {}
                 None => {
                     let Some(call) = &self.component else {
                         return Err(format!("the model has no value named `{name}`"));

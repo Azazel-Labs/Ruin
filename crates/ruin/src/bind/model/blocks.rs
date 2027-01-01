@@ -302,7 +302,7 @@ impl<'a> Compiler<'a> {
         n: NodeId,
         def: NodeId,
         scope: Option<&Scope>,
-    ) -> Result<(Vec<Part>, Rc<Instance>), BindError> {
+    ) -> Result<(Vec<Part>, Model), BindError> {
         let doc = self.doc;
         if self.expansions >= 32 {
             return Err(BindError::at(doc, n, "components are nested more than 32 levels deep"));
@@ -313,9 +313,9 @@ impl<'a> Compiler<'a> {
         self.expansions -= 1;
         let children = children?;
         inner.check_inputs(doc, n, self.errors);
-        let instance = inner.component.expect("a template instance");
+        let instance = inner.component.as_ref().expect("a template instance");
         instance.check_slots(doc, self.errors);
-        Ok((children, instance))
+        Ok((children, inner))
     }
 
     fn children(&mut self, model: &Model, n: NodeId, scope: Option<&Scope>) -> Body {
@@ -444,7 +444,7 @@ impl<'a> Compiler<'a> {
                     piece.children = self.children(model, n, scope)?;
                 }
                 let mut attrs = Found::default();
-                model.attrs(doc, n, scope, instance.as_deref(), &mut attrs);
+                model.attrs(doc, n, scope, instance.as_ref(), &mut attrs);
                 self.errors.append(&mut attrs.errors);
                 for (_, op) in attrs.steps {
                     let event: Option<Rc<str>> = match &op {
