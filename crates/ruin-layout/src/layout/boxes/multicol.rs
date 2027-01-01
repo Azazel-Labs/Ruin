@@ -2,8 +2,8 @@
 //! side, each as wide as the others, the content flowing from the bottom of one into the top of the next.
 //!
 //! The content is laid out once, as one column as wide as the columns are (the flow), and broken into pieces that
-//! don't break: each line of text, and each box that isn't broken (replaced, flex, grid, scroll containers,
-//! floats, nested multi-column boxes and rubies). A block is broken between the pieces in it. A box taller than
+//! don't break: each line of text, and each box that isn't broken (replaced, scroll containers, floats, nested
+//! multi-column boxes and rubies). Blocks and stacks of grid or flex items can break between pieces. A box taller than
 //! the column with only splittable empty boxes inside can also break through its own height. Where it may break
 //! between two pieces is as `break-before`, `break-after`, `break-inside`, `orphans` and `widows` have it. Columns
 //! are then filled from those pieces: one after another, each as tall as the box (`column-fill: auto` in a box of
@@ -753,6 +753,68 @@ impl<M: Measure> View<'_, M> {
         out.push(at, bottom, avoid_from);
     }
 
+    /// Flex lines and grid rows with one item each can break like consecutive
+    /// blocks. Walk them in flow order only when that also follows the item
+    /// edges from top to bottom, so breaks never cut a parallel item.
+    fn stacked_items(&self, k: NodeId, start: f32, end: f32) -> bool {
+        if self.boxes.frag(k).rules {
+            return false;
+        }
+        let mut edge = start;
+        for &item in self.boxes.kids_of(k) {
+            if self.boxes.out_of_flow(item) || self.boxes.style_at(item).display == crate::flow::Display::None {
+                continue;
+            }
+            let l = self.boxes.layout(item);
+            if (l.location.y - edge).abs() > EPSILON {
+                return false;
+            }
+            edge = l.location.y + l.size.height;
+        }
+        (edge - end).abs() <= EPSILON
+    }
+
+    /// Consecutive plain items with no break request fill the remaining
+    /// space as a run. Starting a fresh full-height piece at each item would
+    /// move a tall second item to the next column and leave the first short.
+    fn stack_pieces(&mut self, k: NodeId, top: f32, avoid_from: usize, out: &mut Pieces) {
+        // If the entire stack fits, keep every boundary available for balancing.
+        let slice = out.limit.filter(|&h| self.boxes.layout(k).size.height > h + EPSILON);
+        let mut run = None;
+        for i in 0..self.boxes.kids_of(k).len() {
+            let item = self.boxes.kids_of(k)[i];
+            if self.boxes.out_of_flow(item) || self.boxes.style_at(item).display == crate::flow::Display::None {
+                continue;
+            }
+            let l = self.boxes.layout(item);
+            let at = top + l.location.y;
+            let bottom = at + l.size.height;
+            let frag = self.boxes.frag(item);
+            let join = slice.is_some_and(|h| {
+                !frag.avoid_inside && self.boxes.kids_of(item).is_empty() && self.boxes.can_slice(item, h)
+            });
+            if (!join || frag.before != Class::Allow)
+                && let Some((first, start, end)) = run.take()
+            {
+                self.whole_piece(first, start, end, avoid_from, out);
+            }
+            if join {
+                out.pending = out.pending.max(frag.before);
+                run.get_or_insert((item, at, bottom)).2 = bottom;
+                if frag.after != Class::Allow {
+                    let (first, start, end) = run.take().unwrap();
+                    self.whole_piece(first, start, end, avoid_from, out);
+                    out.pending = frag.after;
+                }
+            } else {
+                self.pieces(item, at, avoid_from, out);
+            }
+        }
+        if let Some((first, start, end)) = run {
+            self.whole_piece(first, start, end, avoid_from, out);
+        }
+    }
+
     /// Gathers box `k`'s pieces into `out`, its border box's top at `top` in the flow (see [`Pieces`]). Inside a
     /// box that avoids breaks, from piece `avoid_from` on.
     fn pieces(&mut self, k: NodeId, top: f32, avoid_from: usize, out: &mut Pieces) {
@@ -771,12 +833,16 @@ impl<M: Measure> View<'_, M> {
         let style = self.boxes.style_at(k);
         let text = matches!(kind, Kind::Text(_) | Kind::TextBox(..));
         let leaf = self.boxes.kids_of(k).is_empty();
-        let whole = (leaf && !text)
-            || (!text
-                && !matches!(
-                    style.display,
-                    crate::flow::Display::Block | crate::flow::Display::FlowRoot
-                ))
+        let stack = matches!(style.display, crate::flow::Display::Flex | crate::flow::Display::Grid);
+        // In a definite box that fits, overflowing descendants must not
+        // push the following sibling past its column.
+        let fixed = !style.size.height.is_auto() && out.limit.is_some_and(|h| l.size.height <= h + EPSILON);
+        let block = matches!(
+            style.display,
+            crate::flow::Display::Block | crate::flow::Display::FlowRoot
+        );
+        let stacked = stack && !fixed && self.stacked_items(k, inner_top, l.size.height - inner_bottom);
+        let whole = (!text && (leaf || !(block || stacked)))
             || style.overflow.x != crate::flow::Overflow::Visible
             || style.overflow.y != crate::flow::Overflow::Visible
             // A fixed column must not cut a size-contained box. When balancing
@@ -827,28 +893,32 @@ impl<M: Measure> View<'_, M> {
                 out.push(top, top + inner_top, avoid_from);
                 out.pending = out.pending.max(Class::Avoid);
             }
-            let kids: Vec<NodeId> = self
-                .boxes
-                .kids_of(k)
-                .iter()
-                .copied()
-                .filter(|&c| self.boxes.style_at(c).display != crate::flow::Display::None)
-                .collect();
-            let alone = kids.len() == 1;
-            for c in kids {
-                let at = top + self.boxes.layout(c).location.y;
-                if !self.boxes.out_of_flow(c) {
-                    self.pieces(c, at, avoid_from, out);
-                } else if alone
-                    && self.boxes.style_at(c).position == crate::flow::Position::Absolute
-                    && let Some(h) = out.limit
-                    && (!out.parallel || l.size.height > h)
-                    && self.boxes.layout(c).size.height > h
-                    && self.boxes.can_slice(c, h)
-                {
-                    // When balancing, or when the parent itself needs to split, its only
-                    // child's height still supplies the breaks for the enclosing box.
-                    self.whole_piece(c, at, at + self.boxes.layout(c).size.height, avoid_from, out);
+            if stacked {
+                self.stack_pieces(k, top, avoid_from, out);
+            } else {
+                let kids: Vec<NodeId> = self
+                    .boxes
+                    .kids_of(k)
+                    .iter()
+                    .copied()
+                    .filter(|&c| self.boxes.style_at(c).display != crate::flow::Display::None)
+                    .collect();
+                let alone = kids.len() == 1;
+                for c in kids {
+                    let at = top + self.boxes.layout(c).location.y;
+                    if !self.boxes.out_of_flow(c) {
+                        self.pieces(c, at, avoid_from, out);
+                    } else if alone
+                        && self.boxes.style_at(c).position == crate::flow::Position::Absolute
+                        && let Some(h) = out.limit
+                        && (!out.parallel || l.size.height > h)
+                        && self.boxes.layout(c).size.height > h
+                        && self.boxes.can_slice(c, h)
+                    {
+                        // When balancing, or when the parent itself needs to split, its only
+                        // child's height still supplies the breaks for the enclosing box.
+                        self.whole_piece(c, at, at + self.boxes.layout(c).size.height, avoid_from, out);
+                    }
                 }
             }
             if inner_bottom > 0.0 {

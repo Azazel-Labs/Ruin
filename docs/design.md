@@ -3268,8 +3268,10 @@ differences, not a claim of complete browser compatibility. The
   vertical one is a block of one column. The content is laid out once as one column, then moved into the columns.
   A broken box paints slices of one background and border. The clip also cuts off outer shadows, and
   `box-decoration-break: clone` is unsupported. In columns of limited height, a tall empty block or a grid or
-  flex box of plain blocks can split across columns. Text inside grid and flex items, scroll containers,
-  size-contained boxes and replaced elements still move as a unit. An absolutely positioned box whose containing block is
+  flex box of plain blocks can split across columns. Contiguous grid and flex items stacked in source order can
+  break at item boundaries and between lines. Overlapping items, boxes with decorated gaps and stacks of a
+  definite height that fit in one column keep their internal breaks together. Scroll containers, size-contained
+  boxes and replaced elements still move as a unit. An absolutely positioned box whose containing block is
   outside the multi-column box goes where its static position was in the one column. Plain absolutely positioned
   blocks inside a column have independent breaks with `column-fill: auto`, a constrained height and no spanners.
   Only in-flow block children

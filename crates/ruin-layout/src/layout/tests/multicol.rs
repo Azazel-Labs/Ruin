@@ -164,6 +164,95 @@ fn positioned_flow_can_start_past_the_last_filled_column() {
 }
 
 #[test]
+fn stacked_items_honor_forced_breaks_and_fill_from_the_new_column() {
+    for container in [
+        "display: flex; flex-direction: column",
+        "display: flex; flex-wrap: wrap",
+        "display: grid",
+    ] {
+        for forced in ["#a { break-after: column }", "#b { break-before: column }"] {
+            let p = multicol(
+                "<div id='m'><div id='f'><div id='a'></div><div id='b'></div><div id='c'></div></div></div>",
+                &format!(
+                    "#m {{ width: 400px; height: 100px; columns: 4; column-gap: 0; column-fill: auto }}
+                     #f {{ {container} }} #f > div {{ width: 100%; height: 40px }}
+                     #f > #c {{ height: 180px }} {forced}"
+                ),
+            );
+            assert!(at(p.by_id("a").rect, 0.0, 0.0, 100.0, 40.0));
+            assert!(at(p.by_id("b").rect, 100.0, 0.0, 100.0, 40.0), "{container} {forced}");
+            let c = p.by_id("c");
+            assert!(at(c.rect, 100.0, 40.0, 100.0, 60.0), "{container} {:?}", c.rect);
+            let parts = p
+                .result
+                .continuations(p.result.box_index(c.node).unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(
+                parts,
+                [
+                    Rect::new(100.0, -40.0, 100.0, 100.0),
+                    Rect::new(200.0, -40.0, 100.0, 20.0)
+                ]
+            );
+        }
+    }
+}
+
+#[test]
+fn a_short_stack_balances_at_item_boundaries() {
+    let p = multicol(
+        "<div id='m'><div id='f'><div id='a'></div><div id='b'></div></div></div>",
+        "#m { width: 200px; height: 100px; columns: 2; column-gap: 0 }
+         #f { display: grid } #a, #b { height: 30px }",
+    );
+    assert!(at(p.by_id("b").rect, 100.0, 0.0, 100.0, 30.0));
+}
+
+#[test]
+fn stacked_items_that_avoid_breaks_start_fresh_when_needed() {
+    for container in ["display: flex; flex-direction: column", "display: grid"] {
+        let p = multicol(
+            "<div id='m'><div id='stack'><div id='a'></div><div id='b'></div></div></div>",
+            &format!(
+                "#m {{ width: 300px; height: 100px; columns: 3; column-gap: 0; column-fill: auto }}
+                 #stack {{ {container} }} #a {{ height: 150px }} #b {{ height: 70px; break-inside: avoid }}"
+            ),
+        );
+        assert!(at(p.by_id("b").rect, 200.0, 0.0, 100.0, 70.0), "{container}");
+    }
+}
+
+#[test]
+fn a_nested_items_break_can_move_its_entire_stack() {
+    for container in ["display: flex; flex-direction: column", "display: grid"] {
+        let p = multicol(
+            "<div id='m'><div id='a'></div><div id='outer'><div id='inner'><div id='b'></div></div></div></div>",
+            &format!(
+                "#m {{ width: 200px; height: 100px; columns: 2; column-gap: 0; column-fill: auto }}
+                 #outer, #inner {{ {container} }} #a, #b {{ height: 25px }} #b {{ break-before: column }}"
+            ),
+        );
+        for id in ["outer", "inner", "b"] {
+            assert!(at(p.by_id(id).rect, 100.0, 0.0, 100.0, 25.0), "{container} {id}");
+        }
+    }
+}
+
+#[test]
+fn a_parallel_item_cannot_force_a_break_through_its_neighbor() {
+    for container in ["display: flex", "display: grid; grid-template-columns: 50px 50px"] {
+        let p = multicol(
+            "<div id='m'><div id='f'><div id='a'></div><div id='b'></div></div></div>",
+            &format!(
+                "#m {{ width: 200px; height: 100px; columns: 2; column-gap: 0; column-fill: auto }}
+                 #f {{ {container} }} #a, #b {{ width: 50px; height: 25px }} #b {{ break-before: column }}"
+            ),
+        );
+        assert!(at(p.by_id("b").rect, 50.0, 0.0, 50.0, 25.0), "{container}");
+    }
+}
+
+#[test]
 fn a_trailing_flex_item_margin_does_not_take_an_empty_column() {
     let p = multicol(
         "<div id='m'><div id='f'><div id='a'></div></div><div id='b'></div></div>",
