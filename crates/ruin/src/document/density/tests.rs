@@ -1,5 +1,11 @@
 use super::*;
 
+#[cfg(all(windows, feature = "screen"))]
+#[test]
+fn no_monitor_is_reported_for_a_null_window_handle() {
+    assert!(crate::screen::of_native_window(std::ptr::null_mut()).is_none());
+}
+
 fn edid(dtd_mm: (u16, u16), cm: (u8, u8)) -> Vec<u8> {
     let mut e = vec![0u8; 128];
     e[..8].copy_from_slice(&[0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00]);

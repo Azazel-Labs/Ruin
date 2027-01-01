@@ -96,11 +96,10 @@ mod os {
     }
 
     /// The monitor the window is on, its pixels, and the window's scale from its DPI.
-    pub(super) fn of_native_window(handle: *mut c_void) -> Option<ScreenDensity> {
-        let window = handle as isize;
+    pub(super) fn of_native_window(window: *mut c_void) -> Option<ScreenDensity> {
         // SAFETY: takes any value as a window handle; one that names no window gives null.
         let monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONULL) };
-        if monitor == 0 {
+        if monitor.is_null() {
             return None;
         }
         // SAFETY: MONITORINFOEXW is plain data, for which all zeros is a value.

@@ -1625,7 +1625,7 @@ dependencies = [
  "ruin-paint",
  "softbuffer",
  "windows",
- "windows-sys 0.52.0",
+ "windows-sys 0.101.0",
  "winit",
 ]
 
