@@ -279,7 +279,8 @@ impl Record for bool {
 #[derive(Clone)]
 pub struct Model {
     shared: Rc<Shared>,
-    props: Option<Rc<HashMap<String, Expr>>>,
+    props: Option<Rc<HashMap<String, blocks::Input>>>,
+    component: Option<Rc<blocks::Instance>>,
     templates: Option<Rc<HashMap<String, NodeId>>>,
 }
 
@@ -506,6 +507,7 @@ impl Model {
     pub fn new(binds: &Bindings) -> Model {
         Model {
             props: None,
+            component: None,
             templates: None,
             shared: Rc::new(Shared {
                 names: RefCell::default(),
@@ -800,7 +802,8 @@ impl Model {
             return;
         }
         if let Some(e) = n.element() {
-            self.attrs(doc, node, None, found);
+            self.check_component(doc, node, &mut found.errors);
+            self.attrs(doc, node, None, None, found);
             let tag = doc.atoms().name(e.tag);
             if tag.starts_with("ruin-") || matches!(tag, "style" | "script" | "textarea" | "input" | "template") {
                 return;
@@ -828,7 +831,7 @@ impl Model {
         event: &str,
         src: &str,
         scope: Option<&Scope>,
-    ) -> Result<Rc<Calls>, String> {
+    ) -> Result<Option<Rc<Calls>>, String> {
         if !is_event_name(event) {
             let known = EVENTS.join(", ");
             return Err(format!(
@@ -839,14 +842,19 @@ impl Model {
         let Expr::App { name, args, .. } = e else {
             return Err("write a handler's name and its arguments, as in `buy(item.id)`".into());
         };
+        if name == "emit"
+            && let Some(instance) = &self.component
+        {
+            return instance.forward(doc, event, &args, scope);
+        }
         self.used(doc, node, &name, Used::Handler(args.len()));
         self.shared.check_handler(&name, args.len())?;
         args.iter().try_for_each(|a| self.check(doc, node, a, scope))?;
-        Ok(Rc::new(Calls {
+        Ok(Some(Rc::new(Calls {
             event: event.into(),
             handler: name.into(),
             args,
-        }))
+        })))
     }
 
     /// Checks the names an expression reads and the functions it calls.
@@ -866,7 +874,7 @@ impl Model {
             let mut here = scope;
             let mut depth = 0;
             while let Some(s) = here {
-                if **name == *s.item {
+                if name.level == s.level && **name == *s.item {
                     name.place.set(Place::Item(depth));
                     // A nested list field was already recorded as a use of
                     // the outer record, never as a separate top-level name.
@@ -885,7 +893,7 @@ impl Model {
                     }
                     continue 'names;
                 }
-                if s.index.as_deref() == Some(&**name) {
+                if name.level == s.level && s.index.as_deref() == Some(&**name) {
                     name.place.set(Place::Index(depth));
                     if field.is_some() {
                         return Err(format!("`{name}` is an index, with no fields"));
@@ -1006,6 +1014,7 @@ enum Seg {
 #[derive(Clone)]
 struct Scope {
     outer: Option<Rc<Scope>>,
+    level: usize,
     item: Rc<str>,
     index: Option<Rc<str>>,
     list: Rc<str>,

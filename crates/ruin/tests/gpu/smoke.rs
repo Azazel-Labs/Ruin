@@ -242,10 +242,11 @@ fn values_in_markup() {
         "<style>html { background: #fff } .t { height: 24px; margin: 8px; display: flex; gap: 4px }
          i { display: block; width: 20px; height: 20px; background: #f00 } i.ok { background: #0a0 }</style>
          <template name='check-mark'><i class:ok='{good}'></i></template>
+         <template name='step-button'><button id='step' on:activated=\"{emit('increment')}\"><slot name='label'>?</slot></button></template>
          <div class=t id=text>{word(count)} of {steps}</div>
          <div class=t id=if>{if count > 3}<i></i>{else if count == 2}<i class=ok></i>{else}<i></i>{/if}</div>
          <div class=t id=list>{for step, at in steps}<check-mark good='{step == at * 2}'/>{/for}</div>
-         <div class=t id=handler><button on:activated='{add(1)}'>+</button><i class:ok='{count == 2}'></i></div>
+         <div class=t id=handler><step-button on:increment='{add(1)}'><span slot='label'>+</span></step-button><i class:ok='{count == 2}'></i></div>
          <div class=t id=style><i style:background='{count == 2 && \"#0a0\"}' style:width='{count * 10 + \"px\"}'></i></div>",
     );
     let viewport = Viewport {
@@ -265,7 +266,8 @@ fn values_in_markup() {
     assert!(errors.is_empty(), "{errors:?}");
     doc.update(viewport);
 
-    let button = first_child(&doc, id(&doc, "handler"));
+    let button = id(&doc, "step");
+    assert_eq!(doc.text_content(button), "+");
     let at = center(&doc, button);
     click(&mut doc, at);
     binds.take_events(&doc, doc.events());

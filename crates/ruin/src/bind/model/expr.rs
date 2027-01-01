@@ -37,8 +37,20 @@ pub(crate) enum Expr {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Name {
     text: String,
+    /// The loop that declared this name, counted from the outside. Zero means the page.
+    pub level: usize,
     /// Set when the expression is bound, so that running it looks nothing up.
     pub place: Cell<Place>,
+}
+
+impl Name {
+    pub(super) fn local(text: &str, level: usize) -> Self {
+        Self {
+            text: text.into(),
+            level,
+            place: Cell::new(Place::Model(u32::MAX)),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -300,7 +312,14 @@ impl Parser<'_> {
         }
         // Nowhere, until the expression is bound.
         let place = Cell::new(Place::Model(u32::MAX));
-        Ok(Expr::Name(Name { text: name, place }, field))
+        Ok(Expr::Name(
+            Name {
+                text: name,
+                level: 0,
+                place,
+            },
+            field,
+        ))
     }
 
     fn translation(&mut self, has_attribute: bool) -> Result<Expr, ParseError> {

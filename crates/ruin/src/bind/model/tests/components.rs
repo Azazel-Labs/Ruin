@@ -1,0 +1,167 @@
+use super::*;
+
+#[test]
+fn inputs_and_projected_handlers_keep_their_callers_loop() {
+    let mut doc = open(
+        r#"<template name="pet-list">{for item, i in pets}<b>{owner}:{row}/{item}:{i}</b><slot></slot>{/for}</template>
+           <div id="list">{for item, i in players key item}<pet-list owner="{item}" row="{i}"><button on:activated="{heal(item,i)}">{item}</button></pet-list>{/for}</div>"#,
+    );
+    let mut binds = Bindings::new();
+    let players = binds.var(vec!["Mira", "Orin"]);
+    let received = Rc::new(RefCell::new(Vec::new()));
+    let log = received.clone();
+    let model = Model::new(&binds);
+    model
+        .list("players", &players)
+        .list("pets", &binds.var(vec!["Cat"]))
+        .handler("heal", move |name: String, row: usize| {
+            log.borrow_mut().push((name, row))
+        });
+    bind(&model, &mut binds, &mut doc);
+    let list = doc.element_by_id("list").unwrap();
+    assert_eq!(doc.text_content(list), "Mira:0/Cat:0MiraOrin:1/Cat:0Orin");
+    players.set(vec!["Orin", "Mira"]);
+    binds.flush(&mut doc);
+    assert_eq!(doc.text_content(list), "Orin:0/Cat:0OrinMira:1/Cat:0Mira");
+    doc.update(viewport());
+    for key in [Key::Tab, Key::Enter] {
+        for down in [true, false] {
+            doc.input(
+                User::FIRST,
+                Input::Nav {
+                    key,
+                    down,
+                    shift: false,
+                },
+            );
+        }
+    }
+    binds.take_events(&doc, doc.events());
+    assert_eq!(received.take(), [("Orin".into(), 0)]);
+}
+
+#[test]
+fn named_slots_forward_caller_content_and_fall_back_independently() {
+    let mut doc = open(
+        r#"<template name="x-frame"><header><slot name="top">Title</slot></header><slot>Body</slot><footer><slot name="bottom">Done</slot></footer></template>
+           <template name="x-dialog"><x-frame><slot slot="top" name="title">Question</slot><slot></slot><slot slot="bottom" name="actions">OK</slot></x-frame></template>
+           <x-dialog id="a"><b slot="actions">Yes</b><i slot="title">{title}</i>Really?<b slot="actions">No</b></x-dialog>
+           <x-frame id="b">
+               <b slot="top">Only title</b>
+           </x-frame>
+           <x-dialog id="c"><p>Here</p></x-dialog>"#,
+    );
+    let mut binds = Bindings::new();
+    let title = binds.var("Delete".to_string());
+    let model = Model::new(&binds);
+    model.value("title", &title);
+    bind(&model, &mut binds, &mut doc);
+    let text = |doc: &Document, id| doc.text_content(doc.element_by_id(id).unwrap());
+    assert_eq!(text(&doc, "a"), "DeleteReally?YesNo");
+    assert_eq!(text(&doc, "b"), "Only titleBodyDone");
+    assert_eq!(text(&doc, "c"), "QuestionHereOK");
+    title.set("Save".to_string());
+    binds.flush(&mut doc);
+    assert_eq!(text(&doc, "a"), "SaveReally?YesNo");
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+}
+
+#[test]
+fn filling_a_slot_can_hide_an_input_and_forwarding_an_empty_one_keeps_the_fallback() {
+    let mut doc = open(
+        r#"<template name="x-title"><slot name="title">{heading}</slot></template>
+           <template name="x-wrap"><x-title heading="Default"><slot slot="title"></slot></x-title></template>
+           <x-wrap id="a">Replacement</x-wrap><x-wrap id="b"></x-wrap>"#,
+    );
+    let mut binds = Bindings::new();
+    bind(&Model::new(&binds), &mut binds, &mut doc);
+    assert_eq!(doc.text_content(doc.element_by_id("a").unwrap()), "Replacement");
+    assert_eq!(doc.text_content(doc.element_by_id("b").unwrap()), "Default");
+}
+
+#[test]
+fn an_instance_can_fill_a_slot_with_another_of_its_kind() {
+    let mut doc = open(
+        "<x-card id='one'><x-card>Inner</x-card></x-card><template name='x-card'><div>[<slot></slot>]</div></template>",
+    );
+    let mut binds = Bindings::new();
+    bind(&Model::new(&binds), &mut binds, &mut doc);
+    assert_eq!(doc.text_content(doc.element_by_id("one").unwrap()), "[[Inner]]");
+    assert_fresh(
+        &mut doc,
+        "<x-card id='one'><div>[<x-card><div>[Inner]</div></x-card>]</div></x-card>",
+    );
+}
+
+#[test]
+fn events_forward_through_components_and_follow_keyed_items() {
+    let mut doc = open(
+        r#"<template name="x-button"><button id="act-{who}" on:activated="{emit('press-item')}">Act</button></template>
+           <template name="x-item">{for item in labels}<x-button who="{owner}" on:press-item="{emit('equip')}"></x-button>{/for}</template>
+           {for item, i in players key item}<x-item owner="{item}" on:equip="{pick(item, i)}"></x-item>{/for}"#,
+    );
+    let mut binds = Bindings::new();
+    let players = binds.var(vec!["Ada", "Ben"]);
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let heard = log.clone();
+    let model = Model::new(&binds);
+    model
+        .list("players", &players)
+        .list("labels", &binds.var(vec!["Equip"]))
+        .handler("pick", move |s: String, i: usize| heard.borrow_mut().push((s, i)));
+    let uses = model.uses(&doc, doc.tree().root());
+    assert!(uses.iter().any(|u| u.name == "pick"));
+    assert!(!uses.iter().any(|u| u.name == "emit"));
+    bind(&model, &mut binds, &mut doc);
+    let ada = doc.element_by_id("act-Ada").unwrap();
+    calls::activate(&mut doc, &mut binds, "act-Ada");
+    players.set(vec!["Ben", "Ada"]);
+    binds.flush(&mut doc);
+    assert_eq!(doc.element_by_id("act-Ada"), Some(ada));
+    calls::activate(&mut doc, &mut binds, "act-Ada");
+    assert_eq!(log.take(), [("Ada".into(), 0), ("Ada".into(), 1)]);
+}
+
+#[test]
+fn mistakes_are_reported_where_they_were_written() {
+    for (html, expected) in [
+        ("<x-missing/>", "unknown component"),
+        (
+            "<template name='x-label'>{label}</template><x-label lable='Wrong'/>",
+            "unknown input `lable`",
+        ),
+        (
+            "<template name='x-icon'>Icon</template><x-icon>Lost</x-icon>",
+            "default `<slot>`",
+        ),
+        (
+            "<template name='x-icon'><slot></slot></template><x-icon><b slot='lost'>Lost</b></x-icon>",
+            "slot named `lost`",
+        ),
+        (
+            "<template name='x-a'><x-b/></template><template name='x-b'><x-a/></template><x-a/>",
+            "recursive template",
+        ),
+        (
+            "<template name='x-a'><button on:activated=\"{emit(label)}\"></button></template><x-a/>",
+            "literal event name",
+        ),
+        (
+            "<template name='x-a'><button on:activated=\"{emit('pick')}\"></button></template><x-a on:pik='{go()}'/>",
+            "no event",
+        ),
+    ] {
+        let mut doc = open(html);
+        let mut binds = Bindings::new();
+        let model = Model::new(&binds);
+        model.value("label", &binds.var("Page".to_string()));
+        let root = doc.tree().root();
+        let errors = model.bind(&mut binds, &mut doc, root).errors;
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.message.contains("model.html:") && e.message.contains(expected)),
+            "{html}: {errors:?}"
+        );
+    }
+}

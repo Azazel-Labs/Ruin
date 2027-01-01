@@ -21,6 +21,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "Unique name, for `#id` selectors, scripts and live-reload matching",
     ),
     ("class", "Space-separated classes, for `.class` selectors"),
+    ("slot", "The named slot this child fills in a bound component"),
     ("style", "Declarations for this element alone"),
     ("src", "Resource of a lottie, img or scene"),
     ("loop", "Repeats a lottie's animation instead of holding its last frame"),

@@ -67,7 +67,7 @@ pub const ELEMENTS: &[ElementSpec] = &[
     el("figcaption", "Block container"),
     el(
         "slot",
-        "In a defined element's template (`Document::define_element`), where the element's own children go, in its place",
+        "A bound template's default or named insertion point with optional fallback content. In a `Document::define_element` template, inserts the element's own children",
     ),
     el("dl", "Block container: a list of terms (`dt`) and descriptions (`dd`)"),
     el("dt", "Block container: a term"),

@@ -59,11 +59,24 @@ impl Model {
         Ok(segs)
     }
 
-    pub(super) fn attrs(&self, doc: &Document, node: NodeId, scope: Option<&Scope>, found: &mut Found) {
+    pub(super) fn attrs(
+        &self,
+        doc: &Document,
+        node: NodeId,
+        scope: Option<&Scope>,
+        component: Option<&blocks::Instance>,
+        found: &mut Found,
+    ) {
         let atoms = doc.atoms();
         let Some(e) = doc.tree().element(node) else { return };
         for a in e.attrs.iter() {
             let name = atoms.name(a.name);
+            // An emitted event has already been wired to its source inside the template.
+            if let Some(event) = name.strip_prefix("on:")
+                && component.is_some_and(|c| c.emits(event))
+            {
+                continue;
+            }
             let value = a.value.as_str();
             let attr = Attr {
                 doc,
@@ -116,7 +129,7 @@ impl Model {
                 return Err("give a name after the colon".into());
             }
             return Ok(Some(match kind {
-                "on" => Op::On(self.calls(doc, node, part, field.body, scope)?),
+                "on" => return self.calls(doc, node, part, field.body, scope).map(|c| c.map(Op::On)),
                 "class" => Op::Class(part.into(), read(field.body)?),
                 _ => style(part, field.body)?,
             }));

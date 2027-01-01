@@ -2,6 +2,21 @@
 //! whole is still an item when the component reads its fields or calls a handler.
 use super::*;
 
+#[derive(Clone)]
+pub(in crate::bind::model) struct Input {
+    value: Expr,
+    read: Rc<Cell<bool>>,
+}
+
+impl Input {
+    fn new(value: Expr) -> Self {
+        Self {
+            value,
+            read: Rc::default(),
+        }
+    }
+}
+
 impl Model {
     pub(in crate::bind::model) fn parse_local(&self, src: &str) -> Result<Expr, String> {
         let mut e = expr::parse(src, &self.shared.sites).map_err(|e| e.to_string())?;
@@ -13,7 +28,7 @@ impl Model {
         Ok(e)
     }
 
-    pub(super) fn instance(&self, doc: &Document, n: NodeId) -> Result<Model, String> {
+    pub(super) fn instance(&self, doc: &Document, n: NodeId, def: NodeId) -> Result<Model, String> {
         let mut props = HashMap::new();
         for a in &doc.tree().element(n).unwrap().attrs {
             let name = doc.atoms().name(a.name);
@@ -40,24 +55,87 @@ impl Model {
                     Expr::Bin(expr::Op::Add, Box::new(a), Box::new(b))
                 })
             };
-            props.insert(name.to_owned(), input);
+            props.insert(name.to_owned(), Input::new(input));
         }
         Ok(Model {
             props: Some(Rc::new(props)),
+            component: Some(Rc::new(Instance::new(self, doc, n, def)?)),
             ..self.clone()
         })
     }
 
     pub(super) fn shadow(&self, scope: &Scope) -> Model {
         let mut inner = self.clone();
-        if let Some(props) = &mut inner.props {
-            let props = Rc::make_mut(props);
-            props.remove(&*scope.item);
-            if let Some(index) = &scope.index {
-                props.remove(&**index);
-            }
+        // Capture where a name was declared before passing it into a component.
+        // A slot may introduce more loops between the caller and the expression.
+        let props = Rc::make_mut(inner.props.get_or_insert_with(Rc::default));
+        for name in std::iter::once(&scope.item).chain(&scope.index) {
+            props.insert(
+                name.to_string(),
+                Input::new(Expr::Name(Name::local(name, scope.level), None)),
+            );
         }
         inner
+    }
+
+    // A filled slot can hide the only use of an input. Read names in the
+    // fallback without installing bindings or requiring its page values.
+    pub(super) fn fallback_inputs(&self, doc: &Document, slot: NodeId) {
+        let Some(props) = &self.props else { return };
+        if props.is_empty() || doc.tree().node(slot).first_child().is_none() {
+            return;
+        }
+        let read = |src: &str| {
+            if let Ok(expr) = expr::parse(src, &Cell::new(0)) {
+                expr::walk(&expr, &mut |e| {
+                    if let Expr::Name(name, _) = e
+                        && let Some(input) = props.get(&**name)
+                    {
+                        input.read.set(true);
+                    }
+                });
+            }
+        };
+        let fields = |mut text: &str| {
+            while let Ok(Some(field)) = markup::next(text) {
+                let body = field.body.trim();
+                if let Some((_, list)) = after(body, "for").and_then(|s| s.split_once(" in ")) {
+                    if let Some((src, key)) = list.split_once(" key ") {
+                        read(src);
+                        read(key);
+                    } else {
+                        read(list);
+                    }
+                } else {
+                    let body = after(body, "else").unwrap_or(body);
+                    read(after(body, "if").unwrap_or(body));
+                }
+                text = &text[field.end..];
+            }
+        };
+        for n in doc.tree().descendants(slot) {
+            let node = doc.tree().node(n);
+            if let Some(text) = node.text() {
+                fields(text);
+            } else if let Some(e) = node.element() {
+                for a in &e.attrs {
+                    fields(&a.value);
+                }
+            }
+        }
+    }
+
+    pub(super) fn check_inputs(&self, doc: &Document, n: NodeId, errors: &mut Vec<BindError>) {
+        let Some(props) = &self.props else { return };
+        for attr in &doc.tree().element(n).unwrap().attrs {
+            let name = doc.atoms().name(attr.name);
+            if !crate::dom::markup::is_known_attribute(name) && !props.get(name).is_some_and(|v| v.read.get()) {
+                errors.push(BindError::at(doc, n, format!(
+                    "unknown input `{name}` on `<{}>`: check its spelling or use `data-{name}` for application data",
+                    tag(doc, n)
+                )));
+            }
+        }
     }
 
     pub(super) fn repeat(
@@ -80,7 +158,7 @@ impl Model {
         let Expr::Name(name, field) = &expr else {
             return Err(bad());
         };
-        let (slot, field) = if field.is_some() || outer.is_some_and(|s| *s.item == **name) {
+        let (slot, field) = if field.is_some() || name.level > 0 {
             self.check(doc, n, &expr, outer)?;
             (Slot::MAX, Some(expr.clone()))
         } else {
@@ -88,6 +166,7 @@ impl Model {
         };
         let scope = Scope {
             outer: outer.cloned().map(Rc::new),
+            level: outer.map_or(1, |s| s.level + 1),
             item: item.into(),
             index: index.map(Into::into),
             list: if field.is_some() {
@@ -109,11 +188,13 @@ impl Model {
     }
 }
 
-fn substitute(e: &mut Expr, props: &HashMap<String, Expr>, remaining: &mut usize) -> Result<(), String> {
+fn substitute(e: &mut Expr, props: &HashMap<String, Input>, remaining: &mut usize) -> Result<(), String> {
     let mut sub = |e: &mut Expr| substitute(e, props, remaining);
     match e {
         Expr::Name(name, field) => {
             if let Some(input) = props.get(&**name) {
+                input.read.set(true);
+                let input = &input.value;
                 let mut size = 0;
                 expr::walk(input, &mut |_| size += 1);
                 *remaining = remaining

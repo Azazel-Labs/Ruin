@@ -1,0 +1,133 @@
+//! The caller owns the expressions projected into slots and event handlers.
+//! This chain exists only while an instance is being compiled.
+use super::*;
+
+#[derive(Default)]
+struct Content {
+    nodes: Vec<NodeId>,
+    used: Cell<bool>,
+}
+
+pub(in crate::bind::model) struct Instance {
+    caller: Model,
+    host: NodeId,
+    definition: NodeId,
+    slots: HashMap<String, Content>,
+    events: RefCell<HashSet<String>>,
+}
+
+impl Instance {
+    pub(super) fn new(caller: &Model, doc: &Document, host: NodeId, definition: NodeId) -> Result<Self, String> {
+        // Only a call in the definition can recurse. A card in the caller's
+        // slot may itself be a card, even several levels down.
+        let mut outer = caller.component.as_deref();
+        while let Some(c) = outer {
+            if c.definition == definition {
+                return Err(format!("recursive template `{}`", tag(doc, host)));
+            }
+            outer = c.caller.component.as_deref();
+        }
+        let mut slots = HashMap::<String, Content>::new();
+        for child in doc.tree().children(host) {
+            let name = doc.attr(child, "slot").unwrap_or_default();
+            if name.contains(['{', '}']) {
+                return Err("a slot assignment needs a fixed name".into());
+            }
+            slots.entry(name.into()).or_default().nodes.push(child);
+        }
+        // Indenting named children doesn't fill the default slot.
+        slots.retain(|_, group| {
+            group
+                .nodes
+                .iter()
+                .any(|&n| doc.tree().node(n).text().is_none_or(|text| !text.trim().is_empty()))
+        });
+        Ok(Self {
+            caller: caller.clone(),
+            host,
+            definition,
+            slots,
+            events: RefCell::default(),
+        })
+    }
+
+    pub(super) fn check_slots(&self, doc: &Document, errors: &mut Vec<BindError>) {
+        let mut unused: Vec<_> = self.slots.iter().filter(|(_, group)| !group.used.get()).collect();
+        unused.sort_by_key(|(name, _)| *name);
+        for (name, group) in unused {
+            let missing = if name.is_empty() {
+                "a default `<slot>`".to_string()
+            } else {
+                format!("a slot named `{name}`")
+            };
+            errors.push(BindError::at(
+                doc,
+                group.nodes[0],
+                format!("`<{}>` needs {missing} for this content", tag(doc, self.host)),
+            ));
+        }
+    }
+
+    pub(in crate::bind::model) fn emits(&self, name: &str) -> bool {
+        self.events.borrow().contains(name)
+    }
+
+    // Resolve the listener at bind time. The ordinary trigger still supplies
+    // the live row, so reordering cannot change which item gets the action.
+    pub(in crate::bind::model) fn forward(
+        &self,
+        doc: &Document,
+        trigger: &str,
+        args: &[Expr],
+        scope: Option<&Scope>,
+    ) -> Result<Option<Rc<Calls>>, String> {
+        let [Expr::Lit(Value::Str(event))] = args else {
+            return Err("write `emit('equip')` with one literal event name".into());
+        };
+        if !event.starts_with(|c: char| c.is_ascii_lowercase())
+            || !event
+                .bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b'_'))
+        {
+            return Err("use a lowercase event name such as `equip` or `item-picked`".into());
+        }
+        self.events.borrow_mut().insert(event.to_string());
+        let Some(handler) = doc.attr(self.host, &format!("on:{event}")) else {
+            return Ok(None);
+        };
+        let field = markup::next(handler)?
+            .filter(|s| s.open == 0 && s.end == handler.len())
+            .ok_or_else(|| format!("give `on:{event}` one call in braces"))?;
+        self.caller
+            .calls(doc, self.host, trigger, field.body, scope)
+            .map_err(|why| format!("on:{event} at {}: {why}", doc.written_at(self.host).unwrap_or_default()))
+    }
+}
+
+impl Compiler<'_> {
+    pub(super) fn project(&mut self, model: &Model, n: NodeId, scope: Option<&Scope>) -> Body {
+        let doc = self.doc;
+        let Some(instance) = &model.component else {
+            return Err(BindError::at(doc, n, "put `<slot>` inside a component template"));
+        };
+        let name = doc.attr(n, "name").unwrap_or_default();
+        if name.contains(['{', '}']) {
+            return Err(BindError::at(doc, n, "a slot needs a fixed name"));
+        }
+        let Some(group) = instance.slots.get(name) else {
+            return self.children(model, n, scope);
+        };
+        group.used.set(true);
+        let mut tokens = Vec::new();
+        for &child in &group.nodes {
+            tokenize(doc, child, &mut tokens);
+        }
+        let content = self.sequence(&instance.caller, &mut &tokens[..], scope, 0)?;
+        if content.is_empty() {
+            // An empty slot forwarded by another component supplied nothing.
+            return self.children(model, n, scope);
+        }
+        model.fallback_inputs(doc, n);
+        Ok(content)
+    }
+}

@@ -1,9 +1,12 @@
 //! Parse sibling ranges once. A block has no element of its own: selectors,
 //! tables, flex boxes and accessible children see just the active branch.
+mod instance;
 mod live;
 mod props;
 use super::*;
 use crate::dom::{NodeKind, SourceId, Span};
+pub(super) use instance::Instance;
+pub(super) use props::Input;
 
 #[cfg(test)]
 thread_local! {
@@ -122,6 +125,20 @@ impl Model {
         page.walk(doc, root, found);
     }
 
+    pub(super) fn check_component(&self, doc: &Document, n: NodeId, errors: &mut Vec<BindError>) {
+        let name = tag(doc, n);
+        if crate::dom::markup::is_custom_element_name(name)
+            && self.definition(doc, n).is_none()
+            && !doc.is_defined(name)
+        {
+            errors.push(BindError::at(
+                doc,
+                n,
+                format!("unknown component `<{name}>`: check the spelling or define `<template name=\"{name}\">`"),
+            ));
+        }
+    }
+
     fn definition(&self, doc: &Document, node: NodeId) -> Option<NodeId> {
         self.templates.as_ref()?.get(tag(doc, node)).copied()
     }
@@ -173,11 +190,11 @@ impl Model {
         let mut compiler = Compiler {
             doc,
             events: vec![],
-            stack: vec![],
+            expansions: 0,
             errors: &mut found.errors,
             budget: 65536,
         };
-        match compiler.sequence(self, &mut &*tokens, None, 0, None) {
+        match compiler.sequence(self, &mut &*tokens, None, 0) {
             Ok(program) => {
                 let after = doc.tree().node(original[0]).prev_sibling();
                 found.regions.push(Region {
@@ -196,16 +213,15 @@ impl Model {
 struct Compiler<'a> {
     doc: &'a Document,
     events: Vec<Rc<str>>,
-    stack: Vec<NodeId>,
+    expansions: usize,
     errors: &'a mut Vec<BindError>,
     budget: usize,
 }
 
-type SlotContent<'a> = Option<(&'a Model, NodeId)>;
 type Body = Result<Vec<Part>, BindError>;
 
 impl Compiler<'_> {
-    fn children(&mut self, model: &Model, n: NodeId, scope: Option<&Scope>, slot: SlotContent<'_>) -> Body {
+    fn children(&mut self, model: &Model, n: NodeId, scope: Option<&Scope>) -> Body {
         let mut tokens = vec![];
         for c in self.doc.tree().children(n) {
             // A mounted select makes its own anonymous boxes.
@@ -214,17 +230,10 @@ impl Compiler<'_> {
             }
             tokenize(self.doc, c, &mut tokens);
         }
-        self.sequence(model, &mut &tokens[..], scope, 0, slot)
+        self.sequence(model, &mut &tokens[..], scope, 0)
     }
 
-    fn sequence(
-        &mut self,
-        model: &Model,
-        tokens: &mut &[Token<'_>],
-        scope: Option<&Scope>,
-        depth: usize,
-        slot: SlotContent<'_>,
-    ) -> Body {
+    fn sequence(&mut self, model: &Model, tokens: &mut &[Token<'_>], scope: Option<&Scope>, depth: usize) -> Body {
         let doc = self.doc;
         let mut parts = Vec::new();
         while let Some((&token, tail)) = tokens.split_first() {
@@ -245,7 +254,7 @@ impl Compiler<'_> {
                             .map(|c| model.expr(doc, n, c, scope))
                             .transpose()
                             .map_err(|m| error(&m))?;
-                        let branch = self.sequence(model, tokens, scope, depth + 1, slot)?;
+                        let branch = self.sequence(model, tokens, scope, depth + 1)?;
                         arms.push((test, branch));
                         let Some((&Token::Control(_, next), rest)) = tokens.split_first() else {
                             return Err(error("missing `{/if}` in the same parent"));
@@ -271,7 +280,7 @@ impl Compiler<'_> {
                 } else if let Some(header) = after(body, "for") {
                     let mut repeat = model.repeat(doc, n, header, scope).map_err(|m| error(&m))?;
                     let inner = model.shadow(&repeat.scope);
-                    repeat.body = self.sequence(&inner, tokens, Some(&repeat.scope), depth + 1, slot)?;
+                    repeat.body = self.sequence(&inner, tokens, Some(&repeat.scope), depth + 1)?;
                     let Some((&Token::Control(_, "/for"), rest)) = tokens.split_first() else {
                         return Err(error("missing `{/for}` in the same parent"));
                     };
@@ -320,17 +329,32 @@ impl Compiler<'_> {
                         format!("put `<{tag}>` outside the block or component"),
                     ));
                 }
-                if let ("slot", Some((caller, host))) = (tag, slot) {
-                    let content = if doc.tree().node(host).first_child().is_some() {
-                        self.children(caller, host, scope, None)?
-                    } else {
-                        self.children(model, n, scope, None)?
-                    };
-                    parts.extend(content);
+                if tag == "slot" {
+                    parts.extend(self.project(model, n, scope)?);
                     continue;
                 }
+                model.check_component(doc, n, self.errors);
+                let mut instance = None;
+                if let Some(def) = model.definition(doc, n) {
+                    if self.expansions >= 32 {
+                        return Err(BindError::at(doc, n, "components are nested more than 32 levels deep"));
+                    }
+                    let inner = model.instance(doc, n, def).map_err(|m| BindError::at(doc, n, m))?;
+                    self.expansions += 1;
+                    piece.children = self.children(&inner, def, scope)?;
+                    self.expansions -= 1;
+                    inner.check_inputs(doc, n, self.errors);
+                    instance = inner.component;
+                    if let Some(c) = &instance {
+                        c.check_slots(doc, self.errors);
+                    }
+                } else if tag == "textarea" {
+                    piece.textarea = doc.value(n).map(str::to_owned);
+                } else if !tag.starts_with("ruin-") && tag != "input" {
+                    piece.children = self.children(model, n, scope)?;
+                }
                 let mut attrs = Found::default();
-                model.attrs(doc, n, scope, &mut attrs);
+                model.attrs(doc, n, scope, instance.as_deref(), &mut attrs);
                 self.errors.append(&mut attrs.errors);
                 for (_, op) in attrs.steps {
                     let event: Option<Rc<str>> = match &op {
@@ -344,19 +368,6 @@ impl Compiler<'_> {
                         self.events.push(e);
                     }
                     piece.ops.push(op);
-                }
-                if let Some(def) = model.definition(doc, n) {
-                    if self.stack.contains(&def) || self.stack.len() >= 32 {
-                        return Err(BindError::at(doc, n, format!("recursive template `{tag}`")));
-                    }
-                    self.stack.push(def);
-                    let instance = model.instance(doc, n).map_err(|m| BindError::at(doc, n, m))?;
-                    piece.children = self.children(&instance, def, scope, Some((model, n)))?;
-                    self.stack.pop();
-                } else if tag == "textarea" {
-                    piece.textarea = doc.value(n).map(str::to_owned);
-                } else if !tag.starts_with("ruin-") && tag != "input" {
-                    piece.children = self.children(model, n, scope, slot)?;
                 }
             }
             parts.push(Part::Node(Box::new(piece)));

@@ -419,7 +419,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   without a diagnostic, and styled by its tag. `ruin-` names are Ruin's, so `<ruin-knob>` is unknown.
 - **[Bound pages](binding.md)** use `{name}` in text and attributes, `{if ready}…{/if}` for branches and
   `{for item in items}…{/for}` for lists. A [component template](binding.md#component-templates)
-  such as `<template name="player-card">` gives a custom tag its children. A `<slot>` takes the caller's content.
+  such as `<template name="player-card">` gives a custom tag its children. [Slots and component events](binding.md#slots-and-component-events)
+  let a caller fill `<slot>` and `<slot name="title">` and handle a component's `emit('equip')` with `on:equip`.
 - **Selectors:** type, class, id, universal and attribute selectors, compounds, descendant, child and sibling (`+`, `~`) combinators,
   and `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:disabled`, `:enabled`, `:placeholder-shown`, `:first-child`,
   `:last-child`, `:only-child`, `:nth-child(2n+1)`, `:nth-last-child()`, `:nth-of-type()`, `:nth-last-of-type()`,

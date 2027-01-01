@@ -383,7 +383,8 @@ Ruin's own functions:
 
 ## Component templates
 
-Give a template a lowercase name with a hyphen. Use that name as a tag anywhere on the page.
+Give a template a unique lowercase name with a hyphen. Ruin collects definitions before binding, so one can
+go in `<head>`, before the first use, or after it. When binding just a subtree, keep the definitions inside it.
 Here the card reads the whole player and the caller supplies the button.
 
 ```html
@@ -410,12 +411,41 @@ Here the card reads the whole player and the caller supplies the button.
 ```
 
 A single expression passes its value through, so `player="{person}"` keeps the record and its fields.
-A literal or a mix of text and expressions passes text. A `<slot>` takes the caller's children, with
-the names they used at the call site. Its own children are the fallback when the caller gives none.
+A literal or a mix of text and expressions passes text. The caller's inputs and children keep their names
+even inside a loop that uses the same name. The component can still read values from the page.
+An unrecognized attribute that the component doesn't read is an error. Check its spelling, or use
+`data-*` for your own data. Ordinary HTML attributes such as `id` and `class` stay on the component.
+
+### Slots and component events
+
+```html
+<template name="inventory-item">
+  <header><slot name="title">{gear.name}</slot></header>
+  <slot>No description</slot>
+  <button on:activated="{emit('equip')}">Equip</button>
+</template>
+
+{for item in inventory key item.id}
+  <inventory-item gear="{item}" on:equip="{equip(item)}">
+    <strong slot="title">{item.name}</strong>
+    <p>{item.description}</p>
+  </inventory-item>
+{/for}
+```
+
+The direct children marked `slot="title"` fill `<slot name="title">` in their original order. Other children
+fill `<slot>`. Use fixed names. Each slot shows its own fallback if the caller passes nothing or just
+indentation. Supplying content without a matching slot is an error. A wrapper can pass content along with
+`<inner-card><slot name="title" slot="heading"></slot><slot></slot></inner-card>`.
+
+Inside a template, `emit('equip')` connects the button to the caller's `on:equip` at bind time. The name is
+one lowercase string literal. The caller supplies the handler arguments and can leave the listener off or
+forward the action with `on:equip="{emit('choose')}"`. The original control triggers the handler directly.
+This adds no second event to the document log.
 
 Binding resolves the template once. The tag stays in the page and the usual CSS selectors reach
 its children, for example `player-card .online`. A component can use other components. A template
-that calls itself, even through another, is an error.
+that calls itself, even through another, is an error. You can put one card inside another through a slot.
 
 Keep styles and scripts outside the template and its blocks. When migrating a list inside a component
 or a block, put the loop around its rows with `{for …}…{/for}`.
