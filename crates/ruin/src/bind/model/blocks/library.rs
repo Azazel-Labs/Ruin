@@ -32,6 +32,7 @@ pub struct ComponentEvent {
 #[derive(Default)]
 pub struct ComponentLibrary {
     definitions: Rc<HashMap<String, NodeId>>,
+    plans: HashMap<Shape, Rc<Plan>>,
     mounted: HashMap<NodeId, Mounted>,
     events: Rc<RefCell<Vec<Emission>>>,
     edits: Vec<(NodeId, String, Data)>,
@@ -39,13 +40,59 @@ pub struct ComponentLibrary {
 
 type Emission = (ComponentEvent, Option<Data>);
 
+// Names, never values or host identities. Two equivalent calls may supply
+// their inputs and slots in different orders.
+#[derive(Hash, PartialEq, Eq)]
+struct Shape {
+    definition: NodeId,
+    inputs: Vec<String>,
+    slots: Vec<String>,
+}
+
+struct Plan {
+    program: Rc<Vec<Part>>,
+    events: Vec<Rc<str>>,
+    emits: HashSet<String>,
+    editable: HashSet<String>,
+    checks: Vec<(String, Used)>,
+    targets: Vec<Edit>,
+}
+
+impl Plan {
+    // A previous call's value is no guarantee about this call's type.
+    fn validate(&self, doc: &Document, host: NodeId, inputs: &[(&str, Data)]) -> Result<(), Vec<BindError>> {
+        for (name, path) in &self.targets {
+            if let Some((_, value)) = inputs.iter().find(|(n, _)| n == name)
+                && !value.writable(path.as_deref())
+            {
+                return Err(vec![BindError::at(
+                    doc,
+                    host,
+                    format!("expected a writable field in `{name}`"),
+                )]);
+            }
+        }
+        for (name, usage) in &self.checks {
+            let Some((_, value)) = inputs.iter().find(|(n, _)| n == name) else {
+                continue;
+            };
+            let problem = match (usage, value) {
+                (_, Data::Null) | (Used::List, Data::List(_)) | (Used::Field(_), Data::Map(_)) => continue,
+                (Used::List, _) => format!("`{name}` isn't a list"),
+                _ => format!("`{name}` is a value, with no fields"),
+            };
+            return Err(vec![BindError::at(doc, host, problem)]);
+        }
+        Ok(())
+    }
+}
+
 struct Mounted {
     binds: Bindings,
     model: Model,
     inputs: HashMap<String, Var<Data>>,
     slots: HashSet<String>,
-    emits: HashSet<String>,
-    editable: HashSet<String>,
+    plan: Rc<Plan>,
     live: Rc<RefCell<live::Fragment>>,
 }
 
@@ -91,12 +138,12 @@ impl ComponentLibrary {
 
     /// Whether the template on `host` declares this event with `emit`.
     pub fn emits(&self, host: NodeId, name: &str) -> bool {
-        self.mounted.get(&host).is_some_and(|m| m.emits.contains(name))
+        self.mounted.get(&host).is_some_and(|m| m.plan.emits.contains(name))
     }
 
     /// Whether a control can write this input in the current template and slots.
     pub fn editable(&self, host: NodeId, name: &str) -> bool {
-        self.mounted.get(&host).is_some_and(|m| m.editable.contains(name))
+        self.mounted.get(&host).is_some_and(|m| m.plan.editable.contains(name))
     }
 
     /// Drain the edits from the latest event batch as (host, input, new value).
@@ -156,6 +203,7 @@ impl ComponentLibrary {
             )]);
         }
         if let Some(instance) = current.filter(|m| m.matches(inputs, slots)) {
+            instance.plan.validate(doc, host, inputs)?;
             for (name, value) in inputs {
                 let var = &instance.inputs[*name];
                 if var.with(|old| old != value) {
@@ -193,7 +241,7 @@ impl ComponentLibrary {
     }
 
     fn mount(
-        &self,
+        &mut self,
         doc: &mut Document,
         host: NodeId,
         definition: NodeId,
@@ -212,7 +260,13 @@ impl ComponentLibrary {
         let mut model = Model::new(&binds);
         model.templates = Some(self.definitions.clone());
         let mut vars = HashMap::new();
-        let mut props = HashMap::new();
+        let mut shape = Shape {
+            definition,
+            inputs: inputs.iter().map(|(name, _)| (*name).to_owned()).collect(),
+            slots: slots.iter().map(|&s| s.to_owned()).collect(),
+        };
+        shape.inputs.sort_unstable();
+        shape.slots.sort_unstable();
         let mut errors = vec![];
         for (i, name) in slots.iter().enumerate() {
             if slots[..i].contains(name) {
@@ -229,9 +283,14 @@ impl ComponentLibrary {
                 continue;
             }
             let var = binds.var(value.clone());
-            model.data(name, &var);
             vars.insert(name.to_owned(), var);
-            props.insert(name.to_owned(), Input::new(Expr::Name(Name::local(name, 0), None)));
+        }
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        // Expressions in the shared program refer to numeric model slots.
+        for name in &shape.inputs {
+            model.data(name, &vars[name]);
         }
         let events = self.events.clone();
         model.handler_with(EMIT, None, move |args| {
@@ -246,19 +305,80 @@ impl ComponentLibrary {
             }
             Ok(())
         });
-        let instance = Rc::new(Instance::frontend(&model, host, definition, slots));
+        let plan = if let Some(plan) = self.plans.get(&shape) {
+            plan.validate(doc, host, inputs)?;
+            plan.clone()
+        } else {
+            let plan = Rc::new(Self::compile(doc, host, &model, &shape, slots)?);
+            self.plans.insert(shape, plan.clone());
+            plan
+        };
+        let live = self.mounted.get(&host).map(|m| m.live.clone()).unwrap_or_default();
+        let region = Region {
+            parent: host,
+            after: None,
+            original: vec![],
+            program: plan.program.clone(),
+            events: plan.events.clone(),
+        };
+        doc.note_bound();
+        model.read_edits();
+        if !region.events.is_empty() {
+            doc.set_event_log(true);
+        }
+        region.bind_live(&model, &mut binds, doc, None, live.clone());
+        Ok(Mounted {
+            binds,
+            model,
+            inputs: vars,
+            slots: slots.iter().map(|&s| s.to_owned()).collect(),
+            plan,
+            live,
+        })
+    }
+
+    fn compile(
+        doc: &Document,
+        host: NodeId,
+        model: &Model,
+        shape: &Shape,
+        slots: &[&str],
+    ) -> Result<Plan, Vec<BindError>> {
+        profiling::scope!("ruin compile component");
+        #[cfg(test)]
+        PLANS.set(PLANS.get() + 1);
+        let props = shape
+            .inputs
+            .iter()
+            .map(|name| (name.clone(), Input::new(Expr::Name(Name::local(name, 0), None))))
+            .collect();
+        let definition = shape.definition;
+        let instance = Rc::new(Instance::frontend(model, host, definition, slots));
         let inner = Model {
             props: Some(Rc::new(props)),
             component: Some(instance.clone()),
             ..model.clone()
         };
+        let mut errors = vec![];
         let mut compiler = Compiler::new(doc, &mut errors);
         compiler.expansions = 1;
         compiler.changing_slots = true;
+        model.shared.uses.replace(Some(vec![]));
         let program = compiler.children(&inner, definition, None);
+        let mut checks = vec![];
+        for usage in model.shared.uses.take().unwrap_or_default() {
+            if matches!(usage.what, Used::List | Used::Field(_))
+                && !checks
+                    .iter()
+                    .any(|(n, old)| *n == usage.name && matches!(old, Used::List) == matches!(usage.what, Used::List))
+            {
+                checks.push((usage.name, usage.what));
+            }
+        }
         let events = compiler.events;
         let editable = compiler.editable;
-        for &(name, _) in inputs {
+        let targets = compiler.targets;
+        for name in &shape.inputs {
             if !crate::dom::markup::is_known_attribute(name)
                 && inner
                     .props
@@ -282,31 +402,13 @@ impl ComponentLibrary {
             }
             _ => return Err(errors),
         };
-        // Only commit the new bindings after the entire call has validated.
-        // The template fixes the order of parts, including slot boundaries.
-        // Reuse their nodes, keyed rows and per-slot reconcilers in place.
-        let live = self.mounted.get(&host).map(|m| m.live.clone()).unwrap_or_default();
-        let region = Region {
-            parent: host,
-            after: None,
-            original: vec![],
-            program,
+        Ok(Plan {
+            program: Rc::new(program),
             events,
-        };
-        doc.note_bound();
-        model.read_edits();
-        if !region.events.is_empty() {
-            doc.set_event_log(true);
-        }
-        region.bind_live(&model, &mut binds, doc, None, live.clone());
-        Ok(Mounted {
-            binds,
-            model,
-            inputs: vars,
-            slots: slots.iter().map(|&s| s.to_owned()).collect(),
             emits: instance.emitted(),
             editable,
-            live,
+            checks,
+            targets,
         })
     }
 
@@ -347,6 +449,10 @@ impl ComponentLibrary {
     /// Drop bindings for hosts removed by the front end. Call after a build.
     pub fn finish(&mut self, doc: &Document) {
         self.mounted.retain(|&host, _| doc.tree().get(host).is_some());
+        // Bound the number of idle variants retained between builds.
+        if self.plans.len() > 256 {
+            self.plans.retain(|_, p| Rc::strong_count(p) > 1);
+        }
     }
 }
 

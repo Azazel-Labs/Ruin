@@ -19,7 +19,7 @@ impl Model {
             return;
         };
         let has = |at: NodeId, attrs: &[&str]| attrs.iter().any(|a| doc.attr(at, a).is_some());
-        let finding_uses = self.shared.uses.borrow().is_some();
+        let finding_uses = self.shared.late.get() && self.shared.uses.borrow().is_some();
         if name.binding.is_some() || finding_uses || !is_control(doc, node) || has(node, &FIXED) {
             return;
         }

@@ -33,7 +33,6 @@ impl Region {
         for n in original {
             _ = doc.remove(n);
         }
-        let program = Rc::new(program);
         let (plan, view, shared) = (program.clone(), live.clone(), model.shared.clone());
         let b = binds.add_of(
             doc,

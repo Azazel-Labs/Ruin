@@ -132,6 +132,8 @@ ui.close(doc);
   default. In the callback, write to the reconciler Ruin gives you for that occurrence. Ruin starts and
   ends it. A slot in a loop has one reconciler per live row. Missing slots use their HTML fallback.
 - Keep the host key stable. You can add or remove inputs and fill or empty slots between builds.
+  Hosts using the same template, input names and filled slots share compiled instructions in the library.
+  Input order and values can differ. Each host keeps its own data and live controls.
   Switching a slot replaces just its contents. Other controls keep their focus and typed text.
   Keep supplying the inputs the template reads, including any needed by a fallback you reveal.
   Ruin checks the new bindings before changing the live children. Call `library.finish(doc)` after

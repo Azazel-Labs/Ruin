@@ -83,11 +83,7 @@ impl Model {
                     return Err(bad());
                 }
                 match self.shared.names.borrow().get(target) {
-                    Some(Source::Data(var, _))
-                        if var.with(|data| {
-                            let d = path.as_deref().map_or(Some(data), |p| data.at(p));
-                            matches!(d, Some(Data::Null | Data::Bool(_) | Data::Num(_) | Data::Str(_)))
-                        }) => {}
+                    Some(Source::Data(var, _)) if var.with(|d| d.writable(path.as_deref())) => {}
                     Some(Source::Value { .. }) if path.is_none() => {}
                     None if self.shared.late.get() => {}
                     _ => return Err(bad()),

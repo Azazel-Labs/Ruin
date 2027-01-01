@@ -50,6 +50,73 @@ fn one_file_serves_markup_and_a_frontend_without_interpreting_its_strings() {
 }
 
 #[test]
+fn a_cached_binding_still_checks_the_nested_target() {
+    let mut doc = open(
+        "<template name='x-field'><input value='{value}'></template><template name='x-settings'><x-field bind:value='{settings.name}'/></template><main></main>",
+    );
+    let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    let main = find(&doc, doc.tree().root(), "main");
+    let [a, b] = [(); 2].map(|_| doc.create_element(main, None, "x-settings", &[]).unwrap());
+    library
+        .show(&mut doc, a, &[("settings", Data::map([("name", "Ada".into())]))])
+        .unwrap();
+    let error = library
+        .show(&mut doc, b, &[("settings", Data::Map(vec![]))])
+        .unwrap_err();
+    assert!(error[0].message.contains("writable"));
+}
+
+#[test]
+fn identical_calls_share_instructions_and_validate_each_hosts_values() {
+    use super::super::blocks::PLANS;
+    let mut doc = open(
+        r#"<template name="x-menu"><b>{heading}</b>{for item in rows key item}<button on:activated="{emit('pick', item)}">{item}</button>{/for}<slot>Empty</slot></template><main></main>"#,
+    );
+    let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    let main = find(&doc, doc.tree().root(), "main");
+    let [a, b, c] = [(); 3].map(|_| doc.create_element(main, None, "x-menu", &[]).unwrap());
+    let rows = |text: &str| Data::List(vec![text.into()]);
+    PLANS.set(0);
+    library
+        .show(&mut doc, a, &[("heading", "A".into()), ("rows", rows("Bow"))])
+        .unwrap();
+    library
+        .show(&mut doc, b, &[("rows", rows("Axe")), ("heading", "B".into())])
+        .unwrap();
+    assert_eq!(doc.text_content(a), "ABowEmpty");
+    assert_eq!(doc.text_content(b), "BAxeEmpty");
+    let bad = [("rows", 1.into()), ("heading", "C".into())];
+    for id in [a, c] {
+        let errors = library.show(&mut doc, id, &bad).unwrap_err();
+        assert!(errors[0].message.contains("isn't a list"));
+    }
+    assert_eq!(doc.text_content(a), "ABowEmpty");
+    assert_eq!(doc.text_content(c), "");
+    let event = Event::new(User::FIRST, find(&doc, b, "button"), EventKind::Activated);
+    assert_eq!(
+        library.take_events_with_payload(&doc, &[event]),
+        [(
+            ComponentEvent {
+                host: b,
+                name: "pick".into()
+            },
+            Some("Axe".into())
+        )]
+    );
+    let b_inputs = [("rows", rows("Axe")), ("heading", "B".into())];
+    library
+        .show_with(&mut doc, b, &b_inputs, &[""], |_, doc, _, out| {
+            out.text(doc, "Filled")?;
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(doc.text_content(b), "BAxeFilled");
+    library.show(&mut doc, b, &b_inputs).unwrap();
+    assert_eq!(doc.text_content(b), "BAxeEmpty");
+    assert_eq!(PLANS.get(), 2, "one program per set of inputs and filled slots");
+}
+
+#[test]
 fn focus_edits_and_forwarded_events_stay_with_the_keyed_host() {
     let mut doc = open(
         r#"<template name="x-panel"><input value="{title}"><x-act on:choose="{emit('pick')}"/></template>

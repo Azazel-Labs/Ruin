@@ -13,13 +13,14 @@ pub(super) use props::Input;
 #[cfg(test)]
 thread_local! {
     pub(super) static MOVES: Cell<usize> = const { Cell::new(0) };
+    pub(super) static PLANS: Cell<usize> = const { Cell::new(0) };
 }
 
 pub(super) struct Region {
     parent: NodeId,
     after: Option<NodeId>,
     original: Vec<NodeId>,
-    program: Vec<Part>,
+    program: Rc<Vec<Part>>,
     events: Vec<Rc<str>>,
 }
 
@@ -140,7 +141,7 @@ impl Model {
                         parent: root,
                         after: None,
                         original: doc.tree().children(root).collect(),
-                        program,
+                        program: Rc::new(program),
                         events: compiler.events,
                     });
                     page.attrs(doc, root, None, Some(&instance), found);
@@ -258,7 +259,7 @@ impl Model {
                     parent,
                     after,
                     original,
-                    program,
+                    program: Rc::new(program),
                     events: compiler.events,
                 });
             }
@@ -275,6 +276,7 @@ struct Compiler<'a> {
     budget: usize,
     changing_slots: bool,
     editable: HashSet<String>,
+    targets: Vec<Edit>,
 }
 
 type Body = Result<Vec<Part>, BindError>;
@@ -289,6 +291,7 @@ impl<'a> Compiler<'a> {
             budget: 65536,
             changing_slots: false,
             editable: HashSet::new(),
+            targets: vec![],
         }
     }
 
@@ -443,11 +446,14 @@ impl<'a> Compiler<'a> {
                 for (_, op) in attrs.steps {
                     let event: Option<Rc<str>> = match &op {
                         Op::On(call) => Some(call.event.clone()),
-                        Op::Checked(Expr::Name(name, _)) | Op::Value(Expr::Name(name, _))
+                        Op::Checked(Expr::Name(name, path)) | Op::Value(Expr::Name(name, path))
                             if model.writer(&op).is_some() =>
                         {
                             if self.changing_slots {
                                 self.editable.insert(name.to_string());
+                                if name.binding.is_some() {
+                                    self.targets.push((name.to_string(), path.clone()));
+                                }
                             }
                             Some("edited".into())
                         }

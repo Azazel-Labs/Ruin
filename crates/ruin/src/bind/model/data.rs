@@ -51,6 +51,11 @@ impl Data {
         })
     }
 
+    pub(super) fn writable(&self, path: Option<&str>) -> bool {
+        let d = path.map_or(Some(self), |p| self.at(p));
+        matches!(d, Some(Data::Null | Data::Bool(_) | Data::Num(_) | Data::Str(_)))
+    }
+
     pub(super) fn at_mut(&mut self, path: &str) -> Option<&mut Data> {
         let Data::Map(fields) = self else { return None };
         if let Some(i) = fields.iter().position(|(n, _)| n == path) {

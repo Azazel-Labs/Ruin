@@ -858,7 +858,8 @@ A page can link a file of named templates with `<link rel="components" href="car
 Ruin loads each address once before binding and keeps the source locations in each file. Component files
 contain definitions only. The page supplies the styles and links, including any other component files.
 For [other front ends](front-ends.md#sharing-html-components), `bind::ComponentLibrary` keeps definitions
-available in the page. When input or slot names change, Ruin validates the new bindings and applies them
+available in the page. Each set of input names and filled slots shares a compiled program for that template.
+Values, handlers and live children belong to each host. When input or slot names change, Ruin validates the new bindings and applies them
 to the host's existing nodes. Each slot keeps its place among siblings, even with an empty fallback.
 Only the selected content of a changed slot is replaced. Each filled slot has its own reconciler.
 Emitted actions carry the host node, name and optional value, available as `$event` in a listener. Binding one
