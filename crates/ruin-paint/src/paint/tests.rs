@@ -45,6 +45,62 @@ fn blurred_masks_keep_their_coverage() {
     }
 }
 
+/// Compare each tap with separate horizontal and vertical masks, including disjoint runs of ink,
+/// empty rows, and kernels much wider than a letter.
+#[test]
+fn glyph_shadows_match_two_separate_passes() {
+    for (w, h) in [(1, 1), (1, 17), (37, 1), (29, 13)] {
+        let cov = (0..w * h)
+            .map(|i| {
+                if i / w % 4 == 1 || (i % w > 4 && i % w < 20) {
+                    0.0
+                } else {
+                    ((i * 7 + 3) % 17) as f32 / 16.0
+                }
+            })
+            .collect();
+        let mask = cpu::GlyphMask { x: -2, y: 7, w, h, cov };
+        for sigma in [0.1, 0.625, 1.5, 5.0, 29.125] {
+            let r = blur_reach(sigma) as usize;
+            let mut weights: Vec<_> = (0..=2 * r).map(|k| blur_weight(k as i32 - r as i32, sigma)).collect();
+            let total: f32 = weights.iter().sum();
+            weights.iter_mut().for_each(|c| *c /= total);
+            let width = w + 2 * r;
+            let mut tmp = vec![0.0; width * h];
+            for (i, &src) in mask.cov.iter().enumerate() {
+                for (k, weight) in weights.iter().enumerate() {
+                    tmp[i / w * width + i % w + k] += src * weight;
+                }
+            }
+            let mut expected = vec![0.0; width * (h + 2 * r)];
+            for (i, &src) in tmp.iter().enumerate() {
+                for (k, weight) in weights.iter().enumerate() {
+                    expected[i + k * width] += src * weight;
+                }
+            }
+            let got = cpu::blur_mask(mask.clone(), sigma);
+            assert_eq!(
+                (got.x, got.y, got.w, got.h),
+                (-2 - r as i32, 7 - r as i32, width, h + 2 * r)
+            );
+            assert_eq!(got.cov, expected, "{w} × {h}, sigma {sigma}");
+        }
+    }
+}
+
+#[test]
+fn a_tiny_glyph_shadow_keeps_the_center_pixel() {
+    let mask = cpu::GlyphMask {
+        x: 0,
+        y: 0,
+        w: 1,
+        h: 1,
+        cov: vec![0.75],
+    };
+    let got = cpu::blur_mask(mask, f32::MIN_POSITIVE);
+    assert_eq!(got.cov, [0.0, 0.0, 0.0, 0.0, 0.75, 0.0, 0.0, 0.0, 0.0]);
+}
+
 #[test]
 fn path_gradients_spread_past_their_ends() {
     let stops: Arc<[Stop]> = Arc::from([]);

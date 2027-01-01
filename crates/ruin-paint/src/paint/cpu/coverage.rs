@@ -794,35 +794,45 @@ pub fn blur_mask(mask: GlyphMask, sigma: f32) -> GlyphMask {
     let r = crate::paint::blur_reach(sigma) as usize;
     let mut kernel: Vec<f32> = (0..=2 * r)
         .map(|i| {
-            let d = i as f32 - r as f32;
-            (-d * d / (2.0 * sigma * sigma)).exp()
+            // At the center the weight is one even when sigma squared underflows to zero.
+            if i == r {
+                1.0
+            } else {
+                crate::paint::blur_weight(i as i32 - r as i32, sigma)
+            }
         })
         .collect();
     let sum: f32 = kernel.iter().sum();
     kernel.iter_mut().for_each(|k| *k /= sum);
     let (w, h) = (mask.w + 2 * r, mask.h + 2 * r);
-    // Across, into rows as wide as the result; then down, into the result. Each pixel spreads its coverage
-    // over the kernel's width, so empty ones cost nothing.
-    let mut across = vec![0.0; w * mask.h];
-    for y in 0..mask.h {
-        for x in 0..mask.w {
-            let c = mask.cov[y * mask.w + x];
+    // The lowest row this row reaches hasn't been touched yet. Sum across into it, spread the
+    // result into the rows above, then scale it in place for the last tap. Each output pixel still
+    // sums the source rows from top to bottom, without a second mask for the horizontal pass.
+    let mut cov = vec![0.0; w * h];
+    for (y, row) in mask.cov.chunks_exact(mask.w).enumerate() {
+        let (above, last) = cov[y * w..].split_at_mut(2 * r * w);
+        let across = &mut last[..w];
+        for (x, &c) in row.iter().enumerate() {
             if c != 0.0 {
-                for (k, kv) in kernel.iter().enumerate() {
-                    across[y * w + x + k] += c * kv;
+                for (out, weight) in across[x..].iter_mut().zip(&kernel) {
+                    *out += c * weight;
                 }
             }
         }
-    }
-    let mut cov = vec![0.0; w * h];
-    for y in 0..mask.h {
-        for x in 0..w {
-            let c = across[y * w + x];
-            if c != 0.0 {
-                for (k, kv) in kernel.iter().enumerate() {
-                    cov[(y + k) * w + x] += c * kv;
+        // Only spread the runs with ink. Read and write along rows, including for the vertical pass.
+        let mut x = 0;
+        for run in across.chunk_by_mut(|a, b| (*a == 0.0) == (*b == 0.0)) {
+            if run[0] != 0.0 {
+                for (dest, weight) in above.chunks_exact_mut(w).zip(&kernel) {
+                    for (out, c) in dest[x..].iter_mut().zip(run.iter()) {
+                        *out += c * weight;
+                    }
+                }
+                for c in run.iter_mut() {
+                    *c *= kernel[2 * r];
                 }
             }
+            x += run.len();
         }
     }
     GlyphMask {
