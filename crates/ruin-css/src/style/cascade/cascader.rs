@@ -413,15 +413,15 @@ impl<'a> Cascader<'a> {
     ) -> Styled {
         let s = &mut self.scratch;
         let reuse = match s.matched_of.get(node.index()) {
-            Some(&Some(m)) if !rematch && m.node == node => Some(m),
+            Some(&Some(m)) if !rematch && m.generation == node.generation() => Some(m),
             _ => None,
         };
         // Rules reused are found by their set's index, and copied out only to make a style with.
         let (own, set, copied) = match reuse {
-            Some(m) => (m.own, m.set, false),
+            Some(m) => (m.own, u32::from(m.set), false),
             None => {
                 let (own, copied) = self.match_rules(node);
-                let set = self.scratch.matched_of[node.index()].map_or(NO_SET, |m| m.set);
+                let set = self.scratch.matched_of[node.index()].map_or(NO_SET, |m| u32::from(m.set));
                 (own, set, copied)
             }
         };
@@ -613,7 +613,11 @@ impl<'a> Cascader<'a> {
         if s.matched_of.len() <= node.index() {
             s.matched_of.resize(tree.capacity().max(node.index() + 1), None);
         }
-        s.matched_of[node.index()] = set.map(|set| Matched { node, set, own });
+        s.matched_of[node.index()] = set.map(|set| Matched {
+            generation: node.generation(),
+            set: set as u16,
+            own,
+        });
         (own, known.is_none())
     }
 

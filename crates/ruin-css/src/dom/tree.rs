@@ -125,6 +125,12 @@ impl NodeId {
         self.index as usize
     }
 
+    /// Identifies this occupant in a table already addressed by the node's index.
+    #[inline]
+    pub(crate) fn generation(self) -> NonZeroU32 {
+        self.generation
+    }
+
     /// The id as one number, never zero: its generation in the high 32 bits and its index in the low, for
     /// handing across a boundary (a C API, a script) and taking back with [`NodeId::from_bits`].
     #[inline]

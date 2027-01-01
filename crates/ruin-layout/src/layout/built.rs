@@ -974,7 +974,7 @@ impl Built {
                 out.shape = out.pass;
                 out.items.reserve(items);
                 out.by_node.clear();
-                out.by_node.resize(tree.capacity(), None);
+                out.by_node.resize(tree.capacity(), NO_BOX);
                 for leaf in &mut self.leaves {
                     leaf.walked = Walked::NONE;
                 }

@@ -759,9 +759,10 @@ struct KnownAtoms {
 /// What an element matched as of its last match (see `Scratch::matched_of`).
 #[derive(Clone, Copy, Debug)]
 struct Matched {
-    node: NodeId,
+    /// The slot is the index in `matched_of`. A replacement in that slot must match again.
+    generation: std::num::NonZeroU32,
     /// Its set's index in `Scratch::matched_sets`.
-    set: u32,
+    set: u16,
     /// Whether it has declarations of its own: a `style` attribute, or an svg element's presentation attributes.
     /// Either changing restyles it as changed itself, so it's matched again.
     own: bool,
@@ -769,6 +770,7 @@ struct Matched {
 
 /// How many different sets of matched rules a document's styles keep (see `Scratch::matched_of`).
 const MATCHED_SETS: usize = 4096;
+const _: () = assert!(MATCHED_SETS <= u16::MAX as usize + 1);
 
 /// No set of matched rules: more than [`MATCHED_SETS`] were kept.
 const NO_SET: u32 = u32::MAX;

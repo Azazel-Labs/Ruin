@@ -1,6 +1,24 @@
 use super::*;
 
 #[test]
+fn the_box_index_distinguishes_the_first_box_hidden_nodes_and_reused_slots() {
+    let p = page("<div></div><p></p>", "p { display: none }", fixed(200.0, 80.0));
+    let first = p.result.boxes[0].node;
+    assert_eq!(p.result.box_index(first), Some(0));
+    let other = page("<div></div>", "", fixed(200.0, 80.0)).result.boxes[0].node;
+    assert_eq!(first.index(), other.index());
+    assert_ne!(first, other);
+    assert_eq!(p.result.box_index(other), None);
+    let hidden = p
+        .tree
+        .descendants(p.tree.root())
+        .find(|&n| p.tree.element(n).is_some_and(|e| p.atoms.name(e.tag) == "p"))
+        .unwrap();
+    assert_eq!(p.result.box_index(hidden), None);
+    assert_eq!(size_of_val(&p.result.by_node[0]), 4);
+}
+
+#[test]
 fn blocks_stack_inside_body_margin() {
     let p = page(
         r#"<div id="a"></div><div id="b"></div>"#,

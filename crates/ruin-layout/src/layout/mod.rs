@@ -729,6 +729,9 @@ impl InlineText {
     }
 }
 
+/// No box at this node slot. Like a text's index, a box's fits in one word including the empty case.
+const NO_BOX: u32 = u32::MAX;
+
 /// A laid-out document.
 #[derive(Clone, Debug, Default)]
 pub struct LayoutResult {
@@ -740,7 +743,8 @@ pub struct LayoutResult {
     top: Range<u32>,
     /// The page size: the viewport, grown to fit the content when the height is automatic.
     pub size: (f32, f32),
-    by_node: Vec<Option<u32>>,
+    /// The box index by node slot, or [`NO_BOX`].
+    by_node: Vec<u32>,
     /// Where the gaps of each box with lines in them are, by box index (see [`LayoutResult::gaps`]).
     gaps: Vec<(u32, Gaps)>,
     /// How many cells there are between those that aren't left out, and whether any are (see [`MOST_CELLS`]).
@@ -783,8 +787,8 @@ impl LayoutResult {
     /// The index of an element's box in `boxes`, if it rendered.
     #[inline]
     pub fn box_index(&self, node: NodeId) -> Option<usize> {
-        let i = (*self.by_node.get(node.index())?)? as usize;
-        (self.boxes[i].node == node).then_some(i)
+        let i = *self.by_node.get(node.index())? as usize;
+        (self.boxes.get(i)?.node == node).then_some(i)
     }
 
     /// The boxes whose opacity box `node` takes on though it isn't drawn in them: those it's in that may fade, but

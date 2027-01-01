@@ -1,5 +1,43 @@
 use super::*;
 
+#[test]
+fn inherited_changes_do_not_reuse_the_previous_occupants_rules() {
+    let html = "<div id='parent'><p id='child'></p></div>";
+    let mut d = doc(html, ".changed { color: red } p { width: 20px }");
+    let child = d.node("child");
+    let parent = d.node("parent");
+    let other = doc(html, "").node("child");
+    assert_eq!(child.index(), other.index());
+    assert_ne!(child, other);
+    // Leave the wrong set in the child's slot, as after a removal and insertion.
+    let slots = &mut d.styles.scratch.matched_of;
+    assert_eq!(size_of_val(&slots[child.index()]), 8);
+    slots[child.index()] = Some(Matched {
+        generation: other.generation(),
+        ..slots[parent.index()].unwrap()
+    });
+    d.add_class("parent", "changed");
+    assert_eq!(d.by_id("child").color, Color::from_hex(0xff0000));
+    assert_eq!(d.by_id("child").width, Size::Length(Length::Px(20.0)));
+    assert_eq!(
+        d.styles.scratch.matched_of[child.index()].unwrap().generation,
+        child.generation()
+    );
+}
+
+#[test]
+fn a_full_match_cache_still_finds_the_last_set_and_never_wraps() {
+    let mut s = Scratch::default();
+    for i in 0..MATCHED_SETS as u32 {
+        s.matched = vec![(0, i)];
+        assert_eq!(s.set_of_matched(), Some(i));
+    }
+    s.matched[0].1 += 1;
+    assert_eq!(s.set_of_matched(), None);
+    s.matched[0].1 -= 1;
+    assert_eq!(s.set_of_matched(), Some(MATCHED_SETS as u32 - 1));
+}
+
 /// Every element matches the rules that it does looked at by itself, whatever kinds came before it, as its states and
 /// the sheets change.
 #[test]

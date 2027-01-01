@@ -414,7 +414,7 @@ impl Walk<'_> {
                         children: 0..0,
                     });
                     if let Some(slot) = self.out.by_node.get_mut(dom.index()) {
-                        *slot = Some(index as u32);
+                        *slot = index as u32;
                     }
                     let style = self.styles.get(dom);
                     let is_positioned = style.is_some_and(|s| s.position.positioned());
