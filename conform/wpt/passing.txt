@@ -6206,6 +6206,7 @@ css/css-anchor-position/anchor-position-005.html
 css/css-anchor-position/anchor-position-circular.html
 css/css-anchor-position/anchor-position-grid-002.html
 css/css-anchor-position/anchor-position-multicol-011.html
+css/css-anchor-position/anchor-position-multicol-012.html
 css/css-anchor-position/anchor-size-css-zoom.html
 css/css-anchor-position/anchor-size-function-chain-pseudo-elements.html
 css/css-anchor-position/anchored-c-v-hidden.html
@@ -8497,6 +8498,7 @@ css/css-flexbox/flexbox-flex-wrap-wrap-reverse.htm
 css/css-flexbox/flexbox-flex-wrap-wrap.htm
 css/css-flexbox/flexbox-gap-position-absolute.html
 css/css-flexbox/flexbox-items-as-stacking-contexts-001.xhtml
+css/css-flexbox/flexbox-items-as-stacking-contexts-002.html
 css/css-flexbox/flexbox-items-as-stacking-contexts-003.html
 css/css-flexbox/flexbox-justify-content-horiz-001a.xhtml
 css/css-flexbox/flexbox-justify-content-horiz-001b.xhtml
@@ -8535,6 +8537,7 @@ css/css-flexbox/flexbox-overflow-vert-003.html
 css/css-flexbox/flexbox-overflow-vert-004.html
 css/css-flexbox/flexbox-overflow-vert-005.html
 css/css-flexbox/flexbox-paint-ordering-001.xhtml
+css/css-flexbox/flexbox-paint-ordering-002.xhtml
 css/css-flexbox/flexbox-paint-ordering-003.html
 css/css-flexbox/flexbox-root-node-001a.html
 css/css-flexbox/flexbox-root-node-001b.html
@@ -8868,6 +8871,7 @@ css/css-flexbox/multiline-last-baseline-item-count.html
 css/css-flexbox/multiline-reverse-wrap-baseline.html
 css/css-flexbox/negative-margins-001.html
 css/css-flexbox/nested-flex-image-loading-invalidates-intrinsic-sizes.html
+css/css-flexbox/order-painting.html
 css/css-flexbox/order/order-abs-children-painting-order-different-container.html
 css/css-flexbox/order/order-with-column-reverse.html
 css/css-flexbox/order/order-with-row-reverse.html
@@ -9862,6 +9866,11 @@ css/css-grid/grid-items/grid-inline-order-property-auto-placement-002.html
 css/css-grid/grid-items/grid-inline-order-property-auto-placement-003.html
 css/css-grid/grid-items/grid-inline-order-property-auto-placement-004.html
 css/css-grid/grid-items/grid-inline-order-property-auto-placement-005.html
+css/css-grid/grid-items/grid-inline-order-property-painting-001.html
+css/css-grid/grid-items/grid-inline-order-property-painting-002.html
+css/css-grid/grid-items/grid-inline-order-property-painting-003.html
+css/css-grid/grid-items/grid-inline-order-property-painting-004.html
+css/css-grid/grid-items/grid-inline-order-property-painting-005.html
 css/css-grid/grid-items/grid-inline-z-axis-ordering-001.html
 css/css-grid/grid-items/grid-inline-z-axis-ordering-002.html
 css/css-grid/grid-items/grid-inline-z-axis-ordering-003.html
@@ -9955,6 +9964,11 @@ css/css-grid/grid-items/grid-order-property-auto-placement-002.html
 css/css-grid/grid-items/grid-order-property-auto-placement-003.html
 css/css-grid/grid-items/grid-order-property-auto-placement-004.html
 css/css-grid/grid-items/grid-order-property-auto-placement-005.html
+css/css-grid/grid-items/grid-order-property-painting-001.html
+css/css-grid/grid-items/grid-order-property-painting-002.html
+css/css-grid/grid-items/grid-order-property-painting-003.html
+css/css-grid/grid-items/grid-order-property-painting-004.html
+css/css-grid/grid-items/grid-order-property-painting-005.html
 css/css-grid/grid-items/grid-z-axis-ordering-001.html
 css/css-grid/grid-items/grid-z-axis-ordering-002.html
 css/css-grid/grid-items/grid-z-axis-ordering-003.html
@@ -10875,6 +10889,7 @@ css/css-grid/subgrid/grid-gap-003.html
 css/css-grid/subgrid/grid-gap-004.html
 css/css-grid/subgrid/grid-gap-005.html
 css/css-grid/subgrid/grid-gap-006.html
+css/css-grid/subgrid/grid-gap-007.html
 css/css-grid/subgrid/grid-gap-008.html
 css/css-grid/subgrid/grid-gap-009.html
 css/css-grid/subgrid/grid-gap-010.html
@@ -11180,7 +11195,12 @@ css/css-inline/text-box-trim/border-padding-004.html
 css/css-inline/text-box-trim/new-fc-001.html
 css/css-inline/text-box-trim/out-of-flow-001.html
 css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-001.html
+css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-002.html
+css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-003.html
+css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-004.html
+css/css-inline/text-box-trim/text-box-trim-block-in-inline-start-001.html
 css/css-inline/text-box-trim/text-box-trim-block-in-inline-start-002.html
+css/css-inline/text-box-trim/text-box-trim-block-in-inline-start-003.html
 css/css-inline/text-box-trim/text-box-trim-both-with-bottom-aligned-box.html
 css/css-inline/text-box-trim/text-box-trim-end-empty-line-001.html
 css/css-inline/text-box-trim/text-box-trim-fieldset-001.html
@@ -12196,6 +12216,8 @@ css/css-overflow/text-overflow-ellipsis-001.html
 css/css-overflow/text-overflow-ellipsis-bidi-grapheme-001.html
 css/css-overflow/text-overflow-ellipsis-multiline-001.html
 css/css-overflow/text-overflow-ellipsis-rtl-001.html
+css/css-overflow/text-overflow-ellipsis-vertical-001.html
+css/css-overflow/text-overflow-ellipsis-vertical-rtl-001.html
 css/css-overflow/text-overflow-in-anonymous-block.html
 css/css-overflow/text-overflow-string-in-textarea-field-sizing-content-fits.html
 css/css-overflow/text-overflow-string-in-textarea-not-inherited.html
