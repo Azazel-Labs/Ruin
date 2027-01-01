@@ -656,6 +656,8 @@ impl Leaf {
     /// left of the text, in the text's order (a right-to-left line has them in the other).
     pub(crate) fn places(&mut self, engine: &mut TextEngine, width: f32, out: &mut Vec<crate::flow::Point<f32>>) {
         let (p, align) = self.paragraph(engine, Rect::new(0.0, 0.0, width, 0.0));
+        // The line breaker allows for rounding. Moving a box by that allowance can leave
+        // a seam against its neighbor. Align boxes in the actual space, as in line_at.
         // In the text's order, which is the lines' unless right-to-left text reorders them: only then are they sorted,
         // so that laying out again allocates nothing.
         let start = out.len();
@@ -668,7 +670,7 @@ impl Leaf {
         let mut last = None;
         let mut sorted = true;
         for line in &p.lines {
-            let shift = line.shift(width + 1e-3, align);
+            let shift = line.shift(width, align);
             for g in &p.glyphs[line.glyphs.clone()] {
                 if g.glyph == crate::text::INLINE_BOX {
                     sorted &= last.replace(g.cluster) <= Some(g.cluster);
@@ -680,7 +682,7 @@ impl Leaf {
             out.truncate(start);
             let mut found = Vec::new();
             for line in &p.lines {
-                let shift = line.shift(width + 1e-3, align);
+                let shift = line.shift(width, align);
                 for g in &p.glyphs[line.glyphs.clone()] {
                     if g.glyph == crate::text::INLINE_BOX {
                         found.push((g.cluster, at(g, shift)));
@@ -723,7 +725,8 @@ impl Leaf {
             let glyphs = p.glyphs[line.glyphs.clone()].iter();
             glyphs.filter(|g| (g.cluster as usize) < at).map(|g| g.advance).sum()
         };
-        let start = line.x + line.shift(width + 1e-3, self.align);
+        // The static position is in the actual line, without the allowance for wrapping.
+        let start = line.x + line.shift(width, self.align);
         let x = if line.rtl {
             start + line.width - reach
         } else {

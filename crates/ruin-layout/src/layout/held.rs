@@ -114,7 +114,7 @@ impl Leaf {
         // Each line it's on, and how far across that line its part reaches.
         // Its glyphs' own `position: relative` doesn't move its box, but its own and that of those around it do.
         let mut parts = p.lines.iter().filter_map(|line| {
-            let shift = line.shift(width + 1e-3, self.align) + by.0;
+            let shift = line.shift(width, self.align) + by.0;
             let glyphs = p.glyphs[line.glyphs.clone()].iter();
             let mine = glyphs.filter(|g| range.contains(&(g.cluster as usize)));
             let (left, right) = mine.fold((f32::INFINITY, f32::NEG_INFINITY), |(l, r), g| {
@@ -135,7 +135,7 @@ impl Leaf {
             Some([up, down]) => (first.baseline - up, last.baseline + down),
             None => (first.top, last.top + last.height),
         };
-        let padding = held.padding.map(|p| p.at(width + 1e-3));
+        let padding = held.padding.map(|p| p.at(width));
         let (left, down) = (left - padding[3], by.1 * self.down());
         Some(flow::Rect {
             left,

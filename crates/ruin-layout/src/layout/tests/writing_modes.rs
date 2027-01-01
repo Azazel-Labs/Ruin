@@ -1,5 +1,35 @@
 use super::*;
 
+/// A rounding allowance for fitting text must not move a box away from an exact edge.
+#[test]
+fn inline_boxes_and_static_positions_use_the_exact_inline_size() {
+    for mode in ["horizontal-tb", "vertical-lr", "vertical-rl"] {
+        for (align, start) in [("right", 280.25), ("center", 140.125)] {
+            let p = page(
+                r#"<div id="line"><span id="box"></span><span id="abs"></span></div>"#,
+                &format!(
+                    "body {{ margin:0 }} #line {{ position:relative; writing-mode:{mode};
+                     text-align:{align}; inline-size:320.25px; block-size:100px }}
+                     #box {{ display:inline-block; width:40px; height:40px }}
+                     #abs {{ position:absolute; width:20px; height:20px }}"
+                ),
+                fixed(500.0, 500.0),
+            );
+            let line = p.by_id("line");
+            let pos = |id| {
+                let r = p.by_id(id).rect;
+                if mode == "horizontal-tb" {
+                    r.x - line.rect.x
+                } else {
+                    r.y - line.rect.y
+                }
+            };
+            assert_eq!(pos("abs"), start + 40.0, "{mode} {align}");
+            assert_eq!(pos("box"), start, "{mode} {align}");
+        }
+    }
+}
+
 /// A vertical line uses the middle of the image's margin box. The alphabetic descender must not
 /// push the following column away from an image that is wider than the line's strut.
 #[test]
