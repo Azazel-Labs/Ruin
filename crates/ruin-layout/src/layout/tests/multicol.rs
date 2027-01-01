@@ -239,6 +239,63 @@ fn a_nested_items_break_can_move_its_entire_stack() {
 }
 
 #[test]
+fn parallel_rows_combine_item_breaks_before_moving_the_row() {
+    for layout in [
+        "display: grid; grid-template-columns: repeat(2, 50px)",
+        "display: flex; flex-wrap: wrap",
+        "display: grid-lanes; grid-template-rows: 30px 30px",
+    ] {
+        for request in [
+            "#b { break-after: column }",
+            "#c { break-before: avoid } #d { break-before: column }",
+            "#d > div { break-before: column }",
+        ] {
+            let p = multicol(
+                "<div id='m'><div id='rows'><div id='a'></div><div id='b'></div><div id='c'></div><div id='d'><div></div></div></div></div>",
+                &format!(
+                    "#m {{ width: 200px; height: 100px; columns: 2; column-gap: 0; column-fill: auto }}
+                     #rows {{ {layout} }} #rows > div {{ width: 50px; height: 30px }}
+                     #a, #b {{ grid-row: 1 }} #c, #d {{ grid-row: 2 }} {request}"
+                ),
+            );
+            for (id, x) in [("a", 0.0), ("b", 50.0), ("c", 100.0), ("d", 150.0)] {
+                assert!(
+                    at(p.by_id(id).rect, x, 0.0, 50.0, 30.0),
+                    "{layout} {request} {id} {:?}",
+                    p.by_id(id).rect
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn reversed_flex_lines_break_in_visual_order() {
+    let p = multicol(
+        "<div id='m'><div id='lead'></div><div id='rows'><div id='a'></div><div id='b'></div><div id='c'></div><div id='d'></div></div></div>",
+        "#m { width: 300px; height: 100px; columns: 3; column-gap: 0; column-fill: auto }
+         #lead { height: 20px } #rows { display: flex; flex-flow: row-reverse wrap-reverse }
+         #rows > div { width: 50px; height: 30px }
+         #a, #c { break-before: column }",
+    );
+    for (id, x) in [("d", 100.0), ("c", 150.0), ("b", 200.0), ("a", 250.0)] {
+        assert!(at(p.by_id(id).rect, x, 0.0, 50.0, 30.0), "{id} {:?}", p.by_id(id).rect);
+    }
+}
+
+#[test]
+fn avoiding_a_break_inside_one_lane_item_moves_its_row() {
+    let p = multicol(
+        "<div id='m'><div id='rows'><div id='a'></div><div id='b'></div><div id='c'></div></div></div>",
+        "#m { width: 200px; height: 100px; columns: 2; column-gap: 0; column-fill: auto }
+         #rows { display: grid-lanes; grid-template-rows: 60px 60px }
+         #a { grid-row: 1; width: 100px } #b, #c { grid-row: 2; width: 50px } #c { break-inside: avoid }",
+    );
+    assert!(at(p.by_id("b").rect, 100.0, 0.0, 50.0, 60.0));
+    assert!(at(p.by_id("c").rect, 150.0, 0.0, 50.0, 60.0));
+}
+
+#[test]
 fn a_parallel_item_cannot_force_a_break_through_its_neighbor() {
     for container in ["display: flex", "display: grid; grid-template-columns: 50px 50px"] {
         let p = multicol(

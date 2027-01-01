@@ -815,6 +815,109 @@ impl<M: Measure> View<'_, M> {
         }
     }
 
+    /// Breaks on the first and last in-flow children propagate to a row item.
+    fn edge_break(&self, item: NodeId, before: bool, depth: u8) -> Class {
+        let frag = self.boxes.frag(item);
+        let edge = if before { frag.before } else { frag.after };
+        let style = self.boxes.style_at(item);
+        if depth == 0
+            || edge == Class::Force
+            || !matches!(
+                style.display,
+                crate::flow::Display::Block | crate::flow::Display::FlowRoot
+            )
+            || style.overflow.y != crate::flow::Overflow::Visible
+            || self.boxes.multicol(item).is_some()
+        {
+            return edge;
+        }
+        let mut children =
+            self.boxes.kids_of(item).iter().copied().filter(|&c| {
+                !self.boxes.out_of_flow(c) && self.boxes.style_at(c).display != crate::flow::Display::None
+            });
+        let child = if before { children.next() } else { children.next_back() };
+        child.map_or(edge, |child| edge.max(self.edge_break(child, before, depth - 1)))
+    }
+
+    /// Parallel items share a row break. Only use rows that follow each
+    /// other down the column, with no spanning or overlapping rows.
+    fn row_pieces(&self, k: NodeId, top: f32, avoid_from: usize, out: &mut Pieces) -> bool {
+        use crate::flow::{AbsoluteAxis, Display, GridContainerStyle as _};
+        let style = self.boxes.style_at(k);
+        let reverse = match style.display {
+            Display::Flex if style.flex_direction.is_row() => style.flex_wrap.is_reverse(),
+            Display::Grid => false,
+            Display::GridLanes if style.lanes_axis() == AbsoluteAxis::Vertical => false,
+            _ => return false,
+        };
+        let kids = self.boxes.kids_of(k);
+        if self.boxes.frag(k).rules
+            || !kids.iter().any(|&item| {
+                let frag = self.boxes.frag(item);
+                frag.before != Class::Allow
+                    || frag.after != Class::Allow
+                    || frag.avoid_inside
+                    || !self.boxes.kids_of(item).is_empty()
+            })
+        {
+            return false;
+        }
+        let container = self.boxes.layout(k);
+        let mut start = container.border.top + container.padding.top;
+        let mut end = start;
+        let mut rows = smallvec::SmallVec::<[Piece; 4]>::new();
+        let mut requested = false;
+        let mut after = Class::Allow;
+        for i in 0..kids.len() {
+            let item = kids[if reverse { kids.len() - 1 - i } else { i }];
+            if self.boxes.out_of_flow(item) || self.boxes.style_at(item).display == Display::None {
+                continue;
+            }
+            let b = self.boxes.layout(item);
+            let y = b.location.y;
+            let bottom = y + b.size.height;
+            if (y - start).abs() > EPSILON {
+                if (y - end).abs() > EPSILON {
+                    return false;
+                }
+                start = y;
+            }
+            let before = self.edge_break(item, true, inline::DEPTH);
+            if rows.last().is_none_or(|last| y > last.top + EPSILON) {
+                rows.push(Piece {
+                    top: y,
+                    bottom,
+                    class: after,
+                });
+                after = Class::Allow;
+            }
+            let row = rows.last_mut().unwrap();
+            row.class = row.class.max(before);
+            end = end.max(bottom);
+            row.bottom = end;
+            if out.limit.is_some_and(|h| end - start > h + EPSILON) {
+                return false;
+            }
+            after = after.max(self.edge_break(item, false, inline::DEPTH));
+            requested |= before != Class::Allow || after != Class::Allow || self.boxes.frag(item).avoid_inside;
+        }
+        let height = container.size.height;
+        if !requested
+            || rows.is_empty()
+            || (height - container.border.bottom - container.padding.bottom - end).abs() > EPSILON
+        {
+            return false;
+        }
+        rows[0].top = 0.0;
+        rows.last_mut().unwrap().bottom = height;
+        for row in rows {
+            out.pending = out.pending.max(row.class);
+            out.push(top + row.top, top + row.bottom, avoid_from);
+        }
+        out.pending = out.pending.max(after);
+        true
+    }
+
     /// Gathers box `k`'s pieces into `out`, its border box's top at `top` in the flow (see [`Pieces`]). Inside a
     /// box that avoids breaks, from piece `avoid_from` on.
     fn pieces(&mut self, k: NodeId, top: f32, avoid_from: usize, out: &mut Pieces) {
@@ -842,8 +945,7 @@ impl<M: Measure> View<'_, M> {
             crate::flow::Display::Block | crate::flow::Display::FlowRoot
         );
         let stacked = stack && !fixed && self.stacked_items(k, inner_top, l.size.height - inner_bottom);
-        let whole = (!text && (leaf || !(block || stacked)))
-            || style.overflow.x != crate::flow::Overflow::Visible
+        let monolithic = style.overflow.x != crate::flow::Overflow::Visible
             || style.overflow.y != crate::flow::Overflow::Visible
             // A fixed column must not cut a size-contained box. When balancing
             // without a height limit the content still supplies the extent.
@@ -854,8 +956,12 @@ impl<M: Measure> View<'_, M> {
             // A table's cells are side by side, and its borders and its rows' backgrounds are drawn as one.
             || self.boxes.is_table(k)
             || self.boxes.multicol(k).is_some();
-        if whole {
+        if monolithic || (leaf && !text) {
             self.whole_piece(k, top, bottom, avoid_from, out);
+        } else if !(text || block || stacked) {
+            if !self.row_pieces(k, top, avoid_from, out) {
+                self.whole_piece(k, top, bottom, avoid_from, out);
+            }
         } else if text {
             // Its lines, with the orphans and widows of the element whose text it is.
             let owner = match kind {

@@ -3270,8 +3270,9 @@ differences, not a claim of complete browser compatibility. The
   A broken box paints slices of one background and border. The clip also cuts off outer shadows, and
   `box-decoration-break: clone` is unsupported. In columns of limited height, a tall empty block or a grid or
   flex box of plain blocks can split across columns. Contiguous grid and flex items stacked in source order can
-  break at item boundaries and between lines. Overlapping items, boxes with decorated gaps and stacks of a
-  definite height that fit in one column keep their internal breaks together. Scroll containers, size-contained
+  break at item boundaries and between lines. In contiguous rows of a grid, a row flexbox or a grid-lanes
+  container with row tracks, each row shares its items' break requests when it fits in a column. Spanning or
+  overlapping rows and boxes with decorated gaps keep their internal breaks together. Scroll containers, size-contained
   boxes and replaced elements still move as a unit. An absolutely positioned box whose containing block is
   outside the multi-column box goes where its static position was in the one column. Plain absolutely positioned
   blocks inside a column have independent breaks with `column-fill: auto`, a constrained height and no spanners.
