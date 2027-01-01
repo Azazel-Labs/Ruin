@@ -140,6 +140,46 @@ fn orthogonal_lines_fit_between_their_margins() {
     }
 }
 
+#[test]
+fn orthogonal_lines_use_fixed_content_sizes_of_the_nearest_scroller() {
+    let html = "<div id='outer'><div id='middle'><div id='line'>abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc</div></div></div>";
+    for (outer, middle, expected) in [
+        ("", "max-height: 80px", 80.0),
+        ("", "max-height: 60px; min-height: 90px", 90.0),
+        ("overflow: hidden; height: 70px; padding: 5px", "", 70.0),
+        (
+            "overflow: hidden; max-height: 100px; box-sizing: border-box; padding: 8px; border: 2px solid",
+            "",
+            80.0,
+        ),
+        ("overflow: hidden; height: 60px; min-height: 90px", "", 90.0),
+        ("overflow: hidden; height: 70px", "overflow: hidden", 300.0),
+        ("overflow: hidden; max-height: 380px", "", 300.0),
+        ("height: 70px", "", 300.0),
+        ("overflow: hidden; height: 80px", "contain: layout size", 80.0),
+        ("", "min-height: 380px; max-height: 100px", 300.0),
+        ("", "height: 380px", 380.0),
+    ] {
+        let css = format!(
+            "body {{ margin: 0 }} #outer {{ {outer} }} #middle {{ {middle} }}
+             #line {{ writing-mode: vertical-rl; font-size: 20px }}"
+        );
+        let p = page(html, &css, fixed(400.0, 300.0));
+        assert_eq!(p.by_id("line").rect.h, expected, "{css}");
+    }
+}
+
+#[test]
+fn horizontal_lines_use_the_physical_width_of_a_vertical_scroller() {
+    let p = page(
+        "<div id='outer'><div><div id='line'>abc abc abc abc abc abc abc abc abc abc abc abc</div></div></div>",
+        "body { margin: 0 } #outer { writing-mode: vertical-lr; overflow: hidden; max-width: 100px }
+         #line { writing-mode: horizontal-tb; font-size: 20px; margin-inline: 5px }",
+        fixed(400.0, 300.0),
+    );
+    assert_eq!(p.by_id("line").rect.w, 90.0);
+}
+
 /// An orthogonal box with a height lays its lines that long; one in vertical-lr stacks its blocks rightwards.
 #[test]
 fn orthogonal_boxes_take_their_own_height() {

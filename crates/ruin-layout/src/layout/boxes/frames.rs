@@ -2,12 +2,54 @@
 //! another (see [`crate::layout::frame`]); laying a box whose lines run across its holder's out turned; and reading
 //! places back out onto the page.
 
-use crate::flow::ResolveOrZero;
+use crate::flow::{BoxSizing, MaybeResolve, ResolveOrZero};
 
 use super::view::View;
 use super::*;
 
 impl Boxes {
+    /// CSS Writing Modes §7.3.1. With no definite containing block, an
+    /// orthogonal line is limited by the initial containing block, the
+    /// parent's fixed maximum and the nearest scroll container. Use their
+    /// content sizes along the line's physical axis, not the space left over
+    /// after laying out preceding siblings. A nearer unconstrained scroller
+    /// still ends the search.
+    fn orthogonal_room(&self, n: NodeId) -> f32 {
+        let horizontal = self.nodes[index(n)].outer.vertical();
+        let mut room = if horizontal { self.icb.width } else { self.icb.height };
+        let mut ancestor = self.parent(n);
+        while let Some(k) = ancestor {
+            let style = self.page_style(k);
+            let scroll = style.overflow.x.is_scroll_container() || style.overflow.y.is_scroll_container();
+            if scroll || Some(k) == self.parent(n) {
+                let calc = |v, b| self.resolve_calc(v, b);
+                let axis = |s: Size<Option<f32>>| if horizontal { s.width } else { s.height };
+                let max = axis(style.max_size.maybe_resolve(Size::NONE, calc));
+                if let Some(size) = axis(style.size.maybe_resolve(Size::NONE, calc)).or(max) {
+                    let min = axis(style.min_size.maybe_resolve(Size::NONE, calc));
+                    let size = size.min(max.unwrap_or(size)).max(min.unwrap_or(0.0));
+                    let edges = if style.box_sizing == BoxSizing::BorderBox {
+                        let inset =
+                            style.padding.resolve_or_zero(None, calc) + style.border.resolve_or_zero(None, calc);
+                        if horizontal {
+                            inset.left + inset.right
+                        } else {
+                            inset.top + inset.bottom
+                        }
+                    } else {
+                        0.0
+                    };
+                    room = room.min((size - edges).max(0.0));
+                }
+            }
+            if scroll {
+                break;
+            }
+            ancestor = self.parent(k);
+        }
+        room
+    }
+
     /// Whether any box is in a frame other than the page's.
     pub(crate) fn vertical(&self) -> bool {
         self.vertical
@@ -201,19 +243,30 @@ where
                 });
             let shortest = own.available_space.width == AvailableSpace::MinContent
                 && (in_grid || own.sizing_mode == crate::flow::SizingMode::ContentSize);
-            if !shortest && !matches!(own.available_space.width, AvailableSpace::Definite(_)) {
-                let icb = if node.outer.vertical() {
-                    self.boxes.icb.width
-                } else {
-                    self.boxes.icb.height
-                };
+            // Size containment and opposing min/max constraints can make a
+            // block's used height definite without specifying its height.
+            // Orthogonal fallback sizing still applies to those auto heights.
+            let auto_block = node.parent.is_some_and(|p| {
+                let style = self.boxes.style_at(p);
+                matches!(
+                    style.display,
+                    crate::flow::Display::Block | crate::flow::Display::FlowRoot
+                ) && style.size.height.is_auto()
+                    && (style.contain.contains(crate::flow::Contain::BLOCK_SIZE) || !style.max_size.height.is_auto())
+            });
+            if !shortest && (auto_block || !matches!(own.available_space.width, AvailableSpace::Definite(_))) {
+                let available = own
+                    .parent_size
+                    .width
+                    .filter(|_| !auto_block)
+                    .unwrap_or_else(|| self.boxes.orthogonal_room(n));
                 // This is room for the border box. The holder hasn't subtracted these margins from
                 // an indefinite allowance. Their percentages still use its inline size, before the turn.
                 let margin = self.boxes.style(n).margin;
                 let calc = |v, b| self.boxes.resolve_calc(v, b);
                 let before = margin.top.resolve_or_zero(inputs.parent_size.width, calc);
                 let after = margin.bottom.resolve_or_zero(inputs.parent_size.width, calc);
-                let room = own.parent_size.width.unwrap_or(icb) - before - after;
+                let room = available - before - after;
                 own.available_space.width = AvailableSpace::Definite(room.max(0.0));
             }
         }
