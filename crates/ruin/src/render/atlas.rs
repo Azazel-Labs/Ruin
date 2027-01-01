@@ -125,27 +125,32 @@ pub(crate) struct MaskTiles {
 }
 
 /// A mask's tiles, when it has [`MASK_TILES`] and some are empty.
-fn mask_tiles(mask: &GlyphMask) -> Option<MaskTiles> {
-    let side = MASK_TILE.max(mask.w.max(mask.h).div_ceil(MASK_GRID));
-    let (cols, rows) = (mask.w.div_ceil(side), mask.h.div_ceil(side));
+pub(super) fn mask_tiles(w: usize, h: usize, pixels: &[u8]) -> Option<MaskTiles> {
+    let side = MASK_TILE.max(w.max(h).div_ceil(MASK_GRID));
+    let (cols, rows) = (w.div_ceil(side), h.div_ceil(side));
     if cols * rows < MASK_TILES {
         return None;
     }
+    // Read the bytes already packed for upload. A single nonzero texel inside the tile or
+    // its one-texel border (including the corners) settles the whole tile.
     let mut covers = vec![TileCover::Outside; cols * rows];
-    let tiles = |i: usize, n: usize| i.saturating_sub(1) / side..=(i + 1).min(n - 1) / side;
-    for (y, row) in mask.cov.chunks_exact(mask.w).enumerate() {
-        // As `Atlas::upload` writes the texels.
-        for (x, _) in row.iter().enumerate().filter(|(_, v)| texel(**v) != 0) {
-            for r in tiles(y, mask.h) {
-                for c in tiles(x, mask.w) {
-                    covers[r * cols + c] = TileCover::Edges;
-                }
+    let span = |i: usize, n: usize| (i * side).saturating_sub(1)..((i + 1) * side + 1).min(n);
+    for (r, row) in covers.chunks_exact_mut(cols).enumerate() {
+        let ys = span(r, h);
+        let band = &pixels[ys.start * w..ys.end * w];
+        for (c, cover) in row.iter_mut().enumerate() {
+            let xs = span(c, w);
+            if band
+                .chunks_exact(w)
+                .any(|line| line[xs.clone()].iter().any(|&v| v != 0))
+            {
+                *cover = TileCover::Edges;
             }
         }
     }
     covers.contains(&TileCover::Outside).then_some(MaskTiles {
-        w: mask.w as u32,
-        h: mask.h as u32,
+        w: w as u32,
+        h: h as u32,
         side: side as u32,
         cols,
         rows,
@@ -1251,9 +1256,10 @@ impl Atlas {
                 let mut scratch = std::mem::take(&mut self.mask);
                 let mask = path_mask_with(path, t, style, sub, &mut scratch);
                 trim(mask);
+                let at = self.pixels.len();
                 let slot = self.upload(mask, true);
                 if let Ok(Some(s)) = &slot {
-                    match mask_tiles(mask) {
+                    match mask_tiles(mask.w, mask.h, &self.pixels[at..]) {
                         Some(tiles) => self.tiles.insert(s.uv, Arc::new(tiles)),
                         None => self.tiles.remove(&s.uv),
                     };

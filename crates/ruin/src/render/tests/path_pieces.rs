@@ -7,6 +7,55 @@ use crate::paint::cpu::Xf;
 use crate::paint::edges::{self, TileCover};
 use crate::paint::vector::{self, FillRule, PathStyle, parse_path_data};
 
+/// Reference by scattering each uploaded texel to the tiles whose filtering can reach it.
+#[test]
+fn mask_tiles_include_exactly_the_ink_and_its_one_texel_border() {
+    use crate::render::atlas::mask_tiles;
+    for (w, h) in [
+        (64usize, 64usize),
+        (65, 79),
+        (512, 33),
+        (517, 181),
+        (1031, 7),
+        (11, 1027),
+    ] {
+        let side = 16.max(w.max(h).div_ceil(32));
+        let (cols, rows) = (w.div_ceil(side), h.div_ceil(side));
+        for stride in [1, 17, 241, 65537] {
+            let mut pixels = vec![0; w * h];
+            for i in (0..w * h).step_by(stride) {
+                pixels[i] = 1;
+            }
+            pixels[w * h - 1] = 255;
+            if w > side && h > side {
+                pixels[(side - 1) * w + side - 1] = 1;
+                pixels[side * w + side] = 1;
+            }
+            let mut expected = vec![TileCover::Outside; rows * cols];
+            for (i, &v) in pixels.iter().enumerate() {
+                if v == 0 {
+                    continue;
+                }
+                let (x, y) = (i % w, i / w);
+                for dy in y.saturating_sub(1)..=(y + 1).min(h - 1) {
+                    for dx in x.saturating_sub(1)..=(x + 1).min(w - 1) {
+                        expected[dy / side * cols + dx / side] = TileCover::Edges;
+                    }
+                }
+            }
+            let tiles = mask_tiles(w, h, &pixels);
+            if expected.contains(&TileCover::Outside) {
+                let tiles = tiles.unwrap();
+                assert_eq!((tiles.cols, tiles.rows, tiles.side as usize), (cols, rows, side));
+                assert_eq!(tiles.covers, expected, "{w} × {h} at stride {stride}");
+            } else {
+                assert!(tiles.is_none());
+            }
+        }
+    }
+    assert!(mask_tiles(15, 16, &[0; 240]).is_none());
+}
+
 fn program(d: &str, t: vector::Transform, rule: FillRule) -> edges::PathProgram {
     let (path, _) = parse_path_data(d);
     let style = PathStyle::Fill(rule);

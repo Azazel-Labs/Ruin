@@ -157,18 +157,29 @@ impl Build {
             let rects: Vec<Bounds> = pieces(&grid, whole, false)?.iter().map(|p| p.rect).collect();
             (rects.iter().map(|&r| shaded(r)).sum::<f32>() < shaded(whole)).then_some(rects)
         });
-        let mut pieces = tiled.unwrap_or_else(|| vec![whole]);
-        // Cut again where the clips round their corners, so the pieces inside them test none.
-        let cut: Vec<Bounds> = pieces
-            .iter()
-            .flat_map(|&r| self.clip_cuts(r).unwrap_or_else(|| vec![r]))
-            .collect();
-        if cut.len() <= MAX_CLIP_PIECES {
-            pieces = cut;
-        }
-        if pieces == [whole] {
-            return false;
-        }
+        // Cut around rounded clips. Without a clip or with too many pieces already,
+        // keep the tiling as it is. A whole mask then needs no list of pieces.
+        let pieces = match tiled {
+            None if self.clip == 0 => return false,
+            None => match self.clip_cuts(whole) {
+                Some(cut) if cut.len() <= MAX_CLIP_PIECES => cut,
+                _ => return false,
+            },
+            Some(pieces) if self.clip == 0 || pieces.len() > MAX_CLIP_PIECES => pieces,
+            Some(pieces) => {
+                let mut cut = Vec::new();
+                for &r in &pieces {
+                    match self.clip_cuts(r) {
+                        Some(parts) => cut.extend(parts),
+                        None => cut.push(r),
+                    }
+                    if cut.len() > MAX_CLIP_PIECES {
+                        break;
+                    }
+                }
+                if cut.len() <= MAX_CLIP_PIECES { cut } else { pieces }
+            }
+        };
         // A patch writes them over the room a fresh frame gave it, or draws it whole in the first instance there:
         // through a transform, the pieces' records over pieces' (or their spares'), not a whole mask's bare glyph.
         if let Some(p) = &self.patch {
@@ -565,9 +576,8 @@ pub(crate) fn pieces(g: &edges::TileGrid, bounds: [f32; 4], fills: bool) -> Opti
         // The pieces still growing down: first and last column, kind, first row.
         let mut open: Vec<(usize, usize, bool, usize)> = Vec::new();
         let mut done: Vec<(usize, usize, bool, usize, usize)> = Vec::new();
-        let mut runs = Vec::new();
+        let mut next = Vec::new();
         for row in 0..=g.rows {
-            runs.clear();
             if row < g.rows {
                 let mut col = 0;
                 while col < g.cols {
@@ -577,20 +587,16 @@ pub(crate) fn pieces(g: &edges::TileGrid, bounds: [f32; 4], fills: bool) -> Opti
                         col += 1;
                     }
                     if let Some(fill) = k {
-                        runs.push((start, col, fill));
+                        let first = match open.iter().position(|o| (o.0, o.1, o.2) == (start, col, fill)) {
+                            Some(i) => open.swap_remove(i).3,
+                            None => row,
+                        };
+                        next.push((start, col, fill, first));
                     }
                 }
             }
-            let mut next = Vec::with_capacity(runs.len());
-            for &(c0, c1, fill) in &runs {
-                let r0 = match open.iter().position(|o| (o.0, o.1, o.2) == (c0, c1, fill)) {
-                    Some(i) => open.swap_remove(i).3,
-                    None => row,
-                };
-                next.push((c0, c1, fill, r0));
-            }
             done.extend(open.drain(..).map(|(c0, c1, fill, r0)| (c0, c1, fill, r0, row)));
-            open = next;
+            std::mem::swap(&mut open, &mut next);
             if done.len() > MAX_PIECES {
                 return None;
             }

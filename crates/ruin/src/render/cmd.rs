@@ -337,8 +337,8 @@ impl Build {
                         .tiles
                         .get(&slot.uv)
                         .filter(|t| (t.w, t.h) == (w as u32, h as u32))
-                        .cloned();
-                    if self.mask_pieces(inst, tiles.as_deref()) {
+                        .map(Arc::as_ref);
+                    if self.mask_pieces(inst, tiles) {
                         return;
                     }
                 }
