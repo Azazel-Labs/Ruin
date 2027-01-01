@@ -20,6 +20,9 @@ pub(crate) enum Expr {
     Bin(Op, Box<Expr>, Box<Expr>),
     /// The right operand's spelling is available to tools without evaluating it.
     Fallback(Box<Expr>, Box<Expr>, std::rc::Rc<str>),
+    /// Reading a field of a record passed as `primary ?? backup`. Select
+    /// the record first, even if its field is absent or explicitly null.
+    Choice(Vec<Choice>),
     If(Box<Expr>, Box<Expr>, Box<Expr>),
     Call(Func, Vec<Expr>),
     /// A function of the app's own, and a number no other call has.
@@ -33,6 +36,13 @@ pub(crate) enum Expr {
         attribute: Option<Box<Expr>>,
         args: Vec<(String, Expr)>,
     },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Choice {
+    /// The last record is unconditional. Earlier ones keep their default's spelling.
+    pub guard: Option<(Expr, std::rc::Rc<str>)>,
+    pub field: Expr,
 }
 
 /// A name as it's written, and where what it names is.
@@ -394,20 +404,42 @@ impl Parser<'_> {
 
 /// Visit each expression, including the arguments of functions and translations.
 pub(crate) fn walk<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
-    walk_defaults(e, None, &mut |part, _| f(part));
+    walk_defaults(e, &mut |part, _, _| f(part));
 }
 
 /// Only a direct operand can be absent. In `price + tax ?? 0` the
 /// addition still requires both names. A chain guards each successive name.
-pub(super) fn walk_defaults<'a>(e: &'a Expr, default: Option<&'a str>, f: &mut dyn FnMut(&'a Expr, Option<&'a str>)) {
-    f(e, default);
-    let mut visit = |e| walk_defaults(e, None, f);
+pub(super) fn walk_defaults<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr, Option<&'a str>, bool)) {
+    visit_read(e, None, true, f);
+}
+
+fn visit_read<'a>(
+    e: &'a Expr,
+    default: Option<&'a str>,
+    required_field: bool,
+    f: &mut dyn FnMut(&'a Expr, Option<&'a str>, bool),
+) {
+    f(e, default, required_field);
+    let mut visit = |e| walk_defaults(e, f);
     match e {
         Expr::Lit(_) | Expr::Name(..) => {}
         Expr::Not(a) | Expr::Neg(a) => visit(a),
         Expr::Fallback(a, b, text) => {
-            walk_defaults(a, Some(text), f);
-            walk_defaults(b, default, f);
+            visit_read(a, Some(text), false, f);
+            visit_read(b, default, required_field, f);
+        }
+        Expr::Choice(choices) => {
+            for choice in choices {
+                // The record is optional. Its field can still be required
+                // once this record is selected.
+                let fallback = if let Some((guard, text)) = &choice.guard {
+                    visit_read(guard, Some(text), false, f);
+                    Some(&**text)
+                } else {
+                    default
+                };
+                visit_read(&choice.field, fallback, required_field, f);
+            }
         }
         Expr::Bin(_, a, b) => {
             visit(a);
@@ -440,10 +472,23 @@ pub(crate) trait Names {
     fn translate(&self, request: Translation<'_>) -> String;
 }
 
+fn selected<'a>(choices: &'a [Choice], names: &dyn Names) -> &'a Expr {
+    &choices
+        .iter()
+        .find(|c| {
+            c.guard
+                .as_ref()
+                .is_none_or(|(record, _)| present(record, names).is_some())
+        })
+        .expect("the last record has no guard")
+        .field
+}
+
 /// What `e` gives a function it's an argument of: a name's list or record whole, else its value.
 pub(crate) fn argument(e: &Expr, names: &dyn Names) -> Data {
     match e {
         Expr::Name(n, f) => names.data(n, f.as_deref()),
+        Expr::Choice(choices) => argument(selected(choices, names), names),
         Expr::Fallback(a, b, _) => match argument(a, names) {
             Data::Null => argument(b, names),
             given => given,
@@ -457,6 +502,7 @@ pub(crate) fn argument(e: &Expr, names: &dyn Names) -> Data {
 fn present(e: &Expr, names: &dyn Names) -> Option<Value> {
     match e {
         Expr::Name(n, f) => names.value(n, f.as_deref()),
+        Expr::Choice(choices) => present(selected(choices, names), names),
         Expr::Fallback(a, b, _) => present(a, names).or_else(|| present(b, names)),
         _ => Some(eval(e, names)),
     }
@@ -467,7 +513,7 @@ pub(crate) fn eval(e: &Expr, names: &dyn Names) -> Value {
     let ev = |e: &Expr| eval(e, names);
     match e {
         Expr::Lit(v) => v.clone(),
-        Expr::Name(..) | Expr::Fallback(..) => present(e, names).unwrap_or_else(|| Value::from("")),
+        Expr::Name(..) | Expr::Fallback(..) | Expr::Choice(_) => present(e, names).unwrap_or_else(|| Value::from("")),
         Expr::App { name, site, args } => {
             let given = args.iter().map(|a| argument(a, names)).collect();
             names.call(name, *site, given, args)

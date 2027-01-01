@@ -962,8 +962,8 @@ impl Model {
     fn check(&self, doc: &Document, node: NodeId, e: &Expr, scope: Option<&Scope>) -> Result<(), String> {
         let mut names = Vec::new();
         let mut calls = Vec::new();
-        expr::walk_defaults(e, None, &mut |e, default| match e {
-            Expr::Name(n, f) => names.push((n, f.as_deref(), default)),
+        expr::walk_defaults(e, &mut |e, default, required_field| match e {
+            Expr::Name(n, f) => names.push((n, f.as_deref(), default, required_field)),
             Expr::App { name, args, .. } => calls.push((name.as_str(), args.len())),
             _ => {}
         });
@@ -971,10 +971,10 @@ impl Model {
             self.used(doc, node, name, Used::Function(given));
             self.shared.check_function(name, given)?;
         }
-        'names: for (name, field, default) in names {
+        'names: for (name, field, default, required_field) in names {
             let optional = self.reflecting || default.is_some();
             if self.component.is_some() && field.is_some() {
-                name.required_field.set(!optional);
+                name.required_field.set(required_field && !self.reflecting);
             }
             let mut here = scope;
             let mut depth = 0;

@@ -859,6 +859,8 @@ the instance's `on:equip` handler. Binding resolves that connection and checks i
 An omitted required component input gives a `missing-component-input` warning at the call.
 An absent field read from a supplied record gives a `missing-component-field` warning
 there while the read is active. A direct `??` default makes that field optional.
+When an input or event payload chooses between records with `??`, all fields come
+from the same selected record, including fields used as lists.
 The rest of the template remains live. Filled slots suppress warnings about their unused fallbacks.
 A component's `bind:value="{settings.volume}"` connects a control to a caller's scalar or record field.
 The binding follows the input through nested templates. List items and calculated expressions are read-only.

@@ -227,25 +227,20 @@ impl Model {
             return Err(bad());
         }
         let expr = self.parse_local(list.trim())?;
-        let Expr::Name(name, field) = &expr else {
-            return Err(bad());
-        };
-        let (slot, field) = if field.is_some() || name.level > 0 {
-            self.check(doc, n, &expr, outer)?;
-            (Slot::MAX, Some(expr.clone()))
-        } else {
-            (self.list_slot(doc, n, name)?, None)
+        let (slot, field, list) = match &expr {
+            Expr::Name(name, None) if name.level == 0 => (self.list_slot(doc, n, name)?, None, name.to_string().into()),
+            Expr::Name(..) | Expr::Choice(_) => {
+                self.check(doc, n, &expr, outer)?;
+                (Slot::MAX, Some(expr), list.trim().into())
+            }
+            _ => return Err(bad()),
         };
         let scope = Scope {
             outer: outer.cloned().map(Rc::new),
             level: outer.map_or(1, |s| s.level + 1),
             item: item.into(),
             index: index.map(Into::into),
-            list: if field.is_some() {
-                list.trim().into()
-            } else {
-                name.to_string().into()
-            },
+            list,
             slot,
         };
         let key = key
@@ -272,20 +267,14 @@ fn substitute(e: &mut Expr, props: &HashMap<String, Input>, remaining: &mut usiz
                 *remaining = remaining
                     .checked_sub(size)
                     .ok_or("expanded component expression is too large")?;
-                let mut input = input.clone();
-                if let Some(f) = field {
-                    let Expr::Name(target, path) = &mut input else {
-                        return Err(format!("`{name}` has no field `{f}`"));
-                    };
-                    if **target != **name || path.is_some() {
-                        target.input_path = Some(format!("{name}.{f}").into());
-                    }
-                    *path = Some(path.as_ref().map_or_else(|| f.clone(), |p| format!("{p}.{f}")));
-                }
-                *e = input;
+                *e = match field {
+                    Some(f) => project_field(input.clone(), name, f)?,
+                    None => input.clone(),
+                };
             }
         }
-        Expr::Lit(_) => {}
+        // Choices already contain the caller's resolved names.
+        Expr::Lit(_) | Expr::Choice(_) => {}
         Expr::Not(a) | Expr::Neg(a) => sub(a)?,
         Expr::Bin(_, a, b) | Expr::Fallback(a, b, _) => {
             sub(a)?;
@@ -306,6 +295,58 @@ fn substitute(e: &mut Expr, props: &HashMap<String, Input>, remaining: &mut usiz
                 sub(a)?;
             }
         }
+    }
+    Ok(())
+}
+
+// Compile the field paths once. Guard each record by its own presence so
+// `{player.name}` never borrows the name of a different player.
+fn project_field(mut input: Expr, name: &str, field: &str) -> Result<Expr, String> {
+    match &mut input {
+        Expr::Name(target, path) => {
+            if &**target != name || path.is_some() {
+                target.input_path = Some(format!("{name}.{field}").into());
+            }
+            *path = Some(
+                path.as_ref()
+                    .map_or_else(|| field.to_owned(), |p| format!("{p}.{field}")),
+            );
+        }
+        Expr::Fallback(..) => {
+            let mut choices = vec![];
+            alternatives(input, None, name, field, &mut choices)?;
+            return Ok(Expr::Choice(choices));
+        }
+        Expr::Choice(choices) => {
+            let mut next = Vec::with_capacity(choices.len());
+            for choice in choices.drain(..) {
+                next.push(expr::Choice {
+                    guard: choice.guard,
+                    field: project_field(choice.field, name, field)?,
+                });
+            }
+            *choices = next;
+        }
+        _ => return Err(format!("`{name}` has no field `{field}`")),
+    }
+    Ok(input)
+}
+
+fn alternatives(
+    input: Expr,
+    default: Option<Rc<str>>,
+    name: &str,
+    field: &str,
+    out: &mut Vec<expr::Choice>,
+) -> Result<(), String> {
+    if let Expr::Fallback(a, b, text) = input {
+        alternatives(*a, Some(text), name, field, out)?;
+        alternatives(*b, default, name, field, out)?;
+    } else {
+        out.push(expr::Choice {
+            guard: default.map(|text| (input.clone(), text)),
+            field: project_field(input, name, field)?,
+        });
     }
     Ok(())
 }

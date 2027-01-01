@@ -159,6 +159,37 @@ pub fn view(game, ui) {
 }
 
 #[test]
+fn a_forwarded_action_uses_the_same_record_as_the_live_button() {
+    let mut files = components(
+        "choice-action",
+        r#"
+pub fn state() { #{ ready: false, picked: "" } }
+pub fn view(game, ui) {
+    let player = if ui.ready { Some(#{ name: "Ada" }) } else { None };
+    <>
+        <x-chooser selected={player} guest={#{ name: "Guest" }} on:choose={|name| ui.picked = name} />
+        <button onclick={|| ui.ready = !ui.ready}>Toggle</button>
+        <b>Picked {ui.picked}</b>
+    </>
+}
+"#,
+    );
+    files.save("components.html", r#"
+        <template name="x-item"><button on:activated="{emit('pick', player)}">{player.name}</button></template>
+        <template name="x-chooser"><x-item player="{selected ?? guest}" on:pick="{emit('choose', $event.name)}"/></template>
+    "#);
+    let mut p = files.open();
+    assert_eq!(p.ui.problems(), "");
+    let button = p.page.get(ruin::Role::Button, "Guest");
+    for name in ["Guest", "Ada", "Guest", "Ada"] {
+        assert_eq!(p.page.get(ruin::Role::Button, name), button);
+        p.click(name);
+        assert!(p.has(&format!("Picked {name}")), "{}", p.page.snapshot());
+        p.click("Toggle");
+    }
+}
+
+#[test]
 fn keyed_rune_calls_keep_their_own_actions_and_nested_slot_content() {
     let main = r#"
 pub fn state() { #{ flipped: false, picked: "None" } }

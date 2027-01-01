@@ -322,6 +322,68 @@ fn values_in_markup() {
     }
 }
 
+/// Keep the interaction of slots, forwarded defaults and event payloads in
+/// the hopper's quick checks as well as the more extensive binding tests.
+#[cfg(feature = "bind")]
+#[test]
+fn components_keep_the_shown_player_and_the_action_together() {
+    use ruin::bind::{ComponentLibrary, Data};
+
+    let mut doc = Document::from_html(
+        "picker.html",
+        r#"
+        <template name="x-badge">{nickname ?? '---'}</template>
+        <template name="x-choice"><button id="pick" on:activated="{emit('pick', player)}"><slot>{caption ?? 'Pick'}</slot> {player.name}</button><x-badge nickname="{player.nickname}"/></template>
+        <template name="x-picker">
+            <x-choice player="{active ?? guest}" caption="{label}" on:pick="{emit('choose', $event.id)}">
+                <slot></slot>
+            </x-choice>
+        </template>
+        <x-picker id="picker"></x-picker>
+    "#,
+    );
+    let mut components = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    let host = id(&doc, "picker");
+    let info = components.describe(&doc, "x-picker").unwrap();
+    assert_eq!(info.required, ["guest"]);
+    assert_eq!(info.optional, ["active", "label"]);
+    let guest = Data::map([("id", 1.into()), ("name", "Guest".into())]);
+    let active = Data::map([("id", 2.into()), ("name", "Ada".into())]);
+    let mut button = None;
+    for (selected, fill, text, chosen) in [
+        (None, false, "Pick Guest", 1),
+        (Some(active), true, "Use Ada", 2),
+        (Some(Data::Null), false, "Pick Guest", 1),
+    ] {
+        let mut inputs = vec![("guest", guest.clone())];
+        if let Some(player) = selected {
+            inputs.push(("active", player));
+        }
+        let slots: &[&str] = if fill { &[""] } else { &[] };
+        components
+            .show_with(&mut doc, host, &inputs, slots, |_, doc, _, out| {
+                out.text(doc, "Use")?;
+                Ok(())
+            })
+            .unwrap();
+        let pick = id(&doc, "pick");
+        assert_eq!(*button.get_or_insert(pick), pick);
+        assert_eq!(
+            doc.text_content(pick).split_whitespace().collect::<Vec<_>>().join(" "),
+            text
+        );
+        assert!(components.missing_inputs(host).is_empty());
+        assert!(components.missing_fields(host).is_empty());
+        let event = Event::new(USER, pick, EventKind::Activated);
+        let actions = components.take_events_with_payload(&doc, &[event]);
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0].0.host, host);
+        assert_eq!(actions[0].0.name, "choose");
+        assert_eq!(actions[0].1, Some(Data::from(chosen)));
+    }
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+}
+
 #[cfg(feature = "bind")]
 fn first_text(doc: &Document, node: NodeId) -> String {
     let tree = doc.tree();

@@ -439,6 +439,12 @@ empty text. The operator works in any binding expression, including a field such
 `{player.nickname ?? player.name}`. It binds more loosely than `||` and more tightly than
 `? … : …`. Chain alternatives with `{nickname ?? title ?? 'Guest'}`.
 
+An input such as `player="{selected ?? guest}"` chooses the whole record. If `selected`
+exists but has no name, `{player.name}` warns and renders empty. It can't borrow the
+guest's name. Use `{player.name ?? 'Unnamed'}` to give the field its own default.
+The same rule applies to a record sent with `emit('choose', selected ?? guest)`
+when a listener reads `$event.name`.
+
 Each default belongs to that expression. A name used only with defaults is optional. A single
 unguarded read makes the name required. Here `player` is required and `title`, `showHealth`
 and `buttonLabel` are optional. No separate declaration is needed.
