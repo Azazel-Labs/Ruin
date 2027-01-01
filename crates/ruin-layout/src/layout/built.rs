@@ -993,6 +993,7 @@ impl Built {
             steps.start(&self.boxes);
         }
         out.gaps.clear();
+        out.continuations.clear();
         (out.cells, out.lines_left_out) = (0, false);
         out.faded.clear();
         #[cfg(feature = "math")]

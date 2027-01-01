@@ -579,6 +579,37 @@ impl<'a> Builder<'a> {
         Some((anim, fit))
     }
 
+    /// A broken box has one background positioning area and one border. Slice that
+    /// decoration into columns so a gradient continues and only the ends have caps.
+    fn column_decor(&mut self, b: &BoxLayout, style: &ComputedStyle, rest: impl Iterator<Item = Rect> + Clone) {
+        let ctx = self.ctx(style);
+        let first = Rect::new(0.0, 0.0, b.rect.w, b.rect.h);
+        let height = first.h + rest.clone().map(|r| r.h).sum::<f32>();
+        // A square-cornered solid fill takes one command per piece, with no clip.
+        let corners = radii(style, Rect::new(0.0, 0.0, first.w, height), &ctx);
+        let solid = b.border == [0.0; 4] && corners == [0.0; 4] && plain::plain_box(style) && !self.has_tracks(b.node);
+        let mut consumed = 0.0;
+        for part in std::iter::once(first).chain(rest) {
+            let clip = Rect::new(b.rect.x + part.x, b.rect.y + part.y, part.w, part.h);
+            if solid {
+                if let Some(color) = self.bg_fill(b.node, style) {
+                    self.cmds.push(Cmd::Fill {
+                        joins: [false; 4],
+                        shape: RRect::new(clip, corners),
+                        paint: Paint::Solid(color),
+                    });
+                }
+                continue;
+            }
+            let rect = Rect::new(clip.x, clip.y - consumed, clip.w, height);
+            let shape = RRect::new(rect, corners);
+            self.cmds.push(Cmd::PushClip(RRect::new(clip, [0.0; 4])));
+            self.decorate_shaped(b.node, style, &ctx, shape, b.border, &BgEdges::of(b));
+            self.cmds.push(Cmd::PopClip);
+            consumed += part.h;
+        }
+    }
+
     /// A box's shadows, background and border, if it's visible, and a canvas's host slot. Returns whether its
     /// border lays its color under the edges of children that touch it ([`Builder::seam_underlays`]), and how
     /// many leading commands follow the box's corner radii (excluding border images and seam underlays).
@@ -602,6 +633,16 @@ impl<'a> Builder<'a> {
             }
             if let Some(mark) = self.table_mark(b.node) {
                 return (false, self.table_decor(b, style, mark));
+            }
+            let layout = self.layout;
+            if layout.has_continuations()
+                && let Some(i) = layout.box_index(b.node)
+            {
+                let rest = layout.continuations(i);
+                if rest.clone().next().is_some() {
+                    self.column_decor(b, style, rest);
+                    return (false, 0);
+                }
             }
             let ctx = self.ctx(style);
             let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));

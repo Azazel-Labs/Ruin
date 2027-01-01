@@ -49,7 +49,7 @@ impl Plain {
         Plain {
             kinds: [u32::MAX; KINDS],
             still,
-            boxes: !layout.has_tables() && !layout.fades_apart() && !math,
+            boxes: !layout.has_tables() && !layout.has_continuations() && !layout.fades_apart() && !math,
             unset: media.sets_none(),
         }
     }
@@ -57,7 +57,7 @@ impl Plain {
 
 /// Whether a box styled so draws no more than its background color and its border, whatever its size: nothing
 /// that moves, fades, clips, masks, filters or scrolls it, or draws anything else.
-fn plain_box(s: &ComputedStyle) -> bool {
+pub(super) fn plain_box(s: &ComputedStyle) -> bool {
     s.visibility == Visibility::Visible
         && s.opacity >= 1.0
         && s.mix_blend_mode == BlendMode::Normal

@@ -1845,7 +1845,7 @@
         "widows"
       ],
       "status": "subset",
-      "note": "Multi-column layout in horizontal writing modes; a multi-column box in a vertical one is one column. A box broken across columns draws its decorations in the first column only (no box-decoration-break). column-span: all spans only in-flow children of the multi-column box. column-fill: balance-all is balance, and page breaks do nothing. See design.md Status.",
+      "note": "Multi-column layout in horizontal writing modes. A broken box paints slices of one background and border. Tall simple blocks and grid and flex boxes of plain blocks can continue into another column. column-span: all spans only in-flow children of the multi-column box. column-fill: balance-all is balance, and page breaks do nothing. See design.md Status.",
       "evidence": "crates/ruin-layout/src/layout/boxes/multicol.rs"
     },
     {
@@ -1895,7 +1895,7 @@
         "rule-overlap"
       ],
       "status": "subset",
-      "note": "In grids, flex boxes and multi-column boxes, with lists and repeat(). The lines' colors, widths and insets don't animate, and grids and flex boxes aren't broken between columns. See design.md Status.",
+      "note": "In grids, flex boxes and multi-column boxes, with lists and repeat(). The lines' colors, widths and insets don't animate. Grids and flex boxes with lines in their gaps move whole into a column. See design.md Status.",
       "evidence": "crates/ruin-paint/src/paint/rules.rs"
     },
     {

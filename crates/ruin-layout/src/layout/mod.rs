@@ -747,6 +747,8 @@ pub struct LayoutResult {
     by_node: Vec<u32>,
     /// Where the gaps of each box with lines in them are, by box index (see [`LayoutResult::gaps`]).
     gaps: Vec<(u32, Gaps)>,
+    /// Each continuation of a broken box relative to its first fragment, in box order.
+    continuations: Vec<(u32, Rect)>,
     /// How many cells there are between those that aren't left out, and whether any are (see [`MOST_CELLS`]).
     cells: usize,
     lines_left_out: bool,

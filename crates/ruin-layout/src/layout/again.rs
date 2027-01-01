@@ -73,7 +73,7 @@ impl Steps {
 
     /// Settles whether the list has all of the readout that made `out`.
     pub(crate) fn finish(&mut self, out: &LayoutResult) {
-        self.whole &= out.faded.is_empty();
+        self.whole &= out.faded.is_empty() && out.continuations.is_empty();
         debug_assert!(
             !self.whole || (out.gaps.is_empty() && out.tables.is_empty() && self.list.len() >= out.boxes.len())
         );

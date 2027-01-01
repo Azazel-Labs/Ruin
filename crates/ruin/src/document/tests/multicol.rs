@@ -44,6 +44,29 @@ fn column_changes_draw_as_a_fresh_frame_does() {
 }
 
 #[test]
+fn a_broken_box_paints_and_takes_clicks_only_in_its_fragments() {
+    let page = "<style>body { margin: 0 } #m { width: 220px; columns: 2; column-gap: 20px; height: 60px }
+        #g { display: grid } #a { height: 95px; background: green; border-bottom: 5px solid blue }
+        </style><div id='m'><div id='g'><div id='a'></div></div></div>";
+    let mut doc = Document::from_html("multicol.html", page);
+    let a = doc.element_by_id("a").unwrap();
+    let m = doc.element_by_id("m").unwrap();
+    doc.update(viewport());
+    assert_eq!(doc.hit_test(10.0, 10.0), Some(a));
+    assert_eq!(doc.hit_test(130.0, 30.0), Some(a));
+    for (x, y) in [(110.0, 10.0), (130.0, 50.0), (10.0, 75.0)] {
+        assert_ne!(doc.hit_test(x, y), Some(a));
+    }
+    step(&mut doc, |d| {
+        _ = d.set_style(a, "background-color", Some("yellow")).unwrap()
+    });
+    for height in ["120px", "50px", "60px"] {
+        step(&mut doc, |d| _ = d.set_style(m, "height", Some(height)).unwrap());
+        assert_eq!(doc.hit_test(130.0, 30.0) == Some(a), height != "120px");
+    }
+}
+
+#[test]
 fn text_in_the_second_column_is_hit_where_it_is_drawn() {
     let page = PAGE.replace(
         r#"a<br>b<br>c<br><span id="s">d</span><h2 id="h">Head</h2><p id="p">e<br>f<br>g</p>"#,

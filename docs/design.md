@@ -3260,24 +3260,26 @@ differences, not a claim of complete browser compatibility. The
   a ruby's annotations when any one is wider than its base, and a merged row is placed by `ruby-align` as a whole,
   its annotations side by side, rather than as one line of text.
 - **Multi-column layout:** columns are laid out in horizontal writing modes only: a multi-column box in a
-  vertical one is a block of one column. The content is laid out once as one column, then moved into the columns:
-  a box broken across columns draws its background, border and shadow in the first column alone (as if it were
-  cut off there; `box-decoration-break` is left out), and an absolutely positioned box whose containing block is
+  vertical one is a block of one column. The content is laid out once as one column, then moved into the columns.
+  A broken box paints slices of one background and border. The clip also cuts off outer shadows, and
+  `box-decoration-break: clone` is unsupported. In columns of limited height, a tall empty block or a grid or
+  flex box of plain blocks can split across columns. Text inside grid and flex items, scroll containers,
+  size-contained boxes and replaced elements still move as a unit. An absolutely positioned box whose containing block is
   outside the multi-column box goes where its static position was in the one column. Only in-flow block children
   of the multi-column box span its columns (`column-span: all` on a box nested deeper does nothing), and a
   spanner's `auto` margins are 0. Balancing finds the shortest columns by bisection, to within 1/64 px, and
   takes a break that's to be avoided only when no height balances without one. `column-fill: balance-all` is
   `balance`, and paged media's breaks (`page`, `left`, `right`, `recto`, `verso`) do nothing. A page with a multi-column box lays out and reads out
   whole when its text changes, without the in-place paths.
-- **Gap decorations:** a grid or flex box is moved whole into a column rather than broken, so its gaps' lines aren't
-  either. Their colors, widths and insets don't move in a transition or an animation: they change at once. A line no wider than 1px
+- **Gap decorations:** a grid or flex box with lines in its gaps moves whole into a column.
+  Their colors, widths and insets change at once in a transition or animation. A line no wider than 1px
   is moved onto a whole pixel of its box, as browsers do with every line; a grid's goes from its first track to its last,
   as the web's tests have it. A page has lines between 262,144 cells of its grids and columns at most, shared out in
   order: a box that would go past that has none (`too-many-lines`). `column-wrap` and `column-height`, which most of the module's other
   tests are about, aren't supported.
 - **Grid lanes (masonry):** items are stacked in columns, or in rows when the box has a template for rows alone. The
-  reversed directions of `grid-lanes-direction`, which are a proposal, aren't supported. A box of lanes is moved whole into a column rather than
-  broken. `fit-tolerance` changes at once rather than in a transition. In the
+  reversed directions of `grid-lanes-direction`, which are a proposal, aren't supported. A box of lanes with plain
+  blocks can split like a grid. `fit-tolerance` changes at once rather than in a transition. In the
   direction items are stacked in, `normal` and `stretch` leave an item its own size, as the standard says. Screen readers and Tab
   take the items in the order they're written in, not where they end up.
 - **Lining up by lines of text:** `align-content: baseline` and `last baseline` put what's in a box at its start and its end: they

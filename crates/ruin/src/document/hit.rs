@@ -9,6 +9,17 @@ thread_local! {
     pub(crate) static EVERY_BOX: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// The hit area is the union of the fragments. The gap belongs to the container.
+#[inline]
+fn contains_point(frame: &Frame, i: usize, rect: Rect, x: f32, y: f32) -> bool {
+    rect.contains(x, y)
+        || (frame.layout.has_continuations()
+            && frame
+                .layout
+                .continuations(i)
+                .any(|part| part.contains(x - rect.x, y - rect.y)))
+}
+
 impl Document {
     /// Whether `n` is an app's own view: a `canvas`, or an `img` showing an engine texture
     /// ([`Image::external`](crate::image::Image::external)). A window host passes the pointer over one to its app.
@@ -69,8 +80,8 @@ impl Document {
         /// one: most boxes of a page of many are so, and hold nothing to hit unless a transform moves them. `false`
         /// for a box that holds more.
         #[inline]
-        fn misses(frame: &Frame, b: &BoxLayout, x: f32, y: f32) -> bool {
-            if b.rect.contains(x, y) {
+        fn misses(frame: &Frame, i: usize, b: &BoxLayout, x: f32, y: f32) -> bool {
+            if contains_point(frame, i, b.rect, x, y) {
                 return false;
             }
             match *frame.layout.children(b) {
@@ -171,7 +182,7 @@ impl Document {
                 }
                 let style = frame.styles.get(b.node);
                 let laid = seek.still && style.is_none_or(|s| !s.has_transform() && !s.preserves_3d());
-                if laid && misses(frame, b, x, y) && !media.scroll.contains_key(&b.node) {
+                if laid && misses(frame, i, b, x, y) && !media.scroll.contains_key(&b.node) {
                     continue;
                 }
                 // A box starting a 3D scene is hit as the scene is drawn: its planes' pieces, the nearest first.
@@ -242,7 +253,7 @@ impl Document {
                 }
             }
             let style = style?;
-            if !drawn.contains(x, y) {
+            if !contains_point(frame, i, drawn, x, y) {
                 return None;
             }
             // An svg's shapes are hit where they're drawn, the topmost first, and the svg itself elsewhere in

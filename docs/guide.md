@@ -531,7 +531,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   block's content out in columns side by side, `column-gap` 1em apart when `normal`; columns are balanced, or with `column-fill: auto` in a box of a set height filled
   one after another, and what doesn't fit a box of a set height goes on in more columns past its side; lines of
   text and the blocks holding them break between columns, as `break-before`, `break-after`, `break-inside`,
-  `orphans` and `widows` say, while images, flex and grid containers, scroll containers and floats move whole;
+  `orphans` and `widows` say. A tall empty block or a grid or flex container of plain blocks can continue into
+  another column, with its background and border. Images, scroll containers and size-contained boxes move whole.
   `column-span: all` sets a child across all the columns, between those before and after it), lines in the gaps of
   grids, flex boxes and columns (`column-rule` and `row-rule`, or `rule` for both, as a border's side is written;
   a list gives each gap its own, and `repeat()` fills one in: `row-rule: 2px solid gold, repeat(auto, 1px solid

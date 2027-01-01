@@ -27,9 +27,47 @@ pub(crate) struct Placed {
     pub(crate) cols: Option<Cols>,
 }
 
+impl LayoutResult {
+    /// Whether any box continues into another column.
+    #[doc(hidden)]
+    pub fn has_continuations(&self) -> bool {
+        !self.continuations.is_empty()
+    }
+
+    /// The remaining pieces of a border box, relative to its first fragment.
+    #[doc(hidden)]
+    pub fn continuations(&self, i: usize) -> impl Iterator<Item = Rect> + Clone + '_ {
+        let at = self.continuations.partition_point(|&(id, _)| (id as usize) < i);
+        self.continuations[at..]
+            .iter()
+            .take_while(move |&&(id, _)| id as usize == i)
+            .map(|&(_, rect)| rect)
+    }
+
+    fn continue_box(&mut self, columns: &[Col], first: &Col, y: f32, bottom: f32, width: f32) {
+        let index = self.boxes.len() as u32;
+        let at = columns.partition_point(|c| c.start <= first.start);
+        for c in &columns[at..] {
+            if c.start + SLACK >= bottom {
+                break;
+            }
+            let h = c.end.min(bottom) - c.start;
+            if h > 0.0 {
+                self.continuations
+                    .push((index, Rect::new(c.dx - first.dx, c.start + c.dy - y, width, h)));
+            }
+        }
+    }
+}
+
 impl Walk<'_> {
     /// Where box `child` of `node`, at `rect` as laid out in one column, goes in the columns being read out.
-    pub(crate) fn place_in_columns(&self, node: crate::flow::NodeId, child: crate::flow::NodeId, rect: Rect) -> Placed {
+    pub(crate) fn place_in_columns(
+        &mut self,
+        node: crate::flow::NodeId,
+        child: crate::flow::NodeId,
+        rect: Rect,
+    ) -> Placed {
         let Some(c) = self.cols else {
             return Placed {
                 rect,
@@ -58,13 +96,35 @@ impl Walk<'_> {
         // Text alone in a box is the box's own, not a child's: its lines are what's broken.
         let breaks = match boxes.kind(child) {
             Kind::Text(_) => false,
-            Kind::TextBox(..) => true,
+            Kind::TextBox(..) | Kind::Element(_) => boxes.style(child).position != crate::flow::Position::Fixed,
             _ => !boxes.kids_of(child).is_empty(),
         };
         let broken = breaks && rect.bottom() - c.y > col.end + SLACK;
         if broken {
+            if matches!(boxes.kind(child), Kind::Element(_) | Kind::TextBox(..)) {
+                self.out
+                    .continue_box(&plan.columns, col, moved.y - c.y, rect.bottom() - c.y, rect.w);
+            }
             Placed {
                 rect: Rect::new(moved.x, moved.y, moved.w, (col.end - (rect.y - c.y)).max(0.0)),
+                origin: (rect.x, rect.y),
+                cols: Some(c),
+            }
+        } else if breaks
+            && col.end.is_finite()
+            && !boxes.kids_of(child).is_empty()
+            && matches!(
+                boxes.style(child).display,
+                crate::flow::Display::Block | crate::flow::Display::FlowRoot
+            )
+            && boxes.style(child).overflow.y == crate::flow::Overflow::Visible
+            && boxes.multicol(child).is_none()
+            && !boxes.style(child).contain.contains(crate::flow::Contain::BLOCK_SIZE)
+        {
+            // Floats and overflowing children may reach a later column even if
+            // their parent has no height at all. Keep their flow coordinates.
+            Placed {
+                rect: moved,
                 origin: (rect.x, rect.y),
                 cols: Some(c),
             }

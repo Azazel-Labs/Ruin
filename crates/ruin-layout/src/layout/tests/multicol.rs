@@ -42,6 +42,78 @@ impl Page {
 const BLOCKS: &str = r#"<div id="m"><div id="a"></div><div id="b"></div><div id="c"></div></div>"#;
 
 #[test]
+fn tall_items_continue_through_columns_in_both_directions() {
+    for display in ["block", "grid", "flex"] {
+        for (direction, x, dx) in [("ltr", 0.0, 110.0), ("rtl", 220.0, -110.0)] {
+            let p = multicol(
+                "<div id='m'><div id='outer'><div id='a'></div></div><div id='b'></div></div>",
+                &format!("#m {{ width: 320px; height: 40px; columns: 3; column-gap: 10px; direction: {direction}; column-fill: auto }}
+                    #outer {{ display: {display} }} #a {{ width: 100%; height: 95px }} #b {{ height: 15px }}"),
+            );
+            for id in ["a", "outer"] {
+                let b = p.by_id(id);
+                assert!(
+                    at(b.rect, x, 0.0, 100.0, 40.0),
+                    "{display} {direction} {id} {:?}",
+                    b.rect
+                );
+                let index = p.result.box_index(b.node).unwrap();
+                let parts = p.result.continuations(index).collect::<Vec<_>>();
+                assert_eq!(parts.len(), 2, "{display} {direction} {id}");
+                assert!(at(parts[0], dx, 0.0, 100.0, 40.0));
+                assert!(at(parts[1], 2.0 * dx, 0.0, 100.0, 15.0));
+            }
+            assert!(at(p.by_id("b").rect, x + 2.0 * dx, 15.0, 100.0, 15.0));
+        }
+    }
+}
+
+#[test]
+fn columns_keep_images_scroll_areas_and_size_contained_boxes_whole() {
+    for child in [
+        "<img id='a'>",
+        "<div id='a' style='overflow: auto'></div>",
+        "<div id='a' style='contain: size'></div>",
+    ] {
+        let p = multicol(
+            &format!("<div id='m'>{child}</div>"),
+            "#m { width: 210px; height: 40px; columns: 2; column-gap: 10px } #a { display: block; width: 100px; height: 80px }",
+        );
+        assert!(close(p.by_id("a").rect.h, 80.0));
+        assert!(!p.result.has_continuations());
+    }
+}
+
+#[test]
+fn tall_children_can_continue_past_a_zero_height_parent() {
+    for kind in ["float: left", "position: absolute; top: 0", "display: block"] {
+        let p = multicol(
+            "<div id='m'><div id='wrapper'><div id='a'></div></div></div>",
+            &format!(
+                "#m {{ width: 210px; height: 40px; columns: 2; column-gap: 10px; column-fill: auto }}
+                 #wrapper {{ height: 0; position: relative }}
+                 #a {{ width: 90px; height: 70px; {kind} }}"
+            ),
+        );
+        let index = p.result.box_index(p.by_id("a").node).unwrap();
+        let parts = p.result.continuations(index).collect::<Vec<_>>();
+        assert_eq!(parts.len(), 1, "{kind}");
+        assert!(at(parts[0], 110.0, 0.0, 90.0, 30.0), "{kind} {parts:?}");
+        assert_eq!(p.by_id("wrapper").rect.h, 0.0);
+    }
+}
+
+#[test]
+fn a_trailing_flex_item_margin_does_not_take_an_empty_column() {
+    let p = multicol(
+        "<div id='m'><div id='f'><div id='a'></div></div><div id='b'></div></div>",
+        "#m { width: 210px; height: 40px; columns: 2; column-gap: 10px; column-fill: auto }
+         #f { display: flex } #a { height: 20px; margin-bottom: 60px } #b { height: 40px }",
+    );
+    assert!(at(p.by_id("b").rect, 110.0, 0.0, 100.0, 40.0));
+}
+
+#[test]
 fn blocks_are_balanced_across_the_columns() {
     let p = multicol(
         BLOCKS,
