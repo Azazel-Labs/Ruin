@@ -946,7 +946,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   character the first family of `font-family` lacks comes from the next one that has it.
   Ruby (`<ruby>` with `<rt>`, or `display: ruby` and `ruby-text`) sets annotations over their bases, or under them with
   `ruby-position: under`; `ruby-align` places or spreads the text of each column, and `ruby-merge` lays a ruby's
-  annotations out side by side over all its bases. A ruby stays on one line.
+  annotations out side by side over all its bases. A ruby stays on one line. For simple text, the annotation
+  fits in the space `line-height` leaves above or below the letters, adding height only when needed.
   `text-box` (with its `text-box-trim` and `text-box-edge` longhands) trims a block's first and last lines to its
   text's edges: `text-box: trim-both cap alphabetic` makes a button's padding measure from its label's capitals to
   its baseline, so the label sits centered without hand nudging. Every `text-edge` keyword works, with cap and x

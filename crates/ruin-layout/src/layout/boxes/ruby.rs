@@ -227,19 +227,35 @@ impl<M: Measure> View<'_, M> {
         let descent = bases()
             .map(|i| tall(i) - items[i].margin.top - laid[i].1)
             .fold(0.0, f32::max);
-        let height = over + ascent + descent + under;
+        // CSS Ruby §3.6: the line height already includes leading. An annotation sits against its
+        // base's font box, adding height only for the part that doesn't fit in that space.
+        let mut above = ascent;
+        let mut below = descent;
+        for i in bases() {
+            let kind = self.boxes.kind(items[i].k);
+            if self.node(items[i].k).len != 0 || !matches!(kind, Kind::Text(_) | Kind::TextBox(..)) {
+                above = 0.0;
+                below = 0.0;
+                break;
+            }
+            let (a, b) = self.measure.ruby_leading(kind, laid[i].0.height, laid[i].1);
+            above = above.min(a);
+            below = below.min(b);
+        }
+        let extra = (over - above).max(0.0);
+        let height = extra + ascent + descent + (under - below).max(0.0);
         if perform {
             for c in &columns {
                 let rows = [
                     (c.over, None),
-                    (c.base, Some(over + ascent)),
-                    (c.under, Some(over + ascent + descent)),
+                    (c.base, Some(extra + ascent)),
+                    (c.under, Some(extra + ascent + descent - below)),
                 ];
                 for (row, (member, at)) in rows.into_iter().enumerate() {
                     let Some(i) = member else { continue };
                     let item = &items[i];
                     let y = match (row, at) {
-                        (0, _) => over - tall(i),
+                        (0, _) => extra + above - tall(i),
                         (1, Some(baseline)) => baseline - item.margin.top - laid[i].1,
                         (_, at) => at.unwrap_or(0.0),
                     };
@@ -265,7 +281,7 @@ impl<M: Measure> View<'_, M> {
             width: inputs.known_dimensions.width.unwrap_or(width + across),
             height: inputs.known_dimensions.height.unwrap_or(height + down),
         };
-        let baseline = (heights_needed && bases().next().is_some()).then_some(top + over + ascent);
+        let baseline = (heights_needed && bases().next().is_some()).then_some(top + extra + ascent);
         LayoutOutput::from_sizes_and_baselines(
             size,
             Baselines {

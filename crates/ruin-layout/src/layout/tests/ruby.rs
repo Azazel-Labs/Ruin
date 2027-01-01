@@ -28,6 +28,15 @@ impl Page {
         (x + glyphs[0].x, x + last.x + last.advance)
     }
 
+    fn font_edges(&self, s: &str) -> (f32, f32) {
+        let g = self.text(s).paragraph.glyphs[0];
+        let mut engine = TextEngine::new();
+        let face = engine.choose(&[], 400, crate::style::computed::FontStyle::Normal);
+        let (ascent, descent, _) = engine.metrics(face.font);
+        let baseline = self.baseline(s);
+        (baseline - ascent * g.size, baseline + descent * g.size)
+    }
+
     /// Text `s`'s first baseline in the page.
     fn baseline(&self, s: &str) -> f32 {
         let t = self.text(s);
@@ -47,8 +56,8 @@ fn an_annotation_sits_over_its_base_and_shares_its_width() {
     assert!(close(r.w, t.w), "{r:?} {t:?}");
     assert!(close(base.w, t.w), "{base:?} {t:?}");
     assert!(close(t.x, r.x) && close(t.y, r.y), "{t:?} in {r:?}");
-    assert!(close(base.y, t.bottom()), "{base:?} under {t:?}");
-    assert!(close(r.h, t.h + base.h), "{r:?}");
+    assert!(close(p.font_edges("ab").0, t.bottom()), "{base:?} under {t:?}");
+    assert!(close(r.bottom(), base.bottom()), "{r:?}");
     // At half the size.
     let (b0, b1) = p.ink("ab");
     let (t0, t1) = p.ink("annotation");
@@ -79,8 +88,41 @@ fn under_puts_the_annotation_below() {
     );
     let (r, t, base) = (p.by_id("r").rect, p.by_id("t").rect, p.text("ab").rect);
     assert!(close(base.y, r.y), "{base:?} in {r:?}");
-    assert!(close(t.y, base.bottom()), "{t:?} under {base:?}");
+    assert!(close(t.y, p.font_edges("ab").1), "{t:?} under {base:?}");
     assert!(close(r.bottom(), t.bottom()), "{t:?} in {r:?}");
+}
+
+#[test]
+fn annotations_fit_in_the_lines_leading_on_either_side() {
+    for side in ["over", "under"] {
+        let p = page(
+            "<div id='p'><ruby id='r'>ab<rt id='t'>x</rt></ruby></div>",
+            &format!("{CSS} #p {{ line-height: 5 }} ruby {{ ruby-position: {side} }}"),
+            fixed(500.0, 300.0),
+        );
+        let (r, t) = (p.by_id("r").rect, p.by_id("t").rect);
+        assert!(close(r.h, 80.0) && close(p.by_id("p").rect.h, 80.0));
+        let (top, bottom) = p.font_edges("ab");
+        if side == "over" {
+            assert!(close(t.bottom(), top) && t.y > r.y);
+        } else {
+            assert!(close(t.y, bottom) && t.bottom() < r.bottom());
+        }
+    }
+}
+
+#[test]
+fn inline_boxes_use_the_whole_base_height() {
+    let p = page(
+        "<div id='p'><ruby id='r'><span></span><rt id='t'><i></i></rt></ruby></div>",
+        &format!(
+            "{CSS} span,i {{ display: inline-block; vertical-align: top; width: 25px }}
+            span {{ height: 75px }} i {{ height: 25px }} ruby {{ ruby-position: under }}"
+        ),
+        fixed(500.0, 300.0),
+    );
+    let (r, t) = (p.by_id("r").rect, p.by_id("t").rect);
+    assert!(close(r.h, 100.0) && close(t.y, r.y + 75.0), "{r:?} {t:?}");
 }
 
 #[test]

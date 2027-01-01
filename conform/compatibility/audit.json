@@ -1744,7 +1744,7 @@
         "ruby-merge"
       ],
       "status": "subset",
-      "note": "One level of annotation over and one under each base, with no rtc or base containers: alternate puts each annotation on its own side, and inter-character (vertical annotations) is unsupported. ruby-merge: auto merges a ruby's annotations when one is wider than its base. A ruby stays on one line, its annotations making the line taller. See design.md Status.",
+      "note": "One level of annotation over and one under each base, with no rtc or base containers: alternate puts each annotation on its own side, and inter-character (vertical annotations) is unsupported. ruby-merge: auto merges a ruby's annotations when one is wider than its base. A ruby stays on one line. Annotations use available leading on single-run text bases and add their full height on more complex ones. See design.md Status.",
       "evidence": "crates/ruin-layout/src/layout/boxes/ruby.rs"
     },
     {

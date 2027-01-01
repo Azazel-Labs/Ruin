@@ -3257,8 +3257,9 @@ differences, not a claim of complete browser compatibility. The
   operator's limits; and an operator with scripts on it keeps an operator's space around it. A hyphen in an `mo` is
   drawn as a minus sign, as Firefox does. Padding after a slanted letter covers its lean, where MathML Core adds
   the two.
-- **Ruby:** a ruby is one inline box, never broken across lines, and its annotations make its line taller rather
-  than overhanging the text around it. There's one level of annotation over and one under each base: no `rtc`
+- **Ruby:** a ruby is one inline box, never broken across lines. Annotations use the leading above and below
+  single-run text bases, adding height only where they don't fit. For bases with inline boxes or mixed runs,
+  annotations still add their full height. There's one level of annotation over and one under each base: no `rtc`
   (or `display: ruby-text-container`), `ruby-base` and `ruby-base-container` boxes, so `alternate` puts every
   annotation on its own side, and `inter-character` (vertical annotations) is unsupported. `ruby-merge: auto` merges
   a ruby's annotations when any one is wider than its base, and a merged row is placed by `ruby-align` as a whole,

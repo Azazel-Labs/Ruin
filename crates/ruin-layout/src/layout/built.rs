@@ -1211,6 +1211,24 @@ impl boxes::Measure for Measurer<'_> {
         }
     }
 
+    fn ruby_leading(&mut self, kind: Kind, height: f32, baseline: f32) -> (f32, f32) {
+        let Some((leaf, engine)) = self.of(kind) else {
+            return (0.0, 0.0);
+        };
+        let [run] = &leaf.content.runs[..] else {
+            return (0.0, 0.0);
+        };
+        let (ascent, descent, normal) = engine.metrics(run.font);
+        // A taller box may have padding, an explicit height or more than one line.
+        if (height - run.line_height.unwrap_or(normal * run.size)).abs() > 0.01 {
+            return (0.0, 0.0);
+        }
+        (
+            (baseline - ascent * run.size).max(0.0),
+            (height - baseline - descent * run.size).max(0.0),
+        )
+    }
+
     fn line_height(&mut self, kind: Kind) -> f32 {
         let Some((leaf, engine)) = self.of(kind) else {
             return 0.0;

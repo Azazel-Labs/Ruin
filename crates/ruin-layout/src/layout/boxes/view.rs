@@ -240,6 +240,9 @@ pub(crate) trait Measure {
     /// How tall leaf `kind`'s lines are, but for what's taller in them: the first of its text's.
     fn line_height(&mut self, kind: Kind) -> f32;
 
+    /// Space above and below the font in a simple ruby base that an annotation can use.
+    fn ruby_leading(&mut self, kind: Kind, height: f32, baseline: f32) -> (f32, f32);
+
     /// The byte offsets in leaf `kind`'s text of the floats and positioned boxes in it, which are its last children,
     /// in order, each with [`BLOCK_LEVEL`](crate::layout::BLOCK_LEVEL) set for a positioned box that was a block.
     fn floats(&mut self, kind: Kind) -> Option<std::sync::Arc<[u32]>>;
