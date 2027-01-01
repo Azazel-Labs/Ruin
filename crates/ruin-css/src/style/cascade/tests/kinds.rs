@@ -22,6 +22,29 @@ fn single_rules_stay_with_their_names_and_later_rules_keep_source_order() {
 }
 
 #[test]
+fn a_widgets_rules_share_one_allocation_after_the_first_spill() {
+    let mut entries = Few::default();
+    let rule = |rule| Entry {
+        sheet: 0,
+        rule,
+        selector: 0,
+        key: (1, 1, rule),
+    };
+    add_named(&mut entries, rule(0));
+    add_named(&mut entries, rule(1));
+    let capacity = |entries: &Few<Entry>| match entries {
+        Few::Many(rules) => rules.capacity(),
+        _ => panic!("more than one rule"),
+    };
+    let room = capacity(&entries);
+    for i in 2..4 {
+        add_named(&mut entries, rule(i));
+        assert_eq!(capacity(&entries), room);
+    }
+    assert!(entries.iter().enumerate().all(|(i, e)| e.rule as usize == i));
+}
+
+#[test]
 fn inherited_changes_do_not_reuse_the_previous_occupants_rules() {
     let html = "<div id='parent'><p id='child'></p></div>";
     let mut d = doc(html, ".changed { color: red } p { width: 20px }");

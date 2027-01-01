@@ -59,6 +59,20 @@ struct Entry {
     key: (u8, u32, u32),
 }
 
+/// Keep a single selector with its name. When another follows, start with the same room as
+/// a plain rule list, so a class with normal, hover and active rules allocates only once.
+fn add_named(entries: &mut Few<Entry>, entry: Entry) {
+    match entries {
+        Few::Empty => *entries = Few::One(entry),
+        Few::One(first) => {
+            let mut rules = Vec::with_capacity(4);
+            rules.extend([*first, entry]);
+            *entries = Few::Many(rules);
+        }
+        Few::Many(rules) => rules.push(entry),
+    }
+}
+
 /// Where a matched rule goes among the others: its origin and specificity, then how near its scope's root is.
 type Place = ((u8, u32), std::cmp::Reverse<u32>);
 
@@ -427,8 +441,8 @@ impl RuleIndex {
                     } else {
                         for key in &keys {
                             match *key {
-                                SubjectKey::Id(id) => index.by_id.entry(id).or_default().push(e),
-                                SubjectKey::Class(c) => index.by_class.entry(c).or_default().push(e),
+                                SubjectKey::Id(id) => add_named(index.by_id.entry(id).or_default(), e),
+                                SubjectKey::Class(c) => add_named(index.by_class.entry(c).or_default(), e),
                                 SubjectKey::Tag(t) => index.by_tag.entry(t).or_default().push(e),
                                 SubjectKey::Attr(a) => index.by_attr.entry(a).or_default().push(e),
                             }
