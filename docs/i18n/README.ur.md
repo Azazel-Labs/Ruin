@@ -1,4 +1,4 @@
-<!-- From README.md bbf62fe6a0845d0140e60b0c23b21a84e9d89d3e, 2026-12-31. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 651c4805eb455521b33d26290919225569d222c0, 2027-01-01. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> یہ صفحہ <span dir="ltr">2026-12-31</span> کی [انگریزی README](../../README.md) کا مشینی ترجمہ ہے۔ فرق ہو تو انگریزی متن درست مانا جائے۔ کوئی غلطی نظر آئی؟ [ہمیں بتائیں](https://github.com/Azazel-Labs/Ruin/issues) یا اس صفحے کو خود درست کر دیں۔
+> یہ صفحہ <span dir="ltr">2027-01-01</span> کی [انگریزی README](../../README.md) کا مشینی ترجمہ ہے۔ فرق ہو تو انگریزی متن درست مانا جائے۔ کوئی غلطی نظر آئی؟ [ہمیں بتائیں](https://github.com/Azazel-Labs/Ruin/issues) یا اس صفحے کو خود درست کر دیں۔
 
 <div dir="rtl">
 
@@ -129,7 +129,7 @@
 فون کی ایپس، ٹی وی، ای ریڈر، گھڑیاں، گاڑیاں، ہیڈسیٹ، اسمارٹ چشمے، ہینڈ ہیلڈ کنسول، Stream Deck اور ننھی چیزیں ابھی تک صرف ایمولیٹرز اور سیمولیٹرز میں چلی ہیں، بٹنوں والے فون صرف ایسے براؤزر میں جسے ویسا سیٹ کیا گیا تھا، اور کسی نے ابھی اصلی گیم پیڈ یا Steam Deck نہیں آزمایا۔ آپ کے پاس ہے؟ [بتائیں کیسا رہا](#tried-by-humans)۔
 
 - ✍️ **لکھنے کے تین طریقے، جیسے چاہیں ملائیں۔** اسکرینوں اور مینو کے لیے HTML اور CSS، ڈیبگ پینلز اور ٹولز کے لیے immediate mode، اور ایپس کے لیے retained وِجٹس، جن کا <span dir="ltr">`ui!`</span> میکرو کمپائل کے وقت جانچا جاتا ہے۔
-- 🔗 **مارک اپ جو آپ کے کوڈ کو بلاتا ہے۔** <span dir="ltr">`{{money(gold)}}`</span> وہ دکھاتا ہے جو آپ کا فنکشن جواب دے، اور <span dir="ltr">`data-on-activated="buy(item.id)"`</span> آپ کے ہینڈلر کو بلاتا ہے، Rust، C، C#، Lua، Python، Godot یا کسی اسکرپٹ میں ([کیسے](../../docs/binding.md))۔
+- 🔗 **مارک اپ جو آپ کے کوڈ کو بلاتا ہے۔** <span dir="ltr">`{money(gold)}`</span> ایک قدر دکھاتا ہے، <span dir="ltr">`{if ready}…{/if}`</span> چنتا ہے کہ کیا نظر آئے، اور <span dir="ltr">`on:activated="{buy(item.id)}"`</span> آپ کے ہینڈلر کو بلاتا ہے، Rust، C، C#، Lua، Python، Godot یا کسی اسکرپٹ میں ([کیسے](../../docs/binding.md))۔
 - 📐 **ویب کے اپنے معیارات کے مطابق لے آؤٹ۔** Flexbox، گرڈ، فلوٹ، پوزیشننگ اور سطر کے اندر کا متن، ان ٹیسٹوں پر پرکھا ہوا جو براؤزر بنانے والوں کے مشترکہ ہیں۔ JavaScript کے بغیر چلنے والے 21,317 CSS ٹیسٹوں میں سے Ruin تقریباً تین چوتھائی پاس کرتا ہے ([ان میں کیا کیا ہے](#web-standards))۔
 - ⚡ **تیز، اور ہر فریم میں تیز۔** صرف وہی حصہ دوبارہ اسٹائل، ترتیب یا پینٹ ہوتا ہے جہاں تک تبدیلی پہنچے۔ ٹرانزیشن، کی فریم اور 3D پلٹے GPU کی گھڑی پر چلتے ہیں اور کچھ بھی دوبارہ ترتیب نہیں دینا پڑتا۔ جس فریم میں کچھ نہ ہو اس میں ایک مائیکرو سیکنڈ بھی نہیں لگتا۔
 - 🎮 **گیمز کے لیے بنا۔** Ruin کی اپنی ونڈو [گیم پیڈ پڑھتی ہے](../../docs/guide.md#gamepads-in-the-window)، اور صفحے کھلاڑی کے ہاتھ میں موجود گیم پیڈ کے [بٹن](../../docs/input.md#pictures-of-the-buttons) دکھاتے ہیں۔ بٹی ہوئی اسکرین پر ہر کھلاڑی کو اپنا متن کا کرسر اور آن اسکرین کی بورڈ ملتا ہے، اور <span dir="ltr">`ruin check --deck`</span> ایسا متن ڈھونڈ لیتا ہے جو Steam Deck کے لیے بہت چھوٹا ہو۔ آپ کے انجن میں Ruin آپ کا جاب سسٹم اور آپ کا رینڈرر استعمال کر سکتا ہے۔
@@ -419,8 +419,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" data-value="light">
-<button id="pay" data-on-activated="deal()">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{light}">
+<button id="pay" on:activated="{deal()}">Buy</button>
 ```
 
 </div>
@@ -576,7 +576,7 @@ cargo add ruin --features window,im,widgets
 
 - 🔊 **اسکرین ریڈر۔** ہر صفحہ بتاتا ہے کہ اس پر کیا ہے: نام، کردار، قدریں، جدول، اور ابھی ابھی کیا بدلا۔ ٹیسٹ یہ سب Chrome کے اپنے ایکسیسبیلٹی ٹری میں ڈھونڈتے ہیں، اور دیکھتے ہیں کہ Unity، Unreal اور Bevy کو کیا بتایا جاتا ہے۔ Orca، جو ایک اصلی اسکرین ریڈر ہے، Linux پر Ruin کی ونڈو میں اور Chrome میں صفحے بلند آواز سے پڑھ چکا ہے۔
 - ⌨️ **ماؤس کی ضرورت نہیں۔** Tab، تیر والے بٹن یا گیم پیڈ ایک کنٹرول سے دوسرے پر جاتے ہیں، اور ایک اسکرین بانٹنے والے کھلاڑیوں میں ہر ایک کا اپنا فوکس ہوتا ہے۔
-- 🌍 **آپ کے کھلاڑیوں کی زبانیں۔** صفحے میں <span dir="ltr">`{{t('menu.start')}}`</span> آپ کے کوڈ سے الفاظ مانگتا ہے، اور صفحہ چلتے چلتے زبان بدل لیتا ہے۔ وہی صفحہ دائیں سے بائیں چلتا ہے، سطریں کھڑی ہو سکتی ہیں، اور متن چھوٹا ہو سکتا ہے تاکہ لمبا ترجمہ سما جائے۔ [طریقہ](../../docs/localization.md)
+- 🌍 **آپ کے کھلاڑیوں کی زبانیں۔** صفحے میں <span dir="ltr">`{t('menu.start')}`</span> آپ کے کوڈ سے الفاظ مانگتا ہے، اور صفحہ چلتے چلتے زبان بدل لیتا ہے۔ وہی صفحہ دائیں سے بائیں چلتا ہے، سطریں کھڑی ہو سکتی ہیں، اور متن چھوٹا ہو سکتا ہے تاکہ لمبا ترجمہ سما جائے۔ [طریقہ](../../docs/localization.md)
 - 🎚️ **کھلاڑی کی اپنی سیٹنگز۔** جس نے اپنے سسٹم سے کم حرکت یا زیادہ کنٹراسٹ مانگا ہو، اس کی بات براؤزر کی طرح سنی جاتی ہے: <span dir="ltr">`@media (prefers-reduced-motion: reduce)`</span> Ruin کی ونڈو میں بھی چلتا ہے اور ویب پر بھی۔ ونڈو یہ بھی جانتی ہے کہ وہ متن کس سائز میں چاہتے ہیں۔
 - 🔎 **جاری کرنے سے پہلے ایک جانچ۔** <span dir="ltr">`ruin check --access`</span> بغیر نام کے کنٹرول، بہت مدھم متن اور بہت چھوٹے بٹن ڈھونڈ نکالتا ہے۔
 
@@ -771,19 +771,17 @@ cargo add ruin --features window,im,widgets
 
 ## تیز، اور ناپا ہوا
 
-ہر منظر Ruin، Dear ImGui اور egui میں ایک ہی طرح بنایا جاتا ہے، اور ہر ریلیز کے لیے CI پر ناپا جاتا ہے: ایک فریم کا CPU وقت، GPU کے حوالے کرنے سمیت۔ یہ 25 دسمبر 2026 کے <span dir="ltr">`main`</span> (afa0df68) کے وسطانیے ہیں، GitHub کی ایک Linux مشین (AMD EPYC 9V45) پر، اور جہاں ہارے وہ بھی شامل ہیں:
+ایک فریم پورا بنانے میں کتنا وقت لگتا ہے؟ **CPU موڈ** میں CI ہر ریلیز کے لیے سارے منظر ایک ہی Linux مشین پر چلاتا ہے۔ Ruin اور ThorVG سیدھے CPU پر بناتے ہیں۔ Dear ImGui، egui اور RmlUi اسی CPU پر سافٹ ویئر گرافکس ڈرائیور استعمال کرتے ہیں۔ ThorVG ہاتھ سے رکھا گیا لے آؤٹ بناتا ہے۔ مشین کا CPU ایک ریلیز سے دوسری تک بدل سکتا ہے۔
 
-| منظر | Ruin | Dear ImGui | egui |
-|---|---:|---:|---:|
-| ساکن ڈیش بورڈ | **0.4 µs** | 1,013 µs | 11,507 µs |
-| بٹن پر ماؤس لانا | **16 µs** | 184 µs | 1,300 µs |
-| لمبی فہرست اسکرول کرنا | **10 µs** | 13 µs | 78 µs |
-| گھومتے اسپنرز کا گرڈ | **30 µs** | 36 µs | 92 µs |
-| تھیم بدلنا | **0.9 ms** | 1.0 ms | 20.5 ms |
-| چلتے ہوئے لائیو اعداد | 233 µs | **207 µs** | 4,067 µs |
-| ونڈو کا سائز بدلنا | 1.6 ms | **1.0 ms** | 11.0 ms |
+ہر خانہ مائیکرو سیکنڈ میں تازہ ترین وسطانیہ دکھاتا ہے، اور یہ کہ اس قطار کے تیز ترین وقت کے مقابلے میں کتنا وقت لگا۔ **1× سب سے تیز ہے۔ 2× میں دگنا وقت لگتا ہے۔** فرق بڑھنے کے ساتھ ضرب کے اعداد سبز سے پیلے ہوتے جاتے ہیں۔ نیچے کی لکیر ریلیز در ریلیز اس لائبریری کا حال دکھاتی ہے۔ نیچے جانا یعنی زیادہ تیز۔ ڈیش کا مطلب ہے کہ کوئی نتیجہ نہیں۔
 
-[کارکردگی کی تاریخ](https://azazel-labs.github.io/Ruin/history/) میں ہر مشین پر ہر ریلیز ہے، مرحلہ بہ مرحلہ، اور [<span dir="ltr">`bench/`</span>](../../bench/README.md) سمجھاتا ہے کہ ہر منظر کیسے ناپا جاتا ہے۔
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+
+کوئی ریلیز دیکھنے کے لیے [کارکردگی کی تاریخ](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title) میں **Version** چنیں، یا ایک ہی سیٹ اپ پر ریلیزوں کا موازنہ کرنے کے لیے **Hardware**۔ یہ بھی دیکھیں کہ [ہر منظر کیسے ناپا جاتا ہے](../../bench/README.md#completed-rendering-and-the-software-fallback) اور [فریم تیار کرنے کا CPU وقت](../../bench/README.md#frame-preparation)۔
+
+‏**GPU موڈ جلد آ رہا ہے۔** ہم نے [کارکردگی ناپنے والا Linux پی سی](../../bench/README.md#gpu-mode) ابھی نہیں بنایا۔ فریم کو اپ ڈیٹ کرنے اور اسکرین سے باہر بنانے کا وقت ہم الگ ناپیں گے، اور یہ الگ کہ آپ کو [اسکرین پر](../../bench/README.md#comparing-pages-on-screen) تبدیلی دیکھنے کے لیے کتنا انتظار کرنا پڑتا ہے۔
+
+<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 <a id="web-standards"></a>
 

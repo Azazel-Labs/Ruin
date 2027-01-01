@@ -1,4 +1,4 @@
-<!-- From README.md bbf62fe6a0845d0140e60b0c23b21a84e9d89d3e, 2026-12-31. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 651c4805eb455521b33d26290919225569d222c0, 2027-01-01. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> এই পাতাটি 2026-12-31 তারিখের [ইংরেজি README](../../README.md)-এর যান্ত্রিক অনুবাদ। কোথাও না মিললে ইংরেজিটাই ঠিক বলে ধরতে হবে। ভুল চোখে পড়েছে? [আমাদের জানান](https://github.com/Azazel-Labs/Ruin/issues), কিংবা এই পাতাটি নিজেই শুধরে দিন।
+> এই পাতাটি 2027-01-01 তারিখের [ইংরেজি README](../../README.md)-এর যান্ত্রিক অনুবাদ। কোথাও না মিললে ইংরেজিটাই ঠিক বলে ধরতে হবে। ভুল চোখে পড়েছে? [আমাদের জানান](https://github.com/Azazel-Labs/Ruin/issues), কিংবা এই পাতাটি নিজেই শুধরে দিন।
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -127,7 +127,7 @@ HUD, ডিবাগ প্যানেল, এডিটর আর অ্যা�
 ফোনের অ্যাপ, টিভি, ই-রিডার, ঘড়ি, গাড়ি, হেডসেট, স্মার্ট চশমা, হ্যান্ডহেল্ড কনসোল, Stream Deck আর পুঁচকে জিনিসগুলো এ পর্যন্ত শুধু এমুলেটর আর সিমুলেটরেই চলেছে, বোতামওয়ালা ফোন শুধু তেমন করে সাজানো একটা ব্রাউজারে, আর আসল গেমপ্যাড বা Steam Deck-এ এখনও কেউ চালিয়ে দেখেনি। আপনার কাছে আছে? [কেমন চলল জানান](#tried-by-humans)।
 
 - ✍️ **লেখার তিনটি উপায়, ইচ্ছেমতো মেশান।** স্ক্রিন আর মেনুর জন্য HTML আর CSS, ডিবাগ প্যানেল আর টুলের জন্য immediate mode, আর অ্যাপের জন্য retained উইজেট, যার `ui!` ম্যাক্রো কম্পাইলের সময়েই যাচাই হয়।
-- 🔗 **যে মার্কআপ আপনার কোডকে ডাকে।** `{{money(gold)}}` দেখায় আপনার ফাংশন যা উত্তর দেয়, আর `data-on-activated="buy(item.id)"` ডাকে আপনার হ্যান্ডলারকে, Rust, C, C#, Lua, Python, Godot বা কোনো স্ক্রিপ্টে ([কীভাবে](../../docs/binding.md))।
+- 🔗 **যে মার্কআপ আপনার কোডকে ডাকে।** `{money(gold)}` একটা মান দেখায়, `{if ready}…{/if}` ঠিক করে কী দেখা যাবে, আর `on:activated="{buy(item.id)}"` ডাকে আপনার হ্যান্ডলারকে, Rust, C, C#, Lua, Python, Godot বা কোনো স্ক্রিপ্টে ([কীভাবে](../../docs/binding.md))।
 - 📐 **ওয়েবের নিজের মানদণ্ডে লেআউট।** Flexbox, গ্রিড, ফ্লোট, পজিশনিং আর লাইনের ভেতরের লেখা, ব্রাউজার নির্মাতাদের যৌথ পরীক্ষায় যাচাই করা। JavaScript লাগে না এমন 21,317টি CSS পরীক্ষার প্রায় তিন-চতুর্থাংশ Ruin পাস করে ([সেগুলোতে কী কী আছে](#web-standards))।
 - ⚡ **দ্রুত, আর প্রতিটি ফ্রেমেই দ্রুত।** একটা বদল যেখানে পৌঁছায় শুধু সেখানেই আবার স্টাইল, লেআউট বা আঁকা হয়। ট্রানজিশন, কিফ্রেম আর 3D উল্টানো চলে GPU-র ঘড়িতে, নতুন করে কিছুই সাজাতে হয় না। যে ফ্রেমে কিছু ঘটে না তাতে এক মাইক্রোসেকেন্ডও লাগে না।
 - 🎮 **গেমের জন্য গড়া।** Ruin-এর নিজের জানালা [গেমপ্যাড পড়ে](../../docs/guide.md#gamepads-in-the-window), আর খেলোয়াড়ের হাতে যেটা আছে পাতায় তারই [বোতামগুলো](../../docs/input.md#pictures-of-the-buttons) দেখা যায়। ভাগ করা স্ক্রিনে প্রত্যেক খেলোয়াড় নিজের লেখার কার্সর আর অন-স্ক্রিন কিবোর্ড পায়, আর `ruin check --deck` খুঁজে দেয় কোন লেখা Steam Deck-এর জন্য বেশি ছোট। আপনার ইঞ্জিনে Ruin আপনার জব সিস্টেম আর আপনার রেন্ডারার ব্যবহার করতে পারে।
@@ -395,8 +395,8 @@ Unreal, Unity, Godot, Bevy, macroquad আর Lumina-র জন্য [প্র�
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" data-value="light">
-<button id="pay" data-on-activated="deal()">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{light}">
+<button id="pay" on:activated="{deal()}">Buy</button>
 ```
 
 - **কন্ট্রোলটা Ruin-এর।** `appearance: host(...)` তাকে বলে সেখানে কিছুই না আঁকতে। তবু স্লাইডারের মান সে-ই রাখে, মাউস রাখা, চাপা, ফোকাস, মাউস আর গেমপ্যাড সে-ই সামলায়, আর বোতাম চাপলে গেমকে ডাকে।
@@ -546,7 +546,7 @@ cargo add ruin --features window,im,widgets
 
 - 🔊 **স্ক্রিন রিডার।** প্রতিটি পাতা বলে দেয় তাতে কী আছে: নাম, ভূমিকা, মান, টেবিল, আর এইমাত্র কী বদলাল। পরীক্ষাগুলো Chrome-এর নিজের অ্যাক্সেসিবিলিটি ট্রিতে এর সবকিছু খোঁজে, আর Unity, Unreal ও Bevy-কে কী বলা হয় তা যাচাই করে। Orca, একটা আসল স্ক্রিন রিডার, Linux-এ Ruin-এর জানালায় আর Chrome-এ পাতা জোরে পড়ে শুনিয়েছে।
 - ⌨️ **মাউস লাগে না।** Tab, তীর চিহ্নের বোতাম বা গেমপ্যাড এক কন্ট্রোল থেকে আরেকটায় যায়, আর একই স্ক্রিন ভাগ করে খেলা প্রত্যেক খেলোয়াড়ের নিজের ফোকাস থাকে।
-- 🌍 **আপনার খেলোয়াড়দের ভাষা।** পাতায় `{{t('menu.start')}}` আপনার কোডের কাছে শব্দ চায়, আর পাতা চলতে চলতেই ভাষা বদলায়। একই পাতা ডান থেকে বাঁয়ে চলে, লাইন খাড়া দাঁড়াতে পারে, আর লম্বা অনুবাদ আঁটাতে লেখা ছোট হতে পারে। [কীভাবে](../../docs/localization.md)
+- 🌍 **আপনার খেলোয়াড়দের ভাষা।** পাতায় `{t('menu.start')}` আপনার কোডের কাছে শব্দ চায়, আর পাতা চলতে চলতেই ভাষা বদলায়। একই পাতা ডান থেকে বাঁয়ে চলে, লাইন খাড়া দাঁড়াতে পারে, আর লম্বা অনুবাদ আঁটাতে লেখা ছোট হতে পারে। [কীভাবে](../../docs/localization.md)
 - 🎚️ **খেলোয়াড়ের নিজের সেটিংস।** যিনি সিস্টেমকে কম নড়াচড়া বা বেশি কনট্রাস্ট দিতে বলেছেন, তাঁর কথা ব্রাউজারের মতোই শোনা হয়: `@media (prefers-reduced-motion: reduce)` Ruin-এর জানালায় আর ওয়েবে কাজ করে। তিনি কত বড় লেখা চান, জানালা সেটাও জানে।
 - 🔎 **ছাড়ার আগে একবার যাচাই।** `ruin check --access` খুঁজে বের করে নামহীন কন্ট্রোল, খুব ফিকে লেখা আর খুব ছোট বোতাম।
 
@@ -741,19 +741,17 @@ cargo add ruin --features window,im,widgets
 
 ## দ্রুত, আর মেপে দেখা
 
-প্রতিটি দৃশ্য Ruin, Dear ImGui আর egui-তে একইভাবে বানানো হয়, আর প্রতিটি রিলিজে CI-তে মাপা হয়: এক ফ্রেমের CPU সময়, GPU-র হাতে তুলে দেওয়া সমেত। নিচে 25 ডিসেম্বর 2026 তারিখের `main`-এর (afa0df68) মধ্যমা, GitHub-এর একটা Linux মেশিনে (AMD EPYC 9V45), যেগুলোতে হেরেছি সেগুলোও আছে:
+একটা ফ্রেম পুরো আঁকতে কত সময় লাগে? **CPU মোডে** প্রতিটি রিলিজে CI সব দৃশ্য একটাই Linux মেশিনে চালায়। Ruin আর ThorVG সরাসরি CPU-তে আঁকে। Dear ImGui, egui আর RmlUi সেই CPU-তে সফটওয়্যার গ্রাফিক্স ড্রাইভার ব্যবহার করে। ThorVG হাতে বসানো একটা লেআউট আঁকে। এক রিলিজ থেকে আরেক রিলিজে মেশিনের CPU বদলাতে পারে।
 
-| দৃশ্য | Ruin | Dear ImGui | egui |
-|---|---:|---:|---:|
-| চুপচাপ ড্যাশবোর্ড | **0.4 µs** | 1,013 µs | 11,507 µs |
-| একটা বোতামে মাউস রাখা | **16 µs** | 184 µs | 1,300 µs |
-| লম্বা তালিকা স্ক্রল করা | **10 µs** | 13 µs | 78 µs |
-| ঘুরতে থাকা স্পিনারের গ্রিড | **30 µs** | 36 µs | 92 µs |
-| থিম বদলানো | **0.9 ms** | 1.0 ms | 20.5 ms |
-| চলতে থাকা লাইভ সংখ্যা | 233 µs | **207 µs** | 4,067 µs |
-| জানালার মাপ বদলানো | 1.6 ms | **1.0 ms** | 11.0 ms |
+প্রতিটি ঘরে আছে মাইক্রোসেকেন্ডে সর্বশেষ মধ্যমা, আর সেই সারির সবচেয়ে দ্রুত সময়ের তুলনায় কত সময় লেগেছে। **1× সবচেয়ে দ্রুত। 2× মানে দ্বিগুণ সময়।** ব্যবধান যত বাড়ে, গুণকের রং তত সবুজ থেকে হলুদ হয়। নিচের রেখাটা রিলিজের পর রিলিজ ধরে সেই লাইব্রেরির গতিপথ দেখায়। নিচে নামা মানে আরও দ্রুত। ড্যাশ মানে কোনো ফলাফল নেই।
 
-[পারফরম্যান্সের ইতিহাসে](https://azazel-labs.github.io/Ruin/history/) প্রতিটি মেশিনে প্রতিটি রিলিজ আছে, ধাপে ধাপে, আর [`bench/`](../../bench/README.md) বুঝিয়ে দেয় প্রতিটি দৃশ্য কীভাবে মাপা হয়।
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+
+কোনো রিলিজ খুঁজতে [পারফরম্যান্সের ইতিহাসে](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title) **Version** বাছুন, কিংবা একই সেটআপে রিলিজগুলোর তুলনা করতে **Hardware**। আরও দেখুন [প্রতিটি দৃশ্য কীভাবে মাপা হয়](../../bench/README.md#completed-rendering-and-the-software-fallback) আর [একটা ফ্রেম তৈরি করার CPU সময়](../../bench/README.md#frame-preparation)।
+
+**GPU মোড শিগগিরই আসছে।** আমরা এখনও [প্রোফাইলিংয়ের Linux পিসিটা](../../bench/README.md#gpu-mode) বানাইনি। একটা ফ্রেম আপডেট করে পর্দার বাইরে আঁকার সময় আমরা আলাদা মাপব, আর [পর্দায়](../../bench/README.md#comparing-pages-on-screen) কোনো বদল দেখতে আপনাকে কতক্ষণ অপেক্ষা করতে হয় সেটা আলাদা।
+
+<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 <a id="web-standards"></a>
 

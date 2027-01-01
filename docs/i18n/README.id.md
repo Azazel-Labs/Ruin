@@ -1,4 +1,4 @@
-<!-- From README.md bbf62fe6a0845d0140e60b0c23b21a84e9d89d3e, 2026-12-31. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 651c4805eb455521b33d26290919225569d222c0, 2027-01-01. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> Halaman ini adalah terjemahan mesin dari [README berbahasa Inggris](../../README.md) tanggal 2026-12-31. Jika berbeda, versi bahasa Inggris yang benar. Menemukan kesalahan? [Beri tahu kami](https://github.com/Azazel-Labs/Ruin/issues) atau perbaiki halaman ini.
+> Halaman ini adalah terjemahan mesin dari [README berbahasa Inggris](../../README.md) tanggal 2027-01-01. Jika berbeda, versi bahasa Inggris yang benar. Menemukan kesalahan? [Beri tahu kami](https://github.com/Azazel-Labs/Ruin/issues) atau perbaiki halaman ini.
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -127,7 +127,7 @@ Satu sistem UI untuk HUD, panel debug, editor, dan aplikasimu, di mana pun kamu 
 Aplikasi ponsel, TV, e-reader, jam tangan, mobil, headset, kacamata pintar, konsol genggam, Stream Deck, dan yang mungil-mungil sejauh ini baru berjalan di emulator dan simulator, ponsel bertombol baru di browser yang diatur seperti ponsel itu, dan belum ada yang mencoba gamepad sungguhan atau Steam Deck. Kamu punya? [Ceritakan hasilnya](#tried-by-humans).
 
 - ✍️ **Tiga cara menulis, campur sesukamu.** HTML dan CSS untuk layar dan menu, mode langsung untuk panel debug dan alat bantu, widget yang menetap untuk aplikasi, dengan makro `ui!` yang diperiksa saat kompilasi.
-- 🔗 **Markup yang memanggil kodemu.** `{{money(gold)}}` menampilkan jawaban fungsimu dan `data-on-activated="buy(item.id)"` memanggil handler-mu, di Rust, C, C#, Lua, Python, Godot, atau skrip ([caranya](../../docs/binding.md)).
+- 🔗 **Markup yang memanggil kodemu.** `{money(gold)}` menampilkan sebuah nilai, `{if ready}…{/if}` memilih apa yang muncul, dan `on:activated="{buy(item.id)}"` memanggil handler-mu, di Rust, C, C#, Lua, Python, Godot, atau skrip ([caranya](../../docs/binding.md)).
 - 📐 **Tata letak menurut standar web sendiri.** Flexbox, grid, float, pemosisian, dan teks inline, diperiksa dengan tes yang dipakai bersama oleh para pembuat browser. Ruin lulus hampir tiga perempat dari 21.317 tes CSS yang tidak butuh JavaScript ([apa saja isinya](#web-standards)).
 - ⚡ **Cepat, dan cepat di setiap frame.** Gaya, tata letak, dan penggambaran hanya dikerjakan ulang di tempat yang terkena perubahan. Transisi, keyframe, dan pembalikan 3D berjalan mengikuti jam GPU tanpa tata letak ulang sama sekali. Frame yang tidak mengubah apa pun memakan kurang dari satu mikrodetik.
 - 🎮 **Dibuat untuk game.** Jendela Ruin sendiri [membaca gamepad](../../docs/guide.md#gamepads-in-the-window), dan halaman menampilkan [tombol](../../docs/input.md#pictures-of-the-buttons) dari gamepad yang sedang dipegang pemain. Di layar terbagi, setiap pemain punya kursor teks dan papan ketik di layar sendiri, dan `ruin check --deck` menemukan teks yang terlalu kecil untuk Steam Deck. Di engine-mu, Ruin bisa memakai sistem job dan renderer milikmu.
@@ -395,8 +395,8 @@ Tuas dan tombol itu adalah mesh Unreal sendiri, dengan cahaya dan bayangan Unrea
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" data-value="light">
-<button id="pay" data-on-activated="deal()">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{light}">
+<button id="pay" on:activated="{deal()}">Buy</button>
 ```
 
 - **Ruin memegang kontrolnya.** `appearance: host(...)` memberitahunya supaya tidak menggambar apa pun di sana. Ruin tetap menyimpan nilai slider, menangani hover, penekanan, fokus, mouse, dan gamepad, serta memanggil game saat tombolnya ditekan.
@@ -546,7 +546,7 @@ Menu yang tidak bisa dibaca, dijangkau, atau didengar seseorang adalah pintu yan
 
 - 🔊 **Pembaca layar.** Setiap halaman mengatakan apa isinya: nama, peran, nilai, tabel, dan apa yang baru saja berubah. Tes mencari semuanya di pohon aksesibilitas milik Chrome sendiri, dan memeriksa apa yang diberitahukan kepada Unity, Unreal, dan Bevy. Orca, pembaca layar sungguhan, sudah membacakan halaman di jendela Ruin di Linux dan di Chrome.
 - ⌨️ **Tidak perlu mouse.** Tab, tombol panah, atau gamepad berpindah dari kontrol ke kontrol, dan pemain yang berbagi layar masing-masing punya fokusnya sendiri.
-- 🌍 **Bahasa para pemainmu.** `{{t('menu.start')}}` di halaman meminta kata-katanya dari kodemu, dan halaman berganti bahasa selagi berjalan. Halaman yang sama bisa dari kanan ke kiri, barisnya bisa tegak, dan teksnya bisa mengecil supaya terjemahan yang lebih panjang muat. [Caranya](../../docs/localization.md)
+- 🌍 **Bahasa para pemainmu.** `{t('menu.start')}` di halaman meminta kata-katanya dari kodemu, dan halaman berganti bahasa selagi berjalan. Halaman yang sama bisa dari kanan ke kiri, barisnya bisa tegak, dan teksnya bisa mengecil supaya terjemahan yang lebih panjang muat. [Caranya](../../docs/localization.md)
 - 🎚️ **Pengaturan pemain sendiri.** Orang yang meminta sistemnya mengurangi gerakan atau menambah kontras didengarkan, seperti di browser: `@media (prefers-reduced-motion: reduce)` berfungsi di jendela Ruin dan di web. Jendelanya juga tahu ukuran teks yang mereka mau.
 - 🔎 **Pemeriksaan sebelum rilis.** `ruin check --access` menemukan kontrol tanpa nama, teks yang terlalu pudar, dan tombol yang terlalu kecil.
 
@@ -741,19 +741,17 @@ Satu penilaian per akun untuk setiap tempat, yang terbaru, dan berlaku enam bula
 
 ## Cepat, dan terukur
 
-Setiap adegan dibuat sama persis di Ruin, Dear ImGui, dan egui, lalu diukur di CI pada setiap rilis: waktu CPU untuk satu frame, termasuk penyerahannya ke GPU. Di bawah ini adalah median untuk `main` pada 25 Desember 2026 (afa0df68), di runner Linux yang disediakan GitHub (AMD EPYC 9V45), termasuk yang kalah:
+Berapa lama sampai satu frame selesai digambar? Dalam **mode CPU**, CI menjalankan semua adegan di satu mesin Linux yang sama untuk setiap rilis. Ruin dan ThorVG menggambar langsung di CPU. Dear ImGui, egui, dan RmlUi memakai driver grafis perangkat lunak di CPU itu. ThorVG menggambar tata letak yang ditempatkan dengan tangan. CPU runner bisa berganti dari rilis ke rilis.
 
-| Adegan | Ruin | Dear ImGui | egui |
-|---|---:|---:|---:|
-| Dasbor diam | **0.4 µs** | 1,013 µs | 11,507 µs |
-| Hover pada tombol | **16 µs** | 184 µs | 1,300 µs |
-| Menggulir daftar panjang | **10 µs** | 13 µs | 78 µs |
-| Kisi spinner beranimasi | **30 µs** | 36 µs | 92 µs |
-| Berganti tema | **0.9 ms** | 1.0 ms | 20.5 ms |
-| Angka yang terus berubah | 233 µs | **207 µs** | 4,067 µs |
-| Mengubah ukuran jendela | 1.6 ms | **1.0 ms** | 11.0 ms |
+Setiap sel menampilkan median terbaru dalam mikrodetik dan berapa lama waktunya dibandingkan dengan yang tercepat di baris itu. **1× paling cepat. 2× butuh waktu dua kali lipat.** Warna angka pengalinya berubah dari hijau ke kuning seiring melebarnya selisih. Garis di bawahnya mengikuti pustaka itu dari rilis ke rilis. Turun berarti lebih cepat. Tanda hubung berarti tidak ada hasil.
 
-[Riwayat kinerja](https://azazel-labs.github.io/Ruin/history/) memuat setiap rilis di setiap runner dengan semua fasenya, dan [`bench/`](../../bench/README.md) menjelaskan bagaimana setiap adegan diukur.
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+
+Pilih **Version** di [riwayat kinerja](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title) untuk mencari sebuah rilis, atau **Hardware** untuk membandingkan rilis di satu konfigurasi. Lihat juga [bagaimana setiap adegan diukur](../../bench/README.md#completed-rendering-and-the-software-fallback) dan [waktu CPU untuk menyiapkan satu frame](../../bench/README.md#frame-preparation).
+
+**Mode GPU segera hadir.** Kami belum merakit [PC Linux untuk profiling](../../bench/README.md#gpu-mode). Waktu untuk memperbarui dan menggambar satu frame di luar layar akan kami ukur terpisah dari berapa lama kamu menunggu sampai melihat perubahan [di layar](../../bench/README.md#comparing-pages-on-screen).
+
+<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 <a id="web-standards"></a>
 

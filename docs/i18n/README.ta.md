@@ -1,4 +1,4 @@
-<!-- From README.md bbf62fe6a0845d0140e60b0c23b21a84e9d89d3e, 2026-12-31. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 651c4805eb455521b33d26290919225569d222c0, 2027-01-01. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> இந்தப் பக்கம் 2026-12-31 தேதியிட்ட [ஆங்கில README](../../README.md)-இன் இயந்திர மொழிபெயர்ப்பு. வேறுபாடு இருந்தால் ஆங்கிலப் பதிப்பே சரியானது. பிழை ஏதும் கண்டீர்களா? [எங்களுக்குத் தெரிவியுங்கள்](https://github.com/Azazel-Labs/Ruin/issues) அல்லது இந்தப் பக்கத்தை நீங்களே திருத்துங்கள்.
+> இந்தப் பக்கம் 2027-01-01 தேதியிட்ட [ஆங்கில README](../../README.md)-இன் இயந்திர மொழிபெயர்ப்பு. வேறுபாடு இருந்தால் ஆங்கிலப் பதிப்பே சரியானது. பிழை ஏதும் கண்டீர்களா? [எங்களுக்குத் தெரிவியுங்கள்](https://github.com/Azazel-Labs/Ruin/issues) அல்லது இந்தப் பக்கத்தை நீங்களே திருத்துங்கள்.
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -127,7 +127,7 @@ HUD, டீபக் பேனல்கள், எடிட்டர், ஆப�
 ஃபோன் ஆப்கள், டிவிகள், மின்-வாசிப்பான்கள், கடிகாரங்கள், கார்கள், ஹெட்செட்கள், ஸ்மார்ட் கண்ணாடிகள், கையடக்க கன்சோல்கள், Stream Deck, குட்டிப் பொருட்கள் எல்லாம் இதுவரை எமுலேட்டர்களிலும் சிமுலேட்டர்களிலும் மட்டுமே ஓடியுள்ளன; பட்டன் ஃபோன்கள் அவற்றைப் போல் அமைத்த பிரவுசரில் மட்டுமே; உண்மையான கேம்பேடையோ Steam Deck-ஐயோ இன்னும் யாரும் முயன்று பார்க்கவில்லை. உங்களிடம் இருக்கிறதா? [எப்படி இருந்தது என்று சொல்லுங்கள்](#tried-by-humans).
 
 - ✍️ **எழுத மூன்று வழிகள், விரும்பியபடி கலக்கலாம்.** திரைகளுக்கும் மெனுக்களுக்கும் HTML, CSS; டீபக் பேனல்களுக்கும் கருவிகளுக்கும் immediate mode; ஆப்களுக்கு, கம்பைலின்போதே சரிபார்க்கப்படும் `ui!` மேக்ரோவோடு retained விட்ஜெட்கள்.
-- 🔗 **உங்கள் கோடை அழைக்கும் மார்க்அப்.** `{{money(gold)}}` உங்கள் ஃபங்ஷன் தரும் பதிலைக் காட்டும், `data-on-activated="buy(item.id)"` உங்கள் ஹேண்ட்லரை அழைக்கும், Rust, C, C#, Lua, Python, Godot அல்லது ஒரு ஸ்கிரிப்டில் ([எப்படி](../../docs/binding.md)).
+- 🔗 **உங்கள் கோடை அழைக்கும் மார்க்அப்.** `{money(gold)}` ஒரு மதிப்பைக் காட்டும், `{if ready}…{/if}` எது தோன்ற வேண்டும் என்று தேர்ந்தெடுக்கும், `on:activated="{buy(item.id)}"` உங்கள் ஹேண்ட்லரை அழைக்கும், Rust, C, C#, Lua, Python, Godot அல்லது ஒரு ஸ்கிரிப்டில் ([எப்படி](../../docs/binding.md)).
 - 📐 **வெப்பின் சொந்தத் தரநிலைகளின்படி லேஅவுட்.** Flexbox, கிரிட், ஃப்ளோட், பொசிஷனிங், வரிக்குள் வரும் எழுத்து, எல்லாம் பிரவுசர் தயாரிப்பாளர்கள் பகிரும் சோதனைகளால் அளக்கப்படுகின்றன. JavaScript தேவையில்லாத 21,317 CSS சோதனைகளில் கிட்டத்தட்ட முக்கால் பங்கில் Ruin தேர்ச்சி பெறுகிறது ([அவை எதையெல்லாம் சோதிக்கின்றன](#web-standards)).
 - ⚡ **வேகம், ஒவ்வொரு ஃப்ரேமிலும் வேகம்.** ஒரு மாற்றம் எட்டும் பகுதி மட்டுமே மீண்டும் ஸ்டைல் பெறும், அடுக்கப்படும், வரையப்படும். ட்ரான்சிஷன்கள், கீஃப்ரேம்கள், 3D திருப்பங்கள் GPU-வின் கடிகாரத்தில் ஓடுகின்றன, எதையும் மீண்டும் அடுக்க வேண்டியதில்லை. எதுவும் நடக்காத ஃப்ரேமுக்கு ஒரு மைக்ரோ விநாடிகூட ஆகாது.
 - 🎮 **கேம்களுக்காக உருவானது.** Ruin-இன் சொந்த விண்டோ [கேம்பேட்களைப் படிக்கும்](../../docs/guide.md#gamepads-in-the-window), வீரர் கையில் இருக்கும் கேம்பேடின் [பட்டன்களைப்](../../docs/input.md#pictures-of-the-buttons) பக்கங்கள் காட்டும். பிரிந்த திரையில் ஒவ்வொரு வீரருக்கும் தனி எழுத்துக் கர்சரும் திரைக் கீபோர்டும் கிடைக்கும், Steam Deck-க்கு மிகச் சிறியதாக இருக்கும் எழுத்தை `ruin check --deck` கண்டுபிடிக்கும். உங்கள் எஞ்சினில் Ruin உங்கள் ஜாப் சிஸ்டத்தையும் உங்கள் ரெண்டரரையும் பயன்படுத்தலாம்.
@@ -395,8 +395,8 @@ Unreal, Unity, Godot, Bevy, macroquad, Lumina ஆகியவற்றுக்�
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" data-value="light">
-<button id="pay" data-on-activated="deal()">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{light}">
+<button id="pay" on:activated="{deal()}">Buy</button>
 ```
 
 - **கன்ட்ரோல் Ruin-இடம்.** அங்கே எதையும் வரையாதே என்று `appearance: host(...)` சொல்கிறது. இருந்தும் ஸ்லைடரின் மதிப்பை அதுவே வைத்திருக்கும், மேலே வருதல், அழுத்துதல், ஃபோகஸ், மவுஸ், கேம்பேட் எல்லாவற்றையும் அதுவே கவனிக்கும், பட்டன் அழுத்தப்பட்டால் கேமை அழைக்கும்.
@@ -546,7 +546,7 @@ cargo add ruin --features window,im,widgets
 
 - 🔊 **ஸ்கிரீன் ரீடர்கள்.** ஒவ்வொரு பக்கமும் தன்னில் என்ன இருக்கிறது என்று சொல்கிறது: பெயர்கள், பங்குகள், மதிப்புகள், அட்டவணைகள், இப்போது என்ன மாறியது என்பது. சோதனைகள் இவை எல்லாவற்றையும் Chrome-இன் சொந்த அணுகல்தன்மை மரத்தில் தேடுகின்றன, Unity, Unreal, Bevy ஆகியவற்றுக்கு என்ன சொல்லப்படுகிறது என்பதையும் சரிபார்க்கின்றன. உண்மையான ஸ்கிரீன் ரீடரான Orca, Linux-இல் Ruin-இன் விண்டோவிலும் Chrome-இலும் பக்கங்களை உரக்கப் படித்திருக்கிறது.
 - ⌨️ **மவுஸ் தேவையில்லை.** Tab, அம்புக்குறி விசைகள் அல்லது கேம்பேட் ஒரு கட்டுப்பாட்டிலிருந்து இன்னொன்றுக்குச் செல்லும், ஒரே திரையைப் பகிரும் ஒவ்வொரு வீரருக்கும் சொந்த ஃபோகஸ் உண்டு.
-- 🌍 **உங்கள் வீரர்களின் மொழிகள்.** பக்கத்தில் `{{t('menu.start')}}` உங்கள் கோடிடம் சொற்களைக் கேட்கிறது, பக்கம் ஓடிக்கொண்டிருக்கும்போதே மொழியை மாற்றுகிறது. அதே பக்கம் வலமிருந்து இடமாகச் செல்லும், வரிகள் செங்குத்தாக நிற்கலாம், நீளமான மொழிபெயர்ப்பு அடங்க எழுத்து சுருங்கலாம். [எப்படி](../../docs/localization.md)
+- 🌍 **உங்கள் வீரர்களின் மொழிகள்.** பக்கத்தில் `{t('menu.start')}` உங்கள் கோடிடம் சொற்களைக் கேட்கிறது, பக்கம் ஓடிக்கொண்டிருக்கும்போதே மொழியை மாற்றுகிறது. அதே பக்கம் வலமிருந்து இடமாகச் செல்லும், வரிகள் செங்குத்தாக நிற்கலாம், நீளமான மொழிபெயர்ப்பு அடங்க எழுத்து சுருங்கலாம். [எப்படி](../../docs/localization.md)
 - 🎚️ **வீரரின் சொந்த அமைப்புகள்.** குறைந்த அசைவையோ அதிக கான்ட்ராஸ்டையோ தன் சிஸ்டத்திடம் கேட்டவரின் விருப்பம், பிரவுசரில் போலவே மதிக்கப்படுகிறது: `@media (prefers-reduced-motion: reduce)` Ruin-இன் விண்டோவிலும் வெப்பிலும் வேலை செய்கிறது. எழுத்து எந்த அளவில் வேண்டும் என்பதும் விண்டோவுக்குத் தெரியும்.
 - 🔎 **வெளியிடும் முன் ஒரு சரிபார்ப்பு.** `ruin check --access` பெயரில்லாத கட்டுப்பாடுகளையும், மிக மங்கலான எழுத்தையும், மிகச் சிறிய பட்டன்களையும் கண்டுபிடிக்கிறது.
 
@@ -741,19 +741,17 @@ Ruin ஓர் இடத்தில் இயங்குகிறது என
 
 ## வேகம், அளந்து பார்த்தது
 
-ஒவ்வொரு காட்சியும் Ruin, Dear ImGui, egui ஆகியவற்றில் ஒரே மாதிரி கட்டப்பட்டு, ஒவ்வொரு வெளியீட்டுக்கும் CI-இல் அளக்கப்படுகிறது: GPU-விடம் ஒப்படைப்பது உட்பட ஒரு ஃப்ரேமின் CPU நேரம். இவை 2026 டிசம்பர் 25 அன்று `main`-க்கான (afa0df68) இடைநிலை மதிப்புகள், GitHub-இன் ஒரு Linux மெஷினில் (AMD EPYC 9V45), தோற்ற இடங்களும் உட்பட:
+ஒரு ஃப்ரேமை வரைந்து முடிக்க எவ்வளவு நேரம் ஆகும்? **CPU பயன்முறையில்**, ஒவ்வொரு வெளியீட்டுக்கும் CI எல்லாக் காட்சிகளையும் ஒரே Linux மெஷினில் ஓட்டுகிறது. Ruin, ThorVG இரண்டும் நேரடியாக CPU-இல் வரைகின்றன. Dear ImGui, egui, RmlUi ஆகியவை அந்த CPU-இல் மென்பொருள் கிராஃபிக்ஸ் டிரைவர்களைப் பயன்படுத்துகின்றன. ThorVG கையால் அமைக்கப்பட்ட ஒரு தளவமைப்பை வரைகிறது. மெஷினின் CPU வெளியீட்டுக்கு வெளியீடு மாறலாம்.
 
-| காட்சி | Ruin | Dear ImGui | egui |
-|---|---:|---:|---:|
-| சும்மா இருக்கும் டாஷ்போர்டு | **0.4 µs** | 1,013 µs | 11,507 µs |
-| ஒரு பட்டன் மேல் மவுஸ் | **16 µs** | 184 µs | 1,300 µs |
-| நீண்ட பட்டியலை ஸ்க்ரோல் செய்தல் | **10 µs** | 13 µs | 78 µs |
-| சுழலும் ஸ்பின்னர்களின் கிரிட் | **30 µs** | 36 µs | 92 µs |
-| தீமை மாற்றுதல் | **0.9 ms** | 1.0 ms | 20.5 ms |
-| மாறிக்கொண்டே இருக்கும் நேரலை எண்கள் | 233 µs | **207 µs** | 4,067 µs |
-| விண்டோவின் அளவை மாற்றுதல் | 1.6 ms | **1.0 ms** | 11.0 ms |
+ஒவ்வொரு கட்டமும் மைக்ரோவினாடிகளில் சமீபத்திய இடைநிலை மதிப்பையும், அந்த வரிசையின் மிக வேகமான நேரத்துடன் ஒப்பிட்டால் எவ்வளவு நேரம் ஆனது என்பதையும் காட்டுகிறது. **1× தான் மிக வேகம். 2× என்றால் இரு மடங்கு நேரம்.** இடைவெளி கூடக்கூட பெருக்கல் எண்கள் பச்சையிலிருந்து மஞ்சளாக மாறும். கீழே உள்ள கோடு அந்த லைப்ரரியை வெளியீடுகள் தோறும் பின்தொடர்கிறது. கீழே இறங்கினால் வேகம் அதிகம். ஒரு சிறுகோடு இருந்தால் முடிவு இல்லை என்று பொருள்.
 
-[செயல்திறன் வரலாற்றில்](https://azazel-labs.github.io/Ruin/history/) ஒவ்வொரு மெஷினிலும் ஒவ்வொரு வெளியீடும் கட்டம் கட்டமாக உள்ளது, ஒவ்வொரு காட்சியும் எப்படி அளக்கப்படுகிறது என்று [`bench/`](../../bench/README.md) விளக்குகிறது.
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+
+ஒரு வெளியீட்டைத் தேட [செயல்திறன் வரலாற்றில்](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title) **Version** என்பதைத் தேர்ந்தெடுங்கள், அல்லது ஒரே அமைப்பில் வெளியீடுகளை ஒப்பிட **Hardware** என்பதைத் தேர்ந்தெடுங்கள். [ஒவ்வொரு காட்சியும் எப்படி அளக்கப்படுகிறது](../../bench/README.md#completed-rendering-and-the-software-fallback) என்பதையும் [ஒரு ஃப்ரேமைத் தயாரிக்கும் CPU நேரத்தையும்](../../bench/README.md#frame-preparation) பாருங்கள்.
+
+**GPU பயன்முறை விரைவில் வருகிறது.** [செயல்திறனை அளக்கும் Linux கணினியை](../../bench/README.md#gpu-mode) நாங்கள் இன்னும் உருவாக்கவில்லை. ஒரு ஃப்ரேமைப் புதுப்பித்து திரைக்கு வெளியே வரையும் நேரத்தையும், ஒரு மாற்றத்தை [திரையில்](../../bench/README.md#comparing-pages-on-screen) காண நீங்கள் எவ்வளவு காத்திருக்கிறீர்கள் என்பதையும் தனித்தனியாக அளப்போம்.
+
+<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 <a id="web-standards"></a>
 

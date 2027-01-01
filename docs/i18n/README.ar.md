@@ -1,4 +1,4 @@
-<!-- From README.md bbf62fe6a0845d0140e60b0c23b21a84e9d89d3e, 2026-12-31. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 651c4805eb455521b33d26290919225569d222c0, 2027-01-01. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> هذه الصفحة ترجمة آلية لملف [README الإنجليزي](../../README.md) بتاريخ <span dir="ltr">2026-12-31</span>. عند الاختلاف، النص الإنجليزي هو الصحيح. وجدت خطأ؟ [أخبرنا](https://github.com/Azazel-Labs/Ruin/issues) أو صحّح هذه الصفحة.
+> هذه الصفحة ترجمة آلية لملف [README الإنجليزي](../../README.md) بتاريخ <span dir="ltr">2027-01-01</span>. عند الاختلاف، النص الإنجليزي هو الصحيح. وجدت خطأ؟ [أخبرنا](https://github.com/Azazel-Labs/Ruin/issues) أو صحّح هذه الصفحة.
 
 <div dir="rtl">
 
@@ -129,7 +129,7 @@
 تطبيقات الهاتف وأجهزة التلفاز وقارئات الكتب الإلكترونية والساعات والسيارات ونظارات الواقع الافتراضي والنظارات الذكية وأجهزة الألعاب المحمولة وجهاز Stream Deck والأجهزة الصغيرة جدًا لم تعمل حتى الآن إلا في المحاكيات، والهواتف ذات الأزرار لم تعمل إلا في متصفح مضبوط على هيئتها، ولم يجرّب أحد بعد ذراع ألعاب حقيقية أو جهاز Steam Deck. هل لديك واحد؟ [أخبرنا كيف كانت التجربة](#tried-by-humans).
 
 - ✍️ **ثلاث طرق للكتابة، امزجها كما تشاء.** HTML وCSS للشاشات والقوائم، والنمط الفوري للوحات التنقيح والأدوات، وعناصر الواجهة الباقية للتطبيقات، مع الماكرو <span dir="ltr">`ui!`</span> الذي يُفحص عند الترجمة.
-- 🔗 **ترميز يستدعي شيفرتك.** يعرض <span dir="ltr">`{{money(gold)}}`</span> جواب دالتك، ويستدعي <span dir="ltr">`data-on-activated="buy(item.id)"`</span> معالجك، في Rust أو C أو C#‎ أو Lua أو Python أو Godot أو نص برمجي ([كيف](../../docs/binding.md)).
+- 🔗 **ترميز يستدعي شيفرتك.** يعرض <span dir="ltr">`{money(gold)}`</span> قيمة، ويختار <span dir="ltr">`{if ready}…{/if}`</span> ما يظهر، ويستدعي <span dir="ltr">`on:activated="{buy(item.id)}"`</span> معالجك، في Rust أو C أو C#‎ أو Lua أو Python أو Godot أو نص برمجي ([كيف](../../docs/binding.md)).
 - 📐 **تنسيق وفق معايير الويب نفسها.** الصناديق المرنة والشبكات والعناصر العائمة والتموضع والنص السطري، نفحصها كلها باختبارات يتشاركها صانعو المتصفحات. ينجح Ruin في ما يقارب ثلاثة أرباع اختبارات CSS البالغة 21,317 التي لا تحتاج إلى JavaScript ([ماذا تغطي](#web-standards)).
 - ⚡ **سريع، وسريع في كل إطار.** لا يُعاد حساب الأنماط والتنسيق والرسم إلا حيث يصل التغيير. الانتقالات والإطارات المفتاحية والتقليب ثلاثي الأبعاد تعمل على ساعة بطاقة الرسوميات دون أي إعادة تنسيق. والإطار الذي لا يغيّر شيئًا يكلّف أقل من ميكروثانية.
 - 🎮 **صُنع للألعاب.** نوافذ Ruin نفسها [تقرأ أذرع الألعاب](../../docs/guide.md#gamepads-in-the-window)، والصفحات تعرض [أزرار](../../docs/input.md#pictures-of-the-buttons) الذراع التي يمسكها اللاعب. وعند تقسيم الشاشة يحصل كل لاعب على مؤشر نص ولوحة مفاتيح على الشاشة خاصين به، ويجد <span dir="ltr">`ruin check --deck`</span> النصوص الصغيرة جدًا على Steam Deck. وفي محركك يستطيع استخدام نظام المهام والعارض الخاصين بك.
@@ -419,8 +419,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" data-value="light">
-<button id="pay" data-on-activated="deal()">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{light}">
+<button id="pay" on:activated="{deal()}">Buy</button>
 ```
 
 </div>
@@ -576,7 +576,7 @@ cargo add ruin --features window,im,widgets
 
 - 🔊 **قارئات الشاشة.** تقول كل صفحة ما عليها: الأسماء والأدوار والقيم والجداول وما تغيّر للتو. تبحث الاختبارات عن ذلك كله في شجرة إمكانية الوصول الخاصة بمتصفح Chrome، وتتحقق مما يُقال لمحركات Unity وUnreal وBevy. وقد قرأ Orca، وهو قارئ شاشة حقيقي، صفحات بصوت عالٍ في نافذة Ruin على Linux وفي Chrome.
 - ⌨️ **لا حاجة إلى فأرة.** ينتقل مفتاح Tab أو الأسهم أو ذراع الألعاب من عنصر إلى آخر، ولكل لاعب يشارك الشاشة تركيزه الخاص.
-- 🌍 **لغات لاعبيك.** تطلب <span dir="ltr">`{{t('menu.start')}}`</span> في الصفحة الكلمات من شيفرتك، وتغيّر الصفحة لغتها وهي تعمل. الصفحة نفسها تسير من اليمين إلى اليسار، ويمكن أن تقف الأسطر عموديًا، ويمكن أن يصغر النص ليتسع المكان لترجمة أطول. [الطريقة](../../docs/localization.md)
+- 🌍 **لغات لاعبيك.** تطلب <span dir="ltr">`{t('menu.start')}`</span> في الصفحة الكلمات من شيفرتك، وتغيّر الصفحة لغتها وهي تعمل. الصفحة نفسها تسير من اليمين إلى اليسار، ويمكن أن تقف الأسطر عموديًا، ويمكن أن يصغر النص ليتسع المكان لترجمة أطول. [الطريقة](../../docs/localization.md)
 - 🎚️ **إعدادات اللاعب نفسه.** من طلب من نظامه حركة أقل أو تباينًا أكبر يُستجاب له كما في المتصفح: تعمل <span dir="ltr">`@media (prefers-reduced-motion: reduce)`</span> في نافذة Ruin وعلى الويب. وتعرف النافذة أيضًا حجم النص الذي يريده.
 - 🔎 **فحص قبل الإصدار.** يعثر <span dir="ltr">`ruin check --access`</span> على عناصر التحكم التي بلا اسم، والنص الباهت جدًا، والأزرار الصغيرة جدًا.
 
@@ -771,19 +771,17 @@ cargo add ruin --features window,im,widgets
 
 ## سريع، وبالقياس
 
-كل مشهد مبني بالطريقة نفسها في Ruin وDear ImGui وegui، ويُقاس زمنه في CI عند كل إصدار: زمن المعالج لإطار واحد، بما فيه تسليمه إلى بطاقة الرسوميات. هذه قيم الوسيط للفرع <span dir="ltr">`main`</span> في 25 ديسمبر 2026 (afa0df68)، على جهاز Linux تستضيفه GitHub (AMD EPYC 9V45)، ومنها ما خسرناه أيضًا:
+كم يستغرق إكمال رسم إطار واحد؟ في **وضع المعالج**، يشغّل CI كل المشاهد على جهاز Linux واحد عند كل إصدار. يرسم Ruin وThorVG مباشرة على المعالج. ويستخدم Dear ImGui وegui وRmlUi برامج تشغيل رسومية برمجية على ذلك المعالج. ويرسم ThorVG تخطيطًا وُضعت عناصره يدويًا. وقد يتغير معالج جهاز التشغيل بين إصدار وآخر.
 
-| المشهد | Ruin | Dear ImGui | egui |
-|---|---:|---:|---:|
-| لوحة معلومات ساكنة | **0.4 µs** | 1,013 µs | 11,507 µs |
-| تمرير المؤشر على زر | **16 µs** | 184 µs | 1,300 µs |
-| تمرير قائمة طويلة | **10 µs** | 13 µs | 78 µs |
-| شبكة من مؤشرات التحميل المتحركة | **30 µs** | 36 µs | 92 µs |
-| تبديل السمة | **0.9 ms** | 1.0 ms | 20.5 ms |
-| أرقام تتغير باستمرار | 233 µs | **207 µs** | 4,067 µs |
-| تغيير حجم النافذة | 1.6 ms | **1.0 ms** | 11.0 ms |
+تعرض كل خانة أحدث قيمة وسيط بالميكروثانية، وكم استغرق الأمر مقارنة بأسرع زمن في ذلك الصف. **1× هو الأسرع. 2× يستغرق ضعف الوقت.** تتحول المضاعِفات من الأخضر إلى الأصفر كلما كبر الفارق. ويتتبع الخط في الأسفل تلك المكتبة عبر الإصدارات. النزول يعني أسرع. والشرطة تعني أنه لا توجد نتيجة.
 
-يضم [سجل الأداء](https://azazel-labs.github.io/Ruin/history/) كل إصدار على كل جهاز تشغيل بجميع مراحله، ويشرح [<span dir="ltr">`bench/`</span>](../../bench/README.md) كيف يُقاس كل مشهد.
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+
+اختر **Version** في [سجل الأداء](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title) للبحث عن إصدار، أو **Hardware** لمقارنة الإصدارات على جهاز واحد. انظر أيضًا [كيف يُقاس كل مشهد](../../bench/README.md#completed-rendering-and-the-software-fallback) و[زمن المعالج لتحضير إطار](../../bench/README.md#frame-preparation).
+
+**وضع بطاقة الرسوميات قادم قريبًا.** لم نجمّع بعد [حاسوب Linux المخصص لقياس الأداء](../../bench/README.md#gpu-mode). سنقيس زمن تحديث إطار ورسمه خارج الشاشة على حدة، ومدة انتظارك حتى ترى تغييرًا [على الشاشة](../../bench/README.md#comparing-pages-on-screen) على حدة.
+
+<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 <a id="web-standards"></a>
 

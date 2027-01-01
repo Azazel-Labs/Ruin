@@ -1,4 +1,4 @@
-<!-- From README.md bbf62fe6a0845d0140e60b0c23b21a84e9d89d3e, 2026-12-31. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 651c4805eb455521b33d26290919225569d222c0, 2027-01-01. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> Bu sayfa, [İngilizce README](../../README.md) dosyasının 2026-12-31 tarihli hâlinin makine çevirisidir. Farklılık varsa İngilizcesi geçerlidir. Hata mı gördünüz? [Bize bildirin](https://github.com/Azazel-Labs/Ruin/issues) ya da bu sayfayı düzeltin.
+> Bu sayfa, [İngilizce README](../../README.md) dosyasının 2027-01-01 tarihli hâlinin makine çevirisidir. Farklılık varsa İngilizcesi geçerlidir. Hata mı gördünüz? [Bize bildirin](https://github.com/Azazel-Labs/Ruin/issues) ya da bu sayfayı düzeltin.
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -127,7 +127,7 @@ HUD, hata ayıklama panelleri, editör ve uygulama için tek bir UI sistemi, ür
 Telefon uygulamaları, televizyonlar, e-okuyucular, saatler, arabalar, başlıklar, akıllı gözlükler, el konsolları, Stream Deck ve minik şeyler şimdiye kadar yalnızca emülatör ve simülatörlerde çalıştı, tuşlu telefonlar ise yalnızca öyle ayarlanmış bir tarayıcıda; gerçek bir oyun kolunu ya da Steam Deck’i de henüz kimse denemedi. Sizde var mı? [Nasıl gittiğini anlatın](#tried-by-humans).
 
 - ✍️ **Yazmanın üç yolu, dilediğiniz gibi karışık.** Ekranlar ve menüler için HTML ve CSS, hata ayıklama panelleri ve araçlar için anlık mod, uygulamalar için de derlemede denetlenen `ui!` makrosuyla kalıcı widget’lar.
-- 🔗 **Kodunuzu çağıran işaretleme.** `{{money(gold)}}` fonksiyonunuzun yanıtını gösterir, `data-on-activated="buy(item.id)"` ise işleyicinizi çağırır; Rust, C, C#, Lua, Python, Godot ya da bir betikte ([nasıl](../../docs/binding.md)).
+- 🔗 **Kodunuzu çağıran işaretleme.** `{money(gold)}` bir değer gösterir, `{if ready}…{/if}` neyin görüneceğini seçer, `on:activated="{buy(item.id)}"` ise işleyicinizi çağırır; Rust, C, C#, Lua, Python, Godot ya da bir betikte ([nasıl](../../docs/binding.md)).
 - 📐 **Web’in kendi standartlarına göre yerleşim.** Flexbox, grid, float, konumlandırma ve satır içi metin, tarayıcı üreticilerinin paylaştığı testlerle sınanır. Ruin, JavaScript gerektirmeyen 21.317 CSS testinin neredeyse dörtte üçünü geçiyor ([neleri kapsıyorlar](#web-standards)).
 - ⚡ **Hızlı, hem de her karede.** Yalnızca değişikliğin ulaştığı yerin stili, yerleşimi ya da boyası yenilenir. Geçişler, anahtar kareler ve 3B dönüşler GPU’nun saatiyle işler, hiçbir şey yeniden yerleştirilmez. Hiçbir şeyin değişmediği bir kare bir mikrosaniyeden az sürer.
 - 🎮 **Oyunlar için yapıldı.** Ruin’in kendi penceresi [oyun kollarını okur](../../docs/guide.md#gamepads-in-the-window), sayfalar da oyuncunun elindekinin [düğmelerini](../../docs/input.md#pictures-of-the-buttons) gösterir. Bölünmüş ekranda her oyuncunun kendi metin imleci ve kendi ekran klavyesi olur, `ruin check --deck` ise Steam Deck için fazla küçük metinleri bulur. Motorunuzda Ruin, sizin iş sisteminizi ve sizin çizicinizi kullanabilir.
@@ -395,8 +395,8 @@ Kol ve düğme, üzerlerinde Unreal’ın ışıkları ve gölgeleriyle, Unreal�
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" data-value="light">
-<button id="pay" data-on-activated="deal()">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{light}">
+<button id="pay" on:activated="{deal()}">Buy</button>
 ```
 
 - **Denetim Ruin’dedir.** `appearance: host(...)`, oraya hiçbir şey boyamamasını söyler. Ruin yine de kaydırıcının değerini tutar; üzerine gelmeyi, basmayı, odağı, fareyi ve oyun kolunu yönetir, düğmeye basılınca da oyunu çağırır.
@@ -546,7 +546,7 @@ Birinin okuyamadığı, erişemediği ya da duyamadığı bir menü, kilitli bir
 
 - 🔊 **Ekran okuyucular.** Her sayfa üzerinde ne olduğunu söyler: adlar, roller, değerler, tablolar ve az önce ne değiştiği. Testler bunların hepsini Chrome’un kendi erişilebilirlik ağacında arar ve Unity, Unreal ile Bevy’ye ne söylendiğini denetler. Gerçek bir ekran okuyucu olan Orca, Linux’ta Ruin’in penceresinde ve Chrome’da sayfaları sesli okudu.
 - ⌨️ **Fare gerekmez.** Tab, ok tuşları ya da oyun kolu denetimden denetime geçer; aynı ekranı paylaşan oyuncuların her birinin kendi odağı vardır.
-- 🌍 **Oyuncularınızın dilleri.** Bir sayfadaki `{{t('menu.start')}}` sözcükleri kodunuza sorar, sayfa da çalışırken dil değiştirir. Aynı sayfa sağdan sola gider, satırlar dik durabilir, metin de daha uzun bir çeviri sığsın diye küçülebilir. [Nasıl](../../docs/localization.md)
+- 🌍 **Oyuncularınızın dilleri.** Bir sayfadaki `{t('menu.start')}` sözcükleri kodunuza sorar, sayfa da çalışırken dil değiştirir. Aynı sayfa sağdan sola gider, satırlar dik durabilir, metin de daha uzun bir çeviri sığsın diye küçülebilir. [Nasıl](../../docs/localization.md)
 - 🎚️ **Oyuncunun kendi ayarları.** Sisteminden daha az hareket ya da daha çok kontrast isteyenin sözü, tarayıcıdaki gibi dinlenir: `@media (prefers-reduced-motion: reduce)` Ruin’in penceresinde ve web’de çalışır. Pencere, metni hangi boyutta istediklerini de bilir.
 - 🔎 **Yayımlamadan önce bir denetim.** `ruin check --access` adı olmayan denetimleri, fazla soluk metni ve fazla küçük düğmeleri bulur.
 
@@ -741,19 +741,17 @@ Her hesap, her yer için bir kez, en yeni puanıyla, altı ay boyunca sayılır.
 
 ## Hızlı ve ölçülmüş
 
-Her sahne Ruin, Dear ImGui ve egui’de aynı biçimde kurulur ve her sürümde CI’da ölçülür: bir karenin, GPU’ya verilmesi dahil, CPU süresi. Bunlar 25 Aralık 2026 tarihli `main` (afa0df68) için, GitHub’ın barındırdığı bir Linux makinesindeki (AMD EPYC 9V45) ortanca değerlerdir, kaybettiklerimiz dahil:
+Bir kareyi çizip bitirmek ne kadar sürer? **CPU modunda** CI, her sürümde bütün sahneleri tek bir Linux makinesinde çalıştırır. Ruin ve ThorVG doğrudan CPU’da çizer. Dear ImGui, egui ve RmlUi o CPU’da yazılımsal grafik sürücüleri kullanır. ThorVG, elle yerleştirilmiş bir düzeni çizer. Makinenin CPU’su sürümden sürüme değişebilir.
 
-| Sahne | Ruin | Dear ImGui | egui |
-|---|---:|---:|---:|
-| Değişmeyen pano | **0.4 µs** | 1,013 µs | 11,507 µs |
-| Bir düğmenin üzerine gelme | **16 µs** | 184 µs | 1,300 µs |
-| Uzun bir listeyi kaydırma | **10 µs** | 13 µs | 78 µs |
-| Animasyonlu yükleme simgelerinden bir ızgara | **30 µs** | 36 µs | 92 µs |
-| Tema değiştirme | **0.9 ms** | 1.0 ms | 20.5 ms |
-| Canlı değişen sayılar | 233 µs | **207 µs** | 4,067 µs |
-| Pencereyi yeniden boyutlandırma | 1.6 ms | **1.0 ms** | 11.0 ms |
+Her hücre, mikrosaniye cinsinden en son ortanca değeri ve bunun o satırdaki en hızlı süreye göre ne kadar sürdüğünü gösterir. **1× en hızlısıdır. 2× iki kat uzun sürer.** Fark büyüdükçe çarpanlar yeşilden sarıya döner. Alttaki çizgi o kütüphaneyi sürümler boyunca izler. Aşağısı daha hızlıdır. Kısa çizgi, sonuç olmadığı anlamına gelir.
 
-[Performans geçmişi](https://azazel-labs.github.io/Ruin/history/), her sürümü her makinede aşama aşama gösterir, [`bench/`](../../bench/README.md) ise her sahnenin nasıl ölçüldüğünü açıklar.
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+
+Bir sürüme bakmak için [performans geçmişinde](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title) **Version**, sürümleri tek bir donanımda karşılaştırmak için **Hardware** seçin. [Her sahnenin nasıl ölçüldüğüne](../../bench/README.md#completed-rendering-and-the-software-fallback) ve [bir kareyi hazırlamanın CPU süresine](../../bench/README.md#frame-preparation) de bakın.
+
+**GPU modu yakında geliyor.** [Linux’lu profil çıkarma bilgisayarını](../../bench/README.md#gpu-mode) henüz kurmadık. Bir kareyi güncelleyip ekran dışında çizme süresini, bir değişikliği [ekranda](../../bench/README.md#comparing-pages-on-screen) görmek için ne kadar beklediğinizden ayrı ölçeceğiz.
+
+<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 <a id="web-standards"></a>
 

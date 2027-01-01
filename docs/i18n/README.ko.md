@@ -1,4 +1,4 @@
-<!-- From README.md bbf62fe6a0845d0140e60b0c23b21a84e9d89d3e, 2026-12-31. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 651c4805eb455521b33d26290919225569d222c0, 2027-01-01. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> 이 페이지는 2026-12-31 자 [영어 README](../../README.md)를 기계 번역한 것입니다. 내용이 다르면 영어판이 맞습니다. 틀린 곳을 찾으셨나요? [알려 주시거나](https://github.com/Azazel-Labs/Ruin/issues) 이 페이지를 직접 고쳐 주세요.
+> 이 페이지는 2027-01-01 자 [영어 README](../../README.md)를 기계 번역한 것입니다. 내용이 다르면 영어판이 맞습니다. 틀린 곳을 찾으셨나요? [알려 주시거나](https://github.com/Azazel-Labs/Ruin/issues) 이 페이지를 직접 고쳐 주세요.
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -127,7 +127,7 @@ HUD, 디버그 패널, 에디터, 앱을 위한 UI 시스템 하나로, 출시�
 휴대폰 앱, TV, 전자책 단말기, 시계, 자동차, 헤드셋, 스마트 안경, 휴대용 게임기, Stream Deck, 아주 작은 것들은 지금까지 에뮬레이터와 시뮬레이터에서만 돌려 봤고, 버튼식 휴대폰은 그처럼 설정한 브라우저에서만 돌려 봤습니다. 진짜 게임패드나 Steam Deck은 아직 아무도 써 보지 않았습니다. 갖고 계신가요? [어땠는지 알려 주세요](#tried-by-humans).
 
 - ✍️ **쓰는 방법은 세 가지, 마음대로 섞으세요.** 화면과 메뉴에는 HTML과 CSS, 디버그 패널과 도구에는 즉시 모드, 앱에는 컴파일할 때 검사되는 `ui!` 매크로와 유지형 위젯.
-- 🔗 **코드를 부르는 마크업.** `{{money(gold)}}`는 함수의 대답을 보여 주고, `data-on-activated="buy(item.id)"`는 핸들러를 부릅니다. Rust, C, C#, Lua, Python, Godot, 스크립트 어디서든요([방법](../../docs/binding.md)).
+- 🔗 **코드를 부르는 마크업.** `{money(gold)}`는 값을 보여 주고, `{if ready}…{/if}`는 무엇이 나타날지 고르고, `on:activated="{buy(item.id)}"`는 핸들러를 부릅니다. Rust, C, C#, Lua, Python, Godot, 스크립트 어디서든요([방법](../../docs/binding.md)).
 - 📐 **웹 표준 그대로의 레이아웃.** 플렉스박스, 그리드, 플로트, 위치 지정, 인라인 텍스트를 브라우저 제조사들이 함께 쓰는 테스트로 확인합니다. Ruin은 JavaScript가 필요 없는 CSS 테스트 21,317개 가운데 4분의 3 가까이 통과합니다([무엇을 다루나](#web-standards)).
 - ⚡ **빠릅니다. 매 프레임 빠릅니다.** 바뀐 것이 닿는 곳만 스타일, 레이아웃, 칠하기를 다시 합니다. 트랜지션, 키프레임, 3D 뒤집기는 GPU의 시계로 돌아가고 레이아웃을 다시 하지 않습니다. 아무것도 바뀌지 않은 프레임은 1마이크로초도 걸리지 않습니다.
 - 🎮 **게임을 위해 만들었습니다.** Ruin의 창은 [게임패드를 읽고](../../docs/guide.md#gamepads-in-the-window), 페이지는 플레이어가 쥐고 있는 패드의 [버튼](../../docs/input.md#pictures-of-the-buttons)을 보여 줍니다. 화면을 나눠 쓰면 플레이어마다 텍스트 커서와 화면 키보드를 따로 받고, `ruin check --deck`은 Steam Deck에서 너무 작은 글자를 찾아냅니다. 여러분의 엔진에서는 여러분의 작업 시스템과 렌더러를 쓸 수 있습니다.
@@ -395,8 +395,8 @@ Unreal, Unity, Godot, Bevy, macroquad, Lumina용으로는 [릴리스마다](http
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" data-value="light">
-<button id="pay" data-on-activated="deal()">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{light}">
+<button id="pay" on:activated="{deal()}">Buy</button>
 ```
 
 - **컨트롤은 Ruin이 맡습니다.** `appearance: host(...)`는 거기에 아무것도 칠하지 말라고 알려 줍니다. 그래도 Ruin은 슬라이더의 값을 지키고, 올리기, 누르기, 포커스, 마우스, 게임패드를 처리하고, 버튼이 눌리면 게임을 부릅니다.
@@ -546,7 +546,7 @@ cargo add ruin --features window,im,widgets
 
 - 🔊 **화면 낭독기.** 모든 페이지는 무엇이 있는지 말해 줍니다. 이름, 역할, 값, 표, 그리고 방금 바뀐 것까지. 테스트는 이 모두를 Chrome의 접근성 트리에서 찾아보고, Unity, Unreal, Bevy에 무엇이 전달되는지도 확인합니다. 진짜 화면 낭독기인 Orca가 Linux의 Ruin 창과 Chrome에서 페이지를 소리 내어 읽었습니다.
 - ⌨️ **마우스가 없어도 됩니다.** Tab, 화살표 키, 게임패드로 컨트롤 사이를 오가고, 화면을 나눠 쓰는 플레이어는 저마다 자기 포커스를 가집니다.
-- 🌍 **플레이어의 언어로.** 페이지의 `{{t('menu.start')}}`가 코드에 낱말을 묻고, 페이지는 실행 중에 언어를 바꿉니다. 같은 페이지가 오른쪽에서 왼쪽으로도 흐르고, 세로로도 쓸 수 있으며, 더 긴 번역이 들어가도록 글자가 줄어들 수도 있습니다. [방법](../../docs/localization.md)
+- 🌍 **플레이어의 언어로.** 페이지의 `{t('menu.start')}`가 코드에 낱말을 묻고, 페이지는 실행 중에 언어를 바꿉니다. 같은 페이지가 오른쪽에서 왼쪽으로도 흐르고, 세로로도 쓸 수 있으며, 더 긴 번역이 들어가도록 글자가 줄어들 수도 있습니다. [방법](../../docs/localization.md)
 - 🎚️ **플레이어 자신의 설정.** 시스템에 움직임을 줄이거나 대비를 높여 달라고 한 사람의 뜻은 브라우저에서처럼 전해집니다. `@media (prefers-reduced-motion: reduce)`는 Ruin의 창에서도 웹에서도 작동합니다. 창은 원하는 글자 크기도 알고 있습니다.
 - 🔎 **출시 전 점검.** `ruin check --access`가 이름 없는 컨트롤, 너무 흐린 글자, 너무 작은 버튼을 찾아냅니다.
 
@@ -741,19 +741,17 @@ cargo add ruin --features window,im,widgets
 
 ## 빠르고, 재어 봤습니다
 
-모든 장면은 Ruin, Dear ImGui, egui에서 똑같이 만들어 릴리스마다 CI에서 잽니다. GPU에 넘기는 것까지 포함한 한 프레임의 CPU 시간입니다. 아래는 2026년 12월 25일 `main` (afa0df68)의 중앙값으로, GitHub가 제공하는 Linux 러너(AMD EPYC 9V45)에서 쟀고 진 것도 그대로 실었습니다:
+한 프레임을 다 그리는 데 얼마나 걸릴까요? **CPU 모드**에서는 릴리스마다 CI가 Linux 컴퓨터 한 대에서 모든 장면을 돌립니다. Ruin과 ThorVG는 CPU에서 바로 그립니다. Dear ImGui, egui, RmlUi는 그 CPU에서 소프트웨어 그래픽 드라이버를 씁니다. ThorVG는 손으로 배치한 레이아웃을 그립니다. 러너의 CPU는 릴리스마다 달라질 수 있습니다.
 
-| 장면 | Ruin | Dear ImGui | egui |
-|---|---:|---:|---:|
-| 가만히 있는 대시보드 | **0.4 µs** | 1,013 µs | 11,507 µs |
-| 버튼에 마우스 올리기 | **16 µs** | 184 µs | 1,300 µs |
-| 긴 목록 스크롤 | **10 µs** | 13 µs | 78 µs |
-| 움직이는 스피너 격자 | **30 µs** | 36 µs | 92 µs |
-| 테마 바꾸기 | **0.9 ms** | 1.0 ms | 20.5 ms |
-| 계속 바뀌는 숫자 | 233 µs | **207 µs** | 4,067 µs |
-| 창 크기 바꾸기 | 1.6 ms | **1.0 ms** | 11.0 ms |
+칸마다 최신 중앙값(마이크로초)과, 그 줄에서 가장 빠른 시간에 비해 얼마나 걸렸는지가 나옵니다. **1×가 가장 빠릅니다. 2×는 두 배 걸립니다.** 차이가 커질수록 배수의 색이 초록에서 노랑으로 바뀝니다. 아래 선은 그 라이브러리가 릴리스마다 어떻게 변했는지 보여 줍니다. 내려갈수록 빠릅니다. 줄표는 결과가 없다는 뜻입니다.
 
-[성능 기록](https://azazel-labs.github.io/Ruin/history/)에는 모든 릴리스를 모든 러너에서 단계별로 잰 결과가 있고, [`bench/`](../../bench/README.md)는 장면마다 어떻게 재는지 설명합니다.
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+
+[성능 기록](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title)에서 **Version** 을 고르면 릴리스를 찾아볼 수 있고, **Hardware** 를 고르면 같은 구성에서 릴리스끼리 비교할 수 있습니다. [장면마다 어떻게 재는지](../../bench/README.md#completed-rendering-and-the-software-fallback)와 [프레임을 준비하는 CPU 시간](../../bench/README.md#frame-preparation)도 보세요.
+
+**GPU 모드도 곧 나옵니다.** [프로파일링용 Linux PC](../../bench/README.md#gpu-mode)는 아직 조립하지 않았습니다. 프레임을 업데이트하고 화면 밖에서 그리는 시간은, 바뀐 것이 [화면에](../../bench/README.md#comparing-pages-on-screen) 보일 때까지 기다리는 시간과 따로 잴 것입니다.
+
+<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 <a id="web-standards"></a>
 

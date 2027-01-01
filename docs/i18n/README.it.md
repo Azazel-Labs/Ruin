@@ -1,4 +1,4 @@
-<!-- From README.md bbf62fe6a0845d0140e60b0c23b21a84e9d89d3e, 2026-12-31. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 651c4805eb455521b33d26290919225569d222c0, 2027-01-01. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> Questa pagina è una traduzione automatica del [README inglese](../../README.md) del 2026-12-31. In caso di differenze vale l’inglese. Hai trovato un errore? [Segnalacelo](https://github.com/Azazel-Labs/Ruin/issues) o correggi questa pagina.
+> Questa pagina è una traduzione automatica del [README inglese](../../README.md) del 2027-01-01. In caso di differenze vale l’inglese. Hai trovato un errore? [Segnalacelo](https://github.com/Azazel-Labs/Ruin/issues) o correggi questa pagina.
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -127,7 +127,7 @@ Un solo sistema di UI per l’HUD, i pannelli di debug, l’editor e l’app, su
 Le app per telefono, i televisori, gli e-reader, gli orologi, le auto, i visori, gli occhiali smart, le console portatili, lo Stream Deck e le cose minuscole finora hanno girato solo in emulatori e simulatori, i telefoni con i tasti solo in un browser impostato come uno di loro, e nessuno ha ancora provato un gamepad vero o uno Steam Deck. Ne hai uno? [Raccontaci com’è andata](#tried-by-humans).
 
 - ✍️ **Tre modi di scriverla, mescolati a piacere.** HTML e CSS per schermate e menu, modalità immediata per pannelli di debug e strumenti, e widget persistenti con una macro `ui!` controllata in compilazione per le app.
-- 🔗 **Markup che chiama il tuo codice.** `{{money(gold)}}` mostra quello che risponde la tua funzione, e `data-on-activated="buy(item.id)"` chiama il tuo gestore, in Rust, C, C#, Lua, Python, Godot o uno script ([come](../../docs/binding.md)).
+- 🔗 **Markup che chiama il tuo codice.** `{money(gold)}` mostra un valore, `{if ready}…{/if}` sceglie che cosa appare, e `on:activated="{buy(item.id)}"` chiama il tuo gestore, in Rust, C, C#, Lua, Python, Godot o uno script ([come](../../docs/binding.md)).
 - 📐 **Layout secondo gli standard del web.** Flexbox, griglie, float, posizionamento e testo in linea, messi alla prova dai test che i produttori di browser condividono. Ruin supera quasi tre quarti dei 21.317 test CSS che non richiedono JavaScript ([che cosa coprono](#web-standards)).
 - ⚡ **Veloce, e veloce a ogni fotogramma.** Solo ciò che un cambiamento raggiunge viene ristilizzato, reimpaginato o ridipinto. Transizioni, keyframe e rotazioni 3D seguono l’orologio della GPU senza reimpaginare nulla. Un fotogramma in cui non cambia nulla richiede meno di un microsecondo.
 - 🎮 **Fatto per i giochi.** La finestra di Ruin [legge i gamepad](../../docs/guide.md#gamepads-in-the-window), e le pagine mostrano [i pulsanti](../../docs/input.md#pictures-of-the-buttons) di quello che il giocatore ha in mano. A schermo diviso ogni giocatore ha il suo cursore di testo e la sua tastiera su schermo, e `ruin check --deck` trova i testi troppo piccoli per uno Steam Deck. Nel tuo motore, Ruin può usare il tuo sistema di job e il tuo renderer.
@@ -395,8 +395,8 @@ La leva e il pulsante sono mesh di Unreal, con le sue luci e le sue ombre. Sono 
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" data-value="light">
-<button id="pay" data-on-activated="deal()">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{light}">
+<button id="pay" on:activated="{deal()}">Buy</button>
 ```
 
 - **Ruin ha il controllo.** `appearance: host(...)` gli dice di non dipingere nulla lì. Conserva comunque il valore del cursore, gestisce il passaggio sopra, la pressione, il focus, il mouse e il gamepad, e chiama il gioco quando il pulsante viene premuto.
@@ -546,7 +546,7 @@ Un menu che qualcuno non può leggere, raggiungere o sentire è una porta chiusa
 
 - 🔊 **Screen reader.** Ogni pagina dice cosa contiene: nomi, ruoli, valori, tabelle e cosa è appena cambiato. I test cercano tutto questo nell’albero di accessibilità di Chrome stesso, e controllano cosa viene detto a Unity, Unreal e Bevy. Orca, uno screen reader vero, ha letto pagine ad alta voce nella finestra di Ruin su Linux e in Chrome.
 - ⌨️ **Il mouse non serve.** Tab, i tasti freccia o un gamepad vanno da un controllo all’altro, e i giocatori che condividono uno schermo hanno ciascuno il proprio focus.
-- 🌍 **Le lingue dei tuoi giocatori.** `{{t('menu.start')}}` in una pagina chiede le parole al tuo codice, e la pagina cambia lingua mentre gira. La stessa pagina va da destra a sinistra, le righe possono stare in verticale, e il testo può restringersi per far entrare una traduzione più lunga. [Come](../../docs/localization.md)
+- 🌍 **Le lingue dei tuoi giocatori.** `{t('menu.start')}` in una pagina chiede le parole al tuo codice, e la pagina cambia lingua mentre gira. La stessa pagina va da destra a sinistra, le righe possono stare in verticale, e il testo può restringersi per far entrare una traduzione più lunga. [Come](../../docs/localization.md)
 - 🎚️ **Le impostazioni del giocatore.** Chi ha chiesto al proprio sistema meno movimento o più contrasto viene ascoltato, come in un browser: `@media (prefers-reduced-motion: reduce)` funziona nella finestra di Ruin e sul web. La finestra sa anche in che dimensione vuole il testo.
 - 🔎 **Un controllo prima di pubblicare.** `ruin check --access` trova i controlli senza nome, il testo troppo tenue e i pulsanti troppo piccoli.
 
@@ -741,19 +741,17 @@ Ogni account conta una volta per posto, con la sua valutazione più recente, per
 
 ## Veloce e misurato
 
-Ogni scena è costruita allo stesso modo in Ruin, Dear ImGui ed egui, e cronometrata in CI a ogni versione: il tempo di CPU di un fotogramma, compresa la consegna alla GPU. Queste sono mediane per `main` al 25 dicembre 2026 (afa0df68) su un runner Linux ospitato da GitHub (AMD EPYC 9V45), sconfitte incluse:
+Quanto ci vuole per finire di disegnare un fotogramma? In **modalità CPU**, la CI esegue tutte le scene su una stessa macchina Linux a ogni versione. Ruin e ThorVG disegnano direttamente sulla CPU. Dear ImGui, egui e RmlUi usano driver grafici software su quella CPU. ThorVG disegna un layout posizionato a mano. La CPU del runner può cambiare da una versione all’altra.
 
-| Scena | Ruin | Dear ImGui | egui |
-|---|---:|---:|---:|
-| Dashboard ferma | **0.4 µs** | 1,013 µs | 11,507 µs |
-| Passare sopra un pulsante | **16 µs** | 184 µs | 1,300 µs |
-| Scorrere una lunga lista | **10 µs** | 13 µs | 78 µs |
-| Una griglia di spinner animati | **30 µs** | 36 µs | 92 µs |
-| Cambiare il tema | **0.9 ms** | 1.0 ms | 20.5 ms |
-| Numeri che cambiano in tempo reale | 233 µs | **207 µs** | 4,067 µs |
-| Ridimensionare la finestra | 1.6 ms | **1.0 ms** | 11.0 ms |
+Ogni cella mostra l’ultima mediana in microsecondi e quanto tempo ci è voluto rispetto al più veloce di quella riga. **1× è il più veloce. 2× richiede il doppio del tempo.** I moltiplicatori passano dal verde al giallo man mano che il divario cresce. La linea sotto segue quella libreria da una versione all’altra. Verso il basso è più veloce. Un trattino significa che non c’è un risultato.
 
-La [cronologia delle prestazioni](https://azazel-labs.github.io/Ruin/history/) ha ogni versione su ogni runner, fase per fase, e [`bench/`](../../bench/README.md) spiega come viene misurata ogni scena.
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+
+Scegli **Version** nella [cronologia delle prestazioni](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title) per cercare una versione, o **Hardware** per confrontare le versioni su una stessa configurazione. Vedi anche [come viene misurata ogni scena](../../bench/README.md#completed-rendering-and-the-software-fallback) e il [tempo di CPU per preparare un fotogramma](../../bench/README.md#frame-preparation).
+
+**La modalità GPU arriva presto.** Non abbiamo ancora montato il [PC Linux per il profiling](../../bench/README.md#gpu-mode). Misureremo il tempo per aggiornare e disegnare un fotogramma fuori schermo separatamente da quanto aspetti prima di vedere un cambiamento [sullo schermo](../../bench/README.md#comparing-pages-on-screen).
+
+<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 <a id="web-standards"></a>
 
