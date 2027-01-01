@@ -192,7 +192,8 @@ struct Open {
     cursor: usize,
     /// The element of the widget placed last: the next goes after it.
     last: Option<NodeId>,
-    /// Empty while the first `cursor` children still match. From the first difference, the new order.
+    /// Children that still match, followed by the new order of just the changed tail.
+    prefix: u32,
     next: Kids,
     /// What ids in it are made from.
     seed: u64,
@@ -201,14 +202,6 @@ struct Open {
 }
 
 impl Open {
-    /// Keep the common prefix when the order first changes. A container that stays the same never
-    /// needs a second list, even when its children don't fit inline.
-    fn start_changes(&mut self, old: &Kids, pool: &mut Vec<Vec<u32>>) {
-        for &s in &old[..self.cursor] {
-            self.push(s, pool);
-        }
-    }
-
     /// A container past the room in place takes memory let go of before making its own.
     fn push(&mut self, s: u32, pool: &mut Vec<Vec<u32>>) {
         if let Kids::In(n, items) = &self.next
@@ -706,6 +699,7 @@ impl Context {
             slot,
             cursor: 0,
             last: None,
+            prefix: 0,
             next: Kids::Empty,
             seed: self.slots[slot as usize].id,
             ordinals: [0; KINDS],
@@ -714,26 +708,36 @@ impl Context {
 
     /// Ends the container being built: last frame's widgets in it that weren't built this frame are removed.
     fn close(&mut self, doc: &mut Document) {
-        let mut o = self.stack.pop().expect("a container is open");
-        if o.next.is_empty() {
-            let old = &self.slots[o.slot as usize].children;
-            if o.cursor == old.len() {
-                return;
-            }
-            // Only the end was removed.
-            o.start_changes(old, &mut self.pool);
+        let o = self.stack.pop().expect("a container is open");
+        let prefix = o.prefix as usize;
+        let children = &mut self.slots[o.slot as usize].children;
+        if o.next.is_empty() && prefix == children.len() {
+            return;
         }
-        let old = std::mem::take(&mut self.slots[o.slot as usize].children);
-        for &s in &old {
+        let mut old = std::mem::take(children);
+        for &s in &old[prefix..] {
             if self.slots[s as usize].seen != self.frame {
                 self.forget(doc, s, true);
             }
         }
         for (i, &s) in o.next.iter().enumerate() {
-            self.slots[s as usize].index = i as u32;
+            self.slots[s as usize].index = (prefix + i) as u32;
         }
-        self.slots[o.slot as usize].children = o.next;
-        self.keep(old);
+        // A clipped list often adds or drops just one row before its final spacer. Keep the
+        // matching rows and the allocation they are already in.
+        if prefix != 0 {
+            match &mut old {
+                Kids::Many(v) => v.truncate(prefix),
+                Kids::In(n, _) => *n = prefix as u8,
+                Kids::Empty => unreachable!("a child matched"),
+            }
+            old.extend(o.next.iter().copied());
+            self.slots[o.slot as usize].children = old;
+            self.keep(o.next);
+        } else {
+            self.slots[o.slot as usize].children = o.next;
+            self.keep(old);
+        }
     }
 
     /// Keeps the memory of list `kids`, if it has any, to use again.
@@ -800,15 +804,14 @@ impl Context {
         let o = self.stack.last_mut().expect("a container is open");
         let parent = o.slot;
         let old = &self.slots[parent as usize].children;
-        if o.next.is_empty() {
-            if let Some(&s) = old.get(o.cursor)
-                && self.slots[s as usize].id == id
-                && self.slots[s as usize].kind == kind
-            {
-                o.cursor += 1;
-                return s;
-            }
-            o.start_changes(old, &mut self.pool);
+        if o.next.is_empty()
+            && let Some(&s) = old.get(o.cursor)
+            && self.slots[s as usize].id == id
+            && self.slots[s as usize].kind == kind
+        {
+            o.cursor += 1;
+            o.prefix = o.cursor as u32;
+            return s;
         }
         let mut tries = 0u64;
         let found = loop {

@@ -222,10 +222,13 @@ fn stable_children_keep_their_list_until_the_order_changes() {
     assert!(cx.pool.is_empty());
     // A long common prefix, a move, a new child and a removed one in the same frame.
     let moved = row(&mut doc, &mut cx, &[0, 1, 2, 3, 4, 5, 6, 9, 10, 7]);
+    assert_eq!(cx.slots[ROOT as usize].children.as_ptr(), list);
+    assert!(cx.pool.is_empty(), "a small edit only needs the inline tail");
     assert_eq!(&moved[..7], &first[..7]);
     assert_eq!((moved[7], moved[9]), (first[9], first[7]));
     assert!(doc.tree().get(first[8]).is_none());
     assert_eq!(row(&mut doc, &mut cx, &keys[..7]), first[..7]);
+    assert_eq!(cx.slots[ROOT as usize].children.as_ptr(), list);
     assert_eq!(row(&mut doc, &mut cx, &keys[..3]), first[..3]);
     assert!(row(&mut doc, &mut cx, &[]).is_empty());
     row(&mut doc, &mut cx, &keys);
