@@ -857,6 +857,8 @@ Default and named slots take direct children from the caller, retaining the call
 falling back to their own content when empty. An event handler in a template can use `emit('equip')` to call
 the instance's `on:equip` handler. Binding resolves that connection and checks inputs and slot assignments.
 An omitted required component input gives a `missing-component-input` warning at the call.
+An absent field read from a supplied record gives a `missing-component-field` warning
+there while the read is active. A direct `??` default makes that field optional.
 The rest of the template remains live. Filled slots suppress warnings about their unused fallbacks.
 A component's `bind:value="{settings.volume}"` connects a control to a caller's scalar or record field.
 The binding follows the input through nested templates. List items and calculated expressions are read-only.

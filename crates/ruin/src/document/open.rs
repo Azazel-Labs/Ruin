@@ -142,6 +142,8 @@ impl Document {
             tree,
             page,
             parse_diagnostics: markup.diagnostics,
+            #[cfg(feature = "bind")]
+            missing_fields: Default::default(),
             code_made: Default::default(),
             sheets,
             sheet_info,
@@ -1105,6 +1107,8 @@ impl Document {
     /// [`Document::set_attr`]), while they have them, in the style sheets and in the scene files.
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
         let mut all = self.parse_diagnostics.clone();
+        #[cfg(feature = "bind")]
+        all.extend(self.field_warnings());
         all.extend(self.code_problems());
         for s in &self.sheet_info {
             all.extend(s.diagnostics.iter().cloned());

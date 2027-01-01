@@ -1,8 +1,44 @@
 //! A component link brings definitions into the same binding scope as the
 //! link. Each definition keeps the file and span the author wrote it in.
 use super::*;
+#[cfg(feature = "bind")]
+use std::collections::HashSet;
 
 impl Document {
+    /// A region updates independently. Leave other regions' warnings alone.
+    #[cfg(feature = "bind")]
+    pub(crate) fn update_missing_fields(
+        &mut self,
+        previous: &HashSet<(NodeId, String)>,
+        missing: &HashSet<(NodeId, String)>,
+    ) {
+        for field in previous.difference(missing) {
+            self.missing_fields.remove(field);
+        }
+        self.missing_fields.extend(missing.difference(previous).cloned());
+    }
+
+    #[cfg(feature = "bind")]
+    pub(super) fn field_warnings(&self) -> Vec<Diagnostic> {
+        let mut warnings = vec![];
+        for (host, path) in &self.missing_fields {
+            let Some(node) = self.tree.get(*host) else { continue };
+            let Some(source) = node.source else { continue };
+            let tag = self.tag_name(*host).unwrap_or_default();
+            let message = format!("missing required field `{path}` on `<{tag}>`");
+            warnings.push(
+                Diagnostic::warning("missing-component-field", source, node.span, message)
+                    .with_help(format!("supply `{path}` or use `??` for an optional field")),
+            );
+        }
+        warnings.sort_unstable_by(|a, b| {
+            (a.source.0, a.span.start, &a.message).cmp(&(b.source.0, b.span.start, &b.message))
+        });
+        // Several rows can come from the same call in the markup.
+        warnings.dedup();
+        warnings
+    }
+
     #[cfg(feature = "bind")]
     pub(crate) fn warn_missing_input(&mut self, host: NodeId, name: &str, message: &str) {
         let Some(node) = self.tree.get(host) else { return };

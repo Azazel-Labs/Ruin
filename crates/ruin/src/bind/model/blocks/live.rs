@@ -11,7 +11,7 @@ impl Region {
         doc: &mut Document,
         game: AnyGame<'_>,
     ) -> Binding {
-        self.bind_live(model, binds, doc, game, Rc::default())
+        self.bind_live(model, binds, doc, game, None)
     }
 
     pub(super) fn bind_live(
@@ -20,7 +20,7 @@ impl Region {
         binds: &mut Bindings,
         doc: &mut Document,
         game: AnyGame<'_>,
-        live: Rc<RefCell<Fragment>>,
+        mounted: Option<Rc<RefCell<Fragment>>>,
     ) -> Binding {
         let Self {
             parent,
@@ -32,6 +32,11 @@ impl Region {
         for n in original {
             _ = doc.remove(n);
         }
+        // Front ends supply their own source locations. Leave the missing
+        // paths on that host's model for ComponentLibrary::missing_fields.
+        let frontend = mounted.is_some();
+        let live = mounted.unwrap_or_default();
+        let mut previous = HashSet::new();
         let (plan, view, shared) = (program.clone(), live.clone(), model.shared.clone());
         let b = binds.add_of(
             doc,
@@ -45,11 +50,23 @@ impl Region {
                 let env = Env {
                     shared: &shared,
                     node: parent,
+                    host: parent,
                     item: None,
                     memos: &memos,
                     game,
                 };
+                if frontend {
+                    shared.missing_fields.borrow_mut().clear();
+                }
                 view.borrow_mut().update(&plan, doc, buf, &env, &mut after);
+                if !frontend && (!previous.is_empty() || !shared.missing_fields.borrow().is_empty()) {
+                    let missing = shared.missing_fields.take();
+                    if missing != previous {
+                        doc.update_missing_fields(&previous, &missing);
+                        shared.report_fields(doc, missing.difference(&previous));
+                        previous = missing;
+                    }
+                }
                 shared.keep_problems(doc);
             }),
         );
@@ -60,6 +77,7 @@ impl Region {
                 let env = Env {
                     shared: &model.shared,
                     node,
+                    host: parent,
                     item: None,
                     memos: &memos,
                     game,
@@ -70,6 +88,10 @@ impl Region {
                     event: &event,
                 };
                 view.borrow().dispatch(&plan, &hit, &env, &mut vec![]);
+                if !frontend && !model.shared.missing_fields.borrow().is_empty() {
+                    let missing = model.shared.missing_fields.take();
+                    model.shared.report_fields(doc, missing.iter());
+                }
             });
         }
         b
@@ -201,6 +223,7 @@ impl Fragment {
                     *after = Some(*node);
                     let here = Env {
                         node: *node,
+                        host: if spec.component { *node } else { env.host },
                         memos,
                         ..*env
                     };
@@ -312,7 +335,11 @@ impl Fragment {
             match (part, state) {
                 (Part::Node(spec), Live::Node(n, body, _)) => {
                     if *n != env.node {
-                        if body.dispatch(&spec.children, hit, env, origin) {
+                        let here = Env {
+                            host: if spec.component { *n } else { env.host },
+                            ..*env
+                        };
+                        if body.dispatch(&spec.children, hit, &here, origin) {
                             return true;
                         }
                         continue;
@@ -519,11 +546,11 @@ impl List for Items {
     fn stamp(&self) -> (u32, u64) {
         (0, 0)
     }
-    fn item(&self, i: usize, field: Option<&str>) -> Option<Value> {
-        self.0.get(i)?.present(field)
+    fn item(&self, i: usize, field: Option<&str>, required: bool) -> Option<Value> {
+        self.0.get(i)?.present(field, required)
     }
-    fn data(&self, i: usize, field: Option<&str>) -> Data {
-        let Some(d) = self.0.get(i) else { return Data::Null };
-        field.map_or(Some(d), |f| d.at(f)).cloned().unwrap_or_default()
+    fn data(&self, i: usize, field: Option<&str>) -> Option<Data> {
+        let d = self.0.get(i)?;
+        field.map_or(Some(d), |f| d.at(f)).cloned()
     }
 }

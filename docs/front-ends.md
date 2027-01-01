@@ -173,8 +173,10 @@ can show these defaults without running application code.
 
 An editor can keep the result until definitions change. The Rune example uses it to check call sites
 on screens that haven't opened yet. Mounting still checks actual values and which slots are filled.
-After `show` or `show_with`, report `library.missing_inputs(host)` as warnings at the caller.
-These are the required names still missing for the current slot choices. The view remains usable.
+After `show` or `show_with`, report `library.missing_inputs(host)` and `library.missing_fields(host)`
+as warnings at the caller. The first lists omitted inputs for the current slot choices.
+The second lists field paths such as `player.name` that the template read from this host's data
+without a default. Refresh these warnings on each build. The view remains usable.
 
 ### Calling a component through the model
 

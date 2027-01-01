@@ -50,6 +50,38 @@ fn one_file_serves_markup_and_a_frontend_without_interpreting_its_strings() {
 }
 
 #[test]
+fn field_warnings_belong_to_each_host_even_when_the_program_is_shared() {
+    let mut doc = open(
+        "<template name='x-card'>{if show}{player.name}{player.title ?? player.rank ?? 'Guest'}{for p in player.items}{p.id}{/for}{/if}<button>Open</button></template><x-card id='a'/><x-card id='b'/>",
+    );
+    let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    let a = doc.element_by_id("a").unwrap();
+    let b = doc.element_by_id("b").unwrap();
+    let incomplete = [("player", Data::Map(vec![])), ("show", true.into())];
+    let player = Data::map([("name", "Ada".into()), ("items", Data::List(vec![]))]);
+    let complete = [("player", player), ("show", true.into())];
+    library.show(&mut doc, a, &incomplete).unwrap();
+    let button = find(&doc, a, "button");
+    library.show(&mut doc, b, &complete).unwrap();
+    assert_eq!(library.missing_fields(a), ["player.items", "player.name"]);
+    assert!(library.missing_inputs(a).is_empty());
+    assert!(library.missing_fields(b).is_empty());
+    assert_eq!(doc.text_content(b), "AdaGuestOpen");
+    assert_eq!(library.show(&mut doc, a, &incomplete), Ok(Change::Unchanged));
+    assert_eq!(library.missing_fields(a), ["player.items", "player.name"]);
+    library.show(&mut doc, a, &complete).unwrap();
+    library.show(&mut doc, b, &incomplete).unwrap();
+    assert!(library.missing_fields(a).is_empty());
+    assert_eq!(find(&doc, a, "button"), button);
+    assert_eq!(library.missing_fields(b), ["player.items", "player.name"]);
+    library
+        .show(&mut doc, b, &[("player", Data::Map(vec![])), ("show", false.into())])
+        .unwrap();
+    assert!(library.missing_fields(b).is_empty());
+    assert!(doc.diagnostics().is_empty());
+}
+
+#[test]
 fn an_editor_can_inspect_a_linked_template_before_mounting_it() {
     let mut doc = open("<link rel=components href='menu.html'><main></main>");
     doc.load_components("menu.html",r#"

@@ -51,9 +51,11 @@ impl Data {
         })
     }
 
-    pub(super) fn present(&self, field: Option<&str>) -> Option<Value> {
+    // An explicit null selects a fallback. For a required read it counts
+    // as supplied and displays as empty text. Only an absent key warns.
+    pub(super) fn present(&self, field: Option<&str>, required: bool) -> Option<Value> {
         let value = field.map_or(Some(self), |path| self.at(path))?;
-        (!matches!(value, Data::Null)).then(|| value.shown())
+        (required || !matches!(value, Data::Null)).then(|| value.shown())
     }
 
     pub(super) fn writable(&self, path: Option<&str>) -> bool {
@@ -138,14 +140,14 @@ impl List for Var<Data> {
         })
     }
 
-    fn item(&self, i: usize, field: Option<&str>) -> Option<Value> {
+    fn item(&self, i: usize, field: Option<&str>, required: bool) -> Option<Value> {
         self.with(|d| match d {
-            Data::List(l) => l.get(i)?.present(field),
+            Data::List(l) => l.get(i)?.present(field, required),
             _ => None,
         })
     }
 
-    fn data(&self, i: usize, field: Option<&str>) -> Data {
+    fn data(&self, i: usize, field: Option<&str>) -> Option<Data> {
         let whole = |d: &Data| {
             let Data::List(l) = d else { return None };
             match field {
@@ -153,7 +155,7 @@ impl List for Var<Data> {
                 None => l.get(i).cloned(),
             }
         };
-        self.with(whole).unwrap_or_default()
+        self.with(whole)
     }
 }
 

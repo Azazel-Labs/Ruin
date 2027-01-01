@@ -299,6 +299,9 @@ struct Shared {
     read: RefCell<HashMap<String, Reads>>,
     /// Required names missing at a component call. Repeated reads warn once.
     missing: RefCell<HashSet<(NodeId, String)>>,
+    /// Fields actually read by this region. A library instance has its own
+    /// model, even when it shares its compiled program with other hosts.
+    missing_fields: RefCell<HashSet<(NodeId, String)>>,
     /// Every use of a name, while [`Model::uses`] reads markup for them.
     uses: RefCell<Option<Vec<Use>>>,
     /// Only hosts that need to copy edits out of Data opt in.
@@ -360,6 +363,20 @@ struct Reads {
 }
 
 impl Shared {
+    fn report_fields<'a>(&self, doc: &Document, missing: impl Iterator<Item = &'a (NodeId, String)>) {
+        let mut missing: Vec<_> = missing.collect();
+        missing.sort_unstable_by_key(|(host, path)| (host.to_bits(), path));
+        let mut problems = self.problems.borrow_mut();
+        for (host, path) in missing {
+            if problems.len() >= PROBLEMS {
+                break;
+            }
+            let tag = doc.tag_name(*host).unwrap_or_default();
+            let message = format!("warning[missing-component-field]: missing required field `{path}` on `<{tag}>`");
+            problems.push(BindError::at(doc, *host, message));
+        }
+    }
+
     fn record_read(&self, name: &str, default: Option<&str>) {
         let mut names = self.read.borrow_mut();
         let reads = names.entry(name.to_owned()).or_default();
@@ -421,14 +438,14 @@ impl Shared {
 /// A list's records, read for markup.
 trait List {
     fn len(&self) -> usize;
-    fn item(&self, i: usize, field: Option<&str>) -> Option<Value>;
+    fn item(&self, i: usize, field: Option<&str>, required: bool) -> Option<Value>;
 
     /// Another for a list that has changed, and for another list.
     fn stamp(&self) -> (u32, u64);
 
     /// The same, with a list or a record whole.
-    fn data(&self, i: usize, field: Option<&str>) -> Data {
-        self.item(i, field).map_or(Data::Null, Data::from)
+    fn data(&self, i: usize, field: Option<&str>) -> Option<Data> {
+        self.item(i, field, false).map(Data::from)
     }
 }
 
@@ -441,7 +458,7 @@ impl<T: Record> List for Var<Vec<T>> {
         self.with(Vec::len)
     }
 
-    fn item(&self, i: usize, field: Option<&str>) -> Option<Value> {
+    fn item(&self, i: usize, field: Option<&str>, _required: bool) -> Option<Value> {
         self.with(|v| {
             v.get(i).and_then(|r| match field {
                 Some(f) => r.field(f),
@@ -543,6 +560,7 @@ impl Model {
                 added: binds.var(0),
                 read: RefCell::default(),
                 missing: RefCell::default(),
+                missing_fields: RefCell::default(),
                 uses: RefCell::default(),
                 edits: RefCell::default(),
                 problems: RefCell::default(),
@@ -759,6 +777,7 @@ impl Model {
                         let args = calls.arguments(&Env {
                             shared: &shared,
                             node,
+                            host: node,
                             item: None,
                             memos: &Memos::default(),
                             game,
@@ -781,6 +800,7 @@ impl Model {
                     let env = Env {
                         shared: &shared,
                         node,
+                        host: node,
                         item: None,
                         memos: &memos,
                         game,
@@ -949,6 +969,9 @@ impl Model {
             self.shared.check_function(name, given)?;
         }
         'names: for (name, field, default) in names {
+            if self.component.is_some() && field.is_some() {
+                name.required_field.set(default.is_none());
+            }
             let mut here = scope;
             let mut depth = 0;
             while let Some(s) = here {
@@ -1129,6 +1152,8 @@ struct Env<'a> {
     shared: &'a Rc<Shared>,
     /// The node the binding writes: where its problems are.
     node: NodeId,
+    /// The live component call, including inside a repeated row.
+    host: NodeId,
     item: Option<Item<'a>>,
     /// What the functions the binding calls answered before.
     memos: &'a Memos,
@@ -1156,6 +1181,20 @@ impl Env<'_> {
     fn eval(&self, e: &Expr) -> Value {
         expr::eval(e, self)
     }
+
+    fn checked<T>(&self, name: &Name, field: Option<&str>, value: Option<T>) -> Option<T> {
+        if value.is_none()
+            && name.required_field.get()
+            && let Some(field) = field
+        {
+            let path = name
+                .input_path
+                .as_deref()
+                .map_or_else(|| format!("{name}.{field}"), str::to_owned);
+            self.shared.missing_fields.borrow_mut().insert((self.host, path));
+        }
+        value
+    }
 }
 
 impl expr::Names for Env<'_> {
@@ -1171,34 +1210,37 @@ impl expr::Names for Env<'_> {
             }
             Place::Item(depth) => {
                 let row = self.row(depth)?;
-                return row.list.item(row.index, field);
+                return self.checked(name, field, row.list.item(row.index, field, name.required_field.get()));
             }
             Place::Index(depth) => {
                 return Some(Value::Num(self.row(depth)?.index as f64));
             }
         };
-        match source? {
+        let value = match source? {
             Source::Value { get, .. } => Some(get()),
             Source::Record(r) => r(field),
             Source::List(l) => Some(Value::Num(l.len() as f64)),
-            Source::Data(var, _) => var.with(|d| d.present(field)),
-        }
+            Source::Data(var, _) => var.with(|d| d.present(field, name.required_field.get())),
+        };
+        self.checked(name, field, value)
     }
 
     fn data(&self, name: &Name, field: Option<&str>) -> Data {
         let source = match name.place.get() {
             Place::Item(depth) => {
+                let Some(row) = self.row(depth) else { return Data::Null };
                 return self
-                    .row(depth)
-                    .map_or_else(Data::default, |i| i.list.data(i.index, field));
+                    .checked(name, field, row.list.data(row.index, field))
+                    .unwrap_or_default();
             }
             Place::Model(slot) | Place::Optional(slot) => self.shared.names.borrow().at(slot).cloned(),
             _ => None,
         };
         match source {
-            Some(Source::Data(var, _)) => var.with(|d| match field {
-                Some(f) => d.at(f).cloned().unwrap_or_default(),
-                None => d.clone(),
+            Some(Source::Data(var, _)) => var.with(|d| {
+                self.checked(name, field, field.map_or(Some(d), |path| d.at(path)))
+                    .cloned()
+                    .unwrap_or_default()
             }),
             _ => self.value(name, field).map_or(Data::Null, Data::from),
         }

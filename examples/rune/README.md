@@ -126,7 +126,8 @@ Omit those inputs in Rune or pass `()` to use the defaults. Passing `showHealth=
 
 Rune checks input and event names when it loads each view, even on screens that haven't opened yet.
 An omitted required input shows a warning at the call when that screen opens. The view still runs.
-Passing the value or adding an inline default clears the warning on the next successful reload.
+If a supplied object lacks a field the template reads, the warning names its path, such as
+`player.name`. Supplying the field or using `{player.name ?? 'Guest'}` clears it.
 Save a `.rnx` file to update the running view. Saving `page.html` or a linked component file builds
 a fresh page with the current game and UI state. Give fields a stable `id` so focus and edits can
 follow them. A broken save displays the problem over the working view. Save the fix to try again.

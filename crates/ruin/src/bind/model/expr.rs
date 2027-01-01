@@ -45,15 +45,20 @@ pub(crate) struct Name {
     pub place: Cell<Place>,
     /// Shared by copies of an explicit component binding until a control consumes it.
     pub binding: Option<std::rc::Rc<Cell<bool>>>,
+    /// Preserve the template's spelling when `player.name` resolves to `hero.name`.
+    pub(super) input_path: Option<std::rc::Rc<str>>,
+    pub(super) required_field: Cell<bool>,
 }
 
 impl Name {
-    pub(super) fn local(text: &str, level: usize) -> Self {
+    pub(super) fn local(text: impl Into<String>, level: usize) -> Self {
         Self {
             text: text.into(),
             level,
             place: Cell::new(Place::Model(u32::MAX)),
             binding: None,
+            input_path: None,
+            required_field: Cell::new(false),
         }
     }
 }
@@ -334,16 +339,7 @@ impl Parser<'_> {
             f.push_str(&self.name()?);
         }
         // Nowhere, until the expression is bound.
-        let place = Cell::new(Place::Model(u32::MAX));
-        Ok(Expr::Name(
-            Name {
-                text: name,
-                level: 0,
-                place,
-                binding: None,
-            },
-            field,
-        ))
+        Ok(Expr::Name(Name::local(name, 0), field))
     }
 
     fn translation(&mut self, has_attribute: bool) -> Result<Expr, ParseError> {

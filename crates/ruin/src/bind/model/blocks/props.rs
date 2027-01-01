@@ -109,7 +109,7 @@ impl Model {
         for name in std::iter::once(&scope.item).chain(&scope.index) {
             props.insert(
                 name.to_string(),
-                Input::new(Expr::Name(Name::local(name, scope.level), None)),
+                Input::new(Expr::Name(Name::local(&**name, scope.level), None)),
             );
         }
         inner
@@ -274,9 +274,12 @@ fn substitute(e: &mut Expr, props: &HashMap<String, Input>, remaining: &mut usiz
                     .ok_or("expanded component expression is too large")?;
                 let mut input = input.clone();
                 if let Some(f) = field {
-                    let Expr::Name(_, path) = &mut input else {
+                    let Expr::Name(target, path) = &mut input else {
                         return Err(format!("`{name}` has no field `{f}`"));
                     };
+                    if **target != **name || path.is_some() {
+                        target.input_path = Some(format!("{name}.{f}").into());
+                    }
                     *path = Some(path.as_ref().map_or_else(|| f.clone(), |p| format!("{p}.{f}")));
                 }
                 *e = input;

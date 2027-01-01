@@ -450,6 +450,15 @@ that fallback needs. Supplying a misspelled input still gives an error with a su
 name when there's a close match. Malformed expressions and unknown names outside components
 remain binding errors.
 
+If the caller passes a player with no `name` field, reading `{player.name}` gives a
+`missing-component-field` warning at the component call. The name renders as empty text
+and the other controls keep working. Use `{player.name ?? 'Guest'}` for an optional name.
+An explicit `name: null` counts as a supplied field and still selects the default.
+
+Ruin checks fields as the template reads them. An inactive branch or a skipped alternative
+in a chain of defaults stays quiet. The warning clears when the field appears or the
+branch stops reading it.
+
 ### Editing a component input
 
 ```html

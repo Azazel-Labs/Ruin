@@ -264,6 +264,36 @@ pub fn view(game, ui) {
 }
 
 #[test]
+fn missing_fields_follow_the_current_value_without_blocking_a_click() {
+    let main = r#"
+pub fn state() { #{ ready: false } }
+pub fn view(game, ui) {
+    let player = if ui.ready { #{ name: "Ada" } } else { #{ level: 1 } };
+    <x-card player={player} on:load={|| ui.ready = !ui.ready} />
+}
+"#;
+    let mut files = components("missing-player-name", main);
+    files.save("components.html", r#"<template name="x-card">{player.name}{player.name ?? 'Guest'}{player.name}<button on:activated="{emit('load')}">Load</button></template>"#);
+    let mut p = files.open();
+    let warning = "ui/main.rnx:5:5: warning[missing-component-field]";
+    let problems = p.ui.problems();
+    assert!(
+        problems.contains(warning) && problems.contains("`player.name`"),
+        "{problems}"
+    );
+    assert_eq!(problems.matches("warning[").count(), 1);
+    assert!(p.has("Guest"));
+    let button = p.page.get(ruin::Role::Button, "Load");
+    p.page.click(button);
+    p.step();
+    assert_eq!(p.ui.problems(), "");
+    assert!(p.has("Ada"));
+    p.page.click(button);
+    p.step();
+    assert!(p.ui.problems().contains(warning));
+}
+
+#[test]
 fn a_misspelled_event_is_caught_before_the_screen_mounts() {
     let main = r#"
 pub fn state() { #{ open: false } }

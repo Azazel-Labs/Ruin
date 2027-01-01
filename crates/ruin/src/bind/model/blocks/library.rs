@@ -245,6 +245,20 @@ impl ComponentLibrary {
         self.mounted.get(&host).map_or(&[], |m| &m.plan.missing)
     }
 
+    /// Required field paths missing when this host's template ran, such as
+    /// `player.name`. Report these as warnings alongside [`Self::missing_inputs`].
+    /// They follow the host's values and active branches, even on a cached plan.
+    pub fn missing_fields(&self, host: NodeId) -> Vec<String> {
+        let Some(instance) = self.mounted.get(&host) else {
+            return vec![];
+        };
+        let fields = instance.model.shared.missing_fields.borrow();
+        let mut paths: Vec<_> = fields.iter().map(|(_, path)| path.clone()).collect();
+        paths.sort_unstable();
+        paths.dedup();
+        paths
+    }
+
     /// Whether the template on `host` declares this event with `emit`.
     pub fn emits(&self, host: NodeId, name: &str) -> bool {
         self.mounted.get(&host).is_some_and(|m| m.plan.emits.contains(name))
@@ -435,7 +449,7 @@ impl ComponentLibrary {
         if !region.events.is_empty() {
             doc.set_event_log(true);
         }
-        region.bind_live(&model, &mut binds, doc, None, live.clone());
+        region.bind_live(&model, &mut binds, doc, None, Some(live.clone()));
         Ok(Mounted {
             binds,
             model,

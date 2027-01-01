@@ -251,6 +251,99 @@ fn required_inputs_warn_once_at_the_call_and_the_rest_still_works() {
 }
 
 #[test]
+fn a_missing_field_warns_once_at_the_call_until_it_is_supplied() {
+    let mut doc = open(
+        "<template name='player-card'>{player.name}{player.name}{player.nick ?? 'Guest'}<button>Open</button></template>\n<player-card id='first' player='{hero}'/>",
+    );
+    let mut binds = Bindings::new();
+    let hero = binds.var(Data::Map(vec![]));
+    let model = Model::new(&binds);
+    model.data("hero", &hero);
+    bind(&model, &mut binds, &mut doc);
+    let first = doc.element_by_id("first").unwrap();
+    let check = |doc: &Document| {
+        let warnings = doc.diagnostics();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0].severity, crate::document::Severity::Warning);
+        assert_eq!(warnings[0].code, "missing-component-field");
+        assert!(warnings[0].help.as_ref().unwrap().contains("??"));
+        let message = doc.render_diagnostics(&warnings);
+        assert!(
+            message.contains("model.html:2:1") && message.contains("`player.name`"),
+            "{message}"
+        );
+        assert_eq!(doc.text_content(first), "GuestOpen");
+        let problems = model.take_problems();
+        assert_eq!(problems.len(), 1);
+        assert_eq!(problems[0].node, first);
+        assert!(problems[0].message.contains("warning[missing-component-field]"));
+    };
+    check(&doc);
+    hero.set(Data::map([("other", 1.into())]));
+    binds.flush(&mut doc);
+    assert!(model.take_problems().is_empty());
+    assert_eq!(doc.diagnostics().len(), 1);
+    for value in [Data::Null, "".into(), 0.into(), false.into(), "Ada".into()] {
+        hero.set(Data::map([("name", value)]));
+        binds.flush(&mut doc);
+        assert!(doc.diagnostics().is_empty());
+        assert!(model.take_problems().is_empty());
+    }
+    assert_eq!(doc.text_content(first), "AdaAdaGuestOpen");
+    assert_fresh(
+        &mut doc,
+        "<player-card id='first'>AdaAdaGuest<button>Open</button></player-card>",
+    );
+    hero.set(Data::Map(vec![]));
+    binds.flush(&mut doc);
+    check(&doc);
+}
+
+#[test]
+fn only_active_component_reads_warn_in_rows_and_conditions() {
+    let mut doc = open(
+        "<template name='x-row'>{if player.active}{player.info.name}{/if}{player.nick ?? '-'}<slot>{player.fallback}</slot></template>\n<div id='rows'>{for row in people}<x-row player='{row}'>!</x-row>{/for}</div>",
+    );
+    let mut binds = Bindings::new();
+    let inactive = Data::map([("active", false.into())]);
+    let active = Data::map([("active", true.into())]);
+    let people = binds.var(Data::List(vec![inactive.clone(), active.clone(), active]));
+    let model = Model::new(&binds);
+    model.data("people", &people);
+    bind(&model, &mut binds, &mut doc);
+    let rows = doc.element_by_id("rows").unwrap();
+    assert_eq!(doc.text_content(rows), "-!-!-!");
+    let warnings = doc.diagnostics();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].message.contains("`player.info.name`"));
+    people.set(Data::List(vec![inactive]));
+    binds.flush(&mut doc);
+    assert_eq!(doc.text_content(rows), "-!");
+    assert!(doc.diagnostics().is_empty());
+}
+
+#[test]
+fn missing_record_fields_warn_only_if_the_expression_reaches_them() {
+    let mut doc = open(
+        "<template name='x-card'>{job.title ?? job.backup} {if job.done}{job.owner}{/if}</template><x-card job='{task}'/>",
+    );
+    let mut binds = Bindings::new();
+    let record = binds.var(task("First", false));
+    let model = Model::new(&binds);
+    model.record("task", &record);
+    bind(&model, &mut binds, &mut doc);
+    assert!(doc.diagnostics().is_empty());
+    record.set(task("Second", true));
+    binds.flush(&mut doc);
+    let warnings = doc.diagnostics();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].message.contains("`job.owner`"));
+    record.set(task("Third", false));
+    binds.flush(&mut doc);
+    assert!(doc.diagnostics().is_empty());
+}
+
+#[test]
 fn a_required_read_still_counts_beside_a_default_and_a_typo_suggests_the_input() {
     let mut doc = open("<template name='x-card'>{title ?? 'First'}{title}</template><x-card id='host' titel='Ada'/>");
     let mut binds = Bindings::new();

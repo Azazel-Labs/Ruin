@@ -376,7 +376,7 @@ struct Build<'a> {
     autofocused: &'a mut HashSet<NodeId>,
     errors: String,
     warnings: String,
-    warned: HashSet<(String, u32, u32)>,
+    warned: HashSet<(String, u32, u32, String)>,
 }
 
 impl Build<'_> {
@@ -463,14 +463,23 @@ impl Build<'_> {
             }
             return;
         }
-        let missing = library.missing_inputs(host);
-        if !missing.is_empty() && self.warned.insert((site.file.clone(), site.line, site.column)) {
-            for name in missing {
+        // Rows from the same call site can each lack different fields.
+        let mut warn = |kind: &str, name: &str, help: String| {
+            if self
+                .warned
+                .insert((site.file.clone(), site.line, site.column, name.to_owned()))
+            {
                 self.warnings.push_str(&format!(
-                    "{}:{}:{}: warning[missing-component-input]: missing required input `{name}` on `<{}>`. Pass `{name}={{…}}` or add a default with `??`.\n",
-                    site.file, site.line, site.column,site.tag
+                    "{}:{}:{}: warning[missing-component-{kind}]: missing required {kind} `{name}` on `<{}>`. {help} or add a default with `??`.\n",
+                    site.file, site.line, site.column, site.tag
                 ));
             }
+        };
+        for name in library.missing_inputs(host) {
+            warn("input", name, format!("Pass `{name}={{…}}`"));
+        }
+        for path in library.missing_fields(host) {
+            warn("field", &path, format!("Supply `{path}`"));
         }
         for name in site.given.iter().filter_map(|n| n.strip_prefix("bind:")) {
             if !library.editable(host, name) {

@@ -36,6 +36,7 @@ enum Part {
 
 struct Blueprint {
     kind: NodeKind,
+    component: bool,
     textarea: Option<String>,
     source: Option<SourceId>,
     span: Span,
@@ -399,6 +400,7 @@ impl<'a> Compiler<'a> {
             let node = doc.tree().node(n);
             let mut piece = Blueprint {
                 kind: node.kind.clone(),
+                component: false,
                 textarea: None,
                 span: node.span,
                 source: node.source,
@@ -433,6 +435,7 @@ impl<'a> Compiler<'a> {
                 let mut instance = None;
                 if let Some(def) = model.definition(doc, n) {
                     let (children, call) = self.expand(model, n, def, scope)?;
+                    piece.component = true;
                     piece.children = children;
                     instance = Some(call);
                 } else if tag == "textarea" {
