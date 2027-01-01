@@ -2,6 +2,21 @@
 
 use super::*;
 
+/// A block doesn't share a baseline in this axis. Last baseline falls back to safe end.
+#[inline]
+fn justify_offset(align: AlignItems, space: f32, rtl: bool) -> f32 {
+    use AlignItemsKeyword::{Center, End, FlexEnd, LastBaseline, SelfEnd, Start};
+    let safe = matches!(align.safety, AlignmentSafety::Safe) || align.keyword == LastBaseline;
+    let keyword = if safe && space < 0.0 { Start } else { align.keyword };
+    match keyword {
+        Center => space / 2.0,
+        End | FlexEnd | SelfEnd | LastBaseline if !rtl => space,
+        End | FlexEnd | SelfEnd | LastBaseline => 0.0,
+        _ if rtl => space,
+        _ => 0.0,
+    }
+}
+
 /// Compute each child's final size and position
 #[inline]
 #[allow(clippy::too_many_arguments)]
@@ -20,7 +35,7 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
     own_margins_collapse_with_children: Line<bool>,
     children_margins_adjoin_own_edges: Line<bool>,
     block_ctx: &mut BlockContext<'_>,
-) -> (f32, CollapsibleMarginSet, CollapsibleMarginSet, Option<f32>) {
+) -> (f32, CollapsibleMarginSet, CollapsibleMarginSet, Baselines) {
     // Resolve container_inner_width for sizing child nodes using initial content_box_inset
     let container_inner_width = (container_outer_width - resolved_content_box_inset.horizontal_axis_sum()).max(0.0);
     let container_percentage_resolution_height =
@@ -61,7 +76,7 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
     let mut first_child_top_margin_set = CollapsibleMarginSet::ZERO;
     let mut active_collapsible_margin_set = CollapsibleMarginSet::ZERO;
     let mut is_collapsing_with_first_margin_set = true;
-    let mut first_baseline: Option<f32> = None;
+    let mut baselines = Baselines::NONE;
     // Whether the active margin set contains the margins of a self-collapsing element with
     // clearance. Such margins collapse with the margins of following siblings but the resulting
     // margin does not collapse with the bottom margin of the parent block.
@@ -657,21 +672,7 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
                     )
                 };
 
-                let keyword = if matches!(justify_self.safety, AlignmentSafety::Safe) && free_x_space < 0.0 {
-                    AlignItemsKeyword::Start
-                } else {
-                    justify_self.keyword
-                };
-                let align_to_end = match keyword {
-                    AlignItemsKeyword::Center => None,
-                    AlignItemsKeyword::End | AlignItemsKeyword::FlexEnd | AlignItemsKeyword::SelfEnd => Some(true),
-                    _ => Some(false),
-                };
-                let offset = match align_to_end {
-                    None => free_x_space / 2.0,
-                    Some(end) if end != direction.is_rtl() => free_x_space,
-                    Some(_) => 0.0,
-                };
+                let offset = justify_offset(justify_self, free_x_space, direction.is_rtl());
                 location.x = container_start + resolved_margin.left + inset_offset.x + offset;
             } else if non_stretch_justify_self.is_none() && item_outer_width < container_inner_width {
                 let free_x_space = container_inner_width - item_outer_width;
@@ -693,11 +694,14 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
             }
 
             // A block container's first baseline is the first baseline of its first in-flow child
-            // that has one. The child's relative offset does not affect it.
-            if first_baseline.is_none() {
-                let child_baseline =
-                    child_first_baseline(item_layout.baselines.first, item_layout.size.height, item.overflow.y);
-                first_baseline = child_baseline.map(|baseline| location.y - inset_offset.y + baseline);
+            // that has one, and its last the last baseline of its last. The child's relative offset does not affect them.
+            let own = child_baselines(item_layout.baselines, item_layout.size.height, item.overflow.y);
+            let top = location.y - inset_offset.y;
+            if baselines.first.is_none() {
+                baselines.first = own.first.map(|baseline| top + baseline);
+            }
+            if let Some(last) = own.last {
+                baselines.last = Some(top + last);
             }
 
             // Used auto margins include float-avoidance offsets, unlike the alignment margins above.
@@ -808,7 +812,7 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
         content_height,
         first_child_top_margin_set,
         last_child_bottom_margin_set,
-        first_baseline,
+        baselines,
     )
 }
 

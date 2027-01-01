@@ -1,6 +1,7 @@
 //! Building the box tree from the document: elements, replaced content, runs of inline text.
 
 use super::*;
+use crate::style::computed::BaselineSource;
 use crate::style::math::Tag;
 
 pub(crate) struct Builder<'a> {
@@ -196,7 +197,10 @@ impl Replaced {
     /// Gives a form control whose `width` is `auto` its own ([`Replaced::control_width`]), marked to stretch as an
     /// `auto` one would. Every box of an element, its own or a text leaf of a button's, is styled through it.
     pub(crate) fn control_size(&self, tree: &Tree, node: NodeId, style: &ComputedStyle, t: &mut crate::flow::Style) {
-        if self.textarea.is_some() && tree.element(node).is_some_and(|e| Some(e.tag) == self.textarea) {
+        if self.textarea.is_some()
+            && style.baseline_source == BaselineSource::Auto
+            && tree.element(node).is_some_and(|e| Some(e.tag) == self.textarea)
+        {
             t.line_baseline = crate::flow::LineBaseline::MarginBottom;
         }
         if style.field_fits && style.height == Size::TwoRows {

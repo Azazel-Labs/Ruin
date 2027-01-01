@@ -51,16 +51,14 @@ pub(crate) fn calculate_flex_item(
         + item.margin.cross_start(direction)
         + cross_relative_inset;
 
-    let inner_baseline =
-        child_first_baseline(layout_output.baselines.first, size.height, item.overflow.y).unwrap_or(size.height);
-    if direction.is_row() {
-        let baseline_offset_cross =
-            total_offset_cross + item.offset_cross + effective_line_offset_cross + item.margin.cross_start(direction);
-        item.baseline = baseline_offset_cross + inner_baseline;
+    let inner = child_baselines(layout_output.baselines, size.height, item.overflow.y);
+    let top = if direction.is_row() {
+        total_offset_cross + item.offset_cross + effective_line_offset_cross + item.margin.cross_start(direction)
     } else {
-        let baseline_offset_main = *total_offset_main + item.offset_main + item.margin.main_start(direction);
-        item.baseline = baseline_offset_main + inner_baseline;
-    }
+        *total_offset_main + item.offset_main + item.margin.main_start(direction)
+    };
+    item.baseline = top + inner.first.unwrap_or(size.height);
+    item.last_baseline = top + inner.last.unwrap_or(size.height);
 
     let location = if direction.is_row() {
         Point {
@@ -313,20 +311,26 @@ pub(crate) fn collect_oof_candidates(
 
         // Cross-axis static position (align-self).
         //
-        // `start`/`end` (and `baseline`, whose static-position fallback is `start`) are
-        // writing-mode relative: they flip for RTL but not for `wrap-reverse`.
+        // `start`/`end` (and `baseline`, whose static-position fallback is `start`, and `last baseline`,
+        // whose is `end`) are writing-mode relative: they flip for RTL but not for `wrap-reverse`.
         // `flex-start`/`flex-end` and the `stretch` fallback are flex-relative.
         let cross_edge_for = |keyword: AlignItemsKeyword| {
             let start_position = match keyword {
                 AlignItemsKeyword::Start | AlignItemsKeyword::Baseline => !cross_is_rtl,
-                AlignItemsKeyword::End => cross_is_rtl,
+                AlignItemsKeyword::End | AlignItemsKeyword::LastBaseline => cross_is_rtl,
                 _ => true,
             };
             match (keyword, cross_axis_flex_start_reversed) {
                 // Stretch alignment does not apply to absolutely positioned items
                 // See "Example 3" at https://www.w3.org/TR/css-flexbox-1/#abspos-items
                 // Note: Stretch should be FlexStart not Start when we support both
-                (AlignItemsKeyword::Start | AlignItemsKeyword::End | AlignItemsKeyword::Baseline, _) => {
+                (
+                    AlignItemsKeyword::Start
+                    | AlignItemsKeyword::End
+                    | AlignItemsKeyword::Baseline
+                    | AlignItemsKeyword::LastBaseline,
+                    _,
+                ) => {
                     if start_position {
                         AxisStaticEdge::Start
                     } else {

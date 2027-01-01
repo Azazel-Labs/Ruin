@@ -668,7 +668,7 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
         );
         item.y_position = aligned.y;
         item.height = aligned.height;
-        item.baseline = aligned.baseline;
+        (item.baseline, item.last_baseline) = (aligned.baselines.first, aligned.baselines.last);
         stacks.push(DetailedStackedItem {
             placed: along(Line {
                 start: placed.at,
@@ -677,10 +677,10 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
             aligned: aligned.outer,
         });
     }
-    let baseline = if constants.contain.suppresses_baseline() {
-        None
+    let baselines = if constants.contain.suppresses_baseline() {
+        Baselines::NONE
     } else {
-        first_baseline(across, &items, &lanes)
+        baselines(across, &items, &lanes)
     };
 
     let stack_counts = TrackCounts::from_raw(0, 1, 0);
@@ -720,7 +720,7 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
             areas,
         },
     );
-    let mut output = LayoutOutput::from_sizes_and_baselines(container, Baselines::from_first(baseline));
+    let mut output = LayoutOutput::from_sizes_and_baselines(container, baselines);
     let inset = border + scrollbar_gutter;
     output.oof_candidates = oof_candidates;
     output.oof_positioning_area = Some(OofPositioningArea {
@@ -1400,27 +1400,31 @@ impl<'a> Lanes<'a> {
 /// How much too long for a room an item can be and still go in it, as lengths that add up aren't exact.
 const SLACK: f32 = 0.001;
 
-/// Where the container's first line is: in its first row, or, with columns, the highest of the first in each.
-fn first_baseline(across: AbstractAxis, items: &[GridItem], lanes: &Lanes<'_>) -> Option<f32> {
-    let of = |item: &GridItem| item.y_position + item.baseline.unwrap_or(item.height);
+/// Where the container's first and last lines are: in its first and last rows, or, with columns, the highest of the lines of
+/// the first item in each and the lowest of those of the last. If none of these has a line, their bottoms are in place of
+/// them.
+fn baselines(across: AbstractAxis, items: &[GridItem], lanes: &Lanes<'_>) -> Baselines {
     if across == AbstractAxis::Block {
-        let first = items.iter().map(|item| item.row_indexes.start).min()?;
-        let mut in_first = items.iter().filter(|item| item.row_indexes.start == first);
-        let any = in_first.clone().next()?;
-        let lined_up = in_first.find(|item| item.participates_in_baseline_alignment());
-        return Some(of(lined_up.unwrap_or(any)));
+        return container_baselines(items);
     }
-    let mut firsts: Vec<Option<usize>> = core::iter::repeat_n(None, lanes.next.len()).collect();
+    // The first and last item in each lane, in the order they were put there.
+    let mut ends: Vec<Option<[usize; 2]>> = core::iter::repeat_n(None, lanes.next.len()).collect();
     for (index, placed) in lanes.placed.iter().enumerate() {
-        for first in &mut firsts[placed.start..placed.start + placed.span] {
-            if first.is_none_or(|first| placed.at < lanes.placed[first].at) {
-                *first = Some(index);
-            }
+        for ends in &mut ends[placed.start..placed.start + placed.span] {
+            ends.get_or_insert([index; 2])[1] = index;
         }
     }
-    firsts
-        .into_iter()
-        .flatten()
-        .map(|index| of(&items[index]))
-        .reduce(f32_min)
+    let of = |last: usize, reduce: fn(f32, f32) -> f32| {
+        let items = || ends.iter().flatten().map(|ends| &items[ends[last]]);
+        let lines = items().filter_map(|item| {
+            let own = if last == 0 { item.baseline } else { item.last_baseline };
+            own.map(|own| item.y_position + own)
+        });
+        let bottoms = || items().map(|item| item.y_position + item.height).reduce(reduce);
+        lines.reduce(reduce).or_else(bottoms)
+    };
+    Baselines {
+        first: of(0, f32_min),
+        last: of(1, f32_max),
+    }
 }

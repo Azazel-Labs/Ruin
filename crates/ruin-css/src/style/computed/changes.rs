@@ -203,6 +203,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
                 || a.border_radius_down != b.border_radius_down))
         || a.letter_spacing != b.letter_spacing
         || a.vertical_align != b.vertical_align
+        || a.baseline_source != b.baseline_source
         || a.image_orientation != b.image_orientation
         || a.content != b.content
         || a.quotes != b.quotes

@@ -1,6 +1,7 @@
 //! Turning computed styles into `ruin::flow`'s box styles.
 
 use super::*;
+use crate::style::computed::BaselineSource;
 
 /// Whether a style converted with `rel` is the same for any element with the computed style: no length in it
 /// is kept for its element, nor in viewport units.
@@ -434,6 +435,7 @@ pub(crate) fn item_align(a: Aligned<ItemAlign>) -> crate::flow::AlignItems {
         // Centered on the anchor by the area its containing block is narrowed to (see boxes/anchors.rs).
         ItemAlign::Center | ItemAlign::AnchorCenter => A::CENTER,
         ItemAlign::Baseline => A::BASELINE,
+        ItemAlign::LastBaseline => A::LAST_BASELINE,
         ItemAlign::Stretch => A::STRETCH,
     };
     A {
@@ -665,6 +667,11 @@ pub(crate) fn style_to_flow(
         },
         // Even with both sizes given: a flex item's `flex-basis: content` and its smallest size still go by it.
         aspect_ratio: s.aspect_ratio,
+        line_baseline: match s.baseline_source {
+            BaselineSource::Auto => crate::flow::LineBaseline::Content,
+            BaselineSource::First => crate::flow::LineBaseline::First,
+            BaselineSource::Last => crate::flow::LineBaseline::Last,
+        },
         margin: sides(p.margin, |v| l.lpa(v)),
         padding: sides(s.padding, |v| l.lp(v)),
         border: sides([0, 1, 2, 3], |side| {

@@ -266,11 +266,11 @@ fn uniform_item(style: &Style) -> bool {
 }
 
 /// A grid item laid out at its column's width with its height left to its content, as the grid sized its row:
-/// that height, its first baseline, and whether nothing in it is positioned by the grid.
+/// that height, its first and last baselines, and whether nothing in it is positioned by the grid.
 #[derive(Clone, Copy, Debug)]
 struct Once {
     height: f32,
-    baseline: Option<f32>,
+    baselines: Baselines,
     in_flow: bool,
 }
 

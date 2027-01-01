@@ -668,7 +668,7 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
         );
         item.y_position = aligned.y;
         item.height = aligned.height;
-        item.baseline = aligned.baseline;
+        (item.baseline, item.last_baseline) = (aligned.baselines.first, aligned.baselines.last);
     }
 
     let oof_candidates = position_other_children(
@@ -725,34 +725,62 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
         return output;
     }
 
-    // Determine the grid container baseline(s) (currently we only compute the first baseline)
-    // Layout containment suppresses the box's baseline for baseline-alignment purposes
-    let grid_container_baseline: Option<f32> = if contain.suppresses_baseline() {
-        None
+    // Determine the grid container's baselines
+    // Layout containment suppresses the box's baselines for baseline-alignment purposes
+    let grid_container_baselines = if contain.suppresses_baseline() {
+        Baselines::NONE
     } else {
-        // Get the row index of the first row containing items
-        let first_row = items.iter().map(|item| item.row_indexes.start).min().unwrap();
-
-        // Check if any items in *this row* participate in baseline alignment
-        // (items with an auto block-axis margin do not participate: https://www.w3.org/TR/css-align-3/#baseline-align-self)
-        let mut first_row_items = items.iter().filter(|item| item.row_indexes.start == first_row);
-        let first_item = first_row_items.next().unwrap();
-        let item = if first_item.participates_in_baseline_alignment() {
-            first_item
-        } else {
-            first_row_items
-                .find(|item| item.participates_in_baseline_alignment())
-                .unwrap_or(first_item)
-        };
-
-        Some(item.y_position + item.baseline.unwrap_or(item.height))
+        container_baselines(&items)
     };
 
-    let mut output =
-        LayoutOutput::from_sizes_and_baselines(container_border_box, Baselines::from_first(grid_container_baseline));
+    let mut output = LayoutOutput::from_sizes_and_baselines(container_border_box, grid_container_baselines);
     output.oof_candidates = oof_candidates;
     output.oof_positioning_area = oof_positioning_area;
     output
+}
+
+/// The first and last baselines of a grid from those of its `items` in its first and last rows that have any.
+/// See <https://www.w3.org/TR/css-grid-1/#grid-baselines>
+fn container_baselines(items: &[GridItem]) -> Baselines {
+    let first_row = items.iter().map(|item| item.row_indexes.start).min();
+    let last_row = items.iter().map(|item| item.row_indexes.end).max();
+    Baselines {
+        first: baseline_of(
+            items.iter().filter(|item| Some(item.row_indexes.start) == first_row),
+            false,
+        ),
+        last: baseline_of(items.iter().filter(|item| Some(item.row_indexes.end) == last_row), true),
+    }
+}
+
+/// The first (or `last`) baseline that `items`, all of a row and placed, give their grid: what some of them share, those
+/// of the first (or last) baseline before those of the other, or else that of the first (or last) item in the grid's order.
+/// Items with no line are passed over, unless none has one.
+/// (An item with an `auto` block-axis margin shares none: <https://www.w3.org/TR/css-align-3/#baseline-align-self>.)
+fn baseline_of<'a>(items: impl Iterator<Item = &'a GridItem> + Clone, last: bool) -> Option<f32> {
+    let of = |item: &GridItem, last: bool| {
+        let own = if last { item.last_baseline } else { item.baseline };
+        item.y_position + own.unwrap_or(item.height)
+    };
+    let sharing = |last: bool| {
+        let shares =
+            |item: &&GridItem| item.participates_in_baseline_alignment() && item.shares_last_baseline() == last;
+        items.clone().find(shares).map(|item| of(item, last))
+    };
+    sharing(last).or_else(|| sharing(!last)).or_else(|| {
+        // One with a line of its own goes before those with none.
+        let lined = |item: &&GridItem| item.baseline.is_some();
+        let place = |item: &&GridItem| (item.row_indexes.start, item.column_indexes.start);
+        let end = |items: &mut dyn Iterator<Item = &'a GridItem>| {
+            if last {
+                items.max_by_key(place)
+            } else {
+                items.min_by_key(place)
+            }
+        };
+        let item = end(&mut items.clone().filter(lined)).or_else(|| end(&mut items.clone()));
+        item.map(|item| of(item, last))
+    })
 }
 
 /// Resolves a grid's explicit grid, places its items in it and in what tracks they add, and makes the tracks (steps 2 to 5 of

@@ -221,11 +221,35 @@ pub struct Baselines {
 }
 
 impl Baselines {
+    /// A container takes the first baseline it encounters and the most recent last one.
+    #[inline]
+    pub(crate) fn include(&mut self, [first, last]: [f32; 2]) {
+        self.first.get_or_insert(first);
+        self.last = Some(last);
+    }
+
+    /// Moves both baselines with their content.
+    #[inline]
+    pub(crate) fn shifted(self, offset: f32) -> Self {
+        Self {
+            first: self.first.map(|y| y + offset),
+            last: self.last.map(|y| y + offset),
+        }
+    }
+
     /// A `Baselines` with neither a first nor a last baseline
     pub const NONE: Self = Self {
         first: None,
         last: None,
     };
+
+    /// A `Baselines` whose first and last are the same: those of one line, or of a bottom edge in place of one.
+    pub const fn one(baseline: Option<f32>) -> Self {
+        Self {
+            first: baseline,
+            last: baseline,
+        }
+    }
 
     /// Create a `Baselines` from just a first baseline
     pub const fn from_first(first: Option<f32>) -> Self {
@@ -354,7 +378,10 @@ impl AxisStaticPosition {
         /// aligns the box to. Normal and Stretch (and anything else that is not an end or
         /// center alignment) fall back to start-alignment for static-position purposes.
         fn edge_for(keyword: AlignItemsKeyword, axis_is_rtl: bool) -> AxisStaticEdge {
-            let start_position = !matches!(keyword, AlignItemsKeyword::End | AlignItemsKeyword::FlexEnd) ^ axis_is_rtl;
+            let start_position = !matches!(
+                keyword,
+                AlignItemsKeyword::End | AlignItemsKeyword::FlexEnd | AlignItemsKeyword::LastBaseline
+            ) ^ axis_is_rtl;
             match keyword {
                 AlignItemsKeyword::Center => AxisStaticEdge::Center,
                 _ if start_position => AxisStaticEdge::Start,

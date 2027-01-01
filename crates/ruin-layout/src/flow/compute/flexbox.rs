@@ -1,6 +1,6 @@
 //! Computes the [flexbox](https://css-tricks.com/snippets/css/a-guide-to-flexbox/) layout algorithm according to the [spec](https://www.w3.org/TR/css-flexbox-1/)
 use crate::flow::compute::common::alignment::{
-    child_first_baseline, compute_alignment_offset, resolve_self_alignment_safety,
+    child_baselines, compute_alignment_offset, resolve_self_alignment_safety,
 };
 use crate::flow::geometry::{AbsoluteAxis, Line, Point, Rect, Size};
 use crate::flow::style::{
@@ -126,8 +126,11 @@ struct FlexItem {
     /// The size that this item wants to be, plus any padding and border
     outer_target_size: Size<f32>,
 
-    /// The position of the bottom edge of this item
+    /// How far its first baseline is from the top of its margin box, or its last from the bottom with `last baseline`,
+    /// while it's lined up with others by it. Placed, its first baseline from the top of the container
     baseline: f32,
+    /// Placed, its last baseline, from the top of the container as `baseline` is
+    last_baseline: f32,
 
     /// A temporary value for the main offset
     ///
@@ -236,13 +239,21 @@ impl FlexItem {
         self.size_style.cross(dir).is_auto() || (self.stretches_auto_width && dir.is_column())
     }
 
-    /// Returns true if the item participates in baseline alignment: it has `align-self: baseline`
+    /// Returns true if the item participates in baseline alignment: it has `align-self: baseline` or `last baseline`
     /// and neither of its cross-axis margins are `auto`.
     /// See <https://www.w3.org/TR/css-flexbox-1/#baseline-participation>
     fn participates_in_baseline_alignment(&self, dir: FlexDirection) -> bool {
-        self.align_self == AlignSelf::BASELINE
-            && !self.margin_is_auto.cross_start(dir)
+        matches!(
+            self.align_self.keyword,
+            AlignItemsKeyword::Baseline | AlignItemsKeyword::LastBaseline
+        ) && !self.margin_is_auto.cross_start(dir)
             && !self.margin_is_auto.cross_end(dir)
+    }
+
+    /// Whether it's aligned by its last baseline.
+    #[inline(always)]
+    fn shares_last_baseline(&self) -> bool {
+        self.align_self.keyword == AlignItemsKeyword::LastBaseline
     }
 }
 
@@ -304,6 +315,34 @@ struct FlexLine<'a> {
     cross_size: f32,
     /// The relative offset of the cross-axis
     offset_cross: f32,
+}
+
+impl FlexLine<'_> {
+    /// The baseline that the line, its items placed, gives its container: what its items share, those of the first
+    /// (or `last`) baseline before those of the other, or else that of its first (or last) item.
+    fn baseline(&self, constants: &AlgoConstants<impl LayoutPartialTree>, last: bool) -> Option<f32> {
+        let of = |item: &FlexItem, last: bool| if last { item.last_baseline } else { item.baseline };
+        // The items of a column in reverse go up from its bottom.
+        let end = if last != (constants.is_column && constants.is_reversed()) {
+            self.items.last()
+        } else {
+            self.items.first()
+        };
+        let sharing = |last: bool| {
+            self.items
+                .iter()
+                .find(|item| {
+                    item.shares_last_baseline() == last && item.participates_in_baseline_alignment(constants.dir)
+                })
+                .map(|item| of(item, last))
+        };
+        if constants.is_row
+            && let Some(shared) = sharing(last).or_else(|| sharing(!last))
+        {
+            return Some(shared);
+        }
+        end.map(|item| of(item, last))
+    }
 }
 
 /// Values that can be cached during the flexbox algorithm
@@ -838,11 +877,20 @@ fn compute_preliminary<Tree: LayoutFlexboxContainer>(
         }
     }
 
-    let first_vertical_baseline = first_baseline(&flex_lines, &constants);
-    let mut output = LayoutOutput::from_sizes_and_baselines(
-        constants.container_size,
-        Baselines::from_first(first_vertical_baseline),
-    );
+    // 8.5. Flex Container Baselines: calculate the flex container's first and last baselines
+    // See https://www.w3.org/TR/css-flexbox-1/#flex-baselines
+    // They are generated from the startmost and endmost flex lines, by where the lines are: for wrap-reverse
+    // containers the cross axis is flipped, so the startmost line is the last line in flex-line order.
+    let [mut first_line, mut last_line] = [flex_lines.first(), flex_lines.last()];
+    if constants.wraps_backwards() {
+        core::mem::swap(&mut first_line, &mut last_line);
+    }
+    let baselines = Baselines {
+        first: first_line.and_then(|line| line.baseline(&constants, false)),
+        last: last_line.and_then(|line| line.baseline(&constants, true)),
+    };
+
+    let mut output = LayoutOutput::from_sizes_and_baselines(constants.container_size, baselines);
     output.oof_candidates = candidates;
     output.oof_positioning_area = Some(OofPositioningArea {
         size: absolute_position_area,

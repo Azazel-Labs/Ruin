@@ -1,6 +1,6 @@
 //! Contains GridItem used to represent a single grid item during layout
 use super::GridTrack;
-use crate::flow::compute::common::alignment::child_first_baseline;
+use crate::flow::compute::common::alignment::child_baselines;
 use crate::flow::compute::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
 use crate::flow::compute::grid::OriginZeroLine;
 use crate::flow::compute::proportions::{Proportions, passed_on};
@@ -74,8 +74,10 @@ pub(in super::super) struct GridItem {
     /// The item's first baseline (horizontal), measured from the top of its border box. Set from the item's
     /// intrinsic layout when resolving baseline alignment during track sizing, then from its final layout.
     pub baseline: Option<f32>,
-    /// Shim for baseline alignment that acts like an extra top margin
-    /// TODO: Support last baseline and vertical text baselines
+    /// The item's last baseline, measured as `baseline` is. Set from its final layout.
+    pub last_baseline: Option<f32>,
+    /// Shim for baseline alignment that acts like an extra top margin, or bottom margin with `last baseline`
+    /// TODO: Support vertical text baselines
     pub baseline_shim: f32,
 
     /// The item's definite row-start and row-end (same as `row` field, except in a different coordinate system)
@@ -174,6 +176,7 @@ impl GridItem {
             align_self: style.align_self().unwrap_or(parent_align_items),
             justify_self: style.justify_self().unwrap_or(parent_justify_items),
             baseline: None,
+            last_baseline: None,
             baseline_shim: 0.0,
             row_indexes: Line { start: 0, end: 0 }, // Properly initialised later
             column_indexes: Line { start: 0, end: 0 }, // Properly initialised later
@@ -274,6 +277,7 @@ impl GridItem {
     pub fn again(&self) -> Self {
         GridItem {
             baseline: None,
+            last_baseline: None,
             baseline_shim: 0.0,
             grid_area_size_cache: None,
             known_dimensions_cache: None,
@@ -300,15 +304,23 @@ impl GridItem {
         self.size.height.0.uses_percentage() && (self.crosses_intrinsic_row || self.crosses_flexible_row)
     }
 
-    /// Returns true if the item participates in baseline alignment: it has `align-self: baseline`
+    /// Returns true if the item participates in baseline alignment: it has `align-self: baseline` or `last baseline`
     /// and neither of its block-axis margins are `auto`.
     /// See <https://www.w3.org/TR/css-align-3/#baseline-align-self>
     #[inline(always)]
     pub fn participates_in_baseline_alignment(&self) -> bool {
-        self.align_self.keyword == AlignItemsKeyword::Baseline
-            && !self.across
+        matches!(
+            self.align_self.keyword,
+            AlignItemsKeyword::Baseline | AlignItemsKeyword::LastBaseline
+        ) && !self.across
             && !self.has_auto_block_margin()
             && !self.has_cyclic_block_size_dependency()
+    }
+
+    /// Whether it's aligned by its last baseline, with those that end in the same row
+    #[inline(always)]
+    pub fn shares_last_baseline(&self) -> bool {
+        self.align_self.keyword == AlignItemsKeyword::LastBaseline
     }
 
     /// This item's placement in the specified axis in OriginZero coordinates
@@ -944,9 +956,9 @@ impl GridItem {
         adjusted
     }
 
-    /// Where the item's first line sits, from the top of its border box, laid out as wide as `columns` have it: the
-    /// bottom of the box if it has no line.
-    pub fn first_baseline(
+    /// How far the line that the item is aligned by is, laid out as wide as `columns` have it: its first, from the top of its
+    /// border box, or its last, from the bottom. The bottom of the box is in place of one if it has no line.
+    pub fn aligned_baseline(
         &self,
         tree: &mut impl LayoutPartialTree,
         columns: &[GridTrack],
@@ -994,7 +1006,13 @@ impl GridItem {
             SizingMode::InherentSize,
             Line::FALSE,
         );
-        child_first_baseline(laid.baselines.first, laid.size.height, self.overflow.y).unwrap_or(laid.size.height)
+        let height = laid.size.height;
+        let baselines = child_baselines(laid.baselines, height, self.overflow.y);
+        if self.shares_last_baseline() {
+            height - baselines.last.unwrap_or(height)
+        } else {
+            baselines.first.unwrap_or(height)
+        }
     }
 
     /// Retrieve the item's max content contribution from the cache or compute it using the provided parameters

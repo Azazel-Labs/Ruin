@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 97% of the 432 every major browser ships are supported, 95% of the 460 most of them ship, 92% of the 552 at least half of them ship, and 69% of all 774.
+Properties: 97% of the 432 every major browser ships are supported, 95% of the 460 most of them ship, 93% of the 552 at least half of them ship, and 69% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -24,7 +24,7 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Filter effects:** `color-interpolation-filters`, `flood-color`, `flood-opacity`, `lighting-color`
 - **Page:** `page`, `@page`, `size` (@page), `page-orientation` (@page)
 - **SVG:** `color-interpolation`, `shape-rendering`, `text-rendering`, `d`
-- **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
+- **Inline:** `alignment-baseline`, `baseline-shift`
 - **Webvtt:** `::cue`, `::cue()`
 - **Fonts:** `font-display` (@font-face), `font-language-override`, `font-variant-emoji`
 - **CSS 2:** `:first`, `:left`, `:right`
@@ -158,11 +158,10 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `d`: property, **most** (not Safari)
 - `path-length`: property
 
-### Inline (8, 2 everywhere, 1 most, 1 half)
+### Inline (7, 2 everywhere, 0 most, 1 half)
 
 - `alignment-baseline`: property, **everywhere**
 - `baseline-shift`: property, **everywhere**
-- `baseline-source`: property, **most** (not Safari)
 - `initial-letter`: property, **half** (Chrome and Edge)
 - `initial-letter-align`: property
 - `initial-letter-wrap`: property

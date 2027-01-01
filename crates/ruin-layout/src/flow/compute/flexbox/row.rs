@@ -193,7 +193,7 @@ pub(super) fn compute_plain_row(
     let free = inner_width - (gaps + taken);
     let justify = apply_alignment_fallback(free, count, held.justify);
     let mut x = inset.left;
-    let mut baseline = None;
+    let mut baselines = Baselines::NONE;
     let mut candidates = OofCandidates::new();
     for (i, item) in items.iter_mut().enumerate() {
         let child = tree.get_child_id(node, i);
@@ -208,9 +208,8 @@ pub(super) fn compute_plain_row(
             x: x + along + item.margin.left,
             y: inset.top + down + item.margin.top,
         };
-        let first = item.put(tree, child, i, location, &mut output, &mut candidates);
-        baseline = baseline.or(Some(first));
+        baselines.include(item.put(tree, child, i, location, &mut output, &mut candidates));
         x += along + margins.width + output.size.width;
     }
-    Some(held.laid_out(size, baseline, candidates))
+    Some(held.laid_out(size, baselines, candidates))
 }

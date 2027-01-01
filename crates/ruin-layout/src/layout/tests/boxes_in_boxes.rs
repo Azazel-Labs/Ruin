@@ -48,6 +48,10 @@ const KINDS: &[(&str, &str)] = &[
         "</div><i>two</i></div>",
     ),
     (
+        "<div style='display: flex; align-items: last baseline; @'><div style='@'>",
+        "</div><i>two</i></div>",
+    ),
+    (
         "<div style='display: flex; flex-wrap: wrap; @'><i>one</i><div style='@'>",
         "</div></div>",
     ),
@@ -142,6 +146,7 @@ const MORE: &[&str] = &[
     "position: relative; top: 10%",
     "align-self: center",
     "align-self: baseline",
+    "align-self: last baseline",
     "vertical-align: baseline",
     "vertical-align: middle",
     "vertical-align: bottom",

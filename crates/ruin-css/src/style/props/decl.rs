@@ -266,6 +266,7 @@ pub enum Decl {
     VerticalAlign(VerticalAlign),
     /// A percentage is of the element's line height.
     VerticalAlignLength(Length),
+    BaselineSource(BaselineSource),
     TextDecorationLine(DecorationLines),
     TextDecorationColor(ColorValue),
     TextDecorationStyle(DecorationStyle),

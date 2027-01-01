@@ -206,6 +206,7 @@ impl Decl {
             Self::CounterReset(..) => "counter-reset",
             Self::VerticalAlign(..) => "vertical-align",
             Self::VerticalAlignLength(..) => "vertical-align",
+            Self::BaselineSource(..) => "baseline-source",
             Self::TextDecorationLine(..) => "text-decoration-line",
             Self::TextDecorationColor(..) => "text-decoration-color",
             Self::TextDecorationStyle(..) => "text-decoration-style",

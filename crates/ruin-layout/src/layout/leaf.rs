@@ -78,7 +78,7 @@ pub(crate) fn flex_place(style: &ComputedStyle) -> Option<Place> {
         Some(ItemAlign::Start | ItemAlign::SelfStart | ItemAlign::FlexStart) => Some(Before::None),
         Some(ItemAlign::Center | ItemAlign::AnchorCenter) => Some(Before::Half),
         Some(ItemAlign::End | ItemAlign::SelfEnd | ItemAlign::FlexEnd) => Some(Before::All),
-        Some(ItemAlign::Baseline) => return None,
+        Some(ItemAlign::Baseline | ItemAlign::LastBaseline) => return None,
     };
     Some(Place { justify, align })
 }

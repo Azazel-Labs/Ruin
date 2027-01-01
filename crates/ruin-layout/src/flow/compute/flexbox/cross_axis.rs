@@ -238,10 +238,13 @@ pub(crate) fn calculate_children_base_lines(
             );
 
             let height = measured_size_and_baselines.size.height;
-            let baseline = child_first_baseline(measured_size_and_baselines.baselines.first, height, child.overflow.y)
-                .unwrap_or(height);
-
-            child.baseline = baseline + child.margin.top;
+            let Baselines { first, last } =
+                child_baselines(measured_size_and_baselines.baselines, height, child.overflow.y);
+            child.baseline = if child.shares_last_baseline() {
+                height - last.unwrap_or(height) + child.margin.bottom
+            } else {
+                first.unwrap_or(height) + child.margin.top
+            };
         }
     }
 }
@@ -284,17 +287,14 @@ pub(crate) fn calculate_cross_size(
         //    3. The used cross-size of the flex line is the largest of the numbers found in the
         //       previous two steps and zero.
         for line in flex_lines.iter_mut() {
-            let max_baseline: f32 = line
-                .items
-                .iter()
-                .map(|child| child.baseline)
-                .fold(0.0, |acc, x| acc.max(x));
+            let furthest = furthest_baselines(line.items);
             line.cross_size = line
                 .items
                 .iter()
                 .map(|child| {
                     if child.participates_in_baseline_alignment(constants.dir) {
-                        max_baseline - child.baseline + child.hypothetical_outer_size.cross(constants.dir)
+                        furthest[usize::from(child.shares_last_baseline())] - child.baseline
+                            + child.hypothetical_outer_size.cross(constants.dir)
                     } else {
                         child.hypothetical_outer_size.cross(constants.dir)
                     }
@@ -506,17 +506,14 @@ pub(crate) fn resolve_cross_axis_auto_margins(
 ) {
     for line in flex_lines {
         let line_cross_size = line.cross_size;
-        let max_baseline: f32 = line
-            .items
-            .iter_mut()
-            .map(|child| child.baseline)
-            .fold(0.0, |acc, x| acc.max(x));
-        let max_baseline_to_bottom_distance: f32 = line
-            .items
-            .iter_mut()
-            .filter(|child| child.participates_in_baseline_alignment(constants.dir))
-            .map(|child| child.outer_target_size.cross(constants.dir) - child.baseline)
-            .fold(0.0, |acc, x| acc.max(x));
+        let furthest = furthest_baselines(line.items);
+        let mut furthest_from_other_edge = [0.0_f32; 2];
+        for child in line.items.iter() {
+            if child.participates_in_baseline_alignment(constants.dir) {
+                let most = &mut furthest_from_other_edge[usize::from(child.shares_last_baseline())];
+                *most = most.max(child.outer_target_size.cross(constants.dir) - child.baseline);
+            }
+        }
 
         for child in line.items.iter_mut() {
             let free_space = line_cross_size - child.outer_target_size.cross(constants.dir);
@@ -543,13 +540,8 @@ pub(crate) fn resolve_cross_axis_auto_margins(
                 }
             } else {
                 // 14. Align all flex items along the cross-axis.
-                child.offset_cross = align_flex_items_along_cross_axis(
-                    child,
-                    free_space,
-                    max_baseline,
-                    max_baseline_to_bottom_distance,
-                    constants,
-                );
+                child.offset_cross =
+                    align_flex_items_along_cross_axis(child, free_space, furthest, furthest_from_other_edge, constants);
             }
         }
     }
@@ -565,8 +557,8 @@ pub(crate) fn resolve_cross_axis_auto_margins(
 pub(crate) fn align_flex_items_along_cross_axis(
     child: &FlexItem,
     free_space: f32,
-    max_baseline: f32,
-    max_baseline_to_bottom_distance: f32,
+    furthest: [f32; 2],
+    furthest_from_other_edge: [f32; 2],
     constants: &AlgoConstants<impl LayoutPartialTree>,
 ) -> f32 {
     let cross_axis_should_reverse = constants.is_column && constants.is_rtl();
@@ -617,9 +609,9 @@ pub(crate) fn align_flex_items_along_cross_axis(
                     // In a wrap-reverse container the cross axis is flipped, so the baseline-aligned
                     // group of items is aligned to the cross-start edge, which is the bottom of the line.
                     let line_cross_size = free_space + child.outer_target_size.cross(constants.dir);
-                    line_cross_size - max_baseline_to_bottom_distance - child.baseline
+                    line_cross_size - furthest_from_other_edge[0] - child.baseline
                 } else {
-                    max_baseline - child.baseline
+                    furthest[0] - child.baseline
                 }
             } else {
                 // Until we support vertical writing modes, baseline alignment only makes sense if
@@ -630,6 +622,21 @@ pub(crate) fn align_flex_items_along_cross_axis(
                 } else {
                     0.0
                 }
+            }
+        }
+        AlignItemsKeyword::LastBaseline => {
+            if !constants.is_row {
+                // Aligned with nothing, as `baseline` is there: `safe end`.
+                if (free_space < 0.0) == constants.layout_direction.is_rtl() {
+                    free_space
+                } else {
+                    0.0
+                }
+            } else if constants.wraps_backwards() {
+                // The cross-end edge is the top of the line.
+                furthest_from_other_edge[1] - (child.outer_target_size.cross(constants.dir) - child.baseline)
+            } else {
+                free_space - (furthest[1] - child.baseline)
             }
         }
         AlignItemsKeyword::Stretch => {
@@ -719,38 +726,14 @@ pub(crate) fn align_flex_lines_per_align_content(
     }
 }
 
-/// The flex container's first baseline.
-///
-/// # [8.5. Flex Container Baselines](https://www.w3.org/TR/css-flexbox-1/#flex-baselines)
-#[inline]
-pub(crate) fn first_baseline(
-    flex_lines: &[FlexLine<'_>],
-    constants: &AlgoConstants<impl LayoutPartialTree>,
-) -> Option<f32> {
-    // The baselines are generated from the startmost flex line, where "startmost" refers to the
-    // line's visual position: for wrap-reverse containers the cross axis is flipped, so the
-    // startmost line is the last line in flex-line order rather than the first.
-    let first_line = if constants.wraps_backwards() {
-        flex_lines.last()
-    } else {
-        flex_lines.first()
-    };
-    first_line.and_then(|line| {
-        if constants.is_column {
-            // For column containers the baseline is generated from the startmost item in the line,
-            // which for reverse-direction containers is the last item in flex order.
-            let item = if constants.is_reversed() {
-                line.items.last()
-            } else {
-                line.items.first()
-            };
-            item.map(|child| child.baseline)
-        } else {
-            line.items
-                .iter()
-                .find(|item| item.participates_in_baseline_alignment(constants.dir))
-                .or_else(|| line.items.iter().next())
-                .map(|child| child.baseline)
-        }
-    })
+/// How far the lowest first baseline of a line's `items` that share one is from the top of its item's margin box, and the
+/// highest last baseline from the bottom of its.
+#[inline(always)]
+fn furthest_baselines(items: &[FlexItem]) -> [f32; 2] {
+    let mut furthest = [0.0_f32; 2];
+    for child in items {
+        let most = &mut furthest[usize::from(child.shares_last_baseline())];
+        *most = most.max(child.baseline);
+    }
+    furthest
 }

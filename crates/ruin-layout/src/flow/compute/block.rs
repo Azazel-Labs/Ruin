@@ -350,7 +350,7 @@ impl BlockContext<'_> {
     }
 }
 
-use super::common::alignment::{apply_alignment_fallback, child_first_baseline, compute_alignment_offset};
+use super::common::alignment::{apply_alignment_fallback, child_baselines, compute_alignment_offset};
 use super::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
 use super::proportions::{Proportions, limits, limits_in};
 
@@ -829,7 +829,7 @@ fn compute_inner(
             .map(|edges| edges.resolve_or_zero(Some(container_outer_width), |val, basis| tree.calc(val, basis))),
     };
     let resolved_content_box_inset = resolved_padding + resolved_border + scrollbar_gutter;
-    let (mut intrinsic_outer_height, first_child_top_margin_set, last_child_bottom_margin_set, mut first_baseline) =
+    let (mut intrinsic_outer_height, first_child_top_margin_set, last_child_bottom_margin_set, mut baselines) =
         perform_final_layout_on_in_flow_children(
             tree,
             run_mode,
@@ -897,7 +897,7 @@ fn compute_inner(
         let inflow_content_height = intrinsic_outer_height - resolved_content_box_inset.vertical_axis_sum();
         let free_space = container_inner_height - inflow_content_height;
         let group_offset = compute_block_align_content_offset(align_content, free_space);
-        first_baseline = first_baseline.map(|baseline| baseline + group_offset);
+        baselines = baselines.shifted(group_offset);
         for item in items.iter_mut() {
             if let Some(layout) = item.final_layout.as_mut() {
                 layout.location.y += group_offset;
@@ -923,7 +923,7 @@ fn compute_inner(
 
     let mut output = LayoutOutput {
         size: final_outer_size,
-        baselines: Baselines::from_first(first_baseline),
+        baselines,
         top_margin: if own_margins_collapse_with_children.start {
             first_child_top_margin_set
         } else {

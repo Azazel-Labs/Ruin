@@ -162,7 +162,7 @@ pub(super) fn compute_plain_column(
     } - (gaps + taken);
     let justify = apply_alignment_fallback(free, count, held.justify);
     let mut y = inset.top;
-    let mut baseline = None;
+    let mut baselines = Baselines::NONE;
     let mut candidates = OofCandidates::new();
     for (i, item) in items.iter_mut().enumerate() {
         let child = tree.get_child_id(node, i);
@@ -213,11 +213,10 @@ pub(super) fn compute_plain_column(
             x: inset.left + aside + item.margin.left,
             y: y + along + item.margin.top,
         };
-        let first = item.put(tree, child, i, location, &mut output, &mut candidates);
-        baseline = baseline.or(Some(first));
+        baselines.include(item.put(tree, child, i, location, &mut output, &mut candidates));
         y += along + margins.height + output.size.height;
     }
-    Some(held.laid_out(size, baseline, candidates))
+    Some(held.laid_out(size, baselines, candidates))
 }
 
 /// The least an item is tall, as its style has it, its padding and border held.

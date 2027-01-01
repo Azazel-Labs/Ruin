@@ -701,7 +701,54 @@ pub(crate) fn align_safety(i: &mut Input<'_, '_>) -> AlignSafety {
     }
 }
 
-pub(crate) fn content_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<ContentAlign>>, Option<DeclError>> {
+/// The `first` or `last` of a baseline, consumed, if one is next: whether it's the last.
+pub(crate) fn baseline_end(i: &mut Input<'_, '_>) -> Option<bool> {
+    if i.eat_ident("first") {
+        Some(false)
+    } else {
+        i.eat_ident("last").then_some(true)
+    }
+}
+
+/// [`baseline_end`], as `vertical-align` has it for `baseline-source`.
+pub(crate) fn baseline_source(i: &mut Input<'_, '_>) -> Option<BaselineSource> {
+    baseline_end(i).map(|last| {
+        if last {
+            BaselineSource::Last
+        } else {
+            BaselineSource::First
+        }
+    })
+}
+
+/// `[first | last]? && baseline`, consumed, if that's next: whether it's the last.
+fn baseline_position(i: &mut Input<'_, '_>) -> Result<Option<bool>, Option<DeclError>> {
+    match baseline_end(i) {
+        Some(last) if i.eat_ident("baseline") => Ok(Some(last)),
+        Some(_) => Err(None),
+        None if i.eat_ident("baseline") => Ok(Some(baseline_end(i).unwrap_or(false))),
+        None => Ok(None),
+    }
+}
+
+/// `justify-content`, or `align-content`, which takes `baselines` too. What's in a box shares no baseline with what's in the
+/// others of its row, so those are what the standard has of a box with none to share it with: `start`, and `safe end`.
+pub(crate) fn content_align(
+    i: &mut Input<'_, '_>,
+    baselines: bool,
+) -> Result<Option<Aligned<ContentAlign>>, Option<DeclError>> {
+    if baselines && let Some(last) = baseline_position(i)? {
+        return Ok(Some(match last {
+            false => Aligned {
+                keyword: ContentAlign::Start,
+                safety: AlignSafety::Default,
+            },
+            true => Aligned {
+                keyword: ContentAlign::End,
+                safety: AlignSafety::Safe,
+            },
+        }));
+    }
     let safety = align_safety(i);
     let positional = |keyword| Ok(Some(Aligned { keyword, safety }));
     let distributed = |keyword| match safety {
@@ -732,6 +779,16 @@ pub(crate) fn flex_basis(i: &mut Input<'_, '_>) -> Option<Size> {
 }
 
 pub(crate) fn item_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<ItemAlign>>, Option<DeclError>> {
+    if let Some(last) = baseline_position(i)? {
+        return Ok(Some(Aligned {
+            keyword: if last {
+                ItemAlign::LastBaseline
+            } else {
+                ItemAlign::Baseline
+            },
+            safety: AlignSafety::Default,
+        }));
+    }
     let safety = align_safety(i);
     let positional = |keyword| Ok(Some(Aligned { keyword, safety }));
     let plain = |keyword| match safety {
@@ -747,7 +804,6 @@ pub(crate) fn item_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<ItemAli
         Some("flex-start" | "flow-start") => positional(ItemAlign::FlexStart),
         Some("flex-end" | "flow-end") => positional(ItemAlign::FlexEnd),
         Some("center") => positional(ItemAlign::Center),
-        Some("baseline") => plain(ItemAlign::Baseline),
         Some("stretch") => plain(ItemAlign::Stretch),
         _ => Err(None),
     }

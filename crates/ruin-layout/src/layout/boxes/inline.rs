@@ -898,23 +898,27 @@ impl<M: Measure> View<'_, M> {
     /// with, from its top; `None` for its bottom margin edge.
     ///
     /// An inline-block sits on its last line's, or, when it hides or scrolls its overflow, on its bottom margin edge;
-    /// an inline-flex or inline-grid on its first line's, and an inline-table on its first row's.
+    /// an inline-flex or inline-grid on its first line's, and an inline-table on its first row's. (With `baseline-source`,
+    /// any on its first or its last.)
     fn object_baseline(&mut self, k: NodeId, parent_size: Size<Option<f32>>, out: &LayoutOutput) -> Option<f32> {
         let ks = self.boxes.style_at(k);
-        let last = ks.display == crate::flow::Display::FlowRoot;
-        let clips = last
-            && !self.boxes.is_table(k)
-            && (ks.overflow.x.is_scroll_container() || ks.overflow.y.is_scroll_container());
+        let line = ks.line_baseline;
+        let blocky = ks.display == crate::flow::Display::FlowRoot;
+        let last = line == LineBaseline::Last || (blocky && line != LineBaseline::First);
+        let scrolls =
+            !self.boxes.is_table(k) && (ks.overflow.x.is_scroll_container() || ks.overflow.y.is_scroll_container());
         let own_lines = matches!(self.boxes.nodes[index(k)].kind, Kind::TextBox(..));
         let size = out.size;
-        let line = ks.line_baseline;
-        if line == LineBaseline::BorderBottom {
+        let found = if line == LineBaseline::BorderBottom {
             Some(size.height)
         } else if let LineBaseline::BelowMiddle(below) = line {
             let (padding, border) = self.edges(k, parent_size);
             let (top, bottom) = (padding.top + border.top, padding.bottom + border.bottom);
             Some((top + size.height - bottom) / 2.0 + below)
-        } else if clips || line == LineBaseline::MarginBottom || self.boxes.turned(k) {
+        } else if (scrolls && blocky && line == LineBaseline::Content)
+            || line == LineBaseline::MarginBottom
+            || self.boxes.turned(k)
+        {
             // A box whose lines run across this line has no baseline along it.
             None
         } else if self.boxes.ruby(k).is_some()
@@ -924,7 +928,11 @@ impl<M: Measure> View<'_, M> {
         {
             // A ruby sits on its bases' baseline, a table on its first row's, a formula on its own and grid lanes on
             // the highest of their first items', which their layouts give.
-            out.baselines.first
+            if line == LineBaseline::Last {
+                out.baselines.last
+            } else {
+                out.baselines.first
+            }
         } else if own_lines {
             // Text in the box: its lines' baselines, past the box's padding and border.
             let (padding, border) = self.edges(k, parent_size);
@@ -938,11 +946,18 @@ impl<M: Measure> View<'_, M> {
             self.measure
                 .baselines(kind, room.width, None)
                 .map(|(first, l)| top + if last { l } else { first })
+        } else if blocky {
+            self.text_baseline(k, last, false, DEPTH)
         } else if last {
-            self.text_baseline(k, true, false, DEPTH)
+            out.baselines.last
         } else {
-            // A flex or grid container's first item's baseline (`ruin::flow` doesn't know a text item's).
-            self.text_baseline(k, false, true, DEPTH)
+            out.baselines.first
+        };
+        // A box that scrolls has its content's no further than its edges.
+        if scrolls && !matches!(line, LineBaseline::BelowMiddle(_)) {
+            found.map(|b| b.clamp(0.0, size.height.max(0.0)))
+        } else {
+            found
         }
     }
 

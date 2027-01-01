@@ -436,6 +436,7 @@ impl Span {
 pub(super) fn not_baseline(alignment: AlignSelf) -> AlignSelf {
     match alignment.keyword {
         AlignItemsKeyword::Baseline => AlignItems::START,
+        AlignItemsKeyword::LastBaseline => AlignItems::SAFE_END,
         _ => alignment,
     }
 }

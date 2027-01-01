@@ -300,6 +300,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::Perspective(v) => s.perspective = *v,
         Decl::Spatial(v) => s.spatial.set_page(*v),
         Decl::PerspectiveOrigin(x, y) => s.perspective_origin = (*x, *y),
+        Decl::BaselineSource(v) => s.baseline_source = *v,
         Decl::BackfaceVisibility(v) => s.backface_visibility = *v,
         Decl::TransformStyle(v) => s.transform_style = *v,
         Decl::TransformBox(v) => s.set_motion(|m| m.transform_box = *v),
@@ -392,10 +393,14 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
             crate::style::counters::Operations::edit(&mut s.counters, |ops| ops.increment = v.clone())
         }
         Decl::CounterReset(v) => crate::style::counters::Operations::edit(&mut s.counters, |ops| ops.reset = v.clone()),
-        Decl::VerticalAlign(v) => s.vertical_align = *v,
-        Decl::VerticalAlignLength(Length::Percent(p)) => s.vertical_align = VerticalAlign::Percent(*p),
+        // (It's a shorthand: it sets `baseline-source` too.)
+        Decl::VerticalAlign(v) => (s.vertical_align, s.baseline_source) = (*v, BaselineSource::Auto),
+        Decl::VerticalAlignLength(Length::Percent(p)) => {
+            (s.vertical_align, s.baseline_source) = (VerticalAlign::Percent(*p), BaselineSource::Auto);
+        }
         Decl::VerticalAlignLength(l) => {
             s.vertical_align = VerticalAlign::Px(l.resolve(s.font_size, &s.length_ctx(root, viewport)));
+            s.baseline_source = BaselineSource::Auto;
         }
         Decl::TextDecorationLine(v) => s.text_decoration_line = *v,
         Decl::TextDecorationColor(v) => s.text_decoration_color = *v,

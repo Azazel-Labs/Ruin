@@ -526,81 +526,40 @@ pub(super) fn resolve_item_baselines(
     );
     let mut changed = false;
 
-    // Sort items by the row they start in so that we can iterate items in groups which are in the same row
-    let mut items: Vec<&mut GridItem> = items
-        .iter_mut()
-        .filter(|item| item.takes_part(AbstractAxis::Block))
-        .collect();
-    items.order_by_key(|item| item.placement(AbstractAxis::Block).start);
-
-    // Iterate over grid rows
-    let mut remaining_items = &mut items[0..];
-    while !remaining_items.is_empty() {
-        // Get the row index of the current row
-        let current_row = remaining_items[0].placement(AbstractAxis::Block).start;
-
-        // Find the item index of the first item that is in a different row (or None if we've reached the end of the list)
-        let next_row_first_item = remaining_items
-            .iter()
-            .position(|item| item.placement(AbstractAxis::Block).start != current_row);
-
-        // Use this index to split the `remaining_items` slice in two slices:
-        //    - A `row_items` slice containing the items (that start) in the current row
-        //    - A new `remaining_items` consisting of the remainder of the `remaining_items` slice
-        //      that hasn't been split off into `row_items
-        let row_items = if let Some(index) = next_row_first_item {
-            let (row_items, tail) = remaining_items.split_at_mut(index);
-            remaining_items = tail;
-            row_items
-        } else {
-            let row_items = remaining_items;
-            remaining_items = &mut [];
-            row_items
+    // Those that share a last baseline do so with the ones that end in the same row, and are lined up from the bottom.
+    for last in [false, true] {
+        let shares = |item: &GridItem| item.participates_in_baseline_alignment() && item.shares_last_baseline() == last;
+        let row = |item: &GridItem| {
+            let rows = item.placement(AbstractAxis::Block);
+            if last { rows.end } else { rows.start }
         };
-
-        // Count how many items in *this row* are baseline aligned
-        // If a row has one or zero items participating in baseline alignment then baseline alignment is a no-op
-        // for those items and we skip further computations for that row
-        let row_baseline_item_count = row_items
-            .iter()
-            .filter(|item| item.participates_in_baseline_alignment())
-            .count();
-        if row_baseline_item_count <= 1 {
-            continue;
-        }
-
-        // Compute the baselines of all items in the row participating in baseline alignment
-        for item in row_items.iter_mut() {
-            if !item.participates_in_baseline_alignment() {
+        // Sort the items that take part by the row they share so that we can iterate over them in groups
+        let mut items: Vec<&mut GridItem> = items
+            .iter_mut()
+            .filter(|item| shares(item) && item.takes_part(AbstractAxis::Block))
+            .collect();
+        items.order_by_key(|item| row(item));
+        for sharing in items.chunk_by_mut(|a, b| row(a) == row(b)) {
+            // Baseline alignment does nothing for an item alone in its row, so we skip it
+            if sharing.len() <= 1 {
                 continue;
             }
-
-            let baseline = item.first_baseline(tree, columns, rows, inner_node_size);
-            item.baseline = Some(baseline);
-        }
-
-        // Items are aligned by the distance from the top of their margin box to their baseline
-        let margin_box_baseline = |item: &GridItem| {
-            item.baseline.unwrap_or(0.0)
-                + item.extra_top
-                + item
-                    .margin
-                    .top
-                    .resolve_or_zero(inner_node_size.width, |val, basis| tree.calc(val, basis))
-        };
-
-        // Compute the max baseline of all items in the row participating in baseline alignment
-        let row_max_baseline = row_items
-            .iter()
-            .filter(|item| item.participates_in_baseline_alignment())
-            .map(|item| margin_box_baseline(item))
-            .max_by(|a, b| a.total_cmp(b))
-            .unwrap();
-
-        // Compute the baseline shim for each item in the row participating in baseline alignment
-        for item in row_items.iter_mut() {
-            if item.participates_in_baseline_alignment() {
-                let shim = row_max_baseline - margin_box_baseline(item);
+            // Items are aligned by the distance from the edge of their margin box to their baseline
+            let mut furthest = f32::NEG_INFINITY;
+            for item in sharing.iter_mut() {
+                let calc = |val, basis| tree.calc(val, basis);
+                let (margin, extra) = if last {
+                    (item.margin.bottom, item.extra.height - item.extra_top)
+                } else {
+                    (item.margin.top, item.extra_top)
+                };
+                let around = extra + margin.resolve_or_zero(inner_node_size.width, calc);
+                let baseline = item.aligned_baseline(tree, columns, rows, inner_node_size) + around;
+                item.baseline = Some(baseline);
+                furthest = furthest.max(baseline);
+            }
+            for item in sharing {
+                let shim = furthest - item.baseline.unwrap_or(furthest);
                 changed |= shim != item.baseline_shim;
                 item.baseline_shim = shim;
                 item.known_dimensions_cache = None;

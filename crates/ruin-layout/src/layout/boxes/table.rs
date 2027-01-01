@@ -604,14 +604,14 @@ impl<M: Measure> View<'_, M> {
             width,
             height: over + grid_height + under,
         };
-        let baseline = if self.boxes.style_at(n).contain.suppresses_baseline() {
-            None
+        let baselines = if self.boxes.style_at(n).contain.suppresses_baseline() {
+            Baselines::NONE
         } else {
-            self.rows_baseline(&placed, &rows, &ys)
+            row_baselines(&placed, &rows, &ys)
         };
         if !perform {
             let mut output = LayoutOutput::from_outer_size(size);
-            output.baselines = Baselines::from_first(baseline);
+            output.baselines = baselines;
             return output;
         }
 
@@ -674,7 +674,7 @@ impl<M: Measure> View<'_, M> {
             }),
         );
         let mut output = LayoutOutput::from_sizes_and_baselines(size, Baselines::NONE);
-        output.baselines = Baselines::from_first(baseline);
+        output.baselines = baselines;
         output.oof_candidates = candidates;
         output.oof_positioning_area = Some(crate::flow::OofPositioningArea {
             size: Size {
@@ -1159,20 +1159,35 @@ impl<M: Measure> View<'_, M> {
             rows[r] = t;
         }
     }
+}
 
-    /// The table's baseline: its first row's, or that row's cells' lowest content edge when none is aligned by a line.
-    fn rows_baseline(&self, placed: &[Placed], rows: &[rows::Track], ys: &Tracks) -> Option<f32> {
-        let first = rows.first()?;
-        let at = ys.at[0];
-        let cells = placed.iter().filter(|p| p.cell.row == 0);
-        if cells.clone().any(|p| p.lined && p.baseline.is_some())
-            && let Some(b) = first.baseline
-        {
-            return Some(at + b);
-        }
-        let lowest = cells.map(|p| ys.span(0, p.cell.down).1 - p.under).reduce(f32::max);
-        Some(at + lowest.unwrap_or(0.0))
+fn row_baselines(placed: &[Placed], rows: &[rows::Track], ys: &Tracks) -> Baselines {
+    let Some(last) = rows.len().checked_sub(1) else {
+        return Baselines::NONE;
+    };
+    let first = row_baseline(0, placed, rows, ys);
+    let last = if last == 0 {
+        first
+    } else {
+        row_baseline(last, placed, rows, ys)
+    };
+    Baselines {
+        first: Some(first),
+        last: Some(last),
     }
+}
+
+/// The baseline of row `row` of a table: its cells', or their lowest content edge when none is aligned by a line.
+fn row_baseline(row: usize, placed: &[Placed], rows: &[rows::Track], ys: &Tracks) -> f32 {
+    let at = ys.at[row];
+    let cells = placed.iter().filter(|p| p.cell.row == row);
+    if cells.clone().any(|p| p.lined && p.baseline.is_some())
+        && let Some(b) = rows[row].baseline
+    {
+        return at + b;
+    }
+    let lowest = cells.map(|p| ys.span(row, p.cell.down).1 - p.under).reduce(f32::max);
+    at + lowest.unwrap_or(0.0)
 }
 
 /// The least height `style` gives its box, if it's in pixels.

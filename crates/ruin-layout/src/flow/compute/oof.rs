@@ -107,8 +107,12 @@ impl OofAlignment {
             AlignItemsKeyword::Normal => Self::Normal,
             AlignItemsKeyword::Stretch => Self::Stretch,
             AlignItemsKeyword::Center => Self::Center,
-            AlignItemsKeyword::End | AlignItemsKeyword::FlexEnd | AlignItemsKeyword::SelfEnd => Self::End,
-            // The fallback alignment of `baseline` is `start`
+            // The fallback alignment of `baseline` is `start`, and of `last baseline` `end` (`safe` in the standard's
+            // text, but not in the web's tests of these)
+            AlignItemsKeyword::End
+            | AlignItemsKeyword::FlexEnd
+            | AlignItemsKeyword::SelfEnd
+            | AlignItemsKeyword::LastBaseline => Self::End,
             AlignItemsKeyword::Start
             | AlignItemsKeyword::FlexStart
             | AlignItemsKeyword::SelfStart

@@ -650,7 +650,11 @@ pub(super) fn apply(
         "counter-set" => crate::style::counters::Operations::edit(&mut s.counters, |ops| {
             ops.set = p.counters.as_ref().map_or_else(Default::default, |o| o.set.clone())
         }),
-        "vertical-align" => copy!(vertical_align),
+        "vertical-align" => {
+            copy!(vertical_align);
+            copy!(baseline_source);
+        }
+        "baseline-source" => copy!(baseline_source),
         "text-decoration-line" => copy!(text_decoration_line),
         "text-decoration-color" => resolved!(text_decoration_color),
         "text-decoration-style" => copy!(text_decoration_style),

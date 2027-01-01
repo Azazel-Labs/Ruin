@@ -377,7 +377,10 @@ pub enum ItemAlign {
     FlexStart,
     FlexEnd,
     Center,
+    /// `baseline`, or `first baseline`.
     Baseline,
+    /// `last baseline`.
+    LastBaseline,
     Stretch,
     /// `anchor-center`, in `justify-self` and `align-self`: an absolutely positioned box centered on its default
     /// anchor (see docs/anchor.md); `center` anywhere else.
@@ -497,6 +500,16 @@ pub enum UnicodeBidi {
     IsolateOverride,
     /// Apart from the text around it, in the direction of its first letter that has one.
     Plaintext,
+}
+
+/// `baseline-source`: which line of a box in a line of text, such as an inline-block, sits on that line's baseline.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BaselineSource {
+    /// An inline-block's last, and any other's first.
+    #[default]
+    Auto,
+    First,
+    Last,
 }
 
 /// `vertical-align`: where an inline element, inline box or image sits up and down in its line, against its
@@ -895,6 +908,8 @@ pub struct ComputedStyle {
     pub spacing: Option<Arc<TextSpacing>>,
     /// Where an inline element sits up and down in its line (not inherited).
     pub vertical_align: VerticalAlign,
+    /// Which of its own lines an inline box sits on its line by (not inherited).
+    pub baseline_source: BaselineSource,
     /// The element's own `text-decoration-line` (not inherited; see `decorations`).
     pub text_decoration_line: DecorationLines,
     /// The element's own `text-decoration-color` (not inherited).
@@ -1238,6 +1253,7 @@ impl ComputedStyle {
             text_shadow_set: false,
             letter_spacing: 0.0,
             vertical_align: VerticalAlign::Baseline,
+            baseline_source: BaselineSource::Auto,
             text_decoration_line: DecorationLines::default(),
             text_decoration_color: ColorValue::CurrentColor,
             text_decoration_style: DecorationStyle::Solid,

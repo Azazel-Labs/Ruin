@@ -626,7 +626,7 @@ where
             let calc = |v, b| self.boxes.resolve_calc(v, b);
             let padding = crate::flow::ResolveOrZero::resolve_or_zero(style.padding, inputs.parent_size, calc);
             let border = crate::flow::ResolveOrZero::resolve_or_zero(style.border, inputs.parent_size, calc);
-            output.baselines = Baselines::from_first(Some(padding.top + border.top + above));
+            output.baselines = Baselines::one(Some(padding.top + border.top + above));
         }
         if inputs.run_mode == RunMode::PerformLayout {
             crate::flow::compute_oof_layout(self, n, &mut output);
@@ -887,7 +887,7 @@ where
                     let height = output.size.height;
                     once[i] = Some(Once {
                         height,
-                        baseline: output.baselines.first,
+                        baselines: output.baselines,
                         in_flow: output.oof_candidates.is_empty(),
                     });
                     (least, most) = (least.max(height), most.max(height));
@@ -926,7 +926,7 @@ where
         }
 
         let mut y = padding.top + border.top;
-        let mut baseline = None;
+        let mut baselines = Baselines::NONE;
         for (r, &h) in tracks.iter().enumerate() {
             if r > 0 {
                 y += row_gap;
@@ -960,8 +960,8 @@ where
                     layout.padding = item_padding;
                     layout.border = item_border;
                     self.set_unrounded_layout(k, &layout);
-                    if i == 0 && !baseline_hidden {
-                        baseline = Some(top + o.baseline.unwrap_or(item_size.height));
+                    if !baseline_hidden && (i == 0 || i + 1 == once.len()) {
+                        include_grid_item(&mut baselines, o.baselines, top, item_size.height);
                     }
                     continue;
                 }
@@ -989,8 +989,8 @@ where
                 layout.padding = item_padding;
                 layout.border = item_border;
                 self.set_unrounded_layout(k, &layout);
-                if i == 0 && !baseline_hidden {
-                    baseline = Some(top + output.baselines.first.unwrap_or(item_size.height));
+                if !baseline_hidden && (i == 0 || i + 1 == once.len()) {
+                    include_grid_item(&mut baselines, output.baselines, top, item_size.height);
                 }
             }
         }
@@ -1003,7 +1003,7 @@ where
             self.boxes.uniform_grids += 1;
         }
         let mut output = LayoutOutput::from_outer_size(size);
-        output.baselines = Baselines::from_first(baseline);
+        output.baselines = baselines;
         output.oof_positioning_area = Some(crate::flow::OofPositioningArea {
             size: Size {
                 width: size.width - border.horizontal_axis_sum(),
@@ -1016,6 +1016,12 @@ where
         });
         Some(output)
     }
+}
+
+/// The first and last items of a uniform grid supply its baselines, using their
+/// bottom edges for missing lines.
+fn include_grid_item(grid: &mut Baselines, item: Baselines, top: f32, height: f32) {
+    grid.include([top + item.first.unwrap_or(height), top + item.last.unwrap_or(height)]);
 }
 
 impl<M> TraversePartialTree for View<'_, M>

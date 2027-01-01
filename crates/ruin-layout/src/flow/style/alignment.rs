@@ -49,8 +49,11 @@ pub enum AlignItemsKeyword {
     SelfEnd,
     /// Items are packed along the center of the cross axis.
     Center,
-    /// Items are aligned such as their baselines align.
+    /// Items are aligned such as their first baselines align.
     Baseline,
+    /// Items are aligned such as their last baselines align, as near the end of the axis as they go. Without others to
+    /// align with, equivalent to End.
+    LastBaseline,
     /// Stretch to fill the container.
     Stretch,
 }
@@ -194,9 +197,14 @@ impl AlignItems {
         keyword: AlignItemsKeyword::Center,
         safety: AlignmentSafety::Default,
     };
-    /// Items are aligned such as their baselines align.
+    /// Items are aligned such as their first baselines align.
     pub const BASELINE: Self = Self {
         keyword: AlignItemsKeyword::Baseline,
+        safety: AlignmentSafety::Default,
+    };
+    /// Items are aligned such as their last baselines align.
+    pub const LAST_BASELINE: Self = Self {
+        keyword: AlignItemsKeyword::LastBaseline,
         safety: AlignmentSafety::Default,
     };
     /// Stretch to fill the container.

@@ -354,8 +354,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "flex-grow" => push(out, Decl::FlexGrow(i.number().filter(|v| *v >= 0.0).ok_or(None)?)),
         "flex-shrink" => push(out, Decl::FlexShrink(i.number().filter(|v| *v >= 0.0).ok_or(None)?)),
         "flex-basis" => push(out, Decl::FlexBasis(flex_basis(i).ok_or(None)?)),
-        "justify-content" => push(out, Decl::JustifyContent(content_align(i)?)),
-        "align-content" => push(out, Decl::AlignContent(content_align(i)?)),
+        "justify-content" => push(out, Decl::JustifyContent(content_align(i, false)?)),
+        "align-content" => push(out, Decl::AlignContent(content_align(i, true)?)),
         "align-items" => push(out, Decl::AlignItems(item_align(i)?)),
         "align-self" => push(
             out,
@@ -367,8 +367,17 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             Decl::JustifySelf(if i.eat_ident("auto") { None } else { self_align(i)? }),
         ),
         "place-content" => {
-            let a = content_align(i)?;
-            let j = if i.at_end() { a } else { content_align(i)? };
+            let start = i.clone();
+            let a = content_align(i, true)?;
+            let j = if !i.at_end() {
+                content_align(i, false)?
+            } else {
+                // One value is for both, but a baseline is `start` along the lines.
+                content_align(&mut start.clone(), false).unwrap_or(Some(Aligned {
+                    keyword: ContentAlign::Start,
+                    safety: AlignSafety::Default,
+                }))
+            };
             push(out, Decl::AlignContent(a));
             push(out, Decl::JustifyContent(j));
         }
@@ -1231,7 +1240,10 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::Content(content::parse(i)?));
         }
         "vertical-align" => {
-            let d = if matches!(i.peek(), Some(Tok::Ident(_))) {
+            let source = baseline_source(i);
+            let d = if source.is_some() && i.at_end() {
+                Decl::VerticalAlign(VerticalAlign::Baseline)
+            } else if matches!(i.peek(), Some(Tok::Ident(_))) {
                 Decl::VerticalAlign(kw!("baseline" => VerticalAlign::Baseline, "sub" => VerticalAlign::Sub,
                     "super" => VerticalAlign::Super, "text-top" => VerticalAlign::TextTop,
                     "text-bottom" => VerticalAlign::TextBottom, "middle" => VerticalAlign::Middle,
@@ -1240,7 +1252,15 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 Decl::VerticalAlignLength(i.length().ok_or(None)?)
             };
             push(out, d);
+            if let Some(source) = source.or_else(|| baseline_source(i)) {
+                push(out, Decl::BaselineSource(source));
+            }
         }
+        "baseline-source" => push(
+            out,
+            Decl::BaselineSource(kw!("auto" => BaselineSource::Auto, "first" => BaselineSource::First,
+                "last" => BaselineSource::Last)),
+        ),
         "font-feature-settings"
         | "font-kerning"
         | "font-variant"

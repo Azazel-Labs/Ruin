@@ -153,8 +153,8 @@ impl Container {
 
     /// Its layout, once its items have theirs.
     #[inline(always)]
-    pub(super) fn laid_out(&self, size: Size<f32>, baseline: Option<f32>, candidates: OofCandidates) -> LayoutOutput {
-        let mut output = LayoutOutput::from_sizes_and_baselines(size, Baselines::from_first(baseline));
+    pub(super) fn laid_out(&self, size: Size<f32>, baselines: Baselines, candidates: OofCandidates) -> LayoutOutput {
+        let mut output = LayoutOutput::from_sizes_and_baselines(size, baselines);
         output.oof_candidates = candidates;
         output.oof_positioning_area = Some(OofPositioningArea {
             size: size - self.border.sum_axes(),
@@ -249,7 +249,10 @@ impl Item {
             || align.is_safe()
             || matches!(
                 align.keyword,
-                AlignItemsKeyword::Baseline | AlignItemsKeyword::SelfStart | AlignItemsKeyword::SelfEnd
+                AlignItemsKeyword::Baseline
+                    | AlignItemsKeyword::LastBaseline
+                    | AlignItemsKeyword::SelfStart
+                    | AlignItemsKeyword::SelfEnd
             )
             || !all(
                 [
@@ -346,7 +349,7 @@ impl Item {
     }
 
     /// Puts `child`, which this is and is the `order`th, at `location`, handing on the boxes in it that are placed
-    /// from outside. Gives where its first baseline is.
+    /// from outside. Gives where its first and last baselines are.
     #[inline(always)]
     pub(super) fn put(
         &self,
@@ -356,7 +359,7 @@ impl Item {
         location: Point<f32>,
         output: &mut LayoutOutput,
         candidates: &mut OofCandidates,
-    ) -> f32 {
+    ) -> [f32; 2] {
         let size = output.size;
         tree.set_unrounded_layout(
             child,
@@ -378,7 +381,7 @@ impl Item {
             true => Overflow::Hidden,
             false => Overflow::Visible,
         };
-        let first = child_first_baseline(output.baselines.first, size.height, overflow);
-        location.y + first.unwrap_or(size.height)
+        let Baselines { first, last } = child_baselines(output.baselines, size.height, overflow);
+        [first, last].map(|baseline| location.y + baseline.unwrap_or(size.height))
     }
 }

@@ -1,7 +1,7 @@
 //! Alignment of tracks and final positioning of items
 use super::types::GridTrack;
 use crate::flow::compute::common::alignment::{
-    apply_alignment_fallback, child_first_baseline, compute_alignment_offset, resolve_self_alignment_safety,
+    apply_alignment_fallback, child_baselines, compute_alignment_offset, resolve_self_alignment_safety,
 };
 use crate::flow::compute::proportions::{Proportions, limits};
 use crate::flow::geometry::{AbstractAxis, InBothAbsAxis, Line, Point, Rect, Size};
@@ -10,7 +10,7 @@ use crate::flow::style::{
     Position,
 };
 use crate::flow::tree::{
-    Layout, LayoutInput, LayoutPartialTreeExt, NodeId, OofCandidates, RequestedAxis, RunMode, SizingMode,
+    Baselines, Layout, LayoutInput, LayoutPartialTreeExt, NodeId, OofCandidates, RequestedAxis, RunMode, SizingMode,
 };
 use crate::flow::util::sys::f32_max;
 use crate::flow::util::{MaybeMath, MaybeResolve, ResolveOrZero};
@@ -122,8 +122,8 @@ pub(super) struct AlignedItem {
     pub y: f32,
     /// How tall that is
     pub height: f32,
-    /// Its first baseline, from its top
-    pub baseline: Option<f32>,
+    /// Its first and last baselines, from its top
+    pub baselines: Baselines,
     /// Its margin box, with none for `auto` margins
     pub outer: Rect<f32>,
 }
@@ -186,6 +186,7 @@ pub(super) fn align_and_position_item(
             );
             let alignment = match alignment.keyword {
                 AlignItemsKeyword::Normal | AlignItemsKeyword::Baseline => AlignSelf::START,
+                AlignItemsKeyword::LastBaseline => AlignSelf::SAFE_END,
                 _ => alignment,
             };
             match stacked.axis {
@@ -623,11 +624,10 @@ pub(super) fn align_and_position_item(
         },
     );
 
-    let baseline = child_first_baseline(layout_output.baselines.first, height, overflow.y);
     AlignedItem {
         y: y_without_relative_offset,
         height,
-        baseline,
+        baselines: child_baselines(layout_output.baselines, height, overflow.y),
         outer: Rect {
             left: x_without_relative_offset - margin.left.unwrap_or(0.0),
             right: x_without_relative_offset + width + margin.right.unwrap_or(0.0),
@@ -650,9 +650,21 @@ pub(super) fn align_item_within_area(
     direction: Direction,
 ) -> (f32, Line<f32>) {
     // Calculate grid area dimension in the axis
+    // An item that shares its last baseline is lined up from the end.
+    let shim = if alignment_style.keyword == AlignItemsKeyword::LastBaseline {
+        Line {
+            start: 0.0,
+            end: baseline_shim,
+        }
+    } else {
+        Line {
+            start: baseline_shim,
+            end: 0.0,
+        }
+    };
     let non_auto_margin = Line {
-        start: margin.start.unwrap_or(0.0) + baseline_shim,
-        end: margin.end.unwrap_or(0.0),
+        start: margin.start.unwrap_or(0.0) + shim.start,
+        end: margin.end.unwrap_or(0.0) + shim.end,
     };
     let grid_area_size = f32_max(grid_area.end - grid_area.start, 0.0);
     let free_space = f32_max(grid_area_size - resolved_size - non_auto_margin.sum(), 0.0);
@@ -665,16 +677,20 @@ pub(super) fn align_item_within_area(
         0.0
     };
     let resolved_margin = Line {
-        start: margin.start.unwrap_or(auto_margin_size) + baseline_shim,
-        end: margin.end.unwrap_or(auto_margin_size),
+        start: margin.start.unwrap_or(auto_margin_size) + shim.start,
+        end: margin.end.unwrap_or(auto_margin_size) + shim.end,
     };
 
     let overflows = resolved_size + non_auto_margin.sum() > grid_area_size;
-    let alignment_keyword = resolve_self_alignment_safety(alignment_style, overflows);
+    let alignment_keyword = match alignment_style.keyword {
+        // Aligned with nothing, it's `safe end`.
+        AlignItemsKeyword::LastBaseline if overflows && baseline_shim == 0.0 => AlignItemsKeyword::Start,
+        _ => resolve_self_alignment_safety(alignment_style, overflows),
+    };
 
     // Compute offset in the axis
     let alignment_based_offset = match alignment_keyword {
-        // `resolved_margin` has the baseline shim, so baseline aligns as `start` does.
+        // `resolved_margin` has the baseline shim, so baseline aligns as `start` does, and last baseline as `end`.
         AlignItemsKeyword::Start
         | AlignItemsKeyword::FlexStart
         | AlignItemsKeyword::Baseline
@@ -685,7 +701,7 @@ pub(super) fn align_item_within_area(
                 resolved_margin.start
             }
         }
-        AlignItemsKeyword::End | AlignItemsKeyword::FlexEnd => {
+        AlignItemsKeyword::End | AlignItemsKeyword::FlexEnd | AlignItemsKeyword::LastBaseline => {
             if direction.is_rtl() {
                 resolved_margin.start
             } else {

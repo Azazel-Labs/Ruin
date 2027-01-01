@@ -6,7 +6,6 @@
 pub const NOT_YET: &[&str] = &[
     "alignment-baseline",
     "baseline-shift",
-    "baseline-source",
     "border-shape",
     "caret-shape",
     "color-adjust",

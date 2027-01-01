@@ -72,6 +72,10 @@ pub enum LineBaseline {
     BorderBottom,
     /// Its bottom margin edge: a textarea's, whatever its display.
     MarginBottom,
+    /// Its content's first baseline, whatever its display, though it clips.
+    First,
+    /// Its content's last baseline, whatever its display, though it clips.
+    Last,
 }
 
 /// The core set of styles that are shared between all CSS layout nodes

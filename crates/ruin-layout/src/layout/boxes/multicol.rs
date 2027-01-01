@@ -579,16 +579,16 @@ impl<M: Measure> View<'_, M> {
             .unwrap_or_else(|| (y + pb.height).maybe_clamp(min.height, max.height))
             .max(pb.height);
         let size = Size { width, height };
-        let mut first = flow.baselines.first;
+        let mut baselines = flow.baselines;
         if perform {
             if plan.columns.len() > 1 {
-                first = self
-                    .columns_baseline(n, inset.top, &plan.columns, false, inline::DEPTH)
-                    .or(first);
+                let mut of = |last| self.columns_baseline(n, inset.top, &plan.columns, last, inline::DEPTH);
+                baselines.first = of(false).or(baselines.first);
+                baselines.last = of(true).or(baselines.last);
             }
             self.boxes.keep_plan(plan);
         }
-        let mut output = LayoutOutput::from_sizes_and_baselines(size, Baselines { first, last: None });
+        let mut output = LayoutOutput::from_sizes_and_baselines(size, baselines);
         output.oof_candidates = flow.oof_candidates;
         output.oof_positioning_area = flow.oof_positioning_area.map(|mut area| {
             area.size = Size {

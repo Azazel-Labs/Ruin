@@ -144,6 +144,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         text_shadow_set,
         letter_spacing,
         vertical_align,
+        baseline_source,
         text_decoration_line,
         text_decoration_color,
         text_decoration_style,
@@ -317,6 +318,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *text_shadow_set == b.text_shadow_set
         && *letter_spacing == b.letter_spacing
         && *vertical_align == b.vertical_align
+        && *baseline_source == b.baseline_source
         && *text_decoration_line == b.text_decoration_line
         && *text_decoration_color == b.text_decoration_color
         && *text_decoration_style == b.text_decoration_style

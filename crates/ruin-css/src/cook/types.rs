@@ -140,9 +140,9 @@ mod border_image {
 mod computed {
     use super::wire;
     use crate::style::computed::{
-        AlignSafety, BackfaceVisibility, BorderStyle, BoxSizing, Clear, Contain, Content, ContentAlign, ContentPart,
-        Display, FitLines, FitMode, FlexDirection, FlexWrap, Float, FontStyle, GridAutoFlow, Isolation, ItemAlign,
-        Overflow, OverscrollBehavior, PointerEvents, Position, ScrollbarGutter, ScrollbarWidth, TextAlign,
+        AlignSafety, BackfaceVisibility, BaselineSource, BorderStyle, BoxSizing, Clear, Contain, Content, ContentAlign,
+        ContentPart, Display, FitLines, FitMode, FlexDirection, FlexWrap, Float, FontStyle, GridAutoFlow, Isolation,
+        ItemAlign, Overflow, OverscrollBehavior, PointerEvents, Position, ScrollbarGutter, ScrollbarWidth, TextAlign,
         TextDirection, TextFit, TextOverflow, TextTransform, TouchAction, TransformStyle, UnicodeBidi, VerticalAlign,
         Visibility,
     };
@@ -163,7 +163,7 @@ mod computed {
         enum FlexDirection { Row, RowReverse, Column, ColumnReverse }
         enum FlexWrap { NoWrap, Wrap, WrapReverse, Balance, BalanceReverse }
         enum ContentAlign { Start, End, FlexStart, FlexEnd, Center, Stretch, SpaceBetween, SpaceAround, SpaceEvenly }
-        enum ItemAlign { Start, End, SelfStart, SelfEnd, FlexStart, FlexEnd, Center, Baseline, Stretch, AnchorCenter }
+        enum ItemAlign { Start, End, SelfStart, SelfEnd, FlexStart, FlexEnd, Center, Baseline, Stretch, AnchorCenter, LastBaseline }
         enum GridAutoFlow { Row, Column, RowDense, ColumnDense }
         enum BorderStyle { None, Hidden, Solid, Dashed, Dotted, Double, Groove, Ridge, Inset, Outset }
         enum Isolation { Auto, Isolate }
@@ -177,6 +177,7 @@ mod computed {
         struct TextFit { mode, lines, limit }
         enum TextTransform { None, Uppercase, Lowercase, Capitalize, MathAuto }
         enum Content { Normal, None, Parts(a) }
+        enum BaselineSource { Auto, First, Last }
         enum VerticalAlign { Baseline, Sub, Super, TextTop, TextBottom, Middle, Top, Bottom, Px(a), Percent(a) }
         enum Visibility { Visible, Hidden, Collapse }
         enum PointerEvents { Auto, None }
@@ -725,7 +726,7 @@ mod props_decl {
             WritingMode(a), TextOrientation(a), TextCombine(a), WhiteSpaceCollapse(a), TextWrapMode(a), Spacing(a),
             OverflowWrap(a), WordBreak(a), TextOverflow(a), Clamp(a), TextFit(a), TextTransform(a),
             LetterSpacing(a), Content(a), ListStyleType(a), ListStylePosition(a), ListStyleImage(a), Quotes(a),
-            CounterSet(a), CounterIncrement(a), CounterReset(a), VerticalAlign(a), VerticalAlignLength(a),
+            CounterSet(a), CounterIncrement(a), CounterReset(a), VerticalAlign(a), VerticalAlignLength(a), BaselineSource(a),
             TextDecorationLine(a), TextDecorationColor(a), TextDecorationStyle(a), TextDecorationThickness(a),
             TextUnderlineOffset(a), TextUnderlinePosition(a), TextDecorationSkipInk(a), TextEmphasisStyle(a),
             TextEmphasisColor(a), TextEmphasisPosition(a), CaretColor(a), Visibility(a), ObjectFit(a),

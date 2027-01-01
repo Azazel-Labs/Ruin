@@ -127,6 +127,7 @@ fn every_supported_property_parses_something() {
         ("stroke-linecap", "round"),
         ("text-anchor", "middle"),
         ("dominant-baseline", "central"),
+        ("baseline-source", "last"),
         ("stroke-linejoin", "bevel"),
         ("transform", "rotate(45deg)"),
         ("transform-origin", "left top"),
@@ -314,6 +315,64 @@ fn alignment_safety_parses() {
         ("align-items", "safe normal"),
         ("justify-content", "safe"),
         ("justify-content", "end safe"),
+    ] {
+        assert!(parse_str(name, value).is_err(), "{name}: {value}");
+    }
+}
+
+/// `first` and `last` go on either side of `baseline`, in the properties that take it.
+#[test]
+fn first_and_last_baselines_parse() {
+    fn a<T>(keyword: T, safety: AlignSafety) -> Option<Aligned<T>> {
+        Some(Aligned { keyword, safety })
+    }
+    for (name, value, keyword) in [
+        ("align-items", "baseline", ItemAlign::Baseline),
+        ("align-items", "first baseline", ItemAlign::Baseline),
+        ("align-self", "baseline first", ItemAlign::Baseline),
+        ("align-self", "LAST baseline", ItemAlign::LastBaseline),
+        ("justify-items", "last baseline", ItemAlign::LastBaseline),
+        ("justify-self", "baseline last", ItemAlign::LastBaseline),
+    ] {
+        let align = a(keyword, AlignSafety::Default);
+        let want = match name {
+            "align-items" => Decl::AlignItems(align),
+            "align-self" => Decl::AlignSelf(align),
+            "justify-items" => Decl::JustifyItems(align),
+            _ => Decl::JustifySelf(align),
+        };
+        assert_eq!(parse_str(name, value).unwrap(), [want], "{name}: {value}");
+    }
+    // Without others to share it with, a baseline is the start or the end. Along the lines there's only the start.
+    assert_eq!(
+        parse_str("align-content", "last baseline").unwrap(),
+        [Decl::AlignContent(a(ContentAlign::End, AlignSafety::Safe))]
+    );
+    assert_eq!(
+        parse_str("place-content", "last baseline").unwrap(),
+        [
+            Decl::AlignContent(a(ContentAlign::End, AlignSafety::Safe)),
+            Decl::JustifyContent(a(ContentAlign::Start, AlignSafety::Default)),
+        ]
+    );
+    assert_eq!(
+        parse_str("vertical-align", "last middle").unwrap(),
+        [
+            Decl::VerticalAlign(VerticalAlign::Middle),
+            Decl::BaselineSource(BaselineSource::Last),
+        ]
+    );
+    for (name, value) in [
+        ("align-items", "last"),
+        ("align-items", "first last baseline"),
+        ("align-self", "last center"),
+        ("align-self", "baseline first last"),
+        ("justify-content", "baseline"),
+        ("justify-content", "last baseline"),
+        ("place-content", "center baseline"),
+        ("baseline-source", "last first"),
+        ("vertical-align", "first last"),
+        ("vertical-align", "auto"),
     ] {
         assert!(parse_str(name, value).is_err(), "{name}: {value}");
     }

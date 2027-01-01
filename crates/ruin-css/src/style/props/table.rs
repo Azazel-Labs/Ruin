@@ -45,8 +45,10 @@ pub(crate) const SIZE: &str = "<length> | <percentage> | auto | min-content | ma
 pub(crate) const MAX_SIZE: &str = "<length> | <percentage> | none | min-content | max-content | fit-content | stretch";
 pub(crate) const CONTENT: &str = "[safe | unsafe]? <start | end | flow-start | flow-end | flex-start | flex-end | center | left | \
      right> | stretch | space-between | space-around | space-evenly | normal";
+pub(crate) const ALIGN_CONTENT: &str = "[safe | unsafe]? <start | end | flow-start | flow-end | flex-start | flex-end | \
+     center | left | right> | [first | last]? baseline | stretch | space-between | space-around | space-evenly | normal";
 pub(crate) const ITEMS: &str = "[safe | unsafe]? <start | end | self-start | self-end | flow-start | flow-end | flex-start | \
-     flex-end | center | left | right> | baseline | stretch | normal";
+     flex-end | center | left | right> | [first | last]? baseline | stretch | normal";
 
 /// One axis of `contain-intrinsic-size`.
 pub(crate) const INTRINSIC: &str = "auto? [none | <length>]";
@@ -323,13 +325,13 @@ pub const PROPERTIES: &[PropSpec] = &[
         "content | <length> | <percentage> | auto | min-content | max-content | fit-content | stretch",
     ),
     p("justify-content", "flex", CONTENT),
-    p("align-content", "flex", CONTENT),
+    p("align-content", "flex", ALIGN_CONTENT),
     p("align-items", "flex", ITEMS),
     p(
         "align-self",
         "flex",
         "auto | [safe | unsafe]? <start | end | self-start | self-end | flow-start | flow-end | flex-start | flex-end | \
-         center> | baseline | stretch | anchor-center",
+         center> | [first | last]? baseline | stretch | anchor-center",
     ),
     p("place-content", "flex", "<align-content> <justify-content>?"),
     p("place-items", "flex", "<align-items> <justify-items>?"),
@@ -372,8 +374,8 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "justify-self",
         "grid",
-        "auto | [safe | unsafe]? <start | end | self-start | self-end | center | left | right> | baseline | stretch \
-         | anchor-center",
+        "auto | [safe | unsafe]? <start | end | self-start | self-end | center | left | right> | [first | last]? \
+         baseline | stretch | anchor-center",
     ),
     // Paint.
     p(
@@ -798,8 +800,10 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "vertical-align",
         "text",
-        "baseline | sub | super | text-top | text-bottom | middle | top | bottom | <length> | <percentage>",
+        "[first | last] || <baseline | sub | super | text-top | text-bottom | middle | top | bottom | <length> | \
+         <percentage>>",
     ),
+    p("baseline-source", "text", "auto | first | last"),
     inh(
         "text-transform",
         "text",

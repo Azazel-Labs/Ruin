@@ -16,6 +16,7 @@ const CSS: &str = "body { margin: 6px; font-size: 14px; background: #eef }
     .bb { box-sizing: border-box; height: 50px; padding: 6px } .cen { text-align: center }
     .top5 { top: 5px } .r5 { right: 5px } .t10 { top: 10% } .vt { vertical-align: top } .z1 { z-index: 1 }
     .up { margin-top: -25px } .dn { margin-bottom: -1.5em } .lf { margin-left: -30% } .fade { transition: opacity 1s }
+    .ab { align-items: baseline } .lb { align-items: last baseline } .ls { baseline-source: last }
     .oh { overflow: hidden } .op { opacity: .5 } .tr { transform: rotate(5deg) }
     [data-k] { background: #fc8 } [data-k='2'][title] { color: #c00 } :is([data-k], [lang]) b { color: #06c }
     [title] > [data-k] { letter-spacing: 1px } [lang]::before { content: '>' }
@@ -43,10 +44,10 @@ const PAGE: &str =
       id='e40'>bdi <i class='pad' id='e41'>two<br></i></bdi><bdo dir='rtl' id='e42'>bdo <u id='e43'>x<br></u></bdo></p>
     <a id='e44'><strong id='e45'><div id='e46'>A block in two</div></strong></a>";
 const ELEMENTS: usize = 47;
-const CLASSES: [&str; 41] = [
+const CLASSES: [&str; 44] = [
     "abs", "rel", "fix", "fl", "fr", "blk", "con", "ib", "none", "flex", "grid", "col", "wide", "big", "tall", "h100",
     "h60", "mh", "xh", "pad", "bb", "w60", "cen", "top5", "r5", "t10", "oh", "op", "tr", "z1", "up", "dn", "lf",
-    "fade", "box", "down", "rtl", "bo", "pt", "crisp", "part",
+    "fade", "box", "down", "rtl", "bo", "pt", "crisp", "part", "ab", "lb", "ls",
 ];
 /// The elements that hold text alone, whose text can change.
 const TEXTS: [usize; 14] = [1, 8, 11, 18, 21, 22, 26, 27, 29, 35, 36, 41, 43, 46];
