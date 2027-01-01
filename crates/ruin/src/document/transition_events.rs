@@ -181,6 +181,9 @@ impl Reporter {
     }
 
     pub(crate) fn sync(&mut self, media: &Media, tree: &Tree, mut emit: impl FnMut(TransitionEvent)) {
+        if self.seen.is_empty() && media.tracks.is_empty() && media.ramps.is_empty() && media.properties.is_empty() {
+            return;
+        }
         self.collect(media, tree);
         let mut old = self.seen.iter_mut().peekable();
         for now in &mut self.next {

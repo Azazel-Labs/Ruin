@@ -235,6 +235,10 @@ impl Film {
 }
 
 impl Films {
+    pub(super) fn any(&self) -> bool {
+        !self.films.is_empty()
+    }
+
     /// Takes in a picture the page may show, loaded at `time`.
     pub(crate) fn add(&mut self, image: &Arc<Image>, time: f64) {
         let Some(animation) = image.animation() else { return };
@@ -469,9 +473,6 @@ impl Document {
     /// that changed.
     pub(crate) fn play_films(&mut self, damage: Damage, viewport: Viewport) -> Damage {
         let films = &mut self.films;
-        if films.films.is_empty() {
-            return damage;
-        }
         let Some((frame, _)) = &mut self.current else {
             return damage;
         };

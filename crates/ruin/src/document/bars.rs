@@ -418,9 +418,7 @@ impl Document {
 
     /// Draws the page's own scrollbar where the view and the page's length have it now, after the update's pass.
     pub(crate) fn paint_page_bar(&mut self, viewport: Viewport) -> Damage {
-        if !self.bars.page {
-            return Damage::None;
-        }
+        debug_assert!(self.page_scrollbar());
         let Some((frame, _)) = &mut self.current else {
             return Damage::None;
         };

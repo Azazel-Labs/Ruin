@@ -70,7 +70,7 @@ impl Document {
         self.sync_skips(viewport, true);
         self.input.page_moved = false;
         let mut damage = self.update_pass(viewport);
-        damage = self.settle_containers(damage, viewport);
+        self.settle_containers(&mut damage, viewport);
         // Scroll buttons and markers show where their scroll containers are, as this layout and scroll has them.
         for _ in 0..carousel::PASSES {
             if damage == Damage::None && !self.carousels.stale || !self.sync_carousels() {
@@ -80,7 +80,7 @@ impl Document {
         }
         // An initial target may have scrolled what a scroll-state query asks of.
         if self.carousels.any() && self.index.as_ref().is_some_and(RuleIndex::scroll_queries) {
-            damage = self.settle_containers(damage, viewport);
+            self.settle_containers(&mut damage, viewport);
         }
         self.tree.parts_shown();
         if self.place_view_transition() {
@@ -107,8 +107,12 @@ impl Document {
         if marks || pickers || tools || pins || scenes || fits {
             damage = self.joined(damage, Self::update_pass, viewport);
         }
-        damage = self.joined(damage, Self::paint_page_bar, viewport);
-        damage = self.play_films(damage, viewport);
+        if self.page_scrollbar() {
+            damage = self.joined(damage, Self::paint_page_bar, viewport);
+        }
+        if self.films.any() {
+            damage = self.play_films(damage, viewport);
+        }
         self.access_edits += u64::from(!matches!(damage, Damage::None));
         self.sync_look_warnings();
         self.sync_transition_events();

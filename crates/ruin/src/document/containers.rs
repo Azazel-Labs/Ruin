@@ -44,15 +44,15 @@ pub(crate) fn of(styles: &Styles, layout: &LayoutResult, scrolling: Option<scrol
 impl Document {
     /// Styles and lays out again what's in the containers whose answers the last layout and scrolls changed, and lays
     /// out what it left out that's near the view, where it put it, until there's none. `@container` queries answer
-    /// from the last layout. Returns `damage` with what that changed.
-    pub(crate) fn settle_containers(&mut self, mut damage: Damage, viewport: Viewport) -> Damage {
+    /// from the last layout. Only move the damage list if another pass actually runs.
+    pub(crate) fn settle_containers(&mut self, damage: &mut Damage, viewport: Viewport) {
         for _ in 1..PASSES {
             if !(self.sync_containers() | self.sync_skips(viewport, false) || self.reveal_skipped()) {
                 break;
             }
-            damage = self.joined(damage, Self::update_pass, viewport);
+            let before = std::mem::replace(damage, Damage::None);
+            *damage = self.joined(before, Self::update_pass, viewport);
         }
-        damage
     }
 
     /// Gives the rule index the live layout's query containers, and queues what's in each one whose answers (or,
