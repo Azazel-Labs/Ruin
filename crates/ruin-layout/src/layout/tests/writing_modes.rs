@@ -42,6 +42,34 @@ fn orthogonal_boxes_fit_their_content() {
     assert_eq!(p.by_id("after").rect, Rect::new(0.0, 500.0, 400.0, 10.0));
 }
 
+/// CSS Writing Modes: a 10% margin in a 500px-wide holder uses 50px at both ends of a vertical line.
+/// A horizontal line in a vertical holder takes its percentages from the holder's height instead.
+#[test]
+fn orthogonal_lines_fit_between_their_margins() {
+    let html = r#"<div id="outer"><div id="inner">abc abc abc abc abc abc abc abc abc abc abc</div></div>"#;
+    for vertical in ["vertical-lr", "vertical-rl"] {
+        for (outer, inner, vertical_child) in [
+            (
+                "width:500px;height:200px;writing-mode:horizontal-tb".to_owned(),
+                vertical,
+                true,
+            ),
+            (
+                format!("width:200px;height:500px;writing-mode:{vertical}"),
+                "horizontal-tb",
+                false,
+            ),
+        ] {
+            let css = format!(
+                "body {{ margin:0 }} #outer {{ {outer} }} #inner {{ writing-mode:{inner}; margin:10%; font-size:20px }}"
+            );
+            let p = page(html, &css, fixed(800.0, 600.0));
+            let r = p.by_id("inner").rect;
+            assert_eq!(if vertical_child { r.h } else { r.w }, 100.0, "{css}");
+        }
+    }
+}
+
 /// An orthogonal box with a height lays its lines that long; one in vertical-lr stacks its blocks rightwards.
 #[test]
 fn orthogonal_boxes_take_their_own_height() {

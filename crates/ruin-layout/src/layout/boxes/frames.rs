@@ -2,6 +2,8 @@
 //! another (see [`crate::layout::frame`]); laying a box whose lines run across its holder's out turned; and reading
 //! places back out onto the page.
 
+use crate::flow::ResolveOrZero;
+
 use super::view::View;
 use super::*;
 
@@ -205,7 +207,14 @@ where
                 } else {
                     self.boxes.icb.height
                 };
-                own.available_space.width = AvailableSpace::Definite(own.parent_size.width.unwrap_or(icb));
+                // This is room for the border box. The holder hasn't subtracted these margins from
+                // an indefinite allowance. Their percentages still use its inline size, before the turn.
+                let margin = self.boxes.style(n).margin;
+                let calc = |v, b| self.boxes.resolve_calc(v, b);
+                let before = margin.top.resolve_or_zero(inputs.parent_size.width, calc);
+                let after = margin.bottom.resolve_or_zero(inputs.parent_size.width, calc);
+                let room = own.parent_size.width.unwrap_or(icb) - before - after;
+                own.available_space.width = AvailableSpace::Definite(room.max(0.0));
             }
         }
         self.boxes.inside.push(n);

@@ -3343,7 +3343,8 @@ differences, not a claim of complete browser compatibility. The
 - **Writing modes:** `writing-mode` lays a box out in its own block and inline axes, its block children stacked
   across the page from the right (`vertical-rl`, `sideways-rl`) or the left (`vertical-lr`, `sideways-lr`), and a
   box whose axes are turned from its parent's (an orthogonal flow) is sized as CSS Writing Modes says: fit-content
-  in its parent's block size, or in the viewport's where that's indefinite. A vertical page grows sideways, so an
+  in its parent's block size, or in the viewport's where that's indefinite. Its margins take space out of this
+  allowance, with percentages based on its parent's inline size. A vertical page grows sideways, so an
   automatic viewport height is the viewport's height. An inline element whose `writing-mode` differs from its
   parent's lays out in its block container's mode, where CSS makes it an inline-block in its own (its text
   inherits the value all the same). The page flows as its `body` does, in `writing-mode` and `direction`, unless the

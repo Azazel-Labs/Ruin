@@ -15872,6 +15872,14 @@ css/css-writing-modes/sizing-orthog-vrl-in-htb-020.xht
 css/css-writing-modes/sizing-orthog-vrl-in-htb-022.xht
 css/css-writing-modes/sizing-orthog-vrl-in-htb-023.xht
 css/css-writing-modes/sizing-orthog-vrl-in-htb-024.xht
+css/css-writing-modes/sizing-orthogonal-percentage-margin-001.html
+css/css-writing-modes/sizing-orthogonal-percentage-margin-002.html
+css/css-writing-modes/sizing-orthogonal-percentage-margin-003.html
+css/css-writing-modes/sizing-orthogonal-percentage-margin-004.html
+css/css-writing-modes/sizing-orthogonal-percentage-margin-005.html
+css/css-writing-modes/sizing-orthogonal-percentage-margin-006.html
+css/css-writing-modes/sizing-orthogonal-percentage-margin-007.html
+css/css-writing-modes/sizing-orthogonal-percentage-margin-008.html
 css/css-writing-modes/sizing-percentages-replaced-orthogonal-001.html
 css/css-writing-modes/svg-aliasing-001.html
 css/css-writing-modes/svg-aliasing-002.html
