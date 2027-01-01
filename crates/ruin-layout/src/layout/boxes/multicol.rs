@@ -23,7 +23,7 @@ use super::view::{Measure, View};
 use super::*;
 
 /// Most columns a box has, as browsers have it: `column-count` past this is taken as this.
-const MOST_COLUMNS: u32 = 1000;
+pub(crate) const MOST_COLUMNS: u32 = 1000;
 
 /// How close two edges are to be taken as one.
 const EPSILON: f32 = 0.01;
@@ -151,11 +151,23 @@ pub(crate) struct Plan {
     pub(crate) columns: Vec<Col>,
     /// Its `column-span: all` children's elements, which are where they're laid out.
     pub(crate) spanners: Vec<crate::dom::NodeId>,
+    /// Height and signed column pitch for independent absolutely positioned flows.
+    pub(crate) parallel: Option<(f32, f32)>,
     /// The gaps between its columns, if it has lines in them.
     pub(crate) gaps: crate::layout::ColumnGaps,
 }
 
 impl Plan {
+    fn new(dom: crate::dom::NodeId, parallel: Option<(f32, f32)>) -> Self {
+        Self {
+            dom,
+            parallel,
+            columns: Vec::new(),
+            spanners: Vec::new(),
+            gaps: Default::default(),
+        }
+    }
+
     /// The column flow position `y` is in.
     pub(crate) fn column_at(&self, y: f32) -> Option<&Col> {
         let i = self.columns.partition_point(|c| c.start <= y);
@@ -164,6 +176,44 @@ impl Plan {
 }
 
 impl Boxes {
+    /// A fixed-height column can break through a tall box where there are no lines,
+    /// replaced elements or independent scroll areas to cut. Grid and flex items
+    /// sharing the column then all break at the same position in the flow.
+    pub(crate) fn can_slice(&self, k: NodeId, height: f32) -> bool {
+        self.sliceable(k, inline::DEPTH, height)
+    }
+
+    fn sliceable(&self, k: NodeId, depth: u8, height: f32) -> bool {
+        let style = self.style_at(k);
+        depth > 0
+            && matches!(self.kind(k), Kind::Element(_))
+            && style.item == crate::flow::ItemKind::Plain
+            && matches!(
+                style.display,
+                crate::flow::Display::Block
+                    | crate::flow::Display::FlowRoot
+                    | crate::flow::Display::Grid
+                    | crate::flow::Display::GridLanes
+                    | crate::flow::Display::Flex
+            )
+            && !style.contain.contains(crate::flow::Contain::BLOCK_SIZE)
+            && style.overflow.x == crate::flow::Overflow::Visible
+            && style.overflow.y == crate::flow::Overflow::Visible
+            && !self.frag(k).rules
+            && !self.turned(k)
+            && !self.is_table(k)
+            && self.ruby(k).is_none()
+            && self.multicol(k).is_none()
+            && self.kids_of(k).iter().all(|&child| {
+                self.style_at(child).display == crate::flow::Display::None
+                    || (!self.out_of_flow(child)
+                        // The trailing margin of an item truncates at a column
+                        // break. Don't make a column for the margin alone.
+                        && self.layout(child).margin.bottom < height
+                        && self.sliceable(child, depth - 1, height))
+            })
+    }
+
     /// Sets what element `dom`'s style has of multi-column layout and breaks.
     pub(crate) fn set_frag(&mut self, dom: usize, frag: Frag) {
         if frag == Frag::default() && self.frags.len() <= dom {
@@ -329,6 +379,8 @@ struct Pieces {
     limit: Option<f32>,
     /// Extra pieces from slicing tall boxes. Even an enormous height has bounded cost.
     cuts: u32,
+    /// Absolutely positioned descendants get their own columns at readout.
+    parallel: bool,
     /// Whether the flow may break before the next piece.
     pending: Class,
     lines: Vec<(f32, f32)>,
@@ -452,26 +504,23 @@ impl<M: Measure> View<'_, M> {
             .copied()
             .filter(|&k| !self.boxes.out_of_flow(k) && self.boxes.style_at(k).display != crate::flow::Display::None)
             .collect();
-        let mut plan = Plan {
-            dom,
-            columns: Vec::new(),
-            spanners: Vec::new(),
-            gaps: Default::default(),
-        };
+        let parallel = most
+            .filter(|&h| h >= 1.0 && spec.fill_auto && !kids.iter().any(|&k| self.spans(k)))
+            .map(|h| (h, if rtl { -pitch } else { pitch }));
+        let mut plan = Plan::new(dom, parallel);
         let ruled = self.boxes.frag(n).rules;
         if ruled {
-            let first = if rtl {
-                x_of(0) - 0.5 * gap
-            } else {
-                x_of(0) + column + 0.5 * gap
-            };
+            let first = x_of(0) + if rtl { -0.5 * gap } else { column + 0.5 * gap };
             plan.gaps.first = inset.left + first;
             plan.gaps.step = if rtl { -pitch } else { pitch };
             plan.gaps.size = gap;
         }
         // The content's height so far, set by set.
         let mut y = 0.0f32;
-        let mut gathered = Pieces::default();
+        let mut gathered = Pieces {
+            parallel: parallel.is_some(),
+            ..Pieces::default()
+        };
         let mut segment_start = 0.0f32;
         let mut kids = kids.into_iter();
         loop {
@@ -680,40 +729,6 @@ impl<M: Measure> View<'_, M> {
         (times(lo), times(hi).max(times(lo)))
     }
 
-    /// A fixed-height column can break through a tall box where there are no lines,
-    /// replaced elements or independent scroll areas to cut. Grid and flex items
-    /// sharing the column then all break at the same position in the flow.
-    fn can_slice(&self, k: NodeId, depth: u8, height: f32) -> bool {
-        let style = self.boxes.style_at(k);
-        depth > 0
-            && matches!(self.boxes.kind(k), Kind::Element(_))
-            && style.item == crate::flow::ItemKind::Plain
-            && matches!(
-                style.display,
-                crate::flow::Display::Block
-                    | crate::flow::Display::FlowRoot
-                    | crate::flow::Display::Grid
-                    | crate::flow::Display::GridLanes
-                    | crate::flow::Display::Flex
-            )
-            && !style.contain.contains(crate::flow::Contain::BLOCK_SIZE)
-            && style.overflow.x == crate::flow::Overflow::Visible
-            && style.overflow.y == crate::flow::Overflow::Visible
-            && !self.boxes.frag(k).rules
-            && !self.boxes.turned(k)
-            && !self.boxes.is_table(k)
-            && self.boxes.ruby(k).is_none()
-            && self.boxes.multicol(k).is_none()
-            && self.boxes.kids_of(k).iter().all(|&child| {
-                self.boxes.style_at(child).display == crate::flow::Display::None
-                    || (!self.boxes.out_of_flow(child)
-                        // The trailing margin of an item truncates at a column
-                        // break. Don't make a column for the margin alone.
-                        && self.boxes.layout(child).margin.bottom < height
-                        && self.can_slice(child, depth - 1, height))
-            })
-    }
-
     /// Keep the last partial column available to the next sibling. No extra
     /// break opportunities are needed when the entire box fits in a column.
     fn whole_piece(&self, k: NodeId, top: f32, bottom: f32, avoid_from: usize, out: &mut Pieces) {
@@ -721,7 +736,7 @@ impl<M: Measure> View<'_, M> {
         if let Some(h) = out.limit
             && h >= 1.0
             && bottom - top > h + EPSILON
-            && self.can_slice(k, inline::DEPTH, h)
+            && self.boxes.can_slice(k, h)
         {
             let cuts = (((bottom - top) / h).ceil() as u32).saturating_sub(1);
             if cuts <= MOST_COLUMNS - out.cuts {
@@ -827,11 +842,12 @@ impl<M: Measure> View<'_, M> {
                 } else if alone
                     && self.boxes.style_at(c).position == crate::flow::Position::Absolute
                     && let Some(h) = out.limit
+                    && (!out.parallel || l.size.height > h)
                     && self.boxes.layout(c).size.height > h
-                    && self.can_slice(c, inline::DEPTH, h)
+                    && self.boxes.can_slice(c, h)
                 {
-                    // A lone positioned child can continue past its parent. Its
-                    // breaks must never displace siblings in another flow.
+                    // When balancing, or when the parent itself needs to split, its only
+                    // child's height still supplies the breaks for the enclosing box.
                     self.whole_piece(c, at, at + self.boxes.layout(c).size.height, avoid_from, out);
                 }
             }

@@ -14,6 +14,8 @@ pub(crate) struct Cols {
     pub(crate) plan: usize,
     pub(crate) root: crate::flow::NodeId,
     pub(crate) y: f32,
+    /// The column containing the start of an absolutely positioned box's containing block.
+    anchor: Option<usize>,
 }
 
 /// Where a box read out in a multi-column box goes.
@@ -68,7 +70,7 @@ impl Walk<'_> {
         child: crate::flow::NodeId,
         rect: Rect,
     ) -> Placed {
-        let Some(c) = self.cols else {
+        let Some(mut c) = self.cols else {
             return Placed {
                 rect,
                 origin: (rect.x, rect.y),
@@ -84,6 +86,25 @@ impl Walk<'_> {
                     Kind::Element(dom) | Kind::TextBox(dom, _) => plan.spanners.contains(&dom),
                     _ => false,
                 });
+        // CSS Break §2.1: an absolutely positioned box has an independent flow. Start at its
+        // containing block's column, even if earlier breaks left part of that column empty.
+        if !placed && let Some((height, pitch)) = plan.parallel {
+            let y = rect.y - c.y;
+            if c.anchor.is_none()
+                && boxes.style(child).position == crate::flow::Position::Absolute
+                && boxes.can_slice(child, height)
+            {
+                let parent = y - boxes.layout(child).location.y;
+                c.anchor = Some(
+                    plan.columns
+                        .partition_point(|col| col.start <= parent + SLACK)
+                        .saturating_sub(1),
+                );
+            }
+            if let Some(i) = c.anchor {
+                return self.place_parallel(rect, c, plan.columns[i], height, pitch);
+            }
+        }
         let col = plan.column_at(rect.y - c.y + SLACK);
         let (Some(col), false) = (col, placed) else {
             return Placed {
@@ -111,7 +132,7 @@ impl Walk<'_> {
                 cols: Some(c),
             }
         } else if breaks
-            && col.end.is_finite()
+            && (col.end.is_finite() || plan.parallel.is_some_and(|(height, _)| rect.h <= height + SLACK))
             && !boxes.kids_of(child).is_empty()
             && matches!(
                 boxes.style(child).display,
@@ -123,6 +144,7 @@ impl Walk<'_> {
         {
             // Floats and overflowing children may reach a later column even if
             // their parent has no height at all. Keep their flow coordinates.
+            // An oversized box kept whole by the plan moves with all its descendants.
             Placed {
                 rect: moved,
                 origin: (rect.x, rect.y),
@@ -134,6 +156,41 @@ impl Walk<'_> {
                 origin: (moved.x, moved.y),
                 cols: None,
             }
+        }
+    }
+
+    /// Break plain boxes at the column edges without contributing breaks to their in-flow siblings.
+    fn place_parallel(&mut self, rect: Rect, c: Cols, first: Col, height: f32, pitch: f32) -> Placed {
+        let y = rect.y - c.y - first.start;
+        // A negative inset can reach earlier columns, but never a column before the first one.
+        let earliest = -(c.anchor.unwrap_or(0) as f32);
+        let column = ((y + SLACK) / height).floor().max(earliest);
+        let start = column * height;
+        let moved = Rect::new(
+            rect.x + first.dx + column * pitch,
+            rect.y + first.dy - start,
+            rect.w,
+            rect.h,
+        );
+        let left = height - (y - start);
+        let cuts = ((rect.h - left - SLACK) / height).ceil() as u32;
+        if cuts > boxes::MOST_COLUMNS {
+            return Placed {
+                rect: moved,
+                origin: (moved.x, moved.y),
+                cols: None,
+            };
+        }
+        let index = self.out.boxes.len() as u32;
+        for part in 0..cuts {
+            let h = (rect.h - left - part as f32 * height).min(height);
+            let piece = Rect::new((part + 1) as f32 * pitch, start - y, rect.w, h);
+            self.out.continuations.push((index, piece));
+        }
+        Placed {
+            rect: Rect::new(moved.x, moved.y, rect.w, left.min(rect.h)),
+            origin: (rect.x, rect.y),
+            cols: Some(c),
         }
     }
 
@@ -199,6 +256,7 @@ impl Walk<'_> {
         self.cols = Some(Cols {
             plan,
             root: n,
+            anchor: None,
             y: rect.y + top,
         });
     }

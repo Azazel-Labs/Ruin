@@ -104,6 +104,66 @@ fn tall_children_can_continue_past_a_zero_height_parent() {
 }
 
 #[test]
+fn positioned_flow_has_its_own_column_breaks() {
+    for (direction, first, step) in [("ltr", 0.0, 110.0), ("rtl", 220.0, -110.0)] {
+        let p = multicol(
+            "<div id='m'><div id='before'></div><div id='relative'><div id='abs'><div id='fill'></div></div>
+             <div id='next'></div></div><div id='last'></div></div>",
+            &format!("#m {{ width: 320px; height: 40px; columns: 3; column-gap: 10px; direction: {direction}; column-fill: auto }}
+                #before {{ height: 30px }} #relative {{ position: relative }}
+                #abs {{ position: absolute; top: 0; width: 100%; height: 5px }}
+                #fill {{ height: 65px }} #next {{ height: 5px }} #last {{ height: 20px }}"),
+        );
+        assert!(at(p.by_id("next").rect, first, 30.0, 100.0, 5.0));
+        assert!(at(p.by_id("last").rect, first + step, 0.0, 100.0, 20.0));
+        let fill = p.by_id("fill");
+        assert!(at(fill.rect, first, 30.0, 100.0, 10.0), "{direction}: {:?}", fill.rect);
+        let parts = p
+            .result
+            .continuations(p.result.box_index(fill.node).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(parts.len(), 2);
+        assert!(at(parts[0], step, -30.0, 100.0, 40.0));
+        assert!(at(parts[1], 2.0 * step, -30.0, 100.0, 15.0));
+    }
+}
+
+#[test]
+fn negative_positioned_insets_can_reach_an_earlier_column() {
+    let p = multicol(
+        "<div id='m'><div id='a'></div><div id='relative'><div id='abs'></div></div></div>",
+        "#m { width: 210px; height: 40px; columns: 2; column-gap: 10px; column-fill: auto }
+         #a { height: 40px } #relative { position: relative; height: 10px }
+         #abs { position: absolute; top: -40px; width: 100%; height: 60px }",
+    );
+    let b = p.by_id("abs");
+    assert!(at(b.rect, 0.0, 0.0, 100.0, 40.0), "{:?}", b.rect);
+    let parts = p
+        .result
+        .continuations(p.result.box_index(b.node).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(parts.len(), 1);
+    assert!(at(parts[0], 110.0, 0.0, 100.0, 20.0));
+}
+
+#[test]
+fn positioned_flow_can_start_past_the_last_filled_column() {
+    let p = multicol(
+        "<div id='m'><div id='relative'><div id='abs'></div></div></div>",
+        "#m { width: 210px; height: 40px; columns: 2; column-gap: 10px; column-fill: auto }
+         #relative { position: relative } #abs { position: absolute; top: 120px; width: 100%; height: 60px }",
+    );
+    let b = p.by_id("abs");
+    assert!(at(b.rect, 330.0, 0.0, 100.0, 40.0), "{:?}", b.rect);
+    let parts = p
+        .result
+        .continuations(p.result.box_index(b.node).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(parts.len(), 1);
+    assert!(at(parts[0], 110.0, 0.0, 100.0, 20.0));
+}
+
+#[test]
 fn a_trailing_flex_item_margin_does_not_take_an_empty_column() {
     let p = multicol(
         "<div id='m'><div id='f'><div id='a'></div></div><div id='b'></div></div>",

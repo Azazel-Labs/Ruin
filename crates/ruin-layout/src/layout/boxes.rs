@@ -29,7 +29,7 @@ pub use float_shapes::{ImageRows, OpaqueRows};
 pub use math::Marks;
 #[cfg(feature = "math")]
 pub(crate) use math::{MathSpec, Stretched, Token};
-pub(crate) use multicol::{Col, Frag, Plan};
+pub(crate) use multicol::{Col, Frag, MOST_COLUMNS, Plan};
 pub(crate) use ruby::RubyRole;
 mod stretch;
 mod table;
