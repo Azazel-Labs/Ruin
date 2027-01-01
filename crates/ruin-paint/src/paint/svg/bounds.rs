@@ -230,11 +230,11 @@ impl Builder<'_> {
         let styles = self.styles;
         let moved = styles
             .get(node)
-            .and_then(|s| self.svg_transform_needs(node, s).map(|needs| (s, needs)));
+            .and_then(|s| self.svg_transform_needs(node, s, p).map(|needs| (s, needs)));
         // Its transform may be about its bounds, so they're found once for both.
         let stroked = stroked || matches!(moved, Some((_, Needs::Stroke)));
         let b = self.svg_bounds(root, node, p, basis, None, depth, stroked)?;
-        let own = moved.and_then(|(style, _)| self.svg_transform_in(node, style, basis, Some(b)));
+        let own = moved.and_then(|(style, _)| self.svg_transform_in(node, style, p, basis, Some(b)));
         Some(b.through(&vector::concat(m, &own.or(p.transform).unwrap_or(IDENTITY))))
     }
 

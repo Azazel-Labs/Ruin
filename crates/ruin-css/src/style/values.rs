@@ -316,7 +316,8 @@ pub const UNITS: &[&str] = &[
 ];
 
 /// The length `v` `unit`s is (ASCII case-insensitive), or `None` for a unit that isn't a length's.
-pub(crate) fn dimension(v: f32, unit: &str) -> Option<Length> {
+#[doc(hidden)]
+pub fn dimension(v: f32, unit: &str) -> Option<Length> {
     let unit = crate::style::token::name_value(unit);
     let mut buf = [0u8; 6];
     let bytes = unit.as_bytes();

@@ -88,6 +88,26 @@ fn a_css_transform_takes_the_place_of_the_attribute() {
 }
 
 #[test]
+fn svg_transform_attributes_share_the_computed_origin_and_reference_box() {
+    for (css, origin) in [
+        ("", "20 15"),
+        ("", "20% 25%"),
+        ("", "15pt 11.25pt"),
+        ("rect{transform-box:fill-box}", "center"),
+        ("rect{transform-box:fill-box}", "10"),
+        ("rect{transform-origin:20px 15px}", "0 0"),
+    ] {
+        matches_still(
+            css,
+            &format!(
+                r#"<rect x="10" y="10" width="15pt" height="7.5pt" fill="green" transform="scale(2)" transform-origin="{origin}"/>"#
+            ),
+            |_| r#"<rect x="0" y="5" width="40" height="20" fill="green"/>"#.into(),
+        );
+    }
+}
+
+#[test]
 fn transform_origin_of_an_svg_shape_is_in_its_user_units() {
     matches_still(
         "rect{transform-origin:20px 15px;transform:scale(2)}",

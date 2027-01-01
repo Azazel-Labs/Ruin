@@ -35,11 +35,28 @@ impl Part {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Form {
+    Position,
+    Background,
+    Origin,
+    SvgOrigin,
+}
+
+/// An origin has one or two components. Lengths keep their order, only keywords may swap axes.
+pub(crate) fn origin(input: &mut Input<'_, '_>) -> Option<(Length, Length)> {
+    parse(input, Form::Origin)
+}
+
+pub(crate) fn svg_origin(input: &mut Input<'_, '_>) -> Option<(Length, Length)> {
+    parse(input, Form::SvgOrigin)
+}
+
 pub(crate) fn position(input: &mut Input<'_, '_>) -> Option<(Length, Length)> {
-    parse(input, false)
+    parse(input, Form::Position)
 }
 pub(crate) fn background_position(input: &mut Input<'_, '_>) -> Option<(Length, Length)> {
-    parse(input, true)
+    parse(input, Form::Background)
 }
 
 /// One axis of a background position (`background-position-x` on axis 0, `-y` on 1): `center`, or an edge of
@@ -70,13 +87,22 @@ pub(crate) fn background_position_axis(input: &mut Input<'_, '_>, axis: usize) -
     Some(value)
 }
 
-fn parse(input: &mut Input<'_, '_>, three: bool) -> Option<(Length, Length)> {
+fn parse(input: &mut Input<'_, '_>, form: Form) -> Option<(Length, Length)> {
     let mut scan = input.clone();
     let mut parts = [Part::Center; 4];
     let mut count = 0;
     loop {
         let mut next = scan.clone();
-        let Some(part) = Part::read(&mut next) else { break };
+        let part = if form == Form::SvgOrigin
+            && let Some(Tok::Number(n)) = next.peek()
+        {
+            next.next();
+            Part::Length(Length::Px(n))
+        } else if let Some(part) = Part::read(&mut next) {
+            part
+        } else {
+            break;
+        };
         if count == parts.len() {
             return None;
         }
@@ -97,7 +123,7 @@ fn parse(input: &mut Input<'_, '_>, three: bool) -> Option<(Length, Length)> {
                 normal.or_else(|| b.value(0).zip(a.value(1)))?
             }
         }
-        parts if count == 4 || (three && count == 3) => {
+        parts if matches!((form, count), (Form::Position, 4) | (Form::Background, 3 | 4)) => {
             let mut axes = [None, None];
             let mut centers = 0;
             let mut groups = 0;

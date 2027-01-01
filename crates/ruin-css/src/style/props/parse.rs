@@ -20,6 +20,15 @@ pub fn parse_presentation(name: &str, toks: &[Token<'_>]) -> Result<Vec<Decl>, D
     {
         return Ok(vec![Decl::FontSize(FontSizeValue::Length(Length::Px(v)))]);
     }
+    // Only bare coordinates are user units. Numbers in a calc() keep their CSS meaning.
+    if name == "transform-origin" {
+        let mut i = Input::new(toks);
+        if let Some((x, y)) = crate::style::position::svg_origin(&mut i)
+            && i.at_end()
+        {
+            return Ok(vec![Decl::TransformOrigin(x, y)]);
+        }
+    }
     // A geometry attribute's bare number is user units too (`r="4"`).
     if let Some(g) = Geometry::from_name(name)
         && let [t] = toks
@@ -808,33 +817,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "rotate" => push(out, Decl::Rotate(individual::rotate(i).ok_or(None)?)),
         "scale" => push(out, Decl::Scale(individual::scale(i).ok_or(None)?)),
         "transform-origin" | "perspective-origin" => {
-            let axis = |i: &mut Input<'_, '_>| -> Option<(Length, Option<bool>)> {
-                // The keyword's axis: `Some(true)` for x only, `Some(false)` for y only.
-                let kw = |v: f32, x: Option<bool>| Some((Length::Percent(v), x));
-                if let Some(l) = i.length() {
-                    return Some((l, None));
-                }
-                match lowercase(i.ident()?).as_str() {
-                    "left" => kw(0.0, Some(true)),
-                    "right" => kw(100.0, Some(true)),
-                    "top" => kw(0.0, Some(false)),
-                    "bottom" => kw(100.0, Some(false)),
-                    "center" => kw(50.0, None),
-                    _ => None,
-                }
-            };
-            let (a, ax) = axis(i).ok_or(None)?;
-            let (b, bx) = if i.at_end() {
-                (Length::Percent(50.0), None)
-            } else {
-                axis(i).ok_or(None)?
-            };
-            // `top left` names y first.
-            let (x, y) = if ax == Some(false) || bx == Some(true) {
-                (b, a)
-            } else {
-                (a, b)
-            };
+            let (x, y) = crate::style::position::origin(i).ok_or(None)?;
             push(
                 out,
                 match name {

@@ -2347,9 +2347,11 @@ syntax and sampled transforms. Ruin exposes resolved curves, not a CSSOM specifi
 The shapes inside an svg animate `transform`, `opacity`, `stroke-dashoffset` and their geometry (`cx`, `cy`, `r`,
 `rx`, `ry`, `x`, `y`) too: they have no boxes for a
 renderer to tie tracks to, so svg paint samples their tracks at the clock's time, and the clock repaints an svg
-when one of its shapes' values moves. A shape's CSS transform takes the place of its `transform` attribute, about
-a `transform-origin` that is `0 0` in user units unless one is set (percentages are of the viewport, as
-`transform-box: view-box` has them), as browsers draw them. `pathLength` scales the dash array and offset by the
+when one of its shapes' values moves. A shape's CSS transform takes the place of its `transform` attribute.
+Both use the computed `transform-origin`, by default `0 0` in user units. The presentation attribute accepts
+unitless coordinates as well as CSS lengths, percentages and keywords. CSS rules override it. The reference
+box is the viewport by default, or the shape's own bounds with `transform-box: fill-box` or `stroke-box`.
+The shape's dimensions and pivot use the same conversions for absolute units. `pathLength` scales the dash array and offset by the
 shape's length over it.
 When a restyle changes one of those on an element whose `transition-property` covers it, the document
 starts a track from the value before (or from where a running track is) to the new one, and paint ties it to the

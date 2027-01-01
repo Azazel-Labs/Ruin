@@ -223,11 +223,19 @@ fn number(v: &str) -> Option<f32> {
     n.is_finite().then_some(n)
 }
 
-/// A length in user units: a number (or `px`), or a percentage of `basis`.
+/// A length in user units: a number, an absolute CSS length, or a percentage of `basis`.
 fn length(v: &str, basis: f32) -> Option<f32> {
-    match v.trim().strip_suffix('%') {
-        Some(p) => number(p).map(|p| p / 100.0 * basis),
-        None => number(v),
+    let v = v.trim();
+    if let Some(p) = v.strip_suffix('%') {
+        return number(p).map(|p| p / 100.0 * basis);
+    }
+    let n = v.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+    if n.len() == v.len() {
+        return number(v);
+    }
+    match crate::style::values::dimension(n.parse().ok()?, &v[n.len()..])? {
+        Length::Px(px) if px.is_finite() => Some(px),
+        _ => None,
     }
 }
 
@@ -992,12 +1000,10 @@ impl Builder<'_> {
         self.svg_close(layer, masked, clipped);
     }
 
-    /// The transform CSS gives svg element `node`, a running animation's or transition's at the media's time or
-    /// its style's, about its `transform-origin` (`0 0` unless it sets one), in the coordinates it's drawn in:
-    /// what it's drawn through in place of its `transform` attribute. The origin and percentages are of its
+    /// The transform of svg element `node`, a running animation's or transition's at the media's time,
+    /// its style's or its attribute's, about the computed `transform-origin`. Percentages are of its
     /// `transform-box`: the viewport (`basis`) for `view-box`, else its bounding box (`fill-box`, and
-    /// `content-box`), or that with its stroke (`stroke-box`, and `border-box`). `None` where CSS
-    /// gives it no transform.
+    /// `content-box`), or that with its stroke (`stroke-box`, and `border-box`).
     fn svg_transform(
         &mut self,
         root: NodeId,
@@ -1007,16 +1013,19 @@ impl Builder<'_> {
         basis: [f32; 2],
         depth: u32,
     ) -> Option<Transform> {
-        let bounds = match self.svg_transform_needs(node, style)? {
+        let bounds = match self.svg_transform_needs(node, style, p)? {
             Needs::Nothing => None,
             needs => self.svg_bounds(root, node, p, basis, None, depth, needs == Needs::Stroke),
         };
-        self.svg_transform_in(node, style, basis, bounds)
+        self.svg_transform_in(node, style, p, basis, bounds)
     }
 
-    /// What of svg element `node`'s bounds its CSS transform is worked out from; `None` when CSS gives it none.
-    fn svg_transform_needs(&self, node: NodeId, style: &ComputedStyle) -> Option<Needs> {
-        let moves = style.has_transform() || self.track(node, Animatable::Transform).is_some();
+    /// Keep the attribute's matrix as-is for the usual pivot at the origin of user space.
+    fn svg_transform_needs(&self, node: NodeId, style: &ComputedStyle, p: &Parsed) -> Option<Needs> {
+        let pivot = p.transform.is_some()
+            && (style.transform_origin != (Length::ZERO, Length::ZERO)
+                || style.transform_box() != TransformBox::ViewBox);
+        let moves = pivot || style.has_transform() || self.track(node, Animatable::Transform).is_some();
         if !moves || style.display == Display::Contents {
             return None;
         }
@@ -1027,11 +1036,12 @@ impl Builder<'_> {
         })
     }
 
-    /// The transform CSS gives svg element `node`, which has one, where its bounds are `bounds`.
+    /// Resolve the same pivot for shapes, clip paths and their groups' bounds.
     fn svg_transform_in(
         &self,
         node: NodeId,
         style: &ComputedStyle,
+        p: &Parsed,
         basis: [f32; 2],
         bounds: Option<Bounds>,
     ) -> Option<Transform> {
@@ -1042,11 +1052,15 @@ impl Builder<'_> {
             TransformBox::StrokeBox | TransformBox::BorderBox => rect_of(bounds.stroke),
             TransformBox::FillBox | TransformBox::ContentBox => rect_of(bounds.fill),
         };
-        let Some(k) = self.track(node, Animatable::Transform) else {
+        let matrix = if let Some(k) = self.track(node, Animatable::Transform) {
+            let AnimatedValue::Transform(v) = self.media.tracks[k].at(self.media.time) else {
+                return None;
+            };
+            v.matrix()
+        } else if style.has_transform() {
             return crate::paint::box_transform(style, reference, &ctx, None);
-        };
-        let AnimatedValue::Transform(v) = self.media.tracks[k].at(self.media.time) else {
-            return None;
+        } else {
+            p.transform?
         };
         let (ox, oy) = style.transform_origin;
         let (x, y) = (
@@ -1054,7 +1068,7 @@ impl Builder<'_> {
             reference.y + oy.resolve(reference.h, &ctx),
         );
         let m = vector::concat(
-            &vector::concat(&[1.0, 0.0, 0.0, 1.0, x, y], &v.matrix()),
+            &vector::concat(&[1.0, 0.0, 0.0, 1.0, x, y], &matrix),
             &[1.0, 0.0, 0.0, 1.0, -x, -y],
         );
         m.iter().all(|v| v.is_finite()).then_some(m)

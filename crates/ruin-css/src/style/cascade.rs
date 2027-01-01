@@ -1370,6 +1370,7 @@ const PRESENTATION: &[&str] = &[
     "font-style",
     "text-anchor",
     "dominant-baseline",
+    "transform-origin",
 ];
 
 #[cfg(test)]

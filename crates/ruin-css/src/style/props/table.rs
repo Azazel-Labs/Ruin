@@ -602,7 +602,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "transform-origin",
         "paint",
-        "[left | center | right | <length>] [top | center | bottom | <length>]?",
+        "[left | center | right | <length-percentage>] [top | center | bottom | <length-percentage>]?",
     ),
     p("perspective", "paint", "none | <length>"),
     p("-ruin-spatial", "paint", "none | page"),

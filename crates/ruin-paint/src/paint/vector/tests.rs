@@ -60,6 +60,8 @@ fn transforms_compose_left_to_right() {
     assert!(close(p[0], 10.0) && close(p[1], 20.0), "{p:?}");
     assert!(close(max_scale(&t), 2.0));
     assert!(parse_transform("spin(3)").is_none());
+    assert_eq!(parse_transform("rotate(360)"), Some(IDENTITY));
+    assert_eq!(parse_transform("rotate(-270)"), Some([0., 1., -1., 0., 0., 0.]));
 }
 
 #[test]

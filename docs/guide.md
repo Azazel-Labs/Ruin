@@ -815,8 +815,11 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   keeps an outline's width on the page however the svg's viewBox scales it. `marker-start`, `marker-mid` and
   `marker-end` (or the `marker` shorthand) put a `marker` element's drawing on a path's, line's or polyline's
   vertices, turned along it with `orient="auto"` and scaled by the stroke's width, which draws arrowheads. CSS animations and transitions
-  play on the shapes inside: `transform` (taking the place of the attribute, about a `transform-origin` that is
-  `0 0` in user units unless set), `opacity`, the geometry properties, and `stroke-dashoffset`, which with `pathLength="1"` and
+  play on the shapes inside. A CSS `transform` takes the place of the SVG `transform` attribute. Both turn
+  about `transform-origin`, initially `0 0`. Set it in CSS or on the shape itself. For example,
+  `transform-origin="20 15"` gives the pivot in user units, and `transform-origin="center"` with
+  `transform-box: fill-box` uses the shape's center. Animations also move `opacity`, the geometry
+  properties, and `stroke-dashoffset`, which with `pathLength="1"` and
   `stroke-dasharray: 1` draws a line on from end to end. `examples/goat-garden.html` grows a garden and walks a
   goat through it that way. Shapes zoomed in
   or in perspective are covered exactly per pixel from their edges, sharp at any zoom, with no atlas memory;

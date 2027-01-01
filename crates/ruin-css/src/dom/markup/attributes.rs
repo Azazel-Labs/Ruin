@@ -328,6 +328,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "transform",
         "Transform of an svg shape or group (`translate`, `scale`, `rotate`, `skewX`, `skewY`, `matrix`)",
     ),
+    (
+        "transform-origin",
+        "Pivot of an svg transform in user units, lengths, percentages or keywords",
+    ),
     ("d", "Path data of an svg path"),
     (
         "pathlength",

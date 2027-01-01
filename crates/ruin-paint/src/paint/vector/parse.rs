@@ -126,7 +126,14 @@ pub fn parse_transform(s: &str) -> Option<Transform> {
             ("scale", 1) => [a[0], 0.0, 0.0, a[0], 0.0, 0.0],
             ("scale", 2) => [a[0], 0.0, 0.0, a[1], 0.0, 0.0],
             ("rotate", 1 | 3) => {
-                let (s, c) = a[0].to_radians().sin_cos();
+                // Exact quarter turns keep the same subpixel edges as the unturned shape.
+                let (s, c) = match a[0] % 360.0 {
+                    0.0 => (0.0, 1.0),
+                    90.0 | -270.0 => (1.0, 0.0),
+                    180.0 | -180.0 => (0.0, -1.0),
+                    270.0 | -90.0 => (-1.0, 0.0),
+                    _ => a[0].to_radians().sin_cos(),
+                };
                 let r = [c, s, -s, c, 0.0, 0.0];
                 if a.len() == 3 {
                     let (cx, cy) = (a[1], a[2]);
