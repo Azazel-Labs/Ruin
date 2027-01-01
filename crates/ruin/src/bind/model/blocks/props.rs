@@ -9,11 +9,15 @@ pub(in crate::bind::model) struct Input {
 }
 
 impl Input {
-    fn new(value: Expr) -> Self {
+    pub(super) fn new(value: Expr) -> Self {
         Self {
             value,
             read: Rc::default(),
         }
+    }
+
+    pub(super) fn was_read(&self) -> bool {
+        self.read.get()
     }
 }
 
@@ -129,7 +133,7 @@ impl Model {
         let Some(props) = &self.props else { return };
         for attr in &doc.tree().element(n).unwrap().attrs {
             let name = doc.atoms().name(attr.name);
-            if !crate::dom::markup::is_known_attribute(name) && !props.get(name).is_some_and(|v| v.read.get()) {
+            if !crate::dom::markup::is_known_attribute(name) && !props.get(name).is_some_and(Input::was_read) {
                 errors.push(BindError::at(doc, n, format!(
                     "unknown input `{name}` on `<{}>`: check its spelling or use `data-{name}` for application data",
                     tag(doc, n)

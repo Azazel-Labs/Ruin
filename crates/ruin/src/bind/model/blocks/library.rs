@@ -1,0 +1,321 @@
+//! A front end supplies values, children and listeners directly. Only the
+//! HTML definitions go through the markup compiler.
+use super::*;
+use crate::reconcile::Reconciler;
+use crate::{EditError, Event};
+
+pub(super) const EMIT: &str = ":emit";
+
+/// An `emit('name')` from a template, addressed to the front end's original element.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ComponentEvent {
+    pub host: NodeId,
+    pub name: String,
+}
+
+/// Named HTML templates and their live instances in one document. Enable `bind`.
+/// Load linked component files before collecting the definitions. Leave those
+/// definitions in the document while using the library.
+///
+/// ```
+/// use ruin::bind::ComponentLibrary;
+/// use ruin::Document;
+///
+/// let mut doc = Document::from_html("hud.html",
+///     "<template name='health-bar'><b>{hp}%</b></template><body></body>");
+/// let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+/// let host = doc.create_element(doc.body().unwrap(), None, "health-bar", &[]).unwrap();
+/// library.show(&mut doc, host, &[("hp", 75.into())]).unwrap();
+/// library.show(&mut doc, host, &[("hp", 50.into())]).unwrap();
+/// assert_eq!(doc.text_content(host), "50%");
+/// ```
+#[derive(Default)]
+pub struct ComponentLibrary {
+    definitions: Rc<HashMap<String, NodeId>>,
+    mounted: HashMap<NodeId, Mounted>,
+    events: Rc<RefCell<Vec<ComponentEvent>>>,
+}
+
+struct Mounted {
+    binds: Bindings,
+    model: Model,
+    inputs: HashMap<String, Var<Data>>,
+    slots: HashSet<String>,
+    emits: HashSet<String>,
+    live: Rc<RefCell<live::Fragment>>,
+}
+
+impl ComponentLibrary {
+    /// Indexes templates anywhere under `root`. Does not bind or change the surrounding page.
+    pub fn new(doc: &Document, root: NodeId) -> Result<Self, Vec<BindError>> {
+        if doc.tree().get(root).is_none() {
+            return Err(vec![BindError::at(doc, root, "the component library root is gone")]);
+        }
+        let mut errors = vec![];
+        let names = definitions(doc, root, &mut errors);
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        Ok(Self {
+            definitions: Rc::new(names),
+            ..Self::default()
+        })
+    }
+
+    /// Whether a tag names an HTML template in this library.
+    pub fn contains(&self, tag: &str) -> bool {
+        self.definitions.contains_key(tag)
+    }
+
+    /// Bind a separate HTML subtree with the same definitions. Keep the library's
+    /// templates outside that subtree, since markup binding consumes its source.
+    pub fn bind(&self, model: &Model, binds: &mut Bindings, doc: &mut Document, root: NodeId) -> Bound {
+        if self.definitions.values().any(|&n| doc.tree().is_inside(n, root)) {
+            return Bound {
+                bindings: vec![],
+                errors: vec![BindError::at(
+                    doc,
+                    root,
+                    "bind a subtree outside the shared template definitions",
+                )],
+            };
+        }
+        let mut page = model.clone();
+        page.templates = Some(self.definitions.clone());
+        page.bind(binds, doc, root)
+    }
+
+    /// Whether the template on `host` declares this event with `emit`.
+    pub fn emits(&self, host: NodeId, name: &str) -> bool {
+        self.mounted.get(&host).is_some_and(|m| m.emits.contains(name))
+    }
+
+    /// The current value of an input, including edits from a two-way control.
+    pub fn input(&self, host: NodeId, name: &str) -> Option<Data> {
+        self.mounted.get(&host)?.inputs.get(name).map(Var::peek)
+    }
+
+    /// Fills an initially empty host of the template's name. Call again on the
+    /// same node to update it. Keep the names stable to retain the live subtree.
+    /// Values are data, even when a string contains braces or markup.
+    pub fn show(
+        &mut self,
+        doc: &mut Document,
+        host: NodeId,
+        inputs: &[(&str, Data)],
+    ) -> Result<Change, Vec<BindError>> {
+        self.show_with(doc, host, inputs, &[], |_, _, _, _| Ok(()))
+    }
+
+    /// Like [`show`](Self::show) with children. List the slots with content
+    /// (`""` for the default). Others use the template's fallback. For every
+    /// active occurrence, write the children to the supplied open reconciler.
+    /// The library handles begin/end. The callback can show nested components.
+    /// Changing the set of supplied input or slot names mounts a new subtree.
+    pub fn show_with(
+        &mut self,
+        doc: &mut Document,
+        host: NodeId,
+        inputs: &[(&str, Data)],
+        slots: &[&str],
+        mut fill: impl FnMut(&mut Self, &mut Document, &str, &mut Reconciler) -> Result<(), EditError>,
+    ) -> Result<Change, Vec<BindError>> {
+        let Some(&definition) = self.definitions.get(tag(doc, host)) else {
+            return Err(vec![BindError::at(
+                doc,
+                host,
+                format!("unknown component `<{}>`", tag(doc, host)),
+            )]);
+        };
+        if doc.tree().get(definition).is_none() {
+            return Err(vec![BindError::at(doc, host, "the template definition is gone")]);
+        }
+        let mut changed;
+        let mut errors = vec![];
+        let current = self.mounted.get_mut(&host);
+        if current.as_ref().is_some_and(|m| m.live.try_borrow().is_err()) {
+            return Err(vec![BindError::at(
+                doc,
+                host,
+                "cannot render a component inside itself",
+            )]);
+        }
+        if let Some(instance) = current.filter(|m| m.matches(inputs, slots)) {
+            for (name, value) in inputs {
+                let var = &instance.inputs[*name];
+                if var.with(|old| old != value) {
+                    var.set(value.clone());
+                }
+            }
+            changed = instance.binds.flush(doc) > 0;
+        } else {
+            let instance = self.mount(doc, host, definition, inputs, slots)?;
+            self.mounted.insert(host, instance);
+            changed = true;
+        }
+        let instance = &self.mounted[&host];
+        errors.extend(instance.model.take_problems());
+        if !slots.is_empty() {
+            let live = instance.live.clone();
+            live.borrow_mut().project(&mut None, &mut |name, slot, after| {
+                let result = slot.begin_after(doc, after).and_then(|()| fill(self, doc, name, slot));
+                if let Err(e) = result {
+                    slot.cancel(doc);
+                    errors.push(BindError::at(doc, host, e));
+                    return;
+                }
+                changed |= slot.end(doc).changed();
+                for problem in slot.diagnostics() {
+                    errors.push(BindError::at(doc, host, &problem.message));
+                }
+            });
+        }
+        if errors.is_empty() {
+            Ok(Change::when(changed))
+        } else {
+            Err(errors)
+        }
+    }
+
+    fn mount(
+        &self,
+        doc: &mut Document,
+        host: NodeId,
+        definition: NodeId,
+        inputs: &[(&str, Data)],
+        slots: &[&str],
+    ) -> Result<Mounted, Vec<BindError>> {
+        profiling::scope!("ruin mount component");
+        if !self.mounted.contains_key(&host) && doc.tree().node(host).first_child().is_some() {
+            return Err(vec![BindError::at(
+                doc,
+                host,
+                "give the component an empty host and pass children through slots",
+            )]);
+        }
+        let mut binds = Bindings::new();
+        let mut model = Model::new(&binds);
+        model.templates = Some(self.definitions.clone());
+        let mut vars = HashMap::new();
+        let mut props = HashMap::new();
+        let mut errors = vec![];
+        for (i, name) in slots.iter().enumerate() {
+            if slots[..i].contains(name) {
+                errors.push(BindError::at(doc, host, format!("duplicate slot `{name}`")));
+            }
+        }
+        for &(name, ref value) in inputs {
+            if !Model::is_name(name) || vars.contains_key(name) {
+                errors.push(BindError::at(
+                    doc,
+                    host,
+                    format!("invalid or duplicate component input `{name}`"),
+                ));
+                continue;
+            }
+            let var = binds.var(value.clone());
+            model.data(name, &var);
+            vars.insert(name.to_owned(), var);
+            props.insert(name.to_owned(), Input::new(Expr::Name(Name::local(name, 0), None)));
+        }
+        let events = self.events.clone();
+        model.handler_with(EMIT, Some(1), move |args| {
+            if let [Data::Str(name)] = args {
+                events.borrow_mut().push(ComponentEvent {
+                    host,
+                    name: name.clone(),
+                });
+            }
+            Ok(())
+        });
+        let instance = Rc::new(Instance::frontend(&model, host, definition, slots));
+        let inner = Model {
+            props: Some(Rc::new(props)),
+            component: Some(instance.clone()),
+            ..model.clone()
+        };
+        let mut compiler = Compiler::new(doc, &mut errors);
+        compiler.expansions = 1;
+        let program = compiler.children(&inner, definition, None);
+        let events = compiler.events;
+        for &(name, _) in inputs {
+            if !crate::dom::markup::is_known_attribute(name)
+                && inner
+                    .props
+                    .as_ref()
+                    .and_then(|p| p.get(name))
+                    .is_some_and(|p| !p.was_read())
+            {
+                errors.push(BindError::at(
+                    doc,
+                    host,
+                    format!("unknown input `{name}` on `<{}>`", tag(doc, host)),
+                ));
+            }
+        }
+        instance.check_slots(doc, &mut errors);
+        let program = match program {
+            Ok(program) if errors.is_empty() => program,
+            Err(error) => {
+                errors.push(error);
+                return Err(errors);
+            }
+            _ => return Err(errors),
+        };
+        let region = Region {
+            parent: host,
+            after: None,
+            original: doc.tree().children(host).collect(),
+            program,
+            events,
+        };
+        doc.note_bound();
+        if !region.events.is_empty() {
+            doc.set_event_log(true);
+        }
+        let (_, live) = region.bind_live(&model, &mut binds, doc, None);
+        Ok(Mounted {
+            binds,
+            model,
+            inputs: vars,
+            slots: slots.iter().map(|&s| s.to_owned()).collect(),
+            emits: instance.emitted(),
+            live,
+        })
+    }
+
+    /// Deliver the frame's events once, before the next build. Only instances
+    /// on the event path participate, from the innermost outwards.
+    pub fn take_events(&mut self, doc: &Document, events: &[Event]) -> Vec<ComponentEvent> {
+        if self.mounted.is_empty() {
+            return vec![];
+        }
+        for event in events {
+            for node in std::iter::once(event.node).chain(doc.tree().ancestors(event.node)) {
+                if let Some(instance) = self.mounted.get_mut(&node) {
+                    instance.binds.take_events(doc, std::slice::from_ref(event));
+                }
+            }
+        }
+        self.events.take()
+    }
+
+    /// Drop bindings for hosts removed by the front end. Call after a build.
+    pub fn finish(&mut self, doc: &Document) {
+        self.mounted.retain(|&host, _| doc.tree().get(host).is_some());
+    }
+}
+
+impl Mounted {
+    fn matches(&self, inputs: &[(&str, Data)], slots: &[&str]) -> bool {
+        self.inputs.len() == inputs.len()
+            && self.slots.len() == slots.len()
+            && inputs.iter().enumerate().all(|(i, (name, _))| {
+                self.inputs.contains_key(*name) && !inputs[..i].iter().any(|(prev, _)| prev == name)
+            })
+            && slots
+                .iter()
+                .enumerate()
+                .all(|(i, name)| self.slots.contains(*name) && !slots[..i].contains(name))
+    }
+}

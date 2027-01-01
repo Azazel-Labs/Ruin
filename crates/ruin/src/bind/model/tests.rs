@@ -591,4 +591,5 @@ mod components;
 mod data;
 mod files;
 mod keys;
+mod library;
 mod localization;

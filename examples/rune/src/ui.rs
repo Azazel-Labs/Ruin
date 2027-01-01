@@ -12,6 +12,7 @@ use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
+use ruin::bind::{ComponentLibrary, Data, Model};
 use ruin::document::AnimationEventKind;
 use ruin::dom::diag::render_text;
 use ruin::reconcile::{Element, Reconciler};
@@ -23,18 +24,6 @@ use rune::runtime::{Function, Object, RuntimeContext, Unit, VmError, VmResult, b
 use rune::{Any, Context, ContextError, Diagnostics, Item, Module, Source, Value, Vm};
 
 use crate::markup::{self, Compiled, Site};
-
-/// The page around the UI, with a panel over it for what's wrong with the files.
-pub const PAGE: &str = r#"<!DOCTYPE html>
-<style>
-  #problems {
-    position: fixed; left: 16px; right: 16px; bottom: 16px; max-height: 60%; overflow: auto; margin: 0;
-    padding: 14px 18px; white-space: pre-wrap; font: 13px/1.5 monospace; color: #ffd9d2;
-    background: rgb(40 8 10 / 95%); border: 1px solid #ff6b57; border-radius: 8px; z-index: 1000;
-  }
-  #problems[hidden] { display: none }
-</style>
-<body><div id="ui"></div><pre id="problems" hidden></pre></body>"#;
 
 /// How many of its instructions Rune may run in a go, so that a loop without an end is an error and not a game that
 /// hangs. A screen of the sample takes some thousands.
@@ -53,6 +42,7 @@ pub struct Ui {
     watched: Vec<(PathBuf, Option<SystemTime>)>,
     looked: Instant,
     reconciler: Reconciler,
+    components: ComponentLibrary,
     /// The elements that have handlers, or a value that's the UI's to say.
     nodes: HashMap<NodeId, Rc<Node>>,
     autofocused: HashSet<NodeId>,
@@ -66,7 +56,7 @@ pub struct Ui {
 }
 
 impl Ui {
-    /// The UI of `main` and the files it has as modules, in a document made from [`PAGE`].
+    /// The UI of `main` and the files it has as modules, in a page with #ui and #problems.
     pub fn open(
         doc: &mut Document,
         main: impl Into<PathBuf>,
@@ -74,7 +64,8 @@ impl Ui {
         game_types: fn() -> Result<Module, ContextError>,
     ) -> Ui {
         doc.set_event_log(true);
-        let of = |id| doc.element_by_id(id).expect("the document is made from `ui::PAGE`");
+        let of = |id| doc.element_by_id(id).expect("the page needs #ui and #problems");
+        let components = ComponentLibrary::new(doc, doc.tree().root());
         let mut ui = Ui {
             main: main.into(),
             game_types,
@@ -84,6 +75,7 @@ impl Ui {
             watched: vec![],
             looked: Instant::now(),
             reconciler: Reconciler::new(of("ui")),
+            components: ComponentLibrary::default(),
             nodes: HashMap::new(),
             autofocused: HashSet::new(),
             panel: of("problems"),
@@ -92,6 +84,15 @@ impl Ui {
             problems: String::new(),
             stale: true,
         };
+        match components {
+            Ok(components) => ui.components = components,
+            Err(errors) => {
+                ui.broken = Some(errors.into_iter().map(|e| format!("error: {e}\n")).collect());
+                ui.stale = false;
+                ui.report(doc);
+                return ui;
+            }
+        }
         ui.reload(doc);
         ui.build(doc);
         ui
@@ -129,34 +130,44 @@ impl Ui {
 
     /// Gives `events`, and the animations that ended in the page's last update, to the handlers they're for.
     pub fn handle(&mut self, doc: &Document, events: &[Event]) {
-        let events = events.iter().filter_map(|event| {
+        for event in events {
+            for action in self.components.take_events(doc, std::slice::from_ref(event)) {
+                self.dispatch(doc, action.host, &format!("on:{}", action.name), None, false);
+            }
             let (name, given) = match event.kind {
                 EventKind::Activated => ("onclick", None),
                 EventKind::Edited => ("oninput", Some(value_of(doc, event.node))),
                 EventKind::Submitted => ("onsubmit", Some(value_of(doc, event.node))),
                 EventKind::Focused => ("onfocus", None),
                 EventKind::Close => ("onclose", Some(text_value(doc.dialog_return_value(event.node)))),
-                _ => return None,
+                _ => continue,
             };
-            Some((event.node, name, given))
-        });
-        let ended = doc
+            self.dispatch(doc, event.node, name, given, true);
+        }
+        for event in doc
             .animation_events()
             .iter()
-            .filter(|event| event.kind == AnimationEventKind::End);
-        for (node, name, given) in events.chain(ended.map(|event| (event.node, "onanimationend", None))) {
-            // The element's own handler, or that of the nearest one it's in.
-            let mut at = Some(node);
-            while let Some(node) = at {
-                if let Some(n) = self.nodes.get(&node)
-                    && let Some((_, handler)) = n.handlers.iter().find(|(on, _)| *on == name)
-                {
-                    self.failed = self.call(&n.site, handler, given).err();
-                    self.stale = true;
-                    break;
-                }
-                at = doc.tree().get(node).and_then(|n| n.parent());
+            .filter(|e| e.kind == AnimationEventKind::End)
+        {
+            self.dispatch(doc, event.node, "onanimationend", None, true);
+        }
+    }
+
+    // A template action belongs to its host. Ordinary input can bubble up to a parent.
+    fn dispatch(&mut self, doc: &Document, node: NodeId, name: &str, given: Option<Value>, bubble: bool) {
+        let mut at = Some(node);
+        while let Some(node) = at {
+            if let Some(n) = self.nodes.get(&node)
+                && let Some((_, handler)) = n.handlers.iter().find(|(i, _)| n.site.given[*i] == name)
+            {
+                self.failed = self.call(&n.site, handler, given).err();
+                self.stale = true;
+                break;
             }
+            if !bubble {
+                break;
+            }
+            at = doc.tree().get(node).and_then(|n| n.parent());
         }
     }
 
@@ -209,8 +220,17 @@ impl Ui {
         self.nodes.clear();
         let known = std::mem::take(&mut self.autofocused);
         self.reconciler.begin(doc)?;
-        self.tell_all(doc, page)?;
+        let mut build = Build {
+            nodes: &mut self.nodes,
+            autofocused: &mut self.autofocused,
+            errors: String::new(),
+        };
+        build.tell_all(doc, &mut self.reconciler, &mut self.components, page)?;
         self.reconciler.end(doc);
+        self.components.finish(doc);
+        if !build.errors.is_empty() {
+            self.broken = Some(build.errors);
+        }
         // As browsers do for a page, but for each element that's new.
         let new = self.autofocused.iter().find(|n| !known.contains(n)).copied();
         if new.is_some() {
@@ -219,52 +239,9 @@ impl Ui {
         Ok(())
     }
 
-    fn tell_all(&mut self, doc: &mut Document, children: &[Child]) -> Result<(), ruin::EditError> {
-        for child in children {
-            let node = match child {
-                Child::Text(text) => {
-                    self.reconciler.text(doc, text)?;
-                    continue;
-                }
-                Child::Element(node) => node,
-            };
-            let site = &node.site;
-            let fixed = site.fixed.iter().map(|(n, v)| (n.as_str(), v.as_str()));
-            let given = node.attrs.iter().map(|(i, v)| (site.given[*i].as_str(), v.as_str()));
-            let attrs: Vec<_> = fixed.chain(given).collect();
-            let mut element = Element::new(&site.tag)
-                .attrs(&attrs)
-                .at(&site.file, site.line, site.column)
-                .within(&site.function);
-            if let Some(key) = &node.key {
-                element = element.key(key);
-            }
-            let id = self.reconciler.open(doc, &element)?;
-            self.tell_all(doc, &node.children)?;
-            self.reconciler.close(doc);
-            let attr = |name| attrs.iter().find(|(n, _)| *n == name).map(|(_, v)| *v);
-            if attr("autofocus").is_some() {
-                self.autofocused.insert(id);
-            }
-            // A field shows what the game says, and not what was typed or ticked since.
-            if let Some(value) = attr("value")
-                && doc.value(id).is_some_and(|v| v != value)
-            {
-                doc.set_value(id, value);
-            }
-            if site.given.iter().any(|n| n == "checked") {
-                doc.set_checked(id, attr("checked").is_some());
-            }
-            if !node.handlers.is_empty() {
-                self.nodes.insert(id, node.clone());
-            }
-        }
-        Ok(())
-    }
-
     fn reload(&mut self, doc: &mut Document) {
         let mut files = Files::new(&self.main);
-        let program = Program::load(&mut files, self.game_types);
+        let program = Program::load(&mut files, self.game_types, &self.components, doc);
         self.watched = files.read.iter().map(|p| (p.clone(), changed_at(p))).collect();
         self.stale = true;
         self.failed = None;
@@ -311,6 +288,123 @@ impl Ui {
     }
 }
 
+// The same builder writes the whole page and the caller's children in each live slot.
+struct Build<'a> {
+    nodes: &'a mut HashMap<NodeId, Rc<Node>>,
+    autofocused: &'a mut HashSet<NodeId>,
+    errors: String,
+}
+
+impl Build<'_> {
+    fn tell_all<'a>(
+        &mut self,
+        doc: &mut Document,
+        ui: &mut Reconciler,
+        components: &mut ComponentLibrary,
+        children: impl IntoIterator<Item = &'a Child>,
+    ) -> Result<(), ruin::EditError> {
+        for child in children {
+            let node = match child {
+                Child::Text(text) => {
+                    ui.text(doc, text)?;
+                    continue;
+                }
+                Child::Element(node) => node,
+            };
+            let site = &node.site;
+            let fixed = site.fixed.iter().map(|(n, v)| (n.as_str(), v.as_str()));
+            let given = node.attrs.iter().map(|(i, v)| (site.given[*i].as_str(), v.as_str()));
+            let attrs: Vec<_> = fixed.chain(given).collect();
+            let mut element = Element::new(&site.tag)
+                .attrs(&attrs)
+                .at(&site.file, site.line, site.column)
+                .within(&site.function);
+            if let Some(key) = &node.key {
+                element = element.key(key);
+            }
+            let id = ui.open(doc, &element)?;
+            if site.template {
+                self.component(doc, components, id, node);
+            } else {
+                self.tell_all(doc, ui, components, &*node.children)?;
+            }
+            ui.close(doc);
+            let attr = |name| attrs.iter().find(|(n, _)| *n == name).map(|(_, v)| *v);
+            if attr("autofocus").is_some() {
+                self.autofocused.insert(id);
+            }
+            // A field shows what the game says, and not what was typed or ticked since.
+            if let Some(value) = attr("value")
+                && doc.value(id).is_some_and(|v| v != value)
+            {
+                doc.set_value(id, value);
+            }
+            if site.given.iter().any(|n| n == "checked") {
+                doc.set_checked(id, attr("checked").is_some());
+            }
+            if !node.handlers.is_empty() {
+                self.nodes.insert(id, node.clone());
+            }
+        }
+        Ok(())
+    }
+
+    fn component(&mut self, doc: &mut Document, library: &mut ComponentLibrary, host: NodeId, node: &Node) {
+        let site = &node.site;
+        let fixed = site
+            .fixed
+            .iter()
+            .filter(|(n, _)| is_input(n))
+            .map(|(n, v)| (n.as_str(), Data::from(v.as_str())));
+        let given = node.inputs.iter().map(|(i, v)| (site.given[*i].as_str(), v.clone()));
+        let inputs = fixed.chain(given).collect::<Vec<_>>();
+        let mut slots = vec![];
+        for child in node.children.iter() {
+            let name = child.slot();
+            if !slots.contains(&name) {
+                slots.push(name);
+            }
+        }
+        let result = library.show_with(doc, host, &inputs, &slots, |library, doc, name, out| {
+            self.tell_all(
+                doc,
+                out,
+                library,
+                node.children.iter().filter(|child| child.slot() == name),
+            )
+        });
+        if let Err(errors) = result {
+            for error in errors {
+                self.errors.push_str(&format!("error[component]: {error}\n"));
+            }
+            return;
+        }
+        for name in site.given.iter().filter_map(|n| n.strip_prefix("on:")) {
+            if !library.emits(host, name) {
+                self.errors.push_str(&format!(
+                    "{}:{}:{}: error[component]: `<{}>` has no event `{name}`\n",
+                    site.file, site.line, site.column, site.tag
+                ));
+            }
+        }
+    }
+}
+
+impl Child {
+    fn slot(&self) -> &str {
+        let Self::Element(n) = self else { return "" };
+        n.site
+            .fixed
+            .iter()
+            .find(|(name, _)| name == "slot")
+            .map_or("", |(_, v)| v)
+    }
+}
+
+fn is_input(name: &str) -> bool {
+    Model::is_name(name) || !ruin::dom::markup::is_known_attribute(name)
+}
+
 /// `old` state with what's only in `new`: fields added to `state()` in a version of the files since.
 fn kept(old: Value, new: &Value) -> Value {
     let (Ok(mut state), Ok(new)) = (old.borrow_mut::<Object>(), new.borrow_ref::<Object>()) else {
@@ -354,7 +448,8 @@ pub struct Node {
     key: Option<String>,
     /// Each by its number in [`Site::given`].
     attrs: Vec<(usize, String)>,
-    handlers: Vec<(&'static str, Value)>,
+    handlers: Vec<(usize, Value)>,
+    inputs: Vec<(usize, Data)>,
     children: Rc<[Child]>,
 }
 
@@ -403,6 +498,7 @@ fn elements(sites: Arc<OnceLock<Vec<Arc<Site>>>>) -> Result<Module, ContextError
                         site: n.site.clone(),
                         key: Some(key),
                         attrs: n.attrs.clone(),
+                        inputs: n.inputs.clone(),
                         handlers: n.handlers.clone(),
                         children: n.children.clone(),
                     };
@@ -426,6 +522,7 @@ impl Node {
         let mut node = Node {
             key: None,
             attrs: vec![],
+            inputs: vec![],
             handlers: vec![],
             children: Rc::new([]),
             site: site.clone(),
@@ -437,16 +534,27 @@ impl Node {
                     Some(key) => node.key = Some(key),
                     None => return wrong(&value, "a text or a number"),
                 }
-            } else if let Some(on) = markup::HANDLERS.iter().find(|h| *h == name) {
+            } else if markup::HANDLERS.contains(&name.as_str()) || name.starts_with("on:") {
                 if value.borrow_ref::<Function>().is_ok() {
-                    node.handlers.push((on, value));
+                    node.handlers.push((i, value));
                 } else if value.into_unit().is_err() {
                     return wrong(&value, "a function");
                 }
             } else {
+                if site.template && is_input(name) {
+                    let Some(data) = component_data(&value, 0, &mut 65536) else {
+                        return wrong(&value, "a component value, record or list");
+                    };
+                    let structured = matches!(data, Data::Map(_) | Data::List(_));
+                    node.inputs.push((i, data));
+                    if structured && !ruin::dom::markup::is_known_attribute(name) {
+                        continue;
+                    }
+                }
                 match attr_of(&value) {
                     Ok(Some(text)) => node.attrs.push((i, text)),
                     Ok(None) => {}
+                    Err(_) if site.template && is_input(name) => {}
                     Err(v) => return wrong(&v, "a text, a number, a bool or a list of them"),
                 }
             }
@@ -458,6 +566,51 @@ impl Node {
         node.children = out.into();
         Ok(node)
     }
+}
+
+// This conversion runs outside the VM's instruction counter. Limit the walk
+// even for a cyclic object or many references to the same list.
+fn component_data(value: &Value, depth: usize, left: &mut usize) -> Option<Data> {
+    if depth >= 64 || *left == 0 {
+        return None;
+    }
+    *left -= 1;
+    if let Ok(text) = value.borrow_string_ref() {
+        return Some(text.to_owned().into());
+    }
+    if let Ok(n) = value.as_integer::<i64>() {
+        return Some((n as f64).into());
+    }
+    if let Ok(n) = rune::from_value::<f64>(value.clone()) {
+        return Some(n.into());
+    }
+    if let Ok(b) = rune::from_value::<bool>(value.clone()) {
+        return Some(b.into());
+    }
+    if value.into_unit().is_ok() {
+        return Some(Data::Null);
+    }
+    if let Ok(option) = value.borrow_ref::<Option<Value>>() {
+        return match &*option {
+            Some(v) => component_data(v, depth + 1, left),
+            None => Some(Data::Null),
+        };
+    }
+    if let Ok(object) = value.borrow_ref::<Object>() {
+        let mut fields = vec![];
+        for (key, v) in object.iter() {
+            fields.push((key.as_str().to_owned(), component_data(v, depth + 1, left)?));
+        }
+        return Some(Data::Map(fields));
+    }
+    if let Ok(list) = value.borrow_ref::<rune::runtime::Vec>() {
+        let values = list
+            .iter()
+            .map(|v| component_data(v, depth + 1, left))
+            .collect::<Option<Vec<_>>>()?;
+        return Some(Data::List(values));
+    }
+    text_of(value).map(Data::from)
 }
 
 /// An attribute's value. `()`, `false` and `None` leave the attribute out, `true` is one without a value, and a list is
@@ -636,7 +789,12 @@ struct Program {
 }
 
 impl Program {
-    fn load(files: &mut Files, game_types: fn() -> Result<Module, ContextError>) -> Result<Program, String> {
+    fn load(
+        files: &mut Files,
+        game_types: fn() -> Result<Module, ContextError>,
+        components: &ComponentLibrary,
+        doc: &Document,
+    ) -> Result<Program, String> {
         let sites = Arc::new(OnceLock::new());
         let context = || -> Result<Context, ContextError> {
             let mut context = Context::with_default_modules()?;
@@ -674,6 +832,27 @@ impl Program {
             });
             return Err(all.take(5).collect());
         };
+        for site in &mut files.sites {
+            site.template = components.contains(&site.tag);
+            let error =
+                if !site.template && ruin::dom::markup::is_custom_element_name(&site.tag) && !doc.is_defined(&site.tag)
+                {
+                    Some(format!(
+                        "unknown component `<{}>`: define it in the page or a linked component file",
+                        site.tag
+                    ))
+                } else if !site.template && site.given.iter().any(|n| n.starts_with("on:")) {
+                    Some("only a component template can emit this event".to_owned())
+                } else if site.given.iter().any(|n| n == "slot") {
+                    Some("a slot assignment needs a fixed name".to_owned())
+                } else {
+                    None
+                };
+            if let Some(message) = error {
+                let source = files.files.iter().find(|f| f.name == site.file).map_or("", |f| &f.text);
+                return Err(at_site("component", site, source, message));
+            }
+        }
         let _ = sites.set(std::mem::take(&mut files.sites).into_iter().map(Arc::new).collect());
         Ok(Program {
             runtime: Arc::new(runtime),

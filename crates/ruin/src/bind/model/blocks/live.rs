@@ -2,6 +2,7 @@
 //! keeps its inputs, focus, and function results across changes to its values.
 use super::*;
 use crate::bind::Record;
+use crate::reconcile::Reconciler;
 
 impl Region {
     pub(in crate::bind::model) fn bind(
@@ -11,6 +12,16 @@ impl Region {
         doc: &mut Document,
         game: AnyGame<'_>,
     ) -> Binding {
+        self.bind_live(model, binds, doc, game).0
+    }
+
+    pub(super) fn bind_live(
+        self,
+        model: &Model,
+        binds: &mut Bindings,
+        doc: &mut Document,
+        game: AnyGame<'_>,
+    ) -> (Binding, Rc<RefCell<Fragment>>) {
         let Self {
             parent,
             after,
@@ -63,7 +74,7 @@ impl Region {
                 view.borrow().dispatch(&plan, &hit, &env, &mut vec![]);
             });
         }
-        b
+        (b, live)
     }
 }
 
@@ -74,12 +85,13 @@ struct Hit<'a> {
 }
 
 #[derive(Default)]
-struct Fragment {
+pub(super) struct Fragment {
     parts: Vec<Live>,
 }
 
 enum Live {
     Node(NodeId, Fragment, Memos),
+    Project(Rc<str>, Box<Reconciler>),
     Arm(Option<usize>, Fragment),
     Rows(Vec<Row>, Option<(u32, u64)>),
     Empty,
@@ -112,6 +124,7 @@ impl Fragment {
                 Live::Node(n, ..) => {
                     _ = doc.remove(n);
                 }
+                Live::Project(_, mut slot) => slot.clear(doc),
                 Live::Arm(_, mut body) => body.remove(doc),
                 Live::Rows(rows, _) => {
                     for mut row in rows {
@@ -136,6 +149,22 @@ impl Fragment {
         self.parts.resize_with(plan.len(), || Live::Empty);
         for (part, state) in plan.iter().zip(&mut self.parts) {
             match part {
+                Part::Project(name) => {
+                    if let Live::Empty = state {
+                        *state = Live::Project(name.clone(), Box::new(Reconciler::new(env.node)));
+                    }
+                    let Live::Project(_, slot) = state else { unreachable!() };
+                    for node in slot.built() {
+                        if let Some(n) = doc.tree().get(node)
+                            && n.parent() == Some(env.node)
+                        {
+                            if n.prev_sibling() != *after {
+                                move_after(doc, node, env.node, *after);
+                            }
+                            *after = Some(node);
+                        }
+                    }
+                }
                 Part::Node(spec) => {
                     if let Live::Empty = state {
                         let before = next_sibling(doc, env.node, *after);
@@ -208,12 +237,41 @@ impl Fragment {
         }
     }
 
+    // Revisit just the active slots after the template has settled. No wrapper
+    // elements, including for adjacent slots or a slot repeated in a keyed row.
+    pub(super) fn project(
+        &mut self,
+        after: &mut Option<NodeId>,
+        fill: &mut impl FnMut(&str, &mut Reconciler, Option<NodeId>),
+    ) {
+        for state in &mut self.parts {
+            match state {
+                Live::Project(name, slot) => {
+                    fill(name, slot, *after);
+                    *after = slot.built().next_back().or(*after);
+                }
+                Live::Node(n, children, _) => {
+                    children.project(&mut None, fill);
+                    *after = Some(*n);
+                }
+                Live::Arm(_, body) => body.project(after, fill),
+                Live::Rows(rows, _) => {
+                    for row in rows {
+                        row.content.project(after, fill);
+                    }
+                }
+                Live::Empty => {}
+            }
+        }
+    }
+
     // Branches and nested loops share the row's parent. An element's own
     // children go with it in one move, so stop at the element.
     fn roots(&self, old_row: usize, out: &mut Vec<(NodeId, usize)>) {
         for part in &self.parts {
             match part {
                 Live::Node(n, ..) => out.push((*n, old_row)),
+                Live::Project(_, slot) => out.extend(slot.built().map(|n| (n, old_row))),
                 Live::Arm(_, body) => body.roots(old_row, out),
                 Live::Rows(rows, _) => {
                     for row in rows {
@@ -310,6 +368,7 @@ impl Fragment {
     fn contains(&self, doc: &Document, node: NodeId) -> bool {
         self.parts.iter().any(|p| match p {
             Live::Node(n, ..) => *n == node || doc.tree().is_inside(node, *n),
+            Live::Project(_, slot) => slot.built().any(|n| n == node || doc.tree().is_inside(node, n)),
             Live::Arm(_, body) => body.contains(doc, node),
             Live::Rows(rows, _) => rows.iter().any(|r| r.content.contains(doc, node)),
             Live::Empty => false,

@@ -855,6 +855,11 @@ the instance's `on:equip` handler. Binding resolves that connection and checks i
 A page can link a file of named templates with `<link rel="components" href="cards.html">`.
 Ruin loads each address once before binding and keeps the source locations in each file. Component files
 contain definitions only. The page supplies the styles and links, including any other component files.
+For [other front ends](front-ends.md#sharing-html-components), `bind::ComponentLibrary` keeps definitions
+available in the page and compiles the same template once per host and set of input and slot names.
+Each filled slot has its own reconciler. Emitted actions carry the host node and name. Binding one
+component as the root of a model also keeps its host and reads the definitions from the document.
+ID lookup skips the contents of unexpanded definitions.
 The parser reports double braces and retired binding attributes as errors (`old-binding` or
 `braces-in-attribute`). [Upgrading a page](binding.md#upgrading-a-page) covers the replacements.
 

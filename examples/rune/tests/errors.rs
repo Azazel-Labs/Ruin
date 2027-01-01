@@ -45,6 +45,105 @@ fn reload(p: &mut Player) {
     p.page.settle();
 }
 
+fn components(name: &str, main: &str) -> Files {
+    let mut files = Files::new(name, main);
+    files.save("page.html", include_str!("../ui/page.html"));
+    files.save(
+        "components.html",
+        include_str!("../../binding/components/inventory.html"),
+    );
+    files
+}
+
+#[test]
+fn rune_uses_the_html_inventory_with_typed_inputs_slots_and_actions() {
+    let main = r#"
+pub fn state() { #{ count: 0, shown: true } }
+pub fn view(game, ui) {
+    let gear = #{ id: "bow", name: "Bow" };
+    <inventory-item gear={gear} on:equip={|| ui.count += 1}>
+        <b slot="title">{gear.name} {ui.count}</b>
+        <button onclick={|| ui.shown = !ui.shown}>{if ui.shown { "Hide" } else { "Show" }}</button>
+    </inventory-item>
+}
+"#;
+    let mut files = components("use-inventory", main);
+    let mut p = files.open();
+    assert_eq!(p.ui.problems(), "");
+    let button = p.page.get(ruin::Role::Button, "Equip");
+    assert_eq!(p.page.document().element_by_id("equip-bow"), Some(button));
+    p.click("Equip");
+    assert!(p.has("Bow 1"), "{}", p.page.snapshot());
+    p.click("Hide");
+    p.click("Show");
+    files.save("main.rnx", &main.replace("+= 1", "+= 2"));
+    reload(&mut p);
+    assert_eq!(p.page.get(ruin::Role::Button, "Equip"), button);
+    p.click("Equip");
+    assert!(p.has("Bow 3"), "{}", p.page.snapshot());
+}
+
+#[test]
+fn keyed_rune_calls_keep_their_own_actions_and_nested_slot_content() {
+    let main = r#"
+pub fn state() { #{ flipped: false, picked: "None" } }
+pub fn view(game, ui) {
+    let names = if ui.flipped { ["B", "A"] } else { ["A", "B"] };
+    <>
+        <button onclick={|| ui.flipped = !ui.flipped}>Reverse</button>
+        {for name in names {
+            <x-pick key={name} label={name} active={ui.picked == name} on:choose={|| ui.picked = name}>
+                <x-parts rows={[#{ name: name, quantity: 2 }]} />
+            </x-pick>
+        }}
+    </>
+}
+"#;
+    let mut files = components("keyed-calls", main);
+    files.save(
+        "components.html",
+        r#"
+        <template name="x-pick">
+          <button on:activated="{emit('choose')}">{label}</button>
+          {if active}<b>Picked {label}</b>{/if}
+          <slot></slot>
+        </template>
+        <template name="x-parts">{for row in rows}<span>{row.name} {row.quantity + 1}</span>{/for}</template>
+    "#,
+    );
+    let mut p = files.open();
+    assert_eq!(p.ui.problems(), "");
+    let a = p.page.get(ruin::Role::Button, "A");
+    assert!(p.has("A 3"), "{}", p.page.snapshot());
+    p.click("Reverse");
+    assert_eq!(p.page.get(ruin::Role::Button, "A"), a);
+    p.click("A");
+    assert!(p.has("Picked A"), "{}", p.page.snapshot());
+    p.click("B");
+    assert!(p.has("Picked B") && !p.has("Picked A"), "{}", p.page.snapshot());
+}
+
+#[test]
+fn rune_reports_unknown_templates_inputs_and_actions() {
+    for (name, call, problem) in [
+        ("unknown", "<missing-card />", "unknown component"),
+        ("typo", "<inventory-item gaer={1} />", "unknown input `gaer`"),
+        (
+            "event",
+            "<inventory-item gear={#{ id: 1, name: \"Hat\" }} on:equpi={|| 0} />",
+            "no event `equpi`",
+        ),
+    ] {
+        let main = format!("pub fn state() {{ #{{}} }}\npub fn view(game, ui) {{ {call} }}");
+        let p = components(name, &main).open();
+        let message = p.ui.problems();
+        assert!(
+            message.contains(problem) && message.contains("ui/main.rnx:2:"),
+            "{message}"
+        );
+    }
+}
+
 /// What's said of a `view` that returns `body`, which is on line 3.
 fn said_of(name: &str, body: &str) -> String {
     let main = format!("pub fn state() {{ #{{ n: 0 }} }}\npub fn view(game, ui) {{\n{body}\n}}\n");

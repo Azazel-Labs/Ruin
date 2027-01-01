@@ -1,11 +1,13 @@
 //! Parse sibling ranges once. A block has no element of its own: selectors,
 //! tables, flex boxes and accessible children see just the active branch.
 mod instance;
+mod library;
 mod live;
 mod props;
 use super::*;
 use crate::dom::{NodeKind, SourceId, Span};
 pub(super) use instance::Instance;
+pub use library::{ComponentEvent, ComponentLibrary};
 pub(super) use props::Input;
 
 #[cfg(test)]
@@ -23,6 +25,7 @@ pub(super) struct Region {
 
 enum Part {
     Node(Box<Blueprint>),
+    Project(Rc<str>),
     If(Vec<(Option<Expr>, Vec<Part>)>),
     For(Box<Repeat>),
 }
@@ -102,38 +105,82 @@ fn tag(doc: &Document, n: NodeId) -> &str {
 impl Model {
     pub(super) fn scan(&self, doc: &Document, root: NodeId, found: &mut Found) {
         let mut page = self.clone();
-        for (node, address) in doc.pending_components() {
-            if doc.tree().is_inside(node, root) {
-                found.errors.push(BindError::at(
-                    doc,
-                    node,
-                    format!("component file `{address}` hasn't been loaded: load links before binding the page"),
-                ));
-            }
-        }
-        if let Some(t) = doc.atoms().get("template") {
-            let mut names = HashMap::new();
-            for n in doc.tree().descendants(root) {
-                if !doc.tree().element(n).is_some_and(|e| e.tag == t) {
-                    continue;
+        // Binding one host directly (including through ruin_model_bind) keeps
+        // that node. Its definitions normally live elsewhere in the page.
+        let scope = if self.templates.is_none() && crate::dom::markup::is_custom_element_name(tag(doc, root)) {
+            doc.tree().root()
+        } else {
+            root
+        };
+        let mut names = definitions(doc, scope, &mut found.errors);
+        if !names.is_empty() {
+            if let Some(outer) = &self.templates {
+                for (name, &definition) in &**outer {
+                    if let Some(local) = names.insert(name.clone(), definition)
+                        && local != definition
+                    {
+                        found.errors.push(BindError::at(
+                            doc,
+                            local,
+                            "a component with this name is already defined",
+                        ));
+                    }
                 }
-                let name = doc.attr(n, "name").unwrap_or_default();
-                let error = if !crate::dom::markup::is_custom_element_name(name) {
-                    "give the template a lowercase component name with a hyphen"
-                } else if names.insert(name.to_owned(), n).is_some() {
-                    "a component with this name is already defined"
-                } else {
-                    continue;
-                };
-                found.errors.push(BindError::at(doc, n, error));
             }
-            if !names.is_empty() {
-                page.templates = Some(Rc::new(names));
-            }
+            page.templates = Some(Rc::new(names));
         }
-        page.walk(doc, root, found);
+        if let Some(def) = page.definition(doc, root) {
+            let mut compiler = Compiler::new(doc, &mut found.errors);
+            match compiler.expand(&page, root, def, None) {
+                Ok((program, instance)) => {
+                    found.regions.push(Region {
+                        parent: root,
+                        after: None,
+                        original: doc.tree().children(root).collect(),
+                        program,
+                        events: compiler.events,
+                    });
+                    page.attrs(doc, root, None, Some(&instance), found);
+                }
+                Err(e) => found.errors.push(e),
+            }
+        } else {
+            page.walk(doc, root, found);
+        }
     }
+}
 
+fn definitions(doc: &Document, root: NodeId, errors: &mut Vec<BindError>) -> HashMap<String, NodeId> {
+    let mut names = HashMap::new();
+    for (node, address) in doc.pending_components() {
+        if doc.tree().is_inside(node, root) {
+            errors.push(BindError::at(
+                doc,
+                node,
+                format!("component file `{address}` hasn't been loaded: load links before binding the page"),
+            ));
+        }
+    }
+    if let Some(t) = doc.atoms().get("template") {
+        for n in doc.tree().descendants(root) {
+            if !doc.tree().element(n).is_some_and(|e| e.tag == t) {
+                continue;
+            }
+            let name = doc.attr(n, "name").unwrap_or_default();
+            let error = if !crate::dom::markup::is_custom_element_name(name) {
+                "give the template a lowercase component name with a hyphen"
+            } else if names.insert(name.to_owned(), n).is_some() {
+                "a component with this name is already defined"
+            } else {
+                continue;
+            };
+            errors.push(BindError::at(doc, n, error));
+        }
+    }
+    names
+}
+
+impl Model {
     pub(super) fn check_component(&self, doc: &Document, n: NodeId, errors: &mut Vec<BindError>) {
         let name = tag(doc, n);
         if crate::dom::markup::is_custom_element_name(name)
@@ -149,7 +196,11 @@ impl Model {
     }
 
     fn definition(&self, doc: &Document, node: NodeId) -> Option<NodeId> {
-        self.templates.as_ref()?.get(tag(doc, node)).copied()
+        self.templates
+            .as_ref()?
+            .get(tag(doc, node))
+            .copied()
+            .filter(|&n| doc.tree().get(n).is_some())
     }
 
     // Keep ordinary siblings and their bindings intact. Adjacent blocks share
@@ -196,13 +247,7 @@ impl Model {
     }
 
     fn region(&self, doc: &Document, parent: NodeId, original: Vec<NodeId>, tokens: &[Token<'_>], found: &mut Found) {
-        let mut compiler = Compiler {
-            doc,
-            events: vec![],
-            expansions: 0,
-            errors: &mut found.errors,
-            budget: 65536,
-        };
+        let mut compiler = Compiler::new(doc, &mut found.errors);
         match compiler.sequence(self, &mut &*tokens, None, 0) {
             Ok(program) => {
                 let after = doc.tree().node(original[0]).prev_sibling();
@@ -229,7 +274,39 @@ struct Compiler<'a> {
 
 type Body = Result<Vec<Part>, BindError>;
 
-impl Compiler<'_> {
+impl<'a> Compiler<'a> {
+    fn new(doc: &'a Document, errors: &'a mut Vec<BindError>) -> Self {
+        Self {
+            doc,
+            events: vec![],
+            expansions: 0,
+            errors,
+            budget: 65536,
+        }
+    }
+
+    fn expand(
+        &mut self,
+        model: &Model,
+        n: NodeId,
+        def: NodeId,
+        scope: Option<&Scope>,
+    ) -> Result<(Vec<Part>, Rc<Instance>), BindError> {
+        let doc = self.doc;
+        if self.expansions >= 32 {
+            return Err(BindError::at(doc, n, "components are nested more than 32 levels deep"));
+        }
+        let inner = model.instance(doc, n, def).map_err(|m| BindError::at(doc, n, m))?;
+        self.expansions += 1;
+        let children = self.children(&inner, def, scope);
+        self.expansions -= 1;
+        let children = children?;
+        inner.check_inputs(doc, n, self.errors);
+        let instance = inner.component.expect("a template instance");
+        instance.check_slots(doc, self.errors);
+        Ok((children, instance))
+    }
+
     fn children(&mut self, model: &Model, n: NodeId, scope: Option<&Scope>) -> Body {
         let mut tokens = vec![];
         for c in self.doc.tree().children(n) {
@@ -345,18 +422,9 @@ impl Compiler<'_> {
                 model.check_component(doc, n, self.errors);
                 let mut instance = None;
                 if let Some(def) = model.definition(doc, n) {
-                    if self.expansions >= 32 {
-                        return Err(BindError::at(doc, n, "components are nested more than 32 levels deep"));
-                    }
-                    let inner = model.instance(doc, n, def).map_err(|m| BindError::at(doc, n, m))?;
-                    self.expansions += 1;
-                    piece.children = self.children(&inner, def, scope)?;
-                    self.expansions -= 1;
-                    inner.check_inputs(doc, n, self.errors);
-                    instance = inner.component;
-                    if let Some(c) = &instance {
-                        c.check_slots(doc, self.errors);
-                    }
+                    let (children, call) = self.expand(model, n, def, scope)?;
+                    piece.children = children;
+                    instance = Some(call);
                 } else if tag == "textarea" {
                     piece.textarea = doc.value(n).map(str::to_owned);
                 } else if !tag.starts_with("ruin-") && tag != "input" {

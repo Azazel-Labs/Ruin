@@ -34,6 +34,35 @@ pub(super) fn content(d: &RuinDocument, id: &str) -> String {
         .collect()
 }
 
+#[test]
+fn a_frontend_binds_each_host_once_and_keeps_its_handle() {
+    let mut d = RuinDocument::new(Document::from_html(
+        "library.html",
+        "<template name='health-bar'><b>{hp + 1}</b><slot></slot></template><body></body>",
+    ));
+    let parent = d.doc.body().unwrap();
+    // SAFETY: exclusive handles on this thread. All views live through their calls.
+    unsafe {
+        for (id, start) in [("hero", 10.0), ("pet", 5.0)] {
+            let host = d
+                .doc
+                .create_element(parent, None, "health-bar", &[("id", id), ("hp", "{health}")])
+                .unwrap();
+            d.doc.create_text(host, None, "%").unwrap();
+            let m = ruin_model_new(&mut d);
+            assert_eq!(ruin_model_set(m, view("health"), number(start)), RUIN_CHANGED);
+            assert_eq!(ruin_model_bind(m, &mut d, crate::document::handle_of(host)), RUIN_OK);
+            assert_eq!(content(&d, id), format!("{}%", start + 1.0));
+            assert_eq!(ruin_model_set(m, view("health"), number(start - 1.0)), RUIN_CHANGED);
+            assert_eq!(ruin_model_flush(m, &mut d), RUIN_OK);
+            assert_eq!(content(&d, id), format!("{start}%"));
+            assert_eq!(d.doc.element_by_id(id), Some(host));
+            ruin_model_free(m);
+        }
+    }
+    assert_eq!(content(&d, "hero"), "10%");
+}
+
 struct Locale {
     french: bool,
     calls: usize,

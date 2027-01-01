@@ -15,7 +15,7 @@ default = ["window"]
 window = ["ruin/window"]
 
 [dependencies]
-ruin = { path = "../../crates/ruin", default-features = false }
+ruin = { path = "../../crates/ruin", default-features = false, features = ["bind"] }
 rune = "0.14.2"
 
 [[bin]]

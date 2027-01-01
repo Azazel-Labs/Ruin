@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use ruin::Document;
 use ruin::window::{FrameFn, Options, run_app};
 use ruin_rune::game::{self, Game};
-use ruin_rune::ui::{PAGE, Ui};
+use ruin_rune::ui::Ui;
 use rune::Value;
 
 /// How much time may pass in a frame: after the computer slept, the boats go on from where they were.
@@ -19,7 +19,7 @@ fn main() -> Result<(), String> {
         system_fonts: true,
         ..Options::default()
     };
-    let doc = Document::from_html("page.html", PAGE);
+    let doc = Document::open(files().join("page.html")).map_err(|e| e.to_string())?;
     run_app(
         "low-tide",
         doc,

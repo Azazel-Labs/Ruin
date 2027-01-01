@@ -31,9 +31,7 @@ pub fn Panel(p) {
 /// How far along something is, from 0 to 1.
 pub fn Meter(p) {
     let percent = (p.value * 100.0).round() as i64;
-    <div class="meter" role="progressbar" aria-label={p.label} aria-valuenow={percent}>
-        <i style={`width: ${percent}%`}></i>
-    </div>
+    <tide-meter label={p.label} percent={percent} />
 }
 
 /// What a boat can do.
@@ -53,6 +51,7 @@ pub fn Empty(p) {
     .panel { background: rgb(18 53 63 / 55%); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
     .panel-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
     h2 { font-size: 17px; }
+    tide-meter { display: block; }
     .meter { height: 6px; border-radius: 3px; background: var(--deep); overflow: hidden; }
     .meter i { display: block; height: 100%; background: var(--lamp); border-radius: 3px; transition: width 200ms linear; }
     .traits { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--mist); font-size: 13px; }

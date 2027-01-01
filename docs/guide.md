@@ -3189,6 +3189,8 @@ effects.draw_into(encoder, draw.target, Some(draw.scissor)); // in the canvas's 
 
 `ruin::reconcile` matches what's built now with what was built before, for a language or a builder of your own beside these.
 [A way of your own to write Ruin](front-ends.md) has a small one in Rust, and Lua with HTML and CSS in it.
+With `bind`, [share HTML components](front-ends.md#sharing-html-components) by giving
+`ruin::bind::ComponentLibrary` the host node, evaluated inputs and children for its slots.
 
 ### Custom layouts
 

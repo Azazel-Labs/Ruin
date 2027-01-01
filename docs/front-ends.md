@@ -8,6 +8,7 @@ It needs nothing inside Ruin. You write it in Rust, or in any language that can 
 
 - [What Ruin does, and what you do](#what-ruin-does-and-what-you-do)
 - [A small one, in Rust](#a-small-one-in-rust)
+- [Sharing HTML components](#sharing-html-components)
 - [A larger one: Lua with HTML and CSS in it](#a-larger-one-lua-with-html-and-css-in-it)
 - [Which element is which](#which-element-is-which)
 - [Input](#input)
@@ -96,6 +97,62 @@ let problem = doc.render_diagnostics(&doc.diagnostics());
 assert!(problem.starts_with("menu.outline:2:3: warning[unknown-element]"), "{problem}");
 ```
 
+## Sharing HTML components
+
+Your language can keep its own expressions, loops and functions. When the author uses a tag that names
+an [HTML component](binding.md#component-templates), give Ruin the values your language has already
+evaluated. Ruin runs the bindings inside the definition. The rest of your page can use ordinary
+`Reconciler` calls.
+
+For example, put this in the page or a [linked file](binding.md#external-component-files).
+
+```html
+<template name="health-bar">
+  <div role="progressbar" aria-valuenow="{hp}">
+    <i style:width="{hp + '%'}"></i>
+  </div>
+  <slot name="label">Health</slot>
+  <button on:activated="{emit('heal')}">Heal</button>
+</template>
+```
+
+With the `bind` feature, make one `ComponentLibrary::new(&doc, doc.tree().root())` after loading the
+files. Keep the definitions in the document, outside the area your front end rebuilds. During each build,
+open the tag as usual. The library owns the children of that host.
+
+```rust
+let host = ui.open(doc, &Element::new("health-bar").key(player.id))?;
+library.show(doc, host, &[("hp", Data::Num(player.health))])?;
+ui.close(doc);
+```
+
+- Use `library.contains(tag)` to decide which tags to hand over. Pass text, numbers, booleans, lists
+  and records as `ruin::bind::Data`. Strings containing braces stay literal.
+- For children of your own, use `show_with`. Supply the names of the filled slots, with `""` for the
+  default. In the callback, write to the reconciler Ruin gives you for that occurrence. Ruin starts and
+  ends it. A slot in a loop has one reconciler per live row. Missing slots use their HTML fallback.
+- Keep the host key and the set of input and slot names stable. Changing a value updates the existing
+  nodes. Changing the set of names builds fresh children. Call `library.finish(doc)` after `ui.end(doc)`
+  to release removed instances.
+- Once per input batch, before rebuilding, pass `doc.events()` to `library.take_events` with the
+  document. Each result names the host and the action, here `heal`. Call the handler your front end
+  saved for that pair. `library.input(host, name)` reads back a field edited through a two-way binding.
+
+If part of the same page is written in HTML, `library.bind(&model, &mut binds, doc, html_root)`
+gives that subtree the same definitions. Keep its root separate from the definitions and your own
+front end's root.
+
+### Calling a component through the model
+
+A front end using C can open a `health-bar` host with fixed binding expressions such as
+`hp="{health}"` and `on:heal="{heal()}"`. Register the host's values and handlers on its own model,
+then call `ruin_model_bind(model, doc, host)` once. Binding a single component looks up the page's
+definitions and keeps the host handle. Its initial children supply the slots. Leave the expanded
+children to the model. Update values with `ruin_model_set` and `ruin_model_flush` and collect calls
+with `ruin_model_take_events` and `ruin_model_next_call`. Free the model when the host goes away.
+Keep user data in model values so it never becomes an expression. Rust's `Model::bind` works the
+same way for a single host.
+
 ## A larger one: Lua with HTML and CSS in it
 
 [examples/luax](../examples/luax/README.md) is to Lua what TSX is to TypeScript:
@@ -132,6 +189,9 @@ column. Two files of it know nothing of the game, for copying:
   each piece came from, and [ui.rs](../examples/rune/src/ui.rs) puts Rune's own errors back there.
 - [ui.rs](../examples/rune/src/ui.rs) runs it, says what it made to the reconciler, and reads the files again when they're
   saved.
+
+[HTML components in Rune](../examples/rune/README.md#html-components-in-rune) shows how the sample combines
+Rune functions with the same templates an HTML page can use.
 
 ## Which element is which
 

@@ -235,7 +235,7 @@ fn immediate_mode() {
 #[cfg(feature = "bind")]
 #[test]
 fn values_in_markup() {
-    use ruin::bind::{Bindings, Model};
+    use ruin::bind::{Bindings, ComponentLibrary, Model};
 
     let mut doc = Document::from_html(
         "values.html",
@@ -243,11 +243,13 @@ fn values_in_markup() {
          i { display: block; width: 20px; height: 20px; background: #f00 } i.ok { background: #0a0 }</style>
          <template name='check-mark'><i class:ok='{good}'></i></template>
          <link rel='components' href='step.html'>
+         <main id=markup>
          <div class=t id=text>{word(count)} of {steps}</div>
          <div class=t id=if>{if count > 3}<i></i>{else if count == 2}<i class=ok></i>{else}<i></i>{/if}</div>
          <div class=t id=list>{for step, at in steps}<check-mark good='{step == at * 2}'/>{/for}</div>
          <div class=t id=handler><step-button on:increment='{add(1)}'><span slot='label'>+</span></step-button><i class:ok='{count == 2}'></i></div>
-         <div class=t id=style><i style:background='{count == 2 && \"#0a0\"}' style:width='{count * 10 + \"px\"}'></i></div>",
+         <div class=t id=style><i style:background='{count == 2 && \"#0a0\"}' style:width='{count * 10 + \"px\"}'></i></div>
+         </main><div class=t id=frontend></div>",
     );
     let viewport = Viewport {
         width: 300.0,
@@ -262,9 +264,14 @@ fn values_in_markup() {
     model.function("word", |n: usize| ["none", "one", "two"][n]);
     let counter = count.clone();
     model.handler("add", move |n: u32| counter.update(|c| *c += n));
-    let root = doc.tree().root();
-    let errors = model.bind(&mut binds, &mut doc, root).errors;
+    let mut components = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    let root = id(&doc, "markup");
+    let errors = components.bind(&model, &mut binds, &mut doc, root).errors;
     assert!(errors.is_empty(), "{errors:?}");
+    let host = doc
+        .create_element(id(&doc, "frontend"), None, "check-mark", &[])
+        .unwrap();
+    components.show(&mut doc, host, &[("good", false.into())]).unwrap();
     doc.update(viewport);
 
     let button = id(&doc, "step");
@@ -274,6 +281,7 @@ fn values_in_markup() {
     binds.take_events(&doc, doc.events());
     steps.set(vec![0, 2, 4]);
     binds.flush(&mut doc);
+    components.show(&mut doc, host, &[("good", true.into())]).unwrap();
     doc.update(viewport);
     let text = first_text(&doc, id(&doc, "text"));
     assert_eq!(text, "two of 3");
@@ -284,8 +292,8 @@ fn values_in_markup() {
     let mut failures = Vec::new();
     no_red(&doc, &cpu, "CPU", &mut failures);
     let green = cpu.pixels.chunks(4).filter(|p| p[..3] == [0, 0xaa, 0]).count();
-    if green < 6 * 20 * 20 {
-        failures.push(format!("{green} green pixels, fewer than six boxes of them"));
+    if green < 7 * 20 * 20 {
+        failures.push(format!("{green} green pixels, fewer than seven boxes of them"));
     }
     report(failures);
     if let Some(mut gpu) = common::gpu() {

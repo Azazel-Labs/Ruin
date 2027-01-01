@@ -472,6 +472,10 @@ call `doc.load_links_with` before binding, or supply each address in `doc.wanted
 `RUIN_FILE_COMPONENTS` in the [file loop](guide.md#files-and-drawing) before binding the model.
 Diagnostics in a component point to the file that defines it.
 
+[Sharing HTML components](front-ends.md#sharing-html-components) shows how another language or a Rust builder
+can use those same files. A front end passes evaluated inputs to `ruin::bind::ComponentLibrary`. A host using
+the model API can bind one component by passing its node to `Model::bind` or `ruin_model_bind`.
+
 ## Lists and records
 
 Each `{for item in items}…{/for}` repeats the whole block in list order. Inside it, `item` is the record

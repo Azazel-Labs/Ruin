@@ -14,9 +14,25 @@ pub(in crate::bind::model) struct Instance {
     definition: NodeId,
     slots: HashMap<String, Content>,
     events: RefCell<HashSet<String>>,
+    frontend: bool,
 }
 
 impl Instance {
+    pub(super) fn frontend(caller: &Model, host: NodeId, definition: NodeId, slots: &[&str]) -> Self {
+        Self {
+            caller: caller.clone(),
+            host,
+            definition,
+            slots: slots.iter().map(|&name| (name.into(), Content::default())).collect(),
+            events: RefCell::default(),
+            frontend: true,
+        }
+    }
+
+    pub(super) fn emitted(&self) -> HashSet<String> {
+        self.events.take()
+    }
+
     pub(super) fn new(caller: &Model, doc: &Document, host: NodeId, definition: NodeId) -> Result<Self, String> {
         // Only a call in the definition can recurse. A card in the caller's
         // slot may itself be a card, even several levels down.
@@ -48,6 +64,7 @@ impl Instance {
             definition,
             slots,
             events: RefCell::default(),
+            frontend: false,
         })
     }
 
@@ -62,7 +79,7 @@ impl Instance {
             };
             errors.push(BindError::at(
                 doc,
-                group.nodes[0],
+                group.nodes.first().copied().unwrap_or(self.host),
                 format!("`<{}>` needs {missing} for this content", tag(doc, self.host)),
             ));
         }
@@ -92,6 +109,15 @@ impl Instance {
             return Err("use a lowercase event name such as `equip` or `item-picked`".into());
         }
         self.events.borrow_mut().insert(event.to_string());
+        if self.frontend {
+            // A private handler, unreachable by a markup identifier. No front end
+            // value or callback ever becomes a string for the parser to evaluate.
+            return Ok(Some(Rc::new(Calls {
+                event: trigger.into(),
+                handler: library::EMIT.into(),
+                args: args.to_vec(),
+            })));
+        }
         let Some(handler) = doc.attr(self.host, &format!("on:{event}")) else {
             return Ok(None);
         };
@@ -118,6 +144,10 @@ impl Compiler<'_> {
             return self.children(model, n, scope);
         };
         group.used.set(true);
+        if instance.frontend {
+            model.fallback_inputs(doc, n);
+            return Ok(vec![Part::Project(name.into())]);
+        }
         let mut tokens = Vec::new();
         for &child in &group.nodes {
             tokenize(doc, child, &mut tokens);

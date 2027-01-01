@@ -36,7 +36,8 @@ your game is in Rust, start from this one: Rune's closures, `match` and `Result`
 
 ## In your own game
 
-Copy [src/markup.rs](src/markup.rs) and [src/ui.rs](src/ui.rs). They know nothing of this game, and need `ruin` and `rune`.
+Copy [src/markup.rs](src/markup.rs) and [src/ui.rs](src/ui.rs). They use `ruin` with the `bind` feature and `rune`.
+Give the page an element with `id="ui"` and a hidden `pre` with `id="problems"`, as in [ui/page.html](ui/page.html).
 Then give Rune your game's type, as [src/game.rs](src/game.rs) does:
 
 ```rust
@@ -52,6 +53,7 @@ impl Game {
 and open the UI on a `Document`:
 
 ```rust
+let mut doc = ruin::Document::open("ui/page.html")?;
 let game = rune::to_value(Game::default())?;
 let mut ui = Ui::open(&mut doc, "ui/main.rnx", game.clone(), game::types);
 
@@ -84,6 +86,36 @@ each change, and Ruin changes only what came out different, so a field keeps its
   around it.
 - `<style>` has CSS, for the whole page. Each file can have its own.
 - `mod store;` reads `store.rnx`, as Rust does.
+
+## HTML components in Rune
+
+[page.html](ui/page.html) links [components.html](ui/components.html). The trip meter in
+[parts.rnx](ui/parts.rnx) calls its `tide-meter` template. The Rune function decides how to round the
+percentage. The HTML definition sets the progress bar's accessible value and fill width.
+
+```rust
+pub fn Meter(p) {
+    let percent = (p.value * 100.0).round() as i64;
+    <tide-meter label={p.label} percent={percent} />
+}
+```
+
+The [HTML inventory example](../binding/inventory.html) also has a
+[component file](../binding/components/inventory.html) you can link. With that definition on the page,
+this Rune expression passes a record, supplies a named slot and handles the template's `emit('equip')`.
+
+```rust
+let item = #{ id: "bow", name: "Bow" };
+<inventory-item gear={item} on:equip={|| ui.equipped = item.id}>
+    <b slot="title">{item.name}</b>
+    Made of ash
+</inventory-item>
+```
+
+The expressions here are Rune. Only the HTML file uses Ruin's binding language. Inputs can be text,
+numbers, booleans, Rune objects, lists or an empty value. Pass the fields you need from a native Rust
+type in a Rune object. A slot's children belong to Rune, so they can have their own handlers and keys.
+The example reloads `.rnx` files on save. Reopen the page to reread HTML definitions.
 
 ## When something's wrong
 

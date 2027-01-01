@@ -292,6 +292,23 @@ impl Reconciler {
         Ok(())
     }
 
+    // A template slot shares its parent with the surrounding template. Its
+    // first child goes after whatever the preceding parts currently end in.
+    #[cfg(feature = "bind")]
+    pub(crate) fn begin_after(&mut self, doc: &mut Document, after: Option<NodeId>) -> Result<(), EditError> {
+        self.begin(doc)?;
+        self.stack[0].last = after;
+        Ok(())
+    }
+
+    #[cfg(feature = "bind")]
+    pub(crate) fn built(&self) -> impl DoubleEndedIterator<Item = NodeId> + '_ {
+        self.slots[ROOT as usize]
+            .children
+            .iter()
+            .map(|&s| self.slots[s as usize].node)
+    }
+
     /// Puts `element` next in what's open, and opens it: what follows goes into it until [`Reconciler::close`]. Returns
     /// its node, the last build's when it's matched with one: for events, say, or to set a value on.
     ///

@@ -5,7 +5,7 @@ use ruin::Document;
 use ruin::Role;
 use ruin::test::Page;
 use ruin_rune::game::{self, Game};
-use ruin_rune::ui::{PAGE, Ui};
+use ruin_rune::ui::Ui;
 use rune::Value;
 
 pub struct Player {
@@ -20,7 +20,13 @@ impl Player {
     }
 
     pub fn with(main: impl Into<std::path::PathBuf>) -> Player {
-        let mut doc = Document::from_html("page.html", PAGE);
+        let main = main.into();
+        let page = main.with_file_name("page.html");
+        let mut doc = if page.is_file() {
+            Document::open(page).unwrap()
+        } else {
+            Document::from_html("page.html", "<div id='ui'></div><pre id='problems' hidden></pre>")
+        };
         let game = rune::to_value(Game::new(7)).unwrap();
         let ui = Ui::open(&mut doc, main, game.clone(), game::types);
         let page = Page::from_document(doc).with_size(1100.0, 720.0);

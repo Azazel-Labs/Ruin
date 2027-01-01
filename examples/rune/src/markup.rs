@@ -20,6 +20,8 @@ use std::ops::Range;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Site {
     pub tag: String,
+    /// This tag uses one of the page's HTML definitions.
+    pub template: bool,
     /// Its attributes that are the same every time.
     pub fixed: Vec<(String, String)>,
     /// The names of those with an expression, in the order the call has their values.
@@ -432,6 +434,7 @@ impl<'a> Compiler<'a> {
         }
         let mut site = Site {
             tag: tag.clone(),
+            template: false,
             fixed: vec![],
             given: vec![],
             key: None,
@@ -501,7 +504,8 @@ impl<'a> Compiler<'a> {
             }
             let span = at..self.at;
             let handler = !component && name.starts_with("on");
-            if handler && !HANDLERS.contains(&name.as_str()) {
+            let emitted = tag.contains('-') && name.strip_prefix("on:").is_some_and(|n| !n.is_empty());
+            if handler && !emitted && !HANDLERS.contains(&name.as_str()) {
                 return Err(Mistake {
                     span,
                     message: format!("there's no `{name}`"),

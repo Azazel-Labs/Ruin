@@ -9,6 +9,7 @@ mod names;
 mod one_way;
 mod translation;
 use crate::Change;
+pub use blocks::{ComponentEvent, ComponentLibrary};
 pub use calls::{Answer, Argument, Function, Handler, Outcome};
 pub use data::{Data, find_row};
 pub use translation::{Translation, TranslationArg};
@@ -690,6 +691,8 @@ impl Model {
     }
 
     /// Binds `root` and what's in it to the model's values, as their markup says.
+    /// When `root` itself names a component, its definitions come from the whole
+    /// document. Binding keeps the host and expands the template inside it.
     pub fn bind(&self, binds: &mut Bindings, doc: &mut Document, root: NodeId) -> Bound {
         self.bind_of(binds, doc, root, None)
     }

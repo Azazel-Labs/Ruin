@@ -57,12 +57,13 @@ impl Document {
             .find(|&n| self.tree.element(n).is_some_and(|e| e.tag == body))
     }
 
-    /// The first element with `id`.
+    /// The first element with `id` outside the contents of a template.
     pub fn element_by_id(&self, id: &str) -> Option<NodeId> {
         let id = self.atoms.get(id)?;
-        self.tree
-            .descendants(self.tree.root())
-            .find(|&n| self.tree.element(n).is_some_and(|e| e.id == Some(id)))
+        self.tree.descendants(self.tree.root()).find(|&n| {
+            self.tree.element(n).is_some_and(|e| e.id == Some(id))
+                && !self.tree.ancestors(n).any(|a| self.tag_name(a) == Some("template"))
+        })
     }
 
     /// Adds or removes one class token. Fails for an empty name or one containing ASCII whitespace, and when `node`
