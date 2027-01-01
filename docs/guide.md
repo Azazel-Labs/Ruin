@@ -506,7 +506,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **Layout:** `display: block | flow-root | contents | flex | grid | grid-lanes | inline-block | inline-flex | inline-grid | inline-grid-lanes | ruby | ruby-text | math | none` and `display: -ruin-layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
   flex and alignment property (with `safe` and `unsafe`, with `baseline` and `last baseline`, which line a row's boxes up by their first
   or last lines of text, and `flex-wrap: balance` with `flex-line-count`), `order` for laying out, drawing and hit testing flex and grid items
-  (Tab still follows the document). On an item in a centered grid, `place-self: auto` keeps it centered and
+  (Tab still follows the document). The `align-*` properties take `start` and `end`. Only `justify-*` and the second
+  value of a `place-*` shorthand also take `left` and `right`.
+  On an item in a grid with `place-items: center`, `place-self: auto` keeps it centered and
   `place-self: normal` restores the grid's default behavior, usually stretching the item to fill its cell.
   Ruin supports grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`, `grid`,
   `grid-area`), implicit track sizes, line placement and spans, `subgrid` (a grid in a grid that shares its

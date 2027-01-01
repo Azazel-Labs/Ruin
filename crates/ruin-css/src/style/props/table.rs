@@ -46,8 +46,10 @@ pub(crate) const MAX_SIZE: &str = "<length> | <percentage> | none | min-content 
 pub(crate) const CONTENT: &str = "[safe | unsafe]? <start | end | flow-start | flow-end | flex-start | flex-end | center | left | \
      right> | stretch | space-between | space-around | space-evenly | normal";
 pub(crate) const ALIGN_CONTENT: &str = "[safe | unsafe]? <start | end | flow-start | flow-end | flex-start | flex-end | \
-     center | left | right> | [first | last]? baseline | stretch | space-between | space-around | space-evenly | normal";
-pub(crate) const ITEMS: &str = "[safe | unsafe]? <start | end | self-start | self-end | flow-start | flow-end | flex-start | \
+     center> | [first | last]? baseline | stretch | space-between | space-around | space-evenly | normal";
+pub(crate) const ALIGN_ITEMS: &str = "[safe | unsafe]? <start | end | self-start | self-end | flow-start | flow-end | \
+     flex-start | flex-end | center> | [first | last]? baseline | stretch | normal";
+pub(crate) const JUSTIFY_ITEMS: &str = "[safe | unsafe]? <start | end | self-start | self-end | flow-start | flow-end | flex-start | \
      flex-end | center | left | right> | [first | last]? baseline | stretch | normal";
 
 /// One axis of `contain-intrinsic-size`.
@@ -326,7 +328,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     p("justify-content", "flex", CONTENT),
     p("align-content", "flex", ALIGN_CONTENT),
-    p("align-items", "flex", ITEMS),
+    p("align-items", "flex", ALIGN_ITEMS),
     p(
         "align-self",
         "flex",
@@ -370,7 +372,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "grid",
         "normal | <length [0,∞]> | <percentage [0,∞]> | infinite",
     ),
-    p("justify-items", "grid", ITEMS),
+    p("justify-items", "grid", JUSTIFY_ITEMS),
     p(
         "justify-self",
         "grid",

@@ -1,5 +1,6 @@
 //! Parsing a declaration's value into declarations, shorthands expanded.
 
+use super::Alignment::{Align, Justify};
 use super::*;
 
 /// The corners' shapes' longhands, clockwise from the top left.
@@ -354,26 +355,20 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "flex-grow" => push(out, Decl::FlexGrow(i.number().filter(|v| *v >= 0.0).ok_or(None)?)),
         "flex-shrink" => push(out, Decl::FlexShrink(i.number().filter(|v| *v >= 0.0).ok_or(None)?)),
         "flex-basis" => push(out, Decl::FlexBasis(flex_basis(i).ok_or(None)?)),
-        "justify-content" => push(out, Decl::JustifyContent(content_align(i, false)?)),
-        "align-content" => push(out, Decl::AlignContent(content_align(i, true)?)),
-        "align-items" => push(out, Decl::AlignItems(item_align(i)?)),
-        "align-self" => push(
-            out,
-            Decl::AlignSelf(if i.eat_ident("auto") { None } else { self_align(i)? }),
-        ),
-        "justify-items" => push(out, Decl::JustifyItems(item_align(i)?)),
-        "justify-self" => push(
-            out,
-            Decl::JustifySelf(if i.eat_ident("auto") { None } else { self_align(i)? }),
-        ),
+        "justify-content" => push(out, Decl::JustifyContent(content_align(i, Justify)?)),
+        "align-content" => push(out, Decl::AlignContent(content_align(i, Align)?)),
+        "align-items" => push(out, Decl::AlignItems(item_align(i, Align)?)),
+        "align-self" => push(out, Decl::AlignSelf(self_align(i, Align)?)),
+        "justify-items" => push(out, Decl::JustifyItems(item_align(i, Justify)?)),
+        "justify-self" => push(out, Decl::JustifySelf(self_align(i, Justify)?)),
         "place-content" => {
             let start = i.clone();
-            let a = content_align(i, true)?;
+            let a = content_align(i, Align)?;
             let j = if !i.at_end() {
-                content_align(i, false)?
+                content_align(i, Justify)?
             } else {
                 // One value is for both, but a baseline is `start` along the lines.
-                content_align(&mut start.clone(), false).unwrap_or(Some(Aligned {
+                content_align(&mut start.clone(), Justify).unwrap_or(Some(Aligned {
                     keyword: ContentAlign::Start,
                     safety: AlignSafety::Default,
                 }))
@@ -382,20 +377,14 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::JustifyContent(j));
         }
         "place-items" => {
-            let a = item_align(i)?;
-            let j = if i.at_end() { a } else { item_align(i)? };
+            let a = item_align(i, Align)?;
+            let j = if i.at_end() { a } else { item_align(i, Justify)? };
             push(out, Decl::AlignItems(a));
             push(out, Decl::JustifyItems(j));
         }
         "place-self" => {
-            let a = if i.eat_ident("auto") { None } else { self_align(i)? };
-            let j = if i.at_end() {
-                a
-            } else if i.eat_ident("auto") {
-                None
-            } else {
-                self_align(i)?
-            };
+            let a = self_align(i, Align)?;
+            let j = if i.at_end() { a } else { self_align(i, Justify)? };
             push(out, Decl::AlignSelf(a));
             push(out, Decl::JustifySelf(j));
         }

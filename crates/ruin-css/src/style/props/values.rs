@@ -731,13 +731,22 @@ fn baseline_position(i: &mut Input<'_, '_>) -> Result<Option<bool>, Option<DeclE
     }
 }
 
+/// The two properties in a `place-*` shorthand. Only `justify-*` accepts physical left and right.
+#[derive(Clone, Copy)]
+pub(crate) enum Alignment {
+    Align,
+    Justify,
+}
+
 /// `justify-content`, or `align-content`, which takes `baselines` too. What's in a box shares no baseline with what's in the
 /// others of its row, so those are what the standard has of a box with none to share it with: `start`, and `safe end`.
 pub(crate) fn content_align(
     i: &mut Input<'_, '_>,
-    baselines: bool,
+    property: Alignment,
 ) -> Result<Option<Aligned<ContentAlign>>, Option<DeclError>> {
-    if baselines && let Some(last) = baseline_position(i)? {
+    if matches!(property, Alignment::Align)
+        && let Some(last) = baseline_position(i)?
+    {
         return Ok(Some(match last {
             false => Aligned {
                 keyword: ContentAlign::Start,
@@ -757,6 +766,7 @@ pub(crate) fn content_align(
     };
     match i.ident().map(lowercase).as_deref() {
         Some("normal") if safety == AlignSafety::Default => Ok(None),
+        Some("left" | "right") if matches!(property, Alignment::Align) => Err(None),
         Some("start" | "left") => positional(ContentAlign::Start),
         Some("end" | "right") => positional(ContentAlign::End),
         Some("flex-start" | "flow-start") => positional(ContentAlign::FlexStart),
@@ -778,7 +788,10 @@ pub(crate) fn flex_basis(i: &mut Input<'_, '_>) -> Option<Size> {
     i.size(false)
 }
 
-pub(crate) fn item_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<ItemAlign>>, Option<DeclError>> {
+pub(crate) fn item_align(
+    i: &mut Input<'_, '_>,
+    property: Alignment,
+) -> Result<Option<Aligned<ItemAlign>>, Option<DeclError>> {
     if let Some(last) = baseline_position(i)? {
         return Ok(Some(Aligned {
             keyword: if last {
@@ -797,6 +810,7 @@ pub(crate) fn item_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<ItemAli
     };
     match i.ident().map(lowercase).as_deref() {
         Some("normal") if safety == AlignSafety::Default => Ok(None),
+        Some("left" | "right") if matches!(property, Alignment::Align) => Err(None),
         Some("start" | "left") => positional(ItemAlign::Start),
         Some("end" | "right") => positional(ItemAlign::End),
         Some("self-start") => positional(ItemAlign::SelfStart),
@@ -809,8 +823,14 @@ pub(crate) fn item_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<ItemAli
     }
 }
 
-/// `justify-self`'s or `align-self`'s value other than `auto`: an item alignment, or `anchor-center`.
-pub(crate) fn self_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<ItemAlign>>, Option<DeclError>> {
+/// `justify-self` or `align-self`: `auto`, an item alignment, or `anchor-center`.
+pub(crate) fn self_align(
+    i: &mut Input<'_, '_>,
+    property: Alignment,
+) -> Result<Option<Aligned<ItemAlign>>, Option<DeclError>> {
+    if i.eat_ident("auto") {
+        return Ok(None);
+    }
     if i.eat_ident("anchor-center") {
         return Ok(Some(Aligned {
             keyword: ItemAlign::AnchorCenter,
@@ -819,7 +839,7 @@ pub(crate) fn self_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<ItemAli
     }
     // For the container's item alignment None means normal. On the child it means auto,
     // which takes the container's value even when that value isn't normal.
-    Ok(item_align(i)?.or(Some(Aligned {
+    Ok(item_align(i, property)?.or(Some(Aligned {
         keyword: ItemAlign::Normal,
         safety: AlignSafety::Default,
     })))

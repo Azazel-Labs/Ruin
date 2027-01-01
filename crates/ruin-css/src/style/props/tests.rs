@@ -323,6 +323,19 @@ fn alignment_safety_parses() {
 
 /// `first` and `last` go on either side of `baseline`, in the properties that take it.
 #[test]
+fn left_and_right_are_only_for_justification() {
+    for part in ["items", "self", "content"] {
+        for side in ["left", "RIGHT", "safe right", "unsafe left"] {
+            assert!(parse_str(&format!("align-{part}"), side).is_err());
+            assert!(parse_str(&format!("justify-{part}"), side).is_ok());
+            let shorthand = format!("place-{part}");
+            assert!(parse_str(&shorthand, side).is_err());
+            assert!(parse_str(&shorthand, &format!("center {side}")).is_ok());
+        }
+    }
+}
+
+#[test]
 fn normal_self_alignment_is_distinct_from_auto() {
     let normal = Some(Aligned {
         keyword: ItemAlign::Normal,
