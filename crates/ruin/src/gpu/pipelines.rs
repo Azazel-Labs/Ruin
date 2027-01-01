@@ -236,8 +236,8 @@ impl Pipelines {
         }
     }
 
-    /// Compiles the pipelines, all at once where the device takes that: with the page's among them, nothing draws with
-    /// its parts.
+    /// Compiles the page and the clipped pipelines alongside the smaller ones. With the page's
+    /// among them, nothing draws with its parts.
     fn compile(&self, device: &wgpu::Device, format: wgpu::TextureFormat) {
         profiling::scope!("ruin create pipelines");
         let mut paint = self.paint(device, format);
@@ -251,13 +251,16 @@ impl Pipelines {
     fn compile_first(&self, paint: &Paint, parts: bool) -> First {
         profiling::scope!("ruin create first pipelines");
         let effects = || fx_pipeline(&paint.device, paint.format, self.blend, (&self.fx_layout, &self.wgsl));
-        let three = |of| paint.three(of);
-        let rest = ["fs_path", "fs_plain", "fs_filter"];
+        // Translating an entry point takes a temporary copy of the paint shader. Use the same
+        // thread for the three smaller ones, alongside the three long compiles. Start effects
+        // while the other threads parse the shared paint shader.
+        let rest = || ["fs_path", "fs_plain", "fs_filter"].map(|name| paint.pipeline(name));
         let split = ["fs_boxes", "fs_gradients", "fs_pictures"];
-        let (fx, (parts, [path, plain, filter])) = both(paint, effects, || match parts {
-            true => both(paint, || Some(three(split)), || three(rest)),
-            false => (None, three(rest)),
-        });
+        let (parts, (fx, [path, plain, filter])) = if parts {
+            both(paint, || Some(paint.three(split)), || (effects(), rest()))
+        } else {
+            (None, (effects(), rest()))
+        };
         First {
             path,
             plain,

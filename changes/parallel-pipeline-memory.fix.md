@@ -1,0 +1,1 @@
+Creating a GPU renderer uses less temporary memory. The path, plain and filter shaders compile one after the other alongside the larger shaders, so fewer copies of the paint shader are needed at once.
