@@ -46,8 +46,7 @@ pub struct PaintIndex {
     /// What each text drew from, text after text: its inline spans and glyph runs, so a text that's only
     /// recolored is recolored from these and the styles, without reading its layout.
     pub(crate) text_runs: Vec<TextRun>,
-    /// Parallel to `texts`: the paragraph and alignment each text's glyph runs were made from, or `NO_KEY` when
-    /// a patch redrew them.
+    /// Parallel to `texts`: what each text's glyph runs were made from, or the room a patch gave them.
     pub(crate) keys: Vec<TextKey>,
     /// Whether the last build drew a view transition, which no patch takes out of the list again.
     pub(crate) shows_view: bool,
@@ -84,10 +83,6 @@ pub struct PaintIndex {
     /// Parallel to `texts`: the box of the group each text is drawn in (or [`NO_CMD`]), and whether its
     /// container may cut it short with an ellipsis (so its width counts, see [`Builder::cut_limit`]).
     pub(crate) text_space: Vec<(u32, bool)>,
-    /// Parallel to `texts`: where the room a patch gave a text's one glyph run ends in the list's glyphs, past the
-    /// run's end, or 0 when it has none: its glyphs change in number in place, inside that room (see
-    /// [`lane_text`]), so a text that keeps changing (a counter, a clock) doesn't leave glyphs behind each time.
-    pub(crate) glyph_room: Vec<u32>,
     /// A splice's lists, kept for the next.
     pub(crate) splice: splice::Work,
     /// What the last [`slide`] did to the list, for [`PaintIndex::take_splice`], and whether a renderer can
@@ -641,29 +636,59 @@ impl Cut {
 /// What ends a cut line.
 pub(crate) const ELLIPSIS: &str = "\u{2026}";
 
-/// What a text's glyph runs are made from, besides its styles and where it is: its paragraph (by
-/// [`Paragraph::id`]) and how its lines are aligned. Text with the same key draws the same glyphs.
+/// A patch that gives a glyph run room to grow also invalidates its paragraph key. Only one
+/// of those is needed at a time, even for a counter that changes length every frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct TextKey {
-    pub(crate) paragraph: u64,
-    pub(crate) align: TextAlign,
-    /// The width the lines are aligned in, as bits; 0 for start-aligned text, which doesn't move.
-    pub(crate) width: u32,
-    /// Which way its lines run, and in vertical ones, which of its glyphs stand upright and where, as a hash.
-    pub(crate) frame: crate::layout::Frame,
-    pub(crate) upright: u64,
+pub(crate) enum TextKey {
+    /// Two texts with the same paragraph and alignment draw the same glyphs.
+    Paragraph {
+        paragraph: u64,
+        align: u16,
+        /// The alignment width as bits, zero for start-aligned text.
+        width: u32,
+        /// The direction of the lines and which glyphs stand upright.
+        frame: crate::layout::Frame,
+        upright: u64,
+    },
+    /// No reusable paragraph. Where the run's room ends in the list's glyphs, or zero for none.
+    Patched(u32),
 }
 
-/// The key of no text.
-pub(crate) const NO_KEY: TextKey = TextKey {
-    paragraph: 0,
-    align: TextAlign::Left,
-    width: 0,
-    frame: crate::layout::Frame::Page,
-    upright: 0,
-};
+pub(crate) const NO_KEY: TextKey = TextKey::Patched(0);
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(size_of::<TextKey>() == 24);
 
 impl TextKey {
+    /// An exact encoding. Each of the four choices for justification takes two bits,
+    /// so even a justified paragraph fits beside the frame and width in one word.
+    #[inline]
+    fn alignment(align: TextAlign) -> u16 {
+        use crate::text::{JustifyBy, LineAlign};
+        let line = |a| -> u16 {
+            match a {
+                LineAlign::Left => 0,
+                LineAlign::Right => 1,
+                LineAlign::Center => 2,
+                LineAlign::Justify => 3,
+            }
+        };
+        match align {
+            TextAlign::Left => 0,
+            TextAlign::Right => 1,
+            TextAlign::Center => 2,
+            TextAlign::SpaceBetween => 3,
+            TextAlign::SpaceAround => 4,
+            TextAlign::Justify(j) => {
+                let by = match j.by {
+                    JustifyBy::Auto => 0,
+                    JustifyBy::Words => 1,
+                    JustifyBy::Characters => 2,
+                };
+                0x100 | (by << 6) | (line(j.start) << 4) | (line(j.last) << 2) | line(j.lines)
+            }
+        }
+    }
+
     /// Whether `a` and `b` have the same paragraph and key, without reading the paragraph: `a` may be in a
     /// layout that [lent](Held::Lent) it on.
     #[inline]
@@ -684,9 +709,9 @@ impl TextKey {
 
     #[inline]
     pub(crate) fn of(t: &TextLayout) -> TextKey {
-        TextKey {
+        TextKey::Paragraph {
             paragraph: t.paragraph.id,
-            align: t.align,
+            align: Self::alignment(t.align),
             width: if t.align == TextAlign::Left {
                 0
             } else {
@@ -694,6 +719,27 @@ impl TextKey {
             },
             frame: t.frame,
             upright: t.upright.bits(),
+        }
+    }
+}
+
+#[test]
+fn text_keys_distinguish_all_alignments() {
+    use crate::text::{Justify, JustifyBy, LineAlign};
+    use TextAlign::{Center, Left, Right, SpaceAround, SpaceBetween};
+    let mut seen = std::collections::BTreeSet::new();
+    for align in [Left, Right, Center, SpaceBetween, SpaceAround] {
+        assert!(seen.insert(TextKey::alignment(align)));
+    }
+    let sides = [LineAlign::Left, LineAlign::Right, LineAlign::Center, LineAlign::Justify];
+    for lines in sides {
+        for last in sides {
+            for start in sides {
+                for by in [JustifyBy::Auto, JustifyBy::Words, JustifyBy::Characters] {
+                    let align = TextAlign::Justify(Justify { lines, last, start, by });
+                    assert!(seen.insert(TextKey::alignment(align)), "{align:?}");
+                }
+            }
         }
     }
 }

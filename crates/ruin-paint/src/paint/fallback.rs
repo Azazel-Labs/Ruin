@@ -351,8 +351,7 @@ pub(crate) fn index_mismatch(
         index.keys.len(),
         index.run_ranges.len(),
         index.text_space.len(),
-        index.glyph_room.len(),
-    ] != [texts; 6]
+    ] != [texts; 5]
     {
         return Some(Fallback::TextCountChanged);
     }

@@ -208,16 +208,13 @@ fn rebuild_here(
     }
     older.clear();
     index_now.drawn_texts = older;
-    if index_now.text_space.len() == n && index_now.glyph_room.len() == n {
+    if index_now.text_space.len() == n {
         for &t in &prev.drawn_texts {
             index_now.text_space[t as usize] = (NO_CMD, false);
-            index_now.glyph_room[t as usize] = 0;
         }
     } else {
         index_now.text_space.clear();
         index_now.text_space.resize(n, (NO_CMD, false));
-        index_now.glyph_room.clear();
-        index_now.glyph_room.resize(n, 0);
     }
     if index_now.boxes.len() == layout.boxes.len() {
         for &i in &index_now.drawn_boxes {

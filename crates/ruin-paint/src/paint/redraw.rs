@@ -463,7 +463,6 @@ pub(crate) fn forget(index: &mut PaintIndex, boxes: Range<usize>, texts: Range<u
         keys,
         run_ranges,
         text_space,
-        glyph_room,
         node_texts,
         dead,
         ..
@@ -483,7 +482,6 @@ pub(crate) fn forget(index: &mut PaintIndex, boxes: Range<usize>, texts: Range<u
             text_cmds[t] = 0..0;
             keys[t] = NO_KEY;
             text_space[t] = (NO_CMD, false);
-            glyph_room[t] = 0;
         }
         !out
     });

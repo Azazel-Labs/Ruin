@@ -355,6 +355,6 @@ impl<'a> Builder<'a> {
     #[inline]
     fn was_drawn(&self, i: usize) -> bool {
         let keys = self.prev.as_ref().map(|p| &p.keys);
-        keys.and_then(|k| k.get(i)).is_some_and(|&k| k != NO_KEY)
+        matches!(keys.and_then(|k| k.get(i)), Some(TextKey::Paragraph { .. }))
     }
 }

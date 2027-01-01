@@ -1095,7 +1095,6 @@ fn cut(
         keys,
         run_ranges,
         text_space,
-        glyph_room,
         node_texts,
         scenes,
         scene_boxes,
@@ -1123,7 +1122,6 @@ fn cut(
             texts[t] = 0..0;
             keys[t] = NO_KEY;
             text_space[t] = (NO_CMD, false);
-            glyph_room[t] = 0;
         }
         !out
     });
@@ -1387,10 +1385,7 @@ fn apply(work: &mut Work, b: &mut Builder<'_>, list: &mut DisplayList, index: &m
         index.text_units.splice(r.clone(), std::iter::repeat_n(NO_CMD, n));
         index.keys.splice(r.clone(), std::iter::repeat_n(NO_KEY, n));
         index.run_ranges.splice(r.clone(), std::iter::repeat_n(0..0, n));
-        index
-            .text_space
-            .splice(r.clone(), std::iter::repeat_n((NO_CMD, false), n));
-        index.glyph_room.splice(r, std::iter::repeat_n(0, n));
+        index.text_space.splice(r, std::iter::repeat_n((NO_CMD, false), n));
     }
     let (box_map, text_map) = (&box_map[..], &text_map[..]);
     let to_box = |g: u32| {

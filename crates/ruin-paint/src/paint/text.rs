@@ -31,7 +31,7 @@ pub(crate) fn moved_text_in_place(
     {
         return true;
     }
-    if key.paragraph == 0
+    if text.paragraph.id == 0
         || text.content.has_boxes()
         || b.animated_stroke(text)
         || index.keys.get(t) != Some(&key)
@@ -162,9 +162,9 @@ pub(crate) fn lane_text(
     let mut same = (*font, *size) == drawn && *origin == now;
     // The glyphs past the run's end that are its room, in no run (and so counted dead).
     let n = p.glyphs.len();
-    let room = match index.glyph_room.get(t) {
-        Some(&end) if end > glyphs.end => end,
-        _ => glyphs.end,
+    let mut room = match index.keys[t] {
+        TextKey::Patched(end) => end.max(glyphs.end),
+        TextKey::Paragraph { .. } => glyphs.end,
     };
     if glyphs.len() == n {
         // Written whether or not it's the same, without a branch on each: most change when any do.
@@ -181,9 +181,6 @@ pub(crate) fn lane_text(
             *old = place(g);
         }
         glyphs.end = glyphs.start + n as u32;
-        if let Some(r) = index.glyph_room.get_mut(t) {
-            *r = room;
-        }
         same = false;
     } else {
         // Moved to the end of the list with room to grow by half again: its room before is all dead now, and
@@ -197,13 +194,11 @@ pub(crate) fn lane_text(
             start,
             end: start + n as u32,
         };
-        if let Some(r) = index.glyph_room.get_mut(t) {
-            *r = all.len() as u32;
-        }
+        room = all.len() as u32;
         same = false;
     }
     // Drawn now from a layout its key may not say, as [`patch_with`] has it.
-    index.keys[t] = NO_KEY;
+    index.keys[t] = TextKey::Patched(room);
     if !same {
         (*font, *size, *origin) = (drawn.0, drawn.1, now);
         changed.push(at..at + 1);
@@ -1207,7 +1202,7 @@ impl<'a> Builder<'a> {
         let range = prev.texts.get(i).map_or(0..0, wide);
         let runs = prev.run_ranges.get(i).cloned().unwrap_or(STALE_RUNS);
         let key = TextKey::of(t);
-        let same = key.paragraph != 0
+        let same = t.paragraph.id != 0
             && !t.content.has_boxes()
             && prev.keys.get(i) == Some(&key)
             && runs != STALE_RUNS
