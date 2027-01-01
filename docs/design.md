@@ -3351,8 +3351,9 @@ differences, not a claim of complete browser compatibility. The
   `body` or the root element has `contain`: the root element is laid out so, and its other children still inherit what it
   computed to. An absolutely positioned box whose containing block is in
   another writing mode than its parent, and `position-try-fallbacks` in vertical modes, are placed as if both were
-  horizontal. Content overflowing a `vertical-rl` scroll container to the left can't be scrolled to. Text is
-  shaped across and turned a quarter turn: characters that `text-orientation` stands upright (with `mixed`, those of
+  horizontal. Content overflowing a `vertical-rl` scroll container to the left can't be scrolled to. In vertical
+  lines with mixed or upright text, inline replaced elements use the middle of their margin box as their central
+  baseline. Text is shaped across and turned a quarter turn. Characters that `text-orientation` stands upright (with `mixed`, those of
   Unicode's `Vertical_Orientation`) take the font's vertical forms (`vert`) and heights (`vmtx`, `VORG`, or its ascent
   and descent where it has neither, as browsers do), each centered across its line. A variable font's changes to those
   heights (`VVAR`) and its closer vertical spacing (`vpal`, `vkrn`, `vhal`) aren't read. In a font without vertical

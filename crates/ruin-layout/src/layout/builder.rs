@@ -1261,7 +1261,7 @@ impl Builder<'_> {
                 if style.display.is_inline_box() || self.replaced.is(self.tree, self.styles, node) {
                     let parent_style = self.styles.get(around).expect("parent style");
                     let mut s = self.run_style(around, parent_style);
-                    s.0.align = b.align.within(self.own_align(style, parent_style, AlignOf::Box));
+                    s.0.align = b.align.within(self.box_align(node, style, parent_style));
                     // An image and the like that has a `unicode-bidi` goes as a letter of its `direction` does.
                     let embed = (style.unicode_bidi != UnicodeBidi::Normal && style.display.is_inline())
                         .then(|| embed(style.unicode_bidi, style.used_direction() == TextDirection::Rtl))

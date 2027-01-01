@@ -1,5 +1,45 @@
 use super::*;
 
+/// A vertical line uses the middle of the image's margin box. The alphabetic descender must not
+/// push the following column away from an image that is wider than the line's strut.
+#[test]
+fn vertical_images_use_the_central_baseline() {
+    for mode in ["vertical-rl", "vertical-lr"] {
+        for orientation in ["mixed", "upright"] {
+            let p = page(
+                r#"<div id="line"><img id="pic"></div><div id="next"></div>"#,
+                &format!(
+                    "html {{ writing-mode:{mode};text-orientation:{orientation} }} body {{ margin:0 }}
+                     #line {{ font:16px/1 sans-serif }} #next {{ width:10px }}
+                     img {{ display:inline;width:80px;height:32px;margin-left:3px;margin-right:7px }}"
+                ),
+                fixed(400.0, 300.0),
+            );
+            let line = p.by_id("line").rect;
+            let pic = p.by_id("pic").rect;
+            assert_eq!(line.w, 90.0, "{mode} {orientation}");
+            assert_eq!(pic.x, line.x + 3.0, "{mode} {orientation}");
+            assert_eq!(p.by_id("next").rect.x, if mode == "vertical-rl" { 300.0 } else { 90.0 });
+        }
+    }
+}
+
+#[test]
+fn sideways_images_keep_the_alphabetic_baseline() {
+    for mode in ["vertical-rl;text-orientation:sideways", "sideways-lr"] {
+        let p = page(
+            r#"<div id="line"><img></div>"#,
+            &format!(
+                "html {{ writing-mode:{mode} }} #line {{ font:16px/1 sans-serif }}
+                 img {{ display:inline;width:80px;height:32px }}"
+            ),
+            fixed(400.0, 300.0),
+        );
+        // The line still leaves room for the font's descent beside the image.
+        assert!(p.by_id("line").rect.w > 80.0, "{mode}");
+    }
+}
+
 /// A vertical-rl page stacks its blocks from the right, each as tall as the page, its margins turned with it.
 #[test]
 fn vertical_rl_blocks_stack_from_the_right() {

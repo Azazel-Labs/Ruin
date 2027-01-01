@@ -3,7 +3,7 @@
 //! line. And boxes alike: one styled as another was takes its layout style, and skips noting what neither has.
 
 use super::*;
-use crate::style::computed::VerticalAlign;
+use crate::style::computed::{TextOrientation, VerticalAlign};
 
 /// What a leaf of one plain text, or of nothing but an inline box, depends on besides its characters and whose it is:
 /// the computed styles of its block and of the box (0 for a text), by their addresses, and whether its block's
@@ -106,6 +106,26 @@ impl Builder<'_> {
     /// [`own_align`], with the fonts being laid out with.
     pub(crate) fn own_align(&mut self, style: &ComputedStyle, parent: &ComputedStyle, what: AlignOf) -> RunAlign {
         own_align(self.engine, style, parent, what)
+    }
+
+    /// In vertical typography, inline images and other replaced content sit on the central baseline
+    /// halfway across their margin box (CSS Writing Modes §4.2). Baseline offsets still apply.
+    pub(crate) fn box_align(&mut self, node: NodeId, style: &ComputedStyle, parent: &ComputedStyle) -> RunAlign {
+        let mut a = self.own_align(style, parent, AlignOf::Box);
+        if parent.writing_mode.is_vertical()
+            && !parent.writing_mode.is_sideways()
+            && parent.text_orientation != TextOrientation::Sideways
+            && a.edge == Edge::None
+            && a.ascent == 0.0
+            && a.descent == 0.0
+            && self.replaced.is(self.tree, self.styles, node)
+        {
+            let font = self.engine.choose_for(parent).font;
+            a.raise -= self.engine.central_baseline(font, 0.0, parent.font_size);
+            a.ascent = -0.5;
+            a.descent = 0.5;
+        }
+        a
     }
 
     /// Notes what the box `n` just built for element `node` is, beside its layout style. `ordinary` when it's styled as

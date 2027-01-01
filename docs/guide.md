@@ -518,7 +518,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   (`vertical-rl` and `vertical-lr` columns for Chinese, Japanese and Korean, with `text-orientation` standing
   their characters upright, in the font's own forms for vertical lines, and `text-combine-upright` fitting digits into one cell; `sideways-rl` and
   `sideways-lr` turn every glyph; a vertical box in a horizontal page, or the other way round, is sized as CSS
-  sizes orthogonal flows),
+  sizes orthogonal flows, and inline images in vertical lines with `text-orientation: mixed` or `upright`
+  align the center of their margin box with the text's central baseline),
   `position: static | relative | absolute | fixed` (an absolute box against its nearest positioned ancestor, a fixed
   one against the viewport, unless a transform holds it) with `z-index` and stacking contexts, anchor positioning
   (`anchor-name`, `position-anchor` and `anchor-scope`; `anchor()` and `anchor-size()` in a positioned box's
