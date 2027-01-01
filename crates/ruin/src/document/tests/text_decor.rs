@@ -152,6 +152,26 @@ fn emphasis_marks_go_over_each_character_but_spaces_and_punctuation() {
     assert_eq!(glyphs(&doc, 0x00ff00).len(), 4);
 }
 
+/// CSS Text Decoration 3 positions a mark like a centered ruby annotation. Use a font
+/// whose ascent and descent together differ from the nominal font size.
+#[test]
+fn upright_emphasis_marks_share_the_ruby_annotation_position() {
+    for mode in ["vertical-rl", "vertical-lr"] {
+        for (side, ruby) in [("right", "over"), ("left", "under")] {
+            let style = format!("writing-mode:{mode};height:150px;line-height:5;text-orientation:upright");
+            let marks = page(&format!(
+                "<div style='{style};text-emphasis:circle #0000ff;text-emphasis-position:over {side}'>&#x5b57;</div>"
+            ));
+            let reference = page(&format!(
+                "<div style='{style};ruby-position:{ruby}'><ruby>&#x5b57;<rt style='color:#0000ff'>&#x25cf;</rt></ruby></div>"
+            ));
+            let (a, b) = (glyphs(&marks, 0x0000ff), glyphs(&reference, 0x0000ff));
+            assert_eq!((a.len(), b.len()), (1, 1));
+            assert!((a[0].0 - b[0].0).abs() < 0.001, "{mode} {side}: {a:?} {b:?}");
+        }
+    }
+}
+
 #[test]
 fn vertical_text_has_its_marks_upright_on_the_right() {
     let at = |position: &str| {

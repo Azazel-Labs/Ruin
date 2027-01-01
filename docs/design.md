@@ -3257,7 +3257,8 @@ differences, not a claim of complete browser compatibility. The
   operator's limits; and an operator with scripts on it keeps an operator's space around it. A hyphen in an `mo` is
   drawn as a minus sign, as Firefox does. Padding after a slanted letter covers its lean, where MathML Core adds
   the two.
-- **Ruby:** a ruby is one inline box, never broken across lines. Annotations use the leading above and below
+- **Ruby:** a ruby is one inline box, never broken across lines. In both `vertical-lr` and `vertical-rl`,
+  `over` is on the right and `under` on the left. Annotations use the leading above and below
   single-run text bases, adding height only where they don't fit. For bases with inline boxes or mixed runs,
   annotations still add their full height. There's one level of annotation over and one under each base: no `rtc`
   (or `display: ruby-text-container`), `ruby-base` and `ruby-base-container` boxes, so `alternate` puts every
@@ -3657,7 +3658,7 @@ differences, not a claim of complete browser compatibility. The
   of the line's thickness (at least a pixel) beside the ink; `auto` skips no Han, kana, Bopomofo or Hangul.
   `text-decoration-inset` is missing.
 - **Emphasis marks:** shaped in the run's font at half its size, centered on each character's advance, against
-  the text's over or under edge (upright characters' em box in vertical text). They don't make the line taller,
+  the font's over or under edge, including in vertical text. They don't make the line taller,
   as browsers do when the leading has no room, and on a ruby base they overlap an annotation on the same side
   rather than going outside it. Marks go on every character but spaces, punctuation and control or format
   characters; a ligature or cluster gets one.

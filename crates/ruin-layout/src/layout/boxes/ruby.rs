@@ -142,7 +142,7 @@ impl<M: Measure> View<'_, M> {
             let width = self.compute_child_layout(k, input).size.width + margin.left + margin.right;
             items.push(Item { k, margin, width });
         }
-        let columns = self.columns(&items);
+        let columns = self.columns(n, &items);
         let wider = |a: Option<usize>, b: Option<usize>| {
             a.is_some_and(|a| items[a].width > b.map_or(0.0, |b| items[b].width) + 0.01)
         };
@@ -292,20 +292,26 @@ impl<M: Measure> View<'_, M> {
     }
 
     /// The ruby's items made into columns (see the module's notes).
-    fn columns(&self, items: &[Item]) -> Vec<Column> {
+    fn columns(&self, n: NodeId, items: &[Item]) -> Vec<Column> {
+        // Rows are stored in block order. In vertical-lr, line-over is on the right,
+        // at block-end rather than block-start (CSS Writing Modes, line-relative directions).
+        let flipped = self.boxes.frame(n) == Frame::Lr;
         let mut columns: Vec<Column> = Vec::new();
         for (i, item) in items.iter().enumerate() {
             let last = columns.last_mut();
             match self.boxes.ruby_role(item.k) {
-                RubyRole::Annotation { under } => match last {
-                    Some(c) if !under && c.over.is_none() => c.over = Some(i),
-                    Some(c) if under && c.under.is_none() => c.under = Some(i),
-                    _ => columns.push(Column {
-                        over: (!under).then_some(i),
-                        under: under.then_some(i),
-                        ..Column::default()
-                    }),
-                },
+                RubyRole::Annotation { under } => {
+                    let under = under ^ flipped;
+                    match last {
+                        Some(c) if !under && c.over.is_none() => c.over = Some(i),
+                        Some(c) if under && c.under.is_none() => c.under = Some(i),
+                        _ => columns.push(Column {
+                            over: (!under).then_some(i),
+                            under: under.then_some(i),
+                            ..Column::default()
+                        }),
+                    }
+                }
                 _ => columns.push(Column {
                     base: Some(i),
                     ..Column::default()

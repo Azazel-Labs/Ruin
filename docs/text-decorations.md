@@ -63,8 +63,8 @@ first character.
 
 Each character but spaces, punctuation and control or format characters gets a mark (one per cluster, so a
 ligature gets one): the mark's character shaped in the run's font at half its size, centered on the character's
-advance, its em box against the text's over or under edge. In vertical typographic mode the marks stand upright
-to the right or left, against upright characters' em boxes. The marks are glyph runs, so CPU and GPU draw them as
+advance, its font box against the text's over or under edge. In vertical typographic mode the marks stand upright
+to the right or left, touching the base font's edge as ruby annotations do. The marks are glyph runs, so CPU and GPU draw them as
 any text. Unlike browsers, they don't make the line taller when the leading has no room for them, and on a ruby
 base they overlap an annotation on the same side instead of going outside it. Text shadows don't shadow them.
 

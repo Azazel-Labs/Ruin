@@ -277,17 +277,14 @@ impl Builder<'_> {
                     };
                     places.push([x - 0.5 * width, y]);
                 } else {
-                    // Upright characters' em boxes are centered on the line's middle.
-                    let (over, under) = if t.is_upright(at) {
-                        let middle = g.y - 0.5 * (ascent - descent);
-                        (middle - 0.5 * g.size, middle + 0.5 * g.size)
-                    } else {
-                        (g.y - ascent, g.y + descent)
-                    };
+                    // An emphasis mark sits against the base like a centered ruby annotation
+                    // (CSS Text Decoration 3, section 3.3). Use the font boxes on both sides
+                    // of that edge, even when their heights differ from one em.
+                    let half = 0.5 * (m_ascent + m_descent) * size;
                     let middle = if decor.emphasis_position.left {
-                        under + 0.5 * size
+                        g.y + descent + half
                     } else {
-                        over - 0.5 * size
+                        g.y - ascent - half
                     };
                     let (px, py) = t.to_page(x, middle);
                     places.push([px - 0.5 * width, py + 0.5 * (m_ascent - m_descent) * size]);

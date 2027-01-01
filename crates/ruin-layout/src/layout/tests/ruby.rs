@@ -80,6 +80,27 @@ fn rp_is_not_shown() {
 }
 
 #[test]
+fn over_stays_on_the_right_when_columns_advance_to_the_right() {
+    for mode in ["vertical-rl", "vertical-lr"] {
+        for position in ["over", "under"] {
+            let p = page(
+                "<div id='p'><ruby id='r'>ab<rt id='t'>x</rt></ruby></div>",
+                &format!("{CSS} #p {{ writing-mode:{mode};line-height:5 }} ruby {{ ruby-position:{position} }}"),
+                fixed(500.0, 300.0),
+            );
+            let r = p.by_id("r").rect;
+            let t = p.by_id("t").rect;
+            let middle = r.x + r.w * 0.5;
+            if position == "over" {
+                assert!(t.x > middle, "{mode}: {t:?} in {r:?}");
+            } else {
+                assert!(t.right() < middle, "{mode}: {t:?} in {r:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn under_puts_the_annotation_below() {
     let p = page(
         r#"<div id="p"><ruby id="r">ab<rt id="t">cd</rt></ruby></div>"#,

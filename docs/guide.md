@@ -953,7 +953,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   or `ic-height`), so that they look as big as each other; `from-font` takes the number from the first of them. A
   character the first family of `font-family` lacks comes from the next one that has it.
   Ruby (`<ruby>` with `<rt>`, or `display: ruby` and `ruby-text`) sets annotations over their bases, or under them with
-  `ruby-position: under`; `ruby-align` places or spreads the text of each column, and `ruby-merge` lays a ruby's
+  `ruby-position: under`. In both `vertical-lr` and `vertical-rl`, over is on the right and under is on the left.
+  `ruby-align` places or spreads the text of each column, and `ruby-merge` lays a ruby's
   annotations out side by side over all its bases. A ruby stays on one line. For simple text, the annotation
   fits in the space `line-height` leaves above or below the letters, adding height only when needed.
   `text-box` (with its `text-box-trim` and `text-box-edge` longhands) trims a block's first and last lines to its
