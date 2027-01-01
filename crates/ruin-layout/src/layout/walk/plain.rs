@@ -63,12 +63,8 @@ impl Walk<'_> {
         }
         if !kids.is_empty() {
             let own = self.from;
-            // A flex or grid item's `z-index` counts when it isn't positioned, too.
-            let stack = matches!(
-                boxes.style(node).display,
-                flow::Display::Flex | flow::Display::Grid | flow::Display::GridLanes
-            ) && !matches!(boxes.kind(node), Kind::Text(_));
-            for &child in kids {
+            let stack = boxes.items_stack(node);
+            for &child in boxes.paint_children(kids, stack).iter() {
                 self.read_plain(node, child, origin, own, stack);
             }
         }

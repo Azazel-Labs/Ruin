@@ -724,6 +724,30 @@ fn order_changes_lay_out_as_fresh_frames() {
     assert_eq!((x(&doc, a), x(&doc, b)), (0.0, 20.0));
 }
 
+/// CSS Grid's grid-order-property-painting tests, also picking the item on top after a live change.
+#[test]
+fn order_changes_which_grid_item_covers_the_other() {
+    let html = r#"<style>
+        body { margin: 0 } #grid { display: grid; width: 30px }
+        #grid > div { grid-area: 1 / 1; height: 30px; background: red }
+        #grid > #a { background: green } .front { order: 1 } .back { order: -1 }
+    </style><div id="grid"><div id="a"></div><div id="b"></div></div>"#;
+    let mut doc = Document::from_html("order.html", html);
+    doc.update(viewport());
+    let [a, b] = ["a", "b"].map(|id| doc.element_by_id(id).unwrap());
+    assert_eq!(doc.hit_test(10.0, 10.0), Some(b));
+    for (node, class, on, top) in [
+        (a, "front", true, a),
+        (b, "front", true, b),
+        (b, "front", false, a),
+        (a, "front", false, b),
+        (b, "back", true, a),
+    ] {
+        step(&mut doc, |d| _ = d.set_class(node, class, on));
+        assert_eq!(doc.hit_test(10.0, 10.0), Some(top));
+    }
+}
+
 #[test]
 fn a_direction_change_moves_logical_margins_as_a_fresh_frame() {
     let html = r#"<html><head><style>

@@ -386,6 +386,8 @@ pub(crate) struct Boxes {
     free_styles: Vec<u32>,
     /// The styles last given, most recent first ([`NONE`] for none): a new box's style is looked for among them.
     recent_styles: [u32; RECENT_STYLES],
+    /// Styles in use with a nonzero `order`. Without one, reading out a grid or flex box needn't check its items.
+    pub(super) ordered_styles: usize,
     /// By box: its style in `styles`.
     style_of: Vec<u32>,
     /// How many boxes are floated or clear floats (see [`floats_matter`]). While any are, a block in another's
@@ -546,6 +548,7 @@ impl Default for Boxes {
             style_refs: Vec::new(),
             free_styles: Vec::new(),
             recent_styles: [NONE; RECENT_STYLES],
+            ordered_styles: 0,
             style_of: Vec::new(),
             floaters: 0,
             clampers: 0,
@@ -717,6 +720,7 @@ impl Boxes {
         self.style_refs.clear();
         self.free_styles.clear();
         self.recent_styles = [NONE; RECENT_STYLES];
+        self.ordered_styles = 0;
         self.style_of.clear();
         self.floaters = 0;
         self.clampers = 0;
@@ -1018,6 +1022,7 @@ impl Boxes {
                 return s;
             }
         }
+        self.ordered_styles += usize::from(style.order != 0);
         let s = match self.free_styles.pop() {
             Some(s) => {
                 self.styles[s as usize] = style;
@@ -1040,6 +1045,7 @@ impl Boxes {
         let refs = &mut self.style_refs[s as usize];
         *refs -= 1;
         if *refs == 0 {
+            self.ordered_styles -= usize::from(self.styles[s as usize].order != 0);
             self.free_styles.push(s);
         }
     }

@@ -7,6 +7,45 @@ use ruin_css::sort::Sort as _;
 pub(crate) mod phases;
 pub(crate) mod plain;
 
+impl Boxes {
+    /// Flex and grid items stack by `z-index` even when static. The inline boxes in a line of text aren't items.
+    fn items_stack(&self, node: crate::flow::NodeId) -> bool {
+        matches!(
+            self.style(node).display,
+            crate::flow::Display::Flex | crate::flow::Display::Grid | crate::flow::Display::GridLanes
+        ) && !matches!(self.kind(node), Kind::Text(_))
+    }
+
+    /// An absolutely positioned child isn't an item. For painting it has order zero.
+    fn paint_order(&self, node: crate::flow::NodeId) -> i32 {
+        let style = self.style(node);
+        if style.position.is_out_of_flow() {
+            0
+        } else {
+            style.order
+        }
+    }
+
+    /// Read each item and its descendants in order-modified document order, before lifting positioned
+    /// descendants or sorting by z-index. Keep the original slice unless a sibling actually moves.
+    fn paint_children<'a>(
+        &self,
+        kids: &'a [crate::flow::NodeId],
+        stack: bool,
+    ) -> std::borrow::Cow<'a, [crate::flow::NodeId]> {
+        if stack
+            && self.ordered_styles != 0
+            && kids.len() > 1
+            && !kids.iter().is_sorted_by_key(|&k| self.paint_order(k))
+        {
+            let mut sorted = kids.to_vec();
+            sorted.order_by_key(|&k| self.paint_order(k));
+            return std::borrow::Cow::Owned(sorted);
+        }
+        std::borrow::Cow::Borrowed(kids)
+    }
+}
+
 /// Reads the computed `ruin::flow` tree back out into page coordinates.
 pub(crate) struct Walk<'a> {
     pub(crate) boxes: &'a Boxes,
@@ -272,13 +311,8 @@ impl Walk<'_> {
     fn collect_any(&mut self, node: crate::flow::NodeId, origin: (f32, f32), holds: Holds) -> Range<u32> {
         let (flow, positioned, lifted) = (self.flow.len(), self.positioned.len(), self.lifted.len());
         let boxes = self.boxes;
-        // A flex or grid item's `z-index` counts when it isn't positioned, too. (A line of text's style is a flex
-        // container's, but its inline boxes aren't items.)
-        let items_stack = matches!(
-            boxes.style(node).display,
-            crate::flow::Display::Flex | crate::flow::Display::Grid | crate::flow::Display::GridLanes
-        ) && !matches!(boxes.kind(node), Kind::Text(_));
-        let kids = boxes.kids_of(node);
+        let items_stack = boxes.items_stack(node);
+        let kids = boxes.paint_children(boxes.kids_of(node), items_stack);
         let room = self.room_in(node);
         // What its children are placed from, and the inline boxes of a line.
         let own = self.from;
@@ -1252,6 +1286,12 @@ fn in_tree_order(
         (x, y) = (up(x), up(y));
     }
     let Some(parent) = boxes.parent(x) else { return true };
+    if boxes.ordered_styles != 0 && boxes.items_stack(parent) {
+        let (a, b) = (boxes.paint_order(x), boxes.paint_order(y));
+        if a != b {
+            return a < b;
+        }
+    }
     let kids = boxes.kids_of(parent);
     let (Some(x), Some(y)) = (find_near(kids, x, *near), find_near(kids, y, *near)) else {
         return true;

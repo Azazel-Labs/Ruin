@@ -27,6 +27,7 @@ const RULES: &[&str] = &[
     ".y { position: fixed } .c { transform: scale(2) }",
     ".c { opacity: 0.5 } .y { position: relative; z-index: 4 } .x { position: relative }",
     ".x { display: inline-block } .y { position: relative }",
+    ".grid .a { order: 2 } .grid .c { order: -1 } .bar .y { order: -1 }",
     ".b { float: left }",
     "main { overflow: hidden; height: 60px } .d { margin-bottom: 90px }",
     ".c { overflow: auto; height: 20px } .y { position: absolute; z-index: 2 }",

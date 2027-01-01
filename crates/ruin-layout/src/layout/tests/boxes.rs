@@ -321,6 +321,8 @@ fn order_places_flex_items_among_their_siblings() {
     );
     let x = |id| p.by_id(id).rect.x;
     assert_eq!([x("c"), x("a"), x("b"), x("d")], [390.0, 380.0, 370.0, 360.0]);
+    // Reversing the row doesn't reverse its paint order. Equal orders keep their source order.
+    assert_eq!(p.ids(p.result.children(p.by_id("row"))), ["c", "a", "b", "d"]);
 }
 
 /// Grid auto-placement takes items in `order`-modified document order.
@@ -334,6 +336,7 @@ fn order_places_grid_items_among_their_siblings() {
     );
     let at = |id| (p.by_id(id).rect.x, p.by_id(id).rect.y);
     assert_eq!([at("c"), at("b"), at("a")], [(0.0, 0.0), (50.0, 0.0), (0.0, 10.0)]);
+    assert_eq!(p.ids(p.result.children(p.by_id("g"))), ["c", "b", "a"]);
 }
 
 #[test]

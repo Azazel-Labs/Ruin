@@ -3371,8 +3371,6 @@ differences, not a claim of complete browser compatibility. The
   `:has()` on an element with a large subtree (`body:has(.x)`) walks that subtree each time the element is
   matched. Telling which ancestors could be anchors uses their tag, ID and classes only, so an anchor written
   with attribute or state tests alone (`[open]:has(.x)`) is restyled on any change its arguments test below it.
-- **Order:** `order` moves flex and grid items for layout only; they still paint, hit test and take focus in
-  document order, where browsers paint them in `order`-modified order (focus follows the document in both).
 - **Stacking:** a z-index box stops at a clipping ancestor rather than joining the outer context with that clip.
   `set_offset` does not create a stacking context. An outline paints after its descendants, not last in the
   whole stacking context; inline outlines ring separate fragments.
