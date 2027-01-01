@@ -27,7 +27,7 @@ pub(crate) use functions::check_light_dark;
 pub use highlight::{HighlightKind, HighlightStyle, highlight_styles};
 pub(crate) use resolve::*;
 
-use crate::hash::{FastHasher, FastMap, FastSet, SlimMap};
+use crate::hash::{FastHasher, FastMap, FastSet, Few, SlimMap};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -76,8 +76,9 @@ pub struct RuleIndex {
     functions: Arc<crate::style::function::Functions>,
     /// The host's registrations ([`RuleIndex::set_registered`]), kept through media rebuilds.
     host_properties: Arc<[Arc<crate::style::property::Registration>]>,
-    by_id: FastMap<Atom, Vec<Entry>>,
-    by_class: FastMap<Atom, Vec<Entry>>,
+    /// A name often picks just one rule, especially in a sheet of utility classes. Keep it with the name.
+    by_id: FastMap<Atom, Few<Entry>>,
+    by_class: FastMap<Atom, Few<Entry>>,
     by_tag: FastMap<Atom, Vec<Entry>>,
     by_attr: FastMap<Atom, Vec<Entry>>,
     universal: Vec<Entry>,

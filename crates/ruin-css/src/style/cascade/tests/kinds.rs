@@ -1,6 +1,27 @@
 use super::*;
 
 #[test]
+fn single_rules_stay_with_their_names_and_later_rules_keep_source_order() {
+    let d = doc(
+        "<div id='a' class='one'></div><p id='b' class='many'></p>",
+        ".one { width: 1px } #a { height: 2px }
+         .many { width: 3px } #b { height: 4px }
+         .many { width: 5px } #b { height: 6px }
+         .many { width: 7px } #b { height: 8px }",
+    );
+    assert!(d.diags.is_empty(), "{:?}", d.diags);
+    let atom = |name| d.atoms.get(name).unwrap();
+    assert!(matches!(d.index.by_class.get(&atom("one")), Some(Few::One(_))));
+    assert!(matches!(d.index.by_id.get(&atom("a")), Some(Few::One(_))));
+    assert_eq!(d.index.by_class[&atom("many")].len(), 3);
+    assert_eq!(d.index.by_id[&atom("b")].len(), 3);
+    for (id, w, h) in [("a", 1.0, 2.0), ("b", 7.0, 8.0)] {
+        assert_eq!(d.by_id(id).width, Size::Length(Length::Px(w)));
+        assert_eq!(d.by_id(id).height, Size::Length(Length::Px(h)));
+    }
+}
+
+#[test]
 fn inherited_changes_do_not_reuse_the_previous_occupants_rules() {
     let html = "<div id='parent'><p id='child'></p></div>";
     let mut d = doc(html, ".changed { color: red } p { width: 20px }");
