@@ -61,6 +61,7 @@ fn sides<In: Copy, Out: TaffyZero, T: ResolveOrZero<In, Out>>(
     relative_sides(sides, across, down, calc)
 }
 
+/// Resolve each side against its axis when at least one side needs a reference length.
 #[inline(never)]
 fn relative_sides<In: Copy, Out: TaffyZero, T: ResolveOrZero<In, Out>>(
     sides: Rect<T>,
