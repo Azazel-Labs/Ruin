@@ -297,6 +297,7 @@ pub(super) const DATA: &[Preset] = &[
         suffix: "、",
         negative: "マイナス",
         fallback: "cjk-decimal",
+        ..Preset::DEFAULT
     },
     Preset {
         name: "japanese-informal",
@@ -343,6 +344,7 @@ pub(super) const DATA: &[Preset] = &[
         suffix: "、",
         negative: "マイナス",
         fallback: "cjk-decimal",
+        ..Preset::DEFAULT
     },
     Preset {
         name: "kannada",
@@ -419,6 +421,7 @@ pub(super) const DATA: &[Preset] = &[
         suffix: ", ",
         negative: "마이너스 ",
         fallback: "cjk-decimal",
+        ..Preset::DEFAULT
     },
     Preset {
         name: "korean-hanja-formal",
@@ -465,6 +468,7 @@ pub(super) const DATA: &[Preset] = &[
         suffix: ", ",
         negative: "마이너스 ",
         fallback: "cjk-decimal",
+        ..Preset::DEFAULT
     },
     Preset {
         name: "korean-hanja-informal",
@@ -511,6 +515,7 @@ pub(super) const DATA: &[Preset] = &[
         suffix: ", ",
         negative: "마이너스 ",
         fallback: "cjk-decimal",
+        ..Preset::DEFAULT
     },
     Preset {
         name: "lao",
@@ -636,6 +641,7 @@ pub(super) const DATA: &[Preset] = &[
         negative: "负",
         suffix: "、",
         fallback: "cjk-decimal",
+        ..Preset::DEFAULT
     },
     Preset {
         name: "simp-chinese-informal",
@@ -647,6 +653,7 @@ pub(super) const DATA: &[Preset] = &[
         negative: "负",
         suffix: "、",
         fallback: "cjk-decimal",
+        ..Preset::DEFAULT
     },
     Preset {
         name: "square",
@@ -684,6 +691,7 @@ pub(super) const DATA: &[Preset] = &[
         negative: "負",
         suffix: "、",
         fallback: "cjk-decimal",
+        ..Preset::DEFAULT
     },
     Preset {
         name: "trad-chinese-informal",
@@ -695,6 +703,7 @@ pub(super) const DATA: &[Preset] = &[
         negative: "負",
         suffix: "、",
         fallback: "cjk-decimal",
+        ..Preset::DEFAULT
     },
     Preset {
         name: "upper-alpha",

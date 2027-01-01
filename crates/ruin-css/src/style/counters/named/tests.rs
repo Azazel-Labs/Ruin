@@ -161,8 +161,13 @@ fn disjoint_ranges_normalize_once_and_unresolved_content_keeps_its_shared_storag
 #[test]
 fn predefined_definitions_cover_the_standard_names_and_reuse_handles() {
     let names: Vec<_> = predefined::names().collect();
-    assert_eq!(names.len(), 55);
-    assert!(names.windows(2).all(|pair| pair[0] < pair[1]));
+    assert_eq!(names.len(), 55 + 134);
+    for set in [&names[..55], &names[55..]] {
+        assert!(set.windows(2).all(|pair| pair[0] < pair[1]));
+    }
+    for (i, name) in names.iter().enumerate() {
+        assert_eq!(predefined::place(name), Some(i));
+    }
     for name in names {
         assert_eq!(super::name(&name.to_ascii_uppercase()).as_deref(), Some(name));
         assert_eq!(Style::parse(name).unwrap().name(), Some(name));
@@ -175,6 +180,47 @@ fn predefined_definitions_cover_the_standard_names_and_reuse_handles() {
         assert!(a.format(i32::MIN).chars().count() <= 256);
         assert!(a.format(i32::MAX).chars().count() <= 256);
     }
+}
+
+#[test]
+fn ready_made_styles_keep_clusters_ranges_and_marker_punctuation() {
+    let examples = [
+        ("adlam", -12, "-\u{1e951}\u{1e952}"),
+        ("lower-oromo-qubee", 2, "aa"),
+        ("circled-decimal", 0, "\u{24ea}"),
+        ("circled-decimal", 51, "51"),
+        ("simple-lower-roman", 9, "viiii"),
+        ("simple-lower-roman", 5000, "5000"),
+        ("upper-alpha-symbolic", 27, "AA"),
+    ];
+    for (name, n, expected) in examples {
+        let got = builtin(name).unwrap().format(n);
+        assert_eq!(got, expected, "{name}");
+    }
+    assert_eq!(builtin("urdu").unwrap().suffix(), "\u{06d4} ");
+    let shan = builtin("shan").unwrap();
+    assert_eq!((shan.prefix(), shan.suffix()), ("(", ") "));
+    assert_eq!(shan.format(1), "\u{1091}");
+}
+
+#[test]
+fn page_rules_can_inherit_replace_and_fall_back_to_ready_made_styles() {
+    let (r, diags) = registry(
+        r#"
+@counter-style inherited { system: extends circled-decimal; suffix: '!' }
+@counter-style short { system: fixed; symbols: 'a'; fallback: circled-decimal }
+@counter-style adlam { system: cyclic; symbols: 'b' }
+@counter-style local { system: extends adlam }
+"#,
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+    assert_eq!(style(&r, "inherited").format(0), "\u{24ea}");
+    assert_eq!(style(&r, "inherited").suffix(), "!");
+    assert_eq!(style(&r, "short").format(2), "\u{2461}");
+    assert_eq!(style(&r, "local").format(3), "b");
+    assert_eq!(style(&r, "adlam").format(3), "b");
+    assert_eq!(style(&r, "simple-lower-roman").format(9), "viiii");
+    assert_eq!(builtin("adlam").unwrap().format(3), "\u{1e953}");
 }
 
 #[test]

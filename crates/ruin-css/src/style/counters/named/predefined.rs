@@ -4,9 +4,12 @@ use crate::hash::Names;
 use std::sync::{LazyLock, OnceLock};
 mod complex;
 mod data;
+mod ready;
 pub(super) use complex::{chinese, ethiopic};
 
 enum PresetSystem {
+    /// A space-separated alphabet. Keep even long alphabets in one string until the style is used.
+    Sequence(SymbolsSystem, i32, &'static str),
     Numeric(&'static [&'static str]),
     Alphabetic(&'static [&'static str]),
     Cyclic(&'static [&'static str]),
@@ -15,13 +18,17 @@ enum PresetSystem {
     Extends(&'static str),
     LeadingZero,
     Disclosure(bool),
-    Chinese { traditional: bool, formal: bool },
+    Chinese {
+        traditional: bool,
+        formal: bool,
+    },
     Ethiopic,
 }
 struct Preset {
     name: &'static str,
     system: PresetSystem,
     range: Option<(i32, i32)>,
+    prefix: &'static str,
     negative: &'static str,
     suffix: &'static str,
     fallback: &'static str,
@@ -31,6 +38,7 @@ impl Preset {
         name: "",
         system: PresetSystem::LeadingZero,
         range: None,
+        prefix: "",
         negative: "-",
         suffix: ". ",
         fallback: "decimal",
@@ -52,6 +60,10 @@ impl Preset {
                     1,
                 )
             }
+            Sequence(system, first, text) => {
+                d.symbols = Some(text.split(' ').map(Arc::from).collect());
+                System::Symbols(system, first)
+            }
             Additive(s) => {
                 d.additive = Some(s.iter().map(|&(n, s)| (n, Arc::from(s))).collect());
                 System::Additive
@@ -64,6 +76,9 @@ impl Preset {
         };
         // Alias rules inherit their parent's descriptors, just like authored extends rules.
         if !matches!(self.system, Extends(_)) {
+            if !self.prefix.is_empty() {
+                d.prefix = Some(self.prefix.into());
+            }
             d.negative = Some((self.negative.into(), "".into()));
             d.suffix = Some(self.suffix.into());
             d.fallback = Some(self.fallback.into());
@@ -81,17 +96,26 @@ pub(super) fn place(name: &str) -> Option<usize> {
         let mut names = [""; COUNT];
         let mut i = 0;
         while i < COUNT {
-            names[i] = data::DATA[i].name;
+            names[i] = preset(i).name;
             i += 1;
         }
         names
     };
-    static INDEX: Names<128> = Names::new(&NAMES);
-    INDEX.find(name, |i| data::DATA[i].name)
+    static INDEX: Names<512> = Names::new(&NAMES);
+    INDEX.find(name, |i| preset(i).name)
 }
-pub(super) const COUNT: usize = data::DATA.len();
+pub(super) const COUNT: usize = data::DATA.len() + ready::DATA.len();
 
-/// All of them, for a page that adds some of its own.
+const fn preset(i: usize) -> &'static Preset {
+    if i < data::DATA.len() {
+        &data::DATA[i]
+    } else {
+        &ready::DATA[i - data::DATA.len()]
+    }
+}
+
+/// The core set includes aliases and fallbacks that page rules can override. Ready-made
+/// styles are independent and fall back only to decimal, so leave them shared and lazy.
 pub(super) fn descriptors() -> &'static [(Arc<str>, Descriptors)] {
     static DATA: LazyLock<Vec<(Arc<str>, Descriptors)>> =
         LazyLock::new(|| data::DATA.iter().map(|p| (p.name.into(), p.descriptors())).collect());
@@ -101,7 +125,7 @@ pub(super) fn descriptors() -> &'static [(Arc<str>, Descriptors)] {
 pub(super) fn definition(at: usize) -> &'static Definition {
     static MADE: [OnceLock<Box<Definition>>; COUNT] = [const { OnceLock::new() }; COUNT];
     MADE[at].get_or_init(|| {
-        let own = data::DATA[at].descriptors();
+        let own = preset(at).descriptors();
         let System::Extends(parent) = &own.system else {
             return Box::new(Definition::initial(&own));
         };
@@ -124,5 +148,5 @@ pub(super) fn style(name: &str, rtl: bool) -> Option<Style> {
 
 #[cfg(test)]
 pub(super) fn names() -> impl Iterator<Item = &'static str> {
-    data::DATA.iter().map(|p| p.name)
+    data::DATA.iter().chain(ready::DATA).map(|p| p.name)
 }

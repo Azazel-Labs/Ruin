@@ -475,9 +475,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `counter-reset`, `counter-increment`, `counter-set`, `counter()` and `counters()` support scoped numbering,
   including reversed starts and built-in decimal/alphabetic/Roman styles, all five
   string `symbols()` systems and named `@counter-style` rules with additive systems,
-  `extends`, ranges, fallback, signs and marker punctuation, plus all 55 published predefined numbering names.
+  `extends`, ranges, fallback, signs and marker punctuation, plus all 55 published predefined numbering names
+  and 134 additional ready-made styles including Adlam, Urdu and circled numbers.
   [Predefined styles](predefined-counters.md) lists supported languages, ranges and browser differences.
-  `pad: 3 "0"` fills a number up to three characters. Speech and newer draft styles remain missing. See
+  `pad: 3 "0"` fills a number up to three characters. Speech and some newer draft styles remain missing. See
   [counters](counters.md).
 - **Carousels, tabs and menus without code:** a scroll container (`overflow: auto` or `scroll`) gets buttons and
   markers from its style. `::scroll-button(up | right | down | left)`, the logical `block-start`, `block-end`,

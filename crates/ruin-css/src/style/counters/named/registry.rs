@@ -133,9 +133,10 @@ impl Registry {
             }
         }
         let target = |name: &Arc<str>| {
-            names
-                .get(name)
-                .map_or_else(|| Target::Builtin(Style::Decimal), |&id| Target::Named(id))
+            names.get(name).map_or_else(
+                || Target::Builtin(predefined::style(name, false).unwrap_or(Style::Decimal)),
+                |&id| Target::Named(id),
+            )
         };
         let mut ready: Vec<Option<Definition>> = vec![None; descriptors.len()];
         let mut positions = vec![usize::MAX; descriptors.len()];
@@ -161,10 +162,11 @@ impl Registry {
                 positions[at] = path.len();
                 path.push(at);
                 match &descriptors[at].system {
-                    System::Extends(name) => match target(name) {
-                        Target::Named(next) => at = next,
-                        Target::Builtin(_) => {
-                            let mut d = Definition::decimal();
+                    System::Extends(name) => match names.get(name) {
+                        Some(&next) => at = next,
+                        None => {
+                            let mut d = predefined::place(name)
+                                .map_or_else(Definition::decimal, |i| predefined::definition(i).clone());
                             d.apply(descriptors[at]);
                             ready[at] = Some(d);
                             break;
@@ -184,9 +186,7 @@ impl Registry {
                 let System::Extends(name) = &descriptors[id].system else {
                     unreachable!()
                 };
-                let Target::Named(parent) = target(name) else {
-                    unreachable!()
-                };
+                let parent = names[name];
                 let mut d = ready[parent].as_ref().unwrap().clone();
                 d.apply(descriptors[id]);
                 ready[id] = Some(d);
@@ -203,7 +203,9 @@ impl Registry {
         })
     }
     pub(super) fn style(self: &Arc<Self>, name: &str, rtl: bool) -> Option<Style> {
-        self.place(name).map(|id| self.style_at(id, name, rtl))
+        self.place(name)
+            .map(|id| self.style_at(id, name, rtl))
+            .or_else(|| predefined::style(name, rtl))
     }
     pub(super) fn style_at(self: &Arc<Self>, id: usize, name: &str, rtl: bool) -> Style {
         Style::Custom(Arc::new(Resolved {
@@ -242,8 +244,15 @@ impl Registry {
     }
     fn needs_resolution(self: &Arc<Self>, style: &Style, rtl: bool) -> bool {
         match style {
-            Style::Custom(resolved) => !Arc::ptr_eq(self, &resolved.registry) || rtl != resolved.rtl,
-            _ => style.name().is_some_and(|name| self.place(name).is_some()),
+            Style::Custom(resolved) => {
+                rtl != resolved.rtl
+                    || (!Arc::ptr_eq(self, &resolved.registry)
+                        && (!Arc::ptr_eq(&resolved.registry, predefined::registry())
+                            || self.place(&resolved.name).is_some()))
+            }
+            _ => style.name().is_some_and(|name| {
+                self.place(name).is_some() || matches!(**self, Registry::Page(_)) && predefined::contains(name)
+            }),
         }
     }
     pub(crate) fn compute(self: &Arc<Self>, style: &mut crate::style::ComputedStyle) {

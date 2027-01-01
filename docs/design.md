@@ -3161,7 +3161,7 @@ name, is the render core that knows no GPU API, with its shaders in WGSL and HLS
 |---|---|
 | Controls (G6) | Date and time inputs, `fieldset`, and touch gestures that select a range of a list. [Tool controls and flavors](#tool-controls-and-flavors) lists the missing widgets. |
 | Bindings (G7) | Nested lists in record fields require structured data. A flat `Model::list` or C value table only supplies scalar fields ([binding.md](binding.md)). |
-| Generated content (G13) | Animation of `content`, `quotes` and the counter properties. Counter styles lack `speak-as`, image symbols and the names newer than Counter Styles 3's 55. |
+| Generated content (G13) | Animation of `content`, `quotes` and the counter properties. The 55 published and 134 additional ready-made counter styles lack `speak-as` and image symbols. See [predefined counters](predefined-counters.md) for draft limits. |
 | Conditional rules (G16) | `style()` and `scroll-state()` container queries. |
 | Selectors (G17) | Column combinators. |
 | Animation (G18) | `list-style-image` doesn't animate. Animating a box from its old place to its new one (FLIP) is a proposal. |

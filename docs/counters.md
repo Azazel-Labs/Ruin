@@ -86,6 +86,7 @@ check the draft algorithm and live/fresh equality independently of the Chrome or
 
 Ruin supports the 55 predefined names in the published Counter Styles Level 3 specification,
 including Arabic/Indic digits, Armenian, Georgian, Hebrew, Japanese, Korean, Chinese and Ethiopic numbering.
+Another 134 ready-made styles work the same way, including through author overrides and `extends`.
 See [predefined counter styles](predefined-counters.md) for the complete names, ranges and browser differences.
 `none` suppresses a representation. Representations omit marker prefixes/suffixes; put punctuation in the
 content string. Decimal-leading-zero counts the minus sign toward its two-character width: -5 stays -5,
@@ -137,8 +138,7 @@ while retaining their name in the computed style. Authors may redefine the suppo
 except the protected decimal and bullet names. Aliases such as `lower-alpha` and `lower-latin` can be
 redefined separately. Predefined aliases and fallback references participate in the same definition
 graph; replacing a referenced style updates its dependents. Chrome keeps some built-in references pinned
-to their original definitions; the [override capture](../crates/ruin/src/document/tests/data/predefined-override-browser.tsv) records that difference. Unregistered names use the standard decimal fallback. Newer draft names and the broader ready-made
-style collection aren't built in.
+to their original definitions; the [override capture](../crates/ruin/src/document/tests/data/predefined-override-browser.tsv) records that difference. Unregistered names use the standard decimal fallback. The newer short CJK names remain unsupported.
 
 Definitions follow origin, layer and source order, including active media/supports groups and style/link
 media conditions. A winning rule replaces the entire earlier rule. Invalid descriptors preserve the last
