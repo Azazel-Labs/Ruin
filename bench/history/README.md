@@ -231,7 +231,8 @@ timed stages have none, and releases from before `Document::update_timings` have
     `key` and `label`, or null with no device), as in [One history per hardware setup](#one-history-per-hardware-setup);
   - `libraries`: the versions of egui, Dear ImGui, wgpu and Glyphux the bench was built with;
   - `prepare`: per scene and library, the median of three rounds' medians and p99s (µs), each round's median,
-    allocations and bytes per frame, and memory held and at peak; `ratios` of Ruin's median to each other
+    allocations and bytes per frame, memory held, and the overall peak. Where measured, `starting` and
+    `running` split the peak by phase (see below). Also `ratios` of Ruin's median to each other
     library's; `unavailable`, each scene and library this version can't run, with `why`; and `adapted` on a
     scene it ran another way;
   - `software`: per scale (`1x`, `2x`), the adapter (`environment`, with the device's fields), `devices` (which
@@ -269,6 +270,10 @@ timed stages have none, and releases from before `Document::update_timings` have
   how much a given run's machine moved.
 - **Allocations** and **memory held** are counted, not timed, so they're exact and don't depend on the machine
   (memory held depends on the platform's allocator).
+- **Peak memory** includes renderer creation. For Ruin, `starting` counts the most heap bytes held while
+  making the renderer. Shader compiles overlap differently from run to run. `running` counts the most held
+  from then on, including the renderer, opening the page and updating it. Both use the same starting point,
+  so the larger of the two is `peak`. With no separate renderer setup, `starting` is zero.
 - **Harness changes** reset the comparison. When the harness `tree` changes between two versions, or the
   versions of the libraries compared (or of wgpu, which both sides use), the page marks the boundary with a
   dashed line: numbers on either side may differ because the test changed.
