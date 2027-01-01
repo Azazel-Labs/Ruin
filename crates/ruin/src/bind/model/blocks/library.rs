@@ -19,6 +19,13 @@ pub struct ComponentEvent {
 pub struct ComponentInfo {
     /// Names read from outside the component, excluding local loop names.
     pub inputs: Vec<String>,
+    /// Inputs read at least once without a fallback.
+    pub required: Vec<String>,
+    /// Inputs for which every read supplies a fallback.
+    pub optional: Vec<String>,
+    /// Input names and the fallback expressions as written, including quotes.
+    /// Different uses of a name can have different defaults.
+    pub defaults: Vec<(String, String)>,
     /// Inputs used by controls that can write back.
     pub editable: Vec<String>,
     /// Slot names. The empty string denotes the default slot.
@@ -179,11 +186,23 @@ impl ComponentLibrary {
             return Err(errors);
         }
         let mut info = instance.inspecting.as_ref().expect("inspection").take();
-        info.inputs = model.shared.read.take().into_iter().collect();
+        for (name, reads) in model.shared.read.take() {
+            info.inputs.push(name.clone());
+            info.defaults
+                .extend(reads.defaults.into_iter().map(|text| (name.clone(), text)));
+            if reads.required {
+                info.required.push(name);
+            } else {
+                info.optional.push(name);
+            }
+        }
+        info.defaults.sort_unstable();
         info.editable = editable.into_iter().collect();
         info.events = instance.emitted().into_iter().collect();
         for list in [
             &mut info.inputs,
+            &mut info.required,
+            &mut info.optional,
             &mut info.editable,
             &mut info.slots,
             &mut info.events,

@@ -148,6 +148,72 @@ fn a_forwarded_binding_edits_the_callers_number_and_keeps_the_control() {
 }
 
 #[test]
+fn inline_defaults_only_replace_absent_or_null_values() {
+    let mut doc = open(
+        r#"<template name="player-card"><b>{player.name}</b><i>{title ?? 'Adventurer'}</i>{if showHealth ?? true}<em>Health</em>{/if}<button>{buttonLabel ?? 'Inspect'}</button></template><player-card id="first" player="{hero}"/><player-card id="other" player="{hero}" title="{caption}" showHealth="{false}" buttonLabel=""/>"#,
+    );
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let mut binds = Bindings::new();
+    let model = Model::new(&binds);
+    let caption = binds.var(Data::Null);
+    model
+        .data("hero", &binds.var(Data::map([("name", "Ada".into())])))
+        .data("caption", &caption);
+    bind(&model, &mut binds, &mut doc);
+    let first = doc.element_by_id("first").unwrap();
+    let other = doc.element_by_id("other").unwrap();
+    assert_eq!(doc.text_content(first), "AdaAdventurerHealthInspect");
+    assert_eq!(doc.text_content(other), "AdaAdventurer");
+    doc.update(viewport());
+    for (value, text) in [
+        (0.into(), "Ada0"),
+        (false.into(), "Adafalse"),
+        ("".into(), "Ada"),
+        (Data::Null, "AdaAdventurer"),
+    ] {
+        caption.set(value);
+        binds.flush(&mut doc);
+        assert_eq!(doc.text_content(other), text);
+    }
+    assert_eq!(model.take_problems(), vec![]);
+    assert_fresh(
+        &mut doc,
+        "<player-card id='first'><b>Ada</b><i>Adventurer</i><em>Health</em><button>Inspect</button></player-card><player-card id='other'><b>Ada</b><i>Adventurer</i><button></button></player-card>",
+    );
+}
+
+#[test]
+fn defaults_are_lazy_and_follow_late_values_and_row_fields() {
+    let mut doc = open("<main id='out'>{nickname ?? backup ?? get()}|{for row in rows}{row.label ?? '-'}{/for}</main>");
+    let mut binds = Bindings::new();
+    let model = Model::new(&binds);
+    let calls = Rc::new(Cell::new(0));
+    let counter = calls.clone();
+    let rows = Data::List(vec![
+        Data::map([("label", Data::Null)]),
+        Data::map([("label", "".into())]),
+        Data::map([("label", 0.into())]),
+        Data::Map(vec![]),
+    ]);
+    model.data("rows", &binds.var(rows)).function("get", move || {
+        counter.set(counter.get() + 1);
+        "fallback".to_owned()
+    });
+    bind(&model, &mut binds, &mut doc);
+    let out = doc.element_by_id("out").unwrap();
+    assert_eq!(doc.text_content(out), "fallback|-0-");
+    model.data("backup", &binds.var("B".into()));
+    binds.flush(&mut doc);
+    assert_eq!(doc.text_content(out), "B|-0-");
+    model.data("nickname", &binds.var("".into()));
+    model.function_changed("get");
+    binds.flush(&mut doc);
+    assert_eq!(doc.text_content(out), "|-0-");
+    assert_eq!(calls.get(), 1);
+    assert!(model.take_problems().is_empty());
+}
+
+#[test]
 fn mistakes_are_reported_where_they_were_written() {
     for (html, expected) in [
         ("<x-missing/>", "unknown component"),

@@ -51,6 +51,11 @@ impl Data {
         })
     }
 
+    pub(super) fn present(&self, field: Option<&str>) -> Option<Value> {
+        let value = field.map_or(Some(self), |path| self.at(path))?;
+        (!matches!(value, Data::Null)).then(|| value.shown())
+    }
+
     pub(super) fn writable(&self, path: Option<&str>) -> bool {
         let d = path.map_or(Some(self), |p| self.at(p));
         matches!(d, Some(Data::Null | Data::Bool(_) | Data::Num(_) | Data::Str(_)))
@@ -133,15 +138,11 @@ impl List for Var<Data> {
         })
     }
 
-    fn item(&self, i: usize, field: Option<&str>) -> Value {
+    fn item(&self, i: usize, field: Option<&str>) -> Option<Value> {
         self.with(|d| match d {
-            Data::List(l) => l.get(i).and_then(|r| match field {
-                Some(f) => r.field(f),
-                None => Some(r.value()),
-            }),
+            Data::List(l) => l.get(i)?.present(field),
             _ => None,
         })
-        .unwrap_or_else(|| Value::from(""))
     }
 
     fn data(&self, i: usize, field: Option<&str>) -> Data {

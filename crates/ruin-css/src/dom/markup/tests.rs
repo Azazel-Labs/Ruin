@@ -251,6 +251,21 @@ fn tells_every_use_of_a_name() {
 }
 
 #[test]
+fn component_inputs_keep_their_case_and_html_attributes_still_fold() {
+    let (m, atoms) = parse_str("<x-card showHealth='{false}' bind:displayName='{name}' CLASS='a'/>");
+    assert_eq!(codes(&m), ["uppercase-name"]);
+    let host = m
+        .tree
+        .descendants(m.tree.root())
+        .find_map(|n| m.tree.element(n).filter(|e| atoms.name(e.tag) == "x-card"))
+        .unwrap();
+    assert_eq!(
+        host.attrs.iter().map(|a| atoms.name(a.name)).collect::<Vec<_>>(),
+        ["showHealth", "bind:displayName", "class"]
+    );
+}
+
+#[test]
 fn warns_but_reads_sloppy_markup() {
     let (m, atoms) = parse_str("<DIV class=a>x &foo; &amp</DIV>");
     assert_eq!(shape(&m, &atoms), r#"(div("x &foo; &amp"))"#);

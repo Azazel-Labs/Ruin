@@ -746,6 +746,7 @@ impl<T: Game> PageOf<T> {
                         typed: None,
                     });
                 }
+                Err(_) if self.model.is_optional(&u.name) => {}
                 Err(wrong) => {
                     self.problems.push(format!("{place}`{}`: {wrong}", u.name));
                     // Nothing's shown there, and it's said once.

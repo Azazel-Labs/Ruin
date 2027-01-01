@@ -166,6 +166,11 @@ can supply some of those names itself. A loop's item and index stay local. `edit
 connected to controls. `slots` uses `""` for the default slot. `events` includes forwarded actions and
 `payloads` lists the ones that can carry a value.
 
+The `required` and `optional` lists distinguish names read directly from names always guarded
+by `??`. `defaults` pairs the input name with each distinct fallback expression as written.
+For example, `{title ?? 'Adventurer'}` contributes `("title", "'Adventurer'")`. The editor
+can show these defaults without running application code.
+
 An editor can keep the result until definitions change. The Rune example uses it to check call sites
 on screens that haven't opened yet. Mounting still checks actual values and which slots are filled.
 

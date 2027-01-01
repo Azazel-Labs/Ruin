@@ -272,7 +272,7 @@ fn substitute(e: &mut Expr, props: &HashMap<String, Input>, remaining: &mut usiz
         }
         Expr::Lit(_) => {}
         Expr::Not(a) | Expr::Neg(a) => sub(a)?,
-        Expr::Bin(_, a, b) => {
+        Expr::Bin(_, a, b) | Expr::Fallback(a, b, _) => {
             sub(a)?;
             sub(b)?;
         }

@@ -87,16 +87,16 @@ fn parse(src: &str) -> Result<Expr, expr::ParseError> {
 struct Names;
 
 impl expr::Names for Names {
-    fn value(&self, name: &expr::Name, field: Option<&str>) -> Value {
+    fn value(&self, name: &expr::Name, field: Option<&str>) -> Option<Value> {
         match (&**name, field) {
-            ("score", None) => Value::Num(250.0),
-            ("item", Some("name")) => Value::from("Ada"),
-            _ => Value::from(""),
+            ("score", None) => Some(Value::Num(250.0)),
+            ("item", Some("name")) => Some(Value::from("Ada")),
+            _ => None,
         }
     }
 
     fn data(&self, name: &expr::Name, field: Option<&str>) -> Data {
-        self.value(name, field).into()
+        self.value(name, field).map_or(Data::Null, Data::from)
     }
 
     fn call(&self, name: &str, site: u32, args: Vec<Data>, _: &[Expr]) -> Value {
@@ -116,6 +116,13 @@ impl expr::Names for Names {
 #[test]
 fn expressions_read_names_and_work_out_values() {
     assert_eq!(eval("1 + 2 * 3"), "7");
+    assert_eq!(eval("missing ?? other ?? 1 + 2 * 3"), "7");
+    assert_eq!(eval("missing ?? false ? 'yes' : 'no'"), "no");
+    assert_eq!(eval("false ?? true"), "false");
+    assert_eq!(eval("0 ?? 5"), "0");
+    assert_eq!(eval("'' ?? 'other'"), "");
+    assert_eq!(eval("'??' ?? 'x'"), "??");
+    assert!(parse("title ??").is_err());
     assert_eq!(eval("(1 + 2) * 3"), "9");
     assert_eq!(eval("score / 100"), "2.5");
     assert_eq!(eval("'Hi ' + item.name + '!'"), "Hi Ada!");

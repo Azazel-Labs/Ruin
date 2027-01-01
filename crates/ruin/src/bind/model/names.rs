@@ -11,7 +11,7 @@ use crate::bind::Var;
 pub(super) type Slot = u32;
 
 /// Reads a record's field (`None`: the record itself).
-type Field = dyn Fn(Option<&str>) -> Value;
+type Field = dyn Fn(Option<&str>) -> Option<Value>;
 
 #[derive(Clone)]
 pub(super) enum Source {

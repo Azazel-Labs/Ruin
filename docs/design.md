@@ -847,6 +847,10 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 
 On a [bound page](binding.md), `{expr}` supplies text and attribute values. `{if …}` chooses siblings and
 `{for …}` repeats them. `class:`, `style:` and `on:` bind individual classes, CSS properties and events.
+An expression can supply an inline default with `title ?? 'Adventurer'`. Only absence or null evaluates
+the fallback. Even one direct read without a fallback makes an input required. For custom component
+input identifiers starting with a lowercase letter, Ruin retains mixed case such as `showHealth`.
+This differs from HTML attribute name folding. Ordinary HTML attributes retain the existing rules.
 A named `<template>` defines a component for that page. Binding removes the definition and expands each
 instance into ordinary children in the same tree. There is no separate shadow tree or browser template API.
 Default and named slots take direct children from the caller, retaining the caller's loop variables and

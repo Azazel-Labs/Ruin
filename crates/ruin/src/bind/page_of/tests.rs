@@ -532,6 +532,13 @@ fn a_map_is_a_list_of_its_entries() {
 }
 
 #[test]
+fn a_default_does_not_require_a_field_on_the_game() {
+    let mut page = Page::new("<template name='x-label'>{prefix ?? 'Player'} {name}</template><x-label id='label'/>");
+    assert_eq!(page.text("label"), "Player Ada");
+    assert!(page.bound.take_problems().is_empty());
+}
+
+#[test]
 fn a_component_only_writes_the_edited_nested_field() {
     #[derive(Bind)]
     struct GameState {

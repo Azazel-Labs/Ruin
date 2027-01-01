@@ -199,6 +199,32 @@ pub fn view(game, ui) {
 }
 
 #[test]
+fn optional_inputs_use_defaults_without_replacing_false_zero_or_empty_text() {
+    let mut files = components(
+        "defaults",
+        r#"
+pub fn state() { #{} }
+pub fn view(game, ui) {
+    <>
+        <x-card />
+        <x-card title="" level={0} showHealth={false} />
+        <x-card title={()} level={3} />
+    </>
+}
+"#,
+    );
+    files.save("components.html",r#"<template name="x-card"><b>[{title ?? 'Hero'}] level {level ?? 1}</b>{if showHealth ?? true}<p>Visible</p>{/if}</template>"#);
+    let p = files.open();
+    assert_eq!(p.ui.problems(), "");
+    assert!(
+        p.has("[Hero] level 1") && p.has("[] level 0") && p.has("[Hero] level 3"),
+        "{}",
+        p.page.snapshot()
+    );
+    assert_eq!(p.page.snapshot().matches("Visible").count(), 2);
+}
+
+#[test]
 fn a_misspelled_event_is_caught_before_the_screen_mounts() {
     let main = r#"
 pub fn state() { #{ open: false } }

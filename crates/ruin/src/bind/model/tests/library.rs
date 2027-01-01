@@ -94,6 +94,49 @@ fn inspection_reports_bad_definitions_at_their_source() {
 }
 
 #[test]
+fn introspection_and_shared_templates_agree_about_omitted_inputs() {
+    let mut doc = open(
+        r#"<template name="x-card"><b>{title ?? 'Hero'}</b>{if visible ?? true}{player.name}{/if}<button on:activated="{emit('pick', selection ?? player)}">Pick</button></template><main></main>"#,
+    );
+    let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    let info = library.describe(&doc, "x-card").unwrap();
+    assert_eq!(info.required, ["player"]);
+    assert_eq!(info.optional, ["selection", "title", "visible"]);
+    assert_eq!(
+        info.defaults,
+        [
+            ("selection".into(), "player".into()),
+            ("title".into(), "'Hero'".into()),
+            ("visible".into(), "true".into())
+        ]
+    );
+    let main = find(&doc, doc.tree().root(), "main");
+    for name in ["Ada", "Ben"] {
+        let host = doc.create_element(main, None, "x-card", &[]).unwrap();
+        let player = Data::map([("name", name.into())]);
+        let inputs = [("player", player.clone())];
+        library.show(&mut doc, host, &inputs).unwrap();
+        let button = find(&doc, host, "button");
+        assert_eq!(doc.text_content(host), format!("Hero{name}Pick"));
+        let event = Event::new(User::FIRST, button, EventKind::Activated);
+        assert_eq!(
+            library.take_events_with_payload(&doc, &[event])[0].1,
+            Some(player.clone())
+        );
+        library
+            .show(
+                &mut doc,
+                host,
+                &[("player", player), ("title", "".into()), ("visible", false.into())],
+            )
+            .unwrap();
+        assert_eq!(doc.text_content(host), "Pick");
+        library.show(&mut doc, host, &inputs).unwrap();
+        assert_eq!(find(&doc, host, "button"), button);
+    }
+}
+
+#[test]
 fn a_cached_binding_still_checks_the_nested_target() {
     let mut doc = open(
         "<template name='x-field'><input value='{value}'></template><template name='x-settings'><x-field bind:value='{settings.name}'/></template><main></main>",

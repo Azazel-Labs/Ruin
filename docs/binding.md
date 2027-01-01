@@ -416,6 +416,33 @@ even inside a loop that uses the same name. The component can still read values 
 An unrecognized attribute that the component doesn't read is an error. Check its spelling, or use
 `data-*` for your own data. Ordinary HTML attributes such as `id` and `class` stay on the component.
 
+### Inline defaults
+
+```html
+<template name="player-card">
+  <h2>{player.name}</h2>
+  <span>{title ?? 'Adventurer'}</span>
+  {if showHealth ?? true}<span>{player.health} HP</span>{/if}
+  <button on:activated="{emit('inspect', player.id)}">{buttonLabel ?? 'Inspect'}</button>
+</template>
+
+<player-card player="{hero}" />
+<player-card player="{hero}" title="Champion" showHealth="{false}" />
+```
+
+The first card shows the default title and health. The second hides health. Both offer an Inspect
+button. Input names such as `showHealth` keep their case on a component. Use `"{false}"` to pass a
+boolean. The literal attribute `"false"` is text.
+
+`??` uses the right side only when the left side is missing or null. It preserves zero, false and
+empty text. The operator works in any binding expression, including a field such as
+`{player.nickname ?? player.name}`. It binds more loosely than `||` and more tightly than
+`? … : …`. Chain alternatives with `{nickname ?? title ?? 'Guest'}`.
+
+Each default belongs to that expression. A name used only with defaults is optional. A single
+unguarded read makes the name required. Here `player` is required and `title`, `showHealth`
+and `buttonLabel` are optional. No separate declaration is needed.
+
 ### Editing a component input
 
 ```html

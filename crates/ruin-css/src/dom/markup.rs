@@ -691,7 +691,20 @@ impl<'a> Parser<'a> {
         if end == start {
             return false;
         }
-        let name = self.lowercase_name(start, end, "attribute name");
+        // A component input is an identifier in the binding language. Keep
+        // its spelling (showHealth), while ordinary HTML names still fold.
+        let raw = &self.text[start..end];
+        let input = raw.strip_prefix("bind:").unwrap_or(raw);
+        let name = if raw.bytes().any(|c| c.is_ascii_uppercase())
+            && is_custom_element_name(tag)
+            && input.starts_with(|c: char| c.is_ascii_lowercase())
+            && input.chars().all(|c| c.is_alphanumeric() || c == '_')
+            && !is_known_attribute(&raw.to_ascii_lowercase())
+        {
+            Cow::Borrowed(raw)
+        } else {
+            self.lowercase_name(start, end, "attribute name")
+        };
         let name_span = Span::new(start, end);
         self.pos = end;
         self.skip_ws();

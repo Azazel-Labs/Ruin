@@ -421,6 +421,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `{for item in items}…{/for}` for lists. A [component template](binding.md#component-templates)
   such as `<template name="player-card">` gives a custom tag its children. [Slots and component events](binding.md#slots-and-component-events)
   let a caller fill `<slot>` and `<slot name="title">` and handle `emit('equip', item.id)` with `on:equip="{equip($event)}"`.
+  Write `{title ?? 'Adventurer'}` for an [optional input](binding.md#inline-defaults) with an inline default.
   A component with an editable input can [write a field back](binding.md#editing-a-component-input)
   through `bind:value="{settings.volume}"`.
   Editors and front ends can [inspect these names before mounting](front-ends.md#inspecting-components-before-mounting).

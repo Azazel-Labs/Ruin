@@ -1,7 +1,6 @@
 //! Only the chosen arm and current rows have live nodes. A retained branch
 //! keeps its inputs, focus, and function results across changes to its values.
 use super::*;
-use crate::bind::Record;
 use crate::reconcile::Reconciler;
 
 impl Region {
@@ -520,8 +519,8 @@ impl List for Items {
     fn stamp(&self) -> (u32, u64) {
         (0, 0)
     }
-    fn item(&self, i: usize, field: Option<&str>) -> Value {
-        self.data(i, field).value()
+    fn item(&self, i: usize, field: Option<&str>) -> Option<Value> {
+        self.0.get(i)?.present(field)
     }
     fn data(&self, i: usize, field: Option<&str>) -> Data {
         let Some(d) = self.0.get(i) else { return Data::Null };

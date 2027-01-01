@@ -265,7 +265,7 @@ impl Record for bool {
 ///
 /// Expressions read names and their fields (`score`, `item.name`), numbers, strings in quotes, `true` and
 /// `false`; they have `!` and `-`, `*`, `/`, `%`, `+` (which joins text), `-`, comparisons, `&&`, `||`,
-/// `a ? b : c` and parentheses, and the functions `t(key, name: value, ...)` (a translation),
+/// `name ?? 'default'` for absent or null values, `a ? b : c` and parentheses, and the functions `t(key, name: value, ...)` (a translation),
 /// `t_attr(key, attribute, name: value, ...)` (a message attribute), `fixed(x, digits)` and `round(x)`. The app adds
 /// functions of its own, `money(gold)`, with [`Model::function`].
 /// Translation arguments are named and typed; quoted names can include hyphens. Duplicate names and
@@ -296,7 +296,7 @@ struct Shared {
     /// Written when a name is added, so that bindings that didn't find theirs run again.
     added: Var<u64>,
     /// The names the markup bound so far reads.
-    read: RefCell<HashSet<String>>,
+    read: RefCell<HashMap<String, Reads>>,
     /// Every use of a name, while [`Model::uses`] reads markup for them.
     uses: RefCell<Option<Vec<Use>>>,
     /// Only hosts that need to copy edits out of Data opt in.
@@ -351,7 +351,25 @@ type Translate = dyn Fn(Translation<'_>) -> Option<String>;
 /// The most problems kept for a host that doesn't take them, and the most different ones told in all.
 const PROBLEMS: usize = 256;
 
+#[derive(Default)]
+struct Reads {
+    required: bool,
+    defaults: Vec<String>,
+}
+
 impl Shared {
+    fn record_read(&self, name: &str, default: Option<&str>) {
+        let mut names = self.read.borrow_mut();
+        let reads = names.entry(name.to_owned()).or_default();
+        if let Some(text) = default {
+            if !reads.defaults.iter().any(|s| s == text) {
+                reads.defaults.push(text.to_owned());
+            }
+        } else {
+            reads.required = true;
+        }
+    }
+
     /// Reports something wrong while a binding ran, unless it was told before.
     fn problem(&self, node: NodeId, message: String) {
         let mut told = self.told.borrow_mut();
@@ -397,14 +415,14 @@ impl Shared {
 /// A list's records, read for markup.
 trait List {
     fn len(&self) -> usize;
-    fn item(&self, i: usize, field: Option<&str>) -> Value;
+    fn item(&self, i: usize, field: Option<&str>) -> Option<Value>;
 
     /// Another for a list that has changed, and for another list.
     fn stamp(&self) -> (u32, u64);
 
     /// The same, with a list or a record whole.
     fn data(&self, i: usize, field: Option<&str>) -> Data {
-        self.item(i, field).into()
+        self.item(i, field).map_or(Data::Null, Data::from)
     }
 }
 
@@ -417,14 +435,12 @@ impl<T: Record> List for Var<Vec<T>> {
         self.with(Vec::len)
     }
 
-    fn item(&self, i: usize, field: Option<&str>) -> Value {
+    fn item(&self, i: usize, field: Option<&str>) -> Option<Value> {
         self.with(|v| {
-            v.get(i)
-                .and_then(|r| match field {
-                    Some(f) => r.field(f),
-                    None => Some(r.value()),
-                })
-                .unwrap_or_else(|| Value::Str("".into()))
+            v.get(i).and_then(|r| match field {
+                Some(f) => r.field(f),
+                None => Some(r.value()),
+            })
         })
     }
 }
@@ -552,7 +568,12 @@ impl Model {
     /// Whether markup bound by this model reads `name`: a host with values that take work to get, or a script's to
     /// convert, can pass over those nothing shows.
     pub fn is_read(&self, name: &str) -> bool {
-        self.shared.read.borrow().contains(name)
+        self.shared.read.borrow().contains_key(name)
+    }
+
+    /// Whether every use of this name supplies a fallback with `??`.
+    pub fn is_optional(&self, name: &str) -> bool {
+        self.shared.read.borrow().get(name).is_some_and(|r| !r.required)
     }
 
     /// Every name the markup of `root` and what's in it uses, in the page's order, known to the model or not: for a host
@@ -649,7 +670,6 @@ impl Model {
                     Some(f) => r.field(f),
                     None => Some(r.value()),
                 })
-                .unwrap_or_else(|| Value::Str("".into()))
             })),
         )
     }
@@ -897,8 +917,8 @@ impl Model {
     fn check(&self, doc: &Document, node: NodeId, e: &Expr, scope: Option<&Scope>) -> Result<(), String> {
         let mut names = Vec::new();
         let mut calls = Vec::new();
-        expr::walk(e, &mut |e| match e {
-            Expr::Name(n, f) => names.push((n, f.as_deref())),
+        expr::walk_defaults(e, None, &mut |e, default| match e {
+            Expr::Name(n, f) => names.push((n, f.as_deref(), default)),
             Expr::App { name, args, .. } => calls.push((name.as_str(), args.len())),
             _ => {}
         });
@@ -906,7 +926,7 @@ impl Model {
             self.used(doc, node, name, Used::Function(given));
             self.shared.check_function(name, given)?;
         }
-        'names: for (name, field) in names {
+        'names: for (name, field, default) in names {
             let mut here = scope;
             let mut depth = 0;
             while let Some(s) = here {
@@ -939,14 +959,18 @@ impl Model {
                 here = s.outer.as_deref();
                 depth += 1;
             }
-            self.shared.read.borrow_mut().insert(name.to_string());
+            self.shared.record_read(name, default);
             let what = field.map_or(Used::Value, |f| Used::Field(f.to_owned()));
             self.used(doc, node, name, what);
             let mut known = self.shared.names.borrow_mut();
             let slot = known.slot(name);
-            name.place.set(Place::Model(slot));
+            name.place.set(if default.is_some() {
+                Place::Optional(slot)
+            } else {
+                Place::Model(slot)
+            });
             match known.at(slot) {
-                None if self.shared.late.get() => {}
+                None if default.is_some() || self.shared.late.get() => {}
                 None => return Err(format!("the model has no value named `{name}`")),
                 Some(Source::Value { .. }) if field.is_some() => {
                     return Err(format!(
@@ -978,7 +1002,7 @@ impl Model {
     }
 
     fn list_slot(&self, doc: &Document, node: NodeId, list: &str) -> Result<Slot, String> {
-        self.shared.read.borrow_mut().insert(list.to_owned());
+        self.shared.record_read(list, None);
         self.used(doc, node, list, Used::List);
         let mut known = self.shared.names.borrow_mut();
         let slot = known.slot(list);
@@ -1101,31 +1125,29 @@ impl Env<'_> {
 }
 
 impl expr::Names for Env<'_> {
-    fn value(&self, name: &Name, field: Option<&str>) -> Value {
-        let slot = match name.place.get() {
-            Place::Model(slot) => slot,
+    fn value(&self, name: &Name, field: Option<&str>) -> Option<Value> {
+        let source = match name.place.get() {
+            Place::Model(slot) => self.shared.source(slot, name, self.node),
+            Place::Optional(slot) => {
+                let source = self.shared.names.borrow().at(slot).cloned();
+                if source.is_none() {
+                    self.shared.added.with(|_| ());
+                }
+                source
+            }
             Place::Item(depth) => {
-                return self
-                    .row(depth)
-                    .map_or_else(|| Value::from(""), |i| i.list.item(i.index, field));
+                let row = self.row(depth)?;
+                return row.list.item(row.index, field);
             }
             Place::Index(depth) => {
-                return self
-                    .row(depth)
-                    .map_or_else(|| Value::from(""), |i| Value::Num(i.index as f64));
+                return Some(Value::Num(self.row(depth)?.index as f64));
             }
         };
-        match self.shared.source(slot, name, self.node) {
-            Some(Source::Value { get, .. }) => get(),
-            Some(Source::Record(r)) => r(field),
-            Some(Source::List(l)) => Value::Num(l.len() as f64),
-            Some(Source::Data(var, _)) => var
-                .with(|d| match field {
-                    Some(f) => d.field(f),
-                    None => Some(d.value()),
-                })
-                .unwrap_or_else(|| Value::from("")),
-            None => Value::Str("".into()),
+        match source? {
+            Source::Value { get, .. } => Some(get()),
+            Source::Record(r) => r(field),
+            Source::List(l) => Some(Value::Num(l.len() as f64)),
+            Source::Data(var, _) => var.with(|d| d.present(field)),
         }
     }
 
@@ -1136,7 +1158,7 @@ impl expr::Names for Env<'_> {
                     .row(depth)
                     .map_or_else(Data::default, |i| i.list.data(i.index, field));
             }
-            Place::Model(slot) => self.shared.names.borrow().at(slot).cloned(),
+            Place::Model(slot) | Place::Optional(slot) => self.shared.names.borrow().at(slot).cloned(),
             _ => None,
         };
         match source {
@@ -1144,7 +1166,7 @@ impl expr::Names for Env<'_> {
                 Some(f) => d.at(f).cloned().unwrap_or_default(),
                 None => d.clone(),
             }),
-            _ => self.value(name, field).into(),
+            _ => self.value(name, field).map_or(Data::Null, Data::from),
         }
     }
 

@@ -555,7 +555,7 @@ fn origins<'a>(args: &[Expr], row_at: impl Fn(usize) -> Option<InRow<'a>>) -> Ve
             (Place::Index(depth), _) => (depth, Part::Row),
             (Place::Item(depth), None) => (depth, Part::Item),
             (Place::Item(depth), Some(f)) => (depth, Part::Field(f.into())),
-            (Place::Model(_), f) => {
+            (Place::Model(_) | Place::Optional(_), f) => {
                 let (name, part) = ((**name).into(), Part::Value(f.unwrap_or_default().into()));
                 return Some(Origin {
                     name,
