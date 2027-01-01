@@ -37,14 +37,16 @@ impl Built {
     }
 
     /// Those of `turned` whose content is laid out though it's to be left out now, or the other way round, with
-    /// how deep each is, outermost first. The boxes in them are let go of.
+    /// how deep each is, outermost first. Before letting their boxes go, check that their replacements
+    /// can still go where they were. A block that turned inline at the same time needs a new line around it.
     pub(super) fn turned(
         &mut self,
         tree: &Tree,
         styles: &Styles,
         engine: &mut TextEngine,
         turned: &[NodeId],
-    ) -> Vec<(NodeId, crate::flow::NodeId)> {
+        fits: impl Fn(&Built, NodeId) -> bool,
+    ) -> Option<Vec<(NodeId, crate::flow::NodeId)>> {
         let mut out: Vec<(usize, NodeId)> = turned
             .iter()
             .filter(|&&n| tree.get(n).is_some())
@@ -56,8 +58,12 @@ impl Built {
             .collect();
         out.order();
         out.dedup();
+        if !out.iter().all(|&(_, n)| fits(self, n)) {
+            return None;
+        }
         let mut inside = Vec::new();
-        out.into_iter()
+        let made = out
+            .into_iter()
             .filter_map(|(_, n)| {
                 // One in another was let go of with it, and is made with it.
                 let flow = self.info[n.index()].flow?;
@@ -68,6 +74,7 @@ impl Built {
                 }
                 Some((n, flow))
             })
-            .collect()
+            .collect();
+        Some(made)
     }
 }

@@ -209,6 +209,11 @@ impl Built {
         }
     }
 
+    /// Whether the boxes can keep their root font, direction and writing mode.
+    fn same_root(&self, tree: &Tree, styles: &Styles) -> bool {
+        self.root == styles.root && self.rtl == root_rtl(tree, styles) && self.frame == root_frame(tree, styles)
+    }
+
     /// [`Layouter::splice`]'s work on the kept tree. False when it can't be done in place.
     pub(crate) fn splice(
         &mut self,
@@ -219,11 +224,7 @@ impl Built {
         viewport: Viewport,
         splice: Splice<'_>,
     ) -> bool {
-        if self.root != styles.root
-            || self.viewport != viewport
-            || self.rtl != root_rtl(tree, styles)
-            || self.frame != root_frame(tree, styles)
-        {
+        if self.viewport != viewport || !self.same_root(tree, styles) {
             return false;
         }
         if self.info.len() < tree.capacity() {
@@ -233,11 +234,14 @@ impl Built {
         for &n in splice.removed {
             self.forget(n, engine);
         }
-        let turned = self.turned(tree, styles, engine, splice.turned);
+        let replaced = self.replaced(atoms);
+        let fits = |b: &Built, n| b.fits(tree, styles, viewport, replaced, n);
+        let Some(turned) = self.turned(tree, styles, engine, splice.turned, fits) else {
+            return false;
+        };
         if self.dead * 2 > self.boxes.len() {
             return false;
         }
-        let replaced = self.replaced(atoms);
         let mut parents = std::mem::take(&mut self.splice_parents);
         parents.clear();
         parents.extend(
@@ -488,6 +492,56 @@ impl Built {
         }
     }
 
+    /// Whether this is still the same kind of box, in the same place among the boxes and text around it.
+    fn fits(&self, tree: &Tree, styles: &Styles, viewport: Viewport, replaced: Replaced, n: NodeId) -> bool {
+        let (Some(info), Some(style)) = (self.info.get(n.index()), styles.get(n)) else {
+            return false;
+        };
+        let flex_text = !self.plain_flex && flex_place(style).is_some();
+        if info.marker_position != style.marker
+            || info
+                .flow
+                .filter(|&t| !self.boxes.part(t).is_some_and(Part::goes_as_its_table))
+                .is_some_and(|t| self.boxes.frame(t) != Frame::of(style.writing_mode))
+            || (!self.vertical && style.writing_mode.is_vertical())
+            // In columns or not, its text is a leaf of its own or its child.
+            || Frag::of(style, &style.length_ctx(styles.root, (viewport.width, viewport.height)))
+                .columns
+                .is_some()
+                != self.boxes.frag_of(n).columns.is_some()
+            || info.display != Some(style.display)
+            || info.white_space != Some(style.white_space)
+            || info.floated != lifted_out(style)
+            || info.laid != Laid::of(style)
+            || info.flex_text != flex_text
+            || info.text_box_trim != style.text_box.trim
+            || info.trim_chain
+            || (info.clips != clips(style) && info.flow.is_some_and(|t| self.text_alone(t)))
+            // It's in the text before its blocks and after them, too.
+            || info.flow.is_some_and(|t| self.boxes.split(t) || self.lines_up(tree, styles, replaced, n, t))
+            || info.flow.is_some_and(|t| {
+                !self.boxes.anchor_names_are(t, style.anchor_names())
+                    || !self.boxes.anchor_scope_is(t, style.anchor_scope())
+            })
+        {
+            return false;
+        }
+        if let Some(t) = info.flow
+            && (replaced.table_part(tree, styles, n) != self.boxes.part(t)
+                // In a table it's in an anonymous cell, or out of flow in none. Beside text, a block breaks
+                // the line it's in, and one out of flow doesn't.
+                || (style.position.out_of_flow() != self.boxes.out_of_flow(t)
+                    && (self.boxes.parent(t).is_some_and(|p| self.boxes.part(p).is_some())
+                        || styles
+                            .box_parent(tree, n)
+                            .and_then(|p| styles.get(p))
+                            .is_some_and(|p| p.display.lays_out_text()))))
+        {
+            return false;
+        }
+        true
+    }
+
     /// Takes in `changed` in place. Returns false if it can't, and everything must be built again.
     pub(crate) fn update(
         &mut self,
@@ -498,11 +552,7 @@ impl Built {
         viewport: Viewport,
         changed: &[NodeId],
     ) -> bool {
-        if self.info.len() != tree.capacity()
-            || self.root != styles.root
-            || self.rtl != root_rtl(tree, styles)
-            || self.frame != root_frame(tree, styles)
-        {
+        if self.info.len() != tree.capacity() || !self.same_root(tree, styles) {
             return false;
         }
         #[cfg(feature = "math")]
@@ -579,47 +629,7 @@ impl Built {
                 },
                 NodeKind::Element(_) => {
                     let Some(style) = styles.get(n) else { return false };
-                    let flex_text = !self.plain_flex && flex_place(style).is_some();
-                    if info.marker_position != style.marker
-                        || info
-                            .flow
-                            .filter(|&t| !self.boxes.part(t).is_some_and(Part::goes_as_its_table))
-                            .is_some_and(|t| self.boxes.frame(t) != Frame::of(style.writing_mode))
-                        || (!self.vertical && style.writing_mode.is_vertical())
-                        // In columns or not, its text is a leaf of its own or its child.
-                        || Frag::of(style, &style.length_ctx(styles.root, (viewport.width, viewport.height)))
-                            .columns
-                            .is_some()
-                            != self.boxes.frag_of(n).columns.is_some()
-                        || info.display != Some(style.display)
-                        || info.white_space != Some(style.white_space)
-                        || info.floated != lifted_out(style)
-                        || info.laid != Laid::of(style)
-                        || info.flex_text != flex_text
-                        || info.text_box_trim != style.text_box.trim
-                        || info.trim_chain
-                        || (info.clips != clips(style) && info.flow.is_some_and(|t| self.text_alone(t)))
-                        || info.skipped != styles.skips.skips(n, style)
-                        // It's in the text before its blocks and after them, too.
-                        || info.flow.is_some_and(|t| self.boxes.split(t) || self.lines_up(tree, styles, replaced, n, t))
-                        || info.flow.is_some_and(|t| {
-                            !self.boxes.anchor_names_are(t, style.anchor_names())
-                                || !self.boxes.anchor_scope_is(t, style.anchor_scope())
-                        })
-                    {
-                        return false;
-                    }
-                    if let Some(t) = info.flow
-                        && (replaced.table_part(tree, styles, n) != self.boxes.part(t)
-                            // In a table it's in an anonymous cell, or out of flow in none. Beside text, a block breaks
-                            // the line it's in, and one out of flow doesn't.
-                            || (style.position.out_of_flow() != self.boxes.out_of_flow(t)
-                                && (self.boxes.parent(t).is_some_and(|p| self.boxes.part(p).is_some())
-                                    || styles
-                                        .box_parent(tree, n)
-                                        .and_then(|p| styles.get(p))
-                                        .is_some_and(|p| p.display.lays_out_text()))))
-                    {
+                    if info.skipped != styles.skips.skips(n, style) || !self.fits(tree, styles, viewport, replaced, n) {
                         return false;
                     }
                     if let Some(l) = info.leaf.map(LeafAt::get) {

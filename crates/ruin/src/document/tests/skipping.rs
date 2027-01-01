@@ -731,3 +731,77 @@ fn a_card_moves_as_what_is_after_it_comes_near() {
         follow(&mut doc);
     }
 }
+
+/// A box that starts leaving its content out as it becomes another kind of box goes where that kind does: into the line
+/// of text around it.
+#[test]
+fn a_box_in_a_line_starts_and_stops_leaving_its_content_out() {
+    let page = "<style>.x { content-visibility: auto; display: inline-block }</style>
+        <div id='list'><li>some words <section id='x'>more words in it</section> text</li></div>";
+    let mut doc = Document::from_html("toggled.html", page);
+    doc.update(viewport());
+    let x = id(&doc, "x");
+    for on in [true, false, true] {
+        step(&mut doc, |d| _ = d.set_class(x, "x", on));
+    }
+}
+
+/// Boxes that leave their content out in others that do, moved into each other and made other kinds of boxes at random:
+/// the live frame is what one made afresh would be, and a renderer that follows what each update says changed has it.
+#[test]
+fn nested_boxes_left_out_go_anywhere() {
+    const CSS: &str = "body { margin: 0 } #list { overflow: auto } .auto { content-visibility: auto }
+        .off { content-visibility: hidden } .in { display: inline-block } .left { float: left } .row { display: flex }
+        .none { display: none } .tall { padding: 30px } .out { position: absolute } .edge { border: 1px solid red }";
+    const CLASSES: [&str; 9] = ["auto", "auto", "off", "in", "left", "row", "none", "tall", "edge"];
+    let mut following = 0;
+    for seed in 0..40u64 {
+        let mut s = (seed + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+        let mut roll = move |n: usize| {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 20) as usize % n
+        };
+        let boxes: String = (0..12)
+            .map(|k| {
+                let class = if k % 3 == 0 { "" } else { "auto edge" };
+                let inside = format!("<div class='{class}' id=b{k}b>in <b>it</b><p>{k}</p></div>");
+                format!("<div class='auto' id=b{k}a>some words {k} {inside} after</div>")
+            })
+            .collect();
+        let height = 150 + roll(190);
+        let html = format!("<style>{CSS}</style><div id=list style='height: {height}px'>{boxes}</div>");
+        let mut doc = Document::from_html("nested.html", &html);
+        let (mut mirror, mut delta) = (Mirror::new(), FrameDelta::default());
+        let ids: Vec<NodeId> = (0..12)
+            .flat_map(|k| ["a", "b"].map(|part| id(&doc, &format!("b{k}{part}"))))
+            .collect();
+        for round in 0..30 {
+            let damage = step(&mut doc, |d| {
+                for _ in 0..usize::from(round > 0) * (1 + roll(2)) {
+                    let n = ids[roll(ids.len())];
+                    match roll(4) {
+                        0 => {
+                            d.set_class(n, CLASSES[roll(CLASSES.len())], roll(3) > 0);
+                        }
+                        1 | 2 => {
+                            let to = ids[roll(ids.len())];
+                            // Not into itself.
+                            _ = d.move_node(n, to, None);
+                        }
+                        _ => {
+                            d.scroll_to(id(d, "list"), (0.0, roll(900) as f32));
+                        }
+                    }
+                }
+            });
+            following += usize::from(matches!(damage, Damage::Splice(_)));
+            doc.record_delta(&damage, 1.0, &mut delta);
+            mirror.apply(&delta);
+            let live = &doc.current().unwrap().display_list;
+            assert_eq!(&mirror.list, live, "seed {seed}, round {round}: {damage:?}");
+        }
+    }
+    assert!(following > 100, "{following} updates were followed command by command");
+}
