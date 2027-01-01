@@ -595,12 +595,24 @@ impl Packer {
                 1
             }
             PageUse::Block { head: h, .. } => {
+                // A block is one rectangle. Walk just its rows from the top left, even when
+                // the page we found was in the middle of it.
+                let cols = self.cols() as usize;
+                let first = h as usize;
+                let width = cols - first % cols;
                 let mut n = 0;
-                for at in 0..self.pages.len() {
-                    if matches!(self.pages[at].used, PageUse::Block { head, .. } if head == h) {
+                for row in (first..self.pages.len()).step_by(cols) {
+                    let start = n;
+                    for at in row..row + width {
+                        if !matches!(self.pages[at].used, PageUse::Block { head, .. } if head == h) {
+                            break;
+                        }
                         self.pages[at] = FREE_PAGE;
                         self.gone[at] = true;
                         n += 1;
+                    }
+                    if n == start {
+                        break;
                     }
                 }
                 n
@@ -825,9 +837,8 @@ pub(crate) struct Atlas {
     pub(crate) next_recent_path: usize,
     /// Big paths' masks' tiles, by their slots' corners ([`AtlasSlot::uv`]).
     pub(crate) tiles: SlimMap<u32, Arc<MaskTiles>>,
-    /// Clip masks too big for the atlas at its limit, by key: how many pixels a side each of their texels covers
-    /// (see [`Atlas::clip`]).
-    pub(crate) shrunk: SlimMap<MaskKey, u32>,
+    /// Pixels per texel of a downscaled clip, by its slot's corner. Evicted with the slot.
+    pub(crate) shrunk: SlimMap<u32, u32>,
     /// The fewest pixels a side a texel of a new clip mask covers: more than one where a page's masks fill the atlas
     /// at its limit (see [`SQUEEZES`]).
     pub(crate) clip_shrink: u32,
@@ -1084,6 +1095,7 @@ impl Atlas {
         self.slots.retain(|_, slot| kept(slot));
         self.paths.retain(|_, slot| kept(slot));
         self.tiles.retain(|&uv, _| !packer.gone_uv(uv));
+        self.shrunk.retain(|&uv, _| !packer.gone_uv(uv));
         for r in self.recent.iter_mut() {
             if r.is_some_and(|(_, slot)| !kept(&slot)) {
                 *r = None;
@@ -1264,8 +1276,7 @@ impl Atlas {
     pub(crate) fn clip(&mut self, clip: &ClipPath, sub: [u8; 2]) -> Result<Option<(AtlasSlot, u32)>, ()> {
         let key = clip_key(clip, sub);
         if let Some(slot) = self.paths.get(&key) {
-            let k = self.shrunk.get(&key).copied().unwrap_or(1);
-            return Ok(slot.map(|s| (s, k)));
+            return Ok(slot.map(|s| (s, self.shrunk.get(&s.uv).copied().unwrap_or(1))));
         }
         profiling::scope!("ruin rasterize clip");
         let mut scratch = std::mem::take(&mut self.mask);
@@ -1273,14 +1284,17 @@ impl Atlas {
         let side = self.limit.saturating_sub(1).max(1) as usize;
         let k = mask.w.max(mask.h).div_ceil(side).max(self.clip_shrink as usize);
         let slot = if k > 1 {
-            self.shrunk.insert(key, k as u32);
             self.upload(&shrunk(mask, k), true)
         } else {
-            self.shrunk.remove(&key);
             self.upload(mask, true)
         };
         self.mask = scratch;
         let slot = slot?;
+        if k > 1
+            && let Some(s) = slot
+        {
+            self.shrunk.insert(s.uv, k as u32);
+        }
         self.paths.insert(key, slot);
         Ok(slot.map(|s| (s, k as u32)))
     }

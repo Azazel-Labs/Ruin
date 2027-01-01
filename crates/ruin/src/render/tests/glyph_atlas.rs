@@ -4,6 +4,68 @@
 use super::*;
 
 #[test]
+fn a_clip_scale_lives_only_as_long_as_its_slot() {
+    use crate::paint::{ClipPart, ExactShape};
+    let clip = |x| ClipPath {
+        parts: Arc::from([ClipPart::exact(
+            ExactShape::Ellipse {
+                center: [x, 10.0],
+                radii: [9.0, 8.0],
+            },
+            vector::FillRule::NonZero,
+        )]),
+        transform: vector::IDENTITY,
+    };
+    let mut atlas = Atlas::sized(512, 8192, 1024 * 1024);
+    atlas.begin();
+    let kept = clip(15.0);
+    atlas.clip_shrink = 3;
+    let (stable, scale) = atlas.clip(&kept, [0; 2]).unwrap().unwrap();
+    assert_eq!(scale, 3);
+    for _ in 0..2 {
+        atlas.allocate(255, 255, false).unwrap();
+    }
+    atlas.stable_paths = false;
+    atlas.clip_shrink = 2;
+    atlas.allocate(255, 255, true).unwrap();
+    assert!(atlas.clip(&clip(20.0), [0; 2]).is_err());
+    assert_eq!(atlas.shrunk.len(), 1);
+    for i in 0..8 {
+        atlas.begin();
+        assert!(atlas.evict(std::iter::empty()));
+        assert_eq!(atlas.shrunk.len(), 1);
+        let (slot, scale) = atlas.clip(&kept, [0; 2]).unwrap().unwrap();
+        assert_eq!((slot.uv, scale), (stable.uv, 3));
+        atlas.stable_paths = false;
+        let moving = clip(20.0 + i as f32);
+        assert_eq!(atlas.clip(&moving, [0; 2]).unwrap().unwrap().1, 2);
+        assert_eq!(atlas.shrunk.len(), 2);
+    }
+}
+
+#[test]
+fn freeing_a_block_stops_at_neighboring_blocks_and_layer_edges() {
+    use crate::render::atlas::{Class, Packer};
+    let mut p = Packer::new(1024);
+    p.add_layer();
+    let mut heads = Vec::new();
+    for _ in 0..8 {
+        let (x, y) = p.allocate(500, 500, Class::Stable).unwrap();
+        heads.push(p.page_at(x, y));
+    }
+    assert_eq!(p.used_pages(), 32);
+    p.gone.resize(32, false);
+    for (i, &head) in heads.iter().enumerate().rev() {
+        p.gone.fill(false);
+        assert_eq!(p.free_page(head + 5), 4);
+        assert_eq!(p.used_pages(), i * 4);
+        for (j, &gone) in p.gone.iter().enumerate() {
+            assert_eq!(gone, [head, head + 1, head + 4, head + 5].contains(&j));
+        }
+    }
+}
+
+#[test]
 fn a_full_atlas_lets_its_least_recently_used_pages_go() {
     let uv = |(u, v): (u32, u32)| u | v << 16;
     // Four pages, at its limit; a mask a page big fills one (with its texel of padding).
