@@ -369,10 +369,16 @@ fn changing_input_and_slot_names_keeps_focus_and_the_other_slots_children() {
     draw(&mut library, &mut doc, &small, &slots).unwrap();
     assert_eq!(library.input(host, "caption"), None);
     check(&mut doc, "", "Title", 1);
-    // Invalidating a required binding must leave even the outgoing slot intact.
-    assert!(draw(&mut library, &mut doc, &small, &[""]).is_err());
+    // A malformed call still leaves even the outgoing slot intact.
+    assert!(draw(&mut library, &mut doc, &small, &["unknown"]).is_err());
     check(&mut doc, "", "Title", 1);
+    // A missing required input warns only when its fallback becomes visible.
+    assert!(library.missing_inputs(host).is_empty());
+    draw(&mut library, &mut doc, &small, &[""]).unwrap();
+    assert_eq!(library.missing_inputs(host), ["caption"]);
+    check(&mut doc, "", "!", 1);
     draw(&mut library, &mut doc, &large, &["start", ""]).unwrap();
+    assert!(library.missing_inputs(host).is_empty());
     check(&mut doc, "Start", "Fallback!", 2);
     let fallback = find(&doc, host, "b");
     draw(&mut library, &mut doc, &large, &[""]).unwrap();

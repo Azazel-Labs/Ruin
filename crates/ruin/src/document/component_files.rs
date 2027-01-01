@@ -3,6 +3,17 @@
 use super::*;
 
 impl Document {
+    #[cfg(feature = "bind")]
+    pub(crate) fn warn_missing_input(&mut self, host: NodeId, name: &str, message: &str) {
+        let Some(node) = self.tree.get(host) else { return };
+        let Some(source) = node.source else { return };
+        self.parse_diagnostics.push(
+            Diagnostic::warning("missing-component-input", source, node.span, message.to_owned()).with_help(format!(
+                "pass `{name}=\"{{{name}}}\"` or give the template an inline default with `??`"
+            )),
+        );
+    }
+
     pub(crate) fn pending_components(&self) -> impl Iterator<Item = (NodeId, &str)> {
         self.imports
             .components

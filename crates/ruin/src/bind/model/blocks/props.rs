@@ -170,6 +170,21 @@ impl Model {
         }
     }
 
+    pub(super) fn unknown_input(&self, doc: &Document, host: NodeId, name: &str) -> BindError {
+        let reads = self.shared.read.borrow();
+        let mut candidates: Vec<_> = reads.keys().map(String::as_str).collect();
+        candidates.sort_unstable();
+        let help = crate::dom::diag::suggest(name, candidates).map_or_else(
+            || format!("check its spelling or use `data-{name}` for application data"),
+            |candidate| format!("did you mean `{candidate}`?"),
+        );
+        BindError::at(
+            doc,
+            host,
+            format!("unknown input `{name}` on `<{}>`: {help}", tag(doc, host)),
+        )
+    }
+
     pub(super) fn check_inputs(&self, doc: &Document, n: NodeId, errors: &mut Vec<BindError>) {
         let Some(props) = &self.props else { return };
         for attr in &doc.tree().element(n).unwrap().attrs {
@@ -190,10 +205,7 @@ impl Model {
                 continue;
             }
             if !crate::dom::markup::is_known_attribute(name) && !props.get(name).is_some_and(Input::was_read) {
-                errors.push(BindError::at(doc, n, format!(
-                    "unknown input `{name}` on `<{}>`: check its spelling or use `data-{name}` for application data",
-                    tag(doc, n)
-                )));
+                errors.push(self.unknown_input(doc, n, name));
             }
         }
     }

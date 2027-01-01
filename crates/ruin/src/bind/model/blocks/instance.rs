@@ -19,6 +19,15 @@ pub(in crate::bind::model) struct Instance {
 }
 
 impl Instance {
+    /// An input read by a nested template is supplied by the outer caller.
+    pub(in crate::bind::model) fn host(&self) -> NodeId {
+        let mut outer = self;
+        while let Some(parent) = outer.caller.component.as_deref() {
+            outer = parent;
+        }
+        outer.host
+    }
+
     pub(super) fn frontend(caller: &Model, host: NodeId, definition: NodeId, slots: &[&str]) -> Self {
         Self {
             caller: caller.clone(),

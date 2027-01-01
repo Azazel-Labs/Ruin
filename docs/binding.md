@@ -443,6 +443,13 @@ Each default belongs to that expression. A name used only with defaults is optio
 unguarded read makes the name required. Here `player` is required and `title`, `showHealth`
 and `buttonLabel` are optional. No separate declaration is needed.
 
+Omitting a required component input produces a `missing-component-input` warning at the call.
+Ruin leaves that value empty and binds the rest of the view. Repeated reads of the same
+missing input produce one warning. A filled slot skips its fallback and any inputs only
+that fallback needs. Supplying a misspelled input still gives an error with a suggested
+name when there's a close match. Malformed expressions and unknown names outside components
+remain binding errors.
+
 ### Editing a component input
 
 ```html

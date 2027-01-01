@@ -225,6 +225,45 @@ pub fn view(game, ui) {
 }
 
 #[test]
+fn a_missing_input_warns_without_stopping_the_view_or_rejecting_a_reload() {
+    let main = r#"
+pub fn state() { #{ n: 0 } }
+pub fn view(game, ui) {
+    <x-card count={ui.n} on:add={|| ui.n += 1} />
+}
+"#;
+    let mut files = components("required-warning", main);
+    let template = r#"<template name="x-card">{title ?? 'Hero'}<button on:activated="{emit('add')}">Add {count}</button></template>"#;
+    files.save("components.html", template);
+    let mut p = files.open();
+    assert_eq!(p.ui.problems(), "");
+    files.save(
+        "components.html",
+        &template
+            .replace("{title ?? 'Hero'}", "{title}{title}")
+            .replace("Add", "More"),
+    );
+    reload(&mut p);
+    let problems = p.ui.problems();
+    assert!(
+        problems.contains("ui/main.rnx:4:5: warning[missing-component-input]") && problems.contains("`title`"),
+        "{problems}"
+    );
+    assert_eq!(problems.matches("warning[").count(), 1);
+    let node = p.page.get(ruin::Role::Button, "More 0");
+    p.page.click(node);
+    p.step();
+    assert!(p.has("More 1"), "{}", p.page.snapshot());
+    files.save(
+        "main.rnx",
+        &main.replace("count={ui.n}", "count={ui.n} title=\"Ready\""),
+    );
+    reload(&mut p);
+    assert_eq!(p.ui.problems(), "");
+    p.click("More 1");
+}
+
+#[test]
 fn a_misspelled_event_is_caught_before_the_screen_mounts() {
     let main = r#"
 pub fn state() { #{ open: false } }

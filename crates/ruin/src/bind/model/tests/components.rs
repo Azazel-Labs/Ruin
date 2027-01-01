@@ -214,6 +214,60 @@ fn defaults_are_lazy_and_follow_late_values_and_row_fields() {
 }
 
 #[test]
+fn required_inputs_warn_once_at_the_call_and_the_rest_still_works() {
+    let mut doc = open(
+        "<template name='x-card'><b>{title ?? 'Hero'}</b>{player.name}{player.id}{for row in rows}{row}{/for}<button>Open</button></template>\n<x-card id='first'/>\n<x-card id='other' player='{hero}' rows='{items}'/>",
+    );
+    let mut binds = Bindings::new();
+    let model = Model::new(&binds);
+    model
+        .data(
+            "hero",
+            &binds.var(Data::map([("name", "Ada".into()), ("id", 1.into())])),
+        )
+        .list("items", &binds.var(vec![2]));
+    bind(&model, &mut binds, &mut doc);
+    let warnings = doc.diagnostics();
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    assert!(warnings.iter().all(|w| w.code == "missing-component-input"
+        && w.severity == crate::document::Severity::Warning
+        && w.help.is_some()));
+    let problems = model.take_problems();
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert!(problems[0].message.contains("model.html:2:1") && problems[0].message.contains("`player`"));
+    assert!(problems[1].message.contains("`rows`"));
+    let first = doc.element_by_id("first").unwrap();
+    assert_eq!(doc.text_content(first), "HeroOpen");
+    assert_eq!(doc.text_content(doc.element_by_id("other").unwrap()), "HeroAda12Open");
+    model
+        .data(
+            "player",
+            &binds.var(Data::map([("name", "Ben".into()), ("id", 3.into())])),
+        )
+        .list("rows", &binds.var(vec![4]));
+    binds.flush(&mut doc);
+    assert_eq!(doc.text_content(first), "HeroBen34Open");
+    assert!(model.take_problems().is_empty());
+}
+
+#[test]
+fn a_required_read_still_counts_beside_a_default_and_a_typo_suggests_the_input() {
+    let mut doc = open("<template name='x-card'>{title ?? 'First'}{title}</template><x-card id='host' titel='Ada'/>");
+    let mut binds = Bindings::new();
+    let model = Model::new(&binds);
+    let root = doc.tree().root();
+    let bound = model.bind(&mut binds, &mut doc, root);
+    assert!(
+        bound.errors.iter().any(|e| e.message.contains("did you mean `title`?")),
+        "{:?}",
+        bound.errors
+    );
+    assert!(!model.is_optional("title"));
+    assert_eq!(doc.text_content(doc.element_by_id("host").unwrap()), "First");
+    assert_eq!(model.take_problems().len(), 1);
+}
+
+#[test]
 fn mistakes_are_reported_where_they_were_written() {
     for (html, expected) in [
         ("<x-missing/>", "unknown component"),

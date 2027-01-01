@@ -73,6 +73,7 @@ struct Shape {
 }
 
 struct Plan {
+    missing: Vec<String>,
     program: Rc<Vec<Part>>,
     events: Vec<Rc<str>>,
     emits: HashSet<String>,
@@ -235,6 +236,13 @@ impl ComponentLibrary {
         let mut page = model.clone();
         page.templates = Some(self.definitions.clone());
         page.bind(binds, doc, root)
+    }
+
+    /// Required inputs omitted from this host's current call, after resolving slots.
+    /// A missing input renders as empty so the rest of the view can still run.
+    /// Report these names as warnings at your front end's call site.
+    pub fn missing_inputs(&self, host: NodeId) -> &[String] {
+        self.mounted.get(&host).map_or(&[], |m| &m.plan.missing)
     }
 
     /// Whether the template on `host` declares this event with `emit`.
@@ -487,11 +495,7 @@ impl ComponentLibrary {
                     .and_then(|p| p.get(name))
                     .is_some_and(|p| !p.was_read())
             {
-                errors.push(BindError::at(
-                    doc,
-                    host,
-                    format!("unknown input `{name}` on `<{}>`", tag(doc, host)),
-                ));
+                errors.push(model.unknown_input(doc, host, name));
             }
         }
         instance.check_slots(doc, &mut errors);
@@ -504,6 +508,7 @@ impl ComponentLibrary {
             _ => return Err(errors),
         };
         Ok(Plan {
+            missing: model.take_missing().into_iter().map(|(_, name)| name).collect(),
             program: Rc::new(program),
             events,
             emits: instance.emitted(),

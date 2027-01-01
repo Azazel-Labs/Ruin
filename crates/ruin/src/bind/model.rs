@@ -297,6 +297,8 @@ struct Shared {
     added: Var<u64>,
     /// The names the markup bound so far reads.
     read: RefCell<HashMap<String, Reads>>,
+    /// Required names missing at a component call. Repeated reads warn once.
+    missing: RefCell<HashSet<(NodeId, String)>>,
     /// Every use of a name, while [`Model::uses`] reads markup for them.
     uses: RefCell<Option<Vec<Use>>>,
     /// Only hosts that need to copy edits out of Data opt in.
@@ -392,7 +394,11 @@ impl Shared {
         let source = self.names.borrow().at(slot).cloned();
         if source.is_none() {
             self.added.with(|_| ());
-            self.problem(node, format!("nothing has given the page a value named `{name}` yet"));
+            // A component's missing input has already been diagnosed at the
+            // call site. Hosts supplying late names get the runtime message.
+            if self.late.get() {
+                self.problem(node, format!("nothing has given the page a value named `{name}` yet"));
+            }
         }
         source
     }
@@ -536,6 +542,7 @@ impl Model {
                 late: Cell::new(false),
                 added: binds.var(0),
                 read: RefCell::default(),
+                missing: RefCell::default(),
                 uses: RefCell::default(),
                 edits: RefCell::default(),
                 problems: RefCell::default(),
@@ -724,6 +731,15 @@ impl Model {
         doc.note_bound();
         let mut found = Found::default();
         self.scan(doc, root, &mut found);
+        for (host, name) in self.take_missing() {
+            let tag = doc.tag_name(host).unwrap_or_default();
+            let message = format!("missing required input `{name}` on `<{tag}>`");
+            doc.warn_missing_input(host, &name, &message);
+            self.shared.found.borrow_mut().push(BindError {
+                node: host,
+                message: format!("warning[missing-component-input]: {message}"),
+            });
+        }
         self.shared.keep_problems(doc);
         let mut bound = Bound {
             bindings: Vec::new(),
@@ -913,6 +929,12 @@ impl Model {
         })))
     }
 
+    fn take_missing(&self) -> Vec<(NodeId, String)> {
+        let mut missing: Vec<_> = self.shared.missing.take().into_iter().collect();
+        missing.sort_unstable_by(|(a, x), (b, y)| a.to_bits().cmp(&b.to_bits()).then(x.cmp(y)));
+        missing
+    }
+
     /// Checks the names an expression reads and the functions it calls.
     fn check(&self, doc: &Document, node: NodeId, e: &Expr, scope: Option<&Scope>) -> Result<(), String> {
         let mut names = Vec::new();
@@ -971,7 +993,14 @@ impl Model {
             });
             match known.at(slot) {
                 None if default.is_some() || self.shared.late.get() => {}
-                None => return Err(format!("the model has no value named `{name}`")),
+                None => {
+                    let Some(call) = &self.component else {
+                        return Err(format!("the model has no value named `{name}`"));
+                    };
+                    self.shared.missing.borrow_mut().insert((call.host(), name.to_string()));
+                    // A later registration must still wake this binding.
+                    name.place.set(Place::Optional(slot));
+                }
                 Some(Source::Value { .. }) if field.is_some() => {
                     return Err(format!(
                         "`{name}` is a value, with no fields: name it with `Model::record`"
@@ -1012,7 +1041,12 @@ impl Model {
             Some(Source::Data(..)) => return Err(format!("`{list}` isn't a list")),
             Some(_) => return Err(format!("`{list}` isn't a list: name it with `Model::list`")),
             None if self.shared.late.get() => {}
-            None => return Err(format!("the model has no list named `{list}`")),
+            None => {
+                let Some(call) = &self.component else {
+                    return Err(format!("the model has no list named `{list}`"));
+                };
+                self.shared.missing.borrow_mut().insert((call.host(), list.to_owned()));
+            }
         }
         Ok(slot)
     }

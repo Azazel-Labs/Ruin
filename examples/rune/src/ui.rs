@@ -54,6 +54,7 @@ pub struct Ui {
     /// What went wrong in a handler. The next one that goes well clears it.
     failed: Option<String>,
     problems: String,
+    warnings: String,
     stale: bool,
 }
 
@@ -96,6 +97,7 @@ impl Ui {
             broken: None,
             failed: None,
             problems: String::new(),
+            warnings: String::new(),
             stale: true,
         };
         match components {
@@ -171,7 +173,7 @@ impl Ui {
             self.game_types,
             self.state.clone(),
         );
-        if !candidate.problems.is_empty() {
+        if candidate.problems != candidate.warnings {
             if !candidate.watched.is_empty() {
                 self.watched = candidate.watched;
             }
@@ -290,10 +292,13 @@ impl Ui {
             nodes: &mut self.nodes,
             autofocused: &mut self.autofocused,
             errors: String::new(),
+            warnings: String::new(),
+            warned: HashSet::new(),
         };
         build.tell_all(doc, &mut self.reconciler, &mut self.components, page)?;
         self.reconciler.end(doc);
         self.components.finish(doc);
+        self.warnings = build.warnings;
         if !build.errors.is_empty() {
             self.broken = Some(build.errors);
         }
@@ -350,6 +355,7 @@ impl Ui {
             self.rejected.as_deref(),
             self.broken.as_deref(),
             self.failed.as_deref(),
+            Some(&*self.warnings),
             Some(&*ruins),
         ];
         let all = all.into_iter().flatten().collect::<Vec<_>>().concat();
@@ -369,6 +375,8 @@ struct Build<'a> {
     nodes: &'a mut HashMap<NodeId, Rc<Node>>,
     autofocused: &'a mut HashSet<NodeId>,
     errors: String,
+    warnings: String,
+    warned: HashSet<(String, u32, u32)>,
 }
 
 impl Build<'_> {
@@ -455,6 +463,15 @@ impl Build<'_> {
             }
             return;
         }
+        let missing = library.missing_inputs(host);
+        if !missing.is_empty() && self.warned.insert((site.file.clone(), site.line, site.column)) {
+            for name in missing {
+                self.warnings.push_str(&format!(
+                    "{}:{}:{}: warning[missing-component-input]: missing required input `{name}` on `<{}>`. Pass `{name}={{…}}` or add a default with `??`.\n",
+                    site.file, site.line, site.column,site.tag
+                ));
+            }
+        }
         for name in site.given.iter().filter_map(|n| n.strip_prefix("bind:")) {
             if !library.editable(host, name) {
                 self.errors.push_str(&format!(
@@ -498,11 +515,9 @@ fn check_site(site: &Site, info: &ComponentInfo) -> Option<String> {
                 ));
             }
         } else if name != "key" && !ruin::dom::markup::is_known_attribute(name) && !info.inputs.contains(name) {
-            return Some(format!(
-                "unknown input `{name}` on `<{}>`. {}",
-                site.tag,
-                available("inputs", &info.inputs)
-            ));
+            let hint = ruin::dom::diag::suggest(name, info.inputs.iter().map(String::as_str))
+                .map_or_else(|| available("inputs", &info.inputs), |s| format!("Did you mean `{s}`?"));
+            return Some(format!("unknown input `{name}` on `<{}>`. {hint}", site.tag));
         }
     }
     None
