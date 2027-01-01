@@ -466,9 +466,7 @@ impl Walk<'_> {
                     self.from = again::from_box(index);
                     self.cols = placed.cols;
                     self.enter_columns(child, rect, border[0] + padding[0]);
-                    if let Some(gaps) = boxes.gaps(child, MOST_CELLS - self.out.cells) {
-                        self.out.push_gaps(index as u32, gaps);
-                    }
+                    self.box_gaps(child, index, flow_rect, rect);
                     #[cfg(feature = "math")]
                     if let Some(marks) = boxes.math_marks(child) {
                         self.out.math.push((index as u32, marks.clone()));

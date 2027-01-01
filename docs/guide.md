@@ -541,7 +541,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   one after another, and what doesn't fit a box of a set height goes on in more columns past its side; lines of
   text and the blocks holding them break between columns, as `break-before`, `break-after`, `break-inside`,
   `orphans` and `widows` say. A tall empty block or a grid or flex container of plain blocks can continue into
-  another column, with its background and border. Items stacked edge to edge in a grid or flex container can
+  another column, with its background, border and gap rules. A rule that continues in the next column keeps
+  its place in the list of colors, widths and styles. Items stacked edge to edge in a grid or flex container can
   request or avoid a column break. In a row of grid, grid-lanes or flex items, a forced break on one item
   moves the whole row. A grid or flex box of automatic height fills the remaining column space where it
   breaks. In columns of a set height with `column-fill: auto` and no

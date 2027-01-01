@@ -251,3 +251,30 @@ fn many_sets_of_many_columns_have_no_lines() {
     assert_eq!((g.cells, g.left_out), (300 * 999, true));
     assert!(g.axis(RuleAxis::Column).is_empty());
 }
+
+#[test]
+fn a_column_rule_continues_with_the_grid_or_flex_line() {
+    for display in ["grid; grid: 40px 50px / 40px 40px", "flex; flex-wrap: wrap"] {
+        let g = gaps(
+            &format!("<section>{FOUR}</section>"),
+            &format!(
+                "section {{ columns: 2; column-gap: 20px; column-fill: auto; height: 70px; width: 200px }}
+                 #m {{ display: {display}; gap: 10px }}
+                 #m > div {{ width: 40px; height: 40px }} #m > div:nth-child(n+3) {{ height: 50px }}"
+            ),
+        )
+        .unwrap();
+        let columns = g.axis(RuleAxis::Column);
+        let parts: Vec<_> = columns
+            .iter()
+            .flat_map(|g| g.segments.iter().map(|s| [g.middle, s.start, s.end]))
+            .collect();
+        assert_eq!(
+            parts,
+            [[45.0, 0.0, 40.0], [45.0, 50.0, 70.0], [155.0, 0.0, 30.0]],
+            "{display}"
+        );
+        assert_eq!(columns.last().unwrap().segments[0].joints[0], None);
+        assert_eq!(g.axis(RuleAxis::Row)[0].middle, 45.0);
+    }
+}

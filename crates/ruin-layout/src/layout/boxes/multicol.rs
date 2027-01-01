@@ -201,7 +201,6 @@ impl Boxes {
             && !style.contain.contains(crate::flow::Contain::BLOCK_SIZE)
             && style.overflow.x == crate::flow::Overflow::Visible
             && style.overflow.y == crate::flow::Overflow::Visible
-            && !self.frag(k).rules
             && !self.turned(k)
             && !self.is_table(k)
             && self.ruby(k).is_none()

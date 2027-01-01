@@ -5,6 +5,8 @@
 //! Each gap is cut into segments where the gaps across it meet it (a [`Joint`]), and each segment says what's beside
 //! it; which are drawn, and how far each line goes, is the style's to say as it's drawn.
 
+mod fragments;
+
 use super::*;
 use crate::flow::{AbstractAxis, DetailedGridInfo, DetailedGridTracksInfo, DetailedStacks, FlexLines};
 use crate::style::computed::RuleAxis;

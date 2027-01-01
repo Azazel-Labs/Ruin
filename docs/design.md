@@ -3287,8 +3287,9 @@ differences, not a claim of complete browser compatibility. The
   takes a break that's to be avoided only when no height balances without one. `column-fill: balance-all` is
   `balance`, and paged media's breaks (`page`, `left`, `right`, `recto`, `verso`) do nothing. A page with a multi-column box lays out and reads out
   whole when its text changes, without the in-place paths.
-- **Gap decorations:** a grid or flex box with lines in its gaps moves whole into a column.
-  Their colors, widths and insets change at once in a transition or animation. A line no wider than 1px
+- **Gap decorations:** when a grid, grid lanes or a flex container of plain blocks breaks across columns,
+  its rules follow the fragments. A break through a gap suppresses the row rule. A container holding text
+  or an unsplittable child still moves whole. Rule colors, widths and insets change at once in a transition or animation. A line no wider than 1px
   is moved onto a whole pixel of its box, as browsers do with every line; a grid's goes from its first track to its last,
   as the web's tests have it. A page has lines between 262,144 cells of its grids and columns at most, shared out in
   order: a box that would go past that has none (`too-many-lines`). `column-wrap` and `column-height`, which most of the module's other

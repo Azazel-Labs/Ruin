@@ -223,6 +223,48 @@ impl Walk<'_> {
         }
     }
 
+    /// Read out gap decorations in the same columns as the box and its children. Keep the
+    /// original flow coordinates for each fragment, including any gaps lost at a break.
+    pub(crate) fn box_gaps(&mut self, node: crate::flow::NodeId, index: usize, flow: Rect, first: Rect) {
+        let room = MOST_CELLS - self.out.cells;
+        let Some(mut gaps) = self.boxes.gaps(node, room) else {
+            return;
+        };
+        if let Some(c) = self.cols
+            && first.h + SLACK < flow.h
+            && !gaps.left_out
+        {
+            let top = flow.y - c.y;
+            let plan = &self.boxes.plans()[c.plan];
+            let next = plan.columns.partition_point(|col| col.start <= top + SLACK);
+            let mut cols = vec![Col {
+                start: 0.0,
+                end: first.h,
+                height: first.h,
+                dx: 0.0,
+                dy: 0.0,
+            }];
+            let mut start = first.h;
+            for (i, rect) in self.out.continuations(index).enumerate() {
+                if c.anchor.is_none()
+                    && let Some(col) = plan.columns.get(next + i)
+                {
+                    start = col.start - top;
+                }
+                cols.push(Col {
+                    start,
+                    end: start + rect.h,
+                    height: rect.h,
+                    dx: rect.x,
+                    dy: rect.y - start,
+                });
+                start += rect.h;
+            }
+            gaps.in_columns(&cols, room);
+        }
+        self.out.push_gaps(index as u32, gaps);
+    }
+
     /// Moves text `t`, read out at `rect` as laid out in one column, into the columns being read out: whole, when
     /// its lines are in one, else each line into its own, the text's rect then holding them all.
     pub(crate) fn text_in_columns(&mut self, t: usize) {
