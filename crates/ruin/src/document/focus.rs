@@ -190,9 +190,6 @@ pub(crate) struct UserInput {
     /// [`Document::gizmo_input`].
     pub(crate) went_down: Option<ButtonTurn>,
     pub(crate) came_up: Option<ButtonTurn>,
-    /// A focus given to an element whose style was still to be updated, and where the focus was before: the next
-    /// update puts it back there if the element still isn't shown.
-    deferred: Option<(NodeId, Option<NodeId>)>,
 }
 
 /// A user's primary button, or finger, going down or coming up.
@@ -437,7 +434,7 @@ impl Document {
         let old = self.users[user.index()].focused;
         let changed = self.move_focus(user, node, from);
         if deferred && changed {
-            self.users[user.index()].deferred = Some((n, old));
+            self.deferred_focus.set(user, (n, old));
         }
         Change::when(changed)
     }
@@ -445,10 +442,12 @@ impl Document {
     /// Puts back each user's focus that [`Document::focus`] gave an element still unstyled, if the update
     /// that styled it left it hidden. Returns whether any focus moved.
     pub(crate) fn sync_deferred_focus(&mut self) -> bool {
+        if self.deferred_focus.is_empty() {
+            return false;
+        }
         let mut changed = false;
-        for i in 1..=USERS {
-            let user = User(i);
-            let Some((node, old)) = self.users[user.index()].deferred.take() else {
+        for user in User::ALL {
+            let Some((node, old)) = self.deferred_focus.take(user) else {
                 continue;
             };
             if self.users[user.index()].focused == Some(node) && !self.focus_shown(node) {

@@ -189,6 +189,7 @@ mod overlays;
 mod pads;
 mod page_files;
 mod pass;
+mod pending;
 mod playback;
 mod players;
 mod preferences;
@@ -398,6 +399,8 @@ pub struct Document {
     features: Vec<Feature>,
     /// Each user's pointer and focus.
     users: focus::Users,
+    /// Focus to check once the new style is known.
+    deferred_focus: pending::Pending<(NodeId, Option<NodeId>)>,
     /// Each user's directional moves, for the opposite direction to go back.
     trails: [trail::Trail; crate::dom::USERS as usize],
     /// The users whose focus a nav-* route granted (bit `user.index()`), which may be on an element outside the

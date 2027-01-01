@@ -291,6 +291,29 @@ fn escape_calls_off_a_drag_and_puts_the_element_back() {
 }
 
 #[test]
+fn only_the_last_drop_per_user_lasts_until_the_next_frame() {
+    let mut doc = doc();
+    let (x, y) = center(&doc, "images");
+    let last = User::ALL[7];
+    for (user, file) in [(last, "a.png"), (User::FIRST, "b.png"), (last, "c.png")] {
+        let data = DragData::new(vec![DragItem::named_file(file, "image/png")]);
+        let r = doc.input(
+            user,
+            Input::Drop {
+                data: Some(&data),
+                x,
+                y,
+            },
+        );
+        assert_eq!(r.outcome, KeyOutcome::Dropped(id(&doc, "images")));
+    }
+    assert_eq!(doc.dropped(last).unwrap().1.items[0].name, "c.png");
+    assert_eq!(doc.dropped(User::FIRST).unwrap().1.items[0].name, "b.png");
+    step(&mut doc);
+    assert!(User::ALL.into_iter().all(|u| doc.dropped(u).is_none()));
+}
+
+#[test]
 fn a_files_drag_from_the_system_lights_up_what_takes_it() {
     let mut doc = doc();
     doc.set_event_log(true);

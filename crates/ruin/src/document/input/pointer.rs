@@ -176,7 +176,7 @@ pub(super) struct Pointers {
     latest: [Option<Pointer>; USERS as usize],
     /// Each user's mouse or pen as it was over the version of the page before this one: see
     /// [`Document::point_kept_pointers`].
-    kept: [Option<Pointer>; USERS as usize],
+    kept: crate::document::pending::Pending<Pointer>,
     /// What flings and the right stick scrolled that no scroll container took: see
     /// [`Document::take_unscrolled`].
     pub(super) unscrolled: (f32, f32),
@@ -253,7 +253,7 @@ impl Document {
 
     /// The track of `user`'s pointer `p`, made if it's new, with `p` as its state.
     fn track(&mut self, user: User, p: Pointer) -> usize {
-        self.input.pointers.kept[user.index()] = None;
+        self.input.pointers.kept.take(user);
         self.input.pointers.latest[user.index()] = Some(p);
         let tracks = &mut self.input.pointers.tracks;
         if let Some(i) = tracks.iter().position(|t| t.user == user && t.pointer.same(&p)) {
@@ -289,23 +289,25 @@ impl Document {
     /// with are still there.
     pub(crate) fn keep_pointers_from(&mut self, old: &Document) {
         let from = &old.input.pointers;
-        for (kept, (latest, waiting)) in self
-            .input
-            .pointers
-            .kept
-            .iter_mut()
-            .zip(from.latest.iter().zip(&from.kept))
-        {
-            *kept = waiting.or(*latest).filter(|p| p.kind != PointerKind::Touch);
+        let kept = &mut self.input.pointers.kept;
+        kept.clear();
+        for user in User::ALL {
+            let pointer = from.kept.get(user).copied().or(from.latest[user.index()]);
+            if let Some(p) = pointer.filter(|p| p.kind != PointerKind::Touch) {
+                kept.set(user, p);
+            }
         }
     }
 
     /// Points at this page, once it's laid out, with the pointers that were over the version before it and haven't moved
     /// since, as a browser does. Returns whether that changed what's hovered.
     pub(crate) fn point_kept_pointers(&mut self) -> bool {
+        if self.input.pointers.kept.is_empty() {
+            return false;
+        }
         let mut changed = false;
-        for user in (1..=USERS).filter_map(User::new) {
-            if let Some(p) = self.input.pointers.kept[user.index()].take() {
+        for user in User::ALL {
+            if let Some(p) = self.input.pointers.kept.take(user) {
                 let before = self.hovered(user);
                 self.pointer_move(user, p);
                 changed |= self.hovered(user) != before;
@@ -1130,7 +1132,7 @@ impl Document {
     /// `user`'s pointer `p` left the page (or, `cancel`led, was taken away mid-press).
     pub(super) fn pointer_gone(&mut self, user: User, p: Pointer, cancel: bool) -> Response {
         let u = user.index();
-        self.input.pointers.kept[u] = None;
+        self.input.pointers.kept.take(user);
         let Some(i) = self.find_track(user, &p) else {
             return Response::IGNORED;
         };

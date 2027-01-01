@@ -190,6 +190,7 @@ impl Document {
             layouter: fresh::layouter(&shape_images),
             shape_images,
             users: Default::default(),
+            deferred_focus: Default::default(),
             trails: Default::default(),
             navigation_focus: 0,
             domain: None,

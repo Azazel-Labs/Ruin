@@ -539,6 +539,9 @@ impl Document {
     /// that has changed since, and leaves each menu the items that do something: an update's, before it lays out.
     pub(super) fn sync_touch_tools(&mut self) {
         for u in 0..USER_COUNT {
+            if self.touch_tools.tools[u].is_none() && self.touch_tools.shown[u].is_none() {
+                continue;
+            }
             let Some(user) = User::new(u as u8 + 1) else { continue };
             // The page may have been emptied under them.
             if let Some(t) = self.touch_tools.tools[u] {

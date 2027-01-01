@@ -35,6 +35,30 @@ fn a_replacement_page_keeps_host_settings_and_the_active_field() {
 }
 
 #[test]
+fn consecutive_reloads_replay_only_pointers_that_did_not_move_or_leave() {
+    let mut doc = Document::from_html("page.html", PAGE);
+    doc.update(viewport());
+    for user in User::ALL {
+        doc.input(user, Input::PointerMove(Pointer::mouse(10.0, 30.0)));
+    }
+    let mut next = reloaded(&reloaded(&doc, PAGE), PAGE);
+    next.input(U, Input::PointerLeave(Pointer::mouse(10.0, 30.0)));
+    next.input(User::ALL[4], Input::PointerMove(Pointer::mouse(10.0, 10.0)));
+    next.update(viewport());
+    for user in User::ALL {
+        let expected = match user.number() {
+            1 => None,
+            5 => next.element_by_id("a"),
+            _ => next.element_by_id("b"),
+        };
+        assert_eq!(next.hovered(user), expected, "{user:?}");
+    }
+    assert_eq!(next.update(viewport()), Damage::None);
+    let fresh = next.frame(viewport());
+    assert_eq!(next.current().unwrap().display_list, fresh.display_list);
+}
+
+#[test]
 fn whats_under_a_mouse_that_hasnt_moved_is_hovered_in_a_reloaded_page() {
     let mut old = Document::from_html("page.html", PAGE);
     old.update(viewport());

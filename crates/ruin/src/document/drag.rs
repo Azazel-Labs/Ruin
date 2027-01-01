@@ -310,7 +310,7 @@ pub(crate) struct DragState {
 #[derive(Debug, Default)]
 pub(crate) struct Drags {
     users: [Option<DragState>; USERS as usize],
-    dropped: [Option<(NodeId, DragData)>; USERS as usize],
+    dropped: super::pending::Pending<(NodeId, DragData)>,
     marked: Vec<(NodeId, ElementState)>,
 }
 
@@ -331,7 +331,7 @@ impl Document {
     /// What `user` dropped since the last update, and the target it landed on, as the event log's
     /// [`EventKind::Drop`] says; kept until the next update.
     pub fn dropped(&self, user: User) -> Option<(NodeId, &DragData)> {
-        self.drags.dropped[user.index()].as_ref().map(|(n, d)| (*n, d))
+        self.drags.dropped.get(user).map(|(n, d)| (*n, d))
     }
 
     /// Replaces what `user`'s drag carries (an element's, as it starts: a whole selection rather than the one
@@ -521,7 +521,7 @@ impl Document {
             debug_assert!(moved.is_ok(), "{moved:?}");
         }
         if let Some(n) = target {
-            self.drags.dropped[u] = Some((n, s.drag.data));
+            self.drags.dropped.set(user, (n, s.drag.data));
         }
         self.mark_drags();
     }
@@ -650,7 +650,7 @@ impl Document {
 
     /// Forgets drags whose element or target was removed.
     pub(crate) fn forget_drags(&mut self) {
-        if !self.drags.any() && self.drags.marked.is_empty() && self.drags.dropped.iter().all(Option::is_none) {
+        if !self.drags.any() && self.drags.marked.is_empty() && self.drags.dropped.is_empty() {
             return;
         }
         for u in 0..USERS as usize {
@@ -668,11 +668,7 @@ impl Document {
                 self.drags.users[u] = None;
             }
         }
-        for d in &mut self.drags.dropped {
-            if d.as_ref().is_some_and(|(n, _)| self.tree.get(*n).is_none()) {
-                *d = None;
-            }
-        }
+        self.drags.dropped.retain(|(n, _)| self.tree.get(*n).is_some());
         let tree = &self.tree;
         self.drags.marked.retain(|(n, _)| tree.get(*n).is_some());
         self.mark_drags();
@@ -680,7 +676,7 @@ impl Document {
 
     /// A new frame: what was dropped in the last is no longer.
     pub(crate) fn next_frame_drops(&mut self) {
-        self.drags.dropped = Default::default();
+        self.drags.dropped.clear();
     }
 
     /// Adds an event to the log, when it's on.

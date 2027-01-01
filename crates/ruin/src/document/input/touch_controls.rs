@@ -941,10 +941,7 @@ impl Document {
     /// Lets go of the fingers on controls that aren't there to be held any more: taken off the page, hidden (a pause
     /// menu came up) or disabled. Called once a frame is laid out.
     pub(crate) fn drop_gone_touch_controls(&mut self) {
-        let gone: Vec<NodeId> = self.input.touch.placed.keys().copied().collect();
-        for n in gone.into_iter().filter(|&n| self.tree.get(n).is_none()) {
-            self.input.touch.placed.remove(&n);
-        }
+        self.input.touch.placed.retain(|&n, _| self.tree.get(n).is_some());
         let touch = &self.input.touch;
         if touch.fingers.is_empty() && touch.toggled.is_empty() {
             return;
