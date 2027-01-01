@@ -453,6 +453,15 @@ impl<'a> Compiler<'a> {
                     }
                     self.splice(&value);
                     self.write(", ", a.span.start);
+                    if let Some(name) = a.name.strip_prefix("bind:") {
+                        let Value::Code(code, _) = &value else { unreachable!() };
+                        // A hole includes its outer braces. Only a checked field
+                        // path is repeated as the destination of an assignment.
+                        let path = code[1..code.len() - 1].trim();
+                        site.given.push(name.to_owned());
+                        let arg = if path.starts_with("edit.") { "change" } else { "edit" };
+                        self.write(&format!("|{arg}| {path} = {arg}, "), a.span.start);
+                    }
                     site.given.push(a.name);
                 }
             }
@@ -512,7 +521,11 @@ impl<'a> Compiler<'a> {
                     help: Some(format!("a handler is one of {}", HANDLERS.join(", "))),
                 });
             }
-            if attrs.iter().any(|a| a.name == name) {
+            let key = name.strip_prefix("bind:").unwrap_or(&name);
+            if attrs
+                .iter()
+                .any(|a| a.name.strip_prefix("bind:").unwrap_or(&a.name) == key)
+            {
                 return self.mistake(span, format!("`<{tag}>` has `{name}` already"));
             }
             let value = if !self.rest().starts_with('=') {
@@ -548,6 +561,18 @@ impl<'a> Compiler<'a> {
             };
             if handler && !matches!(value, Value::Code(..)) {
                 return self.mistake(span, format!("`{name}` takes a function: `{name}={{|| …}}`"));
+            }
+            if name.starts_with("bind:") {
+                let valid = matches!(&value, Value::Code(code, _) if {
+                    let path = code[1..code.len()-1].trim();
+                    path.contains('.') && path.split('.').all(ruin::bind::Model::is_name)
+                });
+                if component || !tag.contains('-') || !ruin::bind::Model::is_name(key) || key == "key" || !valid {
+                    return self.mistake(
+                        span,
+                        "bind an HTML component input to a field, as in `bind:value={ui.volume}`",
+                    );
+                }
             }
             // `<input disabled>` has it as HTML does, and `<Boat docked/>` is told `true`.
             let value = match value {

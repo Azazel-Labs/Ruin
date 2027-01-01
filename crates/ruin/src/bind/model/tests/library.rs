@@ -100,6 +100,9 @@ fn focus_edits_and_forwarded_events_stay_with_the_keyed_host() {
         ]
     );
     assert_eq!(library.input(a, "title"), Some("Edited".into()));
+    assert!(library.editable(a, "title"));
+    assert_eq!(library.take_edits(), [(a, "title".into(), "Edited".into())]);
+    assert!(library.take_edits().is_empty());
     assert_eq!(library.input(ids[1], "title"), Some("Bo".into()));
     draw(&mut doc, &mut library, &["Bo"]);
     assert_eq!(library.input(a, "title"), None);

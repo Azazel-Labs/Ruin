@@ -1,0 +1,1 @@
+Connect a template control to a writable field with `bind:value="{settings.volume}"` in HTML or `bind:value={ui.settings.volume}` in Rune. Rust front ends can collect edits with `ComponentLibrary::take_edits`.

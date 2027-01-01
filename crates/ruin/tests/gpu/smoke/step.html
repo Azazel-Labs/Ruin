@@ -1,3 +1,4 @@
 <template name="step-button">
+  <input hidden id="initial" value="{amount}">
   <button id="step" on:activated="{emit('increment', 1)}"><slot name="label">?</slot></button>
 </template>

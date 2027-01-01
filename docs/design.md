@@ -852,6 +852,8 @@ instance into ordinary children in the same tree. There is no separate shadow tr
 Default and named slots take direct children from the caller, retaining the caller's loop variables and
 falling back to their own content when empty. An event handler in a template can use `emit('equip')` to call
 the instance's `on:equip` handler. Binding resolves that connection and checks inputs and slot assignments.
+A component's `bind:value="{settings.volume}"` connects a control to a caller's scalar or record field.
+The binding follows the input through nested templates. List items and calculated expressions are read-only.
 A page can link a file of named templates with `<link rel="components" href="cards.html">`.
 Ruin loads each address once before binding and keeps the source locations in each file. Component files
 contain definitions only. The page supplies the styles and links, including any other component files.

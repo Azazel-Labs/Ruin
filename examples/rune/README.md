@@ -117,6 +117,9 @@ numbers, booleans, Rune objects, lists or an empty value. Pass the fields you ne
 type in a Rune object. A slot's children belong to Rune, so they can have their own handlers and keys.
 If a template sends a value with `emit('equip', gear.id)`, receive it with
 `on:equip={|id| ui.equipped = id}`. Records and lists arrive as Rune objects and lists.
+Use `<volume-slider bind:value={ui.settings.volume} />` with a template that has an
+`<input type="range" value="{value}">`. The edit reaches the Rune field before the template's
+event handler runs. A later change to that field updates the same control.
 The example reloads `.rnx` files on save. Reopen the page to reread HTML definitions.
 
 ## When something's wrong

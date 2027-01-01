@@ -34,6 +34,7 @@ pub struct ComponentLibrary {
     definitions: Rc<HashMap<String, NodeId>>,
     mounted: HashMap<NodeId, Mounted>,
     events: Rc<RefCell<Vec<Emission>>>,
+    edits: Vec<(NodeId, String, Data)>,
 }
 
 type Emission = (ComponentEvent, Option<Data>);
@@ -44,6 +45,7 @@ struct Mounted {
     inputs: HashMap<String, Var<Data>>,
     slots: HashSet<String>,
     emits: HashSet<String>,
+    editable: HashSet<String>,
     live: Rc<RefCell<live::Fragment>>,
 }
 
@@ -90,6 +92,17 @@ impl ComponentLibrary {
     /// Whether the template on `host` declares this event with `emit`.
     pub fn emits(&self, host: NodeId, name: &str) -> bool {
         self.mounted.get(&host).is_some_and(|m| m.emits.contains(name))
+    }
+
+    /// Whether a control can write this input in the current template and slots.
+    pub fn editable(&self, host: NodeId, name: &str) -> bool {
+        self.mounted.get(&host).is_some_and(|m| m.editable.contains(name))
+    }
+
+    /// Drain the edits from the latest event batch as (host, input, new value).
+    /// Apply them to your state before calling the event handlers or rebuilding.
+    pub fn take_edits(&mut self) -> Vec<(NodeId, String, Data)> {
+        std::mem::take(&mut self.edits)
     }
 
     /// The current value of an input, including edits from a two-way control.
@@ -244,6 +257,7 @@ impl ComponentLibrary {
         compiler.changing_slots = true;
         let program = compiler.children(&inner, definition, None);
         let events = compiler.events;
+        let editable = compiler.editable;
         for &(name, _) in inputs {
             if !crate::dom::markup::is_known_attribute(name)
                 && inner
@@ -280,6 +294,7 @@ impl ComponentLibrary {
             events,
         };
         doc.note_bound();
+        model.read_edits();
         if !region.events.is_empty() {
             doc.set_event_log(true);
         }
@@ -290,6 +305,7 @@ impl ComponentLibrary {
             inputs: vars,
             slots: slots.iter().map(|&s| s.to_owned()).collect(),
             emits: instance.emitted(),
+            editable,
             live,
         })
     }
@@ -310,6 +326,7 @@ impl ComponentLibrary {
         doc: &Document,
         events: &[Event],
     ) -> Vec<(ComponentEvent, Option<Data>)> {
+        self.edits.clear();
         if self.mounted.is_empty() {
             return vec![];
         }
@@ -317,6 +334,10 @@ impl ComponentLibrary {
             for node in std::iter::once(event.node).chain(doc.tree().ancestors(event.node)) {
                 if let Some(instance) = self.mounted.get_mut(&node) {
                     instance.binds.take_events(doc, std::slice::from_ref(event));
+                    for (name, _) in instance.model.read_edits() {
+                        let value = instance.inputs[&name].peek();
+                        self.edits.push((node, name, value));
+                    }
                 }
             }
         }

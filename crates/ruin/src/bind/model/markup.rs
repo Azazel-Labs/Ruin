@@ -71,6 +71,16 @@ impl Model {
         let Some(e) = doc.tree().element(node) else { return };
         for a in e.attrs.iter() {
             let name = atoms.name(a.name);
+            if name.starts_with("bind:") {
+                if component.is_none() {
+                    found.errors.push(BindError::at(
+                        doc,
+                        node,
+                        format!("use `{name}` on a component template instance"),
+                    ));
+                }
+                continue;
+            }
             // An emitted event has already been wired to its source inside the template.
             if let Some(event) = name.strip_prefix("on:")
                 && component.is_some_and(|c| c.emits(event))
@@ -89,10 +99,13 @@ impl Model {
             match self.attribute(&attr) {
                 Ok(None) => continue,
                 Ok(Some(op)) => {
-                    if let (None, Op::Value(Expr::Name(name, None)) | Op::Checked(Expr::Name(name, None))) =
-                        (scope, &op)
-                    {
-                        self.used(doc, node, name, Used::Edited);
+                    if let Op::Value(Expr::Name(name, field)) | Op::Checked(Expr::Name(name, field)) = &op {
+                        if let Some(binding) = &name.binding {
+                            binding.set(true);
+                        }
+                        if field.is_none() && (scope.is_none() || name.binding.is_some()) {
+                            self.used(doc, node, name, Used::Edited);
+                        }
                     }
                     self.tell_one_way(doc, node, &op, value, scope);
                     found.steps.push((node, op));

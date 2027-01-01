@@ -141,6 +141,9 @@ ui.close(doc);
   saved for that pair. To receive a payload, use `library.take_events_with_payload` in place of
   `take_events`. It pairs each action with an `Option<Data>`. `library.input(host, name)` reads back a field
   edited through a two-way binding.
+- For a two-way input, check `library.editable(host, name)` after mounting. Call `library.take_edits()`
+  immediately after delivering events. For each `(host, name, value)` with a binding, update the caller's
+  state before running its handlers. The next build supplies that state back to the template.
 
 If part of the same page is written in HTML, `library.bind(&model, &mut binds, doc, html_root)`
 gives that subtree the same definitions. Keep its root separate from the definitions and your own

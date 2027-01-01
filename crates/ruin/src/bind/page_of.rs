@@ -524,6 +524,21 @@ pub struct PageOf<T: Game> {
     _of: std::marker::PhantomData<fn(&mut T)>,
 }
 
+fn write_field(mut target: &mut dyn Bind, path: &str, value: &Value) -> bool {
+    for name in path.split('.') {
+        let Some(child) = target
+            .fields()
+            .iter()
+            .position(|n| same(n, name))
+            .and_then(|i| target.field_mut(i))
+        else {
+            return false;
+        };
+        target = child;
+    }
+    target.take(value)
+}
+
 impl<T: Game> PageOf<T> {
     /// Binds `page` to `game`. What's wrong is in [`take_problems`](PageOf::take_problems).
     pub fn new(page: &mut Document, game: &T) -> PageOf<T> {
@@ -540,6 +555,7 @@ impl<T: Game> PageOf<T> {
         };
         let root = page.tree().root();
         this.find(&binds, page, game);
+        this.model.read_edits();
         let bound = this.model.bind_of(&mut binds, page, root, Some(game));
         this.problems.extend(bound.errors.into_iter().map(|e| e.message));
         this.binds = binds;
@@ -560,6 +576,7 @@ impl<T: Game> PageOf<T> {
             return false;
         }
         self.binds.take_events_of(page, events, Some(&*game));
+        let edits = self.model.read_edits();
         let mut gave = false;
         for s in &mut self.shown {
             if s.var.version() == s.given {
@@ -568,6 +585,20 @@ impl<T: Game> PageOf<T> {
             s.given = s.var.version();
             gave = true;
             let At::Field(i) = s.at else { continue };
+            if let Held::Read(data) = &s.var {
+                // Only commit the specific fields touched by controls. The
+                // game can have changed a sibling since the last frame.
+                for (name, path) in &edits {
+                    if let Some(path) = path
+                        && name == &s.name
+                        && let Some(value) = data.with(|d| d.at(path).map(Data::shown))
+                        && !game.field_mut(i).is_some_and(|f| write_field(f, path, &value))
+                    {
+                        self.problems.push(format!("cannot write `{name}.{path}`"));
+                    }
+                }
+                continue;
+            }
             let typed = s.var.with(Data::shown);
             if let Some(field) = game.field_mut(i) {
                 // Half of a number, say, isn't one: the program keeps what it had.

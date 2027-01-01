@@ -41,6 +41,8 @@ pub(crate) struct Name {
     pub level: usize,
     /// Set when the expression is bound, so that running it looks nothing up.
     pub place: Cell<Place>,
+    /// Shared by copies of an explicit component binding until a control consumes it.
+    pub binding: Option<std::rc::Rc<Cell<bool>>>,
 }
 
 impl Name {
@@ -49,6 +51,7 @@ impl Name {
             text: text.into(),
             level,
             place: Cell::new(Place::Model(u32::MAX)),
+            binding: None,
         }
     }
 }
@@ -327,6 +330,7 @@ impl Parser<'_> {
                 text: name,
                 level: 0,
                 place,
+                binding: None,
             },
             field,
         ))

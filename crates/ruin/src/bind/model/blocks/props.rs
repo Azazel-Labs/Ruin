@@ -44,7 +44,12 @@ impl Model {
     pub(super) fn instance(&self, doc: &Document, n: NodeId, def: NodeId) -> Result<Model, String> {
         let mut props = HashMap::new();
         for a in &doc.tree().element(n).unwrap().attrs {
-            let name = doc.atoms().name(a.name);
+            let attr = doc.atoms().name(a.name);
+            let binding = attr.strip_prefix("bind:");
+            let name = binding.unwrap_or(attr);
+            if binding.is_some() && !Self::is_name(name) {
+                return Err("give `bind:` a component input name, as in `bind:value`".into());
+            }
             if !Self::is_name(name) {
                 continue;
             }
@@ -68,7 +73,30 @@ impl Model {
                     Expr::Bin(expr::Op::Add, Box::new(a), Box::new(b))
                 })
             };
-            props.insert(name.to_owned(), Input::new(input));
+            let mut input = input;
+            if binding.is_some() {
+                let bad = || format!("give `{attr}` a writable name or field in braces");
+                let Expr::Name(target, path) = &mut input else {
+                    return Err(bad());
+                };
+                if target.level != 0 {
+                    return Err(bad());
+                }
+                match self.shared.names.borrow().get(target) {
+                    Some(Source::Data(var, _))
+                        if var.with(|data| {
+                            let d = path.as_deref().map_or(Some(data), |p| data.at(p));
+                            matches!(d, Some(Data::Null | Data::Bool(_) | Data::Num(_) | Data::Str(_)))
+                        }) => {}
+                    Some(Source::Value { .. }) if path.is_none() => {}
+                    None if self.shared.late.get() => {}
+                    _ => return Err(bad()),
+                }
+                target.binding.get_or_insert_with(Rc::default);
+            }
+            if props.insert(name.to_owned(), Input::new(input)).is_some() {
+                return Err(format!("give `{name}` only once, with or without `bind:`"));
+            }
         }
         Ok(Model {
             props: Some(Rc::new(props)),
@@ -150,6 +178,21 @@ impl Model {
         let Some(props) = &self.props else { return };
         for attr in &doc.tree().element(n).unwrap().attrs {
             let name = doc.atoms().name(attr.name);
+            if let Some(key) = name.strip_prefix("bind:") {
+                if let Some(Input {
+                    value: Expr::Name(target, _),
+                    ..
+                }) = props.get(key)
+                    && target.binding.as_ref().is_some_and(|b| !b.get())
+                {
+                    errors.push(BindError::at(
+                        doc,
+                        n,
+                        format!("`{name}` needs an editable control in the template"),
+                    ));
+                }
+                continue;
+            }
             if !crate::dom::markup::is_known_attribute(name) && !props.get(name).is_some_and(Input::was_read) {
                 errors.push(BindError::at(doc, n, format!(
                     "unknown input `{name}` on `<{}>`: check its spelling or use `data-{name}` for application data",

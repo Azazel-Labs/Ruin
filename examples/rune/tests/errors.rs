@@ -101,6 +101,35 @@ pub fn view(game, ui) {
 }
 
 #[test]
+fn bound_component_fields_write_back_before_emitting_and_follow_the_next_view() {
+    let mut files = components(
+        "editable",
+        r#"
+pub fn state() { #{ settings: #{ name: "" }, heard: "" } }
+pub fn view(game, ui) {
+    <>
+        <x-name bind:value={ui.settings.name} on:change={|| ui.heard = ui.settings.name} />
+        <b>Last {ui.heard}</b>
+        <button onclick={|| ui.settings.name = "Ada"}>Reset</button>
+    </>
+}
+"#,
+    );
+    files.save(
+        "components.html",
+        r#"<template name="x-name"><input id="edit" value="{value}" on:edited="{emit('change')}"></template>"#,
+    );
+    let mut p = files.open();
+    assert_eq!(p.ui.problems(), "");
+    let input = p.page.document().element_by_id("edit").unwrap();
+    p.page.click(input);
+    p.type_text("Bow");
+    assert!(p.has("Last Bow"), "{}", p.page.snapshot());
+    p.click("Reset");
+    assert_eq!(p.page.document().value(input), Some("Ada"));
+}
+
+#[test]
 fn a_template_can_send_a_record_from_its_own_loop_to_rune() {
     let mut files = components(
         "payload",

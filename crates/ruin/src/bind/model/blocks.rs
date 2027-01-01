@@ -274,6 +274,7 @@ struct Compiler<'a> {
     errors: &'a mut Vec<BindError>,
     budget: usize,
     changing_slots: bool,
+    editable: HashSet<String>,
 }
 
 type Body = Result<Vec<Part>, BindError>;
@@ -287,6 +288,7 @@ impl<'a> Compiler<'a> {
             errors,
             budget: 65536,
             changing_slots: false,
+            editable: HashSet::new(),
         }
     }
 
@@ -441,7 +443,14 @@ impl<'a> Compiler<'a> {
                 for (_, op) in attrs.steps {
                     let event: Option<Rc<str>> = match &op {
                         Op::On(call) => Some(call.event.clone()),
-                        Op::Checked(_) | Op::Value(_) if model.writer(&op).is_some() => Some("edited".into()),
+                        Op::Checked(Expr::Name(name, _)) | Op::Value(Expr::Name(name, _))
+                            if model.writer(&op).is_some() =>
+                        {
+                            if self.changing_slots {
+                                self.editable.insert(name.to_string());
+                            }
+                            Some("edited".into())
+                        }
                         _ => None,
                     };
                     if let Some(e) = event

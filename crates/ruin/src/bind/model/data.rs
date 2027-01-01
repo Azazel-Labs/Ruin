@@ -51,6 +51,15 @@ impl Data {
         })
     }
 
+    pub(super) fn at_mut(&mut self, path: &str) -> Option<&mut Data> {
+        let Data::Map(fields) = self else { return None };
+        if let Some(i) = fields.iter().position(|(n, _)| n == path) {
+            return Some(&mut fields[i].1);
+        }
+        let (first, rest) = path.split_once('.')?;
+        fields.iter_mut().find(|(n, _)| n == first)?.1.at_mut(rest)
+    }
+
     /// What's at `path`, and the value itself for an empty one.
     fn part(&self, path: &str) -> Option<&Data> {
         if path.is_empty() { Some(self) } else { self.at(path) }

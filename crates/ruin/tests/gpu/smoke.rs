@@ -248,7 +248,7 @@ fn values_in_markup() {
          <div class=t id=text>{word(count)} of {steps}</div>
          <div class=t id=if>{if count > 3}<i></i>{else if count == 2}<i class=ok></i>{else}<i></i>{/if}</div>
          <div class=t id=list>{for step, at in steps}<check-mark good='{step == at * 2}'/>{/for}</div>
-         <div class=t id=handler><step-button on:increment='{add($event)}'><span slot='label'>+</span></step-button><i class:ok='{count == 2}'></i></div>
+         <div class=t id=handler><step-button bind:amount='{initial}' on:increment='{add($event)}'><span slot='label'>+</span></step-button><i class:ok='{count == 2 && initial == 5}'></i></div>
          <div class=t id=style><i style:background='{count == 2 && \"#0a0\"}' style:width='{count * 10 + \"px\"}'></i></div>
          </main><div class=t id=frontend></div>",
     );
@@ -261,7 +261,10 @@ fn values_in_markup() {
     doc.load_components("step.html", include_str!("smoke/step.html"));
     let (count, steps) = (binds.var(1u32), binds.var(vec![0u32, 5]));
     let model = Model::new(&binds);
-    model.value("count", &count).list("steps", &steps);
+    model
+        .value("count", &count)
+        .list("steps", &steps)
+        .value("initial", &binds.var(0u32));
     model.function("word", |n: usize| ["none", "one", "two"][n]);
     let counter = count.clone();
     model.handler("add", move |n: u32| counter.update(|c| *c += n));
@@ -277,6 +280,9 @@ fn values_in_markup() {
     doc.update(viewport);
 
     let button = id(&doc, "step");
+    let initial = id(&doc, "initial");
+    doc.set_value(initial, "5");
+    binds.take_events(&doc, &[Event::new(User::FIRST, initial, EventKind::Edited)]);
     assert_eq!(doc.text_content(button), "+");
     let at = center(&doc, button);
     click(&mut doc, at);

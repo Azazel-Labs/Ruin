@@ -123,9 +123,47 @@ fn events_forward_through_components_and_follow_keyed_items() {
 }
 
 #[test]
+fn a_forwarded_binding_edits_the_callers_number_and_keeps_the_control() {
+    use crate::{Event, EventKind};
+    let mut doc = open(
+        "<template name='x-slider'><input id='volume' value='{amount}'></template><template name='x-row'><x-slider bind:amount='{value}'/></template><x-row bind:value='{settings.audio.volume}'/><b>{settings.audio.volume}</b>",
+    );
+    let mut binds = Bindings::new();
+    let settings = binds.var(Data::map([("audio", Data::map([("volume", 4.into())]))]));
+    let model = Model::new(&binds);
+    model.data("settings", &settings);
+    bind(&model, &mut binds, &mut doc);
+    let input = doc.element_by_id("volume").unwrap();
+    assert_eq!(doc.value(input), Some("4"));
+    doc.update(viewport());
+    doc.set_value(input, "8");
+    binds.take_events(&doc, &[Event::new(User::FIRST, input, EventKind::Edited)]);
+    binds.flush(&mut doc);
+    assert_eq!(settings.peek().at("audio.volume"), Some(&Data::Num(8.)));
+    assert_eq!(model.take_problems(), vec![]);
+    assert_fresh(
+        &mut doc,
+        "<x-row><x-slider><input id='volume' value='8'></x-slider></x-row><b>8</b>",
+    );
+}
+
+#[test]
 fn mistakes_are_reported_where_they_were_written() {
     for (html, expected) in [
         ("<x-missing/>", "unknown component"),
+        (
+            "<template name='x-a'>{text}</template><x-a bind:text='{label}'/>",
+            "editable control",
+        ),
+        (
+            "<template name='x-a'><input value='{text}'></template><x-a bind:text='{label + 1}'/>",
+            "writable name",
+        ),
+        (
+            "<template name='x-a'><input value='{text}'></template><x-a text='b' bind:text='{label}'/>",
+            "only once",
+        ),
+        ("<div bind:value='{label}'></div>", "template instance"),
         ("<b>{$event}</b>", "with a payload"),
         (
             r#"<template name="x-a"><button on:activated="{emit('pick')}"></button></template><x-a on:pick="{go($event)}"/>"#,

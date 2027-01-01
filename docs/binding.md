@@ -416,6 +416,22 @@ even inside a loop that uses the same name. The component can still read values 
 An unrecognized attribute that the component doesn't read is an error. Check its spelling, or use
 `data-*` for your own data. Ordinary HTML attributes such as `id` and `class` stay on the component.
 
+### Editing a component input
+
+```html
+<template name="volume-slider">
+  <input type="range" min="0" max="100" value="{value}">
+</template>
+<volume-slider bind:value="{settings.volume}" />
+```
+
+`bind:value` connects the control to the caller's writable name or field. Changes travel both ways.
+Use the input's own name after `bind:`, for example `bind:enabled` for `checked="{enabled}"`.
+You can forward the binding through another component. A calculation, a loop variable, a second
+value for the same input or a template with no matching editable control is an error.
+For fields, supply an existing scalar in `Model::data` or a nested struct with `PageOf`.
+An ordinary control such as `<input value="{name}">` still writes a bare model name directly.
+
 ### Slots and component events
 
 ```html

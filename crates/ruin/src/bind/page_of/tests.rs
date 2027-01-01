@@ -532,6 +532,33 @@ fn a_map_is_a_list_of_its_entries() {
 }
 
 #[test]
+fn a_component_only_writes_the_edited_nested_field() {
+    #[derive(Bind)]
+    struct GameState {
+        gear: Item,
+    }
+    let mut game = GameState { gear: item("Bow", 20) };
+    let mut doc = Document::from_html(
+        "test.html",
+        "<template name='x-name'><input id='edit' value='{value}'></template><x-name bind:value='{gear.name}'/>",
+    );
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let mut page = PageOf::new(&mut doc, &game);
+    assert_eq!(page.take_problems(), Vec::<String>::new());
+    doc.update(VIEW);
+    let input = doc.element_by_id("edit").unwrap();
+    doc.focus(User::FIRST, Some(input), FocusFrom::Script);
+    doc.input(User::FIRST, Input::Text("!"));
+    game.gear.price = 42;
+    assert!(page.take_events(&doc, &mut game));
+    assert!(game.gear.name.contains('!'));
+    assert_eq!(game.gear.price, 42);
+    game.gear.name = "Sword".into();
+    page.flush(&mut doc, &game);
+    assert_eq!(doc.value(input), Some("Sword"));
+}
+
+#[test]
 fn whats_typed_goes_to_its_field() {
     let mut page = Page::new(
         r#"<input id="name" value="{name}" aria-label="Name"><p id="hello">{name}</p>

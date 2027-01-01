@@ -32,7 +32,8 @@ For SVG export, [`ruin::svg`](../crates/ruin/src/svg/mod.rs) reads the display l
   show a page. `reflector` is the inspector, `remote` is the inspector from another machine, and `src/bin/ruin` is the
   command.
 - In **`ruin/src/bind/model`**, `markup.rs` reads brace expressions in text and attributes. `blocks.rs` groups siblings
-  into branches, loops and component instances. `blocks/props.rs` resolves inputs and loop names.
+  into branches, loops and component instances. `blocks/props.rs` resolves inputs, two-way bindings and loop names.
+  `Model::writer` applies edits and records their paths for front ends and `PageOf`.
   `blocks/instance.rs` connects slots and events to their callers. `blocks/live.rs` keeps the
   active nodes and keyed rows up to date. `blocks/library.rs` indexes named templates for other front ends
   and keeps a model per host. `Part::Slot` keeps the same position across changes to the caller's inputs

@@ -131,10 +131,13 @@ impl Ui {
     /// Gives `events`, and the animations that ended in the page's last update, to the handlers they're for.
     pub fn handle(&mut self, doc: &Document, events: &[Event]) {
         for event in events {
-            for (action, payload) in self
+            let actions = self
                 .components
-                .take_events_with_payload(doc, std::slice::from_ref(event))
-            {
+                .take_events_with_payload(doc, std::slice::from_ref(event));
+            for (host, name, value) in self.components.take_edits() {
+                self.dispatch(doc, host, &format!("bind:{name}"), Some(component_value(value)), false);
+            }
+            for (action, payload) in actions {
                 self.dispatch(
                     doc,
                     action.host,
@@ -388,6 +391,14 @@ impl Build<'_> {
             }
             return;
         }
+        for name in site.given.iter().filter_map(|n| n.strip_prefix("bind:")) {
+            if !library.editable(host, name) {
+                self.errors.push_str(&format!(
+                    "{}:{}:{}: error[component]: `bind:{name}` needs an editable control in `<{}>`\n",
+                    site.file, site.line, site.column, site.tag
+                ));
+            }
+        }
         for name in site.given.iter().filter_map(|n| n.strip_prefix("on:")) {
             if !library.emits(host, name) {
                 self.errors.push_str(&format!(
@@ -543,7 +554,8 @@ impl Node {
                     Some(key) => node.key = Some(key),
                     None => return wrong(&value, "a text or a number"),
                 }
-            } else if markup::HANDLERS.contains(&name.as_str()) || name.starts_with("on:") {
+            } else if markup::HANDLERS.contains(&name.as_str()) || name.starts_with("on:") || name.starts_with("bind:")
+            {
                 if value.borrow_ref::<Function>().is_ok() {
                     node.handlers.push((i, value));
                 } else if value.into_unit().is_err() {
@@ -870,6 +882,8 @@ impl Program {
                         "unknown component `<{}>`: define it in the page or a linked component file",
                         site.tag
                     ))
+                } else if !site.template && site.given.iter().any(|n| n.starts_with("bind:")) {
+                    Some("only an HTML component accepts a two-way input".to_owned())
                 } else if !site.template && site.given.iter().any(|n| n.starts_with("on:")) {
                     Some("only a component template can emit this event".to_owned())
                 } else if site.given.iter().any(|n| n == "slot") {

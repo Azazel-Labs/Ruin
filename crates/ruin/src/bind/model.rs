@@ -299,6 +299,8 @@ struct Shared {
     read: RefCell<HashSet<String>>,
     /// Every use of a name, while [`Model::uses`] reads markup for them.
     uses: RefCell<Option<Vec<Use>>>,
+    /// Only hosts that need to copy edits out of Data opt in.
+    edits: RefCell<Option<Vec<Edit>>>,
     /// What went wrong while bindings ran, until [`Model::take_problems`], and every message there has been, so
     /// that each is told once.
     problems: RefCell<Vec<BindError>>,
@@ -519,6 +521,7 @@ impl Model {
                 added: binds.var(0),
                 read: RefCell::default(),
                 uses: RefCell::default(),
+                edits: RefCell::default(),
                 problems: RefCell::default(),
                 told: RefCell::default(),
                 found: RefCell::default(),
@@ -761,12 +764,21 @@ impl Model {
         bound
     }
 
+    pub(super) fn read_edits(&self) -> Vec<Edit> {
+        self.shared.edits.replace(Some(vec![])).unwrap_or_default()
+    }
+
     /// What writes a two-way binding's control back to its value, if it's one: whether it runs for every edit, and
     /// the writer.
     fn writer(&self, op: &Op) -> Option<(bool, impl FnMut(&Document, NodeId) + 'static)> {
-        let (Op::Value(Expr::Name(name, None)) | Op::Checked(Expr::Name(name, None))) = op else {
+        let (Op::Value(Expr::Name(name, field)) | Op::Checked(Expr::Name(name, field))) = op else {
             return None;
         };
+        if field.is_some() && name.binding.is_none() {
+            return None;
+        }
+        let field = field.clone();
+        let input = name.to_string();
         let checked = matches!(op, Op::Checked(_));
         let shared = self.shared.clone();
         // A list's own names bind one way.
@@ -782,9 +794,27 @@ impl Model {
             // Edits are taken outside any binding's run, so reading the value here makes no dependency.
             let source = shared.names.borrow().at(slot).cloned();
             match (v, source) {
-                (Some(v), Some(Source::Value { set, get })) if get().to_string() != v.to_string() => set(&v),
-                (Some(v), Some(Source::Data(var, _))) if var.with(Record::value).to_string() != v.to_string() => {
-                    var.update(|d| d.take(&v));
+                (Some(v), Some(Source::Value { set, get }))
+                    if field.is_none() && get().to_string() != v.to_string() =>
+                {
+                    set(&v)
+                }
+                (Some(v), Some(Source::Data(var, _))) => {
+                    let old = var.with(|d| field.as_deref().map_or(Some(d), |p| d.at(p)).map(Record::value));
+                    if old.is_some_and(|old| old.to_string() != v.to_string()) {
+                        var.update(|data| {
+                            let target = match &field {
+                                Some(p) => data.at_mut(p),
+                                None => Some(data),
+                            };
+                            if let Some(d) = target {
+                                d.take(&v);
+                            }
+                        });
+                        if let Some(edits) = shared.edits.borrow_mut().as_mut() {
+                            edits.push((input.clone(), field.clone()));
+                        }
+                    }
                 }
                 _ => {}
             }
@@ -963,6 +993,8 @@ impl Model {
         Ok(slot)
     }
 }
+
+type Edit = (String, Option<String>);
 
 /// What a binding in markup does to its node.
 enum Op {

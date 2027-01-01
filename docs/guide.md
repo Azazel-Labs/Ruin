@@ -421,6 +421,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `{for item in items}…{/for}` for lists. A [component template](binding.md#component-templates)
   such as `<template name="player-card">` gives a custom tag its children. [Slots and component events](binding.md#slots-and-component-events)
   let a caller fill `<slot>` and `<slot name="title">` and handle `emit('equip', item.id)` with `on:equip="{equip($event)}"`.
+  A component with an editable input can [write a field back](binding.md#editing-a-component-input)
+  through `bind:value="{settings.volume}"`.
   Load [external component files](binding.md#external-component-files) with `<link rel="components" href="cards.html">`.
 - **Selectors:** type, class, id, universal and attribute selectors, compounds, descendant, child and sibling (`+`, `~`) combinators,
   and `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:disabled`, `:enabled`, `:placeholder-shown`, `:first-child`,
