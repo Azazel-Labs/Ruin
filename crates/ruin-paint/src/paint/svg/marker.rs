@@ -238,17 +238,24 @@ impl Builder<'_> {
         let before = |layer: PaintLayer| {
             order.iter().position(|&l| l == layer) < order.iter().position(|&l| l == PaintLayer::Markers)
         };
-        let ahead = self.cmds[from..end]
-            .iter()
-            .filter(|c| match c {
-                Cmd::Path {
-                    style: PathStyle::Fill(_),
+        // The fill can span many commands (a pattern). Only the outer stroke, when present, is a
+        // single command at the start or end. Never insert a marker inside the pattern's clips.
+        let stroke = |cmd: Option<&Cmd>| {
+            matches!(
+                cmd,
+                Some(Cmd::Path {
+                    style: PathStyle::Stroke(_),
                     ..
-                } => before(PaintLayer::Fill),
-                _ => before(PaintLayer::Stroke),
-            })
-            .count();
-        let at = from + ahead;
+                })
+            )
+        };
+        let painted = &self.cmds[from..end];
+        let at = match (before(PaintLayer::Fill), before(PaintLayer::Stroke)) {
+            (true, true) => end,
+            (false, false) => from,
+            (true, false) => end - usize::from(stroke(painted.last())),
+            (false, true) => from + usize::from(stroke(painted.first())),
+        };
         if at < end {
             let drawn: Vec<Cmd> = self.cmds.drain(end..).collect();
             self.cmds.splice(at..at, drawn);

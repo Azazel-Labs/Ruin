@@ -637,6 +637,12 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="svg-transform-origin" data-color="40 36 #00aa00; 14 18 #ffffff">
   <svg width="112" height="96"><rect x="30" y="24" width="20" height="20" fill="#f00"/><rect x="32" y="26" width="16" height="16" fill="#00aa00" transform="scale(2)" transform-origin="40 34"/></svg>
 </div>
+<div class="t" id="svg-pattern" data-color="16 22 #00aa00; 80 22 #00aa00; 16 70 #00aa00; 100 70 #ffffff">
+  <svg width="112" height="96">
+    <defs><pattern id="smoke-tiles" patternUnits="userSpaceOnUse" width="24" height="32"><rect width="24" height="32" fill="#00aa00"/></pattern></defs>
+    <rect x="10" y="16" width="76" height="64" fill="#f00"/><rect x="4" y="16" width="40" height="64" fill="url(#smoke-tiles)" transform="scale(2 1)"/>
+  </svg>
+</div>
 <!-- css-motion: end -->
 <!-- css-text-decor: start -->
 <style>

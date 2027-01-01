@@ -840,7 +840,7 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 | `input`, `textarea` | Text/password editing, checkbox, radio and range; multiline editing through `textarea`. Specialized browser validation/input types are not complete. |
 | `select`, `option`, `optgroup` | Drop-down and single/multiple list selection |
 | `img`, `canvas`, `lottie` | Images, host drawing and the implemented Lottie subset; canvas/Lottie children are fallback and not rendered |
-| `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `mask`, `symbol`, `use`, `marker`, `text`, `tspan` | SVG subset described under Vector drawing, Masks and SVG text |
+| `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `defs`, `linearGradient`, `radialGradient`, `pattern`, `stop`, `clipPath`, `mask`, `symbol`, `use`, `marker`, `text`, `tspan` | SVG subset described under Vector drawing, Masks and SVG text |
 | `script` | Script blocks in the language `type` names, run by a runtime the host registers (`ruin::script`); Ruin runs no language itself. With no runtime for the type, `ruin::script` reports `script-no-runtime` |
 | `math`, `mrow`, `mi`, `mn`, `mo`, `mtext`, `ms`, `mspace`, `mfrac`, `msqrt`, `mroot`, `msub`, `msup`, `msubsup`, `mmultiscripts`, `mprescripts`, `munder`, `mover`, `munderover`, `mtable`, `mtr`, `mtd`, `mpadded`, `mphantom`, `merror`, `mstyle`, `semantics`, `annotation`, `annotation-xml`, `maction` | Formulas, as MathML Core lays them out, with the feature `math` (on by default) |
 | `scene` | Recognized as planned, with diagnostics; draws nothing |
@@ -2006,6 +2006,13 @@ and `y` stay attributes. `vector-effect: non-scaling-stroke` (also an attribute,
 width and dashes in the page's units, so a viewBox that scales the drawing leaves its lines as thin as they say.
 `paint-order` (also an attribute, and inherited) puts the stroke under the fill, for
 shapes, svg text and HTML text's `-webkit-text-stroke`, and moves a shape's markers among its fill and stroke.
+A `pattern` used as a fill repeats its children inside the filled path. Its tile uses fractions of the object's
+bounds by default, or viewport units under `patternUnits="userSpaceOnUse"`. Its children use user units
+by default, fractions of those bounds with `patternContentUnits="objectBoundingBox"`, or the tile's
+`viewBox` when present. The grid and its contents move together through `patternTransform`. Paint visits
+the tiles that intersect the bounds in pattern space, clipping each tile and fading the grid as a whole.
+Patterns on strokes and inheritance between pattern definitions through `href` aren't supported.
+
 `marker-start`, `marker-mid` and `marker-end` (properties, inherited, and attributes; `marker` sets all three) name a
 `marker` by `url(#id)`. A path's vertices are its subpaths' starts and its segments' ends; a closed subpath's start
 joins its closing segment, and a curve's direction at an end is toward its nearest distinct control point. Each
@@ -3238,8 +3245,9 @@ differences, not a claim of complete browser compatibility. The
   million where pointers are 32 bits). A `filter` draws 16 drop shadows, each moved up to 65,536 px, and has what's
   within 16 million pixels around the page to draw them from; something further off that shows only by its shadow is drawn
   where that lands. Filters, masks, blend modes and isolated groups go 32
-  deep in each other; an element further in is drawn without its own. An `<svg>` draws 100,000 elements through
-  `<use>`, and a wavy line is straight after 10,000 half waves. Those three have no warning.
+  deep in each other; an element further in is drawn without its own. An `<svg>` has a shared limit of 100,000
+  expanded elements and pattern tiles. A grid with more tiles than the remaining limit paints nothing.
+  A wavy line is straight after 10,000 half waves. Those three have no warning.
 - **Custom layouts:** `display: -ruin-layout(<name>)` is Ruin's, for a layout the app defines (CSS's own is the Houdini
   Layout API, which browsers haven't shipped). Its inputs are unregistered custom properties, so they change at once
   rather than transition, and its box has no baseline, so it sits on a line as an inline box without one would.

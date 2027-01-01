@@ -421,6 +421,18 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ("stop-color", "Color of a gradient stop"),
     ("stop-opacity", "Opacity of a gradient stop"),
     (
+        "patternunits",
+        "Units of an SVG pattern's tile: objectBoundingBox (default) or userSpaceOnUse",
+    ),
+    (
+        "patterncontentunits",
+        "Units of a pattern's children without a viewBox: userSpaceOnUse (default) or objectBoundingBox",
+    ),
+    (
+        "patterntransform",
+        "SVG transform applied to the pattern grid and its contents",
+    ),
+    (
         "gradientunits",
         "`objectBoundingBox` (the default: fractions of the shape's bounds) or `userSpaceOnUse`",
     ),

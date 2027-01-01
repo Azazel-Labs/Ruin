@@ -191,6 +191,10 @@ pub const ELEMENTS: &[ElementSpec] = &[
         "Draws the svg element its `href` names, moved by `x` and `y`, inheriting the use's paint",
     ),
     el(
+        "pattern",
+        "An SVG drawing repeated as a fill by url(#id), clipped at each tile's edges",
+    ),
+    el(
         "lineargradient",
         "An svg gradient along a line (`x1`, `y1`, `x2`, `y2`), painted with `fill=\"url(#id)\"`",
     ),

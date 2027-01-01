@@ -1320,6 +1320,7 @@ const SVG_ELEMENTS: &[&str] = &[
     "polyline",
     "polygon",
     "defs",
+    "pattern",
     "lineargradient",
     "radialgradient",
     "stop",

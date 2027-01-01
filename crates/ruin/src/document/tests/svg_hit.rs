@@ -141,3 +141,14 @@ fn shapes_clips_and_masks_are_hit_in_a_box_of_several() {
         "where its clip path hides it"
     );
 }
+
+#[test]
+fn pattern_tiles_are_hit_as_the_shape_that_uses_them() {
+    let d = doc(r##"<svg id="s" width="100" height="100">
+        <defs><pattern id="p" width="20" height="20" patternUnits="userSpaceOnUse">
+        <rect id="tile" width="20" height="20" fill="green"/></pattern></defs>
+        <circle id="shape" cx="50" cy="50" r="32" fill="url(#p)"/></svg>"##);
+    assert_eq!(d.hit_test(50.0, 50.0), id(&d, "shape"));
+    assert_eq!(d.hit_test(25.0, 50.0), id(&d, "shape"));
+    assert_eq!(d.hit_test(21.0, 21.0), id(&d, "s"));
+}

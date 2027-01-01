@@ -60,6 +60,7 @@ impl Builder<'_> {
     /// Draws an svg `text`: each run of its glyphs as a glyph run when it's filled with a color in a drawing that's
     /// only moved and scaled, and otherwise (a gradient, a stroke, a turned or skewed drawing) as their outlines,
     /// painted like a shape.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn svg_text(
         &mut self,
         root: NodeId,
@@ -68,6 +69,7 @@ impl Builder<'_> {
         opacity: f32,
         basis: [f32; 2],
         via: Option<&Through>,
+        depth: u32,
     ) {
         let Some(bbox) = self.svg_text_layout(node, basis) else {
             return;
@@ -96,7 +98,7 @@ impl Builder<'_> {
             }
             let (color, mut svg) = paint_through(style, via);
             let skew = if slanted { ITALIC_SKEW } else { 0.0 };
-            if simple && svg.stroke == SvgFill::None {
+            if simple && svg.stroke == SvgFill::None && !matches!(svg.fill, SvgFill::Url { .. }) {
                 let alpha = svg.fill_opacity * opacity;
                 match self.svg_brush(&svg.fill, color, alpha, root, Some(bbox), &t, basis) {
                     Some(Brush::Solid(c)) => {
@@ -163,6 +165,7 @@ impl Builder<'_> {
                 opacity,
                 basis,
                 Default::default(),
+                depth,
             );
         }
         self.svg_text = s;

@@ -273,3 +273,60 @@ fn a_shape_is_drawn_at_once_when_the_clock_is_set_back() {
         assert_eq!(live.display_list, doc.frame(VP).display_list, "played again: {shape}");
     }
 }
+
+#[test]
+fn svg_patterns_tile_before_the_shapes_transform_and_clip_to_its_edges() {
+    // A translated grid starts before the shape. Its red tile fills beyond each tile's own right edge.
+    matches_still(
+        "",
+        r##"<defs><pattern id="p" patternUnits="userSpaceOnUse" width="20" height="10" patternTransform="translate(5 0)">
+            <rect x="10" width="60" height="10" fill="red"/>
+            </pattern></defs>
+            <rect x="2" y="4" width="36" height="20" transform="matrix(2 0 0 1 0 0)" fill="url(#p)"/>"##,
+        |_| {
+            r#"<rect x="4" y="4" width="6" height="20" fill="red"/>
+               <rect x="30" y="4" width="20" height="20" fill="red"/>
+               <rect x="70" y="4" width="6" height="20" fill="red"/>"#
+                .into()
+        },
+    );
+}
+
+#[test]
+fn svg_patterns_resolve_their_tiles_and_contents_independently() {
+    for (attrs, width, height) in [
+        ("", "10", "40"),
+        (r#"patternContentUnits="objectBoundingBox""#, "0.25", "1"),
+        (r#"viewBox="0 0 2 4""#, "1", "4"),
+        (r#"viewBox="0 0 2 4" patternContentUnits="objectBoundingBox""#, "1", "4"),
+    ] {
+        matches_still(
+            "",
+            &format!(
+                r##"<pattern id="p" width="50%" height="1" {attrs}>
+                <rect width="{width}" height="{height}" fill="green"/>
+                </pattern><rect x="10" y="8" width="40" height="40" fill="url(#p)"/>"##
+            ),
+            |_| {
+                r#"<rect x="10" y="8" width="10" height="40" fill="green"/>
+                   <rect x="30" y="8" width="10" height="40" fill="green"/>"#
+                    .into()
+            },
+        );
+    }
+}
+
+#[test]
+fn empty_or_excessive_svg_patterns_are_bounded() {
+    for width in ["0", "-2", "0.00000001"] {
+        matches_still(
+            "",
+            &format!(
+                r##"<pattern id="p" width="{width}" height="1">
+                <rect width="50" height="40" fill="red"/></pattern>
+                <rect width="40" height="40" fill="url(#p) blue"/>"##
+            ),
+            |_| String::new(),
+        );
+    }
+}

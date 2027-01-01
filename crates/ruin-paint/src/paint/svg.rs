@@ -6,7 +6,10 @@
 //! that changes `fill`, say) only walks the tree and emits commands.
 mod bounds;
 mod marker;
+mod pattern;
 mod text;
+
+use pattern::Server;
 
 pub(crate) use bounds::Boxes;
 use bounds::*;
@@ -94,8 +97,8 @@ pub(crate) struct Parsed {
     bbox: Option<[f32; 4]>,
     /// What a line along its path covers: the line it was last asked for with, and its bounds.
     lined: Option<(Stroke, Option<[f32; 4]>)>,
-    /// A `linearGradient`'s or `radialGradient`'s own attributes.
-    gradient: Option<GradientDef>,
+    /// A gradient or pattern definition.
+    server: Option<Server>,
     /// A gradient `stop`'s offset, 0 to 1.
     offset: Option<f32>,
     /// The id a `use` draws.
@@ -413,7 +416,7 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2], geo: Geo
         }
     });
     let offset = (tag == "stop").then(|| get("offset").and_then(coord).map_or(0.0, |(v, _)| v.clamp(0.0, 1.0)));
-    let view_box = matches!(tag, "svg" | "symbol" | "marker")
+    let view_box = matches!(tag, "svg" | "symbol" | "marker" | "pattern")
         .then(|| get("viewbox"))
         .flatten()
         .and_then(|v| {
@@ -427,7 +430,11 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2], geo: Geo
         exact,
         bbox: path.as_deref().and_then(path_bounds),
         lined: None,
-        gradient,
+        server: if tag == "pattern" {
+            Some(Server::Pattern(pattern::Pattern::parse(&get, basis)))
+        } else {
+            gradient.map(Server::Gradient)
+        },
         offset,
         path_length: (role == Role::Shape)
             .then(|| get("pathlength").and_then(number))
@@ -720,7 +727,9 @@ impl Builder<'_> {
         basis: [f32; 2],
     ) -> Option<Option<Brush>> {
         let first = self.svg_by_id(root, id)?;
-        let def = self.svg_parsed(first, basis)?.gradient?;
+        let Server::Gradient(def) = self.svg_parsed(first, basis)?.server? else {
+            return None;
+        };
         let radial = def.radial;
         let (mut user_space, mut transform, mut spread) = (def.user_space, def.transform, def.spread);
         let mut coords = def.coords;
@@ -737,7 +746,7 @@ impl Builder<'_> {
             if i + 1 == MAX_HREFS {
                 break;
             }
-            let Some(d) = self.svg_parsed(next, basis).and_then(|p| p.gradient) else {
+            let Some(Server::Gradient(d)) = self.svg_parsed(next, basis).and_then(|p| p.server) else {
                 break;
             };
             user_space = user_space.or(d.user_space);
@@ -929,7 +938,7 @@ impl Builder<'_> {
         let inner = if layer.is_some() { opacity } else { opacity * own };
         match p.role {
             Role::Other | Role::ClipPath | Role::Mask | Role::Symbol | Role::Marker => {}
-            Role::Text => self.svg_text(root, node, &t, inner, basis, via),
+            Role::Text => self.svg_text(root, node, &t, inner, basis, via, depth),
             Role::Group => self.svg_children(root, node, t, inner, basis, via, depth),
             Role::Viewport if is_root => self.svg_children(root, node, t, inner, basis, via, depth),
             Role::Viewport => {
@@ -990,7 +999,9 @@ impl Builder<'_> {
                 };
                 let from = self.cmds.len();
                 let path = p.path.clone();
-                self.svg_shape(root, style, p.path, p.bbox, color, &svg, &t, inner, basis, dashing);
+                self.svg_shape(
+                    root, style, p.path, p.bbox, color, &svg, &t, inner, basis, dashing, depth,
+                );
                 if let Some(path) = path.filter(|_| p.markable && style.visibility == Visibility::Visible) {
                     self.svg_markers(root, from, &svg, style, &path, &t, inner, basis, depth);
                 }
@@ -1391,6 +1402,7 @@ impl Builder<'_> {
         opacity: f32,
         basis: [f32; 2],
         dashing: Dashing,
+        depth: u32,
     ) {
         let t = *t;
         let Some(path) = path.filter(|p| !p.is_empty()) else {
@@ -1402,11 +1414,14 @@ impl Builder<'_> {
         let current = color;
         // `paint-order` can draw the stroke first, under the fill: it's moved there once it's pushed.
         let fill_at = self.cmds.len();
-        if let Some(brush) = self.svg_brush(&svg.fill, current, svg.fill_opacity * opacity, root, bbox, &t, basis) {
-            let rule = match svg.fill_rule {
-                computed::FillRule::NonZero => FillRule::NonZero,
-                computed::FillRule::EvenOdd => FillRule::EvenOdd,
-            };
+        let rule = match svg.fill_rule {
+            computed::FillRule::NonZero => FillRule::NonZero,
+            computed::FillRule::EvenOdd => FillRule::EvenOdd,
+        };
+        let alpha = svg.fill_opacity * opacity;
+        if !self.svg_pattern(root, &svg.fill, &path, rule, bbox, t, alpha, basis, depth)
+            && let Some(brush) = self.svg_brush(&svg.fill, current, alpha, root, bbox, &t, basis)
+        {
             self.cmds.push(Cmd::Path {
                 path: path.clone(),
                 transform: t,

@@ -807,7 +807,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **Vector drawing:** inline `<svg>` with `path` (all of SVG's path data, arcs included), `rect`, `circle`,
   `ellipse`, `line`, `polyline`, `polygon` and `g`; `viewBox` and `preserveAspectRatio`; fills (nonzero and
   even-odd), strokes with every join and cap and dashes, `linearGradient` and `radialGradient` (focal points,
-  spread methods, `gradientTransform`, `href` chains) through `fill="url(#id)"`, `transform`, opacities and
+  spread methods, `gradientTransform`, `href` chains) and repeating `pattern` fills through `fill="url(#id)"`.
+  A pattern's `width` and `height` are fractions of the shape's bounds by default. Set
+  `patternUnits="userSpaceOnUse"` for a fixed tile size. Set `patternContentUnits` or give the tile a
+  `viewBox` to size its contents, and move or turn the grid with `patternTransform`. Shapes support `transform`, opacities and
   `currentColor`; `clipPath`, `symbol` and `use`, nested `svg` viewports, and group opacity; `fill`,
   `stroke` and the rest are CSS properties too, so `.icon:hover path { stroke: red }` works, and so is a shape's
   geometry: `cx`, `cy` and `r` of a circle, `rx` and `ry` of an ellipse or a rect's corners, and `x`, `y`, `width`
