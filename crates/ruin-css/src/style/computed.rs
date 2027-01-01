@@ -364,7 +364,7 @@ pub enum ContentAlign {
     SpaceEvenly,
 }
 
-/// `align-items` and `align-self`.
+/// `align-items`, `justify-items`, `align-self` and `justify-self`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemAlign {
     Start,
@@ -385,6 +385,8 @@ pub enum ItemAlign {
     /// `anchor-center`, in `justify-self` and `align-self`: an absolutely positioned box centered on its default
     /// anchor (see docs/anchor.md); `center` anywhere else.
     AnchorCenter,
+    /// Explicit `normal` on `align-self` or `justify-self`. Only `auto` takes the container's item alignment.
+    Normal,
 }
 
 /// What an item that overflows its container does with a positional alignment (`end`, `center`, ...): `safe`

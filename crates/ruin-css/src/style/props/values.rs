@@ -817,7 +817,12 @@ pub(crate) fn self_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<ItemAli
             safety: AlignSafety::Default,
         }));
     }
-    item_align(i)
+    // For the container's item alignment None means normal. On the child it means auto,
+    // which takes the container's value even when that value isn't normal.
+    Ok(item_align(i)?.or(Some(Aligned {
+        keyword: ItemAlign::Normal,
+        safety: AlignSafety::Default,
+    })))
 }
 
 /// A border style keyword, consumed, if one is next.

@@ -163,7 +163,7 @@ mod computed {
         enum FlexDirection { Row, RowReverse, Column, ColumnReverse }
         enum FlexWrap { NoWrap, Wrap, WrapReverse, Balance, BalanceReverse }
         enum ContentAlign { Start, End, FlexStart, FlexEnd, Center, Stretch, SpaceBetween, SpaceAround, SpaceEvenly }
-        enum ItemAlign { Start, End, SelfStart, SelfEnd, FlexStart, FlexEnd, Center, Baseline, Stretch, AnchorCenter, LastBaseline }
+        enum ItemAlign { Start, End, SelfStart, SelfEnd, FlexStart, FlexEnd, Center, Baseline, Stretch, AnchorCenter, LastBaseline, Normal }
         enum GridAutoFlow { Row, Column, RowDense, ColumnDense }
         enum BorderStyle { None, Hidden, Solid, Dashed, Dotted, Double, Groove, Ridge, Inset, Outset }
         enum Isolation { Auto, Isolate }

@@ -73,7 +73,7 @@ pub(crate) fn flex_place(style: &ComputedStyle) -> Option<Place> {
         _ => justify,
     };
     let align = match style.align_items.map(|a| a.keyword) {
-        None | Some(ItemAlign::Stretch) => None,
+        None | Some(ItemAlign::Normal | ItemAlign::Stretch) => None,
         // The block axis has no direction of its own, so the self- keywords match the plain ones there.
         Some(ItemAlign::Start | ItemAlign::SelfStart | ItemAlign::FlexStart) => Some(Before::None),
         Some(ItemAlign::Center | ItemAlign::AnchorCenter) => Some(Before::Half),

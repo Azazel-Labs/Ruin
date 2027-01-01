@@ -254,3 +254,15 @@ fn the_columns_of_cards_are_plain() {
         assert!(plain >= 4, "{plain}");
     }
 }
+
+#[test]
+fn normal_self_alignment_stretches_a_flex_item_in_a_centered_row() {
+    let p = page(
+        r#"<div id="row"><div id="a"></div><div id="b"></div></div>"#,
+        "body { margin: 0 } #row { display: flex; align-items: center; height: 50px }
+         #row > div { width: 20px } #a { align-self: auto } #b { align-self: normal }",
+        fixed(100.0, 100.0),
+    );
+    assert_eq!(p.by_id("a").rect, Rect::new(0.0, 25.0, 20.0, 0.0));
+    assert_eq!(p.by_id("b").rect, Rect::new(20.0, 0.0, 20.0, 50.0));
+}

@@ -330,7 +330,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "align-self",
         "flex",
-        "auto | [safe | unsafe]? <start | end | self-start | self-end | flow-start | flow-end | flex-start | flex-end | \
+        "auto | normal | [safe | unsafe]? <start | end | self-start | self-end | flow-start | flow-end | flex-start | flex-end | \
          center> | [first | last]? baseline | stretch | anchor-center",
     ),
     p("place-content", "flex", "<align-content> <justify-content>?"),
@@ -374,7 +374,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "justify-self",
         "grid",
-        "auto | [safe | unsafe]? <start | end | self-start | self-end | center | left | right> | [first | last]? \
+        "auto | normal | [safe | unsafe]? <start | end | self-start | self-end | center | left | right> | [first | last]? \
          baseline | stretch | anchor-center",
     ),
     // Paint.

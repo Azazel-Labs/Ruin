@@ -313,6 +313,7 @@ fn alignment_safety_parses() {
         ("align-items", "safe baseline"),
         ("align-self", "safe auto"),
         ("align-items", "safe normal"),
+        ("justify-self", "unsafe normal"),
         ("justify-content", "safe"),
         ("justify-content", "end safe"),
     ] {
@@ -321,6 +322,24 @@ fn alignment_safety_parses() {
 }
 
 /// `first` and `last` go on either side of `baseline`, in the properties that take it.
+#[test]
+fn normal_self_alignment_is_distinct_from_auto() {
+    let normal = Some(Aligned {
+        keyword: ItemAlign::Normal,
+        safety: AlignSafety::Default,
+    });
+    for (value, a, j) in [
+        ("normal", normal, normal),
+        ("auto normal", None, normal),
+        ("normal auto", normal, None),
+    ] {
+        assert_eq!(
+            parse_str("place-self", value).unwrap(),
+            [Decl::AlignSelf(a), Decl::JustifySelf(j)]
+        );
+    }
+}
+
 #[test]
 fn first_and_last_baselines_parse() {
     fn a<T>(keyword: T, safety: AlignSafety) -> Option<Aligned<T>> {

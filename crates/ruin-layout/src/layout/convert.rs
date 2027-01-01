@@ -437,6 +437,7 @@ pub(crate) fn item_align(a: Aligned<ItemAlign>) -> crate::flow::AlignItems {
         ItemAlign::Baseline => A::BASELINE,
         ItemAlign::LastBaseline => A::LAST_BASELINE,
         ItemAlign::Stretch => A::STRETCH,
+        ItemAlign::Normal => A::NORMAL,
     };
     A {
         safety: safety(a.safety),
