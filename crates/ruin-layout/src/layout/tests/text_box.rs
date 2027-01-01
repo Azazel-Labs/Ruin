@@ -93,6 +93,25 @@ fn a_block_trims_the_lines_of_the_blocks_it_starts_and_ends_with() {
 }
 
 #[test]
+fn a_trim_reaches_the_blocks_that_split_inline_elements() {
+    let e = edges();
+    let half = (40.0 - e.ascent - e.descent) / 2.0;
+    let p = page(
+        r#"<div><span><span><p id="a">First</p></span></span>
+           <span><p id="m">Middle</p></span><span><p id="z">Last</p></span></div>
+           <div><span>Before<p id="b">Inside</p>After</span></div>
+           <div><span id="atomic">Text</span></div>"#,
+        &css("div { text-box: trim-both cap alphabetic } #atomic { display: inline-block }"),
+        fixed(400.0, 400.0),
+    );
+    assert!(close(p.by_id("a").rect.h, 40.0 - half - (e.ascent - e.cap_height)));
+    assert!(close(p.by_id("z").rect.h, 40.0 - half - e.descent));
+    for id in ["m", "b", "atomic"] {
+        assert!(close(p.by_id(id).rect.h, 40.0), "{id}: {:?}", p.by_id(id).rect);
+    }
+}
+
+#[test]
 fn a_buttons_label_trims_to_its_capitals() {
     let e = edges();
     let p = page(

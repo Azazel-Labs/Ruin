@@ -121,12 +121,32 @@ impl Builder<'_> {
             let padded = !matches!(style.padding[side], Length::Px(0.0));
             let bordered = style.border_style[side] != BorderStyle::None && style.border_width[side] != Length::Px(0.0);
             let block_container = matches!(style.display.inner(), Display::Block | Display::FlowRoot);
-            if padded || bordered || !block_container || style.float != Float::None || style.position.out_of_flow() {
+            if padded
+                || bordered
+                || !block_container
+                || style.display.is_inline_box()
+                || style.float != Float::None
+                || style.position.out_of_flow()
+            {
                 break None;
             }
-            let Some(parent) = self.styles.box_parent(self.tree, block) else {
-                break None;
-            };
+            // A block in an inline element splits it. The block participates directly in the outer
+            // block's flow, but text before or after it in any split ancestor can supply that edge's line.
+            let mut parent = self.styles.box_parent(self.tree, block);
+            while let Some(inline) = parent.filter(|&p| {
+                self.styles
+                    .get(p)
+                    .is_some_and(|s| s.display.is_inline() && !beside_lines(s))
+            }) {
+                chain.push(inline.index());
+                if !self.leads(inline, block, end) {
+                    parent = None;
+                    break;
+                }
+                block = inline;
+                parent = self.styles.box_parent(self.tree, inline);
+            }
+            let Some(parent) = parent else { break None };
             if !self
                 .styles
                 .get(parent)

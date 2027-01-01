@@ -950,7 +950,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   annotations out side by side over all its bases. A ruby stays on one line. For simple text, the annotation
   fits in the space `line-height` leaves above or below the letters, adding height only when needed.
   `text-box` (with its `text-box-trim` and `text-box-edge` longhands) trims a block's first and last lines to its
-  text's edges: `text-box: trim-both cap alphabetic` makes a button's padding measure from its label's capitals to
+  text's edges. Trimming reaches blocks inside a span and stops at an inline block.
+  `text-box: trim-both cap alphabetic` makes a button's padding measure from its label's capitals to
   its baseline, so the label sits centered without hand nudging. Every `text-edge` keyword works, with cap and x
   heights read from the font's own glyphs. Ruin's own `text-box: ink` trims to the glyphs actually drawn on each
   line, for labels such as digits, symbols or lowercase that no font metric fits.

@@ -3508,11 +3508,12 @@ differences, not a claim of complete browser compatibility. The
   the block. Punctuation in another element than its letter (`<q>`'s marks) is styled without the letter. A text field's
   text has none.
 - **Text box trimming:** `text-box-trim` trims block containers' first and last formatted lines (through blocks
-  with no padding or border between) but not inline boxes, which warn; and not vertical lines, which are left as
-  they are. Text directly in a flex or grid container, such as a button's label, is trimmed by that container's own
-  `text-box-trim`, where CSS would leave the anonymous block's lines untrimmed: that's what a label wants. The cap
-  height and x-height are measured from the font's `H` and `x` (0.66em and 0.5em without them), and the
-  ideographic edges come from its `水`. A trimmed line's edges are its root inline box's: taller inline content on
+  with no padding or border between, including blocks that split a span). An inline block keeps its own lines.
+  Inline boxes warn and vertical lines keep their height. Text directly in a flex or grid container, such as a
+  button's label, is trimmed by that container's own `text-box-trim`, where CSS would leave the anonymous block's
+  lines untrimmed. That's what a label wants. Ruin measures cap height and x-height from the font's `H` and `x`
+  (0.66em and 0.5em without them) and ideographic edges from its `水`.
+  A trimmed line's edges are its root inline box's: taller inline content on
   the line overflows the trim. Floats beside a trimmed first line are placed against the line before it moves up.
   Ruin adds `ink` to `text-box-edge`: the top of the tallest glyph drawn on the first line and the bottom of the
   deepest on the last, read from their outlines once per glyph and cached with the paragraph; a line that draws
