@@ -108,6 +108,22 @@ fn masks_of_letters_that_start_too_far_away_are_empty() {
     }
 }
 
+#[test]
+fn distant_control_points_are_bounded_before_the_glyph_is_clipped() {
+    let mut room = cpu::LetterRoom::default();
+    let (a, b) = ([-1e10, 0.0], [-1e10, 1.0]);
+    for x in [-1e20, -1e38, -f32::MAX] {
+        let far = [x, 0.5];
+        for segment in [
+            OutlineSegment::Quad([a, far, b]),
+            OutlineSegment::Cubic([a, far, far, b]),
+        ] {
+            let mask = cpu::outline_mask(&[vec![segment]], 1.0, 0.0, 0, &mut room);
+            assert_eq!(mask, cpu::GlyphMask::default());
+        }
+    }
+}
+
 /// The font and glyphs of the first glyph run in `list`.
 fn first_run(list: &DisplayList) -> (FontId, f32, Vec<GlyphPos>) {
     list.cmds

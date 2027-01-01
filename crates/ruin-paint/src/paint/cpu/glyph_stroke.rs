@@ -23,7 +23,11 @@ pub fn glyph_stroke_mask(
             cov: Vec::new(),
         };
     }
-    let path = glyph_path(&stroked_outline(engine, font, glyph), size, skew);
+    // Merge overlapping contours so a variable font's R or A isn't outlined inside as well.
+    // When they already stand apart, follow the font's outline in place.
+    let outline = engine.outline(font, glyph);
+    let merged = crate::text::merged_outline(&outline);
+    let path = glyph_path(merged.as_deref().unwrap_or(&outline), size, skew);
     path_mask(
         &path,
         &vector::IDENTITY,
@@ -45,13 +49,6 @@ pub fn glyph_stroke_field(
     width_em: f32,
 ) -> GlyphField {
     crate::text::stroke_field(&engine.outline(font, glyph), skew, width_em)
-}
-
-/// The outline a glyph's stroke follows: its contours merged where they overlap
-/// ([`crate::text::merged_outline`]), so a variable font's R or A isn't outlined inside as well.
-fn stroked_outline(engine: &mut dyn GlyphSource, font: FontId, glyph: u32) -> Vec<Vec<OutlineSegment>> {
-    let outline = engine.outline(font, glyph);
-    crate::text::merged_outline(&outline).unwrap_or_else(|| outline.to_vec())
 }
 
 /// The outline at the baseline origin in page units, shared with SVG export.

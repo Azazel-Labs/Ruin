@@ -39,6 +39,17 @@ pub struct LetterRoom {
     cov: Vec<f32>,
 }
 
+/// A malformed outline can put a control point far enough away to overflow even before we check the
+/// mask's bounds. Limit each curve to 256 lines, well past what a curve the size of a mask takes.
+#[inline]
+fn curve_lines(dev: f32, factor: f32) -> usize {
+    if dev < 0.333 {
+        1
+    } else {
+        1 + ((factor * dev).sqrt().sqrt() as usize).min(255)
+    }
+}
+
 /// [`glyph_mask`] of a glyph that's its `outline` alone, on any thread.
 #[doc(hidden)]
 pub fn outline_mask(
@@ -61,11 +72,7 @@ pub fn outline_mask(
                 OutlineSegment::Quad([a, b, c]) => {
                     let (a, b, c) = (tf(a), tf(b), tf(c));
                     let dev = (a[0] - 2.0 * b[0] + c[0]).hypot(a[1] - 2.0 * b[1] + c[1]);
-                    let n = if dev < 0.333 {
-                        1
-                    } else {
-                        1 + (3.0 * dev).sqrt().sqrt() as usize
-                    };
+                    let n = curve_lines(dev, 3.0);
                     let mut prev = a;
                     for i in 1..=n {
                         let t = i as f32 / n as f32;
@@ -83,11 +90,7 @@ pub fn outline_mask(
                     let dev1 = (a[0] - 2.0 * b[0] + c[0]).hypot(a[1] - 2.0 * b[1] + c[1]);
                     let dev2 = (b[0] - 2.0 * c[0] + d[0]).hypot(b[1] - 2.0 * c[1] + d[1]);
                     let dev = dev1.max(dev2);
-                    let n = if dev < 0.333 {
-                        1
-                    } else {
-                        1 + (6.0 * dev).sqrt().sqrt() as usize
-                    };
+                    let n = curve_lines(dev, 6.0);
                     let mut prev = a;
                     for i in 1..=n {
                         let t = i as f32 / n as f32;
