@@ -248,7 +248,7 @@ fn values_in_markup() {
          <div class=t id=text>{word(count)} of {steps}</div>
          <div class=t id=if>{if count > 3}<i></i>{else if count == 2}<i class=ok></i>{else}<i></i>{/if}</div>
          <div class=t id=list>{for step, at in steps}<check-mark good='{step == at * 2}'/>{/for}</div>
-         <div class=t id=handler><step-button on:increment='{add(1)}'><span slot='label'>+</span></step-button><i class:ok='{count == 2}'></i></div>
+         <div class=t id=handler><step-button on:increment='{add($event)}'><span slot='label'>+</span></step-button><i class:ok='{count == 2}'></i></div>
          <div class=t id=style><i style:background='{count == 2 && \"#0a0\"}' style:width='{count * 10 + \"px\"}'></i></div>
          </main><div class=t id=frontend></div>",
     );

@@ -96,9 +96,9 @@ fn an_instance_can_fill_a_slot_with_another_of_its_kind() {
 #[test]
 fn events_forward_through_components_and_follow_keyed_items() {
     let mut doc = open(
-        r#"<template name="x-button"><button id="act-{who}" on:activated="{emit('press-item')}">Act</button></template>
-           <template name="x-item">{for item in labels}<x-button who="{owner}" on:press-item="{emit('equip')}"></x-button>{/for}</template>
-           {for item, i in players key item}<x-item owner="{item}" on:equip="{pick(item, i)}"></x-item>{/for}"#,
+        r#"<template name="x-button"><button id="act-{who}" on:activated="{emit('press-item', who)}">Act</button></template>
+           <template name="x-item">{for item in labels}<x-button who="{owner}" on:press-item="{emit('equip', $event + item)}"></x-button>{/for}</template>
+           {for item, i in players key item}<x-item owner="{item}" on:equip="{pick($event, i)}"></x-item>{/for}"#,
     );
     let mut binds = Bindings::new();
     let players = binds.var(vec!["Ada", "Ben"]);
@@ -119,13 +119,22 @@ fn events_forward_through_components_and_follow_keyed_items() {
     binds.flush(&mut doc);
     assert_eq!(doc.element_by_id("act-Ada"), Some(ada));
     calls::activate(&mut doc, &mut binds, "act-Ada");
-    assert_eq!(log.take(), [("Ada".into(), 0), ("Ada".into(), 1)]);
+    assert_eq!(log.take(), [("AdaEquip".into(), 0), ("AdaEquip".into(), 1)]);
 }
 
 #[test]
 fn mistakes_are_reported_where_they_were_written() {
     for (html, expected) in [
         ("<x-missing/>", "unknown component"),
+        ("<b>{$event}</b>", "with a payload"),
+        (
+            r#"<template name="x-a"><button on:activated="{emit('pick')}"></button></template><x-a on:pick="{go($event)}"/>"#,
+            "with a payload",
+        ),
+        (
+            r#"<template name="x-a"><button on:activated="{emit('pick', 1, 2)}"></button></template><x-a/>"#,
+            "at most one payload",
+        ),
         (
             "<template name='x-label'>{label}</template><x-label lable='Wrong'/>",
             "unknown input `lable`",

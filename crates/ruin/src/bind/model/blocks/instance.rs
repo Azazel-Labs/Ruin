@@ -90,8 +90,11 @@ impl Instance {
     }
 
     fn event_name(args: &[Expr]) -> Result<&str, String> {
-        let [Expr::Lit(Value::Str(event))] = args else {
-            return Err("write `emit('equip')` with one literal event name".into());
+        let [Expr::Lit(Value::Str(event)), ..] = args else {
+            return Err("write `emit('equip')` with a literal event name".into());
+        };
+        if args.len() > 2 {
+            return Err("pass at most one payload, as in `emit('equip', item.id)`".into());
         };
         if !event.starts_with(|c: char| c.is_ascii_lowercase())
             || !event
@@ -147,7 +150,13 @@ impl Instance {
         let field = markup::next(handler)?
             .filter(|s| s.open == 0 && s.end == handler.len())
             .ok_or_else(|| format!("give `on:{event}` one call in braces"))?;
-        self.caller
+        let mut caller = self.caller.clone();
+        if let Some(payload) = args.get(1) {
+            // Keep the emitter's lexical loop level even across a chain of listeners.
+            Rc::make_mut(caller.props.get_or_insert_with(Rc::default))
+                .insert("$event".into(), Input::new(payload.clone()));
+        }
+        caller
             .calls(doc, self.host, trigger, field.body, scope)
             .map_err(|why| format!("on:{event} at {}: {why}", doc.written_at(self.host).unwrap_or_default()))
     }

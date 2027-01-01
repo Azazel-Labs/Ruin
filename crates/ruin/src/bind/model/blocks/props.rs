@@ -29,6 +29,15 @@ impl Model {
             // expression tree at every level without a bound.
             substitute(&mut e, props, &mut 4096)?;
         }
+        if src.contains('$') {
+            let mut missing = false;
+            expr::walk(&e, &mut |part| {
+                missing |= matches!(part, Expr::Name(n, _) if &**n == "$event");
+            });
+            if missing {
+                return Err("use `$event` in a listener for a component event with a payload".into());
+            }
+        }
         Ok(e)
     }
 

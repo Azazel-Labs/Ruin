@@ -115,6 +115,8 @@ let item = #{ id: "bow", name: "Bow" };
 The expressions here are Rune. Only the HTML file uses Ruin's binding language. Inputs can be text,
 numbers, booleans, Rune objects, lists or an empty value. Pass the fields you need from a native Rust
 type in a Rune object. A slot's children belong to Rune, so they can have their own handlers and keys.
+If a template sends a value with `emit('equip', gear.id)`, receive it with
+`on:equip={|id| ui.equipped = id}`. Records and lists arrive as Rune objects and lists.
 The example reloads `.rnx` files on save. Reopen the page to reread HTML definitions.
 
 ## When something's wrong

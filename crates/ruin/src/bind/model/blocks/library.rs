@@ -33,8 +33,10 @@ pub struct ComponentEvent {
 pub struct ComponentLibrary {
     definitions: Rc<HashMap<String, NodeId>>,
     mounted: HashMap<NodeId, Mounted>,
-    events: Rc<RefCell<Vec<ComponentEvent>>>,
+    events: Rc<RefCell<Vec<Emission>>>,
 }
+
+type Emission = (ComponentEvent, Option<Data>);
 
 struct Mounted {
     binds: Bindings,
@@ -219,12 +221,15 @@ impl ComponentLibrary {
             props.insert(name.to_owned(), Input::new(Expr::Name(Name::local(name, 0), None)));
         }
         let events = self.events.clone();
-        model.handler_with(EMIT, Some(1), move |args| {
-            if let [Data::Str(name)] = args {
-                events.borrow_mut().push(ComponentEvent {
-                    host,
-                    name: name.clone(),
-                });
+        model.handler_with(EMIT, None, move |args| {
+            if let [Data::Str(name), ..] = args {
+                events.borrow_mut().push((
+                    ComponentEvent {
+                        host,
+                        name: name.clone(),
+                    },
+                    args.get(1).cloned(),
+                ));
             }
             Ok(())
         });
@@ -292,6 +297,19 @@ impl ComponentLibrary {
     /// Deliver the frame's events once, before the next build. Only instances
     /// on the event path participate, from the innermost outwards.
     pub fn take_events(&mut self, doc: &Document, events: &[Event]) -> Vec<ComponentEvent> {
+        self.take_events_with_payload(doc, events)
+            .into_iter()
+            .map(|(event, _)| event)
+            .collect()
+    }
+
+    /// Like [`take_events`](Self::take_events), preserving the optional second
+    /// argument to `emit`. A missing argument and an explicit null are distinct.
+    pub fn take_events_with_payload(
+        &mut self,
+        doc: &Document,
+        events: &[Event],
+    ) -> Vec<(ComponentEvent, Option<Data>)> {
         if self.mounted.is_empty() {
             return vec![];
         }

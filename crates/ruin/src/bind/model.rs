@@ -848,6 +848,9 @@ impl Model {
         if name == "emit"
             && let Some(instance) = &self.component
         {
+            if let Some(payload) = args.get(1) {
+                self.check(doc, node, payload, scope)?;
+            }
             return instance.forward(doc, event, &args, scope);
         }
         self.used(doc, node, &name, Used::Handler(args.len()));

@@ -131,8 +131,17 @@ impl Ui {
     /// Gives `events`, and the animations that ended in the page's last update, to the handlers they're for.
     pub fn handle(&mut self, doc: &Document, events: &[Event]) {
         for event in events {
-            for action in self.components.take_events(doc, std::slice::from_ref(event)) {
-                self.dispatch(doc, action.host, &format!("on:{}", action.name), None, false);
+            for (action, payload) in self
+                .components
+                .take_events_with_payload(doc, std::slice::from_ref(event))
+            {
+                self.dispatch(
+                    doc,
+                    action.host,
+                    &format!("on:{}", action.name),
+                    payload.map(component_value),
+                    false,
+                );
             }
             let (name, given) = match event.kind {
                 EventKind::Activated => ("onclick", None),
@@ -566,6 +575,26 @@ impl Node {
         node.children = out.into();
         Ok(node)
     }
+}
+
+fn component_value(data: Data) -> Value {
+    match data {
+        Data::Null => rune::to_value(()),
+        Data::Bool(b) => rune::to_value(b),
+        Data::Num(n) if n.fract() == 0.0 && n.abs() <= 9007199254740991.0 => rune::to_value(n as i64),
+        Data::Num(n) => rune::to_value(n),
+        Data::Str(s) => rune::to_value(s),
+        Data::List(items) => rune::to_value(items.into_iter().map(component_value).collect::<Vec<_>>()),
+        Data::Map(fields) => {
+            let mut obj = Object::new();
+            for (name, value) in fields {
+                obj.insert(name.as_str().try_into().expect("a field name"), component_value(value))
+                    .expect("a record field");
+            }
+            rune::to_value(obj)
+        }
+    }
+    .expect("a component value")
 }
 
 // This conversion runs outside the VM's instruction counter. Limit the walk

@@ -422,11 +422,11 @@ An unrecognized attribute that the component doesn't read is an error. Check its
 <template name="inventory-item">
   <header><slot name="title">{gear.name}</slot></header>
   <slot>No description</slot>
-  <button on:activated="{emit('equip')}">Equip</button>
+  <button on:activated="{emit('equip', gear.id)}">Equip</button>
 </template>
 
 {for item in inventory key item.id}
-  <inventory-item gear="{item}" on:equip="{equip(item)}">
+  <inventory-item gear="{item}" on:equip="{equip($event)}">
     <strong slot="title">{item.name}</strong>
     <p>{item.description}</p>
   </inventory-item>
@@ -439,8 +439,10 @@ indentation. Supplying content without a matching slot is an error. A wrapper ca
 `<inner-card><slot name="title" slot="heading"></slot><slot></slot></inner-card>`.
 
 Inside a template, `emit('equip')` connects the button to the caller's `on:equip` at bind time. The name is
-one lowercase string literal. The caller supplies the handler arguments and can leave the listener off or
-forward the action with `on:equip="{emit('choose')}"`. The original control triggers the handler directly.
+one lowercase string literal. Optionally pass one value, including a record or list. The listener can
+read it as `$event`, use a field such as `$event.id`, or forward it with `on:equip="{emit('choose', $event)}"`.
+The payload comes from the live row at the time of the action. Using `$event` without a payload is an error.
+The caller can leave the listener off. The original control triggers the handler directly.
 This adds no second event to the document log.
 
 Binding resolves the template once. The tag stays in the page and the usual CSS selectors reach

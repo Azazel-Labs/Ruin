@@ -138,7 +138,9 @@ ui.close(doc);
   `ui.end(doc)` to release removed instances.
 - Once per input batch, before rebuilding, pass `doc.events()` to `library.take_events` with the
   document. Each result names the host and the action, here `heal`. Call the handler your front end
-  saved for that pair. `library.input(host, name)` reads back a field edited through a two-way binding.
+  saved for that pair. To receive a payload, use `library.take_events_with_payload` in place of
+  `take_events`. It pairs each action with an `Option<Data>`. `library.input(host, name)` reads back a field
+  edited through a two-way binding.
 
 If part of the same page is written in HTML, `library.bind(&model, &mut binds, doc, html_root)`
 gives that subtree the same definitions. Keep its root separate from the definitions and your own

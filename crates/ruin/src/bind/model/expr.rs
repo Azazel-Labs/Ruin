@@ -266,13 +266,23 @@ impl Parser<'_> {
             self.pos += len;
             return Ok(Expr::Lit(Value::Num(n)));
         }
-        let name = self.name()?;
+        let name = if self.eat("$") {
+            if self.name()? != "event" {
+                return Err(self.error("use `$event` in a component listener".into()));
+            }
+            "$event".to_owned()
+        } else {
+            self.name()?
+        };
         match name.as_str() {
             "true" => return Ok(Expr::Lit(Value::Bool(true))),
             "false" => return Ok(Expr::Lit(Value::Bool(false))),
             _ => {}
         }
         if self.eat("(") {
+            if name == "$event" {
+                return Err(self.error("`$event` is a value".into()));
+            }
             if name == "t" || name == "t_attr" {
                 return self.translation(name == "t_attr");
             }

@@ -859,7 +859,7 @@ For [other front ends](front-ends.md#sharing-html-components), `bind::ComponentL
 available in the page. When input or slot names change, Ruin validates the new bindings and applies them
 to the host's existing nodes. Each slot keeps its place among siblings, even with an empty fallback.
 Only the selected content of a changed slot is replaced. Each filled slot has its own reconciler.
-Emitted actions carry the host node and name. Binding one
+Emitted actions carry the host node, name and optional value, available as `$event` in a listener. Binding one
 component as the root of a model also keeps its host and reads the definitions from the document.
 ID lookup skips the contents of unexpanded definitions.
 The parser reports double braces and retired binding attributes as errors (`old-binding` or

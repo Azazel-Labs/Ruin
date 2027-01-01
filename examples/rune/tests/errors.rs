@@ -101,6 +101,35 @@ pub fn view(game, ui) {
 }
 
 #[test]
+fn a_template_can_send_a_record_from_its_own_loop_to_rune() {
+    let mut files = components(
+        "payload",
+        r#"
+pub fn state() { #{ chosen: "None" } }
+pub fn view(game, ui) {
+    <>
+        <x-pick rows={[#{ name: "Bow", stats: [2] }, #{ name: "Axe", stats: [3] }]}
+            on:choose={|row| ui.chosen = row.name + " " + (row.stats[0] + 1).to_string()} />
+        <b>{ui.chosen}</b>
+    </>
+}
+"#,
+    );
+    files.save(
+        "components.html",
+        r#"
+        <template name="x-pick">{for item in rows key item.name}
+            <button on:activated="{emit('choose', item)}">{item.name}</button>
+        {/for}</template>
+    "#,
+    );
+    let mut p = files.open();
+    assert_eq!(p.ui.problems(), "");
+    p.click("Axe");
+    assert!(p.has("Axe 4"), "{} {}", p.ui.problems(), p.page.snapshot());
+}
+
+#[test]
 fn keyed_rune_calls_keep_their_own_actions_and_nested_slot_content() {
     let main = r#"
 pub fn state() { #{ flipped: false, picked: "None" } }
