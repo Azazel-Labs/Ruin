@@ -831,7 +831,7 @@ jobs:
           workspaces: examples/gba
           save-if: false
       - id: mgba
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/mgba
           key: mgba-${{ runner.os }}-${{ hashFiles('examples/gba/mgba.sh') }}
@@ -872,7 +872,7 @@ jobs:
           workspaces: examples/nds
           save-if: false
       - id: melonds
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/melonds
           key: melonds-${{ runner.os }}-${{ hashFiles('examples/nds/melonds.sh') }}
@@ -1258,7 +1258,7 @@ jobs:
           workspaces: examples/pebble
           save-if: false
       # Kept between runs, so Pebble's servers aren't asked for it every night.
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: ~/.local/share/pebble-sdk
           key: pebble-sdk-${{ hashFiles('xtask/src/sdks/list.rs') }}
@@ -1354,7 +1354,7 @@ jobs:
         run: cargo test --locked
       - name: Build it for the calculator
         run: ti89/build.sh
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/pedrom.zip
           key: pedrom-0.83
