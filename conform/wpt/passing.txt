@@ -13838,6 +13838,8 @@ css/css-text/text-transform/text-transform-none-001.xht
 css/css-text/text-transform/text-transform-shaping-001.html
 css/css-text/text-transform/text-transform-shaping-002.html
 css/css-text/text-transform/text-transform-shaping-003.html
+css/css-text/text-transform/text-transform-tailoring-001.html
+css/css-text/text-transform/text-transform-tailoring-001a.html
 css/css-text/text-transform/text-transform-tailoring-004.html
 css/css-text/text-transform/text-transform-uppercase-101.xht
 css/css-text/text-transform/text-transform-upperlower-001.html
@@ -13872,6 +13874,10 @@ css/css-text/text-transform/text-transform-upperlower-032.html
 css/css-text/text-transform/text-transform-upperlower-033.html
 css/css-text/text-transform/text-transform-upperlower-034.html
 css/css-text/text-transform/text-transform-upperlower-035.html
+css/css-text/text-transform/text-transform-upperlower-040.html
+css/css-text/text-transform/text-transform-upperlower-041.html
+css/css-text/text-transform/text-transform-upperlower-042.html
+css/css-text/text-transform/text-transform-upperlower-043.html
 css/css-text/text-transform/text-transform-upperlower-101.html
 css/css-text/text-transform/text-transform-upperlower-102.html
 css/css-text/text-transform/text-transform-upperlower-103.html

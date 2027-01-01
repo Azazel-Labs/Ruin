@@ -259,12 +259,18 @@ impl InlineBuilder {
         }
     }
 
-    pub(crate) fn text(&mut self, t: &str, ws: WhiteSpace, case: TextTransform, style: (InlineStyle, f32)) {
+    pub(crate) fn text(
+        &mut self,
+        t: &str,
+        ws: WhiteSpace,
+        mut case: impl FnMut(char, &mut bool, &mut String),
+        style: (InlineStyle, f32),
+    ) {
         // With `hyphens: none` a soft hyphen is no break: a combining grapheme joiner, as long and as invisible.
         let soft_hyphens = style.0.spacing.hyphen.is_some();
-        let letter = |b: &mut InlineBuilder, c: char| match c {
+        let mut letter = |b: &mut InlineBuilder, c: char| match c {
             '\u{ad}' if !soft_hyphens => b.text.push('\u{34f}'),
-            c => case.push(c, &mut b.in_word, &mut b.text),
+            c => case(c, &mut b.in_word, &mut b.text),
         };
         self.begin(style.clone());
         if ws.wrap && self.text.ends_with(OBJECT) && t.starts_with(sticks_to_boxes) {

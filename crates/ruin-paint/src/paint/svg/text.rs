@@ -318,6 +318,7 @@ impl Builder<'_> {
                         .rev()
                         .take_while(|c| !c.is_whitespace())
                         .any(char::is_alphanumeric);
+                    let mut case = style.text_transform.for_text(style);
                     for c in text.chars() {
                         if c.is_whitespace() {
                             in_word = false;
@@ -326,7 +327,7 @@ impl Builder<'_> {
                                 *space = true;
                             }
                         } else {
-                            style.text_transform.push(c, &mut in_word, &mut s.text);
+                            case(c, &mut in_word, &mut s.text);
                             *space = false;
                         }
                     }

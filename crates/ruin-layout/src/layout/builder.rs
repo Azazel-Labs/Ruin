@@ -1214,7 +1214,7 @@ impl Builder<'_> {
                         .map_or(style.text_transform, |s| s.text_transform),
                     _ => style.text_transform,
                 };
-                b.text(t, style.white_space, case, s);
+                b.text(t, style.white_space, case.for_text(style), s);
             }
             NodeKind::Element(e) => {
                 let Some(style) = self.styles.get(node) else { return };

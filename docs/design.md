@@ -3622,8 +3622,10 @@ differences, not a claim of complete browser compatibility. The
 - **Links to text:** a text fragment (`#:~:text=`) is looked for in the page's text as it's laid out, so what isn't
   displayed isn't found and nothing is opened to show it. White space alone parts words, but in the scripts written
   without it, whose every letter may start one.
-- **Case mapping:** `text-transform` uses per-character Unicode mappings without language-specific casing;
-  capitalize uses whitespace word boundaries and uppercase rather than full titlecase rules.
+- **Case mapping:** `text-transform` uses per-character Unicode mappings, with Turkish and Azerbaijani dotted and
+  dotless I and Dutch initial IJ chosen by the nearest `lang`. Decomposed dotted I and initial IJ are recognized within
+  one text node, with the two characters adjacent. Other language-specific casing and contextual forms such as Greek
+  final sigma are missing. Capitalize uses whitespace word boundaries and uppercase in place of full titlecase rules.
 - **Languages:** a text's nearest `lang` picks the shapes its font has for that language, such as Urdu's 4, 6 and 7.
   The inherited `font-language-override` property can choose an OpenType language system for shaping in HTML and
   SVG. The `@font-face` descriptor is still unsupported. Urdu, Kashmiri, Saraiki and Western Punjabi are drawn in

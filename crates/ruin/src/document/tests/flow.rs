@@ -352,6 +352,47 @@ fn text_transform_changes_case() {
     assert_eq!(glyphs[n - 2], glyphs[n - 1]);
 }
 
+#[test]
+fn text_transform_follows_the_nearest_language() {
+    let html = r#"<html><head><style>
+        .up { text-transform: uppercase }
+        .cap { text-transform: capitalize }
+        .low { text-transform: lowercase }
+        svg { display: block }
+    </style></head><body>
+        <p lang="NL-nl" class="cap">ijsland Ijssel ijs ij i j bij</p>
+        <p lang="tr" class="cap">iyi <b>izmir</b> iki</p>
+        <p id="line" lang="AZ-Latn" class="up" style="font-language-override: 'ENG'">iı <b lang="en">i</b></p>
+        <p lang="tr" class="low">İ I&#x307; I ı&#x307; <b lang="tr-Cyrl">I</b></p>
+        <svg viewBox="0 0 100 20" width="100" height="20">
+            <text x="0" y="15" class="up" lang="tr">i</text><text x="50" y="15">İ</text>
+        </svg>
+    </body></html>"#;
+    let mut doc = Document::from_html("case-lang.html", html);
+    doc.update(viewport());
+    let frame = doc.current().unwrap();
+    assert!(frame.diagnostics.is_empty(), "{:?}", frame.diagnostics);
+    let texts: Vec<_> = frame.layout.texts.iter().map(|t| t.content.text.as_ref()).collect();
+    assert_eq!(
+        texts,
+        [
+            "IJsland IJssel IJs IJ I J Bij",
+            "İyi İzmir İki",
+            "İI I",
+            "i i ı ı\u{307} i"
+        ]
+    );
+    let list = &frame.display_list;
+    let mut ids = list.cmds.iter().rev().filter_map(|cmd| match cmd {
+        Cmd::Glyphs { glyphs, .. } => Some(list.run(*glyphs)[0].glyph),
+        _ => None,
+    });
+    assert_eq!(ids.next().unwrap(), ids.next().unwrap());
+    let line = doc.element_by_id("line").unwrap();
+    step(&mut doc, |d| _ = d.set_attr(line, "lang", Some("en")));
+    assert_eq!(doc.current().unwrap().layout.texts[2].content.text.as_ref(), "II I");
+}
+
 /// Svg text doesn't draw decoration lines, so declaring one there is a warning.
 #[test]
 fn svg_text_decorations_are_reported() {

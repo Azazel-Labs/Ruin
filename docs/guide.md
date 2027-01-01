@@ -931,7 +931,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `font-language-override` (an OpenType language system such as `"TRK"`, or `normal` to follow `lang`),
   `font-kerning`, `font-variant` and its `-ligatures`, `-caps`, `-position`, `-numeric`, `-east-asian` and
   `-alternates` longhands. These inherit and work in HTML and SVG;
-  explicit feature settings override the variants and kerning. Fonts must supply the requested OpenType
+  explicit feature settings override the variants and kerning. For `text-transform`, `lang="tr"` and `lang="az"`
+  distinguish dotted and dotless I, and `lang="nl"` capitalizes initial IJ together. Fonts must supply the requested OpenType
   features: capitals and sub/superscripts are not synthesized. A font's stylistic sets and other alternates go by names
   the page gives them: `@font-feature-values Fira { @styleset { open-digits: 3 } }`, then
   `font-variant-alternates: styleset(open-digits)`. `font` resets these settings, including numeric variants.
