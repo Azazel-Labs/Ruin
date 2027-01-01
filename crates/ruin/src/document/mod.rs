@@ -119,6 +119,7 @@ mod characters;
 mod classes;
 mod clock;
 mod code_made;
+mod component_files;
 mod containers;
 mod controls;
 mod cook;

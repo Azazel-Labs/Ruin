@@ -59,10 +59,7 @@ impl Document {
 
         let shape_images = Arc::<ShapeImages>::default();
         let page = sources.add(name, html);
-        let markup = cooked.and_then(|c| c.markup(page, html, &mut atoms));
-        let mut imports = imports::Imports::reading(cooked).with_cooked_markup(markup.is_some());
-        imports.web = web;
-        let markup = markup.unwrap_or_else(|| crate::dom::parse(page, html, &mut atoms));
+        let (markup, mut imports) = imports::Imports::reading(page, html, &mut atoms, cooked, web);
         let mut sheets = vec![ua];
         let mut sheet_info = vec![SheetInfo::new(imports.id(), "<user-agent>", Vec::new(), ua_shared)];
         let mut importers = Vec::new();
@@ -857,7 +854,7 @@ impl Document {
 }
 
 impl Document {
-    /// Loads `<link rel="stylesheet">` targets relative to `dir`, and the sheets those `@import`, reporting the ones that can't be read.
+    /// Loads component files and style sheets linked relative to `dir`, including sheets named by `@import`.
     pub fn load_links(&mut self, dir: &Path) {
         let mut linked = Vec::new();
         self.load_links_with(|href| {
@@ -870,8 +867,8 @@ impl Document {
         self.linked.extend(linked);
     }
 
-    /// Loads the style sheets that `link` elements name and those they `@import`, as [`Document::load_links`] does, from
-    /// `read`, which returns a sheet's name (what its diagnostics call it) and text from its address, or why it can't:
+    /// Loads component files and style sheets that `link` elements name and sheets they `@import`, as [`Document::load_links`] does, from
+    /// `read`, which returns a file's name (what its diagnostics call it) and text from its address, or why it can't:
     /// for a host that keeps its files somewhere other than a directory. An address is a `link`'s `href`, or as the page
     /// would write it for one that another sheet names. Ruin's own sheets (`ruin:native`, `ruin:touch`) are
     /// there from the start, and aren't asked for.
@@ -880,6 +877,9 @@ impl Document {
             Some(bytes) => bytes.and_then(as_text).map(|css| (href.to_owned(), css)),
             None => read(href),
         };
+        for href in self.wanted_components() {
+            self.component_file(&href, read(&href));
+        }
         while !self.pending_links.is_empty() || !self.imports.waiting.is_empty() {
             self.load_wanted(&mut read);
         }

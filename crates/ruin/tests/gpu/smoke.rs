@@ -242,7 +242,7 @@ fn values_in_markup() {
         "<style>html { background: #fff } .t { height: 24px; margin: 8px; display: flex; gap: 4px }
          i { display: block; width: 20px; height: 20px; background: #f00 } i.ok { background: #0a0 }</style>
          <template name='check-mark'><i class:ok='{good}'></i></template>
-         <template name='step-button'><button id='step' on:activated=\"{emit('increment')}\"><slot name='label'>?</slot></button></template>
+         <link rel='components' href='step.html'>
          <div class=t id=text>{word(count)} of {steps}</div>
          <div class=t id=if>{if count > 3}<i></i>{else if count == 2}<i class=ok></i>{else}<i></i>{/if}</div>
          <div class=t id=list>{for step, at in steps}<check-mark good='{step == at * 2}'/>{/for}</div>
@@ -255,6 +255,7 @@ fn values_in_markup() {
         auto_height: false,
     };
     let mut binds = Bindings::new();
+    doc.load_components("step.html", include_str!("smoke/step.html"));
     let (count, steps) = (binds.var(1u32), binds.var(vec![0u32, 5]));
     let model = Model::new(&binds);
     model.value("count", &count).list("steps", &steps);

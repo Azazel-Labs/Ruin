@@ -71,7 +71,8 @@ fn a_page_is_given_its_files_from_memory_and_names_those_it_cant_have() {
     // SAFETY: handles are live and strings are copied before the next call.
     unsafe {
         let doc = ruin_document_from_html(RuinStr::of(
-            "<link rel='stylesheet' href='menu.css'><link rel='stylesheet' href='gone.css'>\
+            "<link rel='components' href='cards.html'><link rel='components' href='missing.html'>\
+              <link rel='stylesheet' href='menu.css'><link rel='stylesheet' href='gone.css'>\
               <body><p>A</p><img src='flag.png'><img src='gone.png'><img src='bad.png'><lottie src='gone.json'></lottie></body>",
         ));
         let css = "@font-face { font-family: Menu; src: url('gone.woff2'), url('menu.ttf') }
@@ -81,6 +82,7 @@ fn a_page_is_given_its_files_from_memory_and_names_those_it_cant_have() {
         let asked = give(
             doc,
             &[
+                ("cards.html", b"<template name='x-card'><slot></slot></template>"),
                 ("menu.css", css.as_bytes()),
                 ("menu.ttf", AHEM),
                 ("flag.png", PNG),
@@ -91,6 +93,8 @@ fn a_page_is_given_its_files_from_memory_and_names_those_it_cant_have() {
         assert_eq!(
             asked,
             [
+                (RUIN_FILE_COMPONENTS, "cards.html", RUIN_OK),
+                (RUIN_FILE_COMPONENTS, "missing.html", RUIN_OK),
                 (RUIN_FILE_STYLESHEET, "menu.css", RUIN_OK),
                 (RUIN_FILE_STYLESHEET, "gone.css", RUIN_OK),
                 (RUIN_FILE_ANIMATION, "gone.json", RUIN_OK),
@@ -103,6 +107,7 @@ fn a_page_is_given_its_files_from_memory_and_names_those_it_cant_have() {
         );
         let found = text(ruin_document_diagnostics(doc));
         for (code, times) in [
+            ("missing-components", 1),
             ("missing-stylesheet", 1),
             ("missing-animation", 1),
             ("missing-image", 2),
@@ -140,7 +145,7 @@ fn a_kind_there_isnt_and_null_are_errors() {
     unsafe {
         let doc = ruin_document_from_html(RuinStr::of("<p>x</p>"));
         let name = RuinStr::of("x");
-        for kind in [RUIN_FILE_NONE, RUIN_FILE_FONT + 1, u32::MAX] {
+        for kind in [RUIN_FILE_NONE, RUIN_FILE_COMPONENTS + 1, u32::MAX] {
             assert_eq!(
                 ruin_document_load_file(doc, kind, name, name.ptr.cast(), 1),
                 RUIN_ERROR_RANGE

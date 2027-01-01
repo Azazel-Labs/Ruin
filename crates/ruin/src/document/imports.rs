@@ -37,6 +37,9 @@ impl Waiting {
 #[derive(Default)]
 pub(super) struct Imports {
     pub waiting: Vec<Waiting>,
+    /// Component links still to load, and the sources kept for cooking.
+    pub components: Vec<(NodeId, String)>,
+    pub component_sources: Vec<(String, SourceId)>,
     /// The last [`SheetInfo::id`] given.
     last: u32,
     /// The page cooked, until its sheets are read.
@@ -48,17 +51,25 @@ pub(super) struct Imports {
 }
 
 impl Imports {
-    /// For a page that `cooked` may have.
-    pub fn reading(cooked: Option<&Arc<Cooked>>) -> Imports {
-        Imports {
+    /// Read the page and collect its component links before loading any sheets.
+    pub(super) fn reading(
+        page: SourceId,
+        html: &str,
+        atoms: &mut Atoms,
+        cooked: Option<&Arc<Cooked>>,
+        web: bool,
+    ) -> (crate::dom::Markup, Imports) {
+        let markup = cooked.and_then(|c| c.markup(page, html, atoms));
+        let was_cooked = markup.is_some();
+        let markup = markup.unwrap_or_else(|| crate::dom::parse(page, html, atoms));
+        let imports = Imports {
+            components: if web { Vec::new() } else { markup.component_links(atoms) },
             cooked: cooked.cloned(),
+            was_cooked,
+            web,
             ..Imports::default()
-        }
-    }
-
-    /// Whether the page's own markup was cooked.
-    pub fn with_cooked_markup(self, was_cooked: bool) -> Imports {
-        Imports { was_cooked, ..self }
+        };
+        (markup, imports)
     }
 
     /// Where to read a sheet from rather than parse it.
@@ -85,7 +96,11 @@ impl Imports {
 impl Document {
     /// Lets the cooked page go once the page's sheets are all here.
     pub(super) fn done_reading(&mut self) {
-        if self.imports.cooked.is_some() && self.pending_links.is_empty() && self.imports.waiting.is_empty() {
+        if self.imports.cooked.is_some()
+            && self.pending_links.is_empty()
+            && self.imports.waiting.is_empty()
+            && self.imports.components.is_empty()
+        {
             self.imports.cooked = None;
         }
     }

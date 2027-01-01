@@ -102,6 +102,15 @@ fn tag(doc: &Document, n: NodeId) -> &str {
 impl Model {
     pub(super) fn scan(&self, doc: &Document, root: NodeId, found: &mut Found) {
         let mut page = self.clone();
+        for (node, address) in doc.pending_components() {
+            if doc.tree().is_inside(node, root) {
+                found.errors.push(BindError::at(
+                    doc,
+                    node,
+                    format!("component file `{address}` hasn't been loaded: load links before binding the page"),
+                ));
+            }
+        }
         if let Some(t) = doc.atoms().get("template") {
             let mut names = HashMap::new();
             for n in doc.tree().descendants(root) {

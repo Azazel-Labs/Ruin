@@ -36,6 +36,9 @@ impl Document {
         profiling::scope!("ruin cook");
         let page = self.sources.get(self.page);
         let sheet = |address: &str| -> Result<String, String> {
+            if let Some((_, source)) = self.imports.component_sources.iter().find(|(href, _)| href == address) {
+                return Ok(self.sources.get(*source).text.to_string());
+            }
             let at = |i: &SheetInfo| i.place.address().is_some_and(|a| &**a == address);
             let found = self.sheets.iter().zip(&self.sheet_info).find(|(_, info)| at(info));
             let (sheet, _) = found.ok_or("it isn't loaded")?;

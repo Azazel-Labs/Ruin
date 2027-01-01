@@ -450,6 +450,28 @@ that calls itself, even through another, is an error. You can put one card insid
 Keep styles and scripts outside the template and its blocks. When migrating a list inside a component
 or a block, put the loop around its rows with `{for …}…{/for}`.
 
+### External component files
+
+Move the `<template>` into a file and link it from the page that uses it. The
+[inventory page](../examples/binding/inventory.html) gets its
+[item component](../examples/binding/components/inventory.html) this way.
+
+```html
+<head>
+  <link rel="components" href="components/inventory.html">
+</head>
+```
+
+Each file holds one or more named `<template>` definitions. Keep the document wrapper, styles, scripts
+and links on the page. Link every file the page needs there, even when a component in one file uses a
+component from another. Names must be unique across the bound subtree. Paths are relative to the page.
+
+`Document::open`, `PageFiles::open` and `ruin::page!` load the definitions. With `Document::from_html`,
+call `doc.load_links_with` before binding, or supply each address in `doc.wanted_components()` with
+`doc.load_components(href, html)` or `doc.components_failed(href, reason)`. In C, handle
+`RUIN_FILE_COMPONENTS` in the [file loop](guide.md#files-and-drawing) before binding the model.
+Diagnostics in a component point to the file that defines it.
+
 ## Lists and records
 
 Each `{for item in items}…{/for}` repeats the whole block in list order. Inside it, `item` is the record

@@ -8,7 +8,7 @@ use crate::document::Document;
 use crate::document::data_address::{self, data_address};
 use crate::paint::image::Image;
 
-/// The files a page names, which are its style sheets, animations, images and fonts, for a host that reads files in
+/// The files a page names, including component templates, style sheets, animations, images and fonts, for a host that reads files in
 /// its own way: from an archive, through an engine's assets, over the web.
 ///
 /// [`PageFiles::open`] opens a page with everything it links to from one function that reads a file. A host that reads
@@ -55,6 +55,7 @@ pub struct PageFiles {
 /// What a page names a file for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
+    Components,
     Sheet,
     Animation,
     Image,
@@ -165,6 +166,7 @@ impl PageFiles {
         // A sheet that's here already may be linked again.
         self.link_sheets(doc);
         let named = [
+            (Kind::Components, doc.wanted_components()),
             (Kind::Sheet, doc.wanted_stylesheets()),
             (Kind::Animation, doc.wanted_animations()),
             (Kind::Image, doc.wanted_images()),
@@ -233,10 +235,10 @@ impl PageFiles {
         self.read.iter().map(|r| &*r.path)
     }
 
-    /// The page and its style sheets, of [`PageFiles::paths`]: small, and changed most while a page is made.
+    /// The page, component files and style sheets of [`PageFiles::paths`], often changed together.
     pub fn texts(&self) -> impl Iterator<Item = &str> {
         self.paths().enumerate().filter_map(|(i, path)| {
-            let sheet = |a: &Asked| a.kind == Kind::Sheet && a.path == path;
+            let sheet = |a: &Asked| matches!(a.kind, Kind::Sheet | Kind::Components) && a.path == path;
             (i == 0 || self.asked.iter().any(sheet)).then_some(path)
         })
     }
@@ -274,6 +276,10 @@ impl PageFiles {
             };
             let text = |bytes| std::str::from_utf8(bytes).map_err(|_| NOT_TEXT.to_owned());
             match asked.kind {
+                Kind::Components => {
+                    let file = bytes.and_then(text).map(|s| (path.to_owned(), s.to_owned()));
+                    doc.component_file(src, file);
+                }
                 Kind::Sheet => {
                     let css = bytes.and_then(text).map(str::to_owned);
                     self.sheets.push((src.to_owned(), css));

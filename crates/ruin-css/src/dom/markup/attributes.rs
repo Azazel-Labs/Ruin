@@ -28,7 +28,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ("alt", "Text alternative of an img"),
     (
         "href",
-        "Target of a link or a stylesheet link; the svg element a use draws, or the gradient one starts from",
+        "Target of a link, style sheet or component file, the svg element a use draws, or the gradient one starts from",
     ),
     (
         "start",
@@ -38,7 +38,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "reversed",
         "An ordered list counts downward; without start it counts its list items",
     ),
-    ("rel", "Relation of a link element (`stylesheet`)"),
+    ("rel", "Relation of a link element (`stylesheet` or `components`)"),
     (
         "media",
         "Media query list controlling a style element or stylesheet link",
@@ -245,7 +245,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "name",
-        "Name of a control or meta element; radio buttons with one name in one form are a group",
+        "Name of a control, meta element, component template or slot. Radio buttons with one name in one form are a group",
     ),
     ("lang", "Language of the content"),
     (

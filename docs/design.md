@@ -828,7 +828,7 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 
 | Elements | Current behavior |
 |---|---|
-| `html`, `head`, `body`, `title`, `meta`, `link`, `style` | Document structure, metadata and stylesheets |
+| `html`, `head`, `body`, `title`, `meta`, `link`, `style` | Document structure, metadata, style sheets and component files |
 | `div`, `section`, `header`, `footer`, `nav`, `main`, `aside`, `article`, `form`, `fieldset`, `legend`, `address`, `blockquote`, `figure`, `figcaption`, `dl`, `dt`, `dd`, `ul`, `ol`, `menu`, `li` | Block containers with user-agent defaults, and list markers on `li`; browser form submission is not implemented |
 | `template`, `slot` | A named component definition for a bound page. A slot takes the caller's children here and in a template registered by `Document::define_element`. |
 | `p`, `h1`–`h6`, `pre` | Text blocks; `pre` preserves whitespace and ignores its initial newline |
@@ -852,6 +852,9 @@ instance into ordinary children in the same tree. There is no separate shadow tr
 Default and named slots take direct children from the caller, retaining the caller's loop variables and
 falling back to their own content when empty. An event handler in a template can use `emit('equip')` to call
 the instance's `on:equip` handler. Binding resolves that connection and checks inputs and slot assignments.
+A page can link a file of named templates with `<link rel="components" href="cards.html">`.
+Ruin loads each address once before binding and keeps the source locations in each file. Component files
+contain definitions only. The page supplies the styles and links, including any other component files.
 The parser reports double braces and retired binding attributes as errors (`old-binding` or
 `braces-in-attribute`). [Upgrading a page](binding.md#upgrading-a-page) covers the replacements.
 

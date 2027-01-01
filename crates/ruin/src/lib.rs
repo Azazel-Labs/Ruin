@@ -219,7 +219,7 @@ pub use ruin_macros::page as __page;
 /// A [`Document`] of a page that's in the program: `ruin::page!("menu.html")`, a path from the source file as
 /// `include_str!` takes it.
 ///
-/// The page, and the style sheets it links to or that those import, are put in the program and cooked as it compiles
+/// The page, its component files and its linked and imported style sheets are put in the program and cooked as it compiles
 /// ([`cook`]), so opening it parses nothing. An error in any of them is a compile error, with its file and line. Give it
 /// its images, animations and fonts as one from [`Document::from_html`]: [`Document::wanted_images`] and its kin name them.
 ///

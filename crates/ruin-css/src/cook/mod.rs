@@ -381,20 +381,40 @@ pub fn beside(path: &str) -> String {
 pub struct Page {
     /// What [`Cooked::read`] reads.
     pub bytes: Vec<u8>,
-    /// The page, then each sheet it links to and those they import, by the addresses the page calls them.
+    /// The page, then component files and style sheets, by the addresses the page calls them.
     pub sources: Sources,
     /// What's wrong with them, each in its source.
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Cooks the page `html`, called `name`, with the sheets it links to and those they import, each from `read`, which
-/// returns a sheet's text from its address as the page would write it, or why it can't.
+/// Cooks the page `html`, called `name`, with component files, linked sheets and those they import.
+/// `read` gives a file's text from its address as the page would write it, or why it can't.
 pub fn page(name: &str, html: &str, mut read: impl FnMut(&str) -> Result<String, String>) -> Page {
     let mut oven = Oven::default();
     let source = oven.sources.add(name, html);
     let mut atoms = Atoms::default();
     let markup = dom::parse(source, html, &mut atoms);
     oven.put(Key::page(html), html, source, &atoms, &markup);
+    for (link, href) in markup.component_links(&atoms) {
+        match read(&href) {
+            Ok(text) => {
+                let file = oven.sources.add(href, text.as_str());
+                let mut names = Atoms::default();
+                let definitions = dom::parse(file, &text, &mut names);
+                oven.put(Key::page(&text), &text, file, &names, &definitions);
+                if let Err(error) = definitions.component_roots(&names, file) {
+                    oven.diagnostics.push(error);
+                }
+                oven.diagnostics.extend(definitions.diagnostics);
+            }
+            Err(why) => oven.diagnostics.push(Diagnostic::error(
+                "missing-components",
+                source,
+                markup.tree.node(link).span,
+                format!("can't read component file `{href}`: {why}"),
+            )),
+        }
+    }
     let mut todo = Vec::new();
     for block in &markup.style_blocks {
         let sheet = oven.sheet(&Place::default(), &block.text, source, block.offset, Origin::Author);

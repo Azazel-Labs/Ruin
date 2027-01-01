@@ -1,0 +1,78 @@
+//! A component link brings definitions into the same binding scope as the
+//! link. Each definition keeps the file and span the author wrote it in.
+use super::*;
+
+impl Document {
+    pub(crate) fn pending_components(&self) -> impl Iterator<Item = (NodeId, &str)> {
+        self.imports
+            .components
+            .iter()
+            .filter_map(|(node, href)| self.tree.get(*node).map(|_| (*node, href.as_str())))
+    }
+
+    /// The component files still wanted by `<link rel="components">`, in document order.
+    /// Supply each with [`Document::load_components`] or [`Document::components_failed`] before binding.
+    pub fn wanted_components(&self) -> Vec<String> {
+        self.pending_components().map(|(_, href)| href.to_owned()).collect()
+    }
+
+    /// Loads named templates for a pending component link. Other addresses change nothing.
+    /// The document's diagnostics include anything wrong with the file.
+    pub fn load_components(&mut self, href: &str, html: &str) {
+        self.component_file(href, Ok((href.to_owned(), html.to_owned())));
+    }
+
+    /// Reports that a component file can't be read, at its link.
+    pub fn components_failed(&mut self, href: &str, why: &str) {
+        self.component_file(href, Err(why.into()));
+    }
+
+    pub(super) fn component_file(&mut self, href: &str, file: Result<(String, String), String>) {
+        let Some(i) = self.imports.components.iter().position(|(_, address)| address == href) else {
+            return;
+        };
+        let (link, address) = self.imports.components.remove(i);
+        if let Some(node) = self.tree.get(link)
+            && let Some(parent) = node.parent()
+        {
+            match file {
+                Ok((name, html)) => self.insert_components(parent, link, address, name, html),
+                Err(why) => self.parse_diagnostics.push(
+                    Diagnostic::error(
+                        "missing-components",
+                        self.page,
+                        node.span,
+                        format!("can't read component file `{href}`: {why}"),
+                    )
+                    .with_help("check the href relative to the page and supply the file before binding"),
+                ),
+            }
+        }
+        self.done_reading();
+    }
+
+    fn insert_components(&mut self, parent: NodeId, link: NodeId, href: String, name: String, html: String) {
+        profiling::scope!("ruin load components");
+        let source = self.sources.add(name, html);
+        self.imports.component_sources.push((href, source));
+        let text = &self.sources.get(source).text;
+        let markup = self
+            .imports
+            .cooked()
+            .and_then(|c| c.markup(source, text, &mut self.atoms))
+            .unwrap_or_else(|| crate::dom::parse(source, text, &mut self.atoms));
+        let roots = markup.component_roots(&self.atoms, source);
+        self.parse_diagnostics.extend(markup.diagnostics);
+        match roots {
+            Err(error) => self.parse_diagnostics.push(error),
+            Ok(nodes) => {
+                for n in nodes {
+                    let copy = self.tree.graft(&markup.tree, n);
+                    self.tree.insert_before(link, copy);
+                    self.find_fields(copy, false);
+                    self.added(parent, copy, false);
+                }
+            }
+        }
+    }
+}

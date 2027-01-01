@@ -100,6 +100,7 @@ mod attributes;
 mod bindings;
 mod built;
 mod checks;
+mod components;
 mod cooked;
 mod elements;
 
@@ -621,6 +622,13 @@ impl<'a> Parser<'a> {
         let rel = self.atoms.intern("rel");
         let href = self.atoms.intern("href");
         let element = self.tree.element(node).expect("link element");
+        if components::linked(element, rel) {
+            if element.attr(href).is_none_or(|h| h.value.trim().is_empty()) {
+                self.error("component-link", span, "a component link needs an `href`")
+                    .help = Some("write `<link rel=\"components\" href=\"components.html\">`".into());
+            }
+            return;
+        }
         if element.attr(rel).is_some_and(|a| {
             a.value
                 .split_ascii_whitespace()

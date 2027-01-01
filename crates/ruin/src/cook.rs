@@ -1,4 +1,4 @@
-//! Pages cooked ahead of time: what parsing a page and its style sheets gives, kept as bytes, so that opening the page
+//! Pages cooked ahead of time: what parsing a page, component files and style sheets gives, kept as bytes, so that opening the page
 //! doesn't parse it.
 //!
 //! A game's build does it. Ruin's plugins for Unreal, Unity and Godot do on their own when the game is packaged. For
@@ -94,7 +94,7 @@ pub fn folder(from: impl AsRef<Path>, to: Option<&Path>) -> io::Result<Vec<Cooke
     pages.into_iter().map(cook).collect()
 }
 
-/// The page that `ruin::page!` put in the program, with its style sheets by the addresses it calls them.
+/// The page that `ruin::page!` put in the program, with component files and style sheets at their original addresses.
 #[cfg(feature = "components")]
 #[doc(hidden)]
 pub fn embedded(name: &str, html: &'static str, sheets: &[(&str, &'static str)], cooked: &'static [u8]) -> Document {

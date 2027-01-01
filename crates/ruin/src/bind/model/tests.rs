@@ -589,5 +589,6 @@ mod blocks;
 mod calls;
 mod components;
 mod data;
+mod files;
 mod keys;
 mod localization;

@@ -35,6 +35,8 @@ For SVG export, [`ruin::svg`](../crates/ruin/src/svg/mod.rs) reads the display l
   into branches, loops and component instances. `blocks/props.rs` resolves inputs and loop names.
   `blocks/instance.rs` connects slots and events to their callers. `blocks/live.rs` keeps the
   active nodes and keyed rows up to date.
+- `ruin-css/src/dom/markup/components.rs` finds component links and checks the linked files.
+  `ruin/src/document/component_files.rs` loads the definitions beside their links before binding.
 - `ruin-css/src/dom/markup/bindings.rs` identifies retired bindings for the parser and model.
   `ruin/src/bin/ruin/upgrade/bindings.rs` rewrites them in pages and embedded markup.
 - **`ruin-css`, `ruin-layout` and `ruin-paint`** are its stages, apart so that a change compiles less. Each only knows those

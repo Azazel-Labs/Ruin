@@ -1,4 +1,4 @@
-//! A page's files from memory: which style sheets, animations, images and fonts it names, and handing over each, for a
+//! A page's files from memory: the component templates, style sheets, animations, images and fonts it names, for a
 //! game that keeps its files in an archive of its own. Ruin opens no file for a document made by
 //! [`ruin_document_from_html`](crate::document::ruin_document_from_html): it's given them, or draws without them.
 //!
@@ -30,6 +30,8 @@ pub const RUIN_FILE_ANIMATION: u32 = 2;
 pub const RUIN_FILE_IMAGE: u32 = 3;
 /// A font, which an `@font-face` rule's `src` names.
 pub const RUIN_FILE_FONT: u32 = 4;
+/// Named templates from a `link` with `rel="components"`, supplied before binding.
+pub const RUIN_FILE_COMPONENTS: u32 = 5;
 
 /// The images and animations that the host said it can't have, so that they aren't asked for again: the document
 /// goes on naming them.
@@ -47,7 +49,7 @@ impl Refused {
 /// The next file the page names that it hasn't been given yet, one of the `RUIN_FILE_*`: its name goes to `out`, as the
 /// page writes it, and is valid until the next call on the document, which may be the one that hands the file over
 /// ([`ruin_document_load_file`]) or says that there is none ([`ruin_document_file_failed`]). Each file is named until
-/// one of those is called for it, style sheets first, as they and animations name more files. [`RUIN_FILE_NONE`] when no
+/// one of those is called for it, components and style sheets first, as they can name more files. [`RUIN_FILE_NONE`] when no
 /// file is left. A file written into the page, in a `data:` address, isn't named: Ruin reads it itself. A change to the page
 /// can make it name others: ask again after one that adds markup.
 ///
@@ -73,7 +75,8 @@ fn next(d: &mut RuinDocument) -> Option<(u32, String)> {
     loop {
         let (page, refused) = (&d.doc, &d.refused);
         let (kind, name) = refused
-            .first(RUIN_FILE_STYLESHEET, page.wanted_stylesheets())
+            .first(RUIN_FILE_COMPONENTS, page.wanted_components())
+            .or_else(|| refused.first(RUIN_FILE_STYLESHEET, page.wanted_stylesheets()))
             .or_else(|| refused.first(RUIN_FILE_ANIMATION, page.wanted_animations()))
             .or_else(|| refused.first(RUIN_FILE_IMAGE, page.wanted_images()))
             .or_else(|| refused.first(RUIN_FILE_FONT, page.wanted_fonts()))?;
@@ -90,6 +93,7 @@ fn next(d: &mut RuinDocument) -> Option<(u32, String)> {
 fn load(d: &mut RuinDocument, kind: u32, name: &str, bytes: &[u8]) -> Result<(), String> {
     let text = || std::str::from_utf8(bytes).map_err(|_| "it isn't UTF-8".to_owned());
     match kind {
+        RUIN_FILE_COMPONENTS => text().map(|html| d.doc.load_components(name, html)),
         RUIN_FILE_STYLESHEET => text().map(|css| d.doc.load_stylesheet(name, css)),
         RUIN_FILE_ANIMATION => text().and_then(|json| d.doc.load_animation(name, json)),
         RUIN_FILE_IMAGE => d.doc.load_image(name, bytes).map_err(|e| e.to_string()),
@@ -98,7 +102,7 @@ fn load(d: &mut RuinDocument, kind: u32, name: &str, bytes: &[u8]) -> Result<(),
 }
 
 /// Gives the page the file that it names as `name`, of `kind` (one of the `RUIN_FILE_*`), from its `len` bytes, which are
-/// copied or decoded before this returns: a style sheet or an animation as UTF-8, an image or a font in a format that
+/// copied or decoded before this returns: components, a style sheet or an animation as UTF-8, an image or a font in a format that
 /// [`ruin_document_load_image`](crate::document::ruin_document_load_image) or
 /// [`ruin_document_load_font`](crate::text::ruin_document_load_font) reads. Fails with
 /// [`RUIN_ERROR_FORMAT`] when the bytes aren't that, which also counts as
@@ -122,7 +126,7 @@ pub unsafe extern "C" fn ruin_document_load_file(
             // Copied, as it may be the document's own string.
             let name = utf8(name, "name")?.to_owned();
             let bytes = byte_slice(bytes, len, "bytes")?;
-            if !(RUIN_FILE_STYLESHEET..=RUIN_FILE_FONT).contains(&kind) {
+            if !(RUIN_FILE_STYLESHEET..=RUIN_FILE_COMPONENTS).contains(&kind) {
                 return Err(unknown(kind));
             }
             load(d, kind, &name, bytes).map_err(|why| {
@@ -137,7 +141,7 @@ pub unsafe extern "C" fn ruin_document_load_file(
 /// Says that the page can't have the file that it names as `name`, of `kind` (one of the `RUIN_FILE_*`), and `why`, for
 /// people to read: the page's diagnostics have it as an error
 /// ([`ruin_document_diagnostics`](crate::document::ruin_document_diagnostics)), `missing-stylesheet`,
-/// `missing-animation`, `missing-image` or `missing-font`, and it's drawn without the file. For a font, the next file of
+/// `missing-components`, `missing-animation`, `missing-image` or `missing-font`, and it's drawn without the file. For a font, the next file of
 /// its rule is wanted instead, and the error comes once none is left. A file that turns up after all can still be
 /// loaded, but for a style sheet, which [`ruin_document_set_stylesheet`](crate::document::ruin_document_set_stylesheet)
 /// adds. Fails with [`RUIN_ERROR_RANGE`](crate::ffi::RUIN_ERROR_RANGE) for a kind there isn't.
@@ -159,7 +163,7 @@ pub unsafe extern "C" fn ruin_document_file_failed(
             // Copied, as it may be the document's own string.
             let name = utf8(name, "name")?.to_owned();
             let why = utf8(why, "why")?;
-            if !(RUIN_FILE_STYLESHEET..=RUIN_FILE_FONT).contains(&kind) {
+            if !(RUIN_FILE_STYLESHEET..=RUIN_FILE_COMPONENTS).contains(&kind) {
                 return Err(unknown(kind));
             }
             refuse(d, kind, name, why);
@@ -175,6 +179,7 @@ fn unknown(kind: u32) -> Fail {
 /// Notes that the page can't have its file `name`, once.
 fn refuse(d: &mut RuinDocument, kind: u32, name: String, why: &str) {
     match kind {
+        RUIN_FILE_COMPONENTS => d.doc.components_failed(&name, why),
         RUIN_FILE_STYLESHEET => d.doc.stylesheet_failed(&name, why),
         RUIN_FILE_FONT => d.doc.font_failed(&name, why.to_owned()),
         _ => {
