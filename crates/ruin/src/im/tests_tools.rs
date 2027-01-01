@@ -156,7 +156,7 @@ const SCENE: &[(&str, &[&str])] = &[("World", &["Camera", "Light", "Player"]), (
 
 fn build(ui: &mut Ui<'_>, t: &mut Tools, n: &mut Nodes) {
     ui.app(|ui| {
-        ui.menu_bar(|ui| {
+        let bar = ui.menu_bar(|ui| {
             ui.menu("File", |ui| {
                 let r = ui.menu_item("New", "Ctrl+N");
                 n.new = Some(r.node());
@@ -167,9 +167,11 @@ fn build(ui: &mut Ui<'_>, t: &mut Tools, n: &mut Nodes) {
                 ui.menu("Recent", |ui| ui.menu_item("a.scene", ""));
             });
             ui.menu("Edit", |ui| ui.menu_item("Undo", "Ctrl+Z"));
-            n.file = ui.cx.slots[ui.cx.stack.last().unwrap().next[0] as usize].handle;
-            n.edit = ui.cx.slots[ui.cx.stack.last().unwrap().next[1] as usize].handle;
+            ui.cx.stack.last().unwrap().slot
         });
+        let menus = &ui.slot(bar).children;
+        n.file = ui.slot(menus[0]).handle;
+        n.edit = ui.slot(menus[1]).handle;
         ui.toolbar(|ui| {
             ui.icon("+").tool("##add", Selected::No);
             ui.tool_separator();

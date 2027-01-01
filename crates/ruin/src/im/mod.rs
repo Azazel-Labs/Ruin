@@ -192,12 +192,42 @@ struct Open {
     cursor: usize,
     /// The element of the widget placed last: the next goes after it.
     last: Option<NodeId>,
-    /// The widgets built in it this frame, in order.
+    /// Empty while the first `cursor` children still match. From the first difference, the new order.
     next: Kids,
     /// What ids in it are made from.
     seed: u64,
     /// How many of each kind without a label it has had: their ids.
     ordinals: [u16; KINDS],
+}
+
+impl Open {
+    /// Keep the common prefix when the order first changes. A container that stays the same never
+    /// needs a second list, even when its children don't fit inline.
+    fn start_changes(&mut self, old: &Kids, pool: &mut Vec<Vec<u32>>) {
+        for &s in &old[..self.cursor] {
+            self.push(s, pool);
+        }
+    }
+
+    /// A container past the room in place takes memory let go of before making its own.
+    fn push(&mut self, s: u32, pool: &mut Vec<Vec<u32>>) {
+        if let Kids::In(n, items) = &self.next
+            && usize::from(*n) == items.len()
+            && let Some(mut v) = pool.pop()
+        {
+            v.extend_from_slice(items);
+            self.next = Kids::Many(v);
+        }
+        self.next.push(s);
+    }
+
+    /// The insertion point, needed only when a widget is new or moves.
+    fn before(&self, doc: &Document, body: NodeId) -> Option<NodeId> {
+        match self.last {
+            Some(l) => doc.tree().node(l).next_sibling(),
+            None => doc.tree().node(body).first_child(),
+        }
+    }
 }
 
 /// State kept for an id between frames, while its widget isn't built too: whether a collapsing section is open,
@@ -684,7 +714,15 @@ impl Context {
 
     /// Ends the container being built: last frame's widgets in it that weren't built this frame are removed.
     fn close(&mut self, doc: &mut Document) {
-        let o = self.stack.pop().expect("a container is open");
+        let mut o = self.stack.pop().expect("a container is open");
+        if o.next.is_empty() {
+            let old = &self.slots[o.slot as usize].children;
+            if o.cursor == old.len() {
+                return;
+            }
+            // Only the end was removed.
+            o.start_changes(old, &mut self.pool);
+        }
         let old = std::mem::take(&mut self.slots[o.slot as usize].children);
         for &s in &old {
             if self.slots[s as usize].seen != self.frame {
@@ -758,10 +796,20 @@ impl Context {
 
     /// Puts the widget with `id` next in the container being built: last frame's, moved if it has to be, or a
     /// new one.
-    fn place(&mut self, doc: &mut Document, kind: Kind, mut id: u64, at: &'static Location<'static>) -> u32 {
-        let at = self.outer.unwrap_or(at);
-        let top = self.stack.len() - 1;
-        let parent = self.stack[top].slot;
+    fn place_child(&mut self, doc: &mut Document, kind: Kind, mut id: u64, at: &'static Location<'static>) -> u32 {
+        let o = self.stack.last_mut().expect("a container is open");
+        let parent = o.slot;
+        let old = &self.slots[parent as usize].children;
+        if o.next.is_empty() {
+            if let Some(&s) = old.get(o.cursor)
+                && self.slots[s as usize].id == id
+                && self.slots[s as usize].kind == kind
+            {
+                o.cursor += 1;
+                return s;
+            }
+            o.start_changes(old, &mut self.pool);
+        }
         let mut tries = 0u64;
         let found = loop {
             match self.by_id.get(&id).copied() {
@@ -786,11 +834,6 @@ impl Context {
             }
         };
         let body = self.slots[parent as usize].body.expect("a container has a body");
-        let o = &mut self.stack[top];
-        let before = match o.last {
-            Some(l) => doc.tree().node(l).next_sibling(),
-            None => doc.tree().node(body).first_child(),
-        };
         let s = match found {
             Some(s) => {
                 let j = self.slots[s as usize].index as usize;
@@ -799,12 +842,13 @@ impl Context {
                     o.cursor = j + 1;
                 } else {
                     let node = self.slots[s as usize].node;
-                    doc.move_node(node, body, before)
+                    doc.move_node(node, body, o.before(doc, body))
                         .expect("ruin::im's elements stay in the page");
                 }
                 s
             }
             None => {
+                let before = o.before(doc, body);
                 let (template, paths) = match self.templates[kind as usize] {
                     Some(t) => t,
                     None => {
@@ -866,8 +910,16 @@ impl Context {
                 s
             }
         };
+        o.push(s, &mut self.pool);
+        s
+    }
+
+    fn place(&mut self, doc: &mut Document, kind: Kind, id: u64, at: &'static Location<'static>) -> u32 {
+        let at = self.outer.unwrap_or(at);
+        let s = self.place_child(doc, kind, id, at);
         let slot = &mut self.slots[s as usize];
         slot.seen = self.frame;
+        self.stack.last_mut().expect("a container is open").last = Some(slot.node);
         // Where the code that builds it is, for the inspector: its caller's, or the place `Ui::site` gave.
         match self.pending_site.take() {
             Some(site) => {
@@ -889,17 +941,6 @@ impl Context {
                 }
             }
         }
-        let o = &mut self.stack[top];
-        o.last = Some(slot.node);
-        // A container past the room in place takes memory let go of before making its own.
-        if let Kids::In(n, items) = &o.next
-            && usize::from(*n) == items.len()
-            && let Some(mut v) = self.pool.pop()
-        {
-            v.extend_from_slice(items);
-            o.next = Kids::Many(v);
-        }
-        o.next.push(s);
         // The page's classes from `Ui::class`, changed only when they change.
         let (node, old) = (slot.node, slot.classes);
         if self.class_sets.text(old) != self.pending_classes {

@@ -193,6 +193,45 @@ fn frames_change_only_what_changed() {
 }
 
 #[test]
+fn stable_children_keep_their_list_until_the_order_changes() {
+    fn row(doc: &mut Document, cx: &mut Context, keys: &[u8]) -> Vec<NodeId> {
+        let nodes = cx.frame(doc, |ui| {
+            keys.iter().map(|k| ui.id(k).button("Open").node()).collect::<Vec<_>>()
+        });
+        assert!(cx.problems().is_empty());
+        assert_eq!(cx.len(), keys.len());
+        let root = &cx.slots[ROOT as usize];
+        assert_eq!(doc.tree().children(root.body.unwrap()).collect::<Vec<_>>(), nodes);
+        for (i, &s) in root.children.iter().enumerate() {
+            let child = &cx.slots[s as usize];
+            assert_eq!(child.node, nodes[i]);
+            assert_eq!(child.index as usize, i);
+        }
+        doc.update(viewport());
+        let fresh = doc.frame(viewport());
+        assert_eq!(doc.current().unwrap().display_list, fresh.display_list);
+        nodes
+    }
+
+    let (mut doc, mut cx) = mounted();
+    let keys = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    let first = row(&mut doc, &mut cx, &keys);
+    let list = cx.slots[ROOT as usize].children.as_ptr();
+    assert_eq!(row(&mut doc, &mut cx, &keys), first);
+    assert_eq!(cx.slots[ROOT as usize].children.as_ptr(), list);
+    assert!(cx.pool.is_empty());
+    // A long common prefix, a move, a new child and a removed one in the same frame.
+    let moved = row(&mut doc, &mut cx, &[0, 1, 2, 3, 4, 5, 6, 9, 10, 7]);
+    assert_eq!(&moved[..7], &first[..7]);
+    assert_eq!((moved[7], moved[9]), (first[9], first[7]));
+    assert!(doc.tree().get(first[8]).is_none());
+    assert_eq!(row(&mut doc, &mut cx, &keys[..7]), first[..7]);
+    assert_eq!(row(&mut doc, &mut cx, &keys[..3]), first[..3]);
+    assert!(row(&mut doc, &mut cx, &[]).is_empty());
+    row(&mut doc, &mut cx, &keys);
+}
+
+#[test]
 fn space_and_groups_follow_the_code() {
     let (mut doc, mut cx) = mounted();
     let mut s = State::default();
@@ -632,6 +671,7 @@ fn duplicate_ids_are_reported_and_kept_apart() {
         ui.button("Save##2");
     });
     assert_eq!(cx.len(), 3, "kept apart from frame to frame");
+    assert_eq!(cx.problems().len(), 1, "also reported after a matching prefix");
     assert_eq!(doc.update(viewport()), Damage::None);
 }
 
