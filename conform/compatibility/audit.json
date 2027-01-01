@@ -1845,7 +1845,7 @@
         "widows"
       ],
       "status": "subset",
-      "note": "Multi-column layout in horizontal writing modes. A broken box paints slices of one background and border. Tall simple blocks and grid and flex boxes of plain blocks can continue into another column. Contiguous grid and flex items stacked in source order can request or avoid breaks. Items in a grid, grid-lanes or flex row share break requests when the rows are contiguous and fit individually. Plain absolute boxes have independent breaks with column-fill: auto, a constrained height and no spanners. column-span: all spans only in-flow children of the multi-column box. column-fill: balance-all is balance, and page breaks do nothing. See design.md Status.",
+      "note": "Multi-column layout in horizontal writing modes. A broken box paints slices of one background and border. Tall simple blocks and grid and flex boxes of plain blocks can continue into another column. Contiguous grid and flex items stacked in source order can request or avoid breaks. Items in a grid, grid-lanes or flex row share break requests when the rows are contiguous and fit individually. Plain absolute boxes, including nested boxes in grid and flex containers, have independent breaks with column-fill: auto, a constrained height and no spanners. column-span: all spans only in-flow children of the multi-column box. column-fill: balance-all is balance, and page breaks do nothing. See design.md Status.",
       "evidence": "crates/ruin-layout/src/layout/boxes/multicol.rs"
     },
     {

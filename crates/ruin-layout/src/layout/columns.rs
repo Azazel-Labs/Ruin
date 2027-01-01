@@ -134,10 +134,13 @@ impl Walk<'_> {
         } else if breaks
             && (col.end.is_finite() || plan.parallel.is_some_and(|(height, _)| rect.h <= height + SLACK))
             && !boxes.kids_of(child).is_empty()
-            && matches!(
-                boxes.style(child).display,
-                crate::flow::Display::Block | crate::flow::Display::FlowRoot
-            )
+            && match boxes.style(child).display {
+                crate::flow::Display::Block | crate::flow::Display::FlowRoot => true,
+                crate::flow::Display::Grid | crate::flow::Display::GridLanes | crate::flow::Display::Flex => plan
+                    .parallel
+                    .is_some_and(|(height, _)| rect.h <= height + SLACK && boxes.can_slice(child, height)),
+                _ => false,
+            }
             && boxes.style(child).overflow.y == crate::flow::Overflow::Visible
             && boxes.multicol(child).is_none()
             && !boxes.style(child).contain.contains(crate::flow::Contain::BLOCK_SIZE)

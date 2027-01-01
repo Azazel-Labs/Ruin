@@ -206,7 +206,9 @@ impl Boxes {
             && self.multicol(k).is_none()
             && self.kids_of(k).iter().all(|&child| {
                 self.style_at(child).display == crate::flow::Display::None
-                    || (!self.out_of_flow(child)
+                    // A plain absolutely positioned descendant can use the same
+                    // column edges, or its own independent flow on readout.
+                    || ((!self.out_of_flow(child) || self.style_at(child).position == crate::flow::Position::Absolute)
                         // The trailing margin of an item truncates at a column
                         // break. Don't make a column for the margin alone.
                         && self.layout(child).margin.bottom < height

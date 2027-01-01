@@ -3275,7 +3275,8 @@ differences, not a claim of complete browser compatibility. The
   overlapping rows and boxes with decorated gaps keep their internal breaks together. Scroll containers, size-contained
   boxes and replaced elements still move as a unit. An absolutely positioned box whose containing block is
   outside the multi-column box goes where its static position was in the one column. Plain absolutely positioned
-  blocks inside a column have independent breaks with `column-fill: auto`, a constrained height and no spanners.
+  blocks inside a column, including nested absolute boxes inside simple grid, grid-lanes and flex containers,
+  have independent breaks with `column-fill: auto`, a constrained height and no spanners.
   Only in-flow block children
   of the multi-column box span its columns (`column-span: all` on a box nested deeper does nothing), and a
   spanner's `auto` margins are 0. Balancing finds the shortest columns by bisection, to within 1/64 px, and

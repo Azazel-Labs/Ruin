@@ -544,8 +544,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   another column, with its background and border. Items stacked edge to edge in a grid or flex container can
   request or avoid a column break. In a row of grid, grid-lanes or flex items, a forced break on one item
   moves the whole row. In columns of a set height with `column-fill: auto` and no
-  spanners, a plain absolutely positioned block inside a column can cross column boundaries without moving its
-  siblings. Images, scroll containers and size-contained boxes move whole.
+  spanners, a plain absolutely positioned block can cross column boundaries without moving its siblings,
+  including inside a grid or flex container. Images, scroll containers and size-contained boxes move whole.
   `column-span: all` sets a child across all the columns, between those before and after it), lines in the gaps of
   grids, flex boxes and columns (`column-rule` and `row-rule`, or `rule` for both, as a border's side is written;
   a list gives each gap its own, and `repeat()` fills one in: `row-rule: 2px solid gold, repeat(auto, 1px solid

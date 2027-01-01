@@ -129,6 +129,57 @@ fn positioned_flow_has_its_own_column_breaks() {
 }
 
 #[test]
+fn absolute_children_do_not_keep_tall_grids_or_flex_boxes_in_one_column() {
+    for display in ["grid", "grid-lanes", "flex"] {
+        let p = multicol(
+            "<div id='m'><div id='parent'><div id='a'></div><div id='b'></div></div></div>",
+            &format!(
+                "#m {{ width: 210px; height: 100px; columns: 2; column-gap: 10px; column-fill: auto }}
+                 #parent {{ display: {display}; position: relative; height: 200px }}
+                 #a, #b {{ position: absolute; width: 100px }}
+                 #a {{ top: 0; height: 40px }} #b {{ top: 40px; bottom: 0 }}"
+            ),
+        );
+        let outer = p.by_id("parent");
+        assert!(at(outer.rect, 0.0, 0.0, 100.0, 100.0), "{display} {:?}", outer.rect);
+        assert!(at(p.by_id("a").rect, 0.0, 0.0, 100.0, 40.0));
+        let b = p.by_id("b");
+        assert!(at(b.rect, 0.0, 40.0, 100.0, 60.0), "{display} {:?}", b.rect);
+        let parts = p
+            .result
+            .continuations(p.result.box_index(b.node).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(parts, [Rect::new(110.0, -40.0, 100.0, 100.0)]);
+    }
+}
+
+#[test]
+fn nested_absolute_boxes_can_continue_past_a_short_grid_or_flex_box() {
+    for display in ["grid", "grid-lanes", "flex"] {
+        let p = multicol(
+            "<div id='m'><div id='parent'><div id='a'><div id='b'></div></div></div><div id='next'></div></div>",
+            &format!(
+                "#m {{ width: 210px; height: 100px; columns: 2; column-gap: 10px; column-fill: auto }}
+                 #parent {{ display: {display}; position: relative; height: 30px }}
+                 #a, #b {{ position: absolute; width: 100px }}
+                 #a {{ top: 20px; height: 160px }} #b {{ bottom: 0; height: 50% }} #next {{ height: 10px }}"
+            ),
+        );
+        assert!(at(p.by_id("next").rect, 0.0, 30.0, 100.0, 10.0));
+        assert!(
+            at(p.by_id("a").rect, 0.0, 20.0, 100.0, 80.0),
+            "{display} {:?}",
+            p.by_id("a").rect
+        );
+        assert!(
+            at(p.by_id("b").rect, 110.0, 0.0, 100.0, 80.0),
+            "{display} {:?}",
+            p.by_id("b").rect
+        );
+    }
+}
+
+#[test]
 fn negative_positioned_insets_can_reach_an_earlier_column() {
     let p = multicol(
         "<div id='m'><div id='a'></div><div id='relative'><div id='abs'></div></div></div>",
