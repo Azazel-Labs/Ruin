@@ -240,8 +240,9 @@ fn values_in_markup() {
     let mut doc = Document::from_html(
         "values.html",
         "<style>html { background: #fff } .t { height: 24px; margin: 8px; display: flex; gap: 4px }
+         #frontend check-mark { display: flex; gap: 4px }
          i { display: block; width: 20px; height: 20px; background: #f00 } i.ok { background: #0a0 }</style>
-         <template name='check-mark'><i class:ok='{good}'></i></template>
+         <template name='check-mark'><slot></slot><i class:ok='{good}'></i></template>
          <link rel='components' href='step.html'>
          <main id=markup>
          <div class=t id=text>{word(count)} of {steps}</div>
@@ -272,6 +273,7 @@ fn values_in_markup() {
         .create_element(id(&doc, "frontend"), None, "check-mark", &[])
         .unwrap();
     components.show(&mut doc, host, &[("good", false.into())]).unwrap();
+    let mark = doc.tree().node(host).last_child().unwrap();
     doc.update(viewport);
 
     let button = id(&doc, "step");
@@ -281,7 +283,20 @@ fn values_in_markup() {
     binds.take_events(&doc, doc.events());
     steps.set(vec![0, 2, 4]);
     binds.flush(&mut doc);
-    components.show(&mut doc, host, &[("good", true.into())]).unwrap();
+    components
+        .show_with(
+            &mut doc,
+            host,
+            &[("good", true.into()), ("title", "Ready".into())],
+            &[""],
+            |_, doc, _, ui| {
+                ui.text(doc, "+")?;
+                Ok(())
+            },
+        )
+        .unwrap();
+    assert_eq!(doc.tree().node(host).last_child(), Some(mark));
+    assert_eq!(doc.text_content(host), "+");
     doc.update(viewport);
     let text = first_text(&doc, id(&doc, "text"));
     assert_eq!(text, "two of 3");

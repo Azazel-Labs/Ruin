@@ -12,7 +12,7 @@ impl Region {
         doc: &mut Document,
         game: AnyGame<'_>,
     ) -> Binding {
-        self.bind_live(model, binds, doc, game).0
+        self.bind_live(model, binds, doc, game, Rc::default())
     }
 
     pub(super) fn bind_live(
@@ -21,7 +21,8 @@ impl Region {
         binds: &mut Bindings,
         doc: &mut Document,
         game: AnyGame<'_>,
-    ) -> (Binding, Rc<RefCell<Fragment>>) {
+        live: Rc<RefCell<Fragment>>,
+    ) -> Binding {
         let Self {
             parent,
             after,
@@ -33,7 +34,6 @@ impl Region {
             _ = doc.remove(n);
         }
         let program = Rc::new(program);
-        let live = Rc::new(RefCell::new(Fragment::default()));
         let (plan, view, shared) = (program.clone(), live.clone(), model.shared.clone());
         let b = binds.add_of(
             doc,
@@ -74,7 +74,7 @@ impl Region {
                 view.borrow().dispatch(&plan, &hit, &env, &mut vec![]);
             });
         }
-        (b, live)
+        b
     }
 }
 
@@ -95,6 +95,22 @@ enum Live {
     Arm(Option<usize>, Fragment),
     Rows(Vec<Row>, Option<(u32, u64)>),
     Empty,
+}
+
+impl Live {
+    // A slot switching between its fallback and caller content has the same
+    // lifetime rules as an if block. Discard only the arm that went away.
+    fn arm(&mut self, doc: &mut Document, next: Option<usize>) -> &mut Fragment {
+        if let Live::Empty = self {
+            *self = Live::Arm(next, Fragment::default());
+        }
+        let Live::Arm(chosen, body) = self else { unreachable!() };
+        if *chosen != next {
+            body.remove(doc);
+            *chosen = next;
+        }
+        body
+    }
 }
 
 #[derive(Default)]
@@ -195,18 +211,16 @@ impl Fragment {
                         apply(op, *node, doc, buf, &here);
                     }
                 }
+                Part::Slot { filled, body } => {
+                    state
+                        .arm(doc, Some(usize::from(*filled)))
+                        .update(body, doc, buf, env, after);
+                }
                 Part::If(arms) => {
                     let next = arms
                         .iter()
                         .position(|(test, _)| test.as_ref().is_none_or(|e| env.eval(e).truthy()));
-                    if let Live::Empty = state {
-                        *state = Live::Arm(None, Fragment::default());
-                    }
-                    let Live::Arm(chosen, body) = state else { unreachable!() };
-                    if *chosen != next {
-                        body.remove(doc);
-                        *chosen = next;
-                    }
+                    let body = state.arm(doc, next);
                     if let Some(i) = next {
                         body.update(&arms[i].1, doc, buf, env, after);
                     }
@@ -324,6 +338,11 @@ impl Fragment {
                         }
                     }
                     return true;
+                }
+                (Part::Slot { body: children, .. }, Live::Arm(_, body)) => {
+                    if body.dispatch(children, hit, env, origin) {
+                        return true;
+                    }
                 }
                 (Part::If(arms), Live::Arm(Some(i), body)) => {
                     if body.dispatch(&arms[*i].1, hit, env, origin) {

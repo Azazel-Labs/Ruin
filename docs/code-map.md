@@ -35,7 +35,8 @@ For SVG export, [`ruin::svg`](../crates/ruin/src/svg/mod.rs) reads the display l
   into branches, loops and component instances. `blocks/props.rs` resolves inputs and loop names.
   `blocks/instance.rs` connects slots and events to their callers. `blocks/live.rs` keeps the
   active nodes and keyed rows up to date. `blocks/library.rs` indexes named templates for other front ends
-  and keeps a model per host. Each live slot supplied by a front end has a `Reconciler` in `blocks/live.rs`.
+  and keeps a model per host. `Part::Slot` keeps the same position across changes to the caller's inputs
+  and slots. Each live slot supplied by a front end has a `Reconciler` in `blocks/live.rs`.
 - `ruin-css/src/dom/markup/components.rs` finds component links and checks the linked files.
   `ruin/src/document/component_files.rs` loads the definitions beside their links before binding.
 - `ruin-css/src/dom/markup/bindings.rs` identifies retired bindings for the parser and model.

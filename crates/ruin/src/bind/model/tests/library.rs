@@ -117,30 +117,24 @@ fn adjacent_slots_follow_the_active_branch_and_keyed_rows_without_wrappers() {
         .create_element(find(&doc, root, "main"), None, "x-list", &[])
         .unwrap();
     let row = |id: &str, show: bool| Data::map([("id", id.into()), ("show", show.into())]);
-    let mut draw = |doc: &mut Document, rows: Vec<Data>, text: &str| {
+    let mut draw = |doc: &mut Document, rows: Vec<Data>, text: &str, slots: &[&str]| {
         library
-            .show_with(
-                doc,
-                host,
-                &[("rows", rows.into())],
-                &["lead", ""],
-                |_, doc, name, out| {
-                    if name == "lead" {
-                        out.text(doc, ">>")?;
-                    } else {
-                        out.open(doc, &Element::new("em"))?;
-                        out.text(doc, text)?;
-                        out.close(doc);
-                    }
-                    Ok(())
-                },
-            )
+            .show_with(doc, host, &[("rows", rows.into())], slots, |_, doc, name, out| {
+                if name == "lead" {
+                    out.text(doc, ">>")?;
+                } else {
+                    out.open(doc, &Element::new("em"))?;
+                    out.text(doc, text)?;
+                    out.close(doc);
+                }
+                Ok(())
+            })
             .unwrap();
     };
-    draw(&mut doc, vec![row("A", true), row("B", false)], "one");
+    draw(&mut doc, vec![row("A", true), row("B", false)], "one", &["lead", ""]);
     assert_eq!(doc.text_content(host), "A>>one!Bone!Done");
     let first = find(&doc, host, "em");
-    draw(&mut doc, vec![row("B", true), row("A", false)], "two");
+    draw(&mut doc, vec![row("B", true), row("A", false)], "two", &["lead", ""]);
     assert_eq!(doc.text_content(host), "B>>two!Atwo!Done");
     let parent = find(&doc, host, "div");
     assert_eq!(doc.tree().node(first).parent(), Some(parent));
@@ -155,6 +149,120 @@ fn adjacent_slots_follow_the_active_branch_and_keyed_rows_without_wrappers() {
         &mut doc,
         "<main><x-list><div><b>B</b>&gt;&gt;<em>two</em>!<b>A</b><em>two</em>!Done</div></x-list></main>",
     );
+    draw(&mut doc, vec![row("A", true), row("B", true)], "three", &[""]);
+    assert_eq!(find(&doc, host, "em"), first);
+    assert_eq!(doc.text_content(host), "Athree!Bthree!Done");
+    assert_fresh(
+        &mut doc,
+        "<main><x-list><div><b>A</b><em>three</em>!<b>B</b><em>three</em>!Done</div></x-list></main>",
+    );
+}
+
+#[test]
+fn changing_input_and_slot_names_keeps_focus_and_the_other_slots_children() {
+    let mut doc = open(
+        "<template name='x-card'><slot name='start'></slot><input id='draft' value='seed'><slot name='heading'><b>{caption}</b>!</slot><slot></slot><i>{count}</i></template><x-card id='card'></x-card>",
+    );
+    let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    let host = doc.element_by_id("card").unwrap();
+    let draw = |library: &mut ComponentLibrary, doc: &mut Document, inputs: &[(&str, Data)], slots: &[&str]| {
+        library.show_with(doc, host, inputs, slots, |_, doc, name, out| {
+            match name {
+                "" => {
+                    out.open(doc, &Element::new("input").attrs(&[("id", "projected")]))?;
+                    out.close(doc);
+                }
+                "start" => {
+                    out.text(doc, "Start")?;
+                }
+                "heading" => {
+                    out.text(doc, "Title")?;
+                }
+                _ => unreachable!(),
+            }
+            Ok(())
+        })
+    };
+    let small = [("count", 1.into())];
+    let large = [("count", 2.into()), ("caption", "Fallback".into())];
+    let slots = ["heading", ""];
+    draw(&mut library, &mut doc, &small, &slots).unwrap();
+    doc.update(viewport());
+    let draft = doc.element_by_id("draft").unwrap();
+    let projected = doc.element_by_id("projected").unwrap();
+    let count = find(&doc, host, "i");
+    doc.focus(User::FIRST, Some(draft), FocusFrom::Script);
+    doc.set_value(draft, "half typed");
+    doc.set_value(projected, "still here");
+    let check = |doc: &mut Document, prefix: &str, heading: &str, total: i32| {
+        doc.update(viewport());
+        assert_eq!(
+            doc.text_content(host),
+            format!("{prefix}half typed{heading}still here{total}")
+        );
+        assert_eq!(doc.focused(User::FIRST), Some(draft));
+        assert_eq!(doc.value(draft), Some("half typed"));
+        assert_eq!(doc.value(projected), Some("still here"));
+        assert_eq!(doc.element_by_id("projected"), Some(projected));
+        assert_eq!(find(doc, host, "i"), count);
+    };
+    // Only the input names change. The fallback that reads caption is still hidden.
+    draw(&mut library, &mut doc, &large, &slots).unwrap();
+    check(&mut doc, "", "Title", 2);
+    draw(&mut library, &mut doc, &small, &slots).unwrap();
+    assert_eq!(library.input(host, "caption"), None);
+    check(&mut doc, "", "Title", 1);
+    // Invalidating a required binding must leave even the outgoing slot intact.
+    assert!(draw(&mut library, &mut doc, &small, &[""]).is_err());
+    check(&mut doc, "", "Title", 1);
+    draw(&mut library, &mut doc, &large, &["start", ""]).unwrap();
+    check(&mut doc, "Start", "Fallback!", 2);
+    let fallback = find(&doc, host, "b");
+    draw(&mut library, &mut doc, &large, &[""]).unwrap();
+    check(&mut doc, "", "Fallback!", 2);
+    assert_eq!(find(&doc, host, "b"), fallback);
+    draw(&mut library, &mut doc, &small, &slots).unwrap();
+    check(&mut doc, "", "Title", 1);
+    assert!(doc.tree().get(fallback).is_none());
+    assert_eq!(
+        draw(&mut library, &mut doc, &small, &["", "heading"]),
+        Ok(Change::Unchanged)
+    );
+}
+
+#[test]
+fn empty_forwarded_slots_restore_fallback_events_only_once() {
+    let mut doc = open(
+        r#"<template name="x-inner"><slot><button on:activated="{emit('pick')}">Pick</button></slot><em>End</em></template><template name="x-outer"><x-inner on:pick="{emit('choose')}"><slot name="action"></slot></x-inner></template><x-outer id="host"></x-outer>"#,
+    );
+    let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    let host = doc.element_by_id("host").unwrap();
+    library.show(&mut doc, host, &[]).unwrap();
+    let end = find(&doc, host, "em");
+    for _ in 0..3 {
+        let old = find(&doc, host, "button");
+        library
+            .show_with(&mut doc, host, &[], &["action"], |_, doc, _, ui| {
+                ui.text(doc, "Override")?;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(doc.text_content(host), "OverrideEnd");
+        assert!(library.emits(host, "choose"));
+        assert!(doc.tree().get(old).is_none());
+        library.show(&mut doc, host, &[]).unwrap();
+        assert_eq!(doc.text_content(host), "PickEnd");
+        assert_eq!(find(&doc, host, "em"), end);
+        let click = |node| Event::new(User::FIRST, node, EventKind::Activated);
+        let events = [click(old), click(find(&doc, host, "button"))];
+        assert_eq!(
+            library.take_events(&doc, &events),
+            [ComponentEvent {
+                host,
+                name: "choose".into()
+            }]
+        );
+    }
 }
 
 #[test]

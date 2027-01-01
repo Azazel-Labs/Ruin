@@ -96,7 +96,7 @@ impl ComponentLibrary {
     }
 
     /// Fills an initially empty host of the template's name. Call again on the
-    /// same node to update it. Keep the names stable to retain the live subtree.
+    /// same node to update it. Changing input names keeps the live children.
     /// Values are data, even when a string contains braces or markup.
     pub fn show(
         &mut self,
@@ -111,7 +111,7 @@ impl ComponentLibrary {
     /// (`""` for the default). Others use the template's fallback. For every
     /// active occurrence, write the children to the supplied open reconciler.
     /// The library handles begin/end. The callback can show nested components.
-    /// Changing the set of supplied input or slot names mounts a new subtree.
+    /// Adding or removing a slot replaces only its fallback or projected content.
     pub fn show_with(
         &mut self,
         doc: &mut Document,
@@ -236,6 +236,7 @@ impl ComponentLibrary {
         };
         let mut compiler = Compiler::new(doc, &mut errors);
         compiler.expansions = 1;
+        compiler.changing_slots = true;
         let program = compiler.children(&inner, definition, None);
         let events = compiler.events;
         for &(name, _) in inputs {
@@ -262,10 +263,14 @@ impl ComponentLibrary {
             }
             _ => return Err(errors),
         };
+        // Only commit the new bindings after the entire call has validated.
+        // The template fixes the order of parts, including slot boundaries.
+        // Reuse their nodes, keyed rows and per-slot reconcilers in place.
+        let live = self.mounted.get(&host).map(|m| m.live.clone()).unwrap_or_default();
         let region = Region {
             parent: host,
             after: None,
-            original: doc.tree().children(host).collect(),
+            original: vec![],
             program,
             events,
         };
@@ -273,7 +278,7 @@ impl ComponentLibrary {
         if !region.events.is_empty() {
             doc.set_event_log(true);
         }
-        let (_, live) = region.bind_live(&model, &mut binds, doc, None);
+        region.bind_live(&model, &mut binds, doc, None, live.clone());
         Ok(Mounted {
             binds,
             model,

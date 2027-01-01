@@ -81,6 +81,23 @@ pub fn view(game, ui) {
     assert_eq!(p.page.get(ruin::Role::Button, "Equip"), button);
     p.click("Equip");
     assert!(p.has("Bow 3"), "{}", p.page.snapshot());
+
+    // Add a host input and switch the heading to the template's fallback.
+    let fallback = main
+        .replace("gear={gear}", "gear={gear} title=\"Item\"")
+        .replace("<b slot=\"title\">{gear.name} {ui.count}</b>", "");
+    let hide = p.page.get(ruin::Role::Button, "Hide");
+    files.save("main.rnx", &fallback);
+    reload(&mut p);
+    assert_eq!(p.page.get(ruin::Role::Button, "Equip"), button);
+    assert_eq!(p.page.get(ruin::Role::Button, "Hide"), hide);
+    assert!(!p.has("Bow 3"));
+    p.click("Equip");
+    files.save("main.rnx", main);
+    reload(&mut p);
+    assert_eq!(p.page.get(ruin::Role::Button, "Equip"), button);
+    assert_eq!(p.page.get(ruin::Role::Button, "Hide"), hide);
+    assert!(p.has("Bow 4"), "{}", p.page.snapshot());
 }
 
 #[test]

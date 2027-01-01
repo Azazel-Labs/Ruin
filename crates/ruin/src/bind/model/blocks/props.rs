@@ -82,11 +82,11 @@ impl Model {
         inner
     }
 
-    // A filled slot can hide the only use of an input. Read names in the
+    // A filled slot can hide the only use of an input or event. Read names in the
     // fallback without installing bindings or requiring its page values.
-    pub(super) fn fallback_inputs(&self, doc: &Document, slot: NodeId) {
+    pub(super) fn fallback_names(&self, doc: &Document, slot: NodeId) {
         let Some(props) = &self.props else { return };
-        if props.is_empty() || doc.tree().node(slot).first_child().is_none() {
+        if doc.tree().node(slot).first_child().is_none() {
             return;
         }
         let read = |src: &str| {
@@ -101,6 +101,9 @@ impl Model {
             }
         };
         let fields = |mut text: &str| {
+            if props.is_empty() {
+                return;
+            }
             while let Ok(Some(field)) = markup::next(text) {
                 let body = field.body.trim();
                 if let Some((_, list)) = after(body, "for").and_then(|s| s.split_once(" in ")) {
@@ -123,6 +126,11 @@ impl Model {
                 fields(text);
             } else if let Some(e) = node.element() {
                 for a in &e.attrs {
+                    if doc.atoms().name(a.name).starts_with("on:")
+                        && let Some(instance) = &self.component
+                    {
+                        instance.fallback_event(doc, &a.value);
+                    }
                     fields(&a.value);
                 }
             }

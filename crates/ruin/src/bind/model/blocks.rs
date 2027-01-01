@@ -26,6 +26,9 @@ pub(super) struct Region {
 enum Part {
     Node(Box<Blueprint>),
     Project(Rc<str>),
+    // Keep one position per slot when a front end can change which slots
+    // are filled. Even an empty fallback occupies that same position.
+    Slot { filled: bool, body: Vec<Part> },
     If(Vec<(Option<Expr>, Vec<Part>)>),
     For(Box<Repeat>),
 }
@@ -270,6 +273,7 @@ struct Compiler<'a> {
     expansions: usize,
     errors: &'a mut Vec<BindError>,
     budget: usize,
+    changing_slots: bool,
 }
 
 type Body = Result<Vec<Part>, BindError>;
@@ -282,6 +286,7 @@ impl<'a> Compiler<'a> {
             expansions: 0,
             errors,
             budget: 65536,
+            changing_slots: false,
         }
     }
 

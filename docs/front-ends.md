@@ -131,9 +131,11 @@ ui.close(doc);
 - For children of your own, use `show_with`. Supply the names of the filled slots, with `""` for the
   default. In the callback, write to the reconciler Ruin gives you for that occurrence. Ruin starts and
   ends it. A slot in a loop has one reconciler per live row. Missing slots use their HTML fallback.
-- Keep the host key and the set of input and slot names stable. Changing a value updates the existing
-  nodes. Changing the set of names builds fresh children. Call `library.finish(doc)` after `ui.end(doc)`
-  to release removed instances.
+- Keep the host key stable. You can add or remove inputs and fill or empty slots between builds.
+  Switching a slot replaces just its contents. Other controls keep their focus and typed text.
+  Keep supplying the inputs the template reads, including any needed by a fallback you reveal.
+  Ruin checks the new bindings before changing the live children. Call `library.finish(doc)` after
+  `ui.end(doc)` to release removed instances.
 - Once per input batch, before rebuilding, pass `doc.events()` to `library.take_events` with the
   document. Each result names the host and the action, here `heal`. Call the handler your front end
   saved for that pair. `library.input(host, name)` reads back a field edited through a two-way binding.

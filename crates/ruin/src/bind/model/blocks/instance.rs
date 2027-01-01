@@ -89,15 +89,7 @@ impl Instance {
         self.events.borrow().contains(name)
     }
 
-    // Resolve the listener at bind time. The ordinary trigger still supplies
-    // the live row, so reordering cannot change which item gets the action.
-    pub(in crate::bind::model) fn forward(
-        &self,
-        doc: &Document,
-        trigger: &str,
-        args: &[Expr],
-        scope: Option<&Scope>,
-    ) -> Result<Option<Rc<Calls>>, String> {
+    fn event_name(args: &[Expr]) -> Result<&str, String> {
         let [Expr::Lit(Value::Str(event))] = args else {
             return Err("write `emit('equip')` with one literal event name".into());
         };
@@ -108,7 +100,38 @@ impl Instance {
         {
             return Err("use a lowercase event name such as `equip` or `item-picked`".into());
         }
-        self.events.borrow_mut().insert(event.to_string());
+        Ok(event)
+    }
+
+    // Replacing a fallback removes its controls, but their events remain part
+    // of the component's interface. Follow literal forwarding declarations
+    // without binding a listener or evaluating the caller's arguments.
+    pub(super) fn fallback_event(&self, doc: &Document, handler: &str) {
+        if let Ok(Some(field)) = markup::next(handler)
+            && field.open == 0
+            && field.end == handler.len()
+            && let Ok(Expr::App { name, args, .. }) = expr::parse(field.body, &Cell::new(0))
+            && name == "emit"
+            && let Ok(event) = Self::event_name(&args)
+            && self.events.borrow_mut().insert(event.to_owned())
+            && let Some(parent) = &self.caller.component
+            && let Some(next) = doc.attr(self.host, &format!("on:{event}"))
+        {
+            parent.fallback_event(doc, next);
+        }
+    }
+
+    // Resolve the listener at bind time. The ordinary trigger still supplies
+    // the live row, so reordering cannot change which item gets the action.
+    pub(in crate::bind::model) fn forward(
+        &self,
+        doc: &Document,
+        trigger: &str,
+        args: &[Expr],
+        scope: Option<&Scope>,
+    ) -> Result<Option<Rc<Calls>>, String> {
+        let event = Self::event_name(args)?;
+        self.events.borrow_mut().insert(event.to_owned());
         if self.frontend {
             // A private handler, unreachable by a markup identifier. No front end
             // value or callback ever becomes a string for the parser to evaluate.
@@ -131,6 +154,14 @@ impl Instance {
 }
 
 impl Compiler<'_> {
+    fn slot(&self, filled: bool, body: Vec<Part>) -> Vec<Part> {
+        if self.changing_slots {
+            vec![Part::Slot { filled, body }]
+        } else {
+            body
+        }
+    }
+
     pub(super) fn project(&mut self, model: &Model, n: NodeId, scope: Option<&Scope>) -> Body {
         let doc = self.doc;
         let Some(instance) = &model.component else {
@@ -141,23 +172,31 @@ impl Compiler<'_> {
             return Err(BindError::at(doc, n, "a slot needs a fixed name"));
         }
         let Some(group) = instance.slots.get(name) else {
-            return self.children(model, n, scope);
+            let fallback = self.children(model, n, scope)?;
+            return Ok(self.slot(false, fallback));
         };
         group.used.set(true);
         if instance.frontend {
-            model.fallback_inputs(doc, n);
-            return Ok(vec![Part::Project(name.into())]);
+            model.fallback_names(doc, n);
+            return Ok(self.slot(true, vec![Part::Project(name.into())]));
         }
         let mut tokens = Vec::new();
         for &child in &group.nodes {
             tokenize(doc, child, &mut tokens);
         }
         let content = self.sequence(&instance.caller, &mut &tokens[..], scope, 0)?;
-        if content.is_empty() {
+        if empty(&content) {
             // An empty slot forwarded by another component supplied nothing.
-            return self.children(model, n, scope);
+            let fallback = self.children(model, n, scope)?;
+            return Ok(self.slot(false, fallback));
         }
-        model.fallback_inputs(doc, n);
-        Ok(content)
+        model.fallback_names(doc, n);
+        Ok(self.slot(true, content))
     }
+}
+
+fn empty(parts: &[Part]) -> bool {
+    parts
+        .iter()
+        .all(|p| matches!(p, Part::Slot { body, .. } if empty(body)))
 }
