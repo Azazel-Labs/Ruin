@@ -9,6 +9,19 @@ use crate::document::Document;
 use crate::document::focus::{FocusFrom, User};
 
 impl Document {
+    /// Install a rebuilt page after a successful live reload. Like
+    /// [`keep_state_from`](Self::keep_state_from), this matches controls by ID
+    /// or position. It also transfers the host's clipboard and display settings.
+    /// Construct bindings and node handles against `next` before installing it.
+    pub fn replace_page(&mut self, mut next: Document) {
+        next.keep_state_from(self);
+        next.set_screen_density(self.screen_density());
+        next.set_system_fonts(self.engine.system_fonts());
+        next.set_scrollbar_width(self.scrollbar_width());
+        next.clipboard = self.clipboard.take();
+        *self = next;
+    }
+
     /// Carries what users did on `old`, an earlier version of this page, into this one, for a live reload that
     /// loses nothing: how far each scroll container is scrolled, where the mouse is and so what it hovers, each user's focus and their caret and selection
     /// in the field they're editing, what's been typed into text fields and text areas, checkboxes and radio

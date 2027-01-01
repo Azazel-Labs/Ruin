@@ -40,6 +40,8 @@ pub struct Ui {
     program: Option<Program>,
     /// The files read last, and when each was changed: also those of a version that doesn't compile.
     watched: Vec<(PathBuf, Option<SystemTime>)>,
+    html: Vec<(PathBuf, Option<SystemTime>)>,
+    rejected: Option<String>,
     looked: Instant,
     reconciler: Reconciler,
     components: ComponentLibrary,
@@ -63,14 +65,26 @@ impl Ui {
         game: Value,
         game_types: fn() -> Result<Module, ContextError>,
     ) -> Ui {
+        Self::start(doc, main.into(), game, game_types, None)
+    }
+
+    fn start(
+        doc: &mut Document,
+        main: PathBuf,
+        game: Value,
+        game_types: fn() -> Result<Module, ContextError>,
+        state: Option<Value>,
+    ) -> Ui {
         doc.set_event_log(true);
         let of = |id| doc.element_by_id(id).expect("the page needs #ui and #problems");
         let components = ComponentLibrary::new(doc, doc.tree().root());
         let mut ui = Ui {
-            main: main.into(),
+            html: watch_page(&main, doc),
+            rejected: None,
+            main,
             game_types,
             game,
-            state: None,
+            state,
             program: None,
             watched: vec![],
             looked: Instant::now(),
@@ -123,9 +137,49 @@ impl Ui {
     /// Reads the files again if any was saved since. The game goes on, and so does the UI's state. With a mistake in
     /// them the page stays as it is.
     pub fn reload_if_changed(&mut self, doc: &mut Document) {
-        if self.watched.iter().any(|(path, was)| changed_at(path) != *was) {
+        let changed = |(path, was): &(PathBuf, Option<SystemTime>)| changed_at(path) != *was;
+        let code = self.watched.iter().any(changed);
+        if self.html.iter().any(changed) || (code && self.rejected.is_some()) {
+            if let Err(reason) = self.reload_page(doc) {
+                self.rejected = Some(reason);
+                self.report(doc);
+            }
+        } else if code {
             self.reload(doc);
         }
+    }
+
+    // A new document owns new definitions, programs and node handles. Validate
+    // the whole view before replacing any of the running page's bindings.
+    fn reload_page(&mut self, doc: &mut Document) -> Result<(), String> {
+        let path = self.main.with_file_name("page.html");
+        let mut page = Document::open(&path).map_err(|e| {
+            self.html = watch_page(&self.main, doc);
+            format!("{}: error[page]: {e}\n", path.display())
+        })?;
+        self.html = watch_page(&self.main, &page);
+        if page.element_by_id("ui").is_none() || page.element_by_id("problems").is_none() {
+            return Err(format!(
+                "{}: error[page]: the page needs #ui and #problems\n",
+                path.display()
+            ));
+        }
+        let candidate = Self::start(
+            &mut page,
+            self.main.clone(),
+            self.game.clone(),
+            self.game_types,
+            self.state.clone(),
+        );
+        if !candidate.problems.is_empty() {
+            if !candidate.watched.is_empty() {
+                self.watched = candidate.watched;
+            }
+            return Err(candidate.problems);
+        }
+        doc.replace_page(page);
+        *self = candidate;
+        Ok(())
     }
 
     /// Gives `events`, and the animations that ended in the page's last update, to the handlers they're for.
@@ -269,7 +323,12 @@ impl Ui {
         };
         match program.call("state", ()) {
             Ok(new) => self.state = Some(self.state.take().map_or(new.clone(), |old| kept(old, &new))),
-            Err(e) => self.broken = Some(e),
+            Err(e) => {
+                self.broken = Some(e);
+                self.stale = false;
+                self.report(doc);
+                return;
+            }
         }
         let was = self.program.iter().flat_map(|p| &p.files).map(|f| f.name.clone());
         for name in was.collect::<Vec<_>>() {
@@ -287,7 +346,12 @@ impl Ui {
     /// Brings [`Ui::problems`] and the panel up to date: mistakes in the code, and what Ruin has to say of the page.
     fn report(&mut self, doc: &mut Document) {
         let ruins = doc.render_diagnostics(&[doc.diagnostics(), self.reconciler.diagnostics().to_vec()].concat());
-        let all = [self.broken.as_deref(), self.failed.as_deref(), Some(&*ruins)];
+        let all = [
+            self.rejected.as_deref(),
+            self.broken.as_deref(),
+            self.failed.as_deref(),
+            Some(&*ruins),
+        ];
         let all = all.into_iter().flatten().collect::<Vec<_>>().concat();
         if all != self.problems {
             doc.set_attr(self.panel, "hidden", all.is_empty().then_some(""));
@@ -427,17 +491,28 @@ fn is_input(name: &str) -> bool {
 
 /// `old` state with what's only in `new`: fields added to `state()` in a version of the files since.
 fn kept(old: Value, new: &Value) -> Value {
-    let (Ok(mut state), Ok(new)) = (old.borrow_mut::<Object>(), new.borrow_ref::<Object>()) else {
+    let (Ok(state), Ok(mut defaults)) = (old.borrow_ref::<Object>(), new.borrow_mut::<Object>()) else {
         return new.clone();
     };
-    for (name, value) in new.iter() {
-        if !state.contains_key(name.as_str()) {
-            let name = name.as_str().try_into().expect("there's memory for a name");
-            state.insert(name, value.clone()).expect("there's memory for a field");
-        }
+    // Keep newly added defaults off the live state until this view succeeds.
+    for (name, value) in state.iter() {
+        let name = name.as_str().try_into().expect("there's memory for a name");
+        defaults
+            .insert(name, value.clone())
+            .expect("there's memory for a field");
     }
-    drop(state);
-    old
+    drop(defaults);
+    new.clone()
+}
+
+fn watch_page(main: &Path, doc: &Document) -> Vec<(PathBuf, Option<SystemTime>)> {
+    std::iter::once(main.with_file_name("page.html"))
+        .chain(doc.linked_files().iter().cloned())
+        .map(|p| {
+            let time = changed_at(&p);
+            (p, time)
+        })
+        .collect()
 }
 
 fn changed_at(path: &Path) -> Option<SystemTime> {

@@ -17,6 +17,24 @@ fn reloaded(old: &Document, page: &str) -> Document {
 }
 
 #[test]
+fn a_replacement_page_keeps_host_settings_and_the_active_field() {
+    let mut doc = Document::from_html("page.html", "<input id='q'>");
+    doc.set_scrollbar_width(12.);
+    doc.update(viewport());
+    let q = doc.element_by_id("q").unwrap();
+    doc.focus(U, Some(q), FocusFrom::Script);
+    doc.input(U, Input::Text("Ada"));
+    doc.replace_page(Document::from_html("page.html", "<p>Search</p><input id='q'>"));
+    let q = doc.element_by_id("q").unwrap();
+    doc.update(viewport());
+    assert_eq!(doc.scrollbar_width(), 12.);
+    assert_eq!(doc.focused(U), Some(q));
+    assert_eq!(doc.value(q), Some("Ada"));
+    let live = doc.current().unwrap().display_list.clone();
+    assert_eq!(live, doc.frame(viewport()).display_list);
+}
+
+#[test]
 fn whats_under_a_mouse_that_hasnt_moved_is_hovered_in_a_reloaded_page() {
     let mut old = Document::from_html("page.html", PAGE);
     old.update(viewport());

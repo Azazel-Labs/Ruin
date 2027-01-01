@@ -368,6 +368,56 @@ pub fn view(game, ui) {
 "#;
 
 #[test]
+fn linked_html_reloads_atomically_and_keeps_the_running_game_and_ui() {
+    let main = r#"
+pub fn state() { #{ n: 0 } }
+pub fn view(game, ui) {
+    <x-counter count={ui.n} on:add={|step| ui.n += step} />
+}
+"#;
+    let template = r#"<template name="x-counter"><input id="draft"><button on:activated="{emit('add', 1)}">Count {count}</button></template>"#;
+    let mut files = components("watch-html", main);
+    files.save("components.html", template);
+    let mut p = files.open();
+    assert_eq!(p.ui.problems(), "");
+    p.click("Count 0");
+    let input = p.page.document().element_by_id("draft").unwrap();
+    p.page.click(input);
+    p.type_text("Saved");
+    files.save(
+        "components.html",
+        &template.replace("Count", "Total").replace("'add', 1", "'add', 3"),
+    );
+    reload(&mut p);
+    assert_eq!(p.ui.problems(), "");
+    let doc = p.page.document();
+    let input = doc.element_by_id("draft").unwrap();
+    assert_eq!(doc.focused(ruin::User::FIRST), Some(input));
+    assert_eq!(doc.value(input), Some("Saved"));
+    p.click("Total 1");
+    assert!(p.has("Total 4"));
+    files.save("components.html", &template.replace("{count}", "{missing}"));
+    reload(&mut p);
+    assert!(p.ui.problems().contains("missing"), "{}", p.ui.problems());
+    let button = p.page.get(ruin::Role::Button, "Total 4");
+    p.page.click(button);
+    p.step();
+    assert!(p.has("Total 7"));
+    assert!(p.ui.problems().contains("missing"));
+    files.save(
+        "page.html",
+        &include_str!("../ui/page.html").replace("components.html", "other.html"),
+    );
+    reload(&mut p);
+    assert!(p.ui.problems().contains("other.html"), "{}", p.ui.problems());
+    files.save("other.html", template);
+    reload(&mut p);
+    assert_eq!(p.ui.problems(), "");
+    p.click("Count 7");
+    assert!(p.has("Count 8"));
+}
+
+#[test]
 fn a_saved_file_is_on_the_page_and_the_state_stays() {
     let mut files = Files::new("reload", COUNTER);
     let mut p = files.open();

@@ -971,7 +971,7 @@ impl Document {
         self.sheet_info.iter().any(|s| s.name == name)
     }
 
-    /// The style sheet, animation and font files the page links to, whether or not they could be read: what a live
+    /// The component, style sheet, animation and font files the page links to, whether or not they could be read: what a live
     /// host watches, along with the page.
     pub fn linked_files(&self) -> &[PathBuf] {
         &self.linked

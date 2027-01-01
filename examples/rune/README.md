@@ -120,7 +120,10 @@ If a template sends a value with `emit('equip', gear.id)`, receive it with
 Use `<volume-slider bind:value={ui.settings.volume} />` with a template that has an
 `<input type="range" value="{value}">`. The edit reaches the Rune field before the template's
 event handler runs. A later change to that field updates the same control.
-The example reloads `.rnx` files on save. Reopen the page to reread HTML definitions.
+
+Save a `.rnx` file to update the running view. Saving `page.html` or a linked component file builds
+a fresh page with the current game and UI state. Give fields a stable `id` so focus and edits can
+follow them. A broken save displays the problem over the working view. Save the fix to try again.
 
 ## When something's wrong
 

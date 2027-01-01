@@ -256,7 +256,10 @@ Read the file again, and say the page to the *same* reconciler with the new code
 still there are the same ones, so a player who's typing goes on typing. A file that doesn't compile shouldn't replace the
 code that did. Show the error, and go on with the old.
 
-An app that makes a new document instead can carry the user's state over with `Document::keep_state_from`.
+The Rune example also watches `page.html` and `Document::linked_files()`, including shared HTML
+components. It builds a new document, library and view before calling `doc.replace_page(next)`.
+This carries over the user's state with `Document::keep_state_from` and transfers the host clipboard
+and display settings. Use the new view's node handles after the swap.
 
 ## Fields
 

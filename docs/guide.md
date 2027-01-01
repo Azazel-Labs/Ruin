@@ -1312,6 +1312,10 @@ if files.changed(read) { // now and then, in a debug build
 }
 ```
 
+A host that builds a replacement document can call `doc.replace_page(again)` to carry over control
+state, display settings and the host clipboard. Use the new page's bindings and node handles afterward.
+The [Rune example](../examples/rune/README.md#html-components-in-rune) does this for shared HTML templates.
+
 A host that reads files in its own time asks `files.wanted(&mut doc)` which the page waits for, and gives each with
 `files.give(&mut doc, path, bytes)`, in any order; the page shows meanwhile. The Bevy, macroquad, Godot and Unreal
 integrations and the playground all load pages this way. C has [the same in functions](#embedding-from-c).
