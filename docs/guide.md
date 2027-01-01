@@ -960,6 +960,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `text-top`, `text-bottom`, `top`, `bottom`, lengths and percentages, on text and inline boxes alike; `sub` and
   `sup` elements use it). `baseline-source: first | last` says which of its own lines an inline box of several sits on, instead of
   an inline block's last and any other's first. Line heights can be smaller than the font, with ink extending past the line box.
+  In normal text a source newline usually becomes a space. Ruin leaves it out between Chinese or Japanese
+  characters, beside CJK punctuation or a zero-width space, even across inline elements. Ordinary spaces
+  between those characters still count. Hangul words keep their space across a newline.
   `white-space: pre-line` collapses spaces/tabs while keeping newlines, including across inline elements.
   `pre` counts trailing spaces; `break-spaces` also wraps between spaces and counts them for intrinsic sizing.
   `white-space` is the shorthand of `white-space-collapse` (`collapse`, `discard`, `preserve`,

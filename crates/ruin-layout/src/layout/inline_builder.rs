@@ -32,6 +32,8 @@ pub(crate) struct InlineBuilder {
     /// The byte of the last space when it's one a line that ends there loses. Only a collapsible one can be removed:
     /// preserved spaces in adjacent inlines stay.
     tail: Option<usize>,
+    /// Collapsed spaces that include a source newline. Their neighbors can be in different inline elements.
+    segments: Vec<usize>,
     /// The Unicode controls that put the text of the inline elements it's in in order (`unicode-bidi`), innermost last:
     /// those before an element's text and those after it.
     embeds: Vec<Embed>,
@@ -166,6 +168,44 @@ fn sticks_past_spaces(c: char) -> bool {
     ) || matches!(c, '\u{ff08}' | '\u{ff3b}' | '\u{ff5b}' | '\u{ff5f}' | '\u{ff62}')
 }
 
+/// CSS Text, segment break transformation. Look through default-ignorables (including variation
+/// selectors, bidi controls and soft hyphens), except for the zero-width space which joins either way.
+fn joins(text: &str, at: usize) -> bool {
+    fn neighbor(c: &char) -> bool {
+        !matches!(*c as u32,
+            0xad | 0x34f | 0x61c | 0x115f..=0x1160 | 0x17b4..=0x17b5 | 0x180b..=0x180f |
+            0x200c..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f | 0x3164 | 0xfe00..=0xfe0f |
+            0xfeff | 0xffa0 | 0xfff0..=0xfff8 | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a | 0xe0000..=0xe0fff)
+    }
+    fn hangul(c: char) -> bool {
+        matches!(c as u32, 0x1100..=0x11ff | 0x302e..=0x302f | 0x3130..=0x318f | 0x3200..=0x321e |
+            0x3260..=0x327e | 0xa960..=0xa97f | 0xac00..=0xd7ff | 0xffa0..=0xffdc)
+    }
+    fn east_asian(c: char) -> bool {
+        matches!(c as u32, 0xff61..=0xff9f | 0xffe8..=0xffee) || crate::text::wide(c)
+    }
+    // CJK punctuation also joins a neighboring Latin word. An ideographic space already separates them.
+    fn punctuation(c: char) -> bool {
+        matches!(c as u32, 0x3000..=0x3003 | 0x3008..=0x3011 | 0x3014..=0x301f | 0x30fb |
+            0xff01..=0xff03 | 0xff05..=0xff0a | 0xff0c..=0xff0f | 0xff1a..=0xff1b |
+            0xff1f..=0xff20 | 0xff3b..=0xff3d | 0xff5b..=0xff65)
+    }
+    debug_assert_eq!(text.as_bytes()[at], b' ');
+    let before = text[..at].chars().rev().find(neighbor);
+    let after = text[at + 1..].chars().find(neighbor);
+    match (before, after) {
+        (Some(MAY_BREAK), _) | (_, Some(MAY_BREAK)) => true,
+        (Some(a), Some(b)) if !a.is_ascii() || !b.is_ascii() => {
+            !hangul(a)
+                && !hangul(b)
+                && a != OBJECT
+                && b != OBJECT
+                && (punctuation(a) || punctuation(b) || (east_asian(a) && east_asian(b)))
+        }
+        _ => false,
+    }
+}
+
 impl InlineBuilder {
     /// Starts an element whose text is put in order by `embed`.
     pub(crate) fn embed(&mut self, embed: Embed) {
@@ -291,6 +331,13 @@ impl InlineBuilder {
                         } else if ws.wrap && self.tail.is_some() {
                             self.wrap_after_tail();
                         }
+                        if c == '\n'
+                            && ws.collapse == WhiteSpaceCollapse::Collapse
+                            && let Some(at) = self.tail
+                            && self.segments.last() != Some(&at)
+                        {
+                            self.segments.push(at);
+                        }
                     } else {
                         self.open();
                         letter(self, c);
@@ -351,6 +398,8 @@ impl InlineBuilder {
                 self.text.push(MAY_BREAK);
             } else if let Some(at) = self.tail.filter(|&at| self.text[..at].ends_with(sticks_past_spaces)) {
                 // Before the space, which still ends its line and so has no width there.
+                // The added break opportunity isn't part of the source text. Keep the space before the box.
+                self.forget_segment(at);
                 self.text.insert(at, MAY_BREAK);
                 self.shift(|i| if i > at { i + MAY_BREAK.len_utf8() } else { i });
             }
@@ -422,8 +471,38 @@ impl InlineBuilder {
         };
         debug_assert_eq!(self.text.as_bytes()[at], b' ');
         // It's the last byte, but for controls after it.
+        self.forget_segment(at);
         self.text.remove(at);
         self.shift(|i| if i > at { i - 1 } else { i });
+    }
+
+    fn forget_segment(&mut self, at: usize) {
+        if self.segments.last() == Some(&at) {
+            self.segments.pop();
+        }
+    }
+
+    /// Decide at the end so inline boundaries don't hide either neighbor. Remove all the spaces together,
+    /// then adjust each run and inline box once, even in a paragraph with many breaks.
+    fn join_segments(&mut self) {
+        let mut remove = std::mem::take(&mut self.segments);
+        remove.retain(|&at| joins(&self.text, at));
+        if !remove.is_empty() {
+            let mut at = 0;
+            let mut next = remove.iter().copied().peekable();
+            self.text.retain(|c| {
+                let keep = next.next_if_eq(&at).is_none();
+                at += c.len_utf8();
+                keep
+            });
+            let moved = |i: usize| i - remove.partition_point(|&at| at < i);
+            self.shift(moved);
+            for at in self.tabs.iter_mut().chain(&mut self.boxes) {
+                *at = moved(*at);
+            }
+        }
+        remove.clear();
+        self.segments = remove;
     }
 
     /// Has all it knows by its place in the text where `moved` says that place is now.
@@ -452,6 +531,7 @@ impl InlineBuilder {
     pub(crate) fn clear(&mut self) {
         self.in_word = false;
         self.tail = None;
+        self.segments.clear();
         self.embeds.clear();
         self.opened = 0;
         self.align = RunAlign::default();
@@ -580,6 +660,9 @@ impl InlineBuilder {
         self.trim_collapsible_tail();
         while self.opened > 0 {
             self.close();
+        }
+        if !self.segments.is_empty() {
+            self.join_segments();
         }
         if !self.fillers.is_empty() {
             self.end_fillers();

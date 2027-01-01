@@ -52,6 +52,7 @@ mod woff2;
 mod words;
 
 use bytes::FontBytes;
+pub(crate) use cells::wide;
 pub use cells::{CellChar, cells_of};
 pub(crate) use ellipsis::clip;
 pub use features::FontFeatures;

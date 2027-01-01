@@ -3562,6 +3562,11 @@ differences, not a claim of complete browser compatibility. The
   A selection over both directions lights only what's in it, but an inline element's background there is one box, from
   its leftmost letter to its rightmost, and an input method's underline in a text area covers its first line alone.
   Font-relative and viewport/container unit approximations are documented in [Properties](#properties).
+- **Source line breaks:** a collapsed newline adds no space beside a zero-width space, between wide,
+  fullwidth or halfwidth East Asian characters other than Hangul, or where CJK punctuation meets a Latin
+  word. Ruin uses its Unicode 15.1 width table and treats the won sign like other currency signs.
+  Variation selectors and direction controls don't interrupt this rule across inline elements.
+  The writing system doesn't yet affect how ambiguous-width punctuation such as curly quotes joins.
 - **Where lines break:** by Unicode 18's rules, which `line-break: strict` and `auto` are; `normal` and `loose` ease
   them as CSS Text says, more in text whose nearest `lang` is Chinese or Japanese (`ja`, `zh` or `yue`). A small kana
   starts a line only in `loose`, as the specification has it since 2024: a few of its tests still want it in `normal`.

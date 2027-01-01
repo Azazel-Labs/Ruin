@@ -19,18 +19,23 @@ const ASCENT: i16 = 13;
 /// glyphs as a plane has characters.
 const PLANES: u32 = 4;
 
+fn within(c: u32, ranges: &[(u32, u32)]) -> bool {
+    let i = ranges.partition_point(|&(_, end)| end < c);
+    ranges.get(i).is_some_and(|&(start, _)| start <= c)
+}
+
+/// East Asian Width W and F, also used when collapsing source line breaks.
+pub(crate) fn wide(c: char) -> bool {
+    within(c as u32, widths::WIDE)
+}
+
 /// How many cells `c` takes: 0 for one drawn with the character before it, 2 for a wide one.
 pub fn cells_of(c: char) -> usize {
-    let c = c as u32;
-    let within = |ranges: &[(u32, u32)]| {
-        let i = ranges.partition_point(|&(_, end)| end < c);
-        ranges.get(i).is_some_and(|&(start, _)| start <= c)
-    };
-    if c < 0x300 {
+    if c < '\u{300}' {
         1
-    } else if within(widths::ZERO) {
+    } else if within(c as u32, widths::ZERO) {
         0
-    } else if within(widths::WIDE) {
+    } else if wide(c) {
         2
     } else {
         1
