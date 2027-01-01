@@ -694,7 +694,7 @@ mod props_decl {
 
     wire! {
         enum Decl {
-            Wide(a, b), Logical(a, b), FontFeatureSettings(a), FontKerning(a), FontVariantLigatures(a),
+            Wide(a, b), Logical(a, b), FontFeatureSettings(a), FontLanguageOverride(a), FontKerning(a), FontVariantLigatures(a),
             FontVariantCaps(a), FontVariantPosition(a), FontVariantEastAsian(a), FontVariantAlternates(a, b),
             FontVariantNumeric(a), Translate(a), Rotate(a), Scale(a), Display(a), DisplayLayout(a), Appearance(a),
             Position(a), ZIndex(a), Inset(a, b), Width(a), Height(a), MinWidth(a), MinHeight(a), MaxWidth(a),

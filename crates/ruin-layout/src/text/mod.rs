@@ -617,7 +617,14 @@ pub type Outline = Arc<[Vec<OutlineSegment>]>;
 
 /// `language` as the shaper has it.
 fn spoken(language: Language) -> Option<glyphux_gpu::shaping::harfrust::Language> {
-    glyphux_gpu::shaping::harfrust::Language::new(language.as_str())
+    use glyphux_gpu::shaping::harfrust::Language as ShapingLanguage;
+    let Some(tag) = language.as_str().strip_prefix('@') else {
+        return ShapingLanguage::new(language.as_str());
+    };
+    // HarfRust accepts an OpenType language system in a private-use BCP 47 subtag.
+    let mut bytes = *b"x-hbot    ";
+    bytes[6..].copy_from_slice(tag.as_bytes());
+    ShapingLanguage::new(std::str::from_utf8(&bytes).ok()?.trim_end())
 }
 
 /// Lays out a single run of printable ASCII on one line straight into `out`, when `run`'s font has every

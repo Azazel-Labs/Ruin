@@ -980,7 +980,7 @@ impl Document {
         &self.linked
     }
 
-    /// Adds a font face for `font-family: <family>`, from a TrueType, OpenType or WOFF2 file's bytes. False if
+    /// Adds a font face for `font-family: <family>`, from a TrueType, OpenType, WOFF or WOFF2 file's bytes. False if
     /// they aren't a font.
     pub fn add_font(&mut self, family: &str, data: Vec<u8>, info: FaceInfo) -> bool {
         let data = match crate::text::font_file(&data) {

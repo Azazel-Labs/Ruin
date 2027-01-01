@@ -818,6 +818,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "text",
         "normal | [<string (4 printable ASCII characters)> [on | off | <integer [0,∞]>]?]#",
     ),
+    inh("font-language-override", "text", "normal | <string>"),
     inh("font-kerning", "text", "auto | normal | none"),
     inh(
         "font-variant-ligatures",

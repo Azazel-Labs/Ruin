@@ -132,6 +132,7 @@ impl TextEngine {
     /// `水` take: their height, where they stand upright in a vertical one.
     pub fn font_units(&mut self, style: &crate::style::ComputedStyle) -> FontUnits {
         let font = self.choose_for(style).font;
+        let font = self.first_available(font);
         let mut units = self.units_of(font);
         let standing = match style.text_orientation {
             _ if !style.writing_mode.is_vertical() || style.writing_mode.is_sideways() => Standing::Along,

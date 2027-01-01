@@ -556,9 +556,8 @@ fn parse_any_sheet(
                     continue;
                 }
                 if lower == "font-face" {
-                    if let Some(mut rule) =
-                        crate::style::font_face::rule(text, &toks[i + 1..end], source, base, span, diags)
-                    {
+                    let face = crate::style::font_face::rule(text, &toks[i + 1..end], source, base, span, diags);
+                    if let Some(mut rule) = face.filter(|_| crate::style::media::can_match(&media_groups, media)) {
                         rule.layer = layer;
                         rule.media = media;
                         font_faces.push(rule);

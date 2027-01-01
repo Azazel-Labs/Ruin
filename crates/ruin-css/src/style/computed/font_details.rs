@@ -44,6 +44,8 @@ pub struct PaletteMix {
 pub struct FontDetails {
     /// `font-feature-settings`: OpenType features turned on, off or to one of their choices.
     pub features: FontFeatureSettings,
+    /// `font-language-override`: OpenType language system, padded with spaces.
+    pub language_override: Option<[u8; 4]>,
     /// `font-width` (`font-stretch`): how wide the letters are, in percent of a normal font's.
     pub width: f32,
     /// `font-optical-sizing`: whether a font with an `opsz` axis is drawn for the size of its text (`auto`).
@@ -101,6 +103,7 @@ impl Default for FontDetails {
     fn default() -> Self {
         Self {
             features: None,
+            language_override: None,
             width: 100.0,
             optical_sizing: true,
             variations: Arc::from([]),

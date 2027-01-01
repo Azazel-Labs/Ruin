@@ -131,7 +131,7 @@ has tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](#trie
   `on:activated="{buy(item.id)}"` calls your handler, in Rust, C, C#, Lua, Python, Godot or a script
   ([how](docs/binding.md)).
 - 📐 **Layout by the web's own standards.** Flexbox, grid, floats, positioning and inline text, held to the tests that
-  browser makers share. Ruin passes nearly three quarters of the 21,317 CSS tests that need no JavaScript
+  browser makers share. Ruin passes over three quarters of the 21,317 CSS tests that need no JavaScript
   ([what they cover](#web-standards)).
 - ⚡ **Fast, and fast every frame.** Only what a change reaches is restyled, laid out or repainted. Transitions,
   keyframes and 3D flips run on the GPU's clock with nothing laid out again. An idle frame takes less than a
@@ -874,8 +874,8 @@ We’ll measure the time to update and draw a frame offscreen separately from ho
 
 Browser makers share one set of tests for the web's standards, [web-platform-tests](https://github.com/web-platform-tests/wpt).
 Ruin runs its CSS tests that need no JavaScript: each is a page that must come out the same, pixel for pixel, as a second
-page written with simpler CSS. On December 30, 2026 Ruin passed **15,735 of 21,317**, or 74%. That's 815 of 933 for
-flexbox, 394 of 487 for backgrounds and 1,350 of 1,678 for grid. The tests cover all of CSS, and so also what Ruin lacks,
+page written with simpler CSS. On January 1, 2027 Ruin passed **16,166 of 21,317**, or 76%. That's 827 of 933 for
+flexbox, 395 of 487 for backgrounds and 1,378 of 1,678 for grid. The tests cover all of CSS, and so also what Ruin lacks,
 such as page breaks.
 
 The [results for each part of CSS](https://azazel-labs.github.io/Ruin/conform/#standards) come from a new run each time

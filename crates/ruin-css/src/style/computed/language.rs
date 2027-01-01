@@ -10,6 +10,21 @@ pub struct Language([u8; 8]);
 
 crate::cook::wire::wire! { struct Language(a) }
 
+impl super::ComputedStyle {
+    /// Language for OpenType shaping only. An explicit language system uses a prefix that
+    /// cannot occur in a language tag. Line breaks and casing still use the element's language.
+    #[doc(hidden)]
+    pub fn shaping_language(&self) -> Language {
+        if let Some(tag) = self.font_details().language_override {
+            let mut out = [0; 8];
+            out[0] = b'@';
+            out[1..5].copy_from_slice(&tag);
+            return Language(out);
+        }
+        self.text_spacing().language
+    }
+}
+
 impl Language {
     /// No language known: no `lang`, or an empty one.
     pub const UNKNOWN: Language = Language([0; 8]);

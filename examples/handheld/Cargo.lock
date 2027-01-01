@@ -1624,6 +1624,7 @@ version = "0.222.0"
 dependencies = [
  "brotli-decompressor",
  "bytemuck",
+ "fdeflate",
  "glyphux-gpu",
  "profiling",
  "rayon-core",

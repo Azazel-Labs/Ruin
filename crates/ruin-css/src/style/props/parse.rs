@@ -1262,6 +1262,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 "last" => BaselineSource::Last)),
         ),
         "font-feature-settings"
+        | "font-language-override"
         | "font-kerning"
         | "font-variant"
         | "font-variant-numeric"

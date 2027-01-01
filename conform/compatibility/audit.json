@@ -825,7 +825,7 @@
       ],
       "module": "descdef-font-face-",
       "status": "subset",
-      "note": "font-weight, font-width and font-style take a value or a range (a variable font is drawn across it, as far as its axis goes). src: format() and tech() hints pass over files Ruin doesn't read (WOFF 1, SVG and color-font techs other than COLR and CPAL).",
+      "note": "font-weight, font-width and font-style take a value or a range (a variable font is drawn across it, as far as its axis goes). src: format() and tech() hints pass over files Ruin doesn't read (SVG and color-font techs other than COLR and CPAL).",
       "evidence": "crates/ruin-css/src/style/font_face.rs"
     },
     {

@@ -368,6 +368,25 @@ pub struct Group {
     pub query: QueryList,
 }
 
+/// A font under a condition such as `not all` can never enter the document's font set.
+/// Leave environment-dependent queries intact for the cascade.
+pub(crate) fn can_match(groups: &[Group], mut at: Option<u32>) -> bool {
+    while let Some(i) = at {
+        let group = &groups[i as usize];
+        let query = &group.query;
+        if !query
+            .nodes
+            .iter()
+            .any(|n| matches!(n, Node::Feature(_) | Node::State(_)))
+            && !query.matches(Environment::default())
+        {
+            return false;
+        }
+        at = group.parent;
+    }
+    true
+}
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Matches {
     pub sheets: Vec<Vec<bool>>,

@@ -51,7 +51,7 @@ fn keeps_going_past_mistakes() {
 /// CSS that's right but that Ruin doesn't support yet is a warning, never called unknown or taken for a typo.
 #[test]
 fn css_ruin_doesnt_support_yet_isnt_unknown() {
-    let (s, d) = sheet("a { zoom: 2; shape-rendering: auto; font-language-override: 'SRB'; color: red }");
+    let (s, d) = sheet("a { zoom: 2; shape-rendering: auto; font-variant-emoji: text; color: red }");
     assert_eq!(codes(&d), ["unsupported-property"; 3]);
     assert!(d.iter().all(|d| d.severity == crate::dom::Severity::Warning), "{d:?}");
     assert!(

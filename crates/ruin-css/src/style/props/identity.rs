@@ -8,6 +8,7 @@ impl Decl {
             Self::Wide(name, _) | Self::Pending { name, .. } => canonical(name),
             Self::Logical(name, _) => name,
             Self::FontFeatureSettings(..) => "font-feature-settings",
+            Self::FontLanguageOverride(..) => "font-language-override",
             Self::FontKerning(..) => "font-kerning",
             Self::FontVariantLigatures(..) => "font-variant-ligatures",
             Self::FontVariantCaps(..) => "font-variant-caps",

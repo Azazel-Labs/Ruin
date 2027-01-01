@@ -551,6 +551,7 @@ impl TextEngine {
                 ids.len() - 1
             });
             let line_height = r.line_height.or(params.metrics.height);
+            let primary = self.first_available(r.font);
             let span = Span {
                 range: r.range.clone(),
                 fonts: k,
@@ -567,7 +568,7 @@ impl TextEngine {
                 line_height,
                 line_box: self
                     .fonts
-                    .get(r.font.0 as usize)
+                    .get(primary.0 as usize)
                     .map(|f| line_box(f, r.size, line_height)),
             };
             self.push_spans(&mut spans, text, r, span);

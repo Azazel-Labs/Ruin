@@ -98,7 +98,7 @@ pub enum FontDisplay {
 }
 
 /// The file formats Ruin reads, by `format()`'s names.
-const FORMATS: [&str; 4] = ["truetype", "opentype", "woff2", "collection"];
+const FORMATS: [&str; 5] = ["truetype", "opentype", "woff", "woff2", "collection"];
 
 /// Parses `@font-face`'s prelude and block, `toks` (after the at-keyword) of `text`.
 pub(crate) fn rule(
@@ -245,7 +245,7 @@ pub(crate) fn rule(
             "Ruin reads `@font-face` fonts from files, by `url()`, and passes over `local()` ones, as a machine \
              without them does; give the font's file too, or the rule has no effect"
         } else if had_src {
-            "none of `src`'s fonts is one Ruin reads (TrueType, OpenType or WOFF2); the rule has no effect"
+            "none of `src`'s fonts is one Ruin reads (TrueType, OpenType, WOFF or WOFF2). The rule has no effect"
         } else {
             "`@font-face` needs a `src`; the rule has no effect"
         };

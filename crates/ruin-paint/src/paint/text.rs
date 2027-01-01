@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::layout::Upright;
-use crate::style::computed::FontStyle;
+use crate::style::computed::{Display, FontStyle};
 use crate::text::{RunSpacing, Standing};
 
 /// The shear of synthetic italics.
@@ -32,6 +32,7 @@ pub(crate) fn moved_text_in_place(
         return true;
     }
     if text.paragraph.id == 0
+        || b.inline_fraction(text) != 0.0
         || text.content.has_boxes()
         || b.animated_stroke(text)
         || index.keys.get(t) != Some(&key)
@@ -399,16 +400,61 @@ impl<'a> Builder<'a> {
         self.index_text(i, t, start, cut);
     }
 
+    /// A single line continuing a word in an inline box keeps the word's subpixel
+    /// position. A multiline paragraph has its own origin, like a standalone block.
+    #[inline]
+    pub(crate) fn inline_fraction(&self, t: &TextLayout) -> f32 {
+        // Ruby, math and table boxes position their text within their own formatting contexts.
+        if !self
+            .styles
+            .get(t.owner)
+            .is_some_and(|s| s.display == Display::InlineBlock)
+            || t.paragraph.lines.len() != 1
+            || t.turn().is_some()
+        {
+            return 0.0;
+        }
+        // Carry the preceding text's fraction across an uninterrupted word, including
+        // through unboxed spans. A standalone box snaps like its block counterpart.
+        let mut before = self.tree.node(t.owner).prev_sibling();
+        for ancestor in self.tree.ancestors(t.owner) {
+            if let Some(block) = self.layout.box_of(ancestor) {
+                if before
+                    .and_then(|n| self.tree.node(n).text())
+                    .is_some_and(|s| s.ends_with(|c: char| !c.is_whitespace()))
+                {
+                    let x = t.rect.x - block.content_box().x;
+                    return x - cpu::round_px(x);
+                }
+                break;
+            }
+            before = before.or_else(|| self.tree.node(ancestor).prev_sibling());
+        }
+        0.0
+    }
+
     /// Notes in the index what text `i` drew, from command `start` on and in `text_runs`, and whether its lines may
     /// be `cut` for an ellipsis.
     pub(crate) fn index_text(&mut self, i: usize, t: &TextLayout, start: usize, cut: bool) {
         let end = self.cmds.len();
+        let dx = self.inline_fraction(t);
+        if dx != 0.0 {
+            for cmd in &mut self.cmds[start..end] {
+                if let Cmd::Glyphs { origin, glyphs, .. } = cmd {
+                    origin[0] -= dx;
+                    for g in &mut self.glyphs[glyphs.range()] {
+                        g.x += dx;
+                    }
+                }
+            }
+        }
         if let Some(index) = &mut self.index {
             index.texts[i] = narrow(start..end);
             index.drawn_texts.push(i as u32);
             index.text_units[i] = self.unit;
             index.text_space[i] = (self.space, cut);
-            index.keys[i] = TextKey::of(t);
+            // A paragraph key alone cannot describe the fraction baked into the glyphs.
+            index.keys[i] = if dx == 0.0 { TextKey::of(t) } else { NO_KEY };
             let from = index.text_runs.len() as u32;
             index.text_runs.append(&mut self.text_runs);
             index.run_ranges[i] = from..index.text_runs.len() as u32;

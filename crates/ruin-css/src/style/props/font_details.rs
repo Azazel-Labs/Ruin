@@ -104,13 +104,22 @@ pub(super) fn longhands(name: &str) -> Option<[&'static str; 4]> {
 pub(super) fn is_longhand(name: &str) -> bool {
     matches!(
         name,
-        "font-width" | "font-size-adjust" | "font-optical-sizing" | "font-variation-settings" | "font-feature-settings"
+        "font-width"
+            | "font-size-adjust"
+            | "font-optical-sizing"
+            | "font-variation-settings"
+            | "font-feature-settings"
+            | "font-language-override"
     ) || SYNTHESIS.iter().any(|(n, _)| *n == name)
 }
 
 /// Copies longhand `name` from `p` into `s` (for `inherit` and `initial`); `false` if it isn't one of these.
 pub(super) fn copy(s: &mut ComputedStyle, name: &str, p: &ComputedStyle) -> bool {
     let d = p.font_details();
+    if name == "font-language-override" {
+        s.set_font_details(|s| s.language_override = d.language_override);
+        return true;
+    }
     if name == "font-feature-settings" {
         s.set_font_details(|s| s.features = d.features.clone());
         return true;

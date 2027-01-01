@@ -28,6 +28,7 @@ smallvec.workspace = true
 rayon-core = { workspace = true, optional = true }
 glyphux-gpu.workspace = true
 brotli-decompressor.workspace = true
+fdeflate.workspace = true
 bytemuck.workspace = true
 unicode-bidi.workspace = true
 

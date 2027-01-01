@@ -67,6 +67,7 @@ pixelsmelt = { version = "0.1.5", default-features = false, features = [
 ] }
 # WOFF2 fonts' compression (ruin::text).
 brotli-decompressor = "6.4"
+fdeflate = "0.3.7"
 # The Browser component's web fetcher (ruin::components, feature `web`).
 ureq = "3.6"
 # A page on a Linux screen with no window system (feature `linux-console-kms`): the screen, input devices, the service that lends both

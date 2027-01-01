@@ -248,6 +248,7 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "font-optical-sizing",
             "font-variation-settings",
             "font-feature-settings",
+            "font-language-override",
             "font-kerning",
             "font-variant-ligatures",
             "font-variant-caps",

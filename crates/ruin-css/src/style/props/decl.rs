@@ -61,6 +61,7 @@ pub enum Decl {
     /// A longhand for how a font's face is picked and drawn, past its weight and style.
     FontDetail(FontDetailDecl),
     FontFeatureSettings(FontFeatureSettings),
+    FontLanguageOverride(Option<[u8; 4]>),
     FontKerning(FontKerning),
     FontVariantLigatures(FontVariantLigatures),
     FontVariantCaps(FontVariantCaps),

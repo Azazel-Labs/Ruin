@@ -924,6 +924,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   transitions and keyframes run on GPU tracks; widths switch discretely in keyframes and `allow-discrete`
   transitions. The `font` shorthand (including `small-caps`), `font-family`, `font-size`, `font-weight`, `font-style`, `font-width` (or `font-stretch`), `line-height`, `text-align`, `white-space`,
   `overflow-wrap` and `word-break` (a word too wide for its line overflows it unless told to break), `letter-spacing` (in svg text too), `text-transform` (`uppercase`, `lowercase`, `capitalize`, in svg text too), `font-feature-settings` (quoted four-character tags with `on`, `off` or non-negative integer values),
+  `font-language-override` (an OpenType language system such as `"TRK"`, or `normal` to follow `lang`),
   `font-kerning`, `font-variant` and its `-ligatures`, `-caps`, `-position`, `-numeric`, `-east-asian` and
   `-alternates` longhands. These inherit and work in HTML and SVG;
   explicit feature settings override the variants and kerning. Fonts must supply the requested OpenType
@@ -1012,7 +1013,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   come before installed ones of the same name. A host can add fallback fonts of its own
   (`Document::add_fallback_font`), looked in before the platform's: the CLI and the playground give every page
   Noto Sans Arabic and Noto Sans Hebrew, so right-to-left pages draw the same everywhere, on the web too.
-  `@font-face` rules bring a page's own fonts, TrueType, OpenType or WOFF2 files by `url()` beside the sheet,
+  `@font-face` rules bring a page's own fonts, TrueType, OpenType, WOFF or WOFF2 files by `url()` beside the sheet,
   with `font-weight` (a variable font's range too), `font-style` and `unicode-range`, and `size-adjust`,
   `ascent-override`, `descent-override` and `line-gap-override` to give a font the size and line height of another, so
   that a page keeps its layout when one stands in for the other; `Document::open` reads

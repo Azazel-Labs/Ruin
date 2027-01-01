@@ -786,6 +786,7 @@ pub(crate) fn patch_with(
             && laid_out
             && !lit
             && !b.animated_stroke(&layout.texts[t as usize])
+            && b.inline_fraction(&layout.texts[t as usize]) == 0.0
             && lane_text(b.engine, layout, index, list, t as usize, &mut origins, changed)
         {
             continue;

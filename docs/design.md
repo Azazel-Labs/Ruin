@@ -1200,10 +1200,11 @@ with the same samples, so live and fresh frames match at any clock time.
 or `wanted_fonts` and `load_font` in the host's own time (the browser component asks for them as `Font`
 requests). Each rule's `src` is tried in order, a file that can't be read or isn't a font leaving the next, and
 `format()` and `tech()` hints pass over files Ruin doesn't read without asking for them. A rule none of whose
-files loads is a `missing-font` error. TrueType and OpenType files are read as they are; WOFF2 files are
+files loads is a `missing-font` error. TrueType and OpenType files are read as they are. WOFF 1 tables are
+copied or decompressed with zlib directly into their places in the original font. WOFF2 files are
 decompressed (Brotli) and their `glyf`, `loca` and `hmtx` transforms rebuilt into the TrueType font they were
 made from. One that the standard says to refuse (a wrong length, parts that overlap or have something between them) is a
-broken file, whatever could be read of it. WOFF 1 is reported, not read. Until its file loads, a face's text is drawn in the next font of its
+broken file, whatever could be read of it. Until its file loads, a face's text is drawn in the next font of its
 `font-family`, then the page is laid out again. `font-weight` gives a weight or a range: a variable font is
 drawn across the range as far as its `wght` axis goes, a static one at its first weight. `font-width` and `font-style`
 do the same for its `wdth` and `slnt` axes. Each is `auto` when it isn't given: the face is picked as a regular one is,
@@ -1241,7 +1242,10 @@ add up over its rules, the strongest of each name counting. A palette is the fon
 mixed color by color as `color-mix()` mixes. Text in another palette than the font's first is drawn in an instance of the
 font that has it, so glyph images are kept apart by palette without anything after the text engine knowing. Features are
 put together in the order CSS Fonts gives, the later winning: the `@font-face` rule's, the variants and named alternates,
-`letter-spacing` keeping letters from joining, then `font-feature-settings`.
+`letter-spacing` and inter-character justification suppressing optional ligatures, then `font-feature-settings`.
+The first family face covering a space supplies the strut and font-relative lengths when a `unicode-range`
+excludes it from an earlier face. When a single-line `inline-block` continues a word, its glyphs keep the preceding text's
+subpixel alignment. Standalone boxes snap to pixels independently.
 
 **A font's scale.** `size-adjust` and `font-size-adjust` make an instance drawn at a scale: its outlines, colors, advances
 and metrics are that much bigger in em, and nothing after the text engine knows. `font-size-adjust` measures each font as
@@ -3619,11 +3623,12 @@ differences, not a claim of complete browser compatibility. The
   without it, whose every letter may start one.
 - **Case mapping:** `text-transform` uses per-character Unicode mappings without language-specific casing;
   capitalize uses whitespace word boundaries and uppercase rather than full titlecase rules.
-- **Languages:** a text's nearest `lang` picks the shapes its font has for that language, such as Urdu's 4, 6 and 7,
-  and Urdu, Kashmiri, Saraiki and Western Punjabi are drawn in an installed Nastaliq font when the page's own fonts lack
-  their letters. A word broken inside keeps the shapes its letters have joined.
-- **Letter spacing:** applied after clusters, including a ligature as one cluster, without disabling ligatures, and
-  not between letters that join, as in Arabic's scripts, which it would part.
+- **Languages:** a text's nearest `lang` picks the shapes its font has for that language, such as Urdu's 4, 6 and 7.
+  The inherited `font-language-override` property can choose an OpenType language system for shaping in HTML and
+  SVG. The `@font-face` descriptor is still unsupported. Urdu, Kashmiri, Saraiki and Western Punjabi are drawn in
+  an installed Nastaliq font when the page's own fonts lack their letters. A word broken inside keeps the shapes its letters have joined.
+- **Letter spacing:** applied after clusters, including an explicitly enabled ligature as one cluster.
+  Letters that join, as in Arabic's scripts, stay joined.
   It contributes after the final character; ellipsis itself is not spaced.
 - **Decorations:** `text-decoration-thickness` and its shorthand component support lengths, percentages, `auto`,
   `from-font` and draft width keywords. Explicit thickness and from-font metrics propagate from the declaring

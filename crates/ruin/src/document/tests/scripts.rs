@@ -140,3 +140,25 @@ fn many_languages_and_many_padded_letters_are_laid_out_in_good_time() {
         assert!(took.as_secs() < 20, "{took:?}");
     }
 }
+
+#[test]
+fn a_language_override_changes_shapes_but_keeps_the_element_language() {
+    let html = r#"<style>
+        .urdu { font-language-override: "URD" }
+        .reset span { font: 24px sans-serif }
+        span { display:inline-block; font-size:24px }
+        span:lang(en) { padding-left: 10px }
+    </style><div id="row" lang="en"><span id="text">۴۶۷۴۶۷</span></div>"#;
+    let mut doc = doc(html);
+    let row = doc.element_by_id("row").unwrap();
+    let mut apply = |class: &str| {
+        step(&mut doc, |doc| doc.set_attr(row, "class", Some(class)));
+        let node = doc.element_by_id("text").unwrap();
+        assert_eq!(doc.current().unwrap().layout.box_of(node).unwrap().padding[3], 10.0);
+        glyphs(&doc, "text").0
+    };
+    let plain = apply("");
+    assert_ne!(apply("urdu"), plain);
+    assert_eq!(apply("urdu reset"), plain);
+    assert_eq!(apply(""), plain);
+}

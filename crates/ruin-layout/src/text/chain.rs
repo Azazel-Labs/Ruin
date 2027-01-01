@@ -90,26 +90,46 @@ impl TextEngine {
                 continue;
             }
             let mut missing = self.missing(text, &[font], None);
-            while !missing.is_empty() && self.chains[k].tried <= self.chains[k].families.len() {
-                let chain = &mut self.chains[k];
-                let (family, wanted) = (chain.families.get(chain.tried).cloned(), chain.wanted);
-                let details = chain.details.clone().unwrap_or_default();
-                chain.tried += 1;
-                let face = match family {
-                    Some(f) => self.face_of(f.trim(), wanted),
-                    None => self.builtin_face(wanted),
-                };
-                let Some(face) = face else { continue };
-                let mut fonts = self.segments_of(font).to_vec();
-                for f in self.faces_alike(face) {
-                    let (found, _) = self.tuned(f, wanted, &details, None);
-                    if !fonts.contains(&found) {
-                        missing.retain(|&c| !self.draws(found, c));
-                        fonts.push(found);
-                    }
+            self.extend_chain(font, k, &mut missing);
+        }
+    }
+
+    /// The first available font supplies the line strut and relative units (CSS Fonts 4).
+    /// A subset excluding SPACE can still draw its own letters, so keep the run's font.
+    pub(crate) fn first_available(&mut self, font: FontId) -> FontId {
+        if !matches!(self.ranges.get(font.0 as usize), Some(Some(_))) || self.draws(font, ' ') {
+            return font;
+        }
+        let space = |this: &Self| this.segments_of(font).iter().copied().find(|&f| this.draws(f, ' '));
+        if let Some(f) = space(self) {
+            return f;
+        }
+        if let Some(&k) = self.chain_of.get(&font) {
+            self.extend_chain(font, k, &mut vec![' ']);
+        }
+        space(self).unwrap_or_else(|| self.instance(self.builtin, 400))
+    }
+
+    fn extend_chain(&mut self, font: FontId, k: usize, missing: &mut Vec<char>) {
+        while !missing.is_empty() && self.chains[k].tried <= self.chains[k].families.len() {
+            let chain = &mut self.chains[k];
+            let (family, wanted) = (chain.families.get(chain.tried).cloned(), chain.wanted);
+            let details = chain.details.clone().unwrap_or_default();
+            chain.tried += 1;
+            let face = match family {
+                Some(f) => self.face_of(f.trim(), wanted),
+                None => self.builtin_face(wanted),
+            };
+            let Some(face) = face else { continue };
+            let mut fonts = self.segments_of(font).to_vec();
+            for f in self.faces_alike(face) {
+                let (found, _) = self.tuned(f, wanted, &details, None);
+                if !fonts.contains(&found) {
+                    missing.retain(|&c| !self.draws(found, c));
+                    fonts.push(found);
                 }
-                self.segments.insert(font, fonts.into());
             }
+            self.segments.insert(font, fonts.into());
         }
     }
 

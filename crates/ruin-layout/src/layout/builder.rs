@@ -910,7 +910,8 @@ impl Builder<'_> {
     }
 
     /// The strut of lines in a block styled `style`, whose font is `font`.
-    pub(crate) fn strut(&self, style: &ComputedStyle, font: FontId) -> crate::text::LineStrut {
+    pub(crate) fn strut(&mut self, style: &ComputedStyle, font: FontId) -> crate::text::LineStrut {
+        let font = self.engine.first_available(font);
         let (ascent, descent, natural) = self.engine.metrics(font);
         crate::text::LineStrut::new(
             ascent * style.font_size,
@@ -1326,7 +1327,7 @@ impl Builder<'_> {
             },
             spacing: spacing::run_spacing(style),
             letter_spacing: style.letter_spacing,
-            language: style.text_spacing().language,
+            language: style.shaping_language(),
             features: font_features(style, self.engine, choice.font),
             line_height: match style.line_height {
                 crate::style::computed::LineHeight::Normal => None,

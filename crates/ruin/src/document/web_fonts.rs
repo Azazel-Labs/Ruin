@@ -92,7 +92,7 @@ impl Document {
         })
     }
 
-    /// Loads (or replaces) the font file `@font-face` rules name as `src`, from its bytes: TrueType, OpenType or
+    /// Loads (or replaces) the font file `@font-face` rules name as `src`, from its bytes: TrueType, OpenType, WOFF or
     /// WOFF2. The faces of the rules it's the first readable file of are added; why not, for a file that isn't a
     /// font.
     pub fn load_font(&mut self, src: &str, bytes: &[u8]) -> Result<(), String> {

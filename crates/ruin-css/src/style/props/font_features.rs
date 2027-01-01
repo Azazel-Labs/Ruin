@@ -10,6 +10,25 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
         out.push(Decl::FontFeatureSettings(settings(i)?));
         return Ok(());
     }
+    if name == "font-language-override" {
+        let tag = if i.eat_ident("normal") {
+            None
+        } else {
+            let Some(Tok::Str(s)) = i.next() else { return Err(None) };
+            let s = unescape(s);
+            // CSS Fonts 4 pads short tags. Unknown language systems have no effect.
+            let tag = s.trim_end_matches(' ');
+            if s.len() > 4 || tag.is_empty() || !tag.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()) {
+                None
+            } else {
+                let mut padded = [b' '; 4];
+                padded[..tag.len()].copy_from_slice(tag.as_bytes());
+                Some(padded)
+            }
+        };
+        out.push(Decl::FontLanguageOverride(tag));
+        return Ok(());
+    }
     if name == "font-kerning" {
         let value = match i.ident().map(lowercase).as_deref() {
             Some("auto") => FontKerning::Auto,
@@ -186,5 +205,6 @@ pub(super) fn reset(caps: FontVariantCaps, out: &mut Vec<Decl>) {
     }
     .push("font-variant", out);
     out.push(Decl::FontFeatureSettings(None));
+    out.push(Decl::FontLanguageOverride(None));
     out.push(Decl::FontKerning(FontKerning::Auto));
 }

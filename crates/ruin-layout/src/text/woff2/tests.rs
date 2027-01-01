@@ -5,6 +5,9 @@ use std::sync::Arc;
 /// A subset of Inter (simple glyphs, composites, variations) as TrueType, and as WOFF2 with glyf and loca
 /// transformed, and with hmtx too.
 const TTF: &[u8] = include_bytes!("../../../../ruin/fonts/InterSubset.ttf");
+// The same file packaged as WOFF 1 with zlib level 9, leaving tables raw
+// wherever compression doesn't save space. Physical order differs from tag order.
+const WOFF: &[u8] = include_bytes!("../../../../ruin/fonts/InterSubset.woff");
 const WOFF2: &[u8] = include_bytes!("../../../../ruin/fonts/InterSubset.woff2");
 const WOFF2_HMTX: &[u8] = include_bytes!("../../../../ruin/fonts/InterSubset-hmtx.woff2");
 
@@ -26,6 +29,50 @@ fn truetype_and_opentype_files_are_read_as_they_are() {
     assert!(matches!(font_file(TTF), Ok(Cow::Borrowed(_))));
     assert!(font_file(b"wOFF....").unwrap_err().contains("WOFF 1"));
     assert!(font_file(b"<svg></svg>").is_err());
+}
+
+#[test]
+fn woff_rebuilds_the_original_sfnt_byte_for_byte() {
+    assert_eq!(font_file(WOFF).unwrap().as_ref(), TTF);
+    let mut raw = false;
+    let mut compressed = false;
+    for entry in WOFF[44..].as_chunks::<20>().0.iter().take(tables(TTF).len()) {
+        raw |= entry[8..12] == entry[12..16];
+        compressed |= entry[8..12] != entry[12..16];
+    }
+    assert!(raw && compressed);
+}
+
+#[test]
+fn woff_rejects_bad_lengths_overlaps_and_damaged_streams() {
+    for n in [4, 43, 44, 63, WOFF.len() - 1] {
+        assert!(font_file(&WOFF[..n]).is_err());
+    }
+    for (at, v) in [
+        (12, 0xffff_0000),
+        (12, 1),
+        (16, u32::MAX),
+        (16, 20),
+        (24, 44),
+        (36, 52),
+        (48, 20),
+        (48, u32::MAX),
+        (52, u32::MAX),
+        (56, u32::MAX),
+    ] {
+        let mut file = WOFF.to_vec();
+        file[at..at + 4].copy_from_slice(&v.to_be_bytes());
+        assert!(font_file(&file).is_err(), "offset {at}, value {v}");
+    }
+    let mut overlaps = WOFF.to_vec();
+    overlaps.copy_within(48..52, 68);
+    assert!(font_file(&overlaps).is_err());
+    for entry in WOFF[44..].as_chunks::<20>().0.iter().take(tables(TTF).len()) {
+        let offset = u32::from_be_bytes(entry[4..8].try_into().unwrap()) as usize;
+        let mut file = WOFF.to_vec();
+        file[offset] ^= 0xff;
+        assert!(font_file(&file).is_err(), "offset {offset}");
+    }
 }
 
 #[test]

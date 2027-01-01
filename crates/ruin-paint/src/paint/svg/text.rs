@@ -346,7 +346,7 @@ impl Builder<'_> {
                             size: style.font_size,
                             style: index,
                             letter_spacing: style.letter_spacing,
-                            language: style.text_spacing().language,
+                            language: style.shaping_language(),
                             inline_box: None,
                             vertical_align: crate::text::VerticalAlign::default(),
                             edges: [0.0; 2],

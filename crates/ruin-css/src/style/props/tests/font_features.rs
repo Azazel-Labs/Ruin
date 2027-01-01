@@ -142,13 +142,14 @@ fn font_variant_and_font_shorthands_expand_and_reset() {
     let font = parse_str("font", "small-caps bold 16px serif").unwrap();
     assert!(font.contains(&Decl::FontVariantCaps(FontVariantCaps::SMALL)));
     assert!(font.contains(&Decl::FontFeatureSettings(None)));
+    assert!(font.contains(&Decl::FontLanguageOverride(None)));
     assert!(font.contains(&Decl::FontKerning(FontKerning::Auto)));
     for reset in normal.iter().filter(|d| !matches!(d, Decl::FontVariantCaps(_))) {
         assert!(font.contains(reset));
     }
     assert!(parse_str("font", "small-caps small-caps 16px serif").is_err());
     assert_eq!(parse_str("font-variant", "inherit").unwrap().len(), 6);
-    assert_eq!(parse_str("font", "inherit").unwrap().len(), 16);
+    assert_eq!(parse_str("font", "inherit").unwrap().len(), 17);
 }
 
 #[test]
@@ -200,5 +201,19 @@ fn invalid_alternates_and_settings_have_spanned_diagnostics() {
     for diagnostic in diagnostics {
         assert!(!diagnostic.code.is_empty());
         assert!(diagnostic.span.end > diagnostic.span.start);
+    }
+}
+
+#[test]
+fn language_system_tags_are_case_sensitive_and_padded() {
+    let read = |v| parse_str("font-language-override", v);
+    for (css, tag) in [(r#""TRK""#, *b"TRK "), ("'ZHS '", *b"ZHS "), (r#"'\55 RD'"#, *b"URD ")] {
+        assert_eq!(read(css).unwrap(), [Decl::FontLanguageOverride(Some(tag))]);
+    }
+    for css in ["normal", "''", "'trk'", "'abcde'"] {
+        assert_eq!(read(css).unwrap(), [Decl::FontLanguageOverride(None)]);
+    }
+    for css in ["TRK", "123", "normal 'TRK'", "'TRK' 'SRB'"] {
+        assert!(read(css).is_err(), "{css}");
     }
 }

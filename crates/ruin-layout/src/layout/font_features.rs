@@ -66,7 +66,10 @@ pub fn font_features(style: &ComputedStyle, engine: &TextEngine, font: FontId) -
         settings.push((*b"hist", 1));
     }
     settings.extend(style.font_details().alternate_features(face.family));
-    if style.letter_spacing != 0.0 {
+    let spacing = style.text_spacing();
+    let inter_character = spacing.justify == TextJustify::InterCharacter
+        && (style.text_align == TextAlign::Justify || spacing.align_last == TextAlignLast::Justify);
+    if style.letter_spacing != 0.0 || inter_character {
         for (tag, by_itself) in [(*b"liga", true), (*b"clig", true), (*b"dlig", false), (*b"hlig", false)] {
             if by_itself && face.ligates || settings.iter().any(|(t, v)| *t == tag && *v != 0) {
                 settings.push((tag, 0));

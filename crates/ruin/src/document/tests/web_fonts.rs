@@ -12,6 +12,43 @@ fn width(doc: &Document, id: &str) -> f32 {
 }
 
 #[test]
+fn a_broken_woff_leaves_the_next_source_and_a_valid_one_takes_precedence() {
+    let html = r#"<html><head><style>
+        @font-face { font-family: First; src: url(first.woff) format('woff'), url(second.ttf) }
+        span { display: inline-block; font: 20px First }
+    </style></head><body><span id="text">Face</span></body></html>"#;
+    let mut doc = Document::from_html("woff.html", html);
+    doc.update(viewport());
+    assert_eq!(doc.wanted_fonts(), ["first.woff"]);
+    let mut read = Vec::new();
+    doc.load_fonts_with(|url| {
+        read.push(url.to_owned());
+        Ok(if url == "first.woff" {
+            b"wOFF".to_vec()
+        } else {
+            AHEM.to_vec()
+        })
+    });
+    assert_eq!(read, ["first.woff", "second.ttf"]);
+    step(&mut doc, |_| {});
+    assert_eq!(width(&doc, "text"), 80.0);
+    let mut first = Document::from_html("woff.html", html);
+    first.update(viewport());
+    first
+        .load_font("first.woff", include_bytes!("../../../fonts/InterSubset.woff"))
+        .unwrap();
+    assert!(first.wanted_fonts().is_empty());
+    step(&mut first, |_| {});
+    assert!(width(&first, "text") < 80.0);
+    let mut original = Document::from_html("woff.html", html);
+    original
+        .load_font("first.woff", include_bytes!("../../../fonts/InterSubset.ttf"))
+        .unwrap();
+    original.update(viewport());
+    assert_eq!(width(&first, "text"), width(&original, "text"));
+}
+
+#[test]
 fn a_font_face_draws_its_familys_text_from_the_first_file_that_loads() {
     let html = r#"<html><head><style>
         @font-face { font-family: Box; src: url(gone.woff2) format("woff2"), url("fonts/ahem.ttf") }
@@ -234,4 +271,65 @@ fn a_font_face_none_of_whose_files_loads_is_an_error() {
     assert!(says("`Junk`", "not a font file"), "{messages:?}");
     assert!(doc.wanted_fonts().is_empty(), "each tried once");
     step(&mut doc, |_| {});
+}
+
+#[test]
+fn the_first_font_covering_space_sets_the_ex_and_line_height() {
+    let html = r#"<style>
+        @font-face { font-family: Part; src:url(part.ttf); unicode-range:U+0042; ascent-override: 200% }
+        @font-face { font-family: Full; src:url(full.woff) }
+        div { font: 24px Full; width:10ex }
+        #mixed { font-family: Part, Full }
+    </style><div id="mixed">A</div><div id="plain">A</div>"#;
+    let mut doc = Document::from_html("metrics.html", html);
+    doc.load_fonts_with(|src| {
+        Ok(if src == "part.ttf" {
+            AHEM.to_vec()
+        } else {
+            include_bytes!("../../../fonts/InterSubset.woff").to_vec()
+        })
+    });
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    step(&mut doc, |_| {});
+    let size = |id| {
+        let node = doc.element_by_id(id).unwrap();
+        let r = doc.current().unwrap().layout.box_of(node).unwrap().rect;
+        (r.w, r.h)
+    };
+    assert_eq!(size("mixed"), size("plain"));
+}
+
+#[test]
+fn inline_boxes_keep_their_fraction_of_the_line_when_text_moves() {
+    let mut doc = Document::from_html(
+        "inline.html",
+        r#"<style>
+        body { margin: 0 }
+        span { display: inline-block; font: 16px sans-serif }
+    </style><div><span id="before"></span>i<span id="after">A</span></div>"#,
+    );
+    let before = doc.element_by_id("before").unwrap();
+    let after = doc.element_by_id("after").unwrap();
+    for x in [12.25, 13.75, 12.0, 12.5, 12.25] {
+        step(&mut doc, |doc| {
+            doc.set_attr(before, "style", Some(&format!("width:{x}px")))
+        });
+        let frame = doc.current().unwrap();
+        let list = &frame.display_list;
+        let (origin, g) = list
+            .cmds
+            .iter()
+            .rev()
+            .find_map(|c| match c {
+                Cmd::Glyphs { origin, glyphs, .. } if glyphs.start < glyphs.end => {
+                    Some((*origin, list.glyphs[glyphs.start as usize]))
+                }
+                _ => None,
+            })
+            .unwrap();
+        let left = frame.layout.box_of(after).unwrap().rect.x;
+        assert!(left > x);
+        assert_eq!(origin[0].fract(), 0.0);
+        assert_eq!(origin[0] + g.x, left);
+    }
 }

@@ -1,12 +1,14 @@
-//! Font files as the shaper reads them: TrueType and OpenType as they are, WOFF2 decompressed and its tables
+//! Font files as the shaper reads them: TrueType and OpenType as they are, WOFF unpacked, WOFF2 decompressed and its tables
 //! rebuilt (<https://www.w3.org/TR/WOFF2/>).
 
 use ruin_css::sort::Sort as _;
 use std::borrow::Cow;
 use std::io::Read;
 
+mod woff1;
+
 /// A font file's TrueType or OpenType bytes: `bytes` themselves for a `.ttf`, `.otf` or `.ttc`, decoded for a
-/// WOFF2 file. Why not, for anything else (WOFF 1 included) or a broken WOFF2 file.
+/// WOFF or WOFF2 file. Returns an error for other formats and broken web fonts.
 pub fn font_file(bytes: &[u8]) -> Result<Cow<'_, [u8]>, String> {
     match bytes.get(..4) {
         Some([0, 1, 0, 0] | b"OTTO" | b"true" | b"ttcf") => Ok(Cow::Borrowed(bytes)),
@@ -15,12 +17,14 @@ pub fn font_file(bytes: &[u8]) -> Result<Cow<'_, [u8]>, String> {
             Some(Err(why)) => Err(format!("a broken WOFF2 file: {why}")),
             None => Err("a broken WOFF2 file".to_string()),
         },
-        Some(b"wOFF") => Err("WOFF 1 files aren't read: use WOFF2, TrueType or OpenType".to_string()),
-        _ => Err("not a font file (TrueType, OpenType or WOFF2)".to_string()),
+        Some(b"wOFF") => woff1::decode(bytes)
+            .map(Cow::Owned)
+            .ok_or_else(|| "a broken WOFF 1 file".to_string()),
+        _ => Err("not a font file (TrueType, OpenType, WOFF or WOFF2)".to_string()),
     }
 }
 
-/// The most a WOFF2 file may decompress to: far more than any real font, so a hostile file can't take the
+/// The most a web font may decompress to: far more than any real font, so a hostile file can't take the
 /// memory.
 const MOST_BYTES: usize = 256 << 20;
 
@@ -129,6 +133,9 @@ fn decode(file: &[u8]) -> Option<Result<Vec<u8>, &'static str>> {
         return Some(Err("it isn't as long as it says"));
     }
     let count = r.u16()?;
+    if count == 0 || count > u16::MAX / 16 {
+        return None;
+    }
     r.u16()?;
     let _sfnt_size = r.u32()?;
     let compressed = r.u32()? as usize;
@@ -488,17 +495,21 @@ fn hmtx(t: &[u8], metrics: u16, x_mins: &[i16]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// An sfnt of `tables`, sorted by tag, each on four bytes, with their checksums and head's adjustment.
-fn sfnt(flavor: u32, mut tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
-    tables.order_by_key(|t| t.0);
-    let n = tables.len() as u16;
-    let pow = if n == 0 { 0 } else { 15 - n.leading_zeros() as u16 };
+/// The sfnt offset table. Both web formats omit these search fields.
+fn sfnt_header(out: &mut Vec<u8>, flavor: u32, n: u16) {
+    let pow = 15 - n.leading_zeros() as u16;
     let range = (1u16 << pow) * 16;
-    let mut out = Vec::new();
     out.extend_from_slice(&flavor.to_be_bytes());
     for v in [n, range, pow, n * 16 - range] {
         out.extend_from_slice(&v.to_be_bytes());
     }
+}
+
+/// An sfnt of `tables`, sorted by tag, each on four bytes, with their checksums and head's adjustment.
+fn sfnt(flavor: u32, mut tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
+    tables.order_by_key(|t| t.0);
+    let mut out = Vec::new();
+    sfnt_header(&mut out, flavor, tables.len() as u16);
     let mut offset = 12 + 16 * tables.len();
     for (tag, bytes) in &tables {
         out.extend_from_slice(tag);

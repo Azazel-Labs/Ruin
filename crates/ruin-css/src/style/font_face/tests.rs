@@ -34,9 +34,9 @@ fn a_font_face_names_its_family_files_weights_style_and_characters() {
         [
             FontSource::Local("Grand Hotel".into()),
             FontSource::Url("fonts/grand.woff2".into()),
+            FontSource::Url("fonts/grand.woff".into()),
             FontSource::Url("fonts/grand.ttf".into()),
-        ],
-        "WOFF 1 isn't read, so it's left out as a browser leaves out a format it can't"
+        ]
     );
     assert_eq!(f.weight, Some((300, 700)));
     assert_eq!(f.style, FaceStyle::Oblique(10.0, 10.0));
@@ -141,7 +141,7 @@ fn a_font_face_without_a_family_or_a_readable_file_is_reported_and_dropped() {
     for css in [
         "@font-face { src: url(a.ttf) }",
         "@font-face { font-family: a }",
-        "@font-face { font-family: a; src: url(a.woff) format(woff), url(a.svg) format(svg) }",
+        "@font-face { font-family: a; src: url(a.eot) format(embedded-opentype), url(a.svg) format(svg) }",
         "@font-face { font-family: serif; src: url(a.ttf) }",
     ] {
         let (f, diags) = faces(css);
@@ -176,6 +176,13 @@ fn font_faces_keep_their_media() {
     let (f, diags) = faces("@media (min-width: 500px) { @font-face { font-family: a; src: url(a.ttf) } }");
     assert!(diags.is_empty(), "{diags:?}");
     assert!(f[0].media.is_some());
+    let (f, diags) = faces(
+        "@media not all { @media all { @font-face { font-family: a; src:url(a.ttf) } } }
+        @media not all, all { @font-face { font-family: b; src:url(b.ttf) } }",
+    );
+    assert!(diags.is_empty());
+    assert_eq!(f.len(), 1);
+    assert_eq!(&*f[0].family, "b");
 }
 
 #[test]

@@ -286,6 +286,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::TimelineTriggerActiveEnd(v) => s.set_timelines(|t| t.triggers.active_end = v.clone()),
         Decl::Transform(v) => s.transform = v.clone(),
         Decl::FontFeatureSettings(v) => s.set_font_details(|d| d.features = v.clone()),
+        Decl::FontLanguageOverride(v) => s.set_font_details(|d| d.language_override = *v),
         Decl::FontKerning(v) => s.font_kerning = *v,
         Decl::FontVariantLigatures(v) => s.font_variant_ligatures = *v,
         Decl::FontVariantCaps(v) => s.font_variant_caps = *v,

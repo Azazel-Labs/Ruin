@@ -1,0 +1,1 @@
+Ruin reads WOFF 1 fonts, including `@font-face` sources marked with `format("woff")`. A damaged file leaves the next source in the list available. Use `font-language-override` to select the OpenType shapes for a language in HTML or SVG without changing the element's language.
