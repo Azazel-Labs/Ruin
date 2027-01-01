@@ -188,11 +188,11 @@ struct Slot {
 /// What a widget's container is building.
 struct Open {
     slot: u32,
-    /// The next of last frame's widgets in the container not yet matched or passed.
-    cursor: usize,
+    /// The next of last frame's widgets not yet matched or passed, in the same units as `Slot::index`.
+    cursor: u32,
     /// The element of the widget placed last: the next goes after it.
     last: Option<NodeId>,
-    /// Children that still match, followed by the new order of just the changed tail.
+    /// How many children still match. The new order of the rest is in `next`.
     prefix: u32,
     next: Kids,
     /// What ids in it are made from.
@@ -708,7 +708,7 @@ impl Context {
 
     /// Ends the container being built: last frame's widgets in it that weren't built this frame are removed.
     fn close(&mut self, doc: &mut Document) {
-        let o = self.stack.pop().expect("a container is open");
+        let mut o = self.stack.pop().expect("a container is open");
         let prefix = o.prefix as usize;
         let children = &mut self.slots[o.slot as usize].children;
         if o.next.is_empty() && prefix == children.len() {
@@ -725,7 +725,14 @@ impl Context {
         }
         // A clipped list often adds or drops just one row before its final spacer. Keep the
         // matching rows and the allocation they are already in.
-        if prefix != 0 {
+        if prefix != 0
+            && let (Kids::In(..), Kids::Many(tail)) = (&old, &mut o.next)
+        {
+            // A previously short list grew a long tail. The tail already has storage.
+            tail.extend_from_slice(&old[..prefix]);
+            tail.rotate_right(prefix);
+            self.slots[o.slot as usize].children = o.next;
+        } else if prefix != 0 {
             match &mut old {
                 Kids::Many(v) => v.truncate(prefix),
                 Kids::In(n, _) => *n = prefix as u8,
@@ -805,12 +812,12 @@ impl Context {
         let parent = o.slot;
         let old = &self.slots[parent as usize].children;
         if o.next.is_empty()
-            && let Some(&s) = old.get(o.cursor)
+            && let Some(&s) = old.get(o.cursor as usize)
             && self.slots[s as usize].id == id
             && self.slots[s as usize].kind == kind
         {
             o.cursor += 1;
-            o.prefix = o.cursor as u32;
+            o.prefix = o.cursor;
             return s;
         }
         let mut tries = 0u64;
@@ -839,7 +846,7 @@ impl Context {
         let body = self.slots[parent as usize].body.expect("a container has a body");
         let s = match found {
             Some(s) => {
-                let j = self.slots[s as usize].index as usize;
+                let j = self.slots[s as usize].index;
                 if j >= o.cursor {
                     // Last frame's widgets before it are passed: removed at the end, or moved here if they come.
                     o.cursor = j + 1;

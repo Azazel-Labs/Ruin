@@ -231,7 +231,9 @@ fn stable_children_keep_their_list_until_the_order_changes() {
     assert_eq!(cx.slots[ROOT as usize].children.as_ptr(), list);
     assert_eq!(row(&mut doc, &mut cx, &keys[..3]), first[..3]);
     assert!(row(&mut doc, &mut cx, &[]).is_empty());
-    row(&mut doc, &mut cx, &keys);
+    let short = row(&mut doc, &mut cx, &keys[..2]);
+    assert_eq!(row(&mut doc, &mut cx, &keys)[..2], short);
+    assert!(cx.pool.is_empty(), "the new tail became the child list");
 }
 
 #[test]
