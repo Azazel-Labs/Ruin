@@ -229,7 +229,11 @@ impl Compiler<'_> {
 }
 
 fn empty(parts: &[Part]) -> bool {
-    parts
-        .iter()
-        .all(|p| matches!(p, Part::Slot { body, .. } if empty(body)))
+    // A forwarded slot can disappear after the wrapper's children were
+    // collected. Its surrounding indentation still isn't slot content.
+    parts.iter().all(|part| match part {
+        Part::Slot { body, .. } => empty(body),
+        Part::Node(spec) => matches!(&spec.kind, NodeKind::Text(text) if text.trim().is_empty()),
+        _ => false,
+    })
 }
