@@ -139,6 +139,46 @@ pub fn rebuild(
     })
 }
 
+/// The two command buffers take turns. Once the previous build says how many commands
+/// to expect, reserve one growth margin. Use half before topping it up so a growing
+/// page can add a few commands without reallocating the buffer every frame.
+fn command_room(cmds: &mut Vec<Cmd>, made: usize, added: usize) {
+    let target = with_spare::<Cmd>(made);
+    // When a page fills in (a virtual list's first rows, for example) the new
+    // boxes and texts alone may need that margin. Keep the usual room beyond it.
+    if added > target - made {
+        room(cmds, target);
+    } else {
+        cmds.clear();
+        if cmds.capacity() < made.midpoint(target) {
+            cmds.reserve_exact(target);
+        }
+    }
+}
+
+#[test]
+fn a_rebuild_reserves_one_margin_and_a_growing_page_keeps_it() {
+    let mut cmds = Vec::new();
+    let made = 500;
+    for _ in 0..3 {
+        command_room(&mut cmds, made, 0);
+        assert_eq!(cmds.capacity(), with_spare::<Cmd>(made));
+        cmds.resize(made, Cmd::PopClip);
+    }
+    let mut growths = 0;
+    for n in made..made + 200 {
+        let old = cmds.capacity();
+        command_room(&mut cmds, n, 1);
+        growths += usize::from(old != cmds.capacity());
+        assert!(cmds.capacity() >= n.midpoint(with_spare::<Cmd>(n)));
+        cmds.resize(n + 1, Cmd::PopClip);
+    }
+    assert!(growths < 10, "{growths} allocations while growing by 200");
+    let mut filling = Vec::new();
+    command_room(&mut filling, 9, 150);
+    assert!(filling.capacity() > with_spare::<Cmd>(9));
+}
+
 #[allow(clippy::too_many_arguments)]
 fn rebuild_here(
     list: &mut DisplayList,
@@ -164,11 +204,13 @@ fn rebuild_here(
     // border, or a group's push and pop) and one per text: room made once, not grown into by copying, and what a
     // first build leaves unused given back after (see [`fit`]).
     let made = prev.cmds.len();
-    let want = match made {
-        0 => 2 * layout.boxes.len() + layout.texts.len(),
-        made => with_spare::<Cmd>(made),
-    };
-    room(&mut cmds, want);
+    if made == 0 {
+        room(&mut cmds, 2 * layout.boxes.len() + layout.texts.len());
+    } else {
+        let added = layout.boxes.len().saturating_sub(index_now.boxes.len())
+            + layout.texts.len().saturating_sub(index_now.texts.len());
+        command_room(&mut cmds, made, added);
+    }
     let mut glyphs = std::mem::replace(&mut prev.glyphs, std::mem::take(&mut list.glyphs));
     glyphs.clear();
     // About as many glyphs as the last build drew, or for a first, as many as the texts have: on a page that culls
