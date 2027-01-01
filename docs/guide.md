@@ -238,7 +238,9 @@ fails (`--labels` lists what's held). `node scripts/web-draws.mjs` opens a few s
 canvas shows nothing or a file it names doesn't load, with `--webgl` drawing with WebGL 2: CI runs it both ways on every push, and Pages opens one sample before it publishes the playground. The playground
 runs Ruin as a game or an app would: one page kept between frames and brought up to date with what changed,
 drawn by the GPU renderer with WebGPU where the browser has it, else with WebGL 2, else on the CPU, in a worker that
-owns the canvas (see below). It takes WebGL 2 only where that's the quicker one: with a graphics card behind it, and not
+owns the canvas (see below). In Firefox on Windows and macOS the playground runs WebGPU in the page by default.
+This avoids [older frames flashing back](https://bugzilla.mozilla.org/show_bug.cgi?id=2091844) when the browser
+repaints around a worker's canvas. Add `?worker` to compare. It takes WebGL 2 only where that's the quicker one: with a graphics card behind it, and not
 on Windows, where browsers put it through Direct3D 11, whose compiler takes minutes over Ruin's shaders. Add
 `?renderer=webgpu`, `webgl2` or `cpu` to the address to choose one yourself. Until its first frame the pane shows the WebAssembly's download, with its size. The CPU draws
 from then on while the browser compiles the shaders in the background, which takes seconds to half a minute the

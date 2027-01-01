@@ -164,7 +164,7 @@ const holdShaders = () => {
 
 const failures = [];
 // A tab with the page above in the playground, and what a person does there.
-async function open(whole, port, name, { phone, query = "" }) {
+async function open(whole, port, name, { phone, query = "", firefox = false }) {
   const { targetId } = await whole.call("Target.createTarget", { url: "about:blank" });
   const page = await devtools(`ws://127.0.0.1:${port}/devtools/page/${targetId}`);
   const { call, evaluate, errors } = page;
@@ -172,6 +172,9 @@ async function open(whole, port, name, { phone, query = "" }) {
   await call("Page.enable");
   await call("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
   await call("Emulation.setFocusEmulationEnabled", { enabled: true });
+  if (firefox) await call("Emulation.setUserAgentOverride", {
+    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+  });
   if (phone) {
     await call("Emulation.setDeviceMetricsOverride", { width: 390, height: 700, deviceScaleFactor: 1, mobile: true });
     await call("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
@@ -402,6 +405,42 @@ async function byFinger(p) {
   });
 }
 
+// Chrome can check which canvas the playground gives Firefox, and what stays on it after the click.
+// Only Firefox itself can reproduce the compositor flashing an old frame of a worker's canvas.
+async function choices(p) {
+  await p.check("the Firefox WebGPU path keeps the chosen size on screen between clicks", async () => {
+    if (await p.evaluate('ruin.mode !== "main thread"')) throw new Error("WebGPU drew into a worker's canvas");
+    if (across) {
+      await p.evaluate("letCompile()");
+      await p.until("the GPU didn't take over", secs * 1000, ON_GPU);
+    }
+    const html = `<style>body{margin:0;background:white}div{position:absolute;left:20px;top:80px;display:flex;gap:8px}
+      select{height:22px;font-size:14px}</style>
+      <div><select id="size"><option>Small</option><option>Medium</option><option selected>Large</option></select>
+      <select multiple><option>Cheese</option><option>Basil</option></select></div>`;
+    await p.evaluate(`markup = ${JSON.stringify(html)}; syncRuin(); void 0`);
+    const box = 'accessLayer.querySelector("[role=combobox]")';
+    await p.until("the size menu didn't load", 5000, `${box}?.textContent === "Large"`);
+    // Look for the blue highlight under the control in the browser's picture. Copying a WebGPU canvas
+    // after the frame was presented can give transparent pixels even when the menu is visible.
+    const [x, top] = await p.evaluate("(() => { const r = view.getBoundingClientRect(); return [r.x, r.y]; })()");
+    const clip = { x: x + 24, y: top + 110, width: 1, height: 44, scale: 1 };
+    const strip = async () => (await p.call("Page.captureScreenshot", { clip })).data;
+    const closed = await strip();
+    for (const [size, y] of [["Small", 114], ["Medium", 132], ["Small", 114], ["Medium", 132]]) {
+      await p.press([46, 90]);
+      await p.until("the menu didn't open", 5000, `${box}.getAttribute("aria-expanded") === "true"`);
+      if (await strip() === closed) throw new Error("the open menu isn't visible");
+      await p.press([46, y]);
+      await p.until("the choice didn't stick", 5000,
+        `${box}.getAttribute("aria-expanded") === "false" && ${box}.textContent === "${size}"`);
+      for (let i = 0; i < 6; i++) {
+        if (await strip() !== closed) throw new Error(`the menu is visible after picking ${size}, sample ${i}`);
+      }
+    }
+  });
+}
+
 async function byMouse(p) {
   await p.check("a click presses a button", async () => {
     await p.press(GO);
@@ -606,7 +645,9 @@ try {
   }
   const [port, browserPath] = fs.readFileSync(portFile, "utf8").trim().split("\n");
   whole = await devtools(`ws://127.0.0.1:${port}${browserPath}`);
+  const menu = ["a window with Firefox's user agent", { phone: false, firefox: true, query: "&renderer=webgpu" }, choices];
   for (const [name, how, what] of across ? [
+    menu,
     ["a phone", { phone: true, query: "&main-thread" }, heldAcross],
     ["a phone", { phone: true, query: "&main-thread" }, typedAcross],
     ["a window", { phone: false, query: "&main-thread" }, heldAcross],
@@ -614,6 +655,7 @@ try {
     ["a phone, on the GPU", { phone: true }, putAwayOnGpu],
     ["a phone, on the GPU, with Ruin in the page", { phone: true, query: "&main-thread" }, putAwayOnGpu],
   ] : [
+    menu,
     ["a phone", { phone: true }, byFinger],
     ["a phone, with Ruin in the page", { phone: true, query: "&main-thread" }, byFinger],
     ["a window", { phone: false }, byMouse],

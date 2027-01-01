@@ -611,8 +611,17 @@ const send = (message) => ruin?.send(message);
 
 // Whether this browser can run Ruin in a worker that draws on this page's canvas.
 function workerCanDraw() {
-  if (new URLSearchParams(location.search).has("main-thread")) return false;
+  const query = new URLSearchParams(location.search);
+  if (query.has("main-thread")) return false;
   if (typeof OffscreenCanvas === "undefined" || !("transferControlToOffscreen" in HTMLCanvasElement.prototype)) return false;
+  // DEBT(until Mozilla fixes bugs 2091844 and 2104304): Firefox can show an older WebGPU frame from a
+  // worker when the page around it repaints. Keep the canvas in the page on Windows and macOS, where
+  // we've seen delayed draws or stale frames. ?worker lets us check the workaround against the original.
+  const webgpu = FORCED ? FORCED === "webgpu" : !!navigator.gpu;
+  if (webgpu && !query.has("worker") && /\b(Windows|Macintosh)\b.*\bFirefox\//.test(navigator.userAgent)) {
+    fallbackNote = "Firefox can show an older frame of a worker's WebGPU canvas.";
+    return false;
+  }
   // Module workers: a browser that has them reads the options' `type`.
   let modules = false;
   try {
