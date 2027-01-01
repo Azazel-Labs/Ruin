@@ -55,7 +55,7 @@ jobs:
       - id: key
         run: echo "of=$({ xargs git ls-files -s -- <<< "$PARTS"; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
       - id: kept
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: site
           key: pages-playground-${{ steps.key.outputs.of }}
@@ -145,7 +145,7 @@ jobs:
             echo "version=$(if [ -n "$TAG" ]; then echo "${TAG#v}"; else git rev-parse --short=9 HEAD; fi)"
           } >> "$GITHUB_OUTPUT"
       - id: kept
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ${{ matrix.to }}
           key: pages-film-${{ matrix.of }}-${{ steps.key.outputs.of }}
@@ -210,7 +210,7 @@ jobs:
       - id: key
         run: echo "of=$({ xargs git ls-files -s -- <<< "$PARTS"; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
       - id: kept
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: site/cloud-phone
           key: pages-cloud-phone-${{ steps.key.outputs.of }}
@@ -249,7 +249,7 @@ jobs:
       - id: key
         run: echo "of=$({ xargs git ls-files -s -- <<< "$PARTS"; git hash-object .github/workflows/pages.yml; } | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
       - id: kept
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: site/conform
           key: pages-standards-${{ steps.key.outputs.of }}
