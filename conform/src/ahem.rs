@@ -37,15 +37,18 @@ fn is_ahem(engine: &mut dyn GlyphSource, font: FontId) -> bool {
 }
 
 /// `list` with Ahem's letters as boxes of whole pixels: a pixel is theirs when its center is. Those that are blurred,
-/// slanted, outlined, turned or scaled stay as they are.
+/// slanted, outlined, scaled or turned off the pixel axes stay as they are.
 pub fn whole(list: &DisplayList, engine: &mut dyn GlyphSource) -> DisplayList {
     let mut list = list.clone();
-    // How far what's drawn is moved by the transforms around it, while they only move it.
+    // The offset from the page's pixel grid, in the glyph's axes. A vertical line turns a quarter turn,
+    // so take the offset back through that turn before rounding the edges of its letters.
     let mut moved = vec![Some([0.0, 0.0])];
     for cmd in &mut list.cmds {
         match cmd {
             Cmd::PushTransform(t) => moved.push(match (moved.last(), *t) {
                 (Some(Some([x, y])), [1.0, 0.0, 0.0, 1.0, dx, dy]) => Some([x + dx, y + dy]),
+                (Some(Some([x, y])), [0.0, 1.0, -1.0, 0.0, dx, dy]) => Some([y + dy, -(x + dx)]),
+                (Some(Some([x, y])), [0.0, -1.0, 1.0, 0.0, dx, dy]) => Some([-(y + dy), x + dx]),
                 _ => None,
             }),
             Cmd::PushProjection(_) => moved.push(None),
@@ -106,6 +109,28 @@ mod tests {
     use ruin::{Document, FaceInfo};
 
     use super::*;
+
+    #[test]
+    fn an_x_in_a_vertical_line_matches_a_whole_square() {
+        let font = crate::ahem(&crate::home()).unwrap();
+        let draw = |css: &str, text: &str| {
+            let html = format!(
+                "<style>body{{margin:0;height:32px}}div{{position:absolute;left:0;top:0;
+                 width:16px;height:16px;font:16px/1 Ahem;color:black;{css}}}</style><div>{text}</div>"
+            );
+            let mut doc = Document::from_html("t", &html);
+            doc.add_font("Ahem", font.clone(), FaceInfo::default());
+            let frame = doc.frame(crate::VIEWPORT);
+            let list = whole(&frame.display_list, doc.engine_mut());
+            ruin::paint::cpu::render(&list, doc.engine_mut())
+        };
+        let square = draw("margin:1px 0 0 0;background:black", "");
+        for mode in ["vertical-rl", "vertical-lr", "sideways-lr"] {
+            let css = format!("writing-mode:{mode};top:1px");
+            let actual = draw(&css, "X");
+            assert!(actual == square, "{mode}");
+        }
+    }
 
     #[test]
     fn letters_cover_whole_pixels() {
