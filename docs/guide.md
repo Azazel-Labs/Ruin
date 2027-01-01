@@ -413,7 +413,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **Markup:** an HTML-shaped document with lowercase tags, closed elements and quoted attributes. It's stricter than
   HTML so that a mistake is reported where it is. End tags HTML lets a page leave out (`li`, `option`, `p`, `dt`,
   `dd`, `tr`, `td`, `th`) are read as HTML reads them, so `<li>a<li>b` is two items, with a warning. Block containers (`div`, `section`, `header`, `nav`, `main`, …),
-  text (`p`, `pre`, `h1`–`h6`, `span`, `b`, `i`, `code`, `a`, `br`, …), lists, tables, `button`, `input`, `canvas` (where your engine
+  text (`p`, `pre`, `h1`–`h6`, `span`, `b`, `i`, `code`, `a`, `br`, `wbr`, …), lists, tables, `button`, `input`, `canvas` (where your engine
   draws, see below), `<style>`, `<link rel="stylesheet">` and `style` attributes. An element of the app's own is
   named as a custom element is, with a hyphen in it (`<my-knob steps="5">`): it's taken, with any attribute,
   without a diagnostic, and styled by its tag. `ruin-` names are Ruin's, so `<ruin-knob>` is unknown.
@@ -966,7 +966,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `hyphens: auto` breaks at soft hyphens alone too, as Ruin has no hyphenation dictionaries;
   `line-break: anywhere` breaks between any two characters. Chinese and Japanese text breaks between characters as
   strictly as `line-break` says (`strict`, `normal`, or `loose` for narrow columns; put `lang="ja"` or `lang="zh"` on
-  it), and `word-break: keep-all` breaks Korean at its spaces only. These count toward a box's min- and max-content
+  it), and `word-break: keep-all` breaks Korean at its spaces only. Thai, Lao, Khmer and Burmese, written without
+  spaces between words, break between words by default. Use `word-break: manual` or `keep-all` to choose those
+  breaks yourself with spaces, `<wbr>` or zero-width spaces. These count toward a box's min- and max-content
   widths; see the design for what they leave out.
   Inline elements' padding, borders and margins (room in the line before and after
   their text, sliced where lines break; one with a block in it, as a link around a card, is split around the block, its
@@ -1261,7 +1263,13 @@ For a separate render thread, C hosts record owned `RuinFrame` packets and apply
 
 Its default feature `math` lays out `<math>` and has the font it's drawn in, STIX Two Math, built in (400 KB). Leave it
 out (`default-features = false`, with the other defaults named, or `--no-default-features --features
-api,threads,screen,settings` for the C library) and you ship neither; a page with a formula says so in a diagnostic.
+api,threads,screen,settings,word-breaks` for the C library) and you ship neither; a page with a formula says so in a
+diagnostic.
+
+Its default feature `word-breaks` ends lines of Thai, Lao, Khmer and Burmese between words, which these languages write no
+spaces between. What finds the words is about 160 KB; leave it out the same way for a page that never has them. The playground and
+`ruin-web` are built without it. Text in these languages then breaks at its spaces, and says so in a diagnostic; put `<wbr>`
+between words to say where it may.
 
 Two more defaults are for an app that ships every page and picture it shows: `jpeg` reads JPEG images, and `lottie` plays
 Lottie animations. Leave out the one your pages don't use and what you ship is smaller. An image or an animation that needs

@@ -466,7 +466,7 @@ mod computed_text_spacing {
     wire! {
         enum WhiteSpaceCollapse { Collapse, Discard, Preserve, PreserveBreaks, PreserveSpaces, BreakSpaces }
         enum OverflowWrap { Normal, BreakWord, Anywhere }
-        enum WordBreak { Normal, BreakAll, BreakWord, KeepAll }
+        enum WordBreak { Normal, BreakAll, BreakWord, KeepAll, Manual }
         enum TextAlignLast { Auto, Start, End, Left, Right, Center, Justify }
         enum TextJustify { Auto, None, InterWord, InterCharacter }
         enum TextWrapStyle { Auto, Balance, Pretty, Stable }

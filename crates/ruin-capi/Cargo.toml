@@ -16,7 +16,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 [features]
 # What a desktop game wants. `--no-default-features` leaves all of it out: name what you keep. For a platform where Ruin may
 # start no threads and ask the system nothing about its screens or its user, that's `--no-default-features --features api`.
-default = ["api", "math", "screen", "settings", "threads"]
+default = ["api", "math", "screen", "settings", "threads", "word-breaks"]
 # Everything ruin.h declares, but for what's experimental. These five add functions: a library without one of them doesn't
 # have its functions. `cargo xtask wrappers` makes a header and wrappers with only what a library has.
 api = ["bind", "components", "gpu", "im", "jpeg", "lottie", "views3d"]
@@ -37,6 +37,8 @@ jpeg = ["ruin/jpeg"]
 lottie = ["ruin/lottie"]
 # MathML, with its font built in (400 KB).
 math = ["ruin/math"]
+# Lines of Thai, Lao, Khmer and Burmese break between words, which these scripts write no spaces between (88 KB).
+word-breaks = ["ruin/word-breaks"]
 # `ruin_screen_density_for_window` measures a window's screen, on Windows. Without it, it says it doesn't know.
 screen = ["ruin/screen"]
 # `ruin_document_follow_user_settings` asks the system whether the user wants less motion, more contrast and so on. Without

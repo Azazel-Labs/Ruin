@@ -507,4 +507,4 @@ pub(crate) const WIDGETS: &[Spec] = &[
 pub(crate) use ruin_css::dom::markup::BUILT as TAGS;
 
 /// Elements that hold nothing.
-pub(crate) const VOID: &[&str] = &["br", "hr", "img", "input"];
+pub(crate) const VOID: &[&str] = &["br", "hr", "img", "input", "wbr"];

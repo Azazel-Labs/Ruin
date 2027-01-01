@@ -9,6 +9,50 @@ fn wrapped(width: f32) -> ParagraphParams {
 }
 
 #[test]
+#[cfg(feature = "word-breaks")]
+fn automatic_and_explicit_thai_breaks_agree_on_the_widest_word() {
+    let mut e = TextEngine::new();
+    let width = |e: &mut TextEngine, text: &str, manual: bool| {
+        let mut runs = run(e, text, 32.0);
+        runs[0].spacing.breaking = Breaking::default().manual(manual);
+        let p = e.layout_uncached(text, &runs, &unwrapped()).0;
+        let widest = widest_word(text, &runs, &p).unwrap();
+        let narrowest = e.min_content_width(text, &runs, None, None);
+        assert!((widest - narrowest).abs() < 0.01, "{text}");
+        widest
+    };
+    let normal = width(&mut e, "กรุงเทพคือสวยงาม", false);
+    let marked = "กรุงเทพ\u{200b}คือ\u{200b}สวยงาม";
+    let manual = width(&mut e, marked, true);
+    assert!((normal - manual).abs() < 0.01);
+    assert!((width(&mut e, marked, false) - manual).abs() < 0.01);
+    for term in ["โรงเรียน", "มหาวิทยาลัย", "เชียงใหม่", "โทรศัพท์", "ดอกไม้"]
+    {
+        let automatic = width(&mut e, term, false);
+        let kept = width(&mut e, term, true);
+        assert!((automatic - kept).abs() < 0.01, "{term}: {automatic} {kept}");
+    }
+    assert!(width(&mut e, "กรุง\u{200b}เทพ", false) < width(&mut e, "กรุงเทพ", false));
+}
+
+#[test]
+fn manual_words_have_the_same_minimum_width_as_their_wrapped_lines() {
+    let mut e = TextEngine::new();
+    for text in ["ภาษาไทย", "ภาษา\u{200b}ไทย", "ภาษาไทย abc", "ภาษา ไทย", "中文"]
+    {
+        let mut runs = run(&mut e, text, 20.0);
+        runs[0].spacing.breaking = Breaking::default().manual(true);
+        let p = e.layout_uncached(text, &runs, &unwrapped()).0;
+        let widest = widest_word(text, &runs, &p).unwrap();
+        let narrowest = e.min_content_width(text, &runs, None, None);
+        assert!((widest - narrowest).abs() < 0.01, "{text}: {widest} {narrowest}");
+        if text == "ภาษาไทย" {
+            assert!((widest - p.content_width).abs() < 0.01);
+        }
+    }
+}
+
+#[test]
 fn word_spacing_widens_each_word_separator() {
     let mut e = TextEngine::new();
     let text = "a b c";
@@ -234,6 +278,12 @@ fn the_widest_word_of_plain_text_is_as_wide_as_its_lines_get() {
         "a/b c.d",
         "1,234 apples",
         "no\u{a0}break here",
+        // Their words, with the feature `word-breaks`, and all of it without.
+        "ภาษาไทยเขียนติดกัน",
+        "ພາສາລາວຂຽນຕິດກັນ",
+        "ភាសាខ្មែរសរសេរជាប់គ្នា",
+        "မြန်မာဘာသာစကား",
+        "Ruin ทดสอบ, ok",
     ];
     for text in texts {
         let runs = run(&mut e, text, 20.0);

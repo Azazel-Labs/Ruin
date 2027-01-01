@@ -23,6 +23,8 @@ pub enum WordBreak {
     BreakAll,
     BreakWord,
     KeepAll,
+    /// Like normal, without automatic word detection in Southeast Asian scripts.
+    Manual,
 }
 
 /// `white-space`, as its longhands `white-space-collapse` and `text-wrap-mode` set it (both inherited).

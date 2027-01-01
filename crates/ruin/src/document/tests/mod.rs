@@ -208,6 +208,7 @@ mod views3d;
 mod web_fonts;
 mod wide;
 mod window_drag;
+mod word_breaks;
 mod writing_modes;
 
 fn viewport() -> Viewport {

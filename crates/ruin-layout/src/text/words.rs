@@ -38,7 +38,8 @@ pub fn one_word(text: &[u8], runs: &[TextRun]) -> bool {
 /// min-content width when the runs [break alike](breaks_as_one). None for text partly from right to left, whose words
 /// aren't in order.
 pub fn widest_word(text: &str, runs: &[TextRun], p: &Paragraph) -> Option<f32> {
-    let breaking = LineBreaking::from(runs.first().map(|r| r.spacing.breaking).unwrap_or_default());
+    let rules = runs.first().map(|r| r.spacing.breaking).unwrap_or_default();
+    let breaking = LineBreaking::from(rules);
     let bytes = text.as_bytes();
     if breaking.words != WordBreaking::BreakAll
         && let Some(breaks) = breaks_at_spaces(bytes)
@@ -50,7 +51,16 @@ pub fn widest_word(text: &str, runs: &[TextRun], p: &Paragraph) -> Option<f32> {
             Some(p.content_width)
         };
     }
-    let mut breaks = line_breaks(text, breaking).peekable();
+    // Match the spans that push_spans keeps together.
+    let joins = thai::joins(text, rules);
+    let mut breaks = line_breaks(text, breaking)
+        .filter(|&(at, _)| {
+            joins.binary_search(&at).is_err()
+                && (!rules.is_manual()
+                    || !text[..at].chars().next_back().is_some_and(spacing::unspaced)
+                    || !text[at..].chars().next().is_some_and(spacing::unspaced))
+        })
+        .peekable();
     if breaks.peek().is_none_or(|&(at, _)| at == text.len()) {
         return Some(p.content_width);
     }

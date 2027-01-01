@@ -64,5 +64,6 @@ pub const BUILT: &[&str] = &[
     "tr",
     "u",
     "ul",
+    "wbr",
     "details",
 ];

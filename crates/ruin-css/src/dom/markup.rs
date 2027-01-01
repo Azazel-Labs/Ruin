@@ -21,10 +21,10 @@ pub enum Status {
 }
 
 /// HTML and SVG elements Ruin doesn't support that are spelled like ones it does: not typos of them.
-const NOT_TYPOS: &[&str] = &["dir", "filter", "mpath", "noscript", "tt", "wbr"];
+const NOT_TYPOS: &[&str] = &["dir", "filter", "mpath", "noscript", "tt"];
 
 /// Elements without content or an end tag.
-const VOID: &[&str] = &["br", "col", "hr", "img", "input", "link", "meta"];
+const VOID: &[&str] = &["br", "col", "hr", "img", "input", "link", "meta", "wbr"];
 
 /// Whether elements `tag` never have content (`br`, `img`, `input` and the like), so markup gives them no end tag.
 pub fn is_void(tag: &str) -> bool {

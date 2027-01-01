@@ -18,6 +18,8 @@ categories = ["gui", "game-development"]
 threads = ["dep:rayon-core"]
 # MathML's layout and its font: ruin's feature `math`.
 math = []
+# Lines of Thai, Lao, Khmer and Burmese break between words: ruin's feature `word-breaks`.
+word-breaks = ["glyphux-gpu/words"]
 
 [dependencies]
 ruin-css.workspace = true

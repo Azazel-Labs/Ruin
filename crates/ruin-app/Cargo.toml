@@ -26,7 +26,7 @@ window = ["ruin/window", "ruin/system-clipboard"]
 bindgen = ["uniffi/cli"]
 
 [dependencies]
-ruin = { workspace = true, features = ["bind", "threads", "math", "jpeg", "lottie"] }
+ruin = { workspace = true, features = ["bind", "threads", "math", "word-breaks", "jpeg", "lottie"] }
 uniffi.workspace = true
 
 # UniFFI's macros write the C functions its bindings call, with `unsafe` of their own, so this crate can't forbid it as

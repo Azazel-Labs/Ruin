@@ -201,6 +201,7 @@ fn versions_are_given() {
         ("feature=threads", cfg!(feature = "threads")),
         ("feature=inspector", cfg!(feature = "inspector")),
         ("feature=browser", cfg!(feature = "browser")),
+        ("feature=word-breaks", cfg!(feature = "word-breaks")),
     ] {
         assert_eq!(build.contains(&feature), on, "{build:?}");
     }

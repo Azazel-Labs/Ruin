@@ -13102,6 +13102,10 @@ css/css-text/line-breaking/line-breaking-017.html
 css/css-text/line-breaking/line-breaking-018.html
 css/css-text/line-breaking/line-breaking-021.html
 css/css-text/line-breaking/line-breaking-023.html
+css/css-text/line-breaking/line-breaking-024.html
+css/css-text/line-breaking/line-breaking-025.html
+css/css-text/line-breaking/line-breaking-026.html
+css/css-text/line-breaking/line-breaking-027.html
 css/css-text/line-breaking/line-breaking-atomic-001.html
 css/css-text/line-breaking/line-breaking-atomic-002.html
 css/css-text/line-breaking/line-breaking-atomic-003.html
@@ -13496,6 +13500,8 @@ css/css-text/white-space/break-spaces-newline-015.html
 css/css-text/white-space/break-spaces-newline-016.html
 css/css-text/white-space/break-spaces-tab-003.html
 css/css-text/white-space/break-spaces-tab-004.html
+css/css-text/white-space/break-spaces-tab-005.html
+css/css-text/white-space/break-spaces-tab-006.html
 css/css-text/white-space/break-spaces-with-ideographic-space-001.html
 css/css-text/white-space/break-spaces-with-ideographic-space-002.html
 css/css-text/white-space/break-spaces-with-ideographic-space-003.html
@@ -13857,7 +13863,10 @@ css/css-text/word-break/word-break-min-content-003.html
 css/css-text/word-break/word-break-min-content-004.html
 css/css-text/word-break/word-break-min-content-005.html
 css/css-text/word-break/word-break-min-content-007.html
+css/css-text/word-break/word-break-normal-002.html
+css/css-text/word-break/word-break-normal-003.html
 css/css-text/word-break/word-break-normal-ethiopic.html
+css/css-text/word-break/word-break-normal-th-001.html
 css/css-text/word-space-transform/word-space-transform-020.html
 css/css-text/word-space-transform/word-space-transform-021.html
 css/css-text/word-space-transform/word-space-transform-022.html

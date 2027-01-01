@@ -122,6 +122,38 @@ impl Document {
         }
     }
 
+    /// The first text in the page whose words this build can't find, for lines to break between them, as a warning.
+    #[cfg(not(feature = "word-breaks"))]
+    fn word_diagnostics(&self, styles: &Styles, out: &mut Vec<Diagnostic>) {
+        use crate::style::computed::WordBreak;
+        let spaceless =
+            |c: char| matches!(c, '\u{e00}'..='\u{eff}' | '\u{1000}'..='\u{109f}' | '\u{1780}'..='\u{17ff}');
+        let text = |&n: &NodeId| {
+            self.tree
+                .node(n)
+                .text()
+                .is_some_and(|t| !t.is_ascii() && t.contains(spaceless))
+                && self
+                    .tree
+                    .ancestors(n)
+                    .find_map(|p| styles.get(p))
+                    .is_none_or(|s| !matches!(s.word_break, WordBreak::KeepAll | WordBreak::Manual))
+        };
+        if let Some(n) = self.tree.descendants(self.tree.root()).find(text) {
+            let node = self.tree.node(n);
+            out.push(
+                Diagnostic::warning(
+                    "word-breaks-feature",
+                    node.source.unwrap_or(self.page),
+                    node.span,
+                    "Thai, Lao, Khmer and Burmese write no spaces between words, and lines break between them only with \
+                     ruin's `word-breaks` feature. This build breaks them at spaces and explicit breaks.",
+                )
+                .with_help("build with the `word-breaks` feature, which is on by default, or put `<wbr>` between words"),
+            );
+        }
+    }
+
     /// The elements whose gaps `layout` has no lines in, as the page would have too many, as warnings.
     pub(crate) fn line_diagnostics(&self, layout: &LayoutResult, out: &mut Vec<Diagnostic>) {
         for (n, cells) in layout.without_lines() {
@@ -144,6 +176,8 @@ impl Document {
     pub(crate) fn layout_diagnostics(&self, layouter: &Layouter, styles: &Styles, out: &mut Vec<Diagnostic>) {
         #[cfg(not(feature = "math"))]
         self.math_diagnostics(out);
+        #[cfg(not(feature = "word-breaks"))]
+        self.word_diagnostics(styles, out);
         let layouts = layouter.layouts();
         for &n in layouter.undefined_layouts() {
             if self.tree.get(n).is_none() {

@@ -45,6 +45,7 @@ mod shaping;
 mod standing;
 mod system;
 mod tables;
+mod thai;
 mod trim;
 mod tuned;
 mod woff2;

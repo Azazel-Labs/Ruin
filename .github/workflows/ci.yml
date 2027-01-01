@@ -291,7 +291,7 @@ jobs:
       - name: Build each of ruin's features alone
         run: |
           cargo check -p ruin --no-default-features --locked
-          for feature in threads wgpu wgpu-30 wgpu-30,precompiled winit window window-software gamepads system-clipboard math jpeg lottie screen im bind derive components browser web \
+          for feature in threads wgpu wgpu-30 wgpu-30,precompiled winit window window-software gamepads system-clipboard math word-breaks jpeg lottie screen im bind derive components browser web \
             widgets event-trace inspect cast remote remote,reflector remote,window-software reflector inspector script access tracy tracy-lan linux-console-kms surface terminal cli; do
             echo "-- $feature"
             cargo check -p ruin --no-default-features --features "$feature" --locked
@@ -567,7 +567,7 @@ jobs:
     timeout-minutes: 30
     env:
       CARGO_PROFILE_DEV_OPT_LEVEL: 1
-      FEATURES: ruin/threads,ruin/math,ruin/jpeg,ruin/lottie,ruin/window-software,ruin/im,ruin/widgets
+      FEATURES: ruin/threads,ruin/math,ruin/word-breaks,ruin/jpeg,ruin/lottie,ruin/window-software,ruin/im,ruin/widgets
     steps:
       - uses: actions/checkout@v7
         with:
@@ -1461,7 +1461,7 @@ jobs:
             echo 'The lean C library has a dependency that it should do without'
             exit 1
           fi
-          if grep -E 'ruin feature "(threads|screen|math|reflector|widgets|inspector|event-trace|inspect|remote|web|tracy)"' "$RUNNER_TEMP/lean.txt"; then
+          if grep -E 'ruin feature "(threads|screen|math|word-breaks|reflector|widgets|inspector|event-trace|inspect|remote|web|tracy)"' "$RUNNER_TEMP/lean.txt"; then
             echo 'The lean C library has a feature of Ruin that it should do without'
             exit 1
           fi

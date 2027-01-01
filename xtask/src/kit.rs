@@ -19,8 +19,8 @@ pub(crate) const HELP: &str = "  kit [--to DIR]
       Makes the package that goes with the kit: the static library, and a manifest of what it is. The first form builds
       the library for this computer. The second takes one that's already built, such as a licensed studio's for a
       console: NAME is what the program that links it will ask for. What it was built with is read from the library.
-        --features LIST        features to build with, with commas: emoji, math, screen and threads (none when
-                               not given)
+        --features LIST        features to build with, with commas: emoji, math, screen, settings, threads and
+                               word-breaks (none when not given)
         --system-library NAME  a system library that programs have to link too
         --link-option OPTION   an option that their linker needs
 
@@ -124,7 +124,7 @@ const SHADERS: &[(&str, &str)] = &[
 const FORMAT: u32 = 1;
 
 /// The features to build a package with. The C API's others are for development.
-const FEATURES: [&str; 5] = ["emoji", "math", "screen", "settings", "threads"];
+const FEATURES: [&str; 6] = ["emoji", "math", "screen", "settings", "threads", "word-breaks"];
 
 /// The features that `api` in ruin-capi's Cargo.toml stands for: a kit's header declares the functions of all of them.
 const API: [&str; 7] = ["bind", "components", "gpu", "im", "jpeg", "lottie", "views3d"];

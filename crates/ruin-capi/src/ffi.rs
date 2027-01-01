@@ -450,6 +450,7 @@ pub extern "C" fn ruin_build() -> RuinStr {
         feature!("tracy"),
         feature!("tracy-lan"),
         feature!("views3d"),
+        feature!("word-breaks"),
         "\0",
     ];
     const LEN: usize = {

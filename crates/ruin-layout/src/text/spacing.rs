@@ -34,6 +34,34 @@ pub struct RunSpacing {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Breaking(u8);
 
+impl Breaking {
+    pub(crate) fn manual(self, manual: bool) -> Self {
+        Self(self.0 | u8::from(manual) << 5)
+    }
+
+    pub(super) fn is_manual(self) -> bool {
+        self.0 & 32 != 0
+    }
+
+    pub(crate) fn anywhere(self, anywhere: bool) -> Self {
+        Self(self.0 | u8::from(anywhere) << 6)
+    }
+
+    #[cfg(feature = "word-breaks")]
+    pub(super) fn compounds(self) -> bool {
+        self.0 & (32 | 64) == 0 && LineBreaking::from(self).words == WordBreaking::Normal
+    }
+}
+
+/// Letters and marks in the scripts with automatic word detection. Spaces, explicit
+/// break opportunities and punctuation between runs keep their usual line breaks.
+pub(super) fn unspaced(c: char) -> bool {
+    matches!(c, '\u{e01}'..='\u{e3a}' | '\u{e40}'..='\u{e4e}' | '\u{e81}'..='\u{edf}'
+        | '\u{1780}'..='\u{17d3}' | '\u{17d7}' | '\u{17dc}'..='\u{17dd}'
+        | '\u{1000}'..='\u{103f}' | '\u{1050}'..='\u{108f}' | '\u{109a}'..='\u{109f}'
+        | '\u{a9e0}'..='\u{a9ef}' | '\u{a9fa}'..='\u{a9fe}' | '\u{aa60}'..='\u{aa7f}')
+}
+
 impl From<LineBreaking> for Breaking {
     fn from(b: LineBreaking) -> Breaking {
         let strictness = match b.strictness {
@@ -63,7 +91,7 @@ impl From<Breaking> for LineBreaking {
                 1 => WordBreaking::KeepAll,
                 _ => WordBreaking::BreakAll,
             },
-            chinese_or_japanese: b.0 >> 4 != 0,
+            chinese_or_japanese: b.0 & 16 != 0,
         }
     }
 }
@@ -129,7 +157,8 @@ impl TextEngine {
             spans.push(span);
             return;
         }
-        if r.spacing.word == 0.0 || r.inline_box.is_some() {
+        let manual = r.spacing.breaking.is_manual() && !span.nowrap;
+        if r.inline_box.is_some() || (span.nowrap && r.spacing.word == 0.0) {
             spans.push(span);
             return;
         }
@@ -137,34 +166,41 @@ impl TextEngine {
             spans.push(span);
             return;
         };
+        let joins = thai::joins(t, r.spacing.breaking);
+        if r.spacing.word == 0.0 && !manual && joins.is_empty() {
+            spans.push(span);
+            return;
+        }
+        let mut joined = joins.iter().copied().peekable();
         let [start_edge, end_edge] = span.edges;
         let base = span.letter_spacing;
         let first = spans.len();
         let mut from = r.range.start;
-        let mut separating = None;
+        let mut previous = None;
         for (i, c) in t.char_indices() {
-            let s = separates_words(c);
-            if separating.is_some_and(|was| was != s) {
+            // Protect only the two letters at a join. Adjacent compounds can
+            // still break between their words.
+            let keep =
+                manual && unspaced(c) || joined.next_if_eq(&i).is_some() || joined.peek() == Some(&(i + c.len_utf8()));
+            let part = (r.spacing.word != 0.0 && separates_words(c), keep);
+            if let Some((space, keep)) = previous
+                && (space, keep) != part
+            {
                 let mut piece = span.clone();
                 piece.range = from..r.range.start + i;
                 piece.edges = [0.0; 2];
-                piece.letter_spacing = if separating == Some(true) {
-                    base + r.spacing.word
-                } else {
-                    base
-                };
+                piece.nowrap |= keep;
+                piece.letter_spacing = if space { base + r.spacing.word } else { base };
                 spans.push(piece);
                 from = r.range.start + i;
             }
-            separating = Some(s);
+            previous = Some(part);
         }
         span.range = from..r.range.end;
         span.edges = [0.0; 2];
-        span.letter_spacing = if separating == Some(true) {
-            base + r.spacing.word
-        } else {
-            base
-        };
+        let (space, keep) = previous.unwrap_or_default();
+        span.nowrap |= keep;
+        span.letter_spacing = if space { base + r.spacing.word } else { base };
         spans.push(span);
         spans[first].edges[0] = start_edge;
         spans.last_mut().expect("a span").edges[1] = end_edge;

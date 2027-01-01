@@ -773,7 +773,11 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh("line-break", "text", "auto | loose | normal | strict | anywhere"),
     inh("overflow-wrap", "text", "normal | break-word | anywhere"),
     inh("word-wrap", "text", "normal | break-word | anywhere"),
-    inh("word-break", "text", "normal | keep-all | break-all | break-word"),
+    inh(
+        "word-break",
+        "text",
+        "normal | keep-all | break-all | break-word | manual",
+    ),
     inh("text-shadow", "text", "none | [<color>? <x> <y> <blur>?]#"),
     p("text-overflow", "text", "clip | ellipsis"),
     p(

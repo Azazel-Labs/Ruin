@@ -358,6 +358,16 @@ impl InlineBuilder {
         self.in_word = false;
     }
 
+    /// A `wbr` allows wrapping without adding a space, ending the word for
+    /// capitalization, or starting a new bidi paragraph.
+    pub(crate) fn word_break(&mut self, style: (InlineStyle, f32)) {
+        if !style.0.spacing.nowrap {
+            self.begin(style);
+            self.open();
+            self.text.push(MAY_BREAK);
+        }
+    }
+
     pub(crate) fn line_break(&mut self, style: (InlineStyle, f32)) {
         self.trim_collapsible_tail();
         self.begin(style);

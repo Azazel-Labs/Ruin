@@ -133,6 +133,7 @@ pub const ELEMENTS: &[ElementSpec] = &[
     el("time", "Inline text run"),
     el("label", "Inline text run"),
     el("br", "Line break"),
+    el("wbr", "Optional line break within a word"),
     el("hr", "Horizontal rule"),
     el(
         "button",

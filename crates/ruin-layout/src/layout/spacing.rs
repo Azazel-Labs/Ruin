@@ -75,7 +75,7 @@ pub(crate) fn run_spacing(style: &ComputedStyle) -> crate::text::RunSpacing {
     use crate::text::{LineBreaking, Strictness, WordBreaking};
     let spacing = style.text_spacing();
     crate::text::RunSpacing {
-        breaking: LineBreaking {
+        breaking: crate::text::Breaking::from(LineBreaking {
             strictness: match spacing.line_break {
                 LineBreak::Loose => Strictness::Loose,
                 LineBreak::Normal => Strictness::Normal,
@@ -83,15 +83,19 @@ pub(crate) fn run_spacing(style: &ComputedStyle) -> crate::text::RunSpacing {
                 LineBreak::Auto | LineBreak::Strict | LineBreak::Anywhere => Strictness::Strict,
             },
             words: match style.word_break {
-                WordBreak::Normal | WordBreak::BreakWord => WordBreaking::Normal,
+                WordBreak::Normal | WordBreak::BreakWord | WordBreak::Manual => WordBreaking::Normal,
                 WordBreak::KeepAll => WordBreaking::KeepAll,
                 WordBreak::BreakAll => WordBreaking::BreakAll,
             },
             // Only where it's asked for, so that text in any language is shaped once.
             chinese_or_japanese: spacing.language.chinese_or_japanese()
                 && matches!(spacing.line_break, LineBreak::Loose | LineBreak::Normal),
-        }
-        .into(),
+        })
+        .manual(
+            matches!(style.word_break, WordBreak::Manual | WordBreak::KeepAll)
+                && spacing.line_break != LineBreak::Anywhere,
+        )
+        .anywhere(spacing.line_break == LineBreak::Anywhere),
         word: spacing.word_spacing,
         tab: Some(match spacing.tab_size {
             TabSize::Spaces(n) => crate::text::TabSize::Spaces(n),

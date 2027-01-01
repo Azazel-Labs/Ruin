@@ -1405,7 +1405,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "word-break" => push(
             out,
             Decl::WordBreak(kw!("normal" => WordBreak::Normal, "keep-all" => WordBreak::KeepAll,
-            "break-all" => WordBreak::BreakAll, "break-word" => WordBreak::BreakWord)),
+            "break-all" => WordBreak::BreakAll, "break-word" => WordBreak::BreakWord, "manual" => WordBreak::Manual)),
         ),
         "object-fit" | "object-position" | "image-rendering" | "image-orientation" => image::parse(name, i, out)?,
         "image-tint" => push(

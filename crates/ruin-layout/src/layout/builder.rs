@@ -9,7 +9,8 @@ pub(crate) struct Builder<'a> {
     pub(crate) styles: &'a Styles,
     pub(crate) engine: &'a mut TextEngine,
     pub(crate) viewport: Viewport,
-    pub(crate) br: Option<Atom>,
+    /// Forced (`br`) and optional (`wbr`) line breaks.
+    pub(crate) breaks: [Option<Atom>; 2],
     pub(crate) replaced: Replaced,
     /// MathML's names, in a document with a formula.
     pub(crate) math: Option<crate::style::math::Names>,
@@ -642,7 +643,7 @@ impl Builder<'_> {
     /// browsers have it.
     pub(crate) fn clears(&self, node: NodeId, style: Option<&ComputedStyle>) -> bool {
         style.is_some_and(|s| matches!(lifted_out(s), LiftedOut::Clearing(_)))
-            && self.tree.element(node).is_some_and(|e| Some(e.tag) == self.br)
+            && self.tree.element(node).is_some_and(|e| Some(e.tag) == self.breaks[0])
     }
 
     /// Ends `run`, whose last node is a `br` that [clears](Self::clears) floats, styled `style`: a box with nothing in
@@ -791,7 +792,7 @@ impl Builder<'_> {
                 Some(s) if s.display == Display::None => Among::Text,
                 // What's after it goes in a block of its own.
                 Some(_) if self.clears(child, self.styles.get(child)) => Among::Blocks,
-                Some(_) if Some(e.tag) == self.br => Among::Text,
+                Some(_) if self.breaks.contains(&Some(e.tag)) => Among::Text,
                 Some(s) if beside_lines(s) => Among::Floats,
                 // Those are in an inline table there.
                 Some(_) if self.stray_part(child) => Among::Text,
@@ -1173,7 +1174,7 @@ impl Builder<'_> {
         if style.display == Display::None
             || self.stray_part(node)
             || style.display.is_inline_box()
-            || Some(e.tag) == self.br
+            || self.breaks.contains(&Some(e.tag))
             || self.replaced.is(self.tree, self.styles, node)
         {
             return;
@@ -1242,12 +1243,16 @@ impl Builder<'_> {
                     return;
                 }
                 let around = self.styling(parent);
-                if Some(e.tag) == self.br {
+                if self.breaks.contains(&Some(e.tag)) {
                     let around = self.styling(self.text_parent(node, parent));
                     let parent_style = self.styles.get(around).expect("parent style");
                     let mut s = self.run_style(around, parent_style);
                     s.0.align = b.align;
-                    b.line_break(s);
+                    if Some(e.tag) == self.breaks[0] {
+                        b.line_break(s);
+                    } else {
+                        b.word_break(s);
+                    }
                     return;
                 }
                 // An inline box is one object in the text, a box of its own laid out where the text puts it. So is

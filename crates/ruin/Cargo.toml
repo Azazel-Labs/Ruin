@@ -22,7 +22,7 @@ autobins = false
 [features]
 # The document, the CPU renderer, threads and math by default: an engine with a renderer of its own (a console's, a
 # commercial engine's) compiles no GPU or windowing code.
-default = ["threads", "system-clipboard", "math", "jpeg", "lottie"]
+default = ["threads", "system-clipboard", "math", "word-breaks", "jpeg", "lottie"]
 # MathML: `<math>` in a page laid out and drawn as a formula, with the STIX Two Math font built in (400 KB). Without
 # it, neither is in what you ship, and `<math>` is a diagnostic.
 math = ["ruin-layout/math", "ruin-paint/math"]
@@ -31,6 +31,10 @@ jpeg = ["ruin-paint/jpeg"]
 # Lottie animations, which `<lottie>` plays. Without it, what draws them isn't in what you ship, and
 # `Document::set_animation` fails, saying so.
 lottie = ["ruin-paint/lottie"]
+# Lines of Thai, Lao, Khmer and Burmese break between words. These scripts write no spaces between them, so it takes a
+# small neural network for each and a list of Thai compounds (about 160 KB). Without it, they break only at spaces and where the text
+# says (`<wbr>`), and a page with such text says so in a diagnostic.
+word-breaks = ["ruin-layout/word-breaks"]
 # Big batches of work (a thousand texts changing at once, a first layout) split across rayon's global thread pool.
 # Without it, they run on the thread that updates the document, unless you give it a job system of your own
 # (`Document::set_jobs`).
@@ -140,7 +144,7 @@ tracy = ["tracy-lan", "tracy-client?/only-localhost"]
 tracy-lan = ["dep:tracy-client", "profiling/profile-with-tracy"]
 # The `ruin` command (`cargo install ruin --features cli`): render pages to PNG, check them, record clips, dump their
 # layout, serve the playground. Add `inspector` for the window's inspector.
-cli = ["threads", "cast", "wgpu", "window", "system-clipboard", "math", "jpeg", "lottie", "im", "widgets", "web", "dep:katex-rs"]
+cli = ["threads", "cast", "wgpu", "window", "system-clipboard", "math", "word-breaks", "jpeg", "lottie", "im", "widgets", "web", "dep:katex-rs"]
 
 [dependencies]
 ruin-css.workspace = true
