@@ -5,7 +5,7 @@ use super::*;
 impl Gaps {
     /// Each fragment has its own caps, but takes colors, widths and styles from the
     /// unbroken list. A gap cut by a column break has no row decoration at either end.
-    pub(crate) fn in_columns(&mut self, cols: &[Col], room: usize) {
+    pub(crate) fn in_columns(&mut self, cols: &[Col], room: usize, display: crate::flow::Display) {
         let at = |y: f32| cols.partition_point(|c| c.start <= y + NEAR).saturating_sub(1);
         self.rows.retain_mut(|gap| {
             let i = at(gap.middle);
@@ -33,7 +33,12 @@ impl Gaps {
                         break;
                     }
                     let start = s.start.max(col.start);
-                    let end = s.end.min(col.end);
+                    // A suppressed row gap has no joint in this fragment. A grid's column
+                    // rule runs to the column edge. A flex line or lane ends at its own edge.
+                    let to_edge = display == crate::flow::Display::Grid
+                        && i + 1 < cols.len()
+                        && s.joints[1].is_some_and(|j| s.end + self.joints[j as usize].down >= col.end - NEAR);
+                    let end = if to_edge { col.end } else { s.end.min(col.end) };
                     if end <= start {
                         continue;
                     }

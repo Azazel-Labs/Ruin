@@ -178,6 +178,22 @@ impl Plan {
 }
 
 impl Boxes {
+    /// If a break falls between two grid tracks, which row starts the next column?
+    /// Search the tracks once for each break, independent of how many items they contain.
+    fn after_row_gap(&self, k: NodeId, at: f32) -> Option<f32> {
+        let DetailedLayoutInfo::Grid(grid) = self.detailed(k) else {
+            return None;
+        };
+        if grid.stacks.is_some() {
+            return None;
+        }
+        let rows = &grid.rows.positions;
+        let i = rows.partition_point(|row| row.start <= at);
+        let end = rows.get(i.checked_sub(1)?)?.end;
+        let start = rows.get(i)?.start;
+        (end <= at + EPSILON && start > at + EPSILON).then_some(start)
+    }
+
     /// A fixed-height column can break through a tall box where there are no lines,
     /// replaced elements or independent scroll areas to cut. Grid and flex items
     /// sharing the column then all break at the same position in the flow.
@@ -382,6 +398,9 @@ struct Pieces {
     limit: Option<f32>,
     /// Extra pieces from slicing tall boxes. Even an enormous height has bounded cost.
     cuts: u32,
+    /// The unused remainder of a row gap when the column ends inside one.
+    /// Each pair is the beginning of the next column in the flow and the end of this one.
+    suppressed: Vec<(f32, f32)>,
     /// Absolutely positioned descendants get their own columns at readout.
     parallel: bool,
     /// Whether the flow may break before the next piece.
@@ -390,6 +409,26 @@ struct Pieces {
 }
 
 impl Pieces {
+    fn clear_set(&mut self) {
+        self.pieces.clear();
+        self.suppressed.clear();
+        self.pending = Class::Allow;
+    }
+
+    fn ordered(&mut self) -> &[Piece] {
+        self.pieces.order_by(|a, b| a.top.total_cmp(&b.top));
+        self.suppressed.order_by(|a, b| a.0.total_cmp(&b.0));
+        &self.pieces
+    }
+
+    /// A row gap interrupted by the break fills the space left in the old column,
+    /// but takes no room in the next one. Its remainder belongs to neither box.
+    fn end_before(&self, next: f32) -> f32 {
+        self.suppressed
+            .binary_search_by(|&(start, _)| start.total_cmp(&next))
+            .map_or(next, |i| self.suppressed[i].1)
+    }
+
     /// Adds a piece from `top` to `bottom`; inside a box that avoids breaks from piece `avoid_from` on, the flow
     /// breaks before it only if it must.
     fn push(&mut self, top: f32, bottom: f32, avoid_from: usize) {
@@ -551,13 +590,15 @@ impl<M: Measure> View<'_, M> {
                 }
                 None => (f32::INFINITY, f32::INFINITY, (0.0, 0.0, 0.0, 0.0)),
             };
-            let pieces = &mut gathered.pieces;
-            pieces.order_by(|a, b| a.top.total_cmp(&b.top));
+            let limit = gathered.limit;
+            let pieces = gathered.ordered();
             let fill_auto = spec.fill_auto && spanner.is_none();
-            let (runs, height) = balance(pieces, segment_start, count, gathered.limit, fill_auto);
+            let (runs, height) = balance(pieces, segment_start, count, limit, fill_auto);
             for (j, r) in runs.iter().enumerate() {
                 let start = if j == 0 { segment_start } else { r.top };
-                let end = runs.get(j + 1).map_or(segment_end, |next| next.top);
+                let end = runs
+                    .get(j + 1)
+                    .map_or(segment_end, |next| gathered.end_before(next.top));
                 plan.columns.push(Col {
                     start,
                     end,
@@ -578,8 +619,7 @@ impl<M: Measure> View<'_, M> {
                 });
             }
             y += height;
-            gathered.pieces.clear();
-            gathered.pending = Class::Allow;
+            gathered.clear_set();
             let Some(k) = spanner else { break };
             // The spanner, across all the columns.
             let (top, bottom, left, right) = margins;
@@ -744,14 +784,23 @@ impl<M: Measure> View<'_, M> {
         {
             let cuts = (((bottom - top) / h).ceil() as u32).saturating_sub(1);
             if cuts <= MOST_COLUMNS - out.cuts {
+                let mut skipped = 0.0;
                 for i in 1..=cuts {
-                    let next = top + i as f32 * h;
-                    if next + EPSILON < bottom {
-                        out.push(at, next, avoid_from);
-                        at = next;
+                    let next = top + i as f32 * h + skipped;
+                    if next + EPSILON >= bottom {
+                        break;
+                    }
+                    out.push(at, next, avoid_from);
+                    out.cuts += 1;
+                    at = next;
+                    if let Some(start) = self.boxes.after_row_gap(k, next - top)
+                        && top + start < bottom
+                    {
+                        at = top + start;
+                        skipped += at - next;
+                        out.suppressed.push((at, next));
                     }
                 }
-                out.cuts += cuts;
             }
         }
         out.push(at, bottom, avoid_from);

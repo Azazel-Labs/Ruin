@@ -260,7 +260,7 @@ impl Walk<'_> {
                 });
                 start += rect.h;
             }
-            gaps.in_columns(&cols, room);
+            gaps.in_columns(&cols, room, self.boxes.style(node).display);
         }
         self.out.push_gaps(index as u32, gaps);
     }

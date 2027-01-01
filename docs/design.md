@@ -3288,7 +3288,8 @@ differences, not a claim of complete browser compatibility. The
   `balance`, and paged media's breaks (`page`, `left`, `right`, `recto`, `verso`) do nothing. A page with a multi-column box lays out and reads out
   whole when its text changes, without the in-place paths.
 - **Gap decorations:** when a grid, grid lanes or a flex container of plain blocks breaks across columns,
-  its rules follow the fragments. A break through a gap suppresses the row rule. A container holding text
+  its rules follow the fragments. A break through a gap suppresses the row rule. Between grid tracks the
+  remainder of a split gap takes no room in the next column. A container holding text
   or an unsplittable child still moves whole. Rule colors, widths and insets change at once in a transition or animation. A line no wider than 1px
   is moved onto a whole pixel of its box, as browsers do with every line; a grid's goes from its first track to its last,
   as the web's tests have it. A page has lines between 262,144 cells of its grids and columns at most, shared out in

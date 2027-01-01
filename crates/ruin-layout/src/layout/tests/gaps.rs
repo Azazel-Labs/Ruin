@@ -278,3 +278,55 @@ fn a_column_rule_continues_with_the_grid_or_flex_line() {
         assert_eq!(g.axis(RuleAxis::Row)[0].middle, 45.0);
     }
 }
+
+#[test]
+fn a_row_gap_cut_at_a_column_edge_does_not_continue_into_the_next_column() {
+    for (row, gap) in [(90, 10), (90, 20), (100, 200)] {
+        let p = page(
+            &format!("<section>{FOUR}</section>"),
+            &format!(
+                "{CSS} section {{ columns: 2; column-gap: 20px; column-fill: auto; height: 100px; width: 200px }}
+                 #m {{ display: grid; grid: repeat(2, {row}px) / 40px 40px; gap: {gap}px 10px }}"
+            ),
+            fixed(400.0, 300.0),
+        );
+        let index = p.result.box_index(p.by_id("m").node).unwrap();
+        let g = p.result.gaps(index).unwrap();
+        assert!(g.axis(RuleAxis::Row).is_empty());
+        assert_eq!(p.by_id("m").rect.h, 100.0);
+        let parts: Vec<_> = p.result.continuations(index).collect();
+        assert_eq!(parts, [Rect::new(110.0, 0.0, 90.0, row as f32)]);
+        assert_eq!(
+            shape(g.axis(RuleAxis::Column)),
+            [(45.0, vec![[0.0, 100.0]]), (155.0, vec![[0.0, row as f32]])]
+        );
+    }
+}
+
+#[test]
+fn flex_and_lane_rules_stop_at_their_own_edges_before_a_break() {
+    for display in [
+        "flex; flex-wrap: wrap",
+        "grid-lanes; grid-template-rows: repeat(2, 40px)",
+    ] {
+        let rows = if display.starts_with("grid-lanes") {
+            "#m > div:nth-child(-n+2) { grid-row: 1 } #m > div:nth-child(n+3) { grid-row: 2 }"
+        } else {
+            ""
+        };
+        let g = gaps(
+            &format!("<section>{FOUR}</section>"),
+            &format!(
+                "section {{ columns: 2; column-gap: 20px; column-fill: auto; height: 50px; width: 200px }}
+                 #m {{ display: {display}; gap: 10px }}
+                 #m > div {{ width: 40px; height: 40px }} {rows}"
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            shape(g.axis(RuleAxis::Column)),
+            [(45.0, vec![[0.0, 40.0]]), (155.0, vec![[0.0, 40.0]])],
+            "{display}"
+        );
+    }
+}
