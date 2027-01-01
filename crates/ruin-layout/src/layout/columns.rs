@@ -29,6 +29,18 @@ pub(crate) struct Placed {
     pub(crate) cols: Option<Cols>,
 }
 
+impl Col {
+    /// An auto-height grid or flex fragment consumes the remaining column
+    /// space at a break. The final fragment keeps its content height.
+    fn fragment_end(&self, bottom: f32, expand: bool) -> f32 {
+        if expand && bottom > self.end + SLACK {
+            self.end.max(self.start + self.height)
+        } else {
+            self.end.min(bottom)
+        }
+    }
+}
+
 impl LayoutResult {
     /// Whether any box continues into another column.
     #[doc(hidden)]
@@ -46,14 +58,14 @@ impl LayoutResult {
             .map(|&(_, rect)| rect)
     }
 
-    fn continue_box(&mut self, columns: &[Col], first: &Col, y: f32, bottom: f32, width: f32) {
+    fn continue_box(&mut self, columns: &[Col], first: &Col, y: f32, bottom: f32, width: f32, expand: bool) {
         let index = self.boxes.len() as u32;
         let at = columns.partition_point(|c| c.start <= first.start);
         for c in &columns[at..] {
             if c.start + SLACK >= bottom {
                 break;
             }
-            let h = c.end.min(bottom) - c.start;
+            let h = c.fragment_end(bottom, expand) - c.start;
             if h > 0.0 {
                 self.continuations
                     .push((index, Rect::new(c.dx - first.dx, c.start + c.dy - y, width, h)));
@@ -122,12 +134,26 @@ impl Walk<'_> {
         };
         let broken = breaks && rect.bottom() - c.y > col.end + SLACK;
         if broken {
+            use crate::flow::Display;
+            let container = |n| {
+                matches!(
+                    boxes.style(n).display,
+                    Display::Flex | Display::Grid | Display::GridLanes
+                )
+            };
+            let expand = boxes.style(child).size.height.is_auto() && (container(child) || container(node));
+            let bottom = rect.bottom() - c.y;
             if matches!(boxes.kind(child), Kind::Element(_) | Kind::TextBox(..)) {
                 self.out
-                    .continue_box(&plan.columns, col, moved.y - c.y, rect.bottom() - c.y, rect.w);
+                    .continue_box(&plan.columns, col, moved.y - c.y, bottom, rect.w, expand);
             }
             Placed {
-                rect: Rect::new(moved.x, moved.y, moved.w, (col.end - (rect.y - c.y)).max(0.0)),
+                rect: Rect::new(
+                    moved.x,
+                    moved.y,
+                    moved.w,
+                    (col.fragment_end(bottom, expand) - (rect.y - c.y)).max(0.0),
+                ),
                 origin: (rect.x, rect.y),
                 cols: Some(c),
             }
@@ -212,6 +238,7 @@ impl Walk<'_> {
                 .unwrap_or(Col {
                     start: 0.0,
                     end: f32::INFINITY,
+                    height: f32::INFINITY,
                     dx: 0.0,
                     dy: 0.0,
                 })

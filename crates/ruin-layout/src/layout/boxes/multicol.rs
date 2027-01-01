@@ -138,6 +138,8 @@ pub(crate) struct Run {
 pub(crate) struct Col {
     pub(crate) start: f32,
     pub(crate) end: f32,
+    /// Actual column height, including any space left by an early break.
+    pub(crate) height: f32,
     pub(crate) dx: f32,
     pub(crate) dy: f32,
 }
@@ -560,6 +562,7 @@ impl<M: Measure> View<'_, M> {
                 plan.columns.push(Col {
                     start,
                     end,
+                    height,
                     dx: x_of(j),
                     dy: y - start,
                 });

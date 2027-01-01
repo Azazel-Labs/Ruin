@@ -3272,7 +3272,9 @@ differences, not a claim of complete browser compatibility. The
   flex box of plain blocks can split across columns. Contiguous grid and flex items stacked in source order can
   break at item boundaries and between lines. In contiguous rows of a grid, a row flexbox or a grid-lanes
   container with row tracks, each row shares its items' break requests when it fits in a column. Spanning or
-  overlapping rows and boxes with decorated gaps keep their internal breaks together. Scroll containers, size-contained
+  overlapping rows and boxes with decorated gaps keep their internal breaks together. When an auto-height
+  grid or flex container or item breaks early, the unfinished fragment extends to the column edge without
+  changing its children's positions. Scroll containers, size-contained
   boxes and replaced elements still move as a unit. An absolutely positioned box whose containing block is
   outside the multi-column box goes where its static position was in the one column. Plain absolutely positioned
   blocks inside a column, including nested absolute boxes inside simple grid, grid-lanes and flex containers,

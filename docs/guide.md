@@ -543,7 +543,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `orphans` and `widows` say. A tall empty block or a grid or flex container of plain blocks can continue into
   another column, with its background and border. Items stacked edge to edge in a grid or flex container can
   request or avoid a column break. In a row of grid, grid-lanes or flex items, a forced break on one item
-  moves the whole row. In columns of a set height with `column-fill: auto` and no
+  moves the whole row. A grid or flex box of automatic height fills the remaining column space where it
+  breaks. In columns of a set height with `column-fill: auto` and no
   spanners, a plain absolutely positioned block can cross column boundaries without moving its siblings,
   including inside a grid or flex container. Images, scroll containers and size-contained boxes move whole.
   `column-span: all` sets a child across all the columns, between those before and after it), lines in the gaps of

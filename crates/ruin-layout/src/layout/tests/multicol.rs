@@ -250,6 +250,48 @@ fn stacked_items_honor_forced_breaks_and_fill_from_the_new_column() {
 }
 
 #[test]
+fn early_breaks_expand_only_unfinished_grid_and_flex_fragments() {
+    for display in ["grid", "flex"] {
+        let p = multicol(
+            "<div id='m'><div id='lead'></div><div id='container'><div id='item'><div id='a'></div><div id='b'></div><div id='c'></div></div></div><div id='next'></div></div>",
+            &format!(
+                "#m {{ width: 300px; height: 100px; columns: 3; column-gap: 0; column-fill: auto }}
+                 #lead {{ height: 20px }} #container {{ display: {display}; flex-direction: column }}
+                 #a, #b, #c {{ height: 30px }} #b, #c {{ break-before: column }} #next {{ height: 5px }}"
+            ),
+        );
+        for id in ["container", "item"] {
+            let b = p.by_id(id);
+            assert!(at(b.rect, 0.0, 20.0, 100.0, 80.0), "{display} {id} {:?}", b.rect);
+            let parts = p
+                .result
+                .continuations(p.result.box_index(b.node).unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(
+                parts,
+                [
+                    Rect::new(100.0, -20.0, 100.0, 100.0),
+                    Rect::new(200.0, -20.0, 100.0, 30.0)
+                ]
+            );
+        }
+        assert!(at(p.by_id("a").rect, 0.0, 20.0, 100.0, 30.0));
+        assert!(at(p.by_id("next").rect, 200.0, 30.0, 100.0, 5.0));
+    }
+}
+
+#[test]
+fn a_fixed_height_grid_item_keeps_its_height_through_a_break() {
+    let p = multicol(
+        "<div id='m'><div id='grid'><div id='item'><div id='a'></div><div id='b'></div></div></div></div>",
+        "#m { width: 200px; height: 100px; columns: 2; column-gap: 0; column-fill: auto }
+         #grid { display: grid } #item { height: 60px } #a, #b { height: 30px } #b { break-before: column }",
+    );
+    assert!(at(p.by_id("item").rect, 0.0, 0.0, 100.0, 30.0));
+    assert!(at(p.by_id("grid").rect, 0.0, 0.0, 100.0, 100.0));
+}
+
+#[test]
 fn a_short_stack_balances_at_item_boundaries() {
     let p = multicol(
         "<div id='m'><div id='f'><div id='a'></div><div id='b'></div></div></div>",
