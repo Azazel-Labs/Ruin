@@ -11,6 +11,9 @@ use crate::style::selector::Compound;
 #[derive(Clone, Debug, Default)]
 pub(super) struct StateIndex {
     by: SlimMap<Option<SubjectKey>, Few<Reach>>,
+    /// How many times something was recorded.
+    #[cfg(test)]
+    pub(super) recorded: usize,
 }
 
 /// What selectors that test one of `states` style beyond the element that has it.
@@ -23,20 +26,20 @@ struct Reach {
 }
 
 impl StateIndex {
-    /// Records that `c`, which is for an element with one of `keys` (or any, with none), tests its own states to style
+    /// Records that `c`, with the arguments of its `:is()` and the like that are for no more than it is, which is for an element with one of `keys` (or any, with none), tests its own states to style
     /// what `siblings` and `deep` say (see `siblings::scope`).
     pub(super) fn add(&mut self, c: &Compound, keys: Option<&[SubjectKey]>, siblings: SiblingRestyle, deep: bool) {
         if !deep && siblings == SiblingRestyle::default() {
             return;
         }
-        let mut states: Vec<ElementState> = Vec::new();
-        for s in c.pseudos.iter().filter_map(|p| p.states()) {
-            if !states.contains(&s) {
-                states.push(s);
-            }
-        }
+        let mut states = Vec::new();
+        own_states(c, &mut states);
         for states in states {
             let mut record = |key| {
+                #[cfg(test)]
+                {
+                    self.recorded += 1;
+                }
                 let reaches = self.by.entry(key).or_default();
                 match reaches.iter_mut().find(|r| r.states == states) {
                     Some(r) => {
@@ -50,6 +53,22 @@ impl StateIndex {
                 Some(keys) => keys.iter().for_each(|&k| record(Some(k))),
                 None => record(None),
             }
+        }
+    }
+}
+
+/// The states that `c` tests, each once, and so do its arguments that say nothing else of the element. A long list of those
+/// beside a long list of classes isn't recorded for each pair.
+fn own_states(c: &Compound, states: &mut Vec<ElementState>) {
+    for s in c.pseudos.iter().filter_map(|p| p.states()) {
+        if !states.contains(&s) {
+            states.push(s);
+        }
+    }
+    for argument in c.logical.iter().flat_map(|l| l.arguments()) {
+        let c = argument.subject();
+        if !c.candidate_keys(&mut Vec::new()) {
+            own_states(c, states);
         }
     }
 }

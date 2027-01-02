@@ -58,3 +58,13 @@ fn ruins_own_sheets_dont_ask_where_a_child_is() {
     assert!(!d.index.positional_ancestors());
     assert!(doc("<main></main>", "p:only-child { color: red }").index.positional());
 }
+
+#[test]
+fn a_long_list_of_states_beside_one_of_classes_is_recorded_once_for_each_class() {
+    let classes: Vec<_> = (0..1000).map(|i| format!(".a{i}")).collect();
+    let states = [":hover", ":is(:focus, :hover)", ":not(:active)", "main > :hover"].repeat(250);
+    let css = format!(":is({}):is({}) b {{ color: red }}", classes.join(","), states.join(","));
+    let d = doc("<main></main>", &css);
+    let recorded = d.index.states.recorded;
+    assert!((3000..3100).contains(&recorded), "{recorded}");
+}

@@ -28,14 +28,14 @@ impl RuleIndex {
     }
 
     pub(super) fn selector_dependencies(&mut self, sel: &Selector) {
-        self.dependencies(sel, &mut Vec::new(), None);
+        self.dependencies(sel, &mut Vec::new(), false);
     }
 
     /// `path` runs from the outer selector's subject to this argument's subject. Nested
     /// functions keep that anchor, then extend it with their own combinators. Do not flatten
     /// alternatives into a Cartesian product or treat all their features as same-element tests.
-    /// Of an element that `sel` is tested on itself, `outer` says what it has one of.
-    fn dependencies(&mut self, sel: &Selector, path: &mut Vec<Relation>, outer: Option<&[SubjectKey]>) {
+    /// `argument` is whether `sel` is tested on an element beside what it's an argument of.
+    fn dependencies(&mut self, sel: &Selector, path: &mut Vec<Relation>, argument: bool) {
         let horizontal = |c| matches!(c, Combinator::AdjacentSibling | Combinator::GeneralSibling);
         let start = path.len();
         for (i, (c, _)) in sel.parts.iter().enumerate() {
@@ -50,11 +50,11 @@ impl RuleIndex {
             let (siblings, descendants) = scope(path);
             self.has.add(c, siblings, descendants);
             let mut keys = Vec::new();
-            let keys = match c.candidate_keys(&mut keys) {
-                true => Some(keys.as_slice()),
-                false => outer.filter(|_| i == 0),
-            };
-            self.states.add(c, keys, siblings, descendants);
+            let known = c.candidate_keys(&mut keys);
+            // An argument that says nothing of the element but its states is recorded with what it's an argument of.
+            if known || !argument || i > 0 {
+                self.states.add(c, known.then_some(&keys), siblings, descendants);
+            }
             let structural = !c.filtered_nth.is_empty() || c.pseudos.iter().any(|p| p.is_structural());
             c.visit(&mut |c| {
                 self.reads_children |= c.pseudos.contains(&Pseudo::Empty);
@@ -87,13 +87,13 @@ impl RuleIndex {
             }
             for logic in &c.logical {
                 for argument in logic.arguments() {
-                    self.dependencies(argument, path, keys);
+                    self.dependencies(argument, path, true);
                 }
             }
             for nth in &c.filtered_nth {
                 path.push(Relation::Filter { last: nth.last });
                 for argument in &nth.of {
-                    self.dependencies(argument, path, None);
+                    self.dependencies(argument, path, false);
                 }
                 path.pop();
             }
