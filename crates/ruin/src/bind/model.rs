@@ -8,6 +8,7 @@ mod leftover;
 mod markup;
 mod names;
 mod one_way;
+mod pressed;
 mod translation;
 use crate::Change;
 pub use blocks::{ComponentEvent, ComponentInfo, ComponentLibrary};
@@ -303,6 +304,8 @@ struct Shared {
     handlers: RefCell<HashMap<String, Named<()>>>,
     /// How many calls of functions there are in the markup bound so far.
     sites: Cell<u32>,
+    /// How many more events the components in the part being read can pass on: see [`MOST_PASSED_ON`].
+    passed_on: Cell<u32>,
     /// Written when a name is added, so that bindings that didn't find theirs run again.
     added: Var<u64>,
     /// The names the markup bound so far reads.
@@ -364,6 +367,10 @@ pub enum Part {
 pub type Origins = Rc<RefCell<Vec<Option<Origin>>>>;
 
 type Translate = dyn Fn(Translation<'_>) -> Option<String>;
+
+/// The most times that the components in one part of a page pass events on. One that does so twice doubles what each one
+/// in it comes to.
+const MOST_PASSED_ON: u32 = 16384;
 
 /// The most problems kept for a host that doesn't take them, and the most different ones told in all.
 const PROBLEMS: usize = 256;
@@ -588,6 +595,7 @@ impl Model {
                 functions: RefCell::default(),
                 handlers: RefCell::default(),
                 sites: Cell::new(0),
+                passed_on: Cell::new(MOST_PASSED_ON),
                 late: Cell::new(false),
                 added: binds.var(0),
                 read: RefCell::default(),
@@ -814,7 +822,7 @@ impl Model {
                             memos: &Memos::default(),
                             game,
                         };
-                        calls.iter().for_each(|c| c.run(doc, &env, &[]));
+                        calls::run(&calls, doc, &env, &[]);
                     }
                 });
                 bound.bindings.push(b);

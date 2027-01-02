@@ -538,6 +538,8 @@ Each `<fold-out>` on the page has its own `open`, so one can be open while the o
 
 - Separate several values with commas, as in `state="open: false, filter: 'all', chosen"`. One with nothing after it,
   like `chosen`, is empty until it's given a value. It can hold a whole record: `chosen = item`.
+- In a `{{for}}`, each of several things is about the record that was pressed: `{{take(item.id); log(item.id)}}` gives both the
+  same id, though `take` changed the list.
 - A start can read the component's inputs, as in `state="count: start ?? 1"`. Ruin reads it once, when the component
   appears.
 - A control writes one directly, as in `<input value="{{filter}}">` and `<input type="checkbox" checked="{{open}}">`.

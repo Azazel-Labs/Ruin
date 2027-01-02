@@ -198,6 +198,13 @@ impl Instance {
         let field = markup::next(handler)?
             .filter(|s| s.open == 0 && s.end == handler.len())
             .ok_or_else(|| format!("give `on:{event}` one call in double braces"))?;
+        let left = &self.caller.shared.passed_on;
+        left.set(left.get().checked_sub(1).ok_or_else(|| {
+            format!(
+                "components pass events on more than {MOST_PASSED_ON} times here: one that passes an event on twice \
+                 doubles it for those in it"
+            )
+        })?);
         let mut caller = self.caller.clone();
         if let Some(payload) = args.get(1) {
             // Keep the emitter's lexical loop level even across a chain of listeners.

@@ -400,7 +400,7 @@ impl Fragment {
                         if let Op::On(calls) = op
                             && &*calls[0].event == hit.event
                         {
-                            calls.iter().for_each(|c| c.run(hit.doc, env, origin));
+                            calls::run(calls, hit.doc, env, origin);
                         }
                     }
                     return true;

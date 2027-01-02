@@ -137,7 +137,7 @@ impl Model {
             page.templates = Some(Rc::new(names));
         }
         if let Some(def) = page.definition(doc, root) {
-            let mut compiler = Compiler::new(doc, &mut found.errors);
+            let mut compiler = Compiler::new(&page, doc, &mut found.errors);
             match compiler.expand(&page, root, def, None) {
                 Ok((program, instance)) => {
                     found.regions.push(Region {
@@ -255,7 +255,7 @@ impl Model {
     }
 
     fn region(&self, doc: &Document, parent: NodeId, original: Vec<NodeId>, tokens: &[Token<'_>], found: &mut Found) {
-        let mut compiler = Compiler::new(doc, &mut found.errors);
+        let mut compiler = Compiler::new(self, doc, &mut found.errors);
         match compiler.sequence(self, &mut &*tokens, None, 0) {
             Ok(program) => {
                 let after = doc.tree().node(original[0]).prev_sibling();
@@ -287,7 +287,8 @@ struct Compiler<'a> {
 type Body = Result<Vec<Part>, BindError>;
 
 impl<'a> Compiler<'a> {
-    fn new(doc: &'a Document, errors: &'a mut Vec<BindError>) -> Self {
+    fn new(model: &Model, doc: &'a Document, errors: &'a mut Vec<BindError>) -> Self {
+        model.shared.passed_on.set(MOST_PASSED_ON);
         Self {
             doc,
             events: vec![],

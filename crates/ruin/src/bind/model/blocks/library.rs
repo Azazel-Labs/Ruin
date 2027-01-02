@@ -183,7 +183,7 @@ impl ComponentLibrary {
         if let Err(why) = model.declare(doc, definition, definition, None) {
             errors.push(BindError::at(doc, definition, why));
         }
-        let mut compiler = Compiler::new(doc, &mut errors);
+        let mut compiler = Compiler::new(&model, doc, &mut errors);
         compiler.expansions = 1;
         compiler.changing_slots = true;
         let program = compiler.children(&model, definition, None);
@@ -495,7 +495,7 @@ impl ComponentLibrary {
             ..model.clone()
         };
         let mut errors = vec![];
-        let mut compiler = Compiler::new(doc, &mut errors);
+        let mut compiler = Compiler::new(model, doc, &mut errors);
         compiler.expansions = 1;
         compiler.changing_slots = true;
         model.shared.uses.replace(Some(vec![]));

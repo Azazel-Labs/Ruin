@@ -6,7 +6,8 @@ use std::collections::HashMap;
 use std::fmt::Display;
 use std::rc::Rc;
 
-use super::expr::{Expr, Place};
+use super::expr::{Expr, Names, Place};
+use super::pressed::Pressed;
 use super::{BindError, Data, Env, Model, Origin, Part, Shared, ToValue, Value};
 use crate::Change;
 use crate::bind::{AnyGame, Runtime, Var};
@@ -199,7 +200,7 @@ impl Model {
     /// use ruin::bind::{Bindings, Model};
     /// use ruin::document::Document;
     ///
-    /// let mut doc = Document::from_html("hud.html", "<p>{money(gold)}</p>");
+    /// let mut doc = Document::from_html("hud.html", "<p>{{money(gold)}}</p>");
     /// let mut binds = Bindings::new();
     /// let (gold, sign) = (binds.var(1200u32), binds.var("g".to_owned()));
     /// let model = Model::new(&binds);
@@ -538,10 +539,21 @@ pub(super) enum Does {
     Set(u32, u32),
 }
 
+/// Does all that an event does, in order, for the element `env` is at. `rows` are the lists' rows that's in.
+pub(super) fn run(steps: &[Rc<Calls>], doc: &Document, env: &Env<'_>, rows: &[InRow<'_>]) {
+    let Some((first, rest)) = steps.split_first() else {
+        return;
+    };
+    // A step may change the list, and the rest are still about the record that was there.
+    let pressed = Pressed::new(rest, env);
+    first.run(doc, env, env, rows);
+    rest.iter().for_each(|c| c.run(doc, env, &pressed, rows));
+}
+
 impl Calls {
-    /// Does it, for the element `env` is at. `rows` are the lists' rows that's in.
-    pub fn run(&self, doc: &Document, env: &Env<'_>, rows: &[InRow<'_>]) {
-        let mut args = self.arguments(env);
+    /// Does it, with the values of `names`.
+    fn run(&self, doc: &Document, env: &Env<'_>, names: &dyn Names, rows: &[InRow<'_>]) {
+        let mut args = self.arguments(names);
         match &self.does {
             Does::Call(handler) => {
                 env.shared.origins.replace(self.origins(rows));
@@ -557,9 +569,9 @@ impl Calls {
         }
     }
 
-    /// The arguments, as `env` has their values now.
-    fn arguments(&self, env: &Env<'_>) -> Vec<Data> {
-        self.args.iter().map(|a| super::expr::argument(a, env)).collect()
+    /// The arguments, as `names` has their values now.
+    fn arguments(&self, names: &dyn Names) -> Vec<Data> {
+        self.args.iter().map(|a| super::expr::argument(a, names)).collect()
     }
 
     /// Where each argument is from, in the list and the row that the call is in.
