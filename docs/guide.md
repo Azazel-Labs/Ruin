@@ -3038,7 +3038,7 @@ resize. The current ranges in `grid.window` can drive an asynchronous loader.
 
 Keep a `Var<Edits<K, String>>` in the app. Use `widgets::draft_field` with a stable key and a binding that
 returns the current value or `None` if missing. A first edit captures the original text, and a recycled
-field comes back showing the draft. Style `.draft` and `.conflict` to show pending and stale edits.
+field comes back showing the draft. Typing or undoing back to the original text drops it. Style `.draft` and `.conflict` to show pending and stale edits.
 Validate before saving. `Edits::commit` checks the latest value for one key, `commit_all` checks a whole
 batch before returning any changes. Apply the returned edits to that same model snapshot. On a conflict,
 keep the draft for review, `cancel` it, or `rebase` it explicitly on the newer value.

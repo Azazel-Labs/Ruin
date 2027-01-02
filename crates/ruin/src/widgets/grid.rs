@@ -233,7 +233,8 @@ fn cells<'a, R: Eq + Hash + Clone + 'a, C: Eq + Hash + Clone + 'a>(
 
 /// A [`Ui::field`] that shows a pending draft, or the current value from a reactive model lookup.
 /// The first edit records the value that was *displayed*, even if the model changed before the
-/// event arrived. Editing doesn't write the model. Commit or cancel through [`Edits`].
+/// event arrived. Editing doesn't write the model. Commit or cancel through [`Edits`]. Typing or undoing
+/// back to that value drops the draft.
 ///
 /// A missing item with no draft disables the field. The field wrapper has class `draft` while
 /// editing and `conflict` when its original value is stale or gone.
@@ -258,6 +259,10 @@ pub fn draft_field<K: Clone + Eq + Hash + 'static>(
             && let Some(text) = doc.value(input)
         {
             pending.update(|drafts| {
+                if text == before {
+                    drafts.cancel(&id);
+                    return;
+                }
                 drafts.begin(id.clone(), before.clone());
                 drafts.update(&id, text.to_owned()).expect("the edit just began");
             });

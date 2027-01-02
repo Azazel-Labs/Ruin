@@ -5,7 +5,7 @@ use super::tests_props::all;
 use super::tests_tools::{click_on, has_class, mounted, run};
 use super::*;
 use crate::collections::{Axis, Edit, EditError as DraftError, Edits};
-use crate::document::{FocusFrom, Input, Key, Modifiers};
+use crate::document::{FocusFrom, Input, Key, KeyEvent, Modifiers};
 
 const KEY: u32 = 52_341;
 
@@ -122,6 +122,31 @@ fn focus_and_drafts_follow_identity_across_both_axes_and_server_updates() {
     assert_eq!(edits.peek().get(&KEY).unwrap().after, "books!");
     assert!(all(&doc, "draft").is_empty());
     assert_eq!(edits.peek().iter().len(), 1);
+}
+
+#[test]
+fn a_text_put_back_as_it_was_is_no_draft() {
+    let (mut doc, mut ui) = mounted();
+    let root = ui.root();
+    let edits = ui.var(Edits::<u32, String>::default());
+    let wrapper = draft_field(&mut ui, &mut doc, root, "", KEY, &edits, || Some("book".into()));
+    settle(&mut ui, &mut doc);
+    let n = field(&doc, "book");
+    enter(&mut doc, n);
+    for _ in 0..2 {
+        doc.input(User::FIRST, Input::Text("s"));
+        settle(&mut ui, &mut doc);
+        assert_eq!(edits.peek().get(&KEY).unwrap().after, "books");
+        assert!(has_class(&doc, wrapper, "draft"));
+        doc.input(
+            User::FIRST,
+            Input::Key(KeyEvent::down("z", "KeyZ").with_mods(Modifiers::CTRL)),
+        );
+        settle(&mut ui, &mut doc);
+        assert_eq!(edits.peek().iter().len(), 0);
+        assert!(!has_class(&doc, wrapper, "draft"));
+        assert_eq!(doc.value(n), Some("book"));
+    }
 }
 
 #[test]
