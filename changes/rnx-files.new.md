@@ -16,6 +16,11 @@ slow function one that the page can wait for.
 A `<style>` in a component styles what's written in it and nothing else, so its rules can be as short as `b { color: gold }`, and
 whoever uses the component can still style the element it's made of.
 
+`<ErrorBoundary fallback={…}>` keeps what goes wrong in one part of a page there, and can try again. `<Portal>` puts a menu or a
+tooltip over the rest of the page, while its state and events stay with the component that wrote it. `use_reducer` has all that
+can happen to a state in one function, `use_id` joins a label to its field, and a list whose items forgot something because
+they have no `key` is told.
+
 Props have types as precise as TypeScript's: `size: "small" | "large"`, `crew?: Vec<Crew>`, objects with the fields they need, and
 `type BoatProps = { … }` to share them between files. `size="smal"` is told at its place before the page runs, with what it was
 meant to be. Habits from JavaScript, `===`, `null`, `(e) => …` and `export` among them, are told with what Rune has for them.

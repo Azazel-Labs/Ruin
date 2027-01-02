@@ -222,3 +222,98 @@ fn A({ name }) {
         p.button(button);
     }
 }
+
+#[test]
+fn a_reducer_makes_the_next_state_of_an_action() {
+    let mut p = play(
+        r#"
+fn cart(state, action) {
+    match action {
+        "add" => state.count += 1,
+        #{ take } => state.count -= take,
+        _ => {}
+    }
+    state
+}
+pub fn App() {
+    let step = use_state(1);
+    let cart = use_reducer(cart, #{ count: 5, name: "Cart" });
+    let scaled = use_reducer(|n, by| n + by * step.value, || 0);
+    <>
+        <button onclick={|| cart.dispatch("add")}>Add</button>
+        <button onclick={|| cart.dispatch(#{ take: 3 })}>Take</button>
+        <button onclick={|| { step.value = 10; scaled.dispatch(1); }}>Far</button>
+        <button onclick={|| { scaled.dispatch(1); scaled.dispatch(1); }}>Twice</button>
+        <p id="cart">{cart.value.name} {cart.value.count}</p>
+        <p id="scaled">{scaled.value}</p>
+        <Child cart={cart}/>
+    </>
+}
+fn Child({ cart }) {
+    use_effect(|| if cart.value.count == 4 { cart.dispatch(#{ take: 4 }); }, [cart.value.count]);
+    <button onclick={|| cart.dispatch("add")}>Child</button>
+}
+"#,
+    );
+    p.click("Add");
+    p.click("Child");
+    assert_eq!(p.text("cart"), "Cart 7");
+    p.click("Take");
+    // And an effect took the last four.
+    assert_eq!(p.text("cart"), "Cart 0");
+    p.click("Twice");
+    assert_eq!(p.text("scaled"), "2");
+    p.click("Far");
+    assert_eq!(p.text("scaled"), "12");
+    p.click("Twice");
+    assert_eq!(p.text("scaled"), "32");
+}
+
+#[test]
+fn a_reducers_mistakes_are_told() {
+    assert_said(
+        &problems_of("pub fn App() {\n    let n = use_reducer(0, |a, b| a);\n    <p/>\n}"),
+        "ui/main.rnx:2:",
+        "`use_reducer` takes a function first",
+    );
+    assert_said(
+        &problems_of("pub fn App() {\n    let n = use_reducer(|a, b| a);\n    <p/>\n}"),
+        "ui/main.rnx:2:",
+        "takes a function and what the state begins with",
+    );
+    let mut p = play(
+        "pub fn App() {\n    let n = use_reducer(|n, by| { n + by; }, 0);\n    <button onclick={|| n.dispatch(1)}>Go</button>\n}",
+    );
+    let said = p.click_wrong("Go");
+    assert!(said.contains("returned nothing"), "{said}");
+}
+
+#[test]
+fn an_id_is_its_components_own_and_stays() {
+    let mut p = play(
+        r#"
+pub fn App() {
+    let n = use_state(0);
+    <>
+        <button onclick={|| n.value += 1}>Again {n.value}</button>
+        <Field label="Name"/>
+        <Field label="Crew"/>
+    </>
+}
+fn Field({ label }) {
+    let id = use_id();
+    let help = use_id();
+    <><label for={id}>{label}</label><input id={id} aria-describedby={help}/><small id={help}>{label} help</small></>
+}
+"#,
+    );
+    let ids = |p: &crate::Player| {
+        let doc = p.page.document();
+        let boxes = ["Name", "Crew"].map(|name| p.page.get(ruin::Role::TextInput, name));
+        boxes.map(|b| doc.attr(b, "id").unwrap().to_owned())
+    };
+    let first = ids(&p);
+    assert_ne!(first[0], first[1]);
+    p.click("Again 0");
+    assert_eq!(ids(&p), first);
+}

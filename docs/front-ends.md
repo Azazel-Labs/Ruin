@@ -28,6 +28,7 @@ typed text and transitions.
 | | Rust, [`ruin::reconcile`](https://docs.rs/ruin/latest/ruin/reconcile/) | C |
 |---|---|---|
 | Make one, for the element your page goes in | `Reconciler::new(root)` | `ruin_reconciler_new`, `_free` |
+| The same, after what's in that element already: a dialog of a component that's deep in the page | `Reconciler::at_end(root)` | `ruin_reconciler_at_end` |
 | Start saying the page | `begin` | `ruin_reconciler_begin` |
 | An element, with its key, attributes and place | `open`, given an `Element` | `ruin_reconciler_open`, given a `RuinElement` |
 | Text | `text` | `ruin_reconciler_text` |

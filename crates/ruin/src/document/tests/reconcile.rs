@@ -323,3 +323,48 @@ fn opens_and_closes_that_dont_pair_up_are_told() {
     doc.remove(main).unwrap();
     assert_eq!(r.begin(&mut doc), Err(EditError::Stale));
 }
+
+#[test]
+fn one_can_build_after_what_others_made() {
+    let (mut doc, main, mut app) = page();
+    let p = |key, text: &str| Say::El("p", Some(key), vec![], vec![Say::Text(text.into())]);
+    let mut first = Reconciler::at_end(main);
+    let mut second = Reconciler::at_end(main);
+    build(&mut app, &mut doc, &[p(1, "app")]);
+    build(&mut first, &mut doc, &[p(1, "dialog")]);
+    build(&mut second, &mut doc, &[p(1, "menu")]);
+    assert_eq!(html(&doc, main), r#"<p>"app"</p><p>"dialog"</p><p>"menu"</p>"#);
+    assert_eq!(build(&mut first, &mut doc, &[p(1, "dialog")]), Change::Unchanged);
+    // Each keeps its place as it grows and shrinks.
+    build(&mut app, &mut doc, &[p(1, "app"), p(2, "more")]);
+    build(&mut first, &mut doc, &[p(2, "before"), p(1, "dialog")]);
+    assert_eq!(
+        html(&doc, main),
+        r#"<p>"app"</p><p>"more"</p><p>"before"</p><p>"dialog"</p><p>"menu"</p>"#
+    );
+    build(&mut first, &mut doc, &[]);
+    assert_eq!(html(&doc, main), r#"<p>"app"</p><p>"more"</p><p>"menu"</p>"#);
+    build(&mut first, &mut doc, &[p(1, "again")]);
+    assert_eq!(
+        html(&doc, main),
+        r#"<p>"app"</p><p>"more"</p><p>"menu"</p><p>"again"</p>"#
+    );
+}
+
+#[test]
+fn what_others_made_deep_in_a_page_stays_there() {
+    let (mut doc, main, mut app) = page();
+    let shelf = |class: &str| {
+        let inside = vec![Say::Text("shelf".into())];
+        Say::El("div", Some(1), vec![("class", class.into())], inside)
+    };
+    build(&mut app, &mut doc, &[shelf("a")]);
+    let div = doc.tree().node(main).first_child().unwrap();
+    let mut guest = Reconciler::at_end(div);
+    build(&mut guest, &mut doc, &[Say::El("b", None, vec![], vec![])]);
+    build(&mut app, &mut doc, &[shelf("b")]);
+    assert_eq!(html(&doc, main), r#"<div class="b">"shelf"<b></b></div>"#);
+    // It goes with the element that it's in.
+    build(&mut app, &mut doc, &[]);
+    assert_eq!(guest.begin(&mut doc), Err(EditError::Stale));
+}

@@ -11676,6 +11676,17 @@ namespace Ruin
         public static extern RuinReconciler* ruin_reconciler_new(RuinDocument* doc, ulong root);
 
         /// <summary>
+        /// The same as `ruin_reconciler_new`, after what's in `root` already: for what goes over a page that something else
+        /// makes, such as the dialogs and menus of a component that's deep in it. Several can share a root, and each leaves what the
+        /// others built alone. Returns null on a failure.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinReconciler* ruin_reconciler_at_end(RuinDocument* doc, ulong root);
+
+        /// <summary>
         /// Frees a reconciler; null does nothing. What it built stays in the page (`ruin_reconciler_clear` removes it).
         ///
         /// Safety:

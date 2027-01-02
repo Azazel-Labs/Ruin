@@ -22,6 +22,7 @@
 //! what the front end says differs from what it last said, so one the app sets on the node itself stays until then, and
 //! other nodes that the app puts among the front end's are left alone. No function here calls back.
 
+use ruin::NodeId;
 use ruin::document::EditError;
 use ruin::reconcile::{Element, Reconciler};
 
@@ -130,6 +131,33 @@ fn told(change: ruin::Change) -> RuinChange {
     element(no = "the reconciler builds in it, with a handle of its own")
 )]
 pub unsafe extern "C" fn ruin_reconciler_new(doc: *mut RuinDocument, root: RuinNode) -> *mut RuinReconciler {
+    // SAFETY: passed on from the caller.
+    unsafe { make(doc, root, Reconciler::new) }
+}
+
+/// The same as [`ruin_reconciler_new`], after what's in `root` already: for what goes over a page that something else
+/// makes, such as the dialogs and menus of a component that's deep in it. Several can share a root, and each leaves what the
+/// others built alone. Returns null on a failure.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+#[cfg_attr(
+    abi,
+    returns(owned),
+    free_before(doc),
+    element(no = "the reconciler builds in it, with a handle of its own")
+)]
+pub unsafe extern "C" fn ruin_reconciler_at_end(doc: *mut RuinDocument, root: RuinNode) -> *mut RuinReconciler {
+    // SAFETY: passed on from the caller.
+    unsafe { make(doc, root, Reconciler::at_end) }
+}
+
+/// # Safety
+///
+/// `doc` is null or a live document.
+unsafe fn make(doc: *mut RuinDocument, root: RuinNode, new: fn(NodeId) -> Reconciler) -> *mut RuinReconciler {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
         with(doc, std::ptr::null_mut(), |d| {
@@ -144,7 +172,7 @@ pub unsafe extern "C" fn ruin_reconciler_new(doc: *mut RuinDocument, root: RuinN
                 return Err(Fail::range("the root isn't an element"));
             }
             Ok(Box::into_raw(Box::new(RuinReconciler {
-                page: Reconciler::new(root),
+                page: new(root),
                 document: d.id,
                 out: String::new(),
                 poisoned: false,
