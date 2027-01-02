@@ -144,11 +144,14 @@ class Menu(unittest.TestCase):
     def test_links_to_the_docs_once_they_are_there(self):
         self.run_it()
         self.assertNotIn(">Docs</a>", self.read("press/index.html"))
-        for page in ["docs/", "docs/start/"]:
+        for page in ["docs/", "docs/start/", "docs/main/", "docs/main/start/", "docs/0.222.0/", "docs/0.222.0/start/"]:
             self.write(page + "index.html", "<style></style></head>\n<body>\nhello")
         self.run_it()
         self.assertIn('<a href="../docs/">Docs</a>', self.read("press/index.html"))
         self.assertIn('<a href="../../docs/" aria-current="true">Docs</a>', self.read("docs/start/index.html"))
+
+        for version in ("main", "0.222.0"):
+            self.assertIn(f'<a href="../../../docs/{version}/" aria-current="true">Docs</a>', self.read(f"docs/{version}/start/index.html"))
 
     def test_leaves_the_phones_app_alone(self):
         app = "<style></style></head>\n<body>\ntill"

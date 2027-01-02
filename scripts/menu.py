@@ -116,6 +116,8 @@ def menu(site, page):
     links = ""
     for item in items_of(site):
         name, folder, _ = item
+        if folder == "docs/" and (edition := re.match(r"docs/(?:main|[0-9]+\.[0-9]+\.[0-9]+)/", page)):
+            folder = edition[0]
         # "page" is for the link to this very page, and "true" for the one to the part of the site it's in.
         current = "" if item is not here else ' aria-current="page"' if page == f"{folder}index.html" else ' aria-current="true"'
         links += f'<li><a href="{up + folder}"{current}>{name}</a></li>\n'

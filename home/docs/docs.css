@@ -13,6 +13,31 @@ h1 { font-weight: 900; letter-spacing: -0.04em; line-height: 1.05; text-wrap: ba
 h1 i { color: var(--tomato); font-style: normal; }
 h1 code { font: inherit; letter-spacing: inherit; background: none; padding: 0; }
 
+/* The edition stays visible above the title, even on a phone. */
+.versions { position: relative; width: fit-content; max-width: 100%; margin: 0 0 18px; font-size: 15px; line-height: 1.35; font-weight: 750; }
+.versions summary, .versions a { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 9px 13px; }
+.versions summary { cursor: pointer; list-style: none; background: var(--sheet); border: 2px solid; border-radius: 11px; }
+.versions summary::-webkit-details-marker { display: none; }
+.versions summary::after { content: ""; width: 7px; height: 7px; border: solid currentcolor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.versions[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.versions span { font-size: 13px; color: var(--quiet); font-weight: 600; }
+.versions nav { position: absolute; top: calc(100% + 7px); left: 0; z-index: 1; background: var(--sheet); width: min(310px, 100vw - 44px);
+  max-height: min(55vh, 440px); overflow-y: auto; overscroll-behavior: contain; border-radius: 14px; border: 2px solid; padding: 5px; box-shadow: 0 4px 0 var(--ink); }
+.versions a { justify-content: space-between; text-decoration: none; border-radius: 8px; }
+.versions a span { text-align: right; }
+.versions a[aria-current] { background: var(--ink); color: var(--sheet); }
+.versions a[aria-current] span { color: var(--sheet); }
+.versions a:focus-visible { outline-offset: -3px; }
+.versions summary:hover, .versions a:not([aria-current]):hover { background: var(--mustard); }
+.history { max-width: 1100px; margin: auto; }
+.history h1 { font-size: clamp(36px, 6vw, 66px); margin: 18px 0 30px; }
+.history h2 { margin: 40px 0 12px; }
+.history nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px; }
+.history a { font-weight: 700; }
+.history nav a { padding: 10px 14px; text-decoration: none; border: 2px solid; border-radius: 12px; }
+.history nav a:not(:hover) { background: var(--sheet); }
+.history span { display: block; font-size: 14px; color: var(--quiet); }
+
 /* The list of all the docs, the page, and what's on it. */
 .page { display: grid; grid-template-columns: 290px minmax(0, 1fr) 230px; max-width: 1480px; margin: 0 auto; }
 #side { display: block; position: sticky; inset: 0 auto auto; width: auto; height: 100vh; margin: 0; padding: 26px 18px 60px 24px; border: 0; border-right: 1px solid var(--line);

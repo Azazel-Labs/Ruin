@@ -1,5 +1,27 @@
 // The docs' Copy buttons, the search, and which part of a page is on screen. The pages read and link without any of it.
-const up = document.currentScript.dataset.up;
+const { up, root } = document.currentScript.dataset;
+
+// A section link follows the reader between matching pages. The generated links also work without JavaScript.
+const versions = document.querySelector(".versions");
+if (versions) {
+  const section = () => {
+    for (const link of versions.querySelectorAll("a[data-section]")) link.hash = location.hash;
+  };
+  section();
+  addEventListener("hashchange", section);
+  document.addEventListener("click", (event) => {
+    if (!versions.contains(event.target) || event.target.closest("a")) versions.open = false;
+  });
+  versions.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      versions.open = false;
+      versions.querySelector("summary").focus();
+    }
+  });
+  versions.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !versions.contains(event.relatedTarget)) versions.open = false;
+  });
+}
 
 for (const block of document.querySelectorAll(".code")) {
   const button = document.createElement("button");
@@ -64,7 +86,7 @@ async function open() {
   find();
   if (index) return;
   try {
-    const pages = await (await fetch(`${up}docs/search.json${stamp}`)).json();
+    const pages = await (await fetch(`${up}${root}/search.json${stamp}`)).json();
     index = pages.flatMap(([folder, title, over, sections]) => sections.map(([id, head, text]) => ({
       to: `${up}${folder}/${id && "#" + id}`, head: head || title, over: head ? (over ? `${over} / ${title}` : title) : over, text,
       heads: (head || title).toLowerCase(), overs: `${over} ${title}`.toLowerCase(), texts: text.toLowerCase(), page: !head,

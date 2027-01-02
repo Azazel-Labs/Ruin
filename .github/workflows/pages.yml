@@ -10,7 +10,7 @@ name: Pages
 # main's at film/main/), the one about Unreal's fireflies at fireflies/,
 # the two of them listed at films/, the illustrated notes of the bigger releases at notes/, listed there too,
 # the Cloud Phone example at cloud-phone/, where that service opens it,
-# the docs as pages of their own at docs/ (the newest release's, not main's),
+# the docs at docs/ (latest stable), docs/main/ (unreleased) and docs/VERSION/ (pinned releases),
 # the performance history at history/ (a static page that reads the bench-data branch as it loads), the press kit at
 # press/ (the logo and credit lines, with a zip of it all), the shortcuts the code admits to at tech-debt/, the people
 # whose ideas Ruin draws from at credits/, and llms.txt, the index a coding agent reads, with `ruin spec`
@@ -375,7 +375,7 @@ jobs:
           mv site/playground/spec.json site/spec.json
           cp llms.txt site/llms.txt
           python3 scripts/llms.py --site site
-      # Every doc that docs/README.md lists, as a page at docs/, with its text from the newest release on crates.io and its look from here.
+      # Build each edition from its own docs/README.md, with the site's templates from this checkout.
       - name: Add the docs
         env:
           PUBLISHED: ${{ inputs.published }}

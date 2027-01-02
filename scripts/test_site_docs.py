@@ -1,5 +1,5 @@
 """Tests of scripts/site_docs.py: that every doc can be a page of the site, before a release has it."""
-import html, json, posixpath, re, tempfile, unittest
+import html, json, posixpath, re, subprocess, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -56,6 +56,53 @@ class SiteDocs(unittest.TestCase):
             self.assertIsNone(self.build(Path(folder), {"docs/guide.md": "# Guide"}))
             self.assertEqual(list(Path(folder).iterdir()), [])
 
+    def test_switching_releases_keeps_the_chapter_and_its_own_text(self):
+        def docs(root, tag, text, extra="", chapter=""):
+            files = {
+                "docs/README.md": "# Docs\n\n## Pages\n\n- [Guide](guide.md)\n- [API](https://docs.rs/ruin)\n" + extra,
+                "docs/guide.md": f"# Guide\n\n## Values\n\n{text}\n\n[Home](README.md)\n\n![Sample](sample.png)\n{chapter}",
+                "docs/sample.png": text,
+                "docs/only.md": "# Only on main\n\nPreview.",
+            }
+            return site_docs.Docs(tag, lambda p: files[p].encode(), files.__contains__, root)
+
+        stable = docs("docs", "v0.10.0", "Released")
+        preview = docs("docs/main", "main", "Preview", "- [Only](only.md)\n", "\n## New chapter\n\nNew.")
+        pinned = docs("docs/0.10.0", "v0.10.0", "Released")
+        old = docs("docs/0.9.0", "v0.9.0", "Legacy")
+        editions = [stable, preview, pinned, old]
+        with tempfile.TemporaryDirectory() as folder:
+            site = Path(folder)
+
+            def read(path):
+                return (site / path / "index.html").read_text(encoding="utf-8")
+
+            for docs in editions:
+                self.assertEqual(site_docs.render(site, docs, editions), [])
+            site_docs.history(site, editions, ["0.8.0"])
+            self.assertIn("/tree/v0.8.0/docs", read("docs/versions"))
+            self.assertIn("Latest stable", read("docs").split("</summary>")[0])
+            self.assertIn("Unreleased", read("docs/main").split("</summary>")[0])
+            self.assertNotIn("newest release", read("docs/main"))
+            self.assertIn('href="../../../docs/main/guide/values/" data-section', read("docs/guide/values"))
+            self.assertIn('href="../../../../docs/guide/values/" data-section', read("docs/main/guide/values"))
+            self.assertIn('href="../../../../docs/guide/">Ruin 0.10.0<span>Latest stable · Parent page', read("docs/main/guide/new-chapter"))
+            self.assertIn('href="../../../docs/">Ruin 0.10.0<span>Latest stable · Docs home', read("docs/main/only"))
+            self.assertIn('href="../../../../docs/0.9.0/"', read("docs/0.9.0/guide/values"))
+            self.assertIn("https://docs.rs/ruin/0.9.0/ruin/", read("docs/0.9.0"))
+            for docs, text in zip(editions, ("Released", "Preview", "Released", "Legacy")):
+                path = docs.root + "/guide/values"
+                page = read(path)
+                self.assertIn(f'data-root="{docs.root}"', page)
+                self.assertIn(f'/blob/{docs.tag}/docs/guide.md#values', page)
+                self.assertIn(f'/{docs.root}/sample.png"', page)
+                self.assertIn(f'/{docs.root}/#pages"', page)
+                self.assertIn(f'/{path}/" aria-current="page"', page)
+                self.assertIn(text, (site / docs.root / "sample.png").read_text(encoding="utf-8"))
+                index = json.loads((site / docs.root / "search.json").read_text(encoding="utf-8"))
+                self.assertTrue(all(row[0].startswith(docs.root + "/") for row in index))
+                self.assertIn(text, next(row for row in index if row[0] == path)[3][0][2])
+
     def test_links(self):
         files = {
             "docs/README.md": "# Docs\n\nHello.\n\n## Main\n\n- [Guide](guide.md)\n- [Other](other.md)\n",
@@ -103,7 +150,25 @@ class SiteDocs(unittest.TestCase):
 
     def test_the_newest_release(self):
         lines = [("0.9.0", False), ("0.10.1", False), ("0.10.2", True), ("0.11.0-rc.1", False)]
-        self.assertEqual(site_docs.newest("\n".join(json.dumps({"vers": v, "yanked": y}) for v, y in lines)), "0.10.1")
+        index = "\n".join(json.dumps({"vers": v, "yanked": y}) for v, y in lines)
+        self.assertEqual(site_docs.newest(index), "0.10.1")
+        self.assertEqual(site_docs.releases(index), ["0.10.1", "0.9.0"])
+
+    @patch("site_docs.git")
+    def test_archive_includes_early_tags_and_waits_for_publication(self, git):
+        def result(*args, data=None):
+            if args[0] == "tag":
+                out = b"v0.11.0-rc.1\nv0.10.2\nv0.10.1\nv0.9.0\nv0.8.0\nv0.7.0\n"
+            else:
+                self.assertNotIn(b"rc.1", data)
+                self.assertEqual(len(data.splitlines()), 10)
+                out = b"blob\ntree\n" * 3 + b"missing\ntree\nmissing\nmissing\n"
+            return subprocess.CompletedProcess(args, 0, stdout=out)
+
+        git.side_effect = result
+        self.assertEqual(site_docs.available(["0.10.1", "0.9.0"]), (["0.10.1", "0.9.0"], ["0.8.0"]))
+        with self.assertRaisesRegex(SystemExit, "Missing"):
+            site_docs.available(["0.12.0", "0.10.1"])
 
     @patch("site_docs.time.sleep")
     @patch("site_docs.fetch.fetch")

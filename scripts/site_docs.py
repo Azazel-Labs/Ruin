@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Puts Ruin's docs on its site: docs/ (docs/README.md, all of them by subject), and a page for each doc that it links to.
 
-    python3 scripts/site_docs.py site           # as the newest release on crates.io has them
+    python3 scripts/site_docs.py site           # latest stable, main and the tagged releases
     python3 scripts/site_docs.py site --newest  # as they're here, to look at a change to them
 
-`cargo add ruin` gives people the newest release, so the site has the docs of that one, from its tag, and not main's, which may
-tell of what isn't out yet. How they look (home/docs/) is main's. A release from before docs/README.md was written has none:
-then this adds nothing, and the site's menu (scripts/menu.py) leaves out its link to them.
+`cargo add ruin` gives people the newest release, so docs/ follows its tag. docs/main/ previews the checkout. A link to
+docs/0.222.0/ stays on that version when the next one ships. Releases before docs/README.md have their docs on GitHub.
 
 docs/README.md says which docs there are, under which titles, and in what order, so a doc gets its page, its place in the list at
 the side and its place in the search by getting a line there. docs/guide.md is at docs/guide/, and so on. The long ones in CHAPTERS are
@@ -17,6 +16,7 @@ Markdown that scripts/site_markdown.py doesn't know stops this, and so does a li
 test_site_docs.py makes all the pages in CI, so that's found before a release has it. A release's own bad links are only told of.
 """
 import argparse
+import functools
 import hashlib
 import html
 import json
@@ -71,10 +71,11 @@ class Page:
 
 
 class Docs:
-    """All the docs of a release. `read` gives a file as text, `exists` says whether there's a file or folder of that name."""
+    """All the docs of a release. `read` gives a file as bytes, `exists` says whether there's a file or folder of that name."""
 
-    def __init__(self, tag, read, exists):
+    def __init__(self, tag, read, exists, root="docs"):
         self.tag, self.read, self.exists = tag, read, exists
+        self.root = root
         self.pages, self.at, self.pictures, self.problems, self.docs = [], {}, set(), [], {}
         front = self.doc(FRONT)
         self.groups = self.subjects(front)
@@ -102,6 +103,8 @@ class Docs:
 
         def link(to):
             # Where each page is comes out once all are read, so this only says which file and heading it is.
+            if to == "https://docs.rs/ruin":
+                return self.api()
             if re.match(r"[a-z]+:", to):
                 return to
             file, _, name = to.partition("#")
@@ -112,11 +115,11 @@ class Docs:
             self.pictures.add(file)
             return f"\2{file}\2"
 
-        made = Markdown(path, self.read(path), link, picture)
+        made = Markdown(path, self.read(path).decode().replace("\r\n", "\n"), link, picture)
         top, *parts = made.parts if path in UNSEARCHED else subjects(made.parts)
         if top[:2] != ("heading", 1):
             raise Wrong(f"{path}: it doesn't start with its title")
-        folder = "docs" if path == FRONT else f"docs/{Path(path).stem.lower()}"
+        folder = self.root if path == FRONT else f"{self.root}/{Path(path).stem.lower()}"
         page = self.page(path, folder, top[3], 0, top[2])
         self.docs[path] = page
         self.at[path, ""] = page, ""
@@ -176,6 +179,11 @@ class Docs:
 
     # Writing them.
 
+    def api(self):
+        if self.tag == "main" or self.root == "docs":
+            return "https://docs.rs/ruin"
+        return f"https://docs.rs/ruin/{self.tag[1:]}/ruin/"
+
     def link(self, page, file, name):
         """Where a link to a file and maybe a heading in it goes from a page."""
         if (file, name) in self.at:
@@ -192,7 +200,7 @@ class Docs:
     def finish(self, page, made):
         """Some HTML for a page, with the addresses of its links and pictures."""
         made = re.sub("\1([^#\1]*)#([^\1]*)\1", lambda m: html.escape(self.link(page, m[1], m[2])), made)
-        return re.sub("\2([^\2]*)\2", lambda m: f"{page.up}docs/{m[1].split('/')[-1]}", made)
+        return re.sub("\2([^\2]*)\2", lambda m: f"{page.up}{self.root}/{m[1].split('/')[-1]}", made)
 
     def body(self, page):
         """A page's text, and its headings as (level, id, html). It has an id for each long item of a list by subject too."""
@@ -232,8 +240,9 @@ class Docs:
             items = ""
             for file, name in links:
                 if name is None:
-                    said = {"https://docs.rs/ruin": "API docs"}.get(file)
-                    items += f'<li><a href="{file}">{said}</a></li>\n' if said else ""
+                    if file == self.api():
+                        label = "API docs (stable)" if self.tag == "main" else "API docs"
+                        items += f'<li><a href="{self.api()}">{label}</a></li>\n'
                     continue
                 to, inside = self.at.get((file, name), (None, None))
                 # A chapter is under its doc already where that's in the same list, and a heading isn't a page.
@@ -283,7 +292,7 @@ class Docs:
             up = up.parent
         subject = next((heading for heading, links in self.groups if (page.doc, "") in links), None)
         if subject:
-            steps.insert(0, f'<a href="{page.up}docs/#{subject[2]}">{subject[3]}</a>')
+            steps.insert(0, f'<a href="{page.up}{self.root}/#{subject[2]}">{subject[3]}</a>')
         return " <span>/</span> ".join(steps)
 
     def around(self, page):
@@ -295,13 +304,53 @@ class Docs:
                 out += f'<a rel="{rel}" href="{page.up}{to.folder}/"><small>{way}</small> {to.title}</a>\n'
         return out
 
-    def html(self, page, templates, version):
+    def destination(self, page):
+        """A chapter may have been a heading, or only its parent may exist in this edition."""
+        while page.parent:
+            if (page.doc, page.name) in self.at:
+                return self.at[page.doc, page.name]
+            page = page.parent
+        return self.docs.get(page.doc, self.docs[FRONT]), ""
+
+    def label(self):
+        if self.tag == "main":
+            return "main", "Unreleased"
+        return "Ruin " + self.tag[1:], "Latest stable" if self.root == "docs" else "Pinned release"
+
+    def versions(self, page, editions):
+        """Ordinary links work without script and let a reader copy a link to a particular release."""
+        title, state = self.label()
+        if len(editions) == 1:
+            return f'<div class="versions">{title} · {state}</div>'
+        links = []
+        for other in editions:
+            dest, anchor = other.destination(page)
+            note = ""
+            if dest.doc != page.doc:
+                note = "Docs home"
+            elif page.parent and dest.name != page.name and not anchor:
+                note = "Parent page"
+            href = f"{page.up}{dest.folder}/" + (f"#{anchor}" if anchor else "")
+            keep = " data-section" if not note and not anchor else ""
+            current = ' aria-current="page"' if self is other else ""
+            name, kind = other.label()
+            if note:
+                kind += f" · {note}"
+            links.append(f'<a href="{href}"{keep}{current}>{name}<span>{kind}</span></a>')
+        links.append(f'<a href="{page.up}docs/versions/">All releases<span>Version history</span></a>')
+        return (
+            f'<details class="versions"><summary>{title}<span>{state}</span></summary>'
+            f'<nav aria-label="Documentation version">{"".join(links)}</nav></details>'
+        )
+
+    def html(self, page, templates, version, editions):
         front = page.doc == FRONT
         source = f"{menu.GITHUB}/blob/{self.tag}/{page.doc}{'#' + page.name if page.parent else ''}"
         values = {
             "TITLE": page.title, "NAME": html.escape(plain(page.title)), "FOLDER": page.folder, "UP": page.up, "STAMP": version,
-            "ABOUT": html.escape(ABOUT if front else page.about(200)), "VERSION": html.escape(self.tag.removeprefix("v")), "SOURCE": source,
-            "SIDE": self.side(page),
+            "ABOUT": html.escape(ABOUT if front else page.about(200)), "SOURCE": source,
+            "SIDE": self.side(page), "ROOT": self.root, "VERSIONS": self.versions(page, editions),
+            "LABEL": " · ".join(self.label()),
         }  # fmt: skip
         if front:
             values["INTRO"], values["CARDS"] = self.front(page)
@@ -334,10 +383,14 @@ class Docs:
         return json.dumps(out, ensure_ascii=False, separators=(",", ":"))
 
 
-def newest(lines):
-    """The newest release in crates.io's list of Ruin's: a line of JSON each. One that was taken back doesn't count."""
+def releases(lines):
+    """Stable releases from the registry, newest first, excluding withdrawn versions."""
     out = [r["vers"] for r in map(json.loads, lines.split("\n")) if not r["yanked"] and re.fullmatch(r"\d+\.\d+\.\d+", r["vers"])]
-    return max(out, key=lambda v: [int(n) for n in v.split(".")])
+    return sorted(out, key=lambda v: [int(n) for n in v.split(".")], reverse=True)
+
+
+def newest(lines):
+    return releases(lines)[0]
 
 
 def published_index(tag):
@@ -351,15 +404,19 @@ def published_index(tag):
         time.sleep(wait)
 
 
-def git(*args):
-    return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True)
+def git(*args, data=None):
+    return subprocess.run(["git", "-C", str(ROOT), *args], input=data, capture_output=True)
 
 
 def build(site, tag, read, exists):
-    """Writes the pages of `tag`, whose files `read` gives as bytes. Gives what's wrong with their links, or None when it has no docs."""
+    """Build a single edition from local files, e.g. for the docs and link checks."""
     if not exists(FRONT):
         return None
-    docs = Docs(tag, lambda path: read(path).decode().replace("\r\n", "\n"), exists)
+    docs = Docs(tag, read, exists)
+    return render(site, docs, [docs])
+
+
+def render(site, docs, editions):
     look = {file.name: file.read_text(encoding="utf-8") for file in (ROOT / "home/docs").iterdir()}
     search = docs.search()
     # In the addresses of what the pages share, so that a new page never gets an old one from the browser's cache.
@@ -367,13 +424,81 @@ def build(site, tag, read, exists):
     for page in docs.pages:
         folder = site / page.folder
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / "index.html").write_text(docs.html(page, look, version), encoding="utf-8", newline="\n")
-    for name, text in (("docs.css", look["docs.css"]), ("docs.js", look["docs.js"]), ("search.json", search)):
-        (site / "docs" / name).write_text(text, encoding="utf-8", newline="\n")
+        (folder / "index.html").write_text(docs.html(page, look, version, editions), encoding="utf-8", newline="\n")
+    if docs.root == "docs":
+        for name in ("docs.css", "docs.js"):
+            (site / "docs" / name).write_text(look[name], encoding="utf-8", newline="\n")
+    (site / docs.root / "search.json").write_text(search, encoding="utf-8", newline="\n")
     for picture in docs.pictures:
-        if exists(picture):
-            (site / "docs" / picture.split("/")[-1]).write_bytes(read(picture))
+        if docs.exists(picture):
+            (site / docs.root / picture.split("/")[-1]).write_bytes(docs.read(picture))
     return sorted(set(docs.problems))
+
+
+def tagged(tag):
+    """Read the exact files from one release. The stable alias and its pinned edition share the reads."""
+    tree = f"refs/tags/{tag}"
+    files = git("ls-tree", "-r", "-t", "--name-only", tree)
+    files.check_returncode()
+
+    @functools.cache
+    def read(path):
+        file = git("show", f"{tree}:{path}")
+        file.check_returncode()
+        return file.stdout
+
+    return read, set(files.stdout.decode().splitlines()).__contains__
+
+
+def available(versions):
+    """Look up the docs index and directory for every published tag in one trip to Git."""
+    # Ruin had tagged releases on GitHub long before it was published on crates.io.
+    tags = git("tag", "--list", "v*", "--sort=-version:refname")
+    tags.check_returncode()
+    tagged = [t[1:] for t in tags.stdout.decode().splitlines() if re.fullmatch(r"v\d+\.\d+\.\d+", t)]
+    paths = "".join(f"refs/tags/v{v}:{path}\n" for v in tagged for path in (FRONT, "docs"))
+    result = git("cat-file", "--batch-check=%(objecttype)", data=paths.encode())
+    result.check_returncode()
+    kinds = result.stdout.splitlines()
+    indexed, older = [], []
+    for version, index, folder in zip(tagged, kinds[::2], kinds[1::2], strict=True):
+        if index == b"blob":
+            if version in versions:
+                indexed.append(version)
+        elif folder == b"tree":
+            older.append(version)
+    if not indexed or versions[0] != indexed[0]:
+        sys.exit(f"Missing {FRONT} for v{versions[0]}. Fetch the release tags before building the site.")
+    return indexed, older
+
+
+def history(site, editions, older):
+    """One directory of releases, including the tags that predate the web docs."""
+    folder = site / "docs/versions"
+    folder.mkdir(parents=True, exist_ok=True)
+    links = [f'<a href="../../{docs.root}/">{docs.label()[0]} <span>{docs.label()[1]}</span></a>' for docs in editions]
+    earlier = [f'<a href="{menu.GITHUB}/tree/v{v}/docs">Ruin {v}</a>' for v in older]
+    template = (ROOT / "home/docs/versions.html").read_text(encoding="utf-8")
+    text = template.replace("{{EDITIONS}}", "\n".join(links)).replace("{{OLDER}}", "\n".join(earlier))
+    (folder / "index.html").write_text(text, encoding="utf-8", newline="\n")
+
+
+def publish(site, indexed, older):
+    """Resolve the switcher's destinations before writing a page of any edition."""
+    main = Docs("main", lambda p: (ROOT / p).read_bytes(), lambda p: (ROOT / p).exists(), "docs/main")
+    latest, *past = indexed
+    tag = f"v{latest}"
+    files = tagged(tag)
+    editions = [Docs(tag, *files), main, Docs(tag, *files, f"docs/{latest}")]
+    editions.extend(Docs(f"v{v}", *tagged(f"v{v}"), f"docs/{v}") for v in past)
+    for docs in editions:
+        problems = render(site, docs, editions)
+        print(f"{docs.root}/: {docs.tag} ({len(docs.pages)} pages)")
+        if problems:
+            print(*problems, sep="\n")
+            if docs is main:
+                sys.exit("Those links lead nowhere.")
+    history(site, editions, older)
 
 
 def main():
@@ -382,26 +507,15 @@ def main():
     parser.add_argument("--published", default="", help="wait for this tag to appear in the crates.io index")
     parser.add_argument("--newest", action="store_true", help="the docs as they're here, rather than the newest release's")
     args = parser.parse_args()
-    if args.newest:
-        tag = "main"
-        read, exists = lambda path: (ROOT / path).read_bytes(), lambda path: (ROOT / path).exists()
-    else:
-        tag = "v" + newest(published_index(args.published))
-        listed = git("ls-tree", "-r", "-t", "--name-only", f"refs/tags/{tag}")
-        if listed.returncode:
-            sys.exit(f"crates.io has Ruin {tag[1:]}, and there's no {tag} here: git fetch --tags")
-        files = set(listed.stdout.decode().splitlines())
-        read, exists = lambda path: git("show", f"{tag}:{path}").stdout, files.__contains__
     try:
-        problems = build(args.site, tag, read, exists)
+        if args.newest:
+            problems = build(args.site, "main", lambda p: (ROOT / p).read_bytes(), lambda p: (ROOT / p).exists())
+            if problems:
+                sys.exit("\n".join(problems))
+        else:
+            publish(args.site, *available(releases(published_index(args.published))))
     except Wrong as e:
         sys.exit(str(e))
-    if problems is None:
-        return print(f"{tag} is from before the docs for the site, so it has none")
-    print(*problems, sep="\n", end="\n" if problems else "")
-    print(f"{args.site}: the docs of {tag}")
-    if args.newest and problems:
-        sys.exit("Those links lead nowhere.")
 
 
 if __name__ == "__main__":
