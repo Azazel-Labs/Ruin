@@ -368,6 +368,46 @@ func typed_in_a_part(view: Hud) -> void:
 	view.set_data("shop", shop)
 	await frames()
 	check("the game has the last word", view.get_element_text("names"), "Ropey 1;Lamp 12;")
+	await typed_in_a_list_in_a_list(view)
+
+
+## Ada has an axe, a bow and a cup, and the game changes her bag before what the user did is looked at.
+func typed_in_a_list_in_a_list(view: Hud) -> void:
+	const PARTY := """{{for h in heroes%s}}<div>{{for i, row in h.bag%s}}<p><input id="{{h.name + '-' + i.name}}" type=number value="{{i.count}}">
+		<button id="{{'drop-' + h.name + '-' + i.name}}" on:activated="{{drop(i)}}"></button>
+		<button id="{{'row-' + h.name + '-' + i.name}}" on:activated="{{drop(row)}}"></button></p>{{/for}}
+		{{for n, row in h.luck}}<input id="{{h.name + '-luck-' + row}}" type=number value="{{n}}">{{/for}}</div>{{/for}}"""
+	for keys: Array in [["", ""], [" key h.name", " key i.name"]]:
+		for how: String in ["as it was", "reversed", "both reversed", "gone", "emptied"]:
+			var bags := [0, 1].map(func(_h): return [["axe", 1], ["bow", 2], ["cup", 3]].map(func(i): return {"name": i[0], "count": i[1]}))
+			var heroes := [{"name": "Ada", "bag": bags[0], "luck": [4, 5]}, {"name": "Bo", "bag": bags[1], "luck": [6]}]
+			var axe: Dictionary = bags[0][0]
+			view.load_html(PARTY % keys)
+			view.set_data("heroes", heroes)
+			await frames()
+			heard.clear()
+			match how:
+				"reversed": bags[0].reverse()
+				"both reversed":
+					bags[0].reverse()
+					heroes.reverse()
+				"gone": bags[0].erase(axe)
+				"emptied": bags[0].clear()
+			view.activate_element("drop-Ada-axe")
+			view.activate_element("row-Ada-axe")
+			type_in(view, "Ada-axe", KEY_7, "7")
+			type_in(view, "Ada-luck-1", KEY_9, "9")
+			await frames()
+			var gone := how in ["gone", "emptied"]
+			check("the axe has it, %s%s" % [how, keys[1]], axe.count, 1 if gone else 17)
+			var others: Array = (bags[0] + bags[1]).filter(func(i): return not is_same(i, axe))
+			var counts := {"gone": [2, 3, 1, 2, 3], "emptied": [1, 2, 3], "as it was": [2, 3, 1, 2, 3]}
+			check("and nothing else, %s%s" % [how, keys[1]], others.map(func(i): return i.count), counts.get(how, [3, 2, 1, 2, 3]))
+			var of_ada: Dictionary = heroes.filter(func(h): return h.name == "Ada")[0]
+			check("a number in a list of hers, %s%s" % [how, keys[1]], of_ada.luck, [4, 59])
+			var pressed := heard.filter(func(h): return h is not Array)
+			var place := 0 if how == "as it was" else 2
+			check("what was pressed, %s%s" % [how, keys[1]], [pressed.size(), pressed], [0, []] if gone else [2, [axe, place]])
 
 
 func type_in(view: RuinView, id: String, code: Key, letter: String) -> void:

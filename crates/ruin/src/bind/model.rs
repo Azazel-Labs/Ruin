@@ -16,7 +16,7 @@ use crate::{Change, SetError};
 pub use blocks::edit::Edit;
 pub use blocks::{ComponentEvent, ComponentInfo, ComponentLibrary};
 pub use calls::{Answer, Argument, Function, Handler, Outcome};
-pub use data::{Data, find_row};
+pub use data::{Data, find_path, find_row};
 pub(crate) use leftover::lints as leftover_lints;
 pub(crate) use markup::asks_for_a_value;
 pub use translation::{Translation, TranslationArg};
@@ -416,6 +416,20 @@ pub enum Part {
     Field(Rc<str>),
     /// What the name is itself, outside any list, or the field of it that isn't empty.
     Value(Rc<str>),
+    /// In a list that's in something else: `i` in `{{for h in heroes}}{{for i in h.bag}}`.
+    Inner(Inner),
+}
+
+/// What's in a list that's in something else. [`find_path`](data::find_path) says where it is by now.
+#[doc(hidden)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Inner {
+    /// From the name: `1.bag.2.count` for a field of the second hero's third item.
+    pub path: Rc<str>,
+    /// For each list on the way, what its `key` reads, as [`Origin::key`].
+    pub keys: Vec<Vec<Rc<str>>>,
+    /// Whether it's the number of the row that the path ends with, and not the item there.
+    pub number: bool,
 }
 
 /// The origin of each argument of the handler that's running now, for those that are a name's.
@@ -899,7 +913,7 @@ impl Model {
                             memos: &Memos::default(),
                             game,
                         };
-                        calls::run(&calls, doc, &env, &[]);
+                        calls::run(&calls, doc, &env);
                     }
                 });
                 bound.bindings.push(b);
@@ -1298,6 +1312,8 @@ struct Item<'a> {
     key: Option<&'a Expr>,
     list: &'a dyn List,
     index: usize,
+    /// The row it's shown in, which the next flush may move.
+    drawn: usize,
     /// When the list, or the one around it, was last written: see [`Runtime::capture`](super::Runtime::capture).
     written: u64,
 }

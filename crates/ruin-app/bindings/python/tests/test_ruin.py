@@ -195,6 +195,52 @@ class Pages(unittest.TestCase):
         page.update(600, 400)
         self.assertIs(bag[1].kind, Kind.GIFT)
 
+    def test_a_list_in_a_list_is_your_own_too(self):
+        markup = """{{for h in heroes%s}}<div>{{for i, row in h.bag%s}}<input id="{{h.name + '-' + i.name}}" type="number"
+            value="{{i.count}}"><button id="{{'drop-' + h.name + '-' + i.name}}" on:activated="{{drop(i, row)}}"></button>{{/for}}
+            {{for n, row in h.luck}}<input id="{{h.name + '-luck-' + row}}" type="number" value="{{n}}">{{/for}}</div>{{/for}}"""
+
+        def change(how, heroes, bag, axe):
+            if how == "reversed":
+                bag.reverse()
+            elif how == "both reversed":
+                bag.reverse()
+                heroes.reverse()
+            elif how == "gone":
+                bag.remove(axe)
+            elif how == "emptied":
+                bag.clear()
+
+        for keys in ("", ""), (" key h.name", " key i.name"):
+            for how in "as it was", "reversed", "both reversed", "gone", "emptied":
+                with self.subTest(how=how, keys=keys), warnings.catch_warnings():
+                    warnings.simplefilter("error")
+                    page, dropped = ruin.Page(markup % keys), []
+                    mine, others = ([{"name": n, "count": c} for n, c in (("axe", 1), ("bow", 2), ("cup", 3))] for _ in range(2))
+                    ada = {"name": "Ada", "bag": mine, "luck": [4, 5]}
+                    heroes, axe = [ada, {"name": "Bo", "bag": others, "luck": [6]}], mine[0]
+                    page["heroes"] = heroes
+
+                    @page.handler
+                    def drop(item, row):
+                        dropped.append((item, row))
+
+                    page.update(600, 400)
+                    page.click("drop-Ada-axe")
+                    for id, text in ("Ada-axe", "7"), ("Ada-luck-1", "9"):
+                        page.click(id)
+                        page.press("End")
+                        self.assertTrue(page.type(text))
+                    change(how, heroes, mine, axe)
+                    page.update(600, 400)
+                    gone = how in ("gone", "emptied")
+                    self.assertEqual(axe["count"], 1 if gone else 17)
+                    self.assertEqual([i["count"] for i in mine if i is not axe], {"emptied": [], "gone": [2, 3], "as it was": [2, 3]}.get(how, [3, 2]))
+                    self.assertEqual([i["count"] for i in others], [1, 2, 3])
+                    self.assertEqual(ada["luck"], [4, 59])
+                    self.assertEqual([row for _, row in dropped], [] if gone else [0 if how == "as it was" else 2])
+                    self.assertTrue(all(item is axe for item, _ in dropped))
+
     def test_what_cant_be_typed_in_says_so(self):
         frozen = dataclasses.make_dataclass("Item", ["name"], frozen=True)("lamp")
         for bag in [frozen], ("lamp",):

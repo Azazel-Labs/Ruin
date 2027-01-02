@@ -1,6 +1,7 @@
 //! Values whose shape is known only as the program runs: what a script or a C host gives a [`Model`].
 
 use std::borrow::Cow;
+use std::rc::Rc;
 
 #[cfg(doc)]
 use super::Model;
@@ -89,9 +90,20 @@ impl Data {
     #[doc(hidden)]
     pub fn at(&self, path: &str) -> Option<&Data> {
         self.step(path).or_else(|| {
-            let (first, rest) = path.split_once('.')?;
-            self.step(first)?.at(rest)
+            let (first, rest) = self.first_step(path);
+            self.step(first)?.at(rest?)
         })
+    }
+
+    /// The first step of `path` from here, and what's left of it. A record's field can have a dot in its own name.
+    #[doc(hidden)]
+    pub fn first_step<'p>(&self, path: &'p str) -> (&'p str, Option<&'p str>) {
+        if self.step(path).is_some() {
+            return (path, None);
+        }
+        let mut splits = path.match_indices('.').map(|(i, _)| (&path[..i], Some(&path[i + 1..])));
+        let first = splits.clone().next().unwrap_or((path, None));
+        splits.find(|(step, _)| self.step(step).is_some()).unwrap_or(first)
     }
 
     fn step(&self, name: &str) -> Option<&Data> {
@@ -143,8 +155,8 @@ impl Data {
         if self.step(path).is_some() {
             return self.step_mut(path);
         }
-        let (first, rest) = path.split_once('.')?;
-        self.step_mut(first)?.at_mut(rest)
+        let (first, rest) = self.first_step(path);
+        self.step_mut(first)?.at_mut(rest?)
     }
 
     fn step_mut(&mut self, name: &str) -> Option<&mut Data> {
@@ -365,6 +377,29 @@ pub fn find_row<K: AsRef<str>>(drawn: &[Data], now: &[Data], row: usize, key: &[
     // It changed where it is, unless what's there now is another.
     let there = now.get(row)?;
     (!drawn.iter().any(|d| same(d, there)) && resembles(there, was)).then_some(row)
+}
+
+/// Where what was at `path` in `drawn` is in what that is `now`: its lists' rows can be elsewhere. `None` when one is gone.
+/// `keys` are as [`Edit::keys`](super::Edit::keys).
+#[doc(hidden)]
+pub fn find_path(mut drawn: &Data, mut now: &Data, path: &str, keys: &[Vec<Rc<str>>]) -> Option<String> {
+    let (mut found, mut keys, mut left) = (Vec::new(), keys.iter(), Some(path));
+    while let Some(path) = left {
+        let (step, rest) = drawn.first_step(path);
+        left = rest;
+        let at = match (drawn, now, step.parse()) {
+            (Data::List(was), Data::List(is), Ok(row)) => {
+                let key = keys.next().map_or(&[][..], Vec::as_slice);
+                find_row(was, is, row, key)?.to_string()
+            }
+            (Data::List(_), _, Ok(_)) => return None,
+            _ => step.to_owned(),
+        };
+        drawn = drawn.at(step).unwrap_or(&Data::Null);
+        now = now.at(&at).unwrap_or(&Data::Null);
+        found.push(at);
+    }
+    Some(found.join("."))
 }
 
 /// Whether a record that's in the place of another can be the same one, changed: at least half of its fields are as they

@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use super::expr::{Expr, Names, Place};
 use super::pressed::Pressed;
-use super::{BindError, Data, Env, Model, Origin, Part, Shared, ToValue, Value, path};
+use super::{BindError, Data, Env, Model, Origin, Shared, ToValue, Value};
 use crate::Change;
 use crate::bind::{AnyGame, Runtime, Var};
 use crate::document::{Document, NodeId};
@@ -476,9 +476,7 @@ impl Shared {
             }
         }
         if self.function_origins.get() {
-            self.origins.replace(origins(from, |depth| {
-                env.row(depth).map(|i| (&i.scope.list, i.index, None))
-            }));
+            self.origins.replace(origins(from, env));
         }
         let (answer, reads) = rt.capture(|| {
             changed.with(|_| ());
@@ -540,24 +538,24 @@ pub(super) enum Does {
     Set(u32, u32),
 }
 
-/// Does all that an event does, in order, for the element `env` is at. `rows` are the lists' rows that's in.
-pub(super) fn run(steps: &[Rc<Calls>], doc: &Document, env: &Env<'_>, rows: &[InRow<'_>]) {
+/// Does all that an event does, in order, for the element `env` is at.
+pub(super) fn run(steps: &[Rc<Calls>], doc: &Document, env: &Env<'_>) {
     let Some((first, rest)) = steps.split_first() else {
         return;
     };
     // A step may change the list, and the rest are still about the record that was there.
     let pressed = Pressed::new(rest, env);
-    first.run(doc, env, env, rows);
-    rest.iter().for_each(|c| c.run(doc, env, &pressed, rows));
+    first.run(doc, env, env);
+    rest.iter().for_each(|c| c.run(doc, env, &pressed));
 }
 
 impl Calls {
     /// Does it, with the values of `names`.
-    fn run(&self, doc: &Document, env: &Env<'_>, names: &dyn Names, rows: &[InRow<'_>]) {
+    fn run(&self, doc: &Document, env: &Env<'_>, names: &dyn Names) {
         let mut args = self.arguments(names);
         match &self.does {
             Does::Call(handler) => {
-                env.shared.origins.replace(self.origins(rows));
+                env.shared.origins.replace(origins(&self.args, env));
                 env.shared.handle(doc, handler, &args, env.node);
                 env.shared.origins.borrow_mut().clear();
             }
@@ -574,47 +572,13 @@ impl Calls {
     fn arguments(&self, names: &dyn Names) -> Vec<Data> {
         self.args.iter().map(|a| super::expr::argument(a, names)).collect()
     }
-
-    /// Where each argument is from, in the list and the row that the call is in.
-    fn origins(&self, rows: &[InRow<'_>]) -> Vec<Option<Origin>> {
-        origins(&self.args, |depth| rows.iter().rev().nth(depth).copied())
-    }
 }
 
-/// A list's name, the row as drawn and its key expression.
-pub(super) type InRow<'a> = (&'a Rc<str>, usize, Option<&'a Expr>);
-
-/// Each argument can come from a different enclosing loop.
-fn origins<'a>(args: &[Expr], row_at: impl Fn(usize) -> Option<InRow<'a>>) -> Vec<Option<Origin>> {
+/// Where each argument is from. Each can come from a different enclosing loop.
+fn origins(args: &[Expr], env: &Env<'_>) -> Vec<Option<Origin>> {
     let origin = |a: &Expr| {
         let Expr::Name(name, field) = a else { return None };
-        let field = field.as_deref();
-        let (depth, part) = match (name.place.get(), field) {
-            (Place::Index(depth), _) => (depth, Part::Row),
-            (Place::Item(depth), None) => (depth, Part::Item),
-            (Place::Item(depth), Some(f)) => (depth, Part::Field(f.into())),
-            (Place::Nowhere | Place::Own(..), _) => return None,
-            (Place::Model(_) | Place::Optional(_), f) => {
-                let (first, rest) = path::split(f.unwrap_or_default());
-                let (row, part) = match first.parse() {
-                    Ok(row) => (row, rest.map_or(Part::Item, |f| Part::Field(f.into()))),
-                    Err(_) => (0, Part::Value(f.unwrap_or_default().into())),
-                };
-                return Some(Origin {
-                    name: (**name).into(),
-                    row,
-                    part,
-                    key: Vec::new(),
-                });
-            }
-        };
-        let (list, row, key) = row_at(depth)?;
-        Some(Origin {
-            name: list.clone(),
-            row,
-            part,
-            key: key.map(item_fields).unwrap_or_default(),
-        })
+        env.origin(name, field.as_deref())
     };
     args.iter().map(origin).collect()
 }

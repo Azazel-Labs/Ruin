@@ -5,8 +5,8 @@ use crate::document::{Document, NodeId};
 use super::expr::{Expr, Name, Place};
 use super::{Model, Op, Value};
 
-/// Handlers that say the program takes what's done to a control itself.
-const HEARD: [&str; 3] = ["on:edited", "on:submitted", "on:activated"];
+/// The handler that says the program takes what's done to a control itself.
+const HEARD: &str = "on:edited";
 
 /// What says that nobody types there, or not always.
 const FIXED: [&str; 2] = ["disabled", "readonly"];
@@ -35,7 +35,7 @@ impl Model {
     /// Whether a handler takes what's done to the control: in the component it's in, or where that's used.
     fn is_heard(&self, doc: &Document, node: NodeId) -> bool {
         let around = std::iter::once(node).chain(doc.tree().ancestors(node));
-        around.into_iter().any(|n| has(doc, n, &HEARD))
+        around.into_iter().any(|n| has(doc, n, &[HEARD]))
             || self
                 .component
                 .as_ref()

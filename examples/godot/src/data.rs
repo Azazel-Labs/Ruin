@@ -174,6 +174,8 @@ fn origin(of: &Option<Origin>) -> Variant {
         Part::Item => ("item", ""),
         Part::Field(f) => ("field", &**f),
         Part::Value(f) => ("value", &**f),
+        // No class shows a list that's in something else.
+        Part::Inner(i) => ("value", &*i.path),
     };
     let row = i64::try_from(o.row).unwrap_or(-1);
     let key: PackedStringArray = o.key.iter().map(|f| GString::from(&**f)).collect();

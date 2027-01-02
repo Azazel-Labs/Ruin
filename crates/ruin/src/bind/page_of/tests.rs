@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 
+use super::super::find_row;
 use super::*;
 use crate::document::{Button, FocusFrom, Input, KeyEvent, NodeId, Pointer, User, Viewport};
 
@@ -896,3 +897,5 @@ fn one_place_in_a_list_is_the_structs_own() {
     assert_eq!(all(&doc), "3 Lamp Cord Ink 81");
     assert_eq!(bound.take_problems(), Vec::<String>::new());
 }
+
+mod inner;

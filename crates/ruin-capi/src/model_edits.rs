@@ -6,7 +6,7 @@
 use crate::ffi::{RuinStr, put, with};
 use crate::model::{RuinModel, RuinModelValue};
 use crate::model_calls::{HeldOrigin, RuinOrigin};
-use ruin::bind::{Data, Edit, Value};
+use ruin::bind::{Edit, Value};
 
 /// A value that a control wrote, held where what the host reads points.
 pub(crate) struct HeldEdit {
@@ -25,10 +25,10 @@ fn held(m: &RuinModel, edit: &Edit) -> Option<HeldEdit> {
     let (origin, value) = if let Some(data) = m.data.get(&edit.name) {
         data.with(|d| {
             let value = edit.path.as_deref().map_or(Some(d), |path| d.at(path))?;
-            Some((edit.origin(d), value.shown()))
+            Some((edit.origin(), value.shown()))
         })?
     } else {
-        (edit.origin(&Data::Null), m.values.get(&edit.name)?.peek())
+        (edit.origin(), m.values.get(&edit.name)?.peek())
     };
     let text = match &value {
         Value::Str(s) => format!("{s}\0"),

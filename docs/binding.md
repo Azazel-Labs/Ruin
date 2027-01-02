@@ -330,8 +330,11 @@ changes its own item:
 - **A field for a number** takes only what's a number: with anything else typed, the value stays as it was. What's typed stays as it
   is on the way, so "1." doesn't turn into "1" before the 5 of "1.5".
 - **Any other expression,** `value="{{volume * 100}}"`, goes one way, and so does a row's number.
-- **With a handler that hears the control,** `on:edited="{{counted(item)}}"`, a field or an item isn't written: the program reads
-  the control and makes the change. Nor is one from a `readonly` control.
+- **With `on:edited` on the control or around it,** `on:edited="{{counted(item)}}"`, a field or an item isn't written: the program
+  reads the control and makes the change. Nor is one from a `readonly` control. Other handlers don't take over what's typed, so a row
+  with `on:activated="{{select(item)}}"` can have fields in it.
+- **In a list with a key, use one that isn't typed in.** A new key is a new row, so with `key item.name` and `value="{{item.name}}"`,
+  the first letter makes the field anew and the next one has nowhere to go. Give each record an id, `key item.id`, or leave the key out.
 
 What can't be written, such as a property with no setter, is a problem that says so. In Rust, a `Record` of your own says what
 it takes in `Record::take`, and the structs of `#[derive(PageOf)]` need nothing. In C the host keeps the values, so

@@ -314,3 +314,40 @@ fn a_page_is_drawn_at_its_scale() {
     assert_eq!((image.width, image.height), (8, 4));
     assert_eq!(image.pixels, [255, 0, 0, 255].repeat(32));
 }
+
+/// What's in a list that's in a list is known by the way to it, and by each list's key.
+#[test]
+fn a_list_in_a_list_says_the_way_to_what_was_typed_and_pressed() {
+    let page = Page::from_html(
+        r#"{{for h in heroes key h.name}}{{for i, row in h.bag key i.name}}<input id="{{i.name}}" type="number" value="{{i.count}}">
+        <button id="{{'b' + i.name}}" on:activated="{{drop(i, row)}}">Drop</button>{{/for}}{{/for}}"#,
+    );
+    let stack = |name: &str, count: f64| Value::Record {
+        fields: HashMap::from([("name".into(), text(name)), ("count".into(), number(count))]),
+    };
+    let hero = |name: &str, items: Vec<Value>| Value::Record {
+        fields: HashMap::from([("name".into(), text(name)), ("bag".into(), Value::List { items })]),
+    };
+    let heroes = vec![
+        hero("Ada", vec![stack("bow", 2.0), stack("axe", 1.0)]),
+        hero("Bo", vec![]),
+    ];
+    page.set("heroes", Value::List { items: heroes }).unwrap();
+    page.set_handler("drop", None).unwrap();
+    page.update(300, 200, 1.0).unwrap();
+    page.click("baxe").unwrap();
+    page.click("axe").unwrap();
+    page.key("End", true, "End", false, false, false, false, false).unwrap();
+    assert!(page.type_text("7").unwrap());
+    let taken = page.take().unwrap();
+    let at = |path: &str, number: bool| Origin::Inner {
+        name: "heroes".into(),
+        path: path.into(),
+        keys: vec![vec!["name".into()], vec!["name".into()]],
+        number,
+    };
+    let given: Vec<_> = taken.calls[0].arguments.iter().map(|a| a.origin.clone()).collect();
+    assert_eq!(given, [Some(at("0.bag.1", false)), Some(at("0.bag.1", true))]);
+    let edits: Vec<_> = taken.edits.into_iter().map(|e| (e.origin, e.value)).collect();
+    assert_eq!(edits, [(at("0.bag.1.count", false), number(17.0))]);
+}

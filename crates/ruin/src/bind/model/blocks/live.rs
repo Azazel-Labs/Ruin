@@ -97,11 +97,11 @@ impl Region {
                 if &*event == "edited" {
                     for beside in doc.radios_beside(node) {
                         let hit = Hit { doc, event: UNPICKED };
-                        view.dispatch(&plan, &hit, &Env { node: beside, ..env }, &mut vec![]);
+                        view.dispatch(&plan, &hit, &Env { node: beside, ..env });
                     }
                 }
                 let hit = Hit { doc, event: &event };
-                view.dispatch(&plan, &hit, &env, &mut vec![]);
+                view.dispatch(&plan, &hit, &env);
                 if !frontend && !model.shared.missing_fields.borrow().is_empty() {
                     let missing = model.shared.missing_fields.take();
                     model.shared.report_fields(doc, missing.iter());
@@ -373,7 +373,7 @@ impl Fragment {
         }
     }
 
-    fn dispatch<'a>(&self, plan: &'a [Part], hit: &Hit<'_>, env: &Env<'_>, origin: &mut Vec<calls::InRow<'a>>) -> bool {
+    fn dispatch(&self, plan: &[Part], hit: &Hit<'_>, env: &Env<'_>) -> bool {
         for (part, state) in plan.iter().zip(&self.parts) {
             match (part, state) {
                 (Part::Node(spec), Live::Node(n, body, _)) => {
@@ -384,7 +384,7 @@ impl Fragment {
                             own: kept.as_ref().or(env.own),
                             ..*env
                         };
-                        if body.dispatch(&spec.children, hit, &here, origin) {
+                        if body.dispatch(&spec.children, hit, &here) {
                             return true;
                         }
                         continue;
@@ -397,23 +397,23 @@ impl Fragment {
                         if let Op::On(calls) = op
                             && &*calls[0].event == hit.event
                         {
-                            calls::run(calls, hit.doc, env, origin);
+                            calls::run(calls, hit.doc, env);
                         }
                     }
                     return true;
                 }
                 (Part::Slot { body: children, .. }, Live::Arm(_, body)) => {
-                    if body.dispatch(children, hit, env, origin) {
+                    if body.dispatch(children, hit, env) {
                         return true;
                     }
                 }
                 (Part::If(arms), Live::Arm(Some(i), body)) => {
-                    if body.dispatch(&arms[*i].1, hit, env, origin) {
+                    if body.dispatch(&arms[*i].1, hit, env) {
                         return true;
                     }
                 }
                 (Part::For(repeat), Live::Rows(Rows { rows, empty, stamp, .. })) => {
-                    if empty.dispatch(&repeat.empty, hit, env, origin) {
+                    if empty.dispatch(&repeat.empty, hit, env) {
                         return true;
                     }
                     let Some(list) = repeat.list(env) else { continue };
@@ -441,11 +441,11 @@ impl Fragment {
                         if index >= list.len() {
                             return true;
                         }
-                        let here = repeat.at(env, &*list, index, 0);
-                        origin.push((&repeat.scope.list, drawn, repeat.key.as_ref()));
-                        let handled = row.content.dispatch(&repeat.body, hit, &here, origin);
-                        origin.pop();
-                        if handled {
+                        let mut here = repeat.at(env, &*list, index, 0);
+                        if let Some(item) = &mut here.item {
+                            item.drawn = drawn;
+                        }
+                        if row.content.dispatch(&repeat.body, hit, &here) {
                             return true;
                         }
                     }
@@ -549,6 +549,7 @@ impl Repeat {
                 key: self.key.as_ref(),
                 list,
                 index,
+                drawn: index,
                 written,
                 outer: env.item.as_ref(),
             }),

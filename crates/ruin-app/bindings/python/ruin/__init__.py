@@ -186,9 +186,13 @@ def _is_plain(value: _Value) -> bool:
 
 
 def _field(value: _Value, path: str | None) -> _Value:
-    """The field `maker`, or `maker.name`, of a record. Without a path it's the value itself."""
+    """The field `maker`, or `maker.name`, of a record, or `2.name` of a list. Without a path it's the value itself."""
     if not path:
         return value
+    if value.is_list():
+        row, _, rest = path.partition(".")
+        here = value.items[int(row)] if row.isdigit() and int(row) < len(value.items) else _Value.NOTHING()
+        return _field(here, rest)
     fields = value.fields if value.is_record() else {}
     if path in fields:
         return fields[path]
@@ -226,6 +230,32 @@ def _row_now(drawn: list[_Value], now: list[_Value], row: int, key: list[str]) -
         if any(id(item.own) in others for item in now if hasattr(item, "own")):
             return None  # The list still has its own objects, so one that looks like it is another.
     return _native.find_row(drawn, now, row, key)
+
+
+def _path_now(drawn: _Value, now: _Value, path: str, keys: list[list[str]]) -> str | None:
+    """Where what was drawn at the path `1.bag.2.count` is now: each list on the way may have changed. None when an item on it
+    is gone. `keys` has each list's own, as `_row_now` takes it."""
+    found, left = [], iter(keys)
+    for step in path.split("."):
+        at = step
+        if drawn.is_list() and step.isdigit():
+            row = _row_now(drawn.items, now.items if now.is_list() else [], int(step), next(left, []))
+            if row is None:
+                return None
+            at = str(row)
+        drawn, now = _field(drawn, step), _field(now, at)
+        found.append(at)
+    return ".".join(found)
+
+
+def _place(origin: _native.Origin) -> tuple[str, str, list[list[str]]]:
+    """Where something of the page's is: the name, the path in it, and the key of each list on the way."""
+    if origin.is_value():
+        return origin.name, origin.field or "", []
+    if origin.is_inner():
+        return origin.name, origin.path, origin.keys
+    field = f".{origin.field}" if origin.is_item() and origin.field else ""
+    return origin.list, f"{origin.row}{field}", [origin.key]
 
 
 def _put(of: Any, path: str, value: Any) -> None:
@@ -519,7 +549,7 @@ class Page:
         while True:
             taken = _ask(self._page.take)
             # What's changed in a part stays your own object.
-            parts = {edit.origin.name if edit.origin.is_value() else edit.origin.list for edit in taken.edits}
+            parts = {_place(edit.origin)[0] for edit in taken.edits}
             for name, value in taken.changed.items():
                 self._sent[name] = value
                 if name not in parts:
@@ -550,37 +580,28 @@ class Page:
     def _edit(self, edit: _native.Edit) -> None:
         """Sets what the user changed in an item or a field, in your own object. The program may have changed a list since it
         was drawn: it's the item that was drawn, wherever it is by now."""
-        origin, path = edit.origin, edit.origin.field
-        name = origin.name if origin.is_value() else origin.list
+        name, path, keys = _place(edit.origin)
         drawn = self._drawn[name]
         try:
-            if origin.is_value():
-                _put(self._values[name], path, _from_page(edit.value))
-            else:
-                now = _to_page(self._values[name])
-                row = _row_now(drawn.items, now.items if now.is_list() else [], origin.row, origin.key)
-                if row is None:
-                    return
-                _put(self._values[name], f"{row}.{path}" if path else str(row), _from_page(edit.value))
+            # A place that the page names itself, `items[0]`, is what's there.
+            here = _path_now(drawn, _to_page(self._values[name]), path, keys) if keys else path
+            if here is None:
+                return
+            _put(self._values[name], here, _from_page(edit.value))
         except (AttributeError, LookupError, TypeError) as e:
-            self._unkept.append(f"what's typed in `{name}{'.' + path if path else ''}` can't be kept: {e}")
+            fields = "".join(f".{step}" for step in path.split(".") if not step.isdigit())
+            self._unkept.append(f"what's typed in `{name}{fields}` can't be kept: {e}")
             return
         # What's pressed after it, and the next letter, are of the item as it looks now.
-        if origin.is_value():
-            _draw(drawn, path, edit.value)
-        elif path:
-            _draw(drawn.items[origin.row], path, edit.value)
-        else:
-            drawn.items[origin.row] = edit.value
+        _draw(drawn, path, edit.value)
 
     def _shown(self, argument: _native.Argument) -> Any:
         """What a function is given for an argument: your own object, where it's one."""
         value, origin = argument.value, argument.origin
         if origin is None or _is_plain(value):
             return _from_page(value)
-        if origin.is_value():
-            return _from_page(_field(self._sent[origin.name], origin.field))
-        return _from_page(_field(self._sent[origin.list].items[origin.row], origin.field))
+        name, path, _ = _place(origin)
+        return _from_page(_field(self._sent[name], path))
 
     def _pressed(self, argument: _native.Argument) -> Any:
         """What a handler is given for an argument. The program may have changed a list since it was drawn, and what was
@@ -588,17 +609,15 @@ class Page:
         value, origin = argument.value, argument.origin
         if origin is None or origin.is_value() and _is_plain(value):
             return _from_page(value)
-        if origin.is_value():
-            return _from_page(_field(_to_page(self._values[origin.name]), origin.field))
-        drawn = self._drawn[origin.list].items
-        if origin.is_item() and _is_plain(value := _field(drawn[origin.row], origin.field)):
+        name, path, keys = _place(origin)
+        row = origin.is_row() or origin.is_inner() and origin.number
+        if keys and not row and _is_plain(value := _field(self._drawn[name], path)):
             return _from_page(value)
-        now = _to_page(self._values[origin.list])
-        items = now.items if now.is_list() else []
-        row = _row_now(drawn, items, origin.row, origin.key)
-        if row is None:
+        now = _to_page(self._values[name])
+        here = _path_now(self._drawn[name], now, path, keys) if keys else path
+        if here is None:
             raise _Gone
-        return row if origin.is_row() else _from_page(_field(items[row], origin.field))
+        return int(here.rpartition(".")[2]) if row else _from_page(_field(now, here))
 
     def _due(self, now: float) -> tuple[Callable[..., Any], tuple[Any, ...]] | None:
         """The next function whose time has come. When none has, the window is woken for the one after."""

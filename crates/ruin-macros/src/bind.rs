@@ -110,6 +110,12 @@ fn derive(input: &DeriveInput) -> Result<TokenStream> {
                     }
                     true
                 }
+                fn made_of(value: &#ruin::bind::Value) -> ::std::option::Option<Self> {
+                    match value.to_string().as_str() {
+                        #(#names => ::std::option::Option::Some(Self::#variants),)*
+                        _ => ::std::option::Option::None,
+                    }
+                }
             }
         }
         Data::Union(data) => return Err(Error::new(data.union_token.span, "`Bind` is for a struct or an enum")),

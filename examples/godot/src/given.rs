@@ -9,7 +9,7 @@ use std::rc::Rc;
 use godot::builtin::VariantType;
 use godot::global::is_same;
 use godot::prelude::*;
-use ruin::bind::{Data, Edit, Origin, Part, Var, find_row};
+use ruin::bind::{Data, Edit, Inner, Origin, Part, Var, find_row};
 
 use crate::by_name::is_thing;
 use crate::edits::{Typed, put, put_at};
@@ -46,7 +46,7 @@ impl AllGiven {
                 given.next = None;
                 return Some(Typed::Whole(edit.name, given.var.peek()));
             };
-            let part = |of: &Data| Some(Typed::Part(edit.origin(of), of.at(path)?.clone()));
+            let part = |of: &Data| Some(Typed::Part(edit.origin(), of.at(path)?.clone()));
             given.var.with(part)
         };
         edits.into_iter().filter_map(typed).collect()
@@ -198,7 +198,25 @@ impl Wanted {
     }
 
     /// What the page has of a value, what's kept of it, and its rows.
-    fn read(&self, value: Variant) -> (Data, Option<Variant>, Vec<Variant>) {
+    fn read(&self, value: Variant) -> (Data, Option<Variant>, Rows) {
+        let (data, own, all) = self.read_rows(value);
+        let mut rows = Rows {
+            all,
+            inner: HashMap::new(),
+        };
+        match (&data, &own) {
+            (Data::List(each), _) => {
+                for (i, (data, own)) in each.iter().zip(&rows.all).enumerate() {
+                    keep(data, own, &i.to_string(), &mut rows.inner);
+                }
+            }
+            (Data::Map(_), Some(own)) => keep(&data, own, "", &mut rows.inner),
+            _ => {}
+        }
+        (data, own, rows)
+    }
+
+    fn read_rows(&self, value: Variant) -> (Data, Option<Variant>, Vec<Variant>) {
         let made = matches!(self, Wanted::Made);
         match self.rows(&value) {
             Some(rows) => {
@@ -221,6 +239,63 @@ impl Wanted {
     }
 }
 
+/// What each row of a list was when the page was given it.
+#[derive(Default)]
+struct Rows {
+    /// Of the value itself, when it's a list.
+    all: Vec<Variant>,
+    /// Of each list in it, by where it is: `1.bag`.
+    inner: HashMap<String, Vec<Variant>>,
+}
+
+impl Rows {
+    /// What was drawn at `path`, which goes through a list.
+    fn at(&self, path: &str) -> Option<Variant> {
+        // The innermost list.
+        let lists = path.rmatch_indices('.').map(|(i, _)| (&path[..i], &path[i + 1..]));
+        let mut inner = lists.filter_map(|(list, rest)| Some((self.inner.get(list)?, rest)));
+        let (rows, rest) = inner.next().unwrap_or((&self.all, path));
+        let (row, field) = rest.split_once('.').unwrap_or((rest, ""));
+        at(rows.get(row.parse::<usize>().ok()?)?, field)
+    }
+}
+
+/// Keeps the rows of each list that's in `own`, which the page has as `data`, from `path` on.
+fn keep(data: &Data, own: &Variant, path: &str, out: &mut HashMap<String, Vec<Variant>>) {
+    let below = |step: &str| {
+        if path.is_empty() {
+            step.to_owned()
+        } else {
+            format!("{path}.{step}")
+        }
+    };
+    match data {
+        Data::Map(fields) => {
+            for (name, data) in fields.iter().filter(|(_, d)| has_list(d)) {
+                if let Some(own) = at(own, name) {
+                    keep(data, &own, &below(name), out);
+                }
+            }
+        }
+        Data::List(each) => {
+            let Some(rows) = rows_of(own) else { return };
+            for (i, (data, own)) in each.iter().zip(&rows).enumerate().filter(|(_, (d, _))| has_list(d)) {
+                keep(data, own, &below(&i.to_string()), out);
+            }
+            out.insert(path.to_owned(), rows);
+        }
+        _ => {}
+    }
+}
+
+fn has_list(data: &Data) -> bool {
+    match data {
+        Data::List(_) => true,
+        Data::Map(fields) => fields.iter().any(|(_, d)| has_list(d)),
+        _ => false,
+    }
+}
+
 /// A value that the game gave the page.
 pub struct Given {
     /// What the page has of it.
@@ -229,11 +304,11 @@ pub struct Given {
     /// The game's: its own Array, say, which it may have changed since. None for a list or a record that a follower made
     /// for the page, which isn't the game's.
     own: Option<Variant>,
-    /// Of a list of the game's, what each row was when the page was given it.
-    rows: Vec<Variant>,
+    /// The game's, as they were when the page was given them.
+    rows: Rows,
     /// What the game gave since the last frame, and its rows. The page is given it with the next one, so that until then a
     /// press is of what was drawn.
-    next: Option<(Data, Vec<Variant>)>,
+    next: Option<(Data, Rows)>,
 }
 
 impl Given {
@@ -282,12 +357,14 @@ impl Given {
 
     /// `arg`, which is `from` this and as it's shown.
     fn shown(&self, arg: &Data, from: &Origin) -> Variant {
-        let row = || self.rows.get(from.row);
+        let row = || self.rows.all.get(from.row);
         match &from.part {
             Part::Row => plain(arg),
             Part::Item => like(arg, row().cloned()),
             Part::Field(path) => like(arg, row().and_then(|r| at(r, path))),
             Part::Value(path) => like(arg, self.own.as_ref().and_then(|own| at(own, path))),
+            Part::Inner(Inner { number: true, .. }) => plain(arg),
+            Part::Inner(inner) => like(arg, self.rows.at(&inner.path)),
         }
     }
 
@@ -295,11 +372,18 @@ impl Given {
     fn pressed(&self, arg: &Data, from: &Origin) -> Option<Variant> {
         let whole = matches!(arg, Data::Map(_) | Data::List(_));
         let path = match &from.part {
-            Part::Row if self.rows.is_empty() => return Some(plain(arg)),
+            Part::Inner(i) if i.number || whole => {
+                let Some(own) = &self.own else { return Some(plain(arg)) };
+                let (path, here) = self.path_now(own, i, false)?;
+                let row = || path.rsplit('.').next()?.parse().ok();
+                return if i.number { row().map(int) } else { Some(here) };
+            }
+            Part::Inner(_) => return Some(self.shown(arg, from)),
+            Part::Row if self.rows.all.is_empty() => return Some(plain(arg)),
             Part::Row => None,
             // A plain value is itself, wherever it came from.
             Part::Value(_) => return Some(self.shown(arg, from)),
-            _ if !whole || self.rows.is_empty() => return Some(self.shown(arg, from)),
+            _ if !whole || self.rows.all.is_empty() => return Some(self.shown(arg, from)),
             Part::Item => Some(""),
             Part::Field(path) => Some(&**path),
         };
@@ -316,57 +400,125 @@ impl Given {
         let own = self.own.clone()?;
         let path = match &from.part {
             Part::Value(path) => return Some((own, None, path.to_string())),
+            Part::Inner(inner) => {
+                let (path, _) = self.path_now(&own, inner, true)?;
+                if !self.var.with(|drawn| matches!(drawn, Data::List(_))) {
+                    return Some((own, None, path));
+                }
+                let (row, rest) = path.split_once('.')?;
+                let row = row.parse().ok()?;
+                let now = self.wanted.rows(&own)?;
+                return in_row(own, &now, row, rest);
+            }
             Part::Field(path) => &**path,
             Part::Item => "",
             Part::Row => return None,
         };
         let now = self.wanted.rows(&own)?;
         // By what it is first: what the page has is changed already, so a key that was typed in finds another.
-        let same = self.rows.get(from.row).filter(|was| is_thing_of_its_own(was));
-        let same = same.and_then(|was| nearest(&now, from.row, was));
+        let same = itself(&self.rows.all, &now, from.row);
         let row = same.or_else(|| self.row_now(&now, from.row, &from.key))?;
-        if own.get_type() != VariantType::DICTIONARY {
-            return Some((own, Some(int(row)), path.to_owned()));
+        in_row(own, &now, row, path)
+    }
+
+    /// Where what was drawn at a path through more than one list is in `own` as it is now, and what's there. `typed` is for
+    /// what the page has changed already.
+    fn path_now(&self, own: &Variant, from: &Inner, typed: bool) -> Option<(String, Variant)> {
+        // A copy, as reading the game's own can run a script, and that can use the page.
+        let all = self.var.peek();
+        let (mut drawn, mut now, mut keys) = (&all, own.clone(), from.keys.iter());
+        let (mut was, mut found) = (Vec::new(), Vec::new());
+        let mut left = Some(&*from.path);
+        while let Some(path) = left {
+            let (step, rest) = drawn.first_step(path);
+            left = rest;
+            match drawn {
+                Data::List(each) => {
+                    let (row, key) = (step.parse().ok()?, keys.next().map_or(&[][..], Vec::as_slice));
+                    let top = was.is_empty();
+                    let (rows, here) = if top {
+                        (&self.rows.all, self.wanted.rows(&now)?)
+                    } else {
+                        (self.rows.inner.get(&was.join("."))?, rows_of(&now)?)
+                    };
+                    let data = |v: &Variant| if top { self.wanted.row(v) } else { to_data(v, 1) };
+                    let find = |key: &[Rc<str>]| find_row(each, &here.iter().map(data).collect::<Vec<_>>(), row, key);
+                    let same = if typed { itself(rows, &here, row) } else { None };
+                    let row = same.or_else(|| row_now(rows, &here, row, key, &find))?;
+                    now = here[row].clone();
+                    found.push(row.to_string());
+                }
+                _ => {
+                    now = at(&now, step).unwrap_or_default();
+                    found.push(step.to_owned());
+                }
+            }
+            was.push(step);
+            drawn = drawn.at(step).unwrap_or(&Data::Null);
         }
-        // An entry is made for the page, and its key is what it's found by.
-        let (first, rest) = path.split_once('.').unwrap_or((path, ""));
-        (first == "value").then(|| (own, at(&now[row], "key"), rest.to_owned()))
+        Some((found.join("."), now))
     }
 
     /// Where what was drawn as row `row` is in the game's list, `now`. The fields in `key` alone say which it is.
     fn row_now(&self, now: &[Variant], row: usize, key: &[Rc<str>]) -> Option<usize> {
-        let was = self.rows.get(row)?;
-        // By what the rows say.
-        let find = |key| {
+        row_now(&self.rows.all, now, row, key, &|key| {
             let now: Vec<Data> = now.iter().map(|v| self.wanted.row(v)).collect();
             self.var.with(|drawn| match drawn {
                 Data::List(drawn) => find_row(drawn, &now, row, key),
                 _ => None,
             })
-        };
-        let thing = is_thing_of_its_own(was);
-        // A key that's worked out from a whole thing says no more than that it's the same one.
-        if !key.is_empty() && !(thing && key.iter().any(|f| f.is_empty())) {
-            return find(key);
-        }
-        let nearest = nearest(now, row, was);
-        if nearest.is_some() {
-            return nearest;
-        }
-        // When the list has others that were drawn, one that looks like it is another. A list that's made anew each time has none.
-        if thing && self.still_there(now) {
-            None
-        } else {
-            find(key)
-        }
+        })
     }
+}
 
-    /// Whether the game's list has some of the things that were drawn. In long lists it's only some of them that are looked for.
-    fn still_there(&self, now: &[Variant]) -> bool {
-        const MOST: usize = 20_000;
-        let some = self.rows.iter().step_by(self.rows.len() * now.len() / MOST + 1);
-        some.into_iter().any(|was| now.iter().any(|v| is_same(v, was)))
+/// What [`Given::place`] has for what's at `path` in row `row` of `own`, whose rows are `now`.
+fn in_row(own: Variant, now: &[Variant], row: usize, path: &str) -> Option<(Variant, Option<Variant>, String)> {
+    if own.get_type() != VariantType::DICTIONARY {
+        return Some((own, Some(int(row)), path.to_owned()));
     }
+    // An entry is made for the page, and its key is what it's found by.
+    let (first, rest) = path.split_once('.').unwrap_or((path, ""));
+    (first == "value").then(|| (own, at(&now[row], "key"), rest.to_owned()))
+}
+
+/// Where what was row `row` of the list `drawn` is in the list `now`. The fields in `key` alone say which it is. `find` looks
+/// for it by what the rows say.
+fn row_now(
+    drawn: &[Variant],
+    now: &[Variant],
+    row: usize,
+    key: &[Rc<str>],
+    find: &dyn Fn(&[Rc<str>]) -> Option<usize>,
+) -> Option<usize> {
+    let was = drawn.get(row)?;
+    let thing = is_thing_of_its_own(was);
+    // A key that's worked out from a whole thing says no more than that it's the same one.
+    if !key.is_empty() && !(thing && key.iter().any(|f| f.is_empty())) {
+        return find(key);
+    }
+    let nearest = nearest(now, row, was);
+    if nearest.is_some() {
+        return nearest;
+    }
+    // When the list has others that were drawn, one that looks like it is another. A list that's made anew each time has none.
+    if thing && still_there(drawn, now) {
+        None
+    } else {
+        find(key)
+    }
+}
+
+/// Whether the list `now` has some of the things that were `drawn`. In long lists it's only some of them that are looked for.
+fn still_there(drawn: &[Variant], now: &[Variant]) -> bool {
+    const MOST: usize = 20_000;
+    let some = drawn.iter().step_by(drawn.len() * now.len() / MOST + 1);
+    some.into_iter().any(|was| now.iter().any(|v| is_same(v, was)))
+}
+
+/// The row in `now` of what was row `row` of `drawn`, when it's one thing wherever it is.
+fn itself(drawn: &[Variant], now: &[Variant], row: usize) -> Option<usize> {
+    let was = drawn.get(row).filter(|was| is_thing_of_its_own(was))?;
+    nearest(now, row, was)
 }
 
 /// Whether it's one thing wherever it is, and not a copy of it each time.

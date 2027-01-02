@@ -64,12 +64,23 @@ pub enum Origin {
     },
     /// The number of a row, as it was drawn: `i` in `item, i in shop`. The key is as an item's.
     Row { list: String, row: u32, key: Vec<String> },
+    /// In a list that's in something else, `i` in `{{for h in heroes}}{{for i in h.bag}}`: where it was drawn in the value
+    /// `name`, `1.bag.2` for the second hero's third item and `1.bag.2.count` for its field. Each list on the way may have
+    /// changed since, and `keys` has each one's, as an item's. `number` is for the number of the row that the path ends
+    /// with.
+    Inner {
+        name: String,
+        path: String,
+        keys: Vec<Vec<String>>,
+        number: bool,
+    },
 }
 
 impl From<&ruin::bind::Origin> for Origin {
     fn from(o: &ruin::bind::Origin) -> Origin {
         let (name, row) = (o.name.to_string(), o.row as u32);
-        let key = o.key.iter().map(|k| k.to_string()).collect();
+        let fields = |key: &Vec<Rc<str>>| key.iter().map(|k| k.to_string()).collect();
+        let key = fields(&o.key);
         match &o.part {
             Part::Row => Origin::Row { list: name, row, key },
             Part::Item => Origin::Item {
@@ -87,6 +98,12 @@ impl From<&ruin::bind::Origin> for Origin {
             Part::Value(f) => Origin::Value {
                 name,
                 field: (!f.is_empty()).then(|| f.to_string()),
+            },
+            Part::Inner(i) => Origin::Inner {
+                name,
+                path: i.path.to_string(),
+                keys: i.keys.iter().map(fields).collect(),
+                number: i.number,
             },
         }
     }
@@ -244,7 +261,7 @@ impl Live {
             };
             self.edits.extend(named.var.with(|data| {
                 Some(Edit {
-                    origin: Origin::from(&edit.origin(data)),
+                    origin: Origin::from(&edit.origin()),
                     value: data.at(path)?.into(),
                 })
             }));

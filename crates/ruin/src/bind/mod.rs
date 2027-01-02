@@ -58,7 +58,7 @@ pub(crate) use model::{asks_for_a_value, leftover_lints};
 pub use unbound::unbound;
 
 #[doc(hidden)]
-pub use model::{Origin, Origins, Part, find_row};
+pub use model::{Inner, Origin, Origins, Part, find_path, find_row};
 #[doc(hidden)]
 pub use names::{closest, same};
 

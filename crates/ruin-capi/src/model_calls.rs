@@ -114,6 +114,8 @@ impl HeldOrigin {
             Part::Item => (RUIN_PART_ITEM, ""),
             Part::Field(f) => (RUIN_PART_FIELD, &**f),
             Part::Value(f) => (RUIN_PART_VALUE, &**f),
+            // No value of C's has a list in something else.
+            Part::Inner(i) => (RUIN_PART_VALUE, &*i.path),
         };
         HeldOrigin {
             part,

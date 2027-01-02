@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use super::{Bindings, Data, Document, Edit, Model, Origin, Part, Used, Value, Var, closest, find_row, same};
+use super::{Bindings, Data, Document, Edit, Inner, Model, Origin, Used, Value, Var, closest, find_path, same};
 use crate::bind::model::path::spelled;
 use crate::document::EventCursor;
 
@@ -32,6 +32,16 @@ pub trait Bind {
     fn take(&mut self, value: &Value) -> bool {
         _ = value;
         false
+    }
+
+    /// A new one of what a control holds, for an `Option` that had none.
+    #[doc(hidden)]
+    fn made_of(value: &Value) -> Option<Self>
+    where
+        Self: Sized,
+    {
+        _ = value;
+        None
     }
 
     /// A struct's fields, in the order of [`Bind::field`]'s numbers.
@@ -131,6 +141,9 @@ macro_rules! numbers {
             fn take(&mut self, value: &Value) -> bool {
                 super::ToValue::from_value(value).map(|v| *self = v).is_some()
             }
+            fn made_of(value: &Value) -> Option<$t> {
+                super::ToValue::from_value(value)
+            }
         }
     )*};
 }
@@ -147,6 +160,9 @@ impl Bind for f32 {
     fn take(&mut self, value: &Value) -> bool {
         super::ToValue::from_value(value).map(|v| *self = v).is_some()
     }
+    fn made_of(value: &Value) -> Option<f32> {
+        super::ToValue::from_value(value)
+    }
 }
 
 impl Bind for bool {
@@ -159,6 +175,9 @@ impl Bind for bool {
     fn take(&mut self, value: &Value) -> bool {
         *self = value.truthy();
         true
+    }
+    fn made_of(value: &Value) -> Option<bool> {
+        Some(value.truthy())
     }
 }
 
@@ -183,6 +202,9 @@ macro_rules! texts {
             fn take(&mut self, value: &Value) -> bool {
                 *self = value.to_string().into();
                 true
+            }
+            fn made_of(value: &Value) -> Option<$t> {
+                Some(value.to_string().into())
             }
         }
     )*};
@@ -227,15 +249,21 @@ impl<T: Bind> Bind for Option<T> {
         self.as_mut().is_some_and(|v| v.take_row(i, path, value))
     }
     fn take(&mut self, value: &Value) -> bool {
-        // An emptied field is nothing. Of what's nothing yet, the type can't be asked for one.
-        match self {
-            Some(_) if matches!(value, Value::Str(s) if s.is_empty()) => {
-                *self = None;
-                true
-            }
-            Some(v) => v.take(value),
-            None => false,
+        // An emptied field is nothing.
+        if matches!(value, Value::Str(s) if s.is_empty()) {
+            *self = None;
+            return true;
         }
+        match self {
+            Some(v) => v.take(value),
+            None => {
+                *self = T::made_of(value);
+                self.is_some()
+            }
+        }
+    }
+    fn made_of(value: &Value) -> Option<Option<T>> {
+        T::made_of(value).map(Some)
     }
 }
 
@@ -274,6 +302,9 @@ impl<T: Bind> Bind for Box<T> {
     }
     fn take(&mut self, value: &Value) -> bool {
         (**self).take(value)
+    }
+    fn made_of(value: &Value) -> Option<Box<T>> {
+        T::made_of(value).map(Box::new)
     }
     fn fields(&self) -> &'static [&'static str] {
         (**self).fields()
@@ -562,25 +593,6 @@ pub struct PageOf<T: Game> {
     _of: std::marker::PhantomData<fn(&mut T)>,
 }
 
-/// Where what was at `path` in the page's `drawn` is in the program's `now`, which may have changed since: its lists' rows
-/// can be elsewhere. `None` when one is gone.
-fn path_now(mut drawn: &Data, mut now: &Data, path: &str, keys: &[Vec<Rc<str>>]) -> Option<String> {
-    let (mut found, mut keys) = (Vec::new(), keys.iter());
-    for step in path.split('.') {
-        let at = match (drawn, now, step.parse()) {
-            (Data::List(was), Data::List(is), Ok(row)) => {
-                let key = keys.next().map_or(&[][..], Vec::as_slice);
-                find_row(was, is, row, key)?.to_string()
-            }
-            _ => step.to_owned(),
-        };
-        drawn = drawn.at(step).unwrap_or(&Data::Null);
-        now = now.at(&at).unwrap_or(&Data::Null);
-        found.push(at);
-    }
-    Some(found.join("."))
-}
-
 impl<T: Game> PageOf<T> {
     /// Binds `page` to `game`. What's wrong is in [`take_problems`](PageOf::take_problems).
     pub fn new(page: &mut Document, game: &T) -> PageOf<T> {
@@ -638,22 +650,23 @@ impl<T: Game> PageOf<T> {
             if let Held::Read(data) = &s.var {
                 // Only commit the specific fields touched by controls. The
                 // game can have changed a sibling since the last frame.
-                for Edit { name, path, keys } in &edits {
-                    let Some(path) = path.as_deref().filter(|_| name == &s.name) else {
-                        continue;
+                let now = drawn.as_ref().and_then(|_| Some(game.field(i)?.data()));
+                let place = |Edit { name, path, keys }: &Edit| {
+                    let path = path.as_deref().filter(|_| *name == s.name)?;
+                    let value = data.with(|d| d.at(path).map(Data::shown))?;
+                    let at = match (&drawn, &now) {
+                        // What was typed in may be gone by now, and then there's nothing to do to it.
+                        (Some(drawn), Some(now)) => find_path(drawn, now, path, keys)?,
+                        _ => path.to_owned(),
                     };
-                    let Some(value) = data.with(|d| d.at(path).map(Data::shown)) else {
-                        continue;
-                    };
-                    let at = match (&drawn, game.field(i)) {
-                        (Some(drawn), Some(now)) => path_now(drawn, &now.data(), path, keys),
-                        _ => Some(path.to_owned()),
-                    };
-                    // What was typed in may be gone by now, and then there's nothing to do to it.
-                    let Some(at) = at else { continue };
+                    Some((path.to_owned(), at, value))
+                };
+                // All are found first: one that has been written to looks less like what was drawn.
+                let places: Vec<_> = edits.iter().filter_map(place).collect();
+                for (path, at, value) in places {
                     if !game.field_mut(i).is_some_and(|f| take_at(f, &at, &value)) {
                         self.problems
-                            .push(format!("cannot write `{}`", spelled(name, Some(path))));
+                            .push(format!("cannot write `{}`", spelled(&s.name, Some(&path))));
                     }
                 }
                 continue;
@@ -688,44 +701,27 @@ impl<T: Game> PageOf<T> {
     /// has. The program may have changed the list since the page was drawn, and what was pressed is what was drawn.
     fn given(&self, data: Data, from: Option<Origin>, game: &T) -> Option<Given> {
         let as_drawn = |data| Some(Given { data, own: None });
-        let shown = from.and_then(|f| Some((self.shown.iter().find(|s| s.name == *f.name)?, f)));
-        let Some((shown, Origin { row, part, key, .. })) = shown else {
+        let shown = from.and_then(|f| Some((self.shown.iter().find(|s| s.name == *f.name)?, f.place())));
+        let Some((shown, Inner { path, keys, number })) = shown else {
             return as_drawn(data);
         };
-        let path = match &part {
-            Part::Row => None,
-            // A plain value is itself, wherever it came from.
-            _ if !matches!(data, Data::Map(_)) => return as_drawn(data),
-            Part::Item => Some(""),
-            Part::Field(path) | Part::Value(path) => Some(&**path),
-        };
-        let mut now = value(game, shown.at, None)?;
-        let row = if let Part::Value(_) = part {
-            None
-        } else {
-            let Data::List(mut rows) = now else { return None };
-            let row = shown.var.with(|drawn| match drawn {
-                Data::List(drawn) => find_row(drawn, &rows, row, &key),
-                _ => None,
-            })?;
-            now = rows.swap_remove(row);
-            Some(row)
-        };
-        let Some(path) = path else {
-            return as_drawn(Data::Num(row? as f64));
-        };
+        // A plain value is itself, wherever it came from.
+        if !number && !matches!(data, Data::Map(_)) {
+            return as_drawn(data);
+        }
+        let now = value(game, shown.at, None)?;
+        let path = shown.var.with(|drawn| find_path(drawn, &now, &path, &keys))?;
+        if number {
+            let row = path.rsplit('.').next()?.parse::<u32>().ok()?;
+            return as_drawn(Data::Num(row.into()));
+        }
         let mut own = None;
-        let mut find = |of: &dyn Bind| {
-            own = match row {
-                Some(row) => of.own_row(row, path),
-                None => own_at(of, path),
-            }
-        };
+        let mut find = |of: &dyn Bind| own = own_at(of, &path);
         match shown.at {
             At::Field(i) => find(game.field(i)?),
             At::Call(i) => answer(game, i, &mut find),
         }
-        let data = if path.is_empty() { now } else { now.at(path)?.clone() };
+        let data = if path.is_empty() { now } else { now.at(&path)?.clone() };
         let own = Some(Cell::new(own));
         Some(Given { data, own })
     }

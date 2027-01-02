@@ -2,7 +2,7 @@
 //! and its fields, however many lists that's in.
 use super::*;
 use crate::Change;
-use crate::bind::model::{Origin, Part as Of};
+use crate::bind::model::{Inner, Origin, Part as Of};
 use ruin_css::SetError;
 
 /// What a control wrote in something that's given whole: `name`'s value at `path`, `2.count` for a list's third item.
@@ -16,23 +16,60 @@ pub struct Edit {
 }
 
 impl Edit {
-    /// What was written in `of`, which has the edit's name: for a list, its row, and the field in that.
-    pub fn origin(&self, of: &Data) -> Origin {
-        let path = self.path.as_deref().unwrap_or_default();
-        let (first, rest) = path.split_once('.').unwrap_or((path, ""));
-        let row = match of {
-            Data::List(_) => first.parse().ok(),
-            _ => None,
+    /// What was written: for a list, its row, and the field in that.
+    pub fn origin(&self) -> Origin {
+        Origin::at(&self.name, self.path.as_deref().unwrap_or_default(), &self.keys, false)
+    }
+}
+
+impl Origin {
+    /// What's at `path` in the value `name`, or for a `number`, the row that it ends with. `keys` are as [`Edit::keys`].
+    fn at(name: &str, path: &str, keys: &[Vec<Rc<str>>], number: bool) -> Origin {
+        let (first, rest) = path::split(path);
+        let row = first.parse().ok();
+        let inside = if row.is_some() { rest } else { Some(path) };
+        let part = if inside.is_some_and(|steps| steps.split('.').any(path::is_row)) {
+            Of::Inner(Inner {
+                path: path.into(),
+                keys: keys.to_vec(),
+                number,
+            })
+        } else {
+            match (row, rest) {
+                (None, _) => Of::Value(path.into()),
+                (Some(_), _) if number => Of::Row,
+                (Some(_), None) => Of::Item,
+                (Some(_), Some(field)) => Of::Field(field.into()),
+            }
         };
         Origin {
-            name: self.name.as_str().into(),
+            name: name.into(),
             row: row.unwrap_or_default(),
-            part: match row {
-                None => Of::Value(path.into()),
-                Some(_) if rest.is_empty() => Of::Item,
-                Some(_) => Of::Field(rest.into()),
+            part,
+            key: row.and_then(|_| keys.first().cloned()).unwrap_or_default(),
+        }
+    }
+
+    /// Where it is, whichever part it is, and whether it's the number of the row there.
+    pub fn place(&self) -> Inner {
+        let of_row = |field: Option<&str>, number| Inner {
+            path: match field {
+                Some(field) => format!("{}.{field}", self.row).into(),
+                None => self.row.to_string().into(),
             },
-            key: row.and_then(|_| self.keys.first().cloned()).unwrap_or_default(),
+            keys: vec![self.key.clone()],
+            number,
+        };
+        match &self.part {
+            Of::Row => of_row(None, true),
+            Of::Item => of_row(None, false),
+            Of::Field(field) => of_row(Some(field), false),
+            Of::Value(path) => Inner {
+                path: path.clone(),
+                keys: Vec::new(),
+                number: false,
+            },
+            Of::Inner(inner) => inner.clone(),
         }
     }
 }
@@ -65,7 +102,7 @@ impl Env<'_> {
     }
 
     pub(in crate::bind::model) fn write_name(&self, doc: &Document, name: &Name, field: Option<&str>, held: &Value) {
-        let Some(at) = self.find(name, field) else {
+        let Some(at) = self.find(name, field, false) else {
             return;
         };
         let why = match self.put(&at, held) {
@@ -85,8 +122,23 @@ impl Env<'_> {
         self.shared.keep_problems(doc);
     }
 
-    /// Where what `name` shows is.
-    fn find(&self, name: &Name, field: Option<&str>) -> Option<At> {
+    /// Which of the model's values `name` is from, each list's row being the one it was drawn in.
+    pub(in crate::bind::model) fn origin(&self, name: &Name, field: Option<&str>) -> Option<Origin> {
+        let (at, number) = match name.place.get() {
+            Place::Index(depth) => (self.find_item(depth, None, true)?, true),
+            _ => (self.find(name, field, true)?, false),
+        };
+        let To::Named(name, _) = &at.to else { return None };
+        Some(Origin::at(
+            name,
+            at.path.as_deref().unwrap_or_default(),
+            &at.keys,
+            number,
+        ))
+    }
+
+    /// Where what `name` shows is, by where the rows were `drawn` or by where they are now.
+    fn find(&self, name: &Name, field: Option<&str>, drawn: bool) -> Option<At> {
         let whole = |to| At {
             to,
             path: field.map(str::to_owned),
@@ -98,43 +150,46 @@ impl Env<'_> {
                 Some(whole(To::Named(name.to_string(), source)))
             }
             Place::Own(id, at) => Some(whole(To::Own(self.own(id, at)?.clone()))),
-            Place::Item(depth) => {
-                let row = self.row(depth)?;
-                let list = match row.of {
-                    None => {
-                        let source = self.shared.names.borrow().at(row.scope.slot).cloned()?;
-                        At {
-                            to: To::Named(row.scope.list.to_string(), source),
-                            path: None,
-                            keys: Vec::new(),
-                        }
-                    }
-                    // A list that's in something else, as it's read from around the row.
-                    Some(list) => {
-                        let around = Env {
-                            item: row.outer.copied(),
-                            ..*self
-                        };
-                        let (name, field) = expr::named(list, &around)?;
-                        around.find(name, field)?
-                    }
-                };
-                let At { to, path, mut keys } = list;
-                keys.push(row.key.map(calls::item_fields).unwrap_or_default());
-                let mut path = path.map_or_else(String::new, |list| list + ".");
-                _ = write!(path, "{}", row.index);
-                if let Some(field) = field {
-                    _ = write!(path, ".{field}");
-                    keys.extend(unkeyed(field));
-                }
-                Some(At {
-                    to,
-                    path: Some(path),
-                    keys,
-                })
-            }
+            Place::Item(depth) => self.find_item(depth, field, drawn),
             Place::Index(_) | Place::Nowhere => None,
         }
+    }
+
+    /// Where the item that's this many lists out is, or its `field`.
+    fn find_item(&self, depth: usize, field: Option<&str>, drawn: bool) -> Option<At> {
+        let row = self.row(depth)?;
+        let list = match row.of {
+            None => {
+                let source = self.shared.names.borrow().at(row.scope.slot).cloned()?;
+                At {
+                    to: To::Named(row.scope.list.to_string(), source),
+                    path: None,
+                    keys: Vec::new(),
+                }
+            }
+            // A list that's in something else, as it's read from around the row.
+            Some(list) => {
+                let around = Env {
+                    item: row.outer.copied(),
+                    ..*self
+                };
+                let (name, field) = expr::named(list, &around)?;
+                around.find(name, field, drawn)?
+            }
+        };
+        let At { to, path, mut keys } = list;
+        keys.push(row.key.map(calls::item_fields).unwrap_or_default());
+        let mut path = path.map_or_else(String::new, |list| list + ".");
+        _ = write!(path, "{}", if drawn { row.drawn } else { row.index });
+        if let Some(field) = field {
+            _ = write!(path, ".{field}");
+            keys.extend(unkeyed(field));
+        }
+        Some(At {
+            to,
+            path: Some(path),
+            keys,
+        })
     }
 
     /// Keeps what was written for [`Model::read_edits`], if anyone reads them.

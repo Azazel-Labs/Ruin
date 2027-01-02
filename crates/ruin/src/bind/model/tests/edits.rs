@@ -206,6 +206,56 @@ fn a_handler_that_hears_the_control_writes_it_itself() {
     }
 }
 
+/// A row that's picked by a press, or a field that Enter submits, is typed in all the same: only `on:edited` takes that over.
+#[test]
+fn a_handler_for_a_press_leaves_what_is_typed_to_the_page() {
+    for markup in [
+        "{{for item, i in items}}<div on:activated='{{heard(i)}}'><input id='c{{i}}' value='{{item.count}}'></div>{{/for}}",
+        "{{for item, i in items}}<input id='c{{i}}' value='{{item.count}}' on:activated='{{heard(i)}}'>{{/for}}",
+        "{{for item, i in items}}<input id='c{{i}}' value='{{item.count}}' on:submitted='{{heard(i)}}'>{{/for}}",
+        "<form on:submitted='{{heard(1)}}'>{{for item, i in items}}<input id='c{{i}}' value='{{item.count}}'>{{/for}}</form>",
+    ] {
+        let mut doc = open(markup);
+        doc.set_event_log(true);
+        let mut binds = Bindings::new();
+        let items = binds.var(Data::List(vec![stack("Rope", 1.0), stack("Lamp", 2.0)]));
+        let model = Model::new(&binds);
+        model.data("items", &items);
+        model.handler("heard", |_: f64| {});
+        bind(&model, &mut binds, &mut doc);
+        retype(&mut doc, &mut binds, "c1", "7");
+        assert_eq!(
+            (at(&items, "0.count"), at(&items, "1.count")),
+            ("1".into(), "7".into()),
+            "{markup}"
+        );
+    }
+}
+
+/// A press of a check box is an edit of it, so a handler for presses around it takes nothing over.
+#[test]
+fn a_check_box_in_a_row_that_is_pressed_is_written_once() {
+    for around in ["div", "label"] {
+        let mut doc = open(&format!(
+            "{{{{for item in items key item.name}}}}<{around} on:activated='{{{{pick(item)}}}}'>\
+             <input id='{{{{item.name}}}}' type=checkbox checked='{{{{item.on}}}}'></{around}>{{{{/for}}}}"
+        ));
+        doc.set_event_log(true);
+        let mut binds = Bindings::new();
+        let items = binds.var(Data::List(vec![stack("Rope", 1.0), stack("Lamp", 2.0)]));
+        let model = Model::new(&binds);
+        model.data("items", &items).handler("pick", |_: Data| {});
+        bind(&model, &mut binds, &mut doc);
+        check(&mut doc, &mut binds, "Lamp");
+        assert_eq!(
+            (at(&items, "0.on"), at(&items, "1.on")),
+            ("false".into(), "true".into())
+        );
+        check(&mut doc, &mut binds, "Lamp");
+        assert_eq!(at(&items, "1.on"), "false");
+    }
+}
+
 /// A component's control writes its caller's item through `bind:`, and the component's own list by itself.
 #[test]
 fn a_component_writes_an_item_of_its_callers_list() {
