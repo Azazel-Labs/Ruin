@@ -123,6 +123,17 @@ impl Compiler<'_> {
             self.space();
             let at = self.at;
             let rest = self.rest();
+            if rest.starts_with("//") {
+                self.at += rest.find('\n').unwrap_or(rest.len());
+                continue;
+            }
+            if let Some(comment) = rest.strip_prefix("/*") {
+                let Some(end) = comment.find("*/") else {
+                    return self.mistake(at..at + 2, "this comment is never closed");
+                };
+                self.at += end + 4;
+                continue;
+            }
             if rest.starts_with('>') || rest.starts_with("/>") {
                 return Ok(attrs);
             }
@@ -235,10 +246,15 @@ impl Compiler<'_> {
         let dots = self.rest().len() - self.rest().trim_start_matches('.').len();
         if !matches!(dots, 2 | 3) {
             let name = self.rest().split('}').next().unwrap_or_default().trim().to_owned();
+            let help = if name.starts_with("/*") {
+                "a comment needs no braces here".to_owned()
+            } else {
+                format!("give an attribute by its name: `{name}={{{name}}}`")
+            };
             return Err(Mistake {
                 span: open..open + 1,
                 message: format!("code among the attributes of `<{tag}>` is a spread, `{{..props}}`"),
-                help: Some(format!("give an attribute by its name: `{name}={{{name}}}`")),
+                help: Some(help),
             });
         }
         self.at += dots;

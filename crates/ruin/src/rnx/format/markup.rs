@@ -30,14 +30,28 @@ impl Formatter<'_> {
         self.elements += 1;
         self.take(1);
         let tag = self.take_while(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ':'));
-        let mut attrs = vec![];
+        let mut attrs: Vec<Doc> = vec![];
+        let (mut comments, mut lines) = (false, false);
         loop {
-            self.gap();
+            let gap = self.gap();
             let Some(c) = self.peek() else { break };
             if c == '>' || self.rest().starts_with("/>") {
                 break;
             }
             let at = self.at;
+            if let Some(comment) = self.comment_in_tag() {
+                comments = true;
+                lines |= self.text[at..].starts_with("//");
+                match attrs.last_mut() {
+                    // What's after something on its line is about that.
+                    Some(last) if gap.lines == 0 => {
+                        let before = std::mem::replace(last, Doc::text(""));
+                        *last = Doc::All(vec![before, Doc::text(" "), comment]);
+                    }
+                    _ => attrs.push(comment),
+                }
+                continue;
+            }
             attrs.push(self.attribute());
             if self.at == at {
                 break;
@@ -47,7 +61,7 @@ impl Formatter<'_> {
         self.take(if closed { 2 } else { 1 }.min(self.rest().len()));
         let empty = closed || VOID.contains(&tag);
         // A function starts on the tag's own line, when it's all there is, however many it has.
-        let hugs = attrs.len() == 1 && attrs[0].can_break();
+        let hugs = attrs.len() == 1 && !comments && attrs[0].can_break();
         let end = match (empty, attrs.is_empty() || hugs) {
             (true, true) => Doc::text(" />"),
             (true, false) => Doc::All(vec![Doc::Line, Doc::text("/>")]),
@@ -64,7 +78,11 @@ impl Formatter<'_> {
         let mut all = vec![Doc::text(format!("<{tag}"))];
         all.extend(attrs);
         all.push(end);
-        let open = if hugs { Doc::All(all) } else { Doc::All(all).group() };
+        let open = if hugs {
+            Doc::All(all)
+        } else {
+            Doc::All(all).group_as(lines)
+        };
         if empty {
             return open;
         }
@@ -75,6 +93,18 @@ impl Formatter<'_> {
             Doc::All(vec![open, inside.group_as(broken)])
         } else {
             Doc::All(vec![open, inside]).group_as(broken)
+        }
+    }
+
+    /// `// …` or `/* … */` among the attributes.
+    fn comment_in_tag(&mut self) -> Option<Doc> {
+        let rest = self.rest();
+        if rest.starts_with("//") {
+            Some(Doc::text(self.take_while(|c| c != '\n').trim_end()))
+        } else if rest.starts_with("/*") {
+            Some(Doc::raw(self.through(2, "*/")))
+        } else {
+            None
         }
     }
 

@@ -98,6 +98,26 @@ fn code_that_is_too_long() {
 }
 
 #[test]
+fn comments_among_attributes_stay() {
+    stays(
+        "
+        fn f() {
+            <p
+                // one
+                id=\"a\" // its name
+                /* class=\"b\" */
+                {..rest}
+            >
+                text
+            </p>
+        }
+        ",
+    );
+    becomes("<A b  /* c */   d\n/>", "<A b /* c */ d />");
+    becomes("<A //b\n/>", "<A\n    //b\n/>");
+}
+
+#[test]
 fn comments_stay() {
     stays(
         "
