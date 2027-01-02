@@ -14,7 +14,7 @@
 //! What this lays out is where each column's piece of the flow goes (a [`Plan`]): the boxes and lines are moved
 //! there as the layout is read out (see `crate::layout::columns`).
 
-use crate::flow::{Line, MaybeMath, MaybeResolve, ResolveOrZero, SizingMode};
+use crate::flow::{CoreStyle as _, Line, MaybeMath, MaybeResolve, ResolveOrZero, SizingMode};
 use crate::style::computed::{Break, BreakInside, ColumnFill, ComputedStyle, Display};
 use crate::style::values::LengthCtx;
 use ruin_css::sort::Sort as _;
@@ -478,6 +478,8 @@ impl<M: Measure> View<'_, M> {
             };
             (padding, border, min, max, styled, style.gap.width)
         };
+        // Its columns are clear of its scrollbars, as what's in a block is.
+        let border = border + style.scrollbar_gutter();
         let inset = padding + border;
         let pb = inset.sum_axes();
         let known = inputs.known_dimensions.or(styled);
@@ -689,10 +691,7 @@ impl<M: Measure> View<'_, M> {
         let mut output = LayoutOutput::from_sizes_and_baselines(size, baselines);
         output.oof_candidates = flow.oof_candidates;
         output.oof_positioning_area = flow.oof_positioning_area.map(|mut area| {
-            area.size = Size {
-                width: width - border.left - border.right,
-                height: height - border.top - border.bottom,
-            };
+            area.size = size - border.sum_axes();
             area
         });
         output

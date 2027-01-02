@@ -89,6 +89,43 @@ fn the_end_padding_comes_after_what_is_in_the_flow() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// With scrollbars that take room, each with how far Chrome 159 scrolls it: what's in it clears the bars, whether it's
+/// in its flow or not.
+#[rustfmt::skip]
+const BARS: &[(&str, &str, &str, (f32, f32))] = &[
+    ("absolute", "", BIG, (45.0, 45.0)),
+    ("absolute_one_bar", "overflow-x:hidden;", BIG, (0.0, 30.0)),
+    ("absolute_within", "", "<div style='position:absolute;left:0;top:0;width:104px;height:104px'></div>", (0.0, 0.0)),
+    ("absolute_under", "", "<div style='position:absolute;left:0;top:0;width:110px;height:110px'></div>", (5.0, 5.0)),
+    ("out_of_a_child", "", "<div style='height:20px;width:20px'><div style='width:150px;height:150px'></div></div>", (55.0, 55.0)),
+    ("in_flow", "", "<div style='width:150px;height:150px'></div>", (65.0, 65.0)),
+    ("in_flex", "display:flex;", "<div style='flex:none;width:150px;height:150px'></div>", (65.0, 65.0)),
+    ("rtl", "direction:rtl;", "<div style='position:absolute;right:0;top:0;width:20px;height:150px'></div>", (0.0, 45.0)),
+    ("both", "scrollbar-gutter:stable both-edges;", BIG, (60.0, 45.0)),
+    ("vertical_lr", "writing-mode:vertical-lr;", BIG, (45.0, 45.0)),
+    ("vertical_rl", "writing-mode:vertical-rl;", "<div style='position:absolute;right:0;top:0;width:20px;height:150px'></div>", (0.0, 45.0)),
+    ("columns", "columns:2;column-gap:0;column-fill:auto;line-height:20px;", "xx<br>xx<br>xx<br>xx<br>xx<br>xx<br>xx<br>xx<br>xx<br>xx<br>xx<br>xx<br>xx<br>xx<br>xx<br>xx<br>xx<br>xx<br>xx<br>xx", (127.5, 0.0)),
+    ("no_bars", "scrollbar-width:none;", BIG, (30.0, 30.0)),
+];
+const BIG: &str = "<div style='position:absolute;left:0;top:0;width:150px;height:150px'></div>";
+
+#[test]
+fn what_is_scrolled_to_its_end_clears_the_scrollbars() {
+    let mut wrong = Vec::new();
+    for &(name, style, content, right) in BARS {
+        let mut doc = ahem(&format!(
+            "<style>#a {{ width: 100px; height: 100px; padding: 10px; overflow: scroll; position: relative }}</style>
+            <div id='a' style='{style}'>{content}</div>"
+        ));
+        step(&mut doc, |d| d.set_scrollbar_width(15.0));
+        let got = range(&doc);
+        if got != right {
+            wrong.push(format!("{name}: {got:?}, not {right:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// web-platform-tests' `css-overflow/scrollable-overflow-padding.html` and `scrollable-overflow-self-collapsing.html`.
 #[test]
 fn the_end_padding_comes_after_the_last_margin() {

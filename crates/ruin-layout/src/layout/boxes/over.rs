@@ -6,6 +6,15 @@
 use super::*;
 use ruin_css::sort::Sort as _;
 
+/// What a scroll container scrolls to, across and down the page.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Scrolled {
+    /// How far what's in its flow goes past its content box, when that's known.
+    pub(crate) past: Option<[f32; 2]>,
+    /// The room its scrollbars have at the right and the bottom, which nothing scrolled to its end is under.
+    pub(crate) bars: [f32; 2],
+}
+
 /// What [`Boxes`] keeps of its scroll containers.
 #[derive(Default)]
 pub(crate) struct Overs {
@@ -29,7 +38,9 @@ struct Over {
     end: Size<Option<f32>>,
     /// How far past its content box what's in its flow goes, when that's known.
     past: Option<[f32; 2]>,
-    /// Whether it was laid out since `past` was worked out.
+    /// The room of its scrollbars at its ends.
+    bars: [f32; 2],
+    /// Whether it was laid out since those were worked out.
     stale: bool,
 }
 
@@ -66,9 +77,9 @@ impl Boxes {
         self.overs.moved.remove(&n);
     }
 
-    /// Reads how far what's in the flow of each scroll container goes past its content box, across and down the page,
-    /// out into `out`, in the order of the elements. One it isn't known of is left out.
-    pub(crate) fn read_overs(&mut self, out: &mut Vec<(crate::dom::NodeId, [f32; 2])>) {
+    /// Reads how far what's in the flow of each scroll container goes past its content box, and the room of its bars,
+    /// across and down the page, out into `out`, in the order of the elements. One with neither is left out.
+    pub(crate) fn read_overs(&mut self, out: &mut Vec<(crate::dom::NodeId, Scrolled)>) {
         out.clear();
         if self.overs.scrollers.is_empty() {
             return;
@@ -80,30 +91,48 @@ impl Boxes {
         });
         for (&n, over) in scrollers.iter_mut() {
             if std::mem::take(&mut over.stale) {
-                over.past = self.past_content(n, over.end);
+                over.bars = self.end_bars(n);
+                over.past = self.past_content(n, over.end, over.bars);
             }
-            if let (Kind::Element(dom) | Kind::TextBox(dom, _), Some([inline, block])) = (self.kind(n), over.past) {
-                // Nothing scrolls to what overflows a side that it starts at.
-                let inline = match self.own_style(n).direction {
-                    crate::flow::Direction::Ltr => inline,
-                    crate::flow::Direction::Rtl => 0.0,
-                };
-                let past = match self.frame(n) {
+            let (Kind::Element(dom) | Kind::TextBox(dom, _)) = self.kind(n) else {
+                continue;
+            };
+            if over.past.is_none() && over.bars == [0.0; 2] {
+                continue;
+            }
+            let (frame, rtl) = (self.frame(n), self.own_style(n).direction.is_rtl());
+            // Across and down the page. Nothing scrolls to what overflows a side that it starts at.
+            let paged = |[inline, block]: [f32; 2]| {
+                let inline = if rtl { 0.0 } else { inline };
+                match frame {
                     Frame::Page => [inline, block],
                     Frame::Lr => [block, inline],
                     Frame::Rl => [0.0, inline],
                     Frame::Up => [block, 0.0],
-                };
-                out.push((dom, past));
-            }
+                }
+            };
+            let (past, bars) = (over.past.map(paged), paged(over.bars));
+            out.push((dom, Scrolled { past, bars }));
         }
         self.overs.scrollers = scrollers;
         out.order_by_key(|&(dom, _)| dom);
     }
 
+    /// The room scroll container `n` keeps for its bars at the end of a line and after its content, in the frame it lays
+    /// that out in. They're at the end of a line, or have half their room at each (see `CoreStyle::scrollbar_gutter`).
+    fn end_bars(&self, n: NodeId) -> [f32; 2] {
+        let (bars, style) = (self.own_layout(n).scrollbar_size, self.own_style(n));
+        let inline = match bars.width {
+            bar if style.contain.intersects(crate::flow::Contain::BOTH_GUTTERS) => bar / 2.0,
+            _ if style.direction.is_rtl() => 0.0,
+            bar => bar,
+        };
+        [inline, bars.height]
+    }
+
     /// How far what's in the flow of scroll container `n` goes past its content box, in the frame it lays it out in, with
-    /// `end` what [`Boxes::note_content_end`] was told.
-    fn past_content(&self, n: NodeId, end: Size<Option<f32>>) -> Option<[f32; 2]> {
+    /// `end` what [`Boxes::note_content_end`] was told and `bars` its [`Boxes::end_bars`].
+    fn past_content(&self, n: NodeId, end: Size<Option<f32>>, bars: [f32; 2]) -> Option<[f32; 2]> {
         use crate::flow::Display;
         let empty = self.kids_of(n).is_empty();
         let mut reach = Size::ZERO;
@@ -132,16 +161,9 @@ impl Boxes {
             }
         }
         let l = self.own_layout(n);
-        let style = self.own_style(n);
-        // Bars are at the end of a line, or have half their room at each (see `CoreStyle::scrollbar_gutter`).
-        let bar = match l.scrollbar_size.width {
-            bars if style.contain.intersects(crate::flow::Contain::BOTH_GUTTERS) => bars / 2.0,
-            _ if style.direction == crate::flow::Direction::Rtl => 0.0,
-            bars => bars,
-        };
         let content = Size {
-            width: l.size.width - l.border.right - l.padding.right - bar,
-            height: l.size.height - l.border.bottom - l.padding.bottom - l.scrollbar_size.height,
+            width: l.size.width - l.border.right - l.padding.right - bars[0],
+            height: l.size.height - l.border.bottom - l.padding.bottom - bars[1],
         };
         Some([
             (reach.width - content.width).max(0.0),

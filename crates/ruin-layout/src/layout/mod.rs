@@ -109,7 +109,7 @@ pub use walk::*;
 
 pub use crate::dom::SmallString;
 pub use crate::text::Few;
-use boxes::{Area, Boxes, Col, CustomBox, Frag, Part, RubyRole, ShapeSpec, SpanNames, part_of, tries_of};
+use boxes::{Area, Boxes, Col, CustomBox, Frag, Part, RubyRole, Scrolled, ShapeSpec, SpanNames, part_of, tries_of};
 pub use boxes::{ImageRows, OpaqueRows};
 use columns::Cols;
 
@@ -773,9 +773,9 @@ pub struct LayoutResult {
     /// Out-of-flow boxes, each with a box that it's in and may fade with, though it isn't drawn in it: in order (see
     /// [`LayoutResult::faded_with`]).
     faded: Vec<(NodeId, NodeId)>,
-    /// How far what's in the flow of each scroll container goes past its content box, in order (see
-    /// [`LayoutResult::past_content`]).
-    overs: Vec<(NodeId, [f32; 2])>,
+    /// How far what's in the flow of each scroll container goes past its content box, and the room of its bars, in order
+    /// (see [`LayoutResult::past_content`] and [`LayoutResult::end_bars`]).
+    overs: Vec<(NodeId, Scrolled)>,
     /// The lines and signs of formulas' boxes, by box index (see [`LayoutResult::math_marks`]).
     #[cfg(feature = "math")]
     math: Vec<(u32, Marks)>,
@@ -818,6 +818,17 @@ impl LayoutResult {
     /// being after that; `None` when it isn't known, as of one in columns. What overflows what's in it isn't in this.
     #[doc(hidden)]
     pub fn past_content(&self, node: NodeId) -> Option<[f32; 2]> {
+        self.scrolled(node)?.past
+    }
+
+    /// The room scroll container `node` keeps for its scrollbars at the right and at the bottom, inside its border:
+    /// what's in it ends before them once it's scrolled to its end. Bars drawn over the content have none.
+    #[doc(hidden)]
+    pub fn end_bars(&self, node: NodeId) -> [f32; 2] {
+        self.scrolled(node).map_or([0.0; 2], |s| s.bars)
+    }
+
+    fn scrolled(&self, node: NodeId) -> Option<Scrolled> {
         let at = self.overs.binary_search_by_key(&node, |&(n, _)| n).ok()?;
         Some(self.overs[at].1)
     }

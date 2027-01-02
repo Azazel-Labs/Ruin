@@ -31,6 +31,7 @@ pub use math::Marks;
 #[cfg(feature = "math")]
 pub(crate) use math::{MathSpec, Stretched, Token};
 pub(crate) use multicol::{Col, Frag, MOST_COLUMNS, Plan};
+pub(crate) use over::Scrolled;
 pub(crate) use ruby::RubyRole;
 mod stretch;
 mod table;

@@ -218,11 +218,12 @@ fn counts(bits: &[u64], i: usize) -> Option<bool> {
 }
 
 /// How far box `b`, styled `style`, scrolls with content reaching `right` and `bottom`: to that, and to its end padding
-/// past what's in its flow, on each axis that scrolls. What's over by less than browsers can measure is only rounding,
+/// past what's in its flow, clear of its scrollbars, on each axis that scrolls. What's over by less than browsers can measure is only rounding,
 /// and doesn't scroll.
 fn range(style: &ComputedStyle, layout: &LayoutResult, b: &BoxLayout, right: f32, bottom: f32) -> (f32, f32) {
     let pad = b.padding_box();
-    let past = [right - pad.right(), bottom - pad.bottom()];
+    let bars = layout.end_bars(b.node);
+    let past = [right - pad.right() + bars[0], bottom - pad.bottom() + bars[1]];
     let past = match layout.past_content(b.node) {
         Some(flow) => [past[0].max(flow[0]), past[1].max(flow[1])],
         // Where what's in its flow ends isn't known, so the padding is after everything.
