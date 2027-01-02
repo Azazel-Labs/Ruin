@@ -101,6 +101,40 @@ compiles to what it did before. One with a mistake in it is left alone, and the 
 `// fmt: skip` leaves what comes after it as it is, and so does `<!-- fmt: skip -->` before an element. In Rust it's
 `ruin::rnx::format`.
 
+### In your editor
+
+VS Code has an extension, in [plugins/vscode](../plugins/vscode/README.md), with what you're used to from `.tsx`: colors,
+mistakes as you type with a fix for many of them, completion that brings the `use` along, a component's props and comment under
+the pointer, go to definition, find all references, rename across files, tags that close themselves, and `ruin fmt` on each save.
+
+All but the colors is `ruin lsp`, which speaks the Language Server Protocol over its input and output, so other editors have it
+too. In Neovim 0.11 or newer:
+
+```lua
+vim.filetype.add({ extension = { rnx = "rnx" } })
+vim.lsp.config("ruin", { cmd = { "ruin", "lsp" }, filetypes = { "rnx" }, root_markers = { "Cargo.toml", ".git" } })
+vim.lsp.enable("ruin")
+```
+
+In Helix's `languages.toml`:
+
+```toml
+[language-server.ruin]
+command = "ruin"
+args = ["lsp"]
+
+[[language]]
+name = "rnx"
+scope = "source.rnx"
+file-types = ["rnx"]
+comment-token = "//"
+indent = { tab-width = 4, unit = "    " }
+language-servers = ["ruin"]
+```
+
+It knows what the files say: a component's props and their types, what's `use`d, the styles on the page, and what Rune's own
+types can do. What comes from your Rust isn't in them, so after `game.` it offers the names that your files already use there.
+
 ### Your own types
 
 The page's code can call your Rust. Give it a type, and say which methods it may use:
@@ -148,7 +182,7 @@ component ends with its markup.
 
 - `{…}` is Rune: text, a number, an element, a list or an iterator of those. `()`, `None`, `true` and `false` show nothing.
 - `<>…</>` holds several elements without one around them. A component gives one element, so two side by side need it.
-- `<!-- … -->` is a comment, and so is `{/* … */}`.
+- `<!-- … -->` is a comment, and so is `{/* … */}`. Among a tag's attributes it's `// …` and `/* … */`.
 - Text is as JSX has it: a line's indentation and the line break after it are gone, and a space within a line stays.
 
 ### Conditions and lists

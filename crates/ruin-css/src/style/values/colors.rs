@@ -8,6 +8,12 @@ pub fn named_color(name: &str) -> Option<u32> {
         .map(|i| NAMED_COLORS[i].1)
 }
 
+/// The names, for an editor.
+#[doc(hidden)]
+pub fn color_names() -> impl Iterator<Item = &'static str> {
+    NAMED_COLORS.iter().map(|(name, _)| *name)
+}
+
 /// Sorted by name for binary search.
 pub(crate) const NAMED_COLORS: &[(&str, u32)] = &[
     ("aliceblue", 0xf0f8ff),

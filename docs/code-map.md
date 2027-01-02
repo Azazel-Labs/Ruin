@@ -57,7 +57,9 @@ CPU, and embeds it.
   where. `node.rs` is what those calls make, `tree.rs` runs the components and keeps each one's hooks, and `tell.rs` tells
   the reconciler what came out. `ui.rs` is the frame that ties them together. `src/bin/ruin/rnx.rs` opens one for the command.
   `format/` is `ruin fmt`: it reads a file into a `Doc`, what its lines are made of before it's known where they end, and
-  prints that.
+  prints that. `editor/` is what an editor asks about these files, as `editor::Editor`: `scan.rs` reads one that's cut off
+  where someone is typing, `outline.rs` has what each file declares, `meaning.rs` what a name is, and `infer.rs` what a value
+  could be. `src/bin/ruin/lsp.rs` is that as a language server, and `plugins/vscode` the extension that starts it.
 - `ruin-css/src/dom/markup/components.rs` finds component links and checks the linked files.
   `ruin/src/document/component_files.rs` loads the definitions beside their links before binding.
 - `ruin-css/src/dom/markup/bindings.rs` identifies retired bindings for the parser and model.

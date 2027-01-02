@@ -24,6 +24,7 @@ usage:
   ruin dump   <page.html> [--json] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin cook   <page.html | folder> [-o DIR]
   ruin fmt    [files or folders] [--check] [--width N]
+  ruin lsp
   ruin upgrade [folder] [--from VERSION] [--write]
   ruin playground [--port N] [--no-open] [--export DIR]
   ruin spec
@@ -76,6 +77,9 @@ fmt      lays out .rnx files the one way: how far in each line is, the spaces in
          one go on. It keeps the lines that code is on, and never changes what a file does. Without a name it's all of
          them in this folder (less what git ignores), and `-` reads one from the input and writes it to the output, as
          an editor does. A statement or a tag below the comment `fmt: skip` stays as it is
+lsp      is for an editor to run, and answers it about .rnx files as they're written: what's wrong, what could come
+         next, what a name is, where it's from and what else uses it. It speaks the Language Server Protocol over its
+         input and output, which most editors do. VS Code has it from the extension in Ruin's plugins/vscode
 upgrade  changes a project's files where a newer Ruin has another name for something: its pages, style sheets, the CSS
          and markup in its code, calls of the C API, and the version in Cargo.toml. Without --write it only shows
          what it would change, line by line. It changes nothing but the names, and lists what it can't be sure of,
@@ -164,6 +168,7 @@ const COMMANDS: &[&str] = &[
     "dump",
     "cook",
     "fmt",
+    "lsp",
     "upgrade",
     "playground",
     "spec",
@@ -197,7 +202,7 @@ pub(crate) fn command(name: &str) -> Result<String, String> {
     if usage.is_empty() {
         return Ok(USAGE.into());
     }
-    let look: &[&str] = if matches!(name, "playground" | "spec" | "inspect" | "fmt" | "upgrade") {
+    let look: &[&str] = if matches!(name, "playground" | "spec" | "inspect" | "fmt" | "lsp" | "upgrade") {
         &[]
     } else {
         LOOK

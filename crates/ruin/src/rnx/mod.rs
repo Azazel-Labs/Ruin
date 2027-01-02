@@ -36,6 +36,8 @@
 mod app;
 mod background;
 mod check;
+#[doc(hidden)]
+pub mod editor;
 mod events;
 mod files;
 mod form;
