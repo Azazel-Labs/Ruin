@@ -1,1 +1,1 @@
-An absolutely positioned inline box with automatic insets now follows the line's text alignment beside earlier floats, even when there is no text on the line.
+A `span`, button or image with `position: absolute` and no `left` or `right` starts where the line's `text-align` puts it, even when there is no text on the line: in a centered box it moves from the left edge to the middle. Write `left: 0` to keep it at the edge.
