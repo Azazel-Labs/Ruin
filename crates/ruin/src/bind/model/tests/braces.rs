@@ -226,7 +226,6 @@ fn expressions_have_limits() {
         ("{a: ", "}"),
         ("round(", ")"),
         ("t(", ")"),
-        ("1 ? 1 : ", ""),
         ("1 ? ", " : 1"),
     ] {
         let message = of(open, close, n).expect_err(open).message;
@@ -238,6 +237,23 @@ fn expressions_have_limits() {
         assert!(message.contains("more than 256 operators"), "{more}: {message}");
         expr::eval(&of("", more, 256).unwrap(), &Names);
     }
+    // Choices in a row are a list, as they're written.
+    let choices = |n: usize| {
+        let all: String = (0..n).map(|i| format!("gold == {i} ? 'n{i}' : ")).collect();
+        parse(&format!("{all}'none'"))
+    };
+    let last = choices(256).unwrap();
+    assert_eq!(expr::eval(&last, &Names).to_string(), "none");
+    let Expr::If(_, first, rest) = last else { panic!() };
+    assert!(matches!(&*first, Expr::Lit(v) if v.to_string() == "n0"));
+    assert!(matches!(&*rest, Expr::If(_, second, _) if matches!(&**second, Expr::Lit(v) if v.to_string() == "n1")));
+    assert!(choices(257).is_err());
+    assert!(
+        of("1 ? 1 : ", "", n)
+            .unwrap_err()
+            .message
+            .contains("more than 256 choices")
+    );
     // An attribute of a component is joined as `+` joins.
     let (one, many) = ("{{a}}", "{{a}}".repeat(100_000));
     for (value, fine) in [(one.repeat(200), true), (many, false)] {

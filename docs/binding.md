@@ -370,6 +370,9 @@ The operators, from those that take hold first to those that do last:
 | `a \|\| b` | `a` if it's true, or else `b`: `name \|\| 'Nobody'` |
 | `a ? b : c` | `b` if `a` is true, or else `c` |
 
+An expression has at most 256 operators, 256 choices and 64 levels of parentheses and calls. Have a function of your own work out
+a longer one.
+
 **What's true:** `true`, any number but 0, and any text but the empty one. The text `'0'` and the text `'false'` are
 both true. A list's name is how many records it has, so `{{if shop}}` shows an element while the shop has something.
 A record is true, and nothing is false: `{{if enemy}}` shows an element while there is an enemy.

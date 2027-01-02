@@ -240,6 +240,7 @@ struct Parser<'a> {
     /// How many parentheses, calls, objects, lists and choices what's read next is in.
     depth: usize,
     operators: usize,
+    choices: usize,
     sites: &'a Cell<u32>,
 }
 
@@ -247,7 +248,8 @@ struct Parser<'a> {
 /// on the stack.
 const DEEPEST: usize = 64;
 
-/// Operators in one expression, at most: each can be a level of what's worked out, which takes room on the stack too.
+/// Operators in one expression, at most, and as many choices: each can be a level of what's worked out, which takes room
+/// on the stack too.
 pub(super) const MOST_OPERATORS: usize = 256;
 
 impl<'a> Parser<'a> {
@@ -257,6 +259,7 @@ impl<'a> Parser<'a> {
             pos: 0,
             depth: 0,
             operators: 0,
+            choices: 0,
             sites,
         }
     }
@@ -299,9 +302,28 @@ impl<'a> Parser<'a> {
             return Err(self.error(format!("an expression is nested more than {DEEPEST} levels deep")));
         }
         self.depth += 1;
-        let made = self.choice();
+        let made = self.choices();
         self.depth -= 1;
         made
+    }
+
+    /// Choices in a row, `a ? 1 : b ? 2 : 3`, are a list, and not one in the other.
+    fn choices(&mut self) -> Result<Expr, ParseError> {
+        let mut asked = vec![];
+        let mut last = self.choice()?;
+        while self.eat("?") {
+            self.choices += 1;
+            if self.choices > MOST_OPERATORS {
+                return Err(self.error(format!("an expression has more than {MOST_OPERATORS} choices")));
+            }
+            asked.push((last, self.ternary()?));
+            if !self.eat(":") {
+                return Err(self.error("`:` for the `?`".into()));
+            }
+            last = self.choice()?;
+        }
+        let made = |no, (cond, yes)| Expr::If(Box::new(cond), Box::new(yes), Box::new(no));
+        Ok(asked.into_iter().rev().fold(last, made))
     }
 
     fn operator(&mut self) -> Result<(), ParseError> {
@@ -321,15 +343,7 @@ impl<'a> Parser<'a> {
             let text = self.src[start..self.pos].trim();
             cond = Expr::Fallback(Box::new(cond), Box::new(other), text.into());
         }
-        if !self.eat("?") {
-            return Ok(cond);
-        }
-        let yes = self.ternary()?;
-        if !self.eat(":") {
-            return Err(self.error("`:` for the `?`".into()));
-        }
-        let no = self.ternary()?;
-        Ok(Expr::If(Box::new(cond), Box::new(yes), Box::new(no)))
+        Ok(cond)
     }
 
     /// Operators from loosest to tightest; the tokens of each level, longest first.
