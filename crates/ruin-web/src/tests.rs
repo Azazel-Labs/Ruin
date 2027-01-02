@@ -1,6 +1,8 @@
 use super::files::tests::with_files;
 use super::*;
 
+mod apps;
+
 /// The playground's samples but the stress page, whose thousands of animated tiles would take these tests
 /// minutes to draw again and again; `animation.html` animates the same properties.
 /// The pane the tests lay samples out in: what [`Page::update`] lays out in, 320 by 200.

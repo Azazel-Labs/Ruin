@@ -3,21 +3,31 @@
 //! cargo run -p ruin --example asset_library --features widgets,window-software
 //! cargo test -p ruin --example asset_library --features widgets,window-software
 
-use std::ops::Range;
-use std::sync::mpsc::{self, Receiver, Sender};
-
-use ruin::bind::Var;
-use ruin::collections::{Axis, Edit, Edits};
-use ruin::commands::{Command, Scope, Shortcut, State};
-use ruin::history::History;
-use ruin::pages::{Pages, Request};
-use ruin::widgets::{Grid, Ui, draft_field};
 use ruin::window::{Options, RepaintHandle, run_app};
-use ruin::{Document, NodeId, User};
+use std::sync::mpsc;
+include!("../playground/asset_library.rs");
 
-const N: usize = 100_000;
-const PLAYER: User = User::FIRST;
 const SIZE: (f32, f32) = (940.0, 660.0);
+
+fn threaded(wake: RepaintHandle) -> Fetch {
+    let (tx, jobs) = mpsc::channel::<(Request, bool)>();
+    let (done, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        for (request, descending) in jobs {
+            let counts = usage_counts(&request, descending);
+            if done.send((request, counts)).is_err() {
+                break;
+            }
+            wake.request();
+        }
+    });
+    Box::new(move |requests, descending| {
+        for request in requests {
+            tx.send((request, descending)).unwrap();
+        }
+        rx.try_iter().collect()
+    })
+}
 
 fn main() -> Result<(), String> {
     let wake = RepaintHandle::new();
@@ -32,7 +42,7 @@ fn main() -> Result<(), String> {
         Document::new(),
         options,
         Box::new(move |doc, _| {
-            let mut library = Library::new(doc, wake.clone());
+            let mut library = Library::new(doc, threaded(wake.clone()));
             let mut size = None;
             Box::new(move |doc, frame| {
                 library.frame(doc);
@@ -45,320 +55,6 @@ fn main() -> Result<(), String> {
             })
         }),
     )
-}
-
-fn asset_id(index: usize, descending: bool) -> usize {
-    if descending { N - index - 1 } else { index }
-}
-
-fn order(descending: bool) -> Axis<usize> {
-    Axis::new((0..N).map(|i| (asset_id(i, descending), 42.0))).unwrap()
-}
-
-fn name(id: usize) -> String {
-    let material = ["Maple", "Birch", "Walnut", "Oak", "Pine"][id % 5];
-    let object = ["armchair", "desk", "lamp", "stool", "shelf", "table", "bench"][id % 7];
-    format!("{material} {object} {:02}", id / 35 + 1)
-}
-
-// Names are local. The usage column is fetched separately on a worker, just for the
-// visible rows. A database client could read each range using the same sort order.
-struct Usage {
-    cache: Var<Pages<usize>>,
-    requested: Range<usize>,
-    tx: Sender<(Request, bool)>,
-    rx: Receiver<(Request, Vec<usize>)>,
-}
-
-impl Usage {
-    fn new(ui: &Ui, wake: RepaintHandle) -> Self {
-        let (tx, jobs) = mpsc::channel::<(Request, bool)>();
-        let (done, rx) = mpsc::channel();
-        std::thread::spawn(move || {
-            for (request, descending) in jobs {
-                let counts = request.range().map(|index| asset_id(index, descending) % 53).collect();
-                if done.send((request, counts)).is_err() {
-                    break;
-                }
-                wake.request();
-            }
-        });
-        Self {
-            cache: ui.var(Pages::new(N, 32)),
-            requested: 0..0,
-            tx,
-            rx,
-        }
-    }
-
-    fn reset(&mut self) {
-        self.requested = 0..0;
-        self.cache.update(|p| p.reset(N));
-    }
-
-    fn refresh(&mut self, window: Range<usize>, descending: bool) {
-        if window != self.requested {
-            self.requested = window.clone();
-            for request in self.cache.update(|p| p.request(window)) {
-                self.tx.send((request, descending)).unwrap();
-            }
-        }
-        for (request, counts) in self.rx.try_iter() {
-            self.cache.update(|p| p.finish(request, Ok(counts)));
-        }
-    }
-}
-
-type Drafts = Var<Edits<usize, String>>;
-type Assets = Grid<usize, &'static str>;
-
-struct Library {
-    ui: Ui,
-    grid: Assets,
-    scroll: NodeId,
-    names: Var<Vec<String>>,
-    drafts: Drafts,
-    usage: Usage,
-    descending: bool,
-    history: History<(usize, Edit<String>)>,
-    status: Var<String>,
-}
-
-fn toolbar(ui: &mut Ui, doc: &mut Document, parent: NodeId) {
-    let bar = ui.element(doc, parent, r#"<div class="bar"></div>"#);
-    for (id, label, shortcut) in [
-        ("apply", "Apply edits", Some(Shortcut::primary("s"))),
-        ("discard", "Discard", None),
-        ("undo", "Undo", Some(Shortcut::primary("z"))),
-        ("redo", "Redo", Some(Shortcut::primary("z").shift())),
-        ("tag", "Tag selection", Some(Shortcut::primary("g"))),
-        ("sort", "Reverse order", None),
-        ("locate", "Find selection", None),
-    ] {
-        let mut command = Command::new(id, label);
-        if let Some(key) = shortcut {
-            command = command.shortcut(key);
-        }
-        doc.register_command(command).unwrap();
-        let button = ui.element(doc, bar, "<button></button>");
-        doc.set_attr(button, "id", Some(id));
-        doc.bind_command(button, id).unwrap();
-    }
-}
-
-impl Library {
-    fn new(doc: &mut Document, wake: RepaintHandle) -> Self {
-        let mut ui = Ui::new(doc);
-        doc.set_stylesheet("library", include_str!("library.css"));
-        let root = ui.root();
-        let main = ui.element(doc, root, r#"<div class="library"></div>"#);
-        let title = ui.element(doc, main, r#"<div class="title"></div>"#);
-        ui.static_text(doc, title, "Asset library");
-        let status = ui.var(String::from("Edit a name or Shift-click to select a range."));
-        let names = ui.var((0..N).map(name).collect::<Vec<_>>());
-        let drafts = ui.var(Edits::default());
-        let usage = Usage::new(&ui, wake);
-        let columns = Axis::new([("ID", 112.), ("Name", 382.), ("Used in", 178.), ("Status", 192.)]).unwrap();
-        let grid = Grid::new(&ui, order(false), columns);
-        let (selection, pending) = (grid.selection.clone(), drafts.clone());
-        let summary = ui.element(doc, title, r#"<span class="summary"></span>"#);
-        ui.bind_text(doc, summary, move || {
-            format!(
-                "100,000 assets     /     {} selected     /     {} drafts",
-                selection.with(|s| s.iter().len()),
-                pending.with(|d| d.iter().len())
-            )
-        });
-        toolbar(&mut ui, doc, main);
-        let head = ui.element(doc, main, r#"<div class="head"></div>"#);
-        grid.columns.with(|cols| {
-            for (i, &label) in cols.keys().iter().enumerate() {
-                let h = ui.element(doc, head, "<div></div>");
-                doc.set_attr(h, "style", Some(&format!("width:{}px", cols.size(i).unwrap())));
-                ui.static_text(doc, h, label);
-            }
-        });
-        let scroll = mount(
-            &mut ui,
-            doc,
-            main,
-            &grid,
-            names.clone(),
-            drafts.clone(),
-            usage.cache.clone(),
-        );
-        let message = status.clone();
-        let info = ui.element(doc, main, r#"<div class="status"></div>"#);
-        ui.bind_text(doc, info, move || message.get());
-        let mut app = Self {
-            ui,
-            grid,
-            scroll,
-            names,
-            drafts,
-            usage,
-            descending: false,
-            history: History::default(),
-            status,
-        };
-        app.frame(doc);
-        app
-    }
-
-    fn frame(&mut self, doc: &mut Document) {
-        self.ui.update(doc);
-        for call in doc.take_commands() {
-            match call.command.as_ref() {
-                "apply" => self.apply(),
-                "discard" => {
-                    self.drafts.update(|d| *d = Edits::default());
-                    self.status.set("Drafts discarded.".into());
-                }
-                "undo" => {
-                    self.names
-                        .update(|names| self.history.undo(|(id, edit)| names[*id] = edit.before.clone()));
-                    self.status.set("Undid the last batch.".into());
-                }
-                "redo" => {
-                    self.names
-                        .update(|names| self.history.redo(|(id, edit)| names[*id] = edit.after.clone()));
-                    self.status.set("Reapplied the batch.".into());
-                }
-                "tag" => self.tag(),
-                "sort" => {
-                    self.descending = !self.descending;
-                    self.grid.rows.update(|rows| *rows = order(self.descending));
-                    self.usage.reset();
-                    self.status
-                        .set("Reversed order. Use Find selection to follow your asset.".into());
-                }
-                "locate" => self.locate(doc),
-                _ => unreachable!(),
-            }
-        }
-        self.usage
-            .refresh(self.grid.window.with(|w| w.rows.clone()), self.descending);
-        let chosen = self.grid.selection.with(|s| s.iter().len() > 0);
-        let pending = self.drafts.with(|d| d.iter().len() > 0);
-        for (id, enabled) in [
-            ("apply", pending),
-            ("discard", pending),
-            ("undo", self.history.can_undo()),
-            ("redo", self.history.can_redo()),
-            ("tag", chosen),
-            ("locate", chosen),
-        ] {
-            let state = if enabled { State::Enabled } else { State::Disabled };
-            doc.set_command_state(id, Scope::Application, state);
-        }
-        doc.sync_commands(PLAYER);
-        self.ui.update(doc);
-    }
-
-    fn locate(&self, doc: &mut Document) {
-        let selected = self.grid.selection.with(|s| {
-            s.current()
-                .filter(|key| s.contains(key))
-                .or_else(|| s.iter().next())
-                .copied()
-        });
-        if let Some(key) = selected {
-            let y = self.grid.rows.with(|rows| rows.offset(rows.index(&key).unwrap()));
-            doc.scroll_to(self.scroll, (0., y));
-        }
-    }
-
-    fn tag(&self) {
-        self.names.with(|names| {
-            self.grid.selection.with(|s| {
-                self.drafts.update(|d| {
-                    for &key in s.iter() {
-                        let edit = d.begin(key, names[key].clone());
-                        if !edit.after.starts_with("[Review] ") {
-                            let tagged = format!("[Review] {}", edit.after);
-                            d.update(&key, tagged).unwrap();
-                        }
-                    }
-                })
-            })
-        });
-        self.status
-            .set("Tagged the selection for review. Apply edits to commit the batch.".into());
-    }
-
-    fn apply(&mut self) {
-        let changes = self
-            .names
-            .with(|names| self.drafts.update(|d| d.commit_all(|key| names.get(*key))));
-        let mut batch: Vec<_> = match changes {
-            Ok(map) => map.into_iter().filter(|(_, e)| e.before != e.after).collect(),
-            Err((id, _)) => {
-                self.status.set(format!(
-                    "Asset {id} changed. No edits applied. Review or discard the drafts."
-                ));
-                return;
-            }
-        };
-        batch.sort_by_key(|(id, _)| *id);
-        let count = batch.len();
-        self.history.begin("Rename assets");
-        self.names.update(|names| {
-            for (id, edit) in batch {
-                names[id] = edit.after.clone();
-                self.history.record("Rename", (id, edit));
-            }
-        });
-        self.history.commit();
-        self.status.set(format!("Applied {count} changes together."));
-    }
-}
-
-fn mount(
-    ui: &mut Ui,
-    doc: &mut Document,
-    parent: NodeId,
-    grid: &Assets,
-    names: Var<Vec<String>>,
-    drafts: Drafts,
-    counts: Var<Pages<usize>>,
-) -> NodeId {
-    let rows = grid.rows.clone();
-    grid.mount(ui, doc, parent, move |ui, doc, cell, key, column| match column {
-        "ID" => {
-            ui.static_text(doc, cell, &format!("#{key:05}"));
-        }
-        "Name" => {
-            let names = names.clone();
-            let field = draft_field(ui, doc, cell, "", key, &drafts, move || {
-                names.with(|n| n.get(key).cloned())
-            });
-            let input = doc.tree().descendants(field).find(|&n| doc.value(n).is_some()).unwrap();
-            doc.set_attr(input, "id", Some(&format!("name-{key}")));
-            doc.set_attr(input, "aria-label", Some(&format!("Name of asset {key}")));
-        }
-        "Used in" => {
-            let (rows, counts) = (rows.clone(), counts.clone());
-            ui.text(doc, cell, move || {
-                let index = rows.with(|r| r.index(&key).unwrap());
-                counts.with(|c| match c.get(index) {
-                    Some(1) => "1 scene".into(),
-                    Some(n) => format!("{n} scenes"),
-                    None => "Loading".into(),
-                })
-            });
-        }
-        "Status" => {
-            let (drafts, names) = (drafts.clone(), names.clone());
-            ui.text(doc, cell, move || {
-                drafts.with(|d| match d.get(&key) {
-                    None => "Saved",
-                    Some(e) if names.with(|n| n[key] != e.before) => "Conflict",
-                    Some(_) => "Draft",
-                })
-            });
-        }
-        _ => unreachable!(),
-    })
 }
 
 #[cfg(test)]
@@ -407,7 +103,7 @@ mod tests {
     #[test]
     fn sort_recycle_and_undo_an_edit_without_renaming_the_wrong_asset() {
         let mut doc = Document::new();
-        let mut app = Library::new(&mut doc, RepaintHandle::new());
+        let mut app = Library::new(&mut doc, threaded(RepaintHandle::new()));
         settle(&mut app, &mut doc);
         let primary = if cfg!(target_vendor = "apple") {
             Modifiers::META

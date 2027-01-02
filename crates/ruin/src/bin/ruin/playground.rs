@@ -550,6 +550,22 @@ impl Rendered {
     }
 }
 
+// The local server returns a still. Give virtual rows the layout they
+// measure, then let pending page requests deliver before taking the picture.
+// The web build instead keeps the app alive between frames.
+fn build_preview(doc: &mut ruin::Document, name: &str, viewport: Viewport, time: f64) {
+    if let Some(mut app) = samples::app(name, doc) {
+        if matches!(name, "asset-tree.rs" | "grouped-files.rs" | "asset-library.rs") {
+            for _ in 0..3 {
+                app.frame(doc, time);
+                let damage = doc.update(viewport);
+                doc.give_back_damage(damage);
+            }
+        }
+        app.frame(doc, time);
+    }
+}
+
 /// Draws `html` as `params` asks, on `gpu` if there is one.
 fn render(html: &str, params: &Params, gpu: Option<&mut Gpu>) -> Result<Rendered, String> {
     let gpu = gpu.filter(|_| !params.cpu);
@@ -561,16 +577,13 @@ fn render(html: &str, params: &Params, gpu: Option<&mut Gpu>) -> Result<Rendered
     doc.set_layouts(samples::layouts());
     sample_files::load(&mut doc);
     doc.set_time(params.time);
-    // A page built from Rust is built for one frame here: the server keeps no state between requests, so it's
-    // a still. The web build runs the app every frame, and it answers input there.
-    if let Some(mut app) = samples::app(&params.name, &mut doc) {
-        app.frame(&mut doc, params.time);
-    }
-    let mut frame = doc.frame(Viewport {
+    let viewport = Viewport {
         width: params.width,
         height: params.height,
         auto_height: true,
-    });
+    };
+    build_preview(&mut doc, &params.name, viewport, params.time);
+    let mut frame = doc.frame(viewport);
     let mut diagnostics = doc.diagnostics();
     diagnostics.extend(frame.diagnostics.iter().cloned());
     let layout_ms = ms(start);
@@ -764,6 +777,29 @@ mod tests {
         let r = render("<div style=\"height: 9000px\"></div>", &params, None).unwrap();
         assert_eq!(r.height, MAX_SIDE);
         assert_eq!(r.notes.len(), 1, "{:?}", r.notes);
+    }
+
+    #[test]
+    fn virtual_samples_show_the_first_loaded_rows_in_the_still_preview() {
+        let viewport = Viewport {
+            width: 800.,
+            height: 600.,
+            auto_height: true,
+        };
+        for (name, expected) in [
+            ("asset-tree.rs", "Asset 0"),
+            ("grouped-files.rs", "frame-000000.png"),
+            ("asset-library.rs", "1 scene"),
+        ] {
+            let mut doc = samples::document(name, "");
+            build_preview(&mut doc, name, viewport, 0.);
+            assert!(
+                doc.tree().descendants(doc.tree().root()).any(|node| {
+                    doc.value(node) == Some(expected) || doc.tree().get(node).and_then(|n| n.text()) == Some(expected)
+                }),
+                "{name} did not show {expected}"
+            );
+        }
     }
 
     #[test]

@@ -27,7 +27,7 @@ ruin render page.html [-o page.png] [--size WxH|Wxauto] [--scale N]   draw the p
                                                                        --paper bw: as electronic paper shows it)
 ruin view   page.html [--size WxH] [--renderer auto|gpu|software]                                    a live window that reloads as you edit
 ruin view   im.rs | widgets.rs | both.rs | editor.rs | gallery.rs |  the samples built from Rust, in a window as an
-             table.rs | hud.rs | servers.rs
+             table.rs | hud.rs | servers.rs | asset-tree.rs | grouped-files.rs | asset-library.rs | commands.rs
                                                                        app runs them (--fps: rate in the title,
                                                                        --gpu-passes: GPU time per pass, printed,
                                                                        --no-vsync: uncapped)
@@ -1289,6 +1289,19 @@ it.
 With no features it compiles no GPU or windowing code, for an engine that draws with a renderer of its own: it reads
 the display list (a short list of drawing commands, patched in place, with the ranges each change touched), or each
 frame's `FrameDelta` on its render thread.
+
+In the [web playground](https://azazel-labs.github.io/Ruin/playground/) choose **Built from Rust**.
+The samples run in memory. Switching samples starts a new session.
+
+- [Asset tree](https://azazel-labs.github.io/Ruin/playground/#asset-tree.rs) lets you edit names inside folders.
+  Close one folder, rename an asset in another, save all edits and undo the whole batch.
+  **Go 10,000 levels deep** puts the same groups under a long chain of folders and scrolls straight to the end.
+- [Grouped files](https://azazel-labs.github.io/Ruin/playground/#grouped-files.rs) has 16,384 folders.
+  Select a file, jump into a folder with 150,000 entries and use **Find selection** to return.
+- [Asset library](https://azazel-labs.github.io/Ruin/playground/#asset-library.rs) combines a paged column,
+  draft edits, sorting and undo. The playground delivers chunks on the next frame. The native sample uses a worker.
+- [Track commands](https://azazel-labs.github.io/Ruin/playground/#commands.rs) lets you pin the same track
+  through its toolbar, context menu, shortcut or command palette.
 
 Try the [asset library](../crates/ruin/examples/widgets/asset_library.rs) with
 `cargo run -p ruin --example asset_library --features widgets,window-software`. Edit a name, reverse the order,

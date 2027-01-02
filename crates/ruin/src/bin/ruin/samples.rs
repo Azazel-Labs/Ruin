@@ -11,6 +11,17 @@ use ruin::Document;
 mod host;
 pub use host::*;
 
+// The same interactive views as the native examples. The desktop host owns
+// the window and worker threads. The browser drives each view frame by frame.
+#[path = "../../../examples/playground/asset_library.rs"]
+mod asset_library;
+#[path = "../../../examples/playground/asset_tree.rs"]
+mod asset_tree;
+#[path = "../../../examples/playground/commands.rs"]
+mod commands;
+#[path = "../../../examples/playground/grouped_files.rs"]
+mod grouped_files;
+
 // Relative to this file's folder in both crates that include it.
 #[path = "../../../../../examples/rust/carousel_demo.rs"]
 mod carousel_demo;
@@ -75,6 +86,10 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("editor.rs", ""),
     ("gallery.rs", ""),
     ("table.rs", ""),
+    ("asset-tree.rs", ""),
+    ("grouped-files.rs", ""),
+    ("asset-library.rs", ""),
+    ("commands.rs", ""),
     ("hud.rs", ""),
     ("servers.rs", ""),
     (
@@ -228,6 +243,22 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
             "table_demo.rs",
             include_str!("../../../../../examples/rust/table_demo.rs"),
         )],
+        "asset-tree.rs" => &[(
+            "asset_tree.rs",
+            include_str!("../../../examples/playground/asset_tree.rs"),
+        )],
+        "grouped-files.rs" => &[(
+            "grouped_files.rs",
+            include_str!("../../../examples/playground/grouped_files.rs"),
+        )],
+        "asset-library.rs" => &[
+            (
+                "asset_library.rs",
+                include_str!("../../../examples/playground/asset_library.rs"),
+            ),
+            ("library.css", include_str!("../../../examples/widgets/library.css")),
+        ],
+        "commands.rs" => &[("commands.rs", include_str!("../../../examples/playground/commands.rs"))],
         "servers.rs" => &[(
             "servers_demo.rs",
             include_str!("../../../../../examples/rust/servers_demo.rs"),
@@ -449,9 +480,8 @@ doc.set_layouts(layouts);
 /// Which heading of the sample menu a page is under.
 pub fn group(name: &str) -> &'static str {
     match name {
-        "im.rs" | "widgets.rs" | "both.rs" | "editor.rs" | "gallery.rs" | "table.rs" | "hud.rs" | "servers.rs" => {
-            "Built from Rust"
-        }
+        "im.rs" | "widgets.rs" | "both.rs" | "editor.rs" | "gallery.rs" | "table.rs" | "hud.rs" | "servers.rs"
+        | "asset-tree.rs" | "grouped-files.rs" | "asset-library.rs" | "commands.rs" => "Built from Rust",
         "title-screen.html"
         | "hero.html"
         | "carousel-3d.html"
@@ -507,6 +537,29 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "gallery.rs" => Some(Box::new(gallery_demo::GalleryDemo::new(doc))),
         "table.rs" => Some(Box::new(table_demo::TableDemo::new(doc))),
         "hud.rs" => Some(Box::new(hud_demo::HudDemo::new(doc))),
+        "asset-tree.rs" => Some(Box::new(asset_tree::AssetTree::new(doc))),
+        "grouped-files.rs" => {
+            let body = ruin::components::body(doc);
+            grouped_files::mount(doc, body);
+            Some(Box::new(Files(None)))
+        }
+        "asset-library.rs" => {
+            // Return the previous frame's requests, even when scrolling or sorting
+            // produced a different window in the meantime.
+            let mut pending = Vec::new();
+            let fetch: asset_library::Fetch = Box::new(move |jobs, descending| {
+                let replies = jobs
+                    .into_iter()
+                    .map(|job| {
+                        let counts = asset_library::usage_counts(&job, descending);
+                        (job, counts)
+                    })
+                    .collect();
+                std::mem::replace(&mut pending, replies)
+            });
+            Some(Box::new(asset_library::Library::new(doc, fetch)))
+        }
+        "commands.rs" => Some(Box::new(commands::Mixer::open(doc))),
         "servers.rs" => Some(Box::new(servers_demo::ServersDemo::new(doc))),
         "carousel-3d.html" => Some(Box::new(carousel_demo::CarouselDemo::new(doc))),
         "library.html" => Some(Box::new(library_demo::LibraryDemo::new(doc))),
@@ -529,6 +582,37 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
     }
 }
 
+impl App for asset_tree::AssetTree {
+    fn frame(&mut self, doc: &mut Document, _: f64) {
+        self.update(doc);
+    }
+}
+
+impl App for commands::Mixer {
+    fn frame(&mut self, doc: &mut Document, _: f64) {
+        self.update(doc);
+    }
+}
+
+impl App for asset_library::Library {
+    fn frame(&mut self, doc: &mut Document, _: f64) {
+        self.frame(doc);
+    }
+}
+
+struct Files(Option<grouped_files::Browser>);
+
+impl App for Files {
+    fn frame(&mut self, doc: &mut Document, _: f64) {
+        // VirtualList measures a laid-out template on the second frame.
+        if doc.current().is_some() {
+            self.0
+                .get_or_insert_with(|| grouped_files::Browser::new(doc))
+                .frame(doc);
+        }
+    }
+}
+
 /// Whether sample `name` comes with an [`app`].
 pub fn has_app(name: &str) -> bool {
     matches!(
@@ -541,6 +625,10 @@ pub fn has_app(name: &str) -> bool {
             | "table.rs"
             | "hud.rs"
             | "servers.rs"
+            | "asset-tree.rs"
+            | "grouped-files.rs"
+            | "asset-library.rs"
+            | "commands.rs"
             | "carousel-3d.html"
             | "library.html"
             | "level-editor.html"
