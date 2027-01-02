@@ -37,6 +37,53 @@ fn a_page_that_draws_other_text_from_fields_is_drawn_whole_again() {
     assert_eq!(again.text_fields(), fields);
 }
 
+/// Choosing them lays nothing out and starts nothing again.
+#[test]
+fn choosing_fields_only_draws_the_page_again() {
+    let mut doc = Document::from_html("fields", PAGE);
+    _ = doc.set_frame_history(true);
+    step(&mut doc, |_| {});
+    let fields = TextFields {
+        from: 10.0,
+        ..TextFields::default()
+    };
+    let damage = step(&mut doc, |d| _ = d.set_text_fields(fields));
+    assert!(matches!(damage, Damage::Full), "{damage:?}");
+    let record = doc.frame_history().last().unwrap();
+    assert_eq!((record.restyled, record.relaid, record.texts), (0, 0, 0));
+    assert_eq!(record.fallback, Some(Fallback::TextFieldsChanged));
+    assert!(matches!(step(&mut doc, |_| {}), Damage::None));
+    // With a change of its own in the same update.
+    let p = doc.element_by_id("p").unwrap();
+    let damage = step(&mut doc, |d| {
+        _ = d.set_text_fields(TextFields::default());
+        _ = d.set_text(p, "Other words");
+    });
+    assert!(matches!(damage, Damage::Full), "{damage:?}");
+}
+
+/// A picture made once has the text a kept one has.
+#[test]
+fn a_picture_made_once_draws_text_from_fields_too() {
+    let mut doc = Document::from_html("fields", PAGE);
+    let mut pictures = Vec::new();
+    for from in [f32::INFINITY, 0.0] {
+        _ = doc.set_text_fields(TextFields {
+            from,
+            em: 16.0,
+            ..TextFields::default()
+        });
+        step(&mut doc, |_| {});
+        let list = list(&doc);
+        let once = crate::paint::cpu::render(&list, doc.engine_mut());
+        let mut kept = crate::paint::cpu::Renderer::new();
+        kept.render(&list, doc.engine_mut(), None);
+        assert_eq!(once.pixels, kept.image().pixels, "from {from}");
+        pictures.push(once.pixels);
+    }
+    assert_ne!(pictures[0], pictures[1], "text from fields is drawn otherwise");
+}
+
 #[test]
 fn fields_there_cannot_be_are_refused() {
     let mut doc = Document::from_html("fields", PAGE);

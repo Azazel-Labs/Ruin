@@ -89,11 +89,13 @@ pub enum Fallback {
     /// A scroll container scrolled with a background in it that doesn't move with its content (`fixed`), or one
     /// of its own that does (`local`): those boxes are patched as it moves.
     ScrolledBackground,
+    /// The host chose other text to draw from distance fields: the list is the same, but a renderer takes it whole.
+    TextFieldsChanged,
 }
 
 impl Fallback {
     /// Every reason, in order.
-    pub const ALL: [Fallback; 37] = [
+    pub const ALL: [Fallback; 38] = [
         Fallback::FirstFrame,
         Fallback::Restructured,
         Fallback::ViewportResized,
@@ -131,6 +133,7 @@ impl Fallback {
         Fallback::ScrollerRemoved,
         Fallback::Space3d,
         Fallback::ScrolledBackground,
+        Fallback::TextFieldsChanged,
     ];
 
     /// A short name, kebab case, for a file or a log line.
@@ -165,6 +168,11 @@ impl Fallback {
                 "viewport-resized",
                 "the viewport changed size and styles depend on it (vw, vh, a media query)",
                 "",
+            ),
+            Fallback::TextFieldsChanged => (
+                "text-fields-changed",
+                "the host chose other text to draw from distance fields, so a renderer takes the list whole",
+                "choose it once, before the page runs, rather than while it does",
             ),
             Fallback::LayoutReshaped => (
                 "layout-reshaped",

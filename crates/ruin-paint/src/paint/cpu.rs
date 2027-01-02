@@ -140,6 +140,7 @@ pub fn render_blended(
     let mut r = Raster {
         space,
         time: list.time,
+        text_fields: list.text_fields,
         ..Raster::default()
     };
     let margin = carried::room(&mut r, list, (w, h), engine);

@@ -44,7 +44,8 @@ impl Document {
         work.repainted.dedup();
         self.note_asked(&work);
         let mut watch = Stopwatch::start(self.timing.on || self.history.on);
-        let damage = self.update_with(viewport, &mut work, &mut watch);
+        let mut damage = self.update_with(viewport, &mut work, &mut watch);
+        self.follow_text_fields(&mut damage);
         // What an update does after its last lap is paint's.
         watch.lap(Stage::Paint);
         if self.timing.on {
@@ -62,6 +63,18 @@ impl Document {
         #[cfg(feature = "inspect")]
         self.sync_motion_captures(viewport);
         damage
+    }
+
+    /// Draws the page's text from what [`Document::set_text_fields`] said since: the list is the same but for that, and a
+    /// renderer takes it whole.
+    fn follow_text_fields(&mut self, damage: &mut Damage) {
+        if let Some((frame, _)) = &mut self.current
+            && frame.display_list.text_fields != self.media.text_fields
+        {
+            frame.display_list.text_fields = self.media.text_fields;
+            *damage = Damage::Full;
+            self.history.path(PaintPath::Reshape, Some(Fallback::TextFieldsChanged));
+        }
     }
 
     /// Whether a pass has nothing to take in: nothing changed since the last one, and nothing moves with the clock. Most
@@ -104,7 +117,8 @@ impl Document {
             && frame.styles.layout_samples.is_empty()
             && media.view_transition.is_none()
             && !painted.shows_view()
-            // What it's in.
+            // What it's in, and what its text is drawn from.
+            && frame.display_list.text_fields == media.text_fields
             && frame.viewport == viewport
             && index.environment() == self.media_environment(viewport)
     }

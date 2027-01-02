@@ -49,7 +49,6 @@ impl Document {
             return Change::Unchanged;
         }
         self.media.text_fields = fields;
-        self.current = None;
         Change::Changed
     }
 
