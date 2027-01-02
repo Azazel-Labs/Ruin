@@ -26,7 +26,10 @@ struct Pair {
 impl Editor {
     /// Types text, a character at a time, as if each were a key.
     pub fn type_text(&mut self, text: &str) {
+        self.check_suggestions();
         self.compose("", 0);
+        self.take_before_typing(text);
+        let before = self.cursors[0].selection();
         for character in grapheme::all(&plain(text)) {
             if character == "\n" {
                 self.enter();
@@ -40,6 +43,9 @@ impl Editor {
             }
         }
         self.settle();
+        if !text.is_empty() {
+            self.suggest_after(before, text);
+        }
     }
 
     /// What typing a character is, after what was done before it.

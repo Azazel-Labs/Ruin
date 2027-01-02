@@ -6,8 +6,8 @@ use std::sync::LazyLock;
 
 use regress::{BudgetedMatch, Regex};
 
-use super::text::{Place, at_units};
 use super::Editor;
+use super::text::{Place, at_units};
 use crate::code::json::Json;
 
 /// What's a word where a language doesn't say: a number with a fraction, or letters up to the next space or sign.
@@ -62,7 +62,7 @@ impl Words {
     }
 
     /// The word that a place in a line is in, or at an edge of.
-    fn at(&self, line: &str, at: usize) -> Option<Range<usize>> {
+    pub(super) fn at(&self, line: &str, at: usize) -> Option<Range<usize>> {
         let units = |text: &str| text.encode_utf16().count();
         let before = units(&line[..at]);
         // A pattern is looked for in the part of a long line that the place is in the middle of.
@@ -98,7 +98,9 @@ impl Words {
                 break;
             }
         }
-        found.filter(|range| !range.is_empty()).map(|range| range.start + start..range.end + start)
+        found
+            .filter(|range| !range.is_empty())
+            .map(|range| range.start + start..range.end + start)
     }
 }
 

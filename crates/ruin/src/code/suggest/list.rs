@@ -157,8 +157,8 @@ impl List {
     }
 
     /// All that were offered, whether they fit or not.
-    pub(in crate::code) fn into_items(self) -> Vec<Item> {
-        self.items
+    pub(in crate::code) fn items(&self) -> &[Item] {
+        &self.items
     }
 
     pub(in crate::code) fn line(&self) -> (&str, isize) {
@@ -234,7 +234,9 @@ impl List {
 
     /// The parts of a row's label that are what's typed, in bytes.
     pub(in crate::code) fn found(&mut self, row: usize) -> Vec<Range<usize>> {
-        let Some(&i) = self.fitting.get(row) else { return Vec::new() };
+        let Some(&i) = self.fitting.get(row) else {
+            return Vec::new();
+        };
         let Before { length, from } = self.before(&self.items[i]);
         if from >= length {
             return Vec::new();

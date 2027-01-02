@@ -41,9 +41,7 @@ fn leaves_out_what_doesnt_fit() {
     narrow.set_line("", 0);
     assert_eq!(narrow.len(), 5);
 
-    let snippets = [
-        "foobar1", "foobar2", "foobar3", "foobar4", "foobar5", "foofoo1",
-    ];
+    let snippets = ["foobar1", "foobar2", "foobar3", "foobar4", "foobar5", "foofoo1"];
     assert_eq!(list(snippets.map(|l| item(l, 1)).into(), "f").len(), 6);
 }
 

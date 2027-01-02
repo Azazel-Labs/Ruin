@@ -50,6 +50,7 @@ impl Editor {
 
     /// Takes out what [`copy`](Self::copy) gives.
     pub fn cut(&mut self) -> Copied {
+        self.check_suggestions();
         let copied = self.copy();
         // The line that the last cursor with nothing selected took.
         let mut taken = None;
@@ -69,8 +70,10 @@ impl Editor {
             taken = Some(range.end.line);
             Deed::replace(range, "")
         });
+        let before = self.cursors[0].selection();
         self.perform(deeds, Doing::Other, Stops::Both);
         self.settle();
+        self.suggest_after(before, "");
         copied
     }
 
@@ -111,5 +114,7 @@ impl Editor {
             editor.perform(deeds, Doing::Other, Stops::Both);
         });
         self.settle();
+        self.close_suggestions();
+        self.offer_choice();
     }
 }

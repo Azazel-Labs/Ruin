@@ -5,7 +5,7 @@ mod score;
 
 use std::ops::Range;
 
-pub(super) use list::{Asked, Item, List, Source};
+pub(super) use list::{Asked, Item, List, Source, sort, units};
 
 use super::{Command, Edit, Place};
 

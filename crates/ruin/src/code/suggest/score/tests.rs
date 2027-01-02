@@ -18,7 +18,11 @@ fn marked(scorer: &Scorer, word: &str) -> String {
 
 /// Where the letters are in the word, which has a `^` before each that's found.
 fn fits(typed: &str, from: usize, can_be_weak: bool, expected: &str, does: bool) {
-    let word = if does { expected.replace('^', "") } else { expected.to_owned() };
+    let word = if does {
+        expected.replace('^', "")
+    } else {
+        expected.to_owned()
+    };
     let mut scorer = Scorer::default();
     let score = scorer.score(&Letters::new(typed), from, &Letters::new(&word), can_be_weak);
     assert_eq!(score.is_some(), does, "{typed:?} in {word:?}");
@@ -98,11 +102,23 @@ fn the_letters_are_found_where_words_begin() {
         ("fo", "bar/^f^oo", true),
         ("fo", "bar\\^f^oo", true),
         ("jfjfj", "fjfjfjfjfjfjfjfjfjfjfj", false),
-        ("jfjfjfjfjfjfjfjfjfj", "fjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfj", false),
-        ("jfjfjfjfjfjfjfjfjfj", "f^J^f^j^f^j^f^j^f^j^f^j^f^j^f^j^f^j^f^jfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfj", true),
+        (
+            "jfjfjfjfjfjfjfjfjfj",
+            "fjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfj",
+            false,
+        ),
+        (
+            "jfjfjfjfjfjfjfjfjfj",
+            "f^J^f^j^f^j^f^j^f^j^f^j^f^j^f^j^f^j^f^jfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfjfj",
+            true,
+        ),
         ("baba", "abababab", false),
         ("fsfsfs", "dsafdsafdsafdsafdsafdsafdsafasdfdsa", false),
-        ("fsfsfsfsfsfsfsf", "dsafdsafdsafdsafdsafdsafdsafasdfdsafdsafdsafdsafdsfdsafdsfdfdfasdnfdsajfndsjnafjndsajlknfdsa", false),
+        (
+            "fsfsfsfsfsfsfsf",
+            "dsafdsafdsafdsafdsafdsafdsafasdfdsafdsafdsafdsafdsfdsafdsfdfdfasdnfdsajfndsjnafjndsajlknfdsa",
+            false,
+        ),
         ("f", ":^Foo", true),
         ("f", ":^foo", true),
         (".", "foo^.bar", true),
@@ -148,16 +164,32 @@ fn only_the_start_of_what_is_long_counts() {
     let word = "a".repeat(300);
     fits("aaaaaa", 0, false, &format!("^a^a^a^a^a^a{}", "a".repeat(294)), true);
     let mut scorer = Scorer::default();
-    assert!(scorer.score(&Letters::new(&word), 0, &Letters::new(&word), false).is_some());
+    assert!(
+        scorer
+            .score(&Letters::new(&word), 0, &Letters::new(&word), false)
+            .is_some()
+    );
     let far = format!("f{}_foo", "bar".repeat(50));
-    assert!(scorer.score(&Letters::new("foo"), 0, &Letters::new(&far), false).is_none());
+    assert!(
+        scorer
+            .score(&Letters::new("foo"), 0, &Letters::new(&far), false)
+            .is_none()
+    );
 }
 
 #[test]
 fn the_best_word_has_the_highest_score() {
     let mut scorer = Scorer::default();
     for (typed, expected, words) in [
-        ("close", 2, &["css.lint.importStatement", "css.colorDecorators.enable", "workbench.quickOpen.closeOnFocusOut"][..]),
+        (
+            "close",
+            2,
+            &[
+                "css.lint.importStatement",
+                "css.colorDecorators.enable",
+                "workbench.quickOpen.closeOnFocusOut",
+            ][..],
+        ),
         ("tor", 2, &["constructor", "Thor", "cTor"]),
         ("cons", 2, &["ArrayBufferConstructor", "Console", "console"]),
         ("Foo", 1, &["foo", "Foo", "foo"]),
@@ -166,12 +198,39 @@ fn the_best_word_has_the_highest_score() {
         ("cC", 0, &["camelCase", "CamelCase"]),
         ("p", 4, &["parse", "posix", "pafdsa", "path", "p"]),
         ("pa", 0, &["parse", "pafdsa", "path"]),
-        ("log", 3, &["HTMLOptGroupElement", "ScrollLogicalPosition", "SVGFEMorphologyElement", "log", "logger"]),
+        (
+            "log",
+            3,
+            &[
+                "HTMLOptGroupElement",
+                "ScrollLogicalPosition",
+                "SVGFEMorphologyElement",
+                "log",
+                "logger",
+            ],
+        ),
         ("e", 2, &["AbstractWorker", "ActiveXObject", "else"]),
-        ("workbench.sideb", 1, &["workbench.editor.defaultSideBySideLayout", "workbench.sideBar.location"]),
-        ("editor.r", 2, &["diffEditor.renderSideBySide", "editor.overviewRulerlanes", "editor.renderControlCharacter", "editor.renderWhitespace"]),
+        (
+            "workbench.sideb",
+            1,
+            &["workbench.editor.defaultSideBySideLayout", "workbench.sideBar.location"],
+        ),
+        (
+            "editor.r",
+            2,
+            &[
+                "diffEditor.renderSideBySide",
+                "editor.overviewRulerlanes",
+                "editor.renderControlCharacter",
+                "editor.renderWhitespace",
+            ],
+        ),
         ("-mo", 1, &["-ms-ime-mode", "-moz-columns"]),
-        ("convertModelPosition", 0, &["convertModelPositionToViewPosition", "convertViewToModelPosition"]),
+        (
+            "convertModelPosition",
+            0,
+            &["convertModelPositionToViewPosition", "convertViewToModelPosition"],
+        ),
         ("is", 0, &["isValidViewletId", "import statement"]),
         ("title", 1, &["files.trimTrailingWhitespace", "window.title"]),
         ("const", 1, &["constructor", "const", "cuOnstrul"]),
@@ -209,7 +268,12 @@ fn two_letters_can_be_the_wrong_way_around() {
 
 #[test]
 fn what_is_shown_as_found_can_leave_out_the_start() {
-    for (typed, expected) in [(".lo", "^l^og"), (".", "log"), ("bar", "foo^b^A^r"), ("bar", "foo^b^a^r")] {
+    for (typed, expected) in [
+        (".lo", "^l^og"),
+        (".", "log"),
+        ("bar", "foo^b^A^r"),
+        ("bar", "foo^b^a^r"),
+    ] {
         let word = expected.replace('^', "");
         let mut scorer = Scorer::default();
         scorer.find_any(&Letters::new(typed), 0, &Letters::new(&word));

@@ -325,7 +325,11 @@ impl Fits<'_> {
     /// begins. `begins` is when the letter before it isn't beside it.
     fn at(&self, at: usize, place: usize, begins: bool) -> (i32, bool) {
         let word = self.word;
-        let same_case = if self.typed.units[at] == word.units[place] { 7 } else { 5 };
+        let same_case = if self.typed.units[at] == word.units[place] {
+            7
+        } else {
+            5
+        };
         let is_first = at == self.from;
         let (mut score, mut is_start) = (1, false);
         if place == at - self.from {

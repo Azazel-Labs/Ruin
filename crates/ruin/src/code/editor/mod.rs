@@ -24,6 +24,7 @@ mod replacement;
 mod rules;
 mod search;
 mod snippets;
+mod suggest;
 mod text;
 mod typing;
 mod variables;
@@ -53,6 +54,8 @@ pub use paste::Copied;
 pub(super) use rules::Rules;
 use snippets::Session;
 pub use snippets::SnippetPlace;
+use suggest::Suggestions;
+pub use suggest::{SuggestReason, Suggesting, SuggestionsWanted};
 use text::plain;
 pub use text::{Edit, LineEnd, Place, Selection, Text};
 use variables::Variables;
@@ -109,6 +112,7 @@ pub struct Editor {
     /// Which text this is of those that were: undoing goes back to an earlier one.
     state: u64,
     snippet: Option<Session>,
+    suggest: Suggestions,
     variables: Variables,
     /// The text as one string, once something asked for it. An edit takes it away.
     whole: OnceLock<String>,
@@ -150,6 +154,7 @@ impl Editor {
             version: 0,
             state: 0,
             snippet: None,
+            suggest: Suggestions::default(),
             variables: Variables::default(),
             whole: OnceLock::new(),
         }
@@ -173,6 +178,8 @@ impl Editor {
         self.history.clear();
         self.closed.clear();
         self.snippet = None;
+        self.suggest.choice = None;
+        self.close_suggestions();
         self.doing = Doing::Other;
         self.columns = None;
         self.blank.clear();
@@ -281,6 +288,8 @@ impl Editor {
         self.colors
             .set_language(highlighter, self.rules.clone(), self.text.line_count());
         self.closed.clear();
+        self.suggest.snippets = extensions.snippets(id).cloned().collect();
+        self.close_suggestions();
         self.read_folds_again();
         Change::Changed
     }
@@ -303,6 +312,18 @@ impl Editor {
     /// Changes the text from outside, such as by a formatter: the cursors stay with the text that's around them. The edits
     /// are made at once, so each range is one of the text before. It fails when they're over each other.
     pub fn edit(&mut self, edits: impl IntoIterator<Item = Edit>) -> Change {
+        let Some(edits) = self.ordered(edits) else {
+            return Change::Failed(SetError::Invalid);
+        };
+        self.stop();
+        let done = self.replace_all(edits, None);
+        self.stop();
+        self.settle();
+        Change::when(done)
+    }
+
+    /// Edits as they're made: in the text, and in its order. None when they're over each other.
+    fn ordered(&self, edits: impl IntoIterator<Item = Edit>) -> Option<Vec<Edit>> {
         let near = |place| self.text.nearest(place);
         let mut edits: Vec<Edit> = edits
             .into_iter()
@@ -311,14 +332,7 @@ impl Editor {
         edits.sort_by_key(|edit| (edit.range.start, edit.range.end));
         let wrong = edits.iter().any(|edit| edit.range.start > edit.range.end)
             || edits.windows(2).any(|pair| pair[0].range.end > pair[1].range.start);
-        if wrong {
-            return Change::Failed(SetError::Invalid);
-        }
-        self.stop();
-        let done = self.replace_all(edits, None);
-        self.stop();
-        self.settle();
-        Change::when(done)
+        (!wrong).then_some(edits)
     }
 
     /// Notes that the text is saved as it is, and says whether it wasn't.

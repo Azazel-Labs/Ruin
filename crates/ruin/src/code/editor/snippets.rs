@@ -66,6 +66,14 @@ struct Spot {
     has_text: bool,
 }
 
+/// The texts that the place that's gone to can have.
+pub(super) struct Choice<'a> {
+    /// Which place it is.
+    pub(super) id: (u64, usize),
+    pub(super) options: &'a [String],
+    pub(super) range: Range<Place>,
+}
+
 /// What's drawn of a snippet's place.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SnippetPlace {
@@ -337,6 +345,8 @@ impl Editor {
         self.put_snippet(snippet, Putting::default());
         self.stop();
         self.settle();
+        self.close_suggestions();
+        self.offer_choice();
     }
 
     /// Whether one is being filled in.
@@ -360,11 +370,16 @@ impl Editor {
         self.snippet.as_ref().map_or((false, false), of)
     }
 
-    /// What can be picked from in the place that's gone to, and where it goes.
-    pub(super) fn snippet_choice(&self) -> Option<(&[String], Range<Place>)> {
-        let filling = &self.snippet.as_ref()?.all[0];
-        let spot = &filling.spots[*filling.here().first()?];
-        (!spot.options.is_empty()).then(|| (&spot.options[..], spot.range.clone()))
+    /// What can be picked from in the place that's gone to.
+    pub(super) fn snippet_choice(&self) -> Option<Choice<'_>> {
+        let session = self.snippet.as_ref()?;
+        let at = *session.all[0].here().first()?;
+        let spot = &session.all[0].spots[at];
+        (!spot.options.is_empty()).then(|| Choice {
+            id: (session.before, at),
+            options: &spot.options,
+            range: spot.range.clone(),
+        })
     }
 
     /// Puts a snippet in, in what's undone with what was done before unless that's [`stopped`](Self::stop).

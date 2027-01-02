@@ -217,6 +217,21 @@ commands! {
     AcceptSnippet "acceptSnippet",
     /// Stops filling a snippet in, with one cursor.
     LeaveSnippet "leaveSnippet",
+    /// Suggests what could go at the cursor.
+    TriggerSuggest "editor.action.triggerSuggest",
+    /// Puts the chosen suggestion in the text.
+    AcceptSelectedSuggestion "acceptSelectedSuggestion",
+    /// Puts the chosen suggestion in the place of the whole word that the cursor is in.
+    AcceptAlternativeSelectedSuggestion "acceptAlternativeSelectedSuggestion",
+    HideSuggestions "hideSuggestWidget",
+    SelectNextSuggestion "selectNextSuggestion",
+    SelectPreviousSuggestion "selectPrevSuggestion",
+    SelectNextPageSuggestion "selectNextPageSuggestion",
+    SelectPreviousPageSuggestion "selectPrevPageSuggestion",
+    SelectFirstSuggestion "selectFirstSuggestion",
+    SelectLastSuggestion "selectLastSuggestion",
+    /// Shows or hides what's known about the chosen suggestion.
+    ToggleSuggestionDetails "toggleSuggestionDetails",
 }
 
 impl Command {
@@ -273,6 +288,9 @@ impl Command {
                 | C::RemoveBrackets
                 | C::ReplaceOne
                 | C::ReplaceAll
+                | C::TriggerSuggest
+                | C::AcceptSelectedSuggestion
+                | C::AcceptAlternativeSelectedSuggestion
                 | C::NextSnippetPlaceholder
                 | C::PreviousSnippetPlaceholder
                 | C::AcceptSnippet
@@ -299,8 +317,14 @@ pub struct Press {
 impl Editor {
     /// Does what a key does.
     pub fn run(&mut self, command: Command) {
+        self.check_suggestions();
+        if self.run_in_list(command) {
+            return;
+        }
         let before = self.selections();
-        if self.select(command) {
+        let was = (self.version, before.clone());
+        let moves = self.select(command);
+        if moves {
             use Command as C;
             if !matches!(
                 command,
@@ -312,6 +336,7 @@ impl Editor {
             self.change(command);
             self.settle();
         }
+        self.suggest_after_command(command, was, moves);
     }
 
     /// Tells the find box that someone put the cursor elsewhere, when they did.
