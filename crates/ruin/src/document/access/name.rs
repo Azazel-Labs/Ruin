@@ -126,6 +126,8 @@ impl Document {
         // An embedded control adds its value, not its name: a text field its text, a select its
         // choice, a checkbox nothing. A password isn't said, nor how long it is.
         match tag {
+            // That's a file, not a word of what it's in.
+            "code-editor" if self.is_code_editor(c) => return,
             "input" | "textarea" => {
                 let kind = self.attr(c, "type").unwrap_or("").to_ascii_lowercase();
                 if !matches!(
@@ -201,8 +203,8 @@ impl Document {
                     _ => None,
                 })
             }
-            "input" | "select" | "textarea" | "button" if how.label => None,
-            "input" | "select" | "textarea" | "button" => self.label_text(owned, node, how),
+            "input" | "select" | "textarea" | "button" | "code-editor" if how.label => None,
+            "input" | "select" | "textarea" | "button" | "code-editor" => self.label_text(owned, node, how),
             "fieldset" => self.first_child_text(owned, node, "legend", how),
             "figure" => self.first_child_text(owned, node, "figcaption", how),
             "table" => self.first_child_text(owned, node, "caption", how),

@@ -252,7 +252,7 @@ impl Record for bool {
 /// - `NAME="{expr}"`: attribute `NAME` is the expression; `false` leaves it off, `true` sets it empty.
 /// - `style:PROPERTY="{expr}"`: the CSS property in its `style` is the expression, `style:width="{health + '%'}"`;
 ///   `false` or nothing leaves it to the page's CSS.
-/// - `value="{expr}"`: a text field's, slider's, select's or text area's value. When the expression is just a
+/// - `value="{expr}"`: a text field's, slider's, select's, text area's or code editor's value. When the expression is just a
 ///   name, the binding goes both ways: what the user types or picks is written to the value, given the
 ///   document's events with [`Bindings::take_events`].
 /// - `checked="{expr}"`: whether a checkbox or radio button is checked; both ways when it's just a name.
@@ -924,7 +924,10 @@ impl Model {
             self.check_component(doc, node, &mut found.errors);
             self.attrs(doc, node, None, None, found);
             let tag = doc.atoms().name(e.tag);
-            if tag.starts_with("ruin-") || matches!(tag, "style" | "script" | "textarea" | "input" | "template") {
+            if tag.starts_with("ruin-")
+                || matches!(tag, "style" | "script" | "textarea" | "input" | "template")
+                || doc.is_code_editor(node)
+            {
                 return;
             }
         }

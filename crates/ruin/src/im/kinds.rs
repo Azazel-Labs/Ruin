@@ -13,23 +13,23 @@ const ELEMENT: Component = Component {
 };
 
 macro_rules! kinds {
-    ($($kind:ident => $component:expr, $name:literal;)*) => {
+    ($($(#[$if:meta])? $kind:ident => $component:expr, $name:literal;)*) => {
         /// The kinds of widget, each with its template.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub(crate) enum Kind {
             /// The container the context was mounted on.
             Root,
-            $($kind,)*
+            $($(#[$if])? $kind,)*
         }
 
         /// How many kinds there are.
-        pub(crate) const KINDS: usize = 1 + [$($name),*].len();
+        pub(crate) const KINDS: usize = 1 + [$($(#[$if])? $name),*].len();
 
         /// Each kind's component: its markup and where its parts are.
         pub(crate) fn component_of(kind: Kind) -> Option<&'static Component> {
             match kind {
                 Kind::Root => None,
-                $(Kind::$kind => Some(&$component),)*
+                $($(#[$if])? Kind::$kind => Some(&$component),)*
             }
         }
 
@@ -37,7 +37,7 @@ macro_rules! kinds {
         pub(crate) fn kind_name(kind: Kind) -> &'static str {
             match kind {
                 Kind::Root => "root",
-                $(Kind::$kind => $name,)*
+                $($(#[$if])? Kind::$kind => $name,)*
             }
         }
     };
@@ -52,6 +52,8 @@ kinds! {
     Progress => c::PROGRESS, "progress";
     Input => c::FIELD, "input";
     Textarea => c::TEXTAREA, "textarea";
+    #[cfg(feature = "code-editor")]
+    CodeEditor => c::CODE_EDITOR, "code editor";
     Separator => c::SEPARATOR, "separator";
     Space => c::SPACE, "space";
     Row => c::ROW, "row";

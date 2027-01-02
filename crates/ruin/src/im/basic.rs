@@ -3,6 +3,8 @@
 use std::fmt::{Display, Write as _};
 use std::ops::RangeInclusive;
 
+#[cfg(feature = "code-editor")]
+use crate::components::CodeOptions;
 use crate::components::slider;
 use crate::document::NodeId;
 
@@ -216,6 +218,32 @@ impl Ui<'_> {
     #[track_caller]
     pub fn input_text_multiline(&mut self, label: &str, value: &mut String) -> Response {
         self.text_field(Kind::Textarea, label, value)
+    }
+
+    /// A code editor for `value`, as VS Code's: with its keys, several cursors, undo, and the colors, languages and themes
+    /// that the page was given from its extensions ([`Document::set_code_extensions`](crate::Document::set_code_extensions)).
+    /// Typing in it changes `value`, and a `value` changed elsewhere is a newly opened file to it. Resize it with CSS
+    /// on `.ru-code` (20 lines tall by default).
+    ///
+    /// The [`Response`]'s node has the editor and its label in it. The editor, for
+    /// [`Document::code_editor`](crate::Document::code_editor), is the first.
+    ///
+    /// ```
+    /// # use ruin::im::CodeOptions;
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let mut source = String::from("fn main() {}");
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.code_editor("Source", &mut source, CodeOptions::new("rust"));
+    /// # });
+    /// ```
+    #[cfg(feature = "code-editor")]
+    #[track_caller]
+    pub fn code_editor(&mut self, label: &str, value: &mut String, options: CodeOptions<'_>) -> Response {
+        let response = self.text_field(Kind::CodeEditor, label, value);
+        let editor = self.doc.tree().node(response.node()).first_child();
+        options.apply(self.doc, editor.expect("a code editor"));
+        response
     }
 
     #[track_caller]

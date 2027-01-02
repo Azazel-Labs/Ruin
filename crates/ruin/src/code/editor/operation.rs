@@ -489,7 +489,7 @@ impl Editor {
             }
         }
         self.colors.edited(&done);
-        self.version += 1;
+        self.text_changed();
         Change { done, undo }
     }
 
@@ -582,6 +582,7 @@ impl Editor {
             colors,
             closed,
             version,
+            whole,
             ..
         } = self;
         let mut apply = |edits: &[Edit]| {
@@ -589,6 +590,7 @@ impl Editor {
             follow_all(closed, Vec::new(), edits, &back);
             colors.edited(edits);
             *version += 1;
+            whole.take();
         };
         let mut cursors = Vec::new();
         let went = if again {

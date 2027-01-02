@@ -248,6 +248,9 @@ pub struct AccessNode {
     pub placeholder: Option<String>,
     /// A text field's text, by its lines.
     pub text: Option<AccessText>,
+    /// Which of its lines `text` starts with: the first, 0, but in a code editor with thousands of them, which gives those
+    /// around the caret.
+    pub first_line: usize,
     /// Its numeric value, for a slider, a number field, a progress bar or `aria-valuenow`.
     pub range: Option<AccessRange>,
     /// A heading's level (`h3` is 3), or `aria-level`.
@@ -555,6 +558,7 @@ impl Document {
             value: None,
             placeholder: None,
             text: None,
+            first_line: 0,
             range: None,
             level: None,
             checked: None,
@@ -756,6 +760,7 @@ impl Document {
             value: None,
             placeholder: None,
             text: None,
+            first_line: 0,
             range: None,
             level: None,
             checked: None,
@@ -803,6 +808,8 @@ impl Document {
             });
             n.placeholder = self.attr(node, "placeholder").map(name::collapse);
             n.text = self.access_text(node, walk.user);
+            #[cfg(feature = "code-editor")]
+            self.describe_code(&mut n);
         } else if matches!(role, Role::ComboBox | Role::ListBox) {
             n.value = self
                 .selected_option(node)
@@ -957,7 +964,12 @@ impl Document {
             a.set(Actions::SELECT, n.text.is_some());
             let editable = !n.states.contains(AccessStates::READ_ONLY)
                 && (role.is_text_input() || matches!(role, Role::Slider | Role::SpinButton));
-            a.set(Actions::SET_VALUE, editable && self.value(node).is_some());
+            // What's read of a long file isn't all of it, so it can't be put in the place of that.
+            #[cfg(feature = "code-editor")]
+            let whole = !self.is_long_code(node);
+            #[cfg(not(feature = "code-editor"))]
+            let whole = true;
+            a.set(Actions::SET_VALUE, editable && whole && self.value(node).is_some());
             let steps = matches!(role, Role::Slider | Role::SpinButton) && n.range.is_some();
             a.set(Actions::INCREMENT, steps);
             a.set(Actions::DECREMENT, steps);
@@ -1039,7 +1051,9 @@ impl Document {
                 }
             }
             AccessAction::SetValue(v) if can(Actions::SET_VALUE) => {
-                if self.set_value(node, v).changed() {
+                // A code editor's user can undo it.
+                let by = self.is_code_editor(node).then_some(user);
+                if self.write_value(node, v, by).changed() {
                     KeyOutcome::Edited(node)
                 } else {
                     KeyOutcome::Pressed

@@ -408,6 +408,8 @@ mod toasts;
 mod tools;
 mod tree;
 
+#[cfg(feature = "code-editor")]
+pub use crate::components::CodeOptions;
 pub use crate::components::dock::{CloseScope, Dock, DockLayout, DropZone, PanelOptions, Side, TabAction};
 pub use crate::components::{
     Column, DragSpec, Edge, Level, Sort, SpinSpec, Toast, ToastId, Toasts, TreeMove, TreeRow, icons, resize_rect,

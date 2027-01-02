@@ -562,13 +562,20 @@ impl Document {
         self.field_index(node).is_some()
     }
 
+    /// Whether `node` is a code editor of Ruin's, which there's none of without the feature.
+    pub(crate) fn is_code_editor(&self, node: NodeId) -> bool {
+        #[cfg(feature = "code-editor")]
+        return self.code_editor(node).is_some();
+        #[cfg(not(feature = "code-editor"))]
+        {
+            _ = node;
+            false
+        }
+    }
+
     /// Whether what's typed goes in `node` while it has the focus: a text field or a code editor.
     pub(crate) fn types_into(&self, node: NodeId) -> bool {
-        #[cfg(feature = "code-editor")]
-        if self.code_editor(node).is_some() {
-            return true;
-        }
-        self.is_text_field(node)
+        self.is_code_editor(node) || self.is_text_field(node)
     }
 
     /// The text field or code editor that `user` types in.
@@ -581,8 +588,13 @@ impl Document {
     }
 
     /// A text field's value, as typed; a slider's number as text (`"50"`, `"0.3"`); a checkbox's or radio
-    /// button's `value` attribute, or `on` without one (whether it's checked is [`Document::checked`]).
+    /// button's `value` attribute, or `on` without one (whether it's checked is [`Document::checked`]); a
+    /// `code-editor`'s text, its lines with the ends that the file's have.
     pub fn value(&self, field: NodeId) -> Option<&str> {
+        #[cfg(feature = "code-editor")]
+        if let Some(editor) = self.code_editor(field) {
+            return Some(editor.whole());
+        }
         self.fields
             .list
             .iter()
@@ -594,7 +606,8 @@ impl Document {
 
     /// Replaces a text field's value, as a script would (control characters but a text area's line breaks and
     /// tabs are left out, and `maxlength` isn't applied), moving the caret of every user editing it to the end. A slider's value is fitted to its `min`,
-    /// `max` and `step` (text that isn't a number is its default, halfway). Fails when `field` has no value to set, and for a select with no
+    /// `max` and `step` (text that isn't a number is its default, halfway). A `code-editor` has the
+    /// text as a newly opened file, with nothing to undo. Fails when `field` has no value to set, and for a select with no
     /// such option.
     pub fn set_value(&mut self, field: NodeId, value: &str) -> Change {
         self.write_value(field, value, None)
@@ -603,6 +616,10 @@ impl Document {
     /// Replace a complete value from a script or from a user's system text prompt.
     pub(super) fn write_value(&mut self, field: NodeId, value: &str, user: Option<User>) -> Change {
         let Some(i) = self.field_index(field) else {
+            #[cfg(feature = "code-editor")]
+            if let Some(change) = self.set_code_value(field, value, user) {
+                return change;
+            }
             if let Some(change) = self.set_select_value(field, value) {
                 return change;
             }

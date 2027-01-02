@@ -9,6 +9,10 @@ impl Document {
     /// Field `field`'s text as its lines are drawn, with `user`'s caret when they're editing it. `None` when it isn't a
     /// text field, or isn't drawn.
     pub(crate) fn access_text(&self, field: NodeId, user: User) -> Option<AccessText> {
+        #[cfg(feature = "code-editor")]
+        if self.is_code_editor(field) {
+            return self.code_access_text(field, user);
+        }
         let f = &self.fields.list[self.field_index(field)?];
         let (frame, _) = self.current.as_ref()?;
         let rows = Rows::of(frame, f.inner)?;
@@ -54,6 +58,10 @@ impl Document {
     /// Selects in `field`, which `user` is editing, from the character `anchor` to the caret at `caret`: each a line of
     /// [`Document::access_text`]'s and a character of it. Returns whether both are in it.
     pub(crate) fn select_spoken(&mut self, user: User, field: NodeId, [anchor, caret]: [(usize, usize); 2]) -> bool {
+        #[cfg(feature = "code-editor")]
+        if self.is_code_editor(field) {
+            return self.select_spoken_code(user, field, [anchor, caret]);
+        }
         if self.selection(user).is_none_or(|e| e.field != field) {
             return false;
         }

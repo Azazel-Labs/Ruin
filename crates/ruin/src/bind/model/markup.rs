@@ -256,7 +256,7 @@ impl Model {
             return Ok(None);
         }
         let mut parts = self.segments(doc, node, value, scope)?;
-        let control = matches!(tag, "input" | "select" | "textarea");
+        let control = matches!(tag, "input" | "select" | "textarea") || doc.is_code_editor(node);
         if parts.len() == 1 && matches!(parts[0], Seg::Expr(_)) {
             let Some(Seg::Expr(e)) = parts.pop() else {
                 unreachable!()

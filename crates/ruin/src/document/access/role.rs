@@ -447,6 +447,7 @@ pub(crate) fn native(tag: &str, attr: &dyn Fn(&str) -> Option<String>, list_sele
             _ => Role::TextInput,
         },
         "textarea" => Role::MultilineTextInput,
+        "code-editor" if cfg!(feature = "code-editor") => Role::MultilineTextInput,
         "select" if list_select => Role::ListBox,
         "select" => Role::ComboBox,
         "option" => Role::ListBoxOption,

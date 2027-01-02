@@ -29,6 +29,8 @@ use crate::document::{Document, EditError, NodeId, Template};
 mod behavior;
 #[cfg(feature = "browser")]
 pub mod browser;
+#[cfg(feature = "code-editor")]
+mod code;
 mod color;
 // The menus need some of it without a front end.
 #[cfg_attr(not(any(feature = "im", feature = "widgets")), allow(dead_code))]
@@ -55,6 +57,8 @@ pub use behavior::{
     DRAG_THRESHOLD, DragSpec, FLYOUT_HOVER_FRAMES, FLYOUT_LEAVE_FRAMES, FLYOUT_SLIDE_FRAMES, Level, MIN_PANE,
     SEARCH_FROM, TOOLTIP_FRAMES, TreeMove, TreeRow, contains_folded, split_fraction, split_percent, tree_key,
 };
+#[cfg(feature = "code-editor")]
+pub use code::CodeOptions;
 pub use color::{
     Hex, hsv_kept, hsv_of, parse_hex, rgb_of, write_alpha_fill, write_chip, write_css, write_hex, write_square_style,
     write_square_thumb, write_strip_thumb,
@@ -231,6 +235,19 @@ pub const FIELD: Component = Component {
 pub const TEXTAREA: Component = Component {
     name: "textarea",
     markup: r#"<div class="ru-field"><textarea class="ru-input ru-textarea"></textarea><span class="ru-label">_</span></div>"#,
+    parts: Parts {
+        label: Some(&[1, 0]),
+        body: Some(&[0]),
+        ..NONE
+    },
+};
+
+/// A labeled code editor: its body is the `code-editor`. It's 20 lines tall; override `.ru-code` to resize it.
+/// [`CodeOptions::apply`] says what it's for.
+#[cfg(feature = "code-editor")]
+pub const CODE_EDITOR: Component = Component {
+    name: "code-editor",
+    markup: r#"<div class="ru-field"><code-editor class="ru-code"></code-editor><span class="ru-label">_</span></div>"#,
     parts: Parts {
         label: Some(&[1, 0]),
         body: Some(&[0]),

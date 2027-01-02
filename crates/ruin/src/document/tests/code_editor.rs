@@ -1,5 +1,8 @@
 //! The code editor on a page: its lines, numbers, cursors and selections, each change as a fresh frame has it.
 
+mod reader;
+mod ways;
+
 use super::*;
 use crate::document::focus::{FocusFrom, User};
 
@@ -207,6 +210,7 @@ fn every_change_is_as_a_fresh_frame_has_it() {
     });
     step(&mut d, |d| d.focus(User::FIRST, None, FocusFrom::Script));
     step(&mut d, |d| d.code_editor_mut(n).unwrap().set_text("one"));
+    step(&mut d, |d| d.set_value(n, "if\n  two"));
     step(&mut d, |d| d.remove(n));
     assert!(d.code_editor(n).is_none());
 }

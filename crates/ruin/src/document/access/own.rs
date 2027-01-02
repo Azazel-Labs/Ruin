@@ -104,7 +104,10 @@ impl Document {
             .is_none_or(|(f, _)| (f.styles.get(node)).is_some_and(|s| s.visibility == Visibility::Visible));
         shown
             && !self.access_hidden(node)
-            && !matches!(tag, "input" | "textarea" | "select" | "option" | "img" | "br")
+            && !matches!(
+                tag,
+                "input" | "textarea" | "code-editor" | "select" | "option" | "img" | "br"
+            )
             && self.element_role(node, tag).is_none_or(|r| !r.hides_content())
     }
 

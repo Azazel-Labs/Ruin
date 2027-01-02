@@ -462,7 +462,7 @@ impl<'a> Compiler<'a> {
                     piece.own = call.own();
                     piece.children = children;
                     instance = Some(call);
-                } else if tag == "textarea" {
+                } else if tag == "textarea" || doc.is_code_editor(n) {
                     piece.textarea = doc.value(n).map(str::to_owned);
                 } else if !tag.starts_with("ruin-") && tag != "input" {
                     piece.children = self.children(model, n, scope)?;

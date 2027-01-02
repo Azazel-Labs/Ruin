@@ -6,6 +6,8 @@ use std::fmt::{Display, Write as _};
 use std::ops::RangeInclusive;
 
 use crate::bind::Var;
+#[cfg(feature = "code-editor")]
+use crate::components::CodeOptions;
 use crate::components::{self as c, Component, Made, slider};
 use crate::document::{Document, EventKind, NodeId, TextInputHints, Translate};
 
@@ -283,6 +285,37 @@ impl Ui {
     #[track_caller]
     pub fn textarea(&mut self, doc: &mut Document, parent: NodeId, label: &str, value: &Var<String>) -> NodeId {
         self.text_field(doc, parent, label, value, &c::TEXTAREA).0
+    }
+
+    /// A labeled code editor bound both ways, as VS Code's: with its keys, several cursors, undo, and the colors,
+    /// languages and themes that the page was given from its extensions ([`Document::set_code_extensions`]). A value set
+    /// elsewhere is a newly opened file to it. Resize it with CSS on `.ru-code` (20 lines tall by default).
+    ///
+    /// ```
+    /// # use ruin::widgets::{CodeOptions, Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let source = ui.var(String::from("fn main() {}"));
+    /// ui! { &mut ui, &mut doc, app; [source]
+    ///     code_editor("Source", source, CodeOptions::new("rust"))
+    ///     text("{} bytes", source.with(String::len))
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
+    #[cfg(feature = "code-editor")]
+    #[track_caller]
+    pub fn code_editor(
+        &mut self,
+        doc: &mut Document,
+        parent: NodeId,
+        label: &str,
+        value: &Var<String>,
+        options: CodeOptions<'_>,
+    ) -> NodeId {
+        let (node, editor) = self.text_field(doc, parent, label, value, &c::CODE_EDITOR);
+        options.apply(doc, editor);
+        node
     }
 
     #[track_caller]

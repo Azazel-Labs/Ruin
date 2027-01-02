@@ -20,7 +20,7 @@ mod text;
 mod typing;
 mod words;
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use ruin_css::{Change, SetError};
 
@@ -37,6 +37,7 @@ pub use motion::Tabs;
 use operation::{Closed, Doing, Step};
 pub use paste::Copied;
 pub(super) use rules::Rules;
+use text::plain;
 pub use text::{Edit, LineEnd, Place, Selection, Text};
 
 /// How many steps can be undone.
@@ -86,6 +87,8 @@ pub struct Editor {
     blank: Vec<usize>,
     composing: Option<Composing>,
     version: u64,
+    /// The text as one string, once something asked for it. An edit takes it away.
+    whole: OnceLock<String>,
 }
 
 impl Default for Editor {
@@ -118,6 +121,7 @@ impl Editor {
             blank: Vec::new(),
             composing: None,
             version: 0,
+            whole: OnceLock::new(),
         }
     }
 
@@ -127,10 +131,10 @@ impl Editor {
 
     /// Has another text in it, as a newly opened file: nothing of the old one can be undone.
     pub fn set_text(&mut self, text: &str) -> Change {
-        let text = Text::new(text);
-        if self.text == text {
+        if self.text.reads_as(text) {
             return Change::Unchanged;
         }
+        let text = Text::new(text);
         let lines = text.line_count();
         self.colors.start_over(lines);
         self.text = text;
@@ -141,8 +145,26 @@ impl Editor {
         self.doing = Doing::Other;
         self.columns = None;
         self.blank.clear();
-        self.version += 1;
+        self.text_changed();
         Change::Changed
+    }
+
+    /// Puts a text in the place of all there is, which can be undone.
+    pub(crate) fn replace_text(&mut self, text: &str) -> Change {
+        if self.text.reads_as(text) {
+            return Change::Unchanged;
+        }
+        self.edit([Edit::new(Place::default()..self.text.end(), text)])
+    }
+
+    /// The text as one string, each line with its end, kept until the text changes.
+    pub(crate) fn whole(&self) -> &str {
+        self.whole.get_or_init(|| self.text.to_string())
+    }
+
+    fn text_changed(&mut self) {
+        self.version += 1;
+        self.whole.take();
     }
 
     /// Goes up with every change to the text.
@@ -245,7 +267,7 @@ impl Editor {
         let near = |place| self.text.nearest(place);
         let mut edits: Vec<Edit> = edits
             .into_iter()
-            .map(|e| Edit::new(near(e.range.start)..near(e.range.end), e.text))
+            .map(|e| Edit::new(near(e.range.start)..near(e.range.end), plain(&e.text)))
             .collect();
         edits.sort_by_key(|edit| (edit.range.start, edit.range.end));
         let wrong = edits.iter().any(|edit| edit.range.start > edit.range.end)

@@ -40,6 +40,10 @@ For SVG export, [`ruin::svg`](../crates/ruin/src/svg/mod.rs) reads the display l
 - **`ruin/src/document/commands`** holds the optional registry behind `ruin::commands`. A command is a host
   operation with a stable name. `shortcut.rs` matches keyboard and gamepad input and `buttons.rs` connects
   existing controls at `Document::act_on`. An invocation records the target, source and handling scope for the host.
+- **`ruin/src/code`** knows code, and nothing of pages: `grammar` colors it by VS Code's grammars, `editor` has a file's text,
+  cursors, commands and undo, and `keys` VS Code's keys. **`ruin/src/document/code_editor`** shows an `Editor` as the element
+  `<code-editor>`: `rows.rs` the lines in view, `marks.rs` cursors and selections over them, `input.rs` keys and the mouse, and
+  `spoken.rs` what a screen reader has.
 - In **`ruin/src/bind/model`**, `markup.rs` reads brace expressions in text and attributes. `blocks.rs` groups siblings
   into branches, loops and component instances. `blocks/props.rs` resolves inputs, two-way bindings and loop names.
   `Model::writer` applies edits and records their paths for front ends and `PageOf`.

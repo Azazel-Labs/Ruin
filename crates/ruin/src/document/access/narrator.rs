@@ -295,6 +295,15 @@ impl Narrator {
     }
 
     fn value(&self, n: &AccessNode) -> String {
+        // All of a file is too much to hear on the way past: the line the caret is on says where one is.
+        if let Some(line) = n
+            .text
+            .as_ref()
+            .filter(|t| t.lines.len() > MOST_SAID)
+            .and_then(caret_line)
+        {
+            return self.spell(&line, false);
+        }
         let value = n.value.as_deref().unwrap_or_default();
         if n.states.contains(AccessStates::PROTECTED) && !value.is_empty() {
             return self.hidden(value.chars().count());
@@ -315,6 +324,10 @@ impl Narrator {
             out.add(&now.name);
         }
         match (&was.text, &now.text) {
+            // Other lines of a long file are read now: none of them changed.
+            (Some(_), Some(b)) if now.first_line != was.first_line => {
+                out.add(&caret_line(b).map_or_else(String::new, |line| self.spell(&line, false)));
+            }
             (Some(a), Some(b)) => out.add(&self.edited(a, b, now.states.contains(AccessStates::PROTECTED))),
             _ if now.value != was.value => out.add(&self.value(now)),
             _ => {}
@@ -560,6 +573,15 @@ fn place_in_set(tree: &AccessTree, n: &AccessNode) -> Option<(u32, u32)> {
         }
     }
     (at > 0 && of > 1).then_some((at, of))
+}
+
+/// The most lines of a text that are said when the user comes to it. Of more, it's the one the caret is on.
+const MOST_SAID: usize = 10;
+
+/// The line the caret is on.
+fn caret_line(t: &AccessText) -> Option<Vec<char>> {
+    let [_, caret] = t.selection?;
+    Some(t.lines.get(caret.0)?.text.chars().collect())
 }
 
 /// A field's text whole.

@@ -104,6 +104,8 @@ mod tests_tools;
 mod toasts;
 mod tree;
 
+#[cfg(feature = "code-editor")]
+pub use crate::components::CodeOptions;
 pub use crate::components::dock::{CloseScope, Dock, DockLayout, DropZone, PanelOptions, Side, TabAction};
 pub use crate::components::{
     Column, DragSpec, Flavor, Level, PropsView, SEARCH_FROM, Sort, SpinSpec, Toast, ToastId, Toasts, set_flavor,

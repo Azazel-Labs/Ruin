@@ -75,6 +75,13 @@ pub(crate) const WIDGETS: &[Spec] = &[
         handler: false,
     },
     Spec {
+        name: "code_editor",
+        args: &["label", "value", "options"],
+        more: false,
+        body: false,
+        handler: false,
+    },
+    Spec {
         name: "plot",
         args: &["label", "values"],
         more: false,

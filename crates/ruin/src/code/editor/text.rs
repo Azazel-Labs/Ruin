@@ -113,6 +113,11 @@ impl LineEnd {
             LineEnd::CrLf => "\r\n",
         }
     }
+
+    /// What most of `all` lines end with, of which so many have Windows' end.
+    fn most(windows: usize, all: usize) -> LineEnd {
+        if windows * 2 > all { LineEnd::CrLf } else { LineEnd::Lf }
+    }
 }
 
 /// A document's text. It always has a line, which may be empty.
@@ -133,9 +138,27 @@ impl Text {
     pub fn new(text: &str) -> Text {
         let windows = text.matches("\r\n").count();
         let all = text.bytes().filter(|&b| b == b'\n').count();
-        let end = if windows * 2 > all { LineEnd::CrLf } else { LineEnd::Lf };
+        let end = LineEnd::most(windows, all);
         let lines = plain(text).split('\n').map(str::to_owned).collect();
         Text { lines, end }
+    }
+
+    /// Whether it's what [`Text::new`] reads from `text`, which this doesn't make.
+    pub(super) fn reads_as(&self, text: &str) -> bool {
+        let mut lines = self.lines.iter();
+        let (mut rest, mut all, mut windows) = (text, 0, 0);
+        loop {
+            let end = rest.find(['\n', '\r']);
+            if lines.next().map(String::as_str) != Some(&rest[..end.unwrap_or(rest.len())]) {
+                return false;
+            }
+            let Some(end) = end else { break };
+            let pair = rest[end..].starts_with("\r\n");
+            windows += usize::from(pair);
+            all += usize::from(pair || rest[end..].starts_with('\n'));
+            rest = &rest[end + if pair { 2 } else { 1 }..];
+        }
+        lines.next().is_none() && self.end == LineEnd::most(windows, all)
     }
 
     pub fn line_count(&self) -> usize {
@@ -400,6 +423,33 @@ mod tests {
 
     fn p(line: usize, at: usize) -> Place {
         Place::new(line, at)
+    }
+
+    #[test]
+    fn it_knows_what_its_read_from() {
+        let files = [
+            "",
+            "a",
+            "a\n",
+            "a\r\n",
+            "a\r",
+            "a\nb\r\n",
+            "a\r\nb\r\n",
+            "a\nb\r",
+            "a\nb\n",
+            "a\nb\nc",
+            "b\nb\n",
+            "\n",
+            "\r\n\n\r\n",
+            "\n\n\n",
+            "é\r\r\n\n",
+        ];
+        for one in files {
+            for other in files {
+                let same = Text::new(one) == Text::new(other);
+                assert_eq!(Text::new(one).reads_as(other), same, "{one:?} {other:?}");
+            }
+        }
     }
 
     #[test]

@@ -1255,7 +1255,7 @@ impl Cx {
                 let value = &args[0];
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, &(#value)) }
             }
-            "drag" | "drag_int" | "spin" | "vec2" | "vec3" | "vec4" => {
+            "drag" | "drag_int" | "spin" | "vec2" | "vec3" | "vec4" | "code_editor" => {
                 let (t, v, spec) = (text(&args[0]), &args[1], &args[2]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#v), #spec) }
             }

@@ -62,6 +62,6 @@ fn is_control(doc: &Document, node: NodeId) -> bool {
             doc.attr(node, "type"),
             Some("button" | "submit" | "reset" | "hidden" | "image")
         ),
-        _ => false,
+        _ => doc.is_code_editor(node),
     }
 }

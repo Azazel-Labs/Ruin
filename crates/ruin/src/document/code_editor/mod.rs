@@ -4,15 +4,17 @@
 //! [`Document::sync_code`]: it changes those boxes to show the editor as it is now, and puts cursors and selections where
 //! the last layout has the text they're in.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use super::*;
 use crate::Change;
-use crate::code::{Editor, Extensions, Keymap, Place};
+use crate::code::{Editor, Extensions, Keymap, Place, Selection};
 
 mod input;
 mod marks;
 mod rows;
+mod spoken;
 mod theme;
 
 /// The element's name.
@@ -94,6 +96,26 @@ impl Document {
         (self.code.list.iter_mut())
             .find(|v| v.node == node)
             .map(|v| &mut v.editor)
+    }
+
+    /// Gives code editor `node` another text: a new file, or what a user has put in the place of it all, which they can undo.
+    /// `None` when it isn't a code editor.
+    pub(super) fn set_code_value(&mut self, node: NodeId, value: &str, user: Option<User>) -> Option<Change> {
+        let editor = self.code_editor_mut(node)?;
+        let change = match user {
+            None => editor.set_text(value),
+            Some(_) => editor.replace_text(value),
+        };
+        self.access_edits += u64::from(change == Change::Changed);
+        Some(change)
+    }
+
+    /// Puts the cursors of code editor `node` where `old` has them, which was on the page before this one.
+    pub(super) fn keep_code_cursors(&mut self, node: NodeId, old: Option<&Editor>) {
+        if let (Some(editor), Some(old)) = (self.code_editor_mut(node), old) {
+            editor.set_tabs(old.tabs());
+            editor.set_selections(old.selections());
+        }
     }
 
     /// Scrolls code editor `node` to its main cursor, with the next update. It fails when it isn't a code editor.

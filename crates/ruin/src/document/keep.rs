@@ -65,7 +65,7 @@ impl Document {
         for n in old.tree.descendants(old.tree.root()) {
             let Some(e) = old.tree.element(n) else { continue };
             let tag = old.atoms.name(e.tag);
-            if !matches!(tag, "input" | "textarea" | "select") {
+            if !matches!(tag, "input" | "textarea" | "select") && !old.is_code_editor(n) {
                 continue;
             }
             let Some(to) = find(n) else { continue };
@@ -82,6 +82,8 @@ impl Document {
                     self.set_picked_values(to, &values);
                 } else if let Some(v) = old.value(n) {
                     self.set_value(to, v);
+                    #[cfg(feature = "code-editor")]
+                    self.keep_code_cursors(to, old.code_editor(n));
                 }
             }
         }
@@ -167,7 +169,7 @@ impl Document {
         let tag = |n: NodeId| tree.element(n).map(|e| self.atoms.name(e.tag));
         let mut out = String::new();
         match tag(node) {
-            Some("textarea") => {
+            Some("textarea" | "code-editor") => {
                 for c in tree.children(node).filter(|&c| tag(c) == Some("ruin-default")) {
                     for t in tree.descendants(c) {
                         if let NodeKind::Text(s) = &tree.node(t).kind {
