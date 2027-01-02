@@ -6781,6 +6781,233 @@ RuinChange ruin_document_suggest(
 
 #endif // RUIN_FEATURE_CODE_EDITOR
 
+// code_answers --------------------------------------------------------------------------------------------------------
+//
+// What the host knows about the text in a code editor, such as a language server's answers: what's wrong with it, what
+// there's to say about a word, where something is defined, and what changes when it has another name.
+//
+// Experimental, as `code_editor` is, and declared with it.
+//
+// What's wrong is set when the host finds out, with `ruin_document_set_code_problems`. The rest is asked when someone
+// wants it, if the editor was told that the host answers:
+//
+//     ruin_document_set_code_answers(doc, editor, RUIN_CODE_ANSWERS_HOVERS | RUIN_CODE_ANSWERS_DEFINITIONS);
+//     
+//     // After each frame's input, for all of the page's editors:
+//     RuinCodeQuestion asked;
+//     while (ruin_document_take_code_question(doc, &asked)) {
+//         if (asked.ask == RUIN_CODE_ASK_HOVER) {
+//             RuinCodeHoverPart parts[2] = {0};
+//             parts[0].kind = RUIN_CODE_HOVER_CODE;
+//             parts[0].language = RUIN_STR("rust");
+//             parts[0].text = RUIN_STR("let count: i32");
+//             parts[1].text = RUIN_STR("How many there are.");
+//             ruin_document_answer_code_hover(doc, asked.editor, asked.id, parts, 2, NULL);
+//         } else if (asked.ask == RUIN_CODE_ASK_DEFINITION) {
+//             RuinCodeTarget target = {0};
+//             target.range = my_definition(asked.line, asked.column);
+//             ruin_document_answer_code_definition(doc, asked.editor, asked.id, &target, 1);
+//         }
+//     }
+//
+// An answer can come frames later. One to a question that's no longer asked, as someone has gone elsewhere since, is
+// unchanged, and not a failure. In immediate mode, `RuinUiResponse`'s `node` can stand for the editor.
+
+#ifdef RUIN_FEATURE_CODE_EDITOR
+
+// Something that could be better: three dots under it.
+#define RUIN_CODE_HINT 0u
+
+// Something to know about the text.
+#define RUIN_CODE_INFO 1u
+
+#define RUIN_CODE_WARNING 2u
+
+#define RUIN_CODE_ERROR 3u
+
+// `RuinCodeProblem::flags`: the text has no use, so it's faded.
+#define RUIN_CODE_PROBLEM_UNNECESSARY 1u
+
+// `RuinCodeProblem::flags`: what the text names is going away, so it's crossed out.
+#define RUIN_CODE_PROBLEM_DEPRECATED 2u
+
+// Something that's wrong with the text of a code editor.
+typedef struct RuinCodeProblem {
+    // Where it is. It goes with the text as that's edited, until there are other problems.
+    RuinCodeRange range;
+    // How bad it is: `RUIN_CODE_HINT` to `RUIN_CODE_ERROR`.
+    uint32_t severity;
+    // `RUIN_CODE_PROBLEM_*` flags.
+    uint32_t flags;
+    // What's wrong, as plain text, which can have several lines.
+    RuinStr message;
+    // What found it, such as `rustc`. Can be empty.
+    RuinStr source;
+    // What that calls it, such as `E0308`. Can be empty.
+    RuinStr code;
+} RuinCodeProblem;
+
+// What there's to say about what the mouse is on: `ruin_document_answer_code_hover`.
+#define RUIN_CODE_ANSWERS_HOVERS 1u
+
+// Where something is defined, for F12 and a click with Ctrl, or Command on a Mac: `ruin_document_answer_code_definition`.
+#define RUIN_CODE_ANSWERS_DEFINITIONS 2u
+
+// What changes when something has another name, for F2: `ruin_document_answer_code_rename`.
+#define RUIN_CODE_ANSWERS_RENAMES 4u
+
+// Which text is the name, before someone types another: `ruin_document_answer_code_rename_place`. Without this it's the
+// word at the cursor.
+#define RUIN_CODE_ANSWERS_RENAME_PLACES 8u
+
+// What there's to say about what's there.
+#define RUIN_CODE_ASK_HOVER 0u
+
+// Where what's there is defined.
+#define RUIN_CODE_ASK_DEFINITION 1u
+
+// Which text is renamed there.
+#define RUIN_CODE_ASK_RENAME_PLACE 2u
+
+// What changes, in this text and in other files, for what's there to have the name in `RuinCodeQuestion::text`.
+#define RUIN_CODE_ASK_RENAME 3u
+
+// To show `RuinCodeQuestion::range` of the file in `RuinCodeQuestion::text`, where someone is going. There's no answer
+// to it. An editor that has the file shows it with `ruin_document_show_code_place`.
+#define RUIN_CODE_ASK_OPEN 4u
+
+// What a code editor asks the host about its text, which `ruin_document_value` has.
+typedef struct RuinCodeQuestion {
+    // The `code-editor` element that asks.
+    RuinNode editor;
+    // Which question of that editor's it is, for the answer.
+    uint64_t id;
+    // The line that it's about, from 0.
+    size_t line;
+    // How many bytes of the line are before what it's about.
+    size_t column;
+    // What's asked: `RUIN_CODE_ASK_*`.
+    uint32_t ask;
+    // The new name or the file, for those that say so. Valid until the next call on the document.
+    RuinStr text;
+    // What to show of the file, with `RUIN_CODE_ASK_OPEN`.
+    RuinCodeRange range;
+} RuinCodeQuestion;
+
+// Plain text.
+#define RUIN_CODE_HOVER_TEXT 0u
+
+// Code in `RuinCodeHoverPart::language`, colored as the editor's own text is.
+#define RUIN_CODE_HOVER_CODE 1u
+
+// A part of what's said about something.
+typedef struct RuinCodeHoverPart {
+    // `RUIN_CODE_HOVER_*`.
+    uint32_t kind;
+    RuinStr text;
+    // The id of the language that code is in, such as `rust`.
+    RuinStr language;
+} RuinCodeHoverPart;
+
+// A place to go to.
+typedef struct RuinCodeTarget {
+    // The file it's in, by whatever name the host has for it. Empty is the one that the editor has.
+    RuinStr file;
+    // What's there, such as the name of a function. The cursor goes to its start.
+    RuinCodeRange range;
+} RuinCodeTarget;
+
+// Says what's wrong with the text of a code editor, in the place of what was said before: `count` problems, in any order.
+// Each is underlined and goes with the text as that's edited. F8 goes from one to the next.
+//
+// Safety:
+// `doc` is null or live. `all` is readable for `count`, and so are their strings. No pointers are retained.
+RuinChange ruin_document_set_code_problems(RuinDocument *doc, RuinNode node, const RuinCodeProblem *all, size_t count);
+
+// Says what the host answers about a code editor's text, as `RUIN_CODE_ANSWERS_*` flags: for an editor in markup, or one
+// whose options leave it out. It isn't asked about the rest.
+//
+// Safety:
+// `doc` is null or live.
+RuinChange ruin_document_set_code_answers(RuinDocument *doc, RuinNode node, uint32_t answers);
+
+// Takes what a code editor asks the host into `out`: false when nothing is asked. Each question is taken once, whichever
+// of the page's editors asks it, and answered with the function that its `RUIN_CODE_ANSWERS_*` flag names, now or later.
+//
+// Safety:
+// `doc` is null or live, and `out` null or writable.
+bool ruin_document_take_code_question(RuinDocument *doc, RuinCodeQuestion *out);
+
+// Answers `RUIN_CODE_ASK_HOVER` with what's said about it: `count` parts, each under the one before. None is an answer
+// too. `range` is what they're about, and with null that's the word which was asked about.
+//
+// Safety:
+// `doc` is null or live. `parts` is readable for `count`, and so are their strings. `range` is null or readable. No pointers
+// are retained.
+RuinChange ruin_document_answer_code_hover(
+    RuinDocument *doc,
+    RuinNode node,
+    uint64_t id,
+    const RuinCodeHoverPart *parts,
+    size_t count,
+    const RuinCodeRange *range);
+
+// Answers `RUIN_CODE_ASK_DEFINITION` with each place that defines it, `count` of them, or none. With several, someone
+// who goes there goes to the first.
+//
+// Safety:
+// `doc` is null or live. `all` is readable for `count`, and so are their strings. No pointers are retained.
+RuinChange ruin_document_answer_code_definition(
+    RuinDocument *doc,
+    RuinNode node,
+    uint64_t id,
+    const RuinCodeTarget *all,
+    size_t count);
+
+// Answers `RUIN_CODE_ASK_RENAME_PLACE`: `range` is the name, and with null it's the word that's there. The field for the
+// new name begins with `text`, or with the name when that's empty. When `refused` isn't empty, it can't have another
+// name, and that says why, at the cursor.
+//
+// Safety:
+// `doc` is null or live, `range` null or readable, and the strings are readable for their lengths. No pointers are retained.
+RuinChange ruin_document_answer_code_rename_place(
+    RuinDocument *doc,
+    RuinNode node,
+    uint64_t id,
+    const RuinCodeRange *range,
+    RuinText text,
+    RuinText refused);
+
+// Answers `RUIN_CODE_ASK_RENAME` with what changes in this editor's text, `count` edits, which one undo takes back. What
+// changes in other files is the host's to do. When `refused` isn't empty, nothing changes, and that says why, at the
+// cursor. It fails when edits are over each other.
+//
+// Safety:
+// `doc` is null or live. `edits` is readable for `count`, and so are their strings and `refused`. No pointers are retained.
+RuinChange ruin_document_answer_code_rename(
+    RuinDocument *doc,
+    RuinNode node,
+    uint64_t id,
+    const RuinCodeEdit *edits,
+    size_t count,
+    RuinText refused);
+
+// Puts the cursor of a code editor at the start of `range`, which comes into view and is marked for a moment: for someone
+// who has gone there, such as by `RUIN_CODE_ASK_OPEN` from another file.
+//
+// Safety:
+// `doc` is null or live.
+RuinStatus ruin_document_show_code_place(RuinDocument *doc, RuinNode node, RuinCodeRange range);
+
+// Says something at the cursor of a code editor, in a small box that goes with the next key or click: such as why what
+// someone asked for can't be done.
+//
+// Safety:
+// `doc` is null or live, and `text` is readable for its length.
+RuinStatus ruin_document_show_code_notice(RuinDocument *doc, RuinNode node, RuinText text);
+
+#endif // RUIN_FEATURE_CODE_EDITOR
+
 // code_editor ---------------------------------------------------------------------------------------------------------
 //
 // The code editor: a text with line numbers, several cursors and VS Code's keys, colored by VS Code's own grammars
@@ -6836,6 +7063,10 @@ typedef struct RuinCodeOptions {
     // unless `ruin_document_set_code_suggesting` said
     // otherwise.
     const RuinCodeSuggesting *suggesting;
+    // What the host answers about the text, such as where something is defined: `RUIN_CODE_ANSWERS_*` flags. With 0 that
+    // stays as it is: nothing, unless `ruin_document_set_code_answers`
+    // said otherwise.
+    uint32_t answers;
     // There's no minimap beside the text.
     bool no_minimap;
     // None of the lines that hold what's on screen, such as its function's first line, stay at the top.

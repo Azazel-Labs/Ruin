@@ -155,6 +155,9 @@ pub mod browser;
 pub mod code_suggestions; // before the editor, whose options have its settings: the header is in this order
 
 #[cfg(feature = "code-editor")]
+pub mod code_answers; // after the suggestions, whose ranges and edits it has
+
+#[cfg(feature = "code-editor")]
 pub mod code_editor;
 
 #[cfg(feature = "bind")]

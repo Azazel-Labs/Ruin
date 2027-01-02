@@ -1036,6 +1036,49 @@ namespace Ruin
             return Changed(r, "ruin_document_set_code_suggesting");
         }
 
+        /// <summary>
+        /// Says what the host answers about a code editor's text, as `RUIN_CODE_ANSWERS_*` flags: for an editor in markup, or one
+        /// whose options leave it out. It isn't asked about the rest.
+        ///
+        /// In C: `ruin_document_set_code_answers`.
+        /// </summary>
+        public bool SetCodeAnswers(uint answers)
+        {
+            var doc = Raw();
+            var r = RuinNative.ruin_document_set_code_answers(doc, node, answers);
+            return Changed(r, "ruin_document_set_code_answers");
+        }
+
+        /// <summary>
+        /// Puts the cursor of a code editor at the start of `range`, which comes into view and is marked for a moment: for someone
+        /// who has gone there, such as by `RUIN_CODE_ASK_OPEN` from another file.
+        ///
+        /// In C: `ruin_document_show_code_place`.
+        /// </summary>
+        public void ShowCodePlace(RuinCodeRange range)
+        {
+            var doc = Raw();
+            var r = RuinNative.ruin_document_show_code_place(doc, node, range);
+            Worked(r, "ruin_document_show_code_place");
+        }
+
+        /// <summary>
+        /// Says something at the cursor of a code editor, in a small box that goes with the next key or click: such as why what
+        /// someone asked for can't be done.
+        ///
+        /// In C: `ruin_document_show_code_notice`.
+        /// </summary>
+        public void ShowCodeNotice(string text)
+        {
+            var doc = Raw();
+            var textBytes = Utf8.Bytes(text);
+            fixed (byte* textAt = textBytes)
+            {
+                var r = RuinNative.ruin_document_show_code_notice(doc, node, Utf8.View(textAt, textBytes));
+                Worked(r, "ruin_document_show_code_notice");
+            }
+        }
+
 #endif // RUIN_FEATURE_CODE_EDITOR
 
         /// <summary>

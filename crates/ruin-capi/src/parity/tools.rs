@@ -1,6 +1,6 @@
 //! What edits a value: fields, sliders, combos, colors and text.
 
-use ruin::code::Suggesting;
+use ruin::code::{Answers, Suggesting};
 use ruin::components::{CodeOptions, Minimap};
 use ruin::document::Key;
 use ruin::im::{DragSpec, Selected, SpinSpec};
@@ -20,6 +20,14 @@ fn when_asked() -> Suggesting {
         as_typed: false,
         ..Suggesting::default()
     }
+}
+
+/// A code editor whose app says what changes when something has another name.
+fn renames() -> CodeOptions<'static> {
+    CodeOptions::new("").answers(Answers {
+        renames: true,
+        ..Answers::default()
+    })
 }
 
 /// A code editor that suggests by these, with less around its text than usual.
@@ -524,96 +532,140 @@ fn texts() -> Vec<Row> {
                 steps: &[Step::Click(".ru-input"), Step::Key(Key::Enter), Step::Type("x")],
             }],
         },
-        Row {
-            name: "Code editor",
-            about: "VS Code's keys, grammars and themes, several cursors, undo, find, folding, suggestions, sticky lines and a minimap; optional (`code-editor`)",
-            next: "language servers and a diff view",
-            parts: vec![
-                Part {
-                    what: "code editor",
-                    im: has(&["code_editor"], |ui, v| {
-                        ui.code_editor("Source", &mut v.text, CodeOptions::new(""));
-                    }),
-                    widgets: has(&["code_editor"], |ui, doc, at, v| {
-                        ui.code_editor(doc, at, "Source", &v.text, CodeOptions::new(""));
-                    }),
-                    markup: has(&["code_editor"], |ui, doc, at, v| {
-                        ui! { ui, doc, at; [] code_editor("Source", v.text, CodeOptions::new("")) };
-                    }),
-                    #[cfg(feature = "code-editor")]
-                    c: has(
-                        &["code_editor"],
-                        c!(|ui, v| {
-                            let options = crate::code_editor::RuinCodeOptions {
-                                language: str(""),
-                                theme: str(""),
-                                read_only: false,
-                                suggesting: std::ptr::null(),
-                                no_minimap: false,
-                                no_sticky_scroll: false,
-                                sticky_lines: 0,
-                            };
-                            crate::code_editor::ruin_ui_code_editor(ui, str("Source"), (*v).text, options);
-                        }),
-                    ),
-                    #[cfg(not(feature = "code-editor"))]
-                    c: Way::Off(&["code_editor"]),
-                    steps: &[
-                        Step::Click(".ru-code"),
-                        Step::Key(Key::Enter),
-                        Step::Type("(x"),
-                        Step::Key(Key::SelectAll),
-                        Step::Key(Key::Backspace),
-                        // The word that's there already is suggested, and Enter takes it.
-                        Step::Type("apple "),
-                        Step::Type("a"),
-                        Step::Type("p"),
-                        Step::Key(Key::Enter),
-                    ],
-                },
-                Part {
-                    what: "what a code editor suggests and has around its text",
-                    im: has(&["code_editor"], |ui, v| {
-                        ui.code_editor("Source", &mut v.text, plain(&when_asked()));
-                    }),
-                    widgets: has(&["code_editor"], |ui, doc, at, v| {
-                        ui.code_editor(doc, at, "Source", &v.text, plain(&when_asked()));
-                    }),
-                    markup: has(&["code_editor"], |ui, doc, at, v| {
-                        ui! { ui, doc, at; [] code_editor("Source", v.text, plain(&when_asked())) };
-                    }),
-                    #[cfg(feature = "code-editor")]
-                    c: has(
-                        &["code_editor"],
-                        c!(|ui, v| {
-                            let when_asked = crate::code_suggestions::RuinCodeSuggesting {
-                                flags: crate::code_suggestions::RUIN_SUGGEST_WHEN_ASKED,
-                                characters: str(""),
-                            };
-                            let options = crate::code_editor::RuinCodeOptions {
-                                language: str(""),
-                                theme: str(""),
-                                read_only: false,
-                                suggesting: &raw const when_asked,
-                                no_minimap: true,
-                                no_sticky_scroll: false,
-                                sticky_lines: 2,
-                            };
-                            crate::code_editor::ruin_ui_code_editor(ui, str("Source"), (*v).text, options);
-                        }),
-                    ),
-                    #[cfg(not(feature = "code-editor"))]
-                    c: Way::Off(&["code_editor"]),
-                    // No list opens by itself, so Enter breaks the line.
-                    steps: &[
-                        Step::Click(".ru-code"),
-                        Step::Type("apple "),
-                        Step::Type("a"),
-                        Step::Type("p"),
-                        Step::Key(Key::Enter),
-                    ],
-                },
-            ],
-        },
+        code_editor(),
     ]
+}
+
+fn code_editor() -> Row {
+    Row {
+        name: "Code editor",
+        about: "VS Code's keys, grammars and themes, several cursors, undo, find, folding, suggestions, sticky lines and a minimap, and what the app knows: problems, hovers, definitions and renames; optional (`code-editor`)",
+        next: "a client for language servers and a diff view",
+        parts: vec![
+            Part {
+                what: "code editor",
+                im: has(&["code_editor"], |ui, v| {
+                    ui.code_editor("Source", &mut v.text, CodeOptions::new(""));
+                }),
+                widgets: has(&["code_editor"], |ui, doc, at, v| {
+                    ui.code_editor(doc, at, "Source", &v.text, CodeOptions::new(""));
+                }),
+                markup: has(&["code_editor"], |ui, doc, at, v| {
+                    ui! { ui, doc, at; [] code_editor("Source", v.text, CodeOptions::new("")) };
+                }),
+                #[cfg(feature = "code-editor")]
+                c: has(
+                    &["code_editor"],
+                    c!(|ui, v| {
+                        let options = crate::code_editor::RuinCodeOptions {
+                            language: str(""),
+                            theme: str(""),
+                            read_only: false,
+                            suggesting: std::ptr::null(),
+                            answers: 0,
+                            no_minimap: false,
+                            no_sticky_scroll: false,
+                            sticky_lines: 0,
+                        };
+                        crate::code_editor::ruin_ui_code_editor(ui, str("Source"), (*v).text, options);
+                    }),
+                ),
+                #[cfg(not(feature = "code-editor"))]
+                c: Way::Off(&["code_editor"]),
+                steps: &[
+                    Step::Click(".ru-code"),
+                    Step::Key(Key::Enter),
+                    Step::Type("(x"),
+                    Step::Key(Key::SelectAll),
+                    Step::Key(Key::Backspace),
+                    // The word that's there already is suggested, and Enter takes it.
+                    Step::Type("apple "),
+                    Step::Type("a"),
+                    Step::Type("p"),
+                    Step::Key(Key::Enter),
+                ],
+            },
+            Part {
+                what: "what a code editor suggests and has around its text",
+                im: has(&["code_editor"], |ui, v| {
+                    ui.code_editor("Source", &mut v.text, plain(&when_asked()));
+                }),
+                widgets: has(&["code_editor"], |ui, doc, at, v| {
+                    ui.code_editor(doc, at, "Source", &v.text, plain(&when_asked()));
+                }),
+                markup: has(&["code_editor"], |ui, doc, at, v| {
+                    ui! { ui, doc, at; [] code_editor("Source", v.text, plain(&when_asked())) };
+                }),
+                #[cfg(feature = "code-editor")]
+                c: has(
+                    &["code_editor"],
+                    c!(|ui, v| {
+                        let when_asked = crate::code_suggestions::RuinCodeSuggesting {
+                            flags: crate::code_suggestions::RUIN_SUGGEST_WHEN_ASKED,
+                            characters: str(""),
+                        };
+                        let options = crate::code_editor::RuinCodeOptions {
+                            language: str(""),
+                            theme: str(""),
+                            read_only: false,
+                            suggesting: &raw const when_asked,
+                            answers: 0,
+                            no_minimap: true,
+                            no_sticky_scroll: false,
+                            sticky_lines: 2,
+                        };
+                        crate::code_editor::ruin_ui_code_editor(ui, str("Source"), (*v).text, options);
+                    }),
+                ),
+                #[cfg(not(feature = "code-editor"))]
+                c: Way::Off(&["code_editor"]),
+                // No list opens by itself, so Enter breaks the line.
+                steps: &[
+                    Step::Click(".ru-code"),
+                    Step::Type("apple "),
+                    Step::Type("a"),
+                    Step::Type("p"),
+                    Step::Key(Key::Enter),
+                ],
+            },
+            Part {
+                what: "what an app answers about a code editor's text",
+                im: has(&["code_editor"], |ui, v| {
+                    ui.code_editor("Source", &mut v.text, renames());
+                }),
+                widgets: has(&["code_editor"], |ui, doc, at, v| {
+                    ui.code_editor(doc, at, "Source", &v.text, renames());
+                }),
+                markup: has(&["code_editor"], |ui, doc, at, v| {
+                    ui! { ui, doc, at; [] code_editor("Source", v.text, renames()) };
+                }),
+                #[cfg(feature = "code-editor")]
+                c: has(
+                    &["code_editor"],
+                    c!(|ui, v| {
+                        let options = crate::code_editor::RuinCodeOptions {
+                            language: str(""),
+                            theme: str(""),
+                            read_only: false,
+                            suggesting: std::ptr::null(),
+                            answers: crate::code_answers::RUIN_CODE_ANSWERS_RENAMES,
+                            no_minimap: false,
+                            no_sticky_scroll: false,
+                            sticky_lines: 0,
+                        };
+                        crate::code_editor::ruin_ui_code_editor(ui, str("Source"), (*v).text, options);
+                    }),
+                ),
+                #[cfg(not(feature = "code-editor"))]
+                c: Way::Off(&["code_editor"]),
+                // The field for the new name opens only when the app answers.
+                steps: &[
+                    Step::Click(".ru-code"),
+                    Step::Type("apple"),
+                    Step::Named("F2"),
+                    Step::Type("pear"),
+                ],
+            },
+        ],
+    }
 }

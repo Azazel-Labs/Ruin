@@ -41,9 +41,9 @@ For SVG export, [`ruin::svg`](../crates/ruin/src/svg/mod.rs) reads the display l
   operation with a stable name. `shortcut.rs` matches keyboard and gamepad input and `buttons.rs` connects
   existing controls at `Document::act_on`. An invocation records the target, source and handling scope for the host.
 - **`ruin/src/code`** knows code, and nothing of pages: `grammar` colors it by VS Code's grammars, `editor` has a file's text,
-  cursors, commands and undo, `snippet` reads snippets, `suggest` scores and sorts what's suggested, `minimap` draws the text tiny, and `keys` has VS Code's keys. **`ruin/src/document/code_editor`** shows an `Editor` as the element
+  cursors, commands and undo, `snippet` reads snippets, `suggest` scores and sorts what's suggested, `ask` has what the app is asked, `problems`, `go` and `rename` do what it answers, `minimap` draws the text tiny, and `keys` has VS Code's keys. **`ruin/src/document/code_editor`** shows an `Editor` as the element
   `<code-editor>`: `rows.rs` the lines in view, `marks.rs` cursors and selections over them, `input.rs` keys and the mouse,
-  `finder.rs` the find box, `suggestions.rs` the list of suggestions, and `spoken.rs` what a screen reader has.
+  `finder.rs` the find box, `suggestions.rs` the list of suggestions, `problems.rs`, `hover.rs`, `link.rs`, `rename.rs` and `message.rs` what the app says about the text, and `spoken.rs` what a screen reader has.
 - In **`ruin/src/bind/model`**, `markup.rs` reads brace expressions in text and attributes. `blocks.rs` groups siblings
   into branches, loops and component instances. `blocks/props.rs` resolves inputs, two-way bindings and loop names.
   `Model::writer` applies edits and records their paths for front ends and `PageOf`.

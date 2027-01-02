@@ -116,12 +116,29 @@ struct Boxes {
 }
 
 impl Document {
-    /// The code editor that element `node` is, when it's a `code-editor`.
+    /// The code editor that element `node` is, when it's a `code-editor`, or the one in the control that immediate mode or
+    /// [`widgets`](crate::widgets) made.
     pub fn code_editor(&self, node: NodeId) -> Option<&Editor> {
+        self.editor_in(node).map(|i| &self.code.list[i].editor)
+    }
+
+    /// Which editor `node` is, or has in it as a control does.
+    fn editor_in(&self, node: NodeId) -> Option<usize> {
+        let of = |node| self.code.list.iter().position(|v| v.node == node);
+        of(node).or_else(|| {
+            let first = self.tree.get(node)?.first_child()?;
+            let class = self.attr(node, "class")?;
+            class.split_ascii_whitespace().find(|&c| c == "ru-field")?;
+            of(first)
+        })
+    }
+
+    /// The code editor that element `node` itself is.
+    pub(super) fn own_code_editor(&self, node: NodeId) -> Option<&Editor> {
         self.code.list.iter().find(|v| v.node == node).map(|v| &v.editor)
     }
 
-    /// The code editor that element `node` is, to change: the next update shows it as it is then.
+    /// The same, to change: the next update shows it as it is then.
     ///
     /// ```
     /// # use ruin::document::Document;
@@ -132,9 +149,7 @@ impl Document {
     /// assert_eq!(editor.text().to_string(), "// let a = 1;");
     /// ```
     pub fn code_editor_mut(&mut self, node: NodeId) -> Option<&mut Editor> {
-        (self.code.list.iter_mut())
-            .find(|v| v.node == node)
-            .map(|v| &mut v.editor)
+        self.editor_in(node).map(|i| &mut self.code.list[i].editor)
     }
 
     /// Takes what an app is asked to suggest and which code editor asks, each question once. Editors ask when
@@ -168,7 +183,7 @@ impl Document {
     /// Gives code editor `node` another text: a new file, or what a user has put in the place of it all, which they can undo.
     /// `None` when it isn't a code editor.
     pub(super) fn set_code_value(&mut self, node: NodeId, value: &str, user: Option<User>) -> Option<Change> {
-        let editor = self.code_editor_mut(node)?;
+        let editor = (self.code.list.iter_mut().find(|v| v.node == node)).map(|v| &mut v.editor)?;
         let change = match user {
             None => editor.set_text(value),
             Some(_) => editor.replace_text(value),
@@ -187,8 +202,8 @@ impl Document {
 
     /// Scrolls code editor `node` to its main cursor, with the next update. It fails when it isn't a code editor.
     pub fn reveal_code(&mut self, node: NodeId) -> Change {
-        match self.code.list.iter_mut().find(|v| v.node == node) {
-            Some(view) => Change::set(&mut view.reveal, Some(Reveal::Near)),
+        match self.editor_in(node) {
+            Some(i) => Change::set(&mut self.code.list[i].reveal, Some(Reveal::Near)),
             None => Change::Failed(self.why_not(node)),
         }
     }

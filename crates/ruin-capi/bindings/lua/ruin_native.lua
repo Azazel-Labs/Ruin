@@ -209,6 +209,10 @@ typedef struct RuinSuggestionsWanted RuinSuggestionsWanted;
 typedef struct RuinCodeRange RuinCodeRange;
 typedef struct RuinCodeEdit RuinCodeEdit;
 typedef struct RuinSuggestion RuinSuggestion;
+typedef struct RuinCodeProblem RuinCodeProblem;
+typedef struct RuinCodeQuestion RuinCodeQuestion;
+typedef struct RuinCodeHoverPart RuinCodeHoverPart;
+typedef struct RuinCodeTarget RuinCodeTarget;
 typedef struct RuinCodeExtensions RuinCodeExtensions;
 typedef struct RuinCodeOptions RuinCodeOptions;
 
@@ -2178,12 +2182,50 @@ bool ruin_document_take_suggestions_wanted(RuinDocument *doc, RuinSuggestionsWan
 RuinChange ruin_document_suggest(RuinDocument *doc, RuinNode node, uint64_t id, const RuinSuggestion *all, size_t count, uint32_t given);
 
 // Only in a library built with the feature `code-editor`:
+struct RuinCodeProblem {
+    RuinCodeRange range;
+    uint32_t severity;
+    uint32_t flags;
+    RuinStr message;
+    RuinStr source;
+    RuinStr code;
+};
+struct RuinCodeQuestion {
+    RuinNode editor;
+    uint64_t id;
+    size_t line;
+    size_t column;
+    uint32_t ask;
+    RuinStr text;
+    RuinCodeRange range;
+};
+struct RuinCodeHoverPart {
+    uint32_t kind;
+    RuinStr text;
+    RuinStr language;
+};
+struct RuinCodeTarget {
+    RuinStr file;
+    RuinCodeRange range;
+};
+RuinChange ruin_document_set_code_problems(RuinDocument *doc, RuinNode node, const RuinCodeProblem *all, size_t count);
+RuinChange ruin_document_set_code_answers(RuinDocument *doc, RuinNode node, uint32_t answers);
+bool ruin_document_take_code_question(RuinDocument *doc, RuinCodeQuestion *out);
+RuinChange ruin_document_answer_code_hover(RuinDocument *doc, RuinNode node, uint64_t id, const RuinCodeHoverPart *parts, size_t count, const RuinCodeRange *range);
+RuinChange ruin_document_answer_code_definition(RuinDocument *doc, RuinNode node, uint64_t id, const RuinCodeTarget *all, size_t count);
+RuinChange ruin_document_answer_code_rename_place(RuinDocument *doc, RuinNode node, uint64_t id, const RuinCodeRange *range, RuinStr text, RuinStr refused);
+RuinChange ruin_document_answer_code_rename(RuinDocument *doc, RuinNode node, uint64_t id, const RuinCodeEdit *edits, size_t count, RuinStr refused);
+RuinStatus ruin_document_show_code_place(RuinDocument *doc, RuinNode node, RuinCodeRange range);
+RuinStatus ruin_document_show_code_notice(RuinDocument *doc, RuinNode node, RuinStr text);
+
+// Only in a library built with the feature `code-editor`:
 typedef bool (*RuinCodeRead)(RuinStr path, RuinString *text, void *data);
 struct RuinCodeOptions {
     RuinStr language;
     RuinStr theme;
     bool read_only;
     const RuinCodeSuggesting *suggesting;
+    uint32_t answers;
     bool no_minimap;
     bool no_sticky_scroll;
     uint32_t sticky_lines;
@@ -2949,6 +2991,23 @@ local K = {
     RUIN_SUGGESTION_KEEPS_INDENTATION = 2,
     RUIN_SUGGESTION_PRESELECT = 4,
     RUIN_SUGGESTION_DEPRECATED = 8,
+    RUIN_CODE_HINT = 0,
+    RUIN_CODE_INFO = 1,
+    RUIN_CODE_WARNING = 2,
+    RUIN_CODE_ERROR = 3,
+    RUIN_CODE_PROBLEM_UNNECESSARY = 1,
+    RUIN_CODE_PROBLEM_DEPRECATED = 2,
+    RUIN_CODE_ANSWERS_HOVERS = 1,
+    RUIN_CODE_ANSWERS_DEFINITIONS = 2,
+    RUIN_CODE_ANSWERS_RENAMES = 4,
+    RUIN_CODE_ANSWERS_RENAME_PLACES = 8,
+    RUIN_CODE_ASK_HOVER = 0,
+    RUIN_CODE_ASK_DEFINITION = 1,
+    RUIN_CODE_ASK_RENAME_PLACE = 2,
+    RUIN_CODE_ASK_RENAME = 3,
+    RUIN_CODE_ASK_OPEN = 4,
+    RUIN_CODE_HOVER_TEXT = 0,
+    RUIN_CODE_HOVER_CODE = 1,
 
     -- Each struct's size where a pointer is 8 bytes, and where it's 4, for a test of the layouts.
     sizes = {
@@ -3101,7 +3160,11 @@ local K = {
         RuinCodeRange = { 32, 16 },
         RuinCodeEdit = { 48, 24 },
         RuinSuggestion = { 200, 104 },
-        RuinCodeOptions = { 56, 32 },
+        RuinCodeProblem = { 88, 48 },
+        RuinCodeQuestion = { 88, 56 },
+        RuinCodeHoverPart = { 40, 20 },
+        RuinCodeTarget = { 48, 24 },
+        RuinCodeOptions = { 64, 36 },
     },
 }
 
@@ -3788,6 +3851,34 @@ function K.elements(C, h)
     function method:set_code_suggesting(suggesting)
         local r = C.ruin_document_set_code_suggesting(h.raw(self), self.node, h.struct(suggesting, "suggesting", "RuinCodeSuggesting", false))
         return h.changed(r)
+    end
+
+    --- Says what the host answers about a code editor's text, as `RUIN_CODE_ANSWERS_*` flags: for an editor in markup,
+    --- or one whose options leave it out. It isn't asked about the rest. In C: `ruin_document_set_code_answers`.
+    ---@param answers integer
+    ---@return boolean changed
+    function method:set_code_answers(answers)
+        h.check(answers, "answers", "number")
+        local r = C.ruin_document_set_code_answers(h.raw(self), self.node, answers)
+        return h.changed(r)
+    end
+
+    --- Puts the cursor of a code editor at the start of `range`, which comes into view and is marked for a moment: for
+    --- someone who has gone there, such as by `RUIN_CODE_ASK_OPEN` from another file. In C:
+    --- `ruin_document_show_code_place`.
+    ---@param range ffi.cdata*|table a `RuinCodeRange`
+    function method:show_code_place(range)
+        local r = C.ruin_document_show_code_place(h.raw(self), self.node, h.struct(range, "range", "RuinCodeRange", false))
+        h.worked(r)
+    end
+
+    --- Says something at the cursor of a code editor, in a small box that goes with the next key or click: such as why
+    --- what someone asked for can't be done. In C: `ruin_document_show_code_notice`.
+    ---@param text string
+    function method:show_code_notice(text)
+        text = h.string(text, "text", false)
+        local r = C.ruin_document_show_code_notice(h.raw(self), self.node, h.view(text))
+        h.worked(r)
     end
 
     --- Sets a host override for one element's effect input. It takes precedence over CSS and its transitions, without

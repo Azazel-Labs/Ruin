@@ -565,7 +565,7 @@ impl Document {
     /// Whether `node` is a code editor of Ruin's, which there's none of without the feature.
     pub(crate) fn is_code_editor(&self, node: NodeId) -> bool {
         #[cfg(feature = "code-editor")]
-        return self.code_editor(node).is_some();
+        return self.own_code_editor(node).is_some();
         #[cfg(not(feature = "code-editor"))]
         {
             _ = node;
@@ -592,7 +592,7 @@ impl Document {
     /// `code-editor`'s text, its lines with the ends that the file's have.
     pub fn value(&self, field: NodeId) -> Option<&str> {
         #[cfg(feature = "code-editor")]
-        if let Some(editor) = self.code_editor(field) {
+        if let Some(editor) = self.own_code_editor(field) {
             return Some(editor.whole());
         }
         self.fields

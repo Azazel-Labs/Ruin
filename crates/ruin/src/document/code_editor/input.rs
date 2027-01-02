@@ -504,7 +504,7 @@ impl Document {
 
     /// What an on-screen keyboard is told of a code editor.
     pub(in crate::document) fn code_input_hints(&self, node: NodeId) -> Option<TextInputHints> {
-        self.code_editor(node).map(|_| TextInputHints {
+        self.own_code_editor(node).map(|_| TextInputHints {
             mode: InputMode::Text,
             enter: Default::default(),
             capitalize: Capitalize::None,

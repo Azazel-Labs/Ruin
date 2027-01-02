@@ -246,7 +246,7 @@ pub(crate) unsafe fn suggesting(from: &RuinCodeSuggesting) -> Result<Suggesting,
     })
 }
 
-fn range(r: &RuinCodeRange) -> std::ops::Range<Place> {
+pub(crate) fn range(r: &RuinCodeRange) -> std::ops::Range<Place> {
     Place::new(r.line, r.column)..Place::new(r.end_line, r.end_column)
 }
 
@@ -297,7 +297,7 @@ unsafe fn suggestion(from: &RuinSuggestion) -> Result<Suggestion, Fail> {
 }
 
 /// The code editor that `node` is, or what's wrong with it.
-fn editor(d: &mut RuinDocument, node: RuinNode) -> Result<&mut ruin::code::Editor, Fail> {
+pub(crate) fn editor(d: &mut RuinDocument, node: RuinNode) -> Result<&mut ruin::code::Editor, Fail> {
     let node: NodeId = d.node(node)?;
     let why = || Fail::range("it isn't a code-editor element");
     d.doc.code_editor_mut(node).ok_or_else(why)

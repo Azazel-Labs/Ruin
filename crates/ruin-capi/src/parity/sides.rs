@@ -304,6 +304,7 @@ pub(super) fn take(side: &mut dyn Side, step: Option<&Step>) -> Result<(), Strin
         }
         Some(&Step::Key(k)) => key(side, k, false),
         Some(&Step::ShiftKey(k)) => key(side, k, true),
+        Some(&Step::Named(name)) => input(side, Input::Key(KeyEvent::down(name, name))),
         Some(&Step::Type(text)) => input(side, Input::Text(text)),
         Some(&Step::Wait(n)) => frames(side, n),
         Some(&Step::Seconds(s)) => {

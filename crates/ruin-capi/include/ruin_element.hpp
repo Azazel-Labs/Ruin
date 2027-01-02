@@ -874,6 +874,42 @@ public:
     }
 #endif
 
+#ifdef RUIN_FEATURE_CODE_EDITOR
+    /// Says what the host answers about a code editor's text, as `RUIN_CODE_ANSWERS_*` flags: for an editor in markup, or one
+    /// whose options leave it out. It isn't asked about the rest.
+    ///
+    /// In C: `ruin_document_set_code_answers`.
+    bool set_code_answers(uint32_t answers) const {
+        RuinDocument *doc = page("set_code_answers");
+        if (!doc) return false;
+        return changed(ruin_document_set_code_answers(doc, node_, answers));
+    }
+#endif
+
+#ifdef RUIN_FEATURE_CODE_EDITOR
+    /// Puts the cursor of a code editor at the start of `range`, which comes into view and is marked for a moment: for someone
+    /// who has gone there, such as by `RUIN_CODE_ASK_OPEN` from another file.
+    ///
+    /// In C: `ruin_document_show_code_place`.
+    void show_code_place(RuinCodeRange range) const {
+        RuinDocument *doc = page("show_code_place");
+        if (!doc) return;
+        worked(ruin_document_show_code_place(doc, node_, range));
+    }
+#endif
+
+#ifdef RUIN_FEATURE_CODE_EDITOR
+    /// Says something at the cursor of a code editor, in a small box that goes with the next key or click: such as why what
+    /// someone asked for can't be done.
+    ///
+    /// In C: `ruin_document_show_code_notice`.
+    void show_code_notice(RuinText text) const {
+        RuinDocument *doc = page("show_code_notice");
+        if (!doc) return;
+        worked(ruin_document_show_code_notice(doc, node_, text));
+    }
+#endif
+
     /// Sets a host override for one element's effect input. It takes precedence over CSS and its transitions,
     /// without inheriting to children. Lengths are CSS pixels, colors are straight RGBA8 (red in the low byte).
     /// `kind` must match the registered parameter. An invalid input leaves the document untouched.

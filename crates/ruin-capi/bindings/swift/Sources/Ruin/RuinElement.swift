@@ -841,6 +841,40 @@ public struct RuinElement: Hashable, CustomStringConvertible {
     }
 #endif
 
+#if RUIN_FEATURE_CODE_EDITOR
+    /// Says what the host answers about a code editor's text, as `RUIN_CODE_ANSWERS_*` flags: for an editor in markup, or one
+    /// whose options leave it out. It isn't asked about the rest.
+    ///
+    /// In C: `ruin_document_set_code_answers`.
+    @discardableResult
+    public func setCodeAnswers(_ answers: UInt32) -> Bool {
+        ruin_clear_last_error()
+        return changed(ruin_document_set_code_answers(document, node, answers))
+    }
+#endif
+
+#if RUIN_FEATURE_CODE_EDITOR
+    /// Puts the cursor of a code editor at the start of `range`, which comes into view and is marked for a moment: for someone
+    /// who has gone there, such as by `RUIN_CODE_ASK_OPEN` from another file.
+    ///
+    /// In C: `ruin_document_show_code_place`.
+    public func showCodePlace(_ range: RuinCodeRange) {
+        ruin_clear_last_error()
+        worked(ruin_document_show_code_place(document, node, range))
+    }
+#endif
+
+#if RUIN_FEATURE_CODE_EDITOR
+    /// Says something at the cursor of a code editor, in a small box that goes with the next key or click: such as why what
+    /// someone asked for can't be done.
+    ///
+    /// In C: `ruin_document_show_code_notice`.
+    public func showCodeNotice(_ text: String) {
+        ruin_clear_last_error()
+        worked(Self.with(text) { text in ruin_document_show_code_notice(document, node, text) })
+    }
+#endif
+
     /// Sets a host override for one element's effect input. It takes precedence over CSS and its transitions,
     /// without inheriting to children. Lengths are CSS pixels, colors are straight RGBA8 (red in the low byte).
     /// `kind` must match the registered parameter. An invalid input leaves the document untouched.

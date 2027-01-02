@@ -83,7 +83,7 @@ impl Document {
                 } else if let Some(v) = old.value(n) {
                     self.set_value(to, v);
                     #[cfg(feature = "code-editor")]
-                    self.keep_code_cursors(to, old.code_editor(n));
+                    self.keep_code_cursors(to, old.own_code_editor(n));
                 }
             }
         }

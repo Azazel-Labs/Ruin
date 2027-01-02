@@ -3122,6 +3122,56 @@ while let Some((node, wanted)) = doc.take_suggestions_wanted() {
 `Editor::set_suggesting` does the same for an editor in markup. C has it all too: `RuinCodeOptions::suggesting` or
 `ruin_document_set_code_suggesting`, then `ruin_document_take_suggestions_wanted` and `ruin_document_suggest`.
 
+What's wrong with the text, such as a compiler's errors, is your app's to say. Each problem is underlined, and marked in the
+minimap and beside the scrollbar. Resting the mouse on one says what it is, and F8 goes from one to the next. They stay with
+their text as it's edited, until you set others:
+
+```rust
+use ruin::code::{Place, Problem, Severity};
+
+let word = Place::new(3, 8)..Place::new(3, 13); // the line, from 0, and the byte in it
+let unknown = Problem::new(word, Severity::Error, "cannot find value `count`").from("rustc", "E0425");
+doc.code_editor_mut(node).unwrap().set_problems([unknown]);
+```
+
+An app that knows more about the text, as a language server does, says what it answers, and is asked for it when someone
+wants it: what there's to say about what's under the mouse, where something is defined (F12, or a click with Ctrl, which is Cmd
+on a Mac), and what changes when it has another name (F2). Answer at once or some frames later. What's no longer asked by then,
+as someone has moved on, does nothing:
+
+```rust
+use ruin::code::{Answers, Ask, Edit, Hover, HoverPart, Target};
+
+let answers = Answers { hovers: true, definitions: true, renames: true, ..Answers::default() };
+ui.code_editor("Source", &mut source, CodeOptions::new("rust").answers(answers));
+
+while let Some((node, question)) = doc.take_code_question() {
+    let editor = doc.code_editor_mut(node).unwrap();
+    // `editor.text()` and `question.place` say what it's about.
+    match question.ask {
+        Ask::Hover => {
+            let code = HoverPart::Code { language: "rust".into(), text: "let count: i32".into() };
+            editor.answer_hover(question.id, Hover::new([code, HoverPart::Text("How many there are.".into())]));
+        }
+        Ask::Definition => {
+            // `Target::in_file("src/count.rs", range)` is in another file, which `Ask::Open` then asks you to show.
+            let name = Place::new(0, 4)..Place::new(0, 9);
+            editor.answer_definition(question.id, [Target::here(name)]);
+        }
+        Ask::Rename { to } => {
+            let edits = [Place::new(0, 4)..Place::new(0, 9), Place::new(3, 8)..Place::new(3, 13)];
+            editor.answer_rename(question.id, Ok(edits.map(|range| Edit::new(range, to.as_str())).into()));
+        }
+        _ => {}
+    }
+}
+```
+
+`node` can be the editor's element or the control around it, such as an immediate-mode `Response`'s `node()`.
+`Editor::set_answers` is for an editor in markup. In C, `ruin_document_set_code_problems` sets the problems,
+`RuinCodeOptions::answers` or `ruin_document_set_code_answers` says what you answer, `ruin_document_take_code_question` has
+what's asked, and each answer has a function, such as `ruin_document_answer_code_hover`.
+
 For large editable collections, give `ruin::widgets::Grid` a `ruin::collections::Axis` of
 `(key, height)` pairs for rows and another of `(key, width)` for columns. Give `.ru-grid` a height in CSS.
 `Grid::mount` calls your builder with a row key and column key for each visible cell. It keeps focused

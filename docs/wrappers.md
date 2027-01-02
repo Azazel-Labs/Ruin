@@ -77,7 +77,7 @@ drawing it on the CPU are always there. These add functions:
 | `views3d` | 3D views in a page: `ruin_view3d_*`, `View3D` in C#. Most programs that have them want `gpu` too |
 | `components` | The look of Ruin's own buttons, fields and windows, for markup that uses their classes |
 | `browser` | Experimental: web pages written for browsers |
-| `code-editor` | Experimental: an editor for code with VS Code's keys, languages and themes: `ruin_code_*` and `ruin_ui_code_editor`, and its suggestions: `ruin_document_set_code_suggesting`, `ruin_document_take_suggestions_wanted` and `ruin_document_suggest`. It turns on `im` |
+| `code-editor` | Experimental: an editor for code with VS Code's keys, languages and themes: `ruin_code_*` and `ruin_ui_code_editor`, and its suggestions: `ruin_document_set_code_suggesting`, `ruin_document_take_suggestions_wanted` and `ruin_document_suggest`. What's wrong with the text and what you know about it are in `ruin_document_set_code_problems`, `ruin_document_set_code_answers`, `ruin_document_take_code_question` and the `ruin_document_answer_code_*` functions. It turns on `im` |
 
 `api` is the first five together. These change what the same functions do:
 

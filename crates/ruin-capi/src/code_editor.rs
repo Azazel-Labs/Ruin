@@ -36,6 +36,7 @@ use std::sync::Arc;
 use ruin::code::Extensions;
 use ruin::components::{CodeOptions, Minimap};
 
+use crate::code_answers::answers;
 use crate::code_suggestions::{RuinCodeSuggesting, suggesting};
 use crate::document::RuinDocument;
 use crate::ffi::{
@@ -83,6 +84,11 @@ pub struct RuinCodeOptions {
     /// otherwise.
     #[cfg_attr(abi, optional)]
     pub suggesting: *const RuinCodeSuggesting,
+    /// What the host answers about the text, such as where something is defined: `RUIN_CODE_ANSWERS_*` flags. With 0 that
+    /// stays as it is: nothing, unless [`ruin_document_set_code_answers`](crate::code_answers::ruin_document_set_code_answers)
+    /// said otherwise.
+    #[cfg_attr(abi, values(RuinCodeAnswers))]
+    pub answers: u32,
     /// There's no minimap beside the text.
     pub no_minimap: bool,
     /// None of the lines that hold what's on screen, such as its function's first line, stay at the top.
@@ -223,6 +229,7 @@ pub unsafe extern "C" fn ruin_ui_code_editor(
                 .read_only(options.read_only);
             let shown = CodeOptions {
                 suggesting: suggesting.as_ref(),
+                answers: (options.answers != 0).then(|| answers(options.answers)).transpose()?,
                 minimap: if options.no_minimap {
                     Minimap::Hidden
                 } else {

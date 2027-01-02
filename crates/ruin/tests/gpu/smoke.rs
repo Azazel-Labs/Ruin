@@ -324,6 +324,96 @@ fn values_in_markup() {
     }
 }
 
+/// The code editor, by a language and a theme as VS Code's extensions have them: each of the colors that the theme gives
+/// shows once what it's for is there. Text that no rule colors is red.
+#[cfg(feature = "code-editor")]
+#[test]
+fn a_code_editor() {
+    use ruin::code::{Extensions, Place, Problem, Selection, Severity};
+    use ruin::document::{FocusFrom, Input, KeyEvent};
+
+    let package = r#"{"contributes": {
+        "languages": [{"id": "smoke"}],
+        "grammars": [{"language": "smoke", "scopeName": "source.smoke", "path": "grammar.json"}],
+        "themes": [{"id": "Smoke", "uiTheme": "vs", "path": "theme.json"}]}}"#;
+    let files = [
+        (
+            "grammar.json",
+            r#"{"scopeName": "source.smoke", "patterns": [
+                {"match": "\\blet\\b", "name": "keyword.smoke"}, {"match": "[^\\s]", "name": "other.smoke"}]}"#,
+        ),
+        (
+            "theme.json",
+            r##"{"colors": {"editor.background": "#ffffff", "editor.foreground": "#ff0000",
+                "editor.selectionBackground": "#ffff00", "editorError.foreground": "#00aa00",
+                "editorLineNumber.foreground": "#00aaaa", "editorLineNumber.activeForeground": "#00aaaa",
+                "editorOverviewRuler.errorForeground": "#00aa00", "minimap.errorHighlight": "#00aa00",
+                "minimap.selectionHighlight": "#ffff00"},
+                "tokenColors": [{"scope": "keyword", "settings": {"foreground": "#0000ff"}},
+                {"scope": "other", "settings": {"foreground": "#000000"}}]}"##,
+        ),
+    ];
+    let mut extensions = Extensions::new();
+    let read = |path: &str| files.iter().find(|(name, _)| *name == path).map(|f| f.1.to_owned());
+    extensions.add(package, read).unwrap();
+
+    let mut doc = Document::from_html(
+        "code.html",
+        "<style>html { background: #fff } code-editor { height: 180px }</style>
+         <code-editor id=code language=smoke theme=Smoke>let a = 1;\n</code-editor>",
+    );
+    assert!(doc.set_code_extensions(extensions).changed());
+    let code = id(&doc, "code");
+    doc.focus(User::FIRST, Some(code), FocusFrom::Script);
+    let end = Selection::at(Place::new(1, 0));
+    doc.code_editor_mut(code).unwrap().set_selections([end]);
+    for letter in "let b".chars() {
+        let letter = letter.to_string();
+        doc.input(User::FIRST, Input::Key(KeyEvent::down(&letter, "")));
+        doc.input(User::FIRST, Input::Text(&letter));
+    }
+    let editor = doc.code_editor_mut(code).unwrap();
+    assert_eq!(editor.text().to_string(), "let a = 1;\nlet b");
+    let unused = Place::new(0, 4)..Place::new(0, 9);
+    editor.set_problems([Problem::new(unused, Severity::Error, "nothing uses it")]);
+    editor.set_selections([Selection::new(Place::new(1, 0), Place::new(1, 5))]);
+
+    let viewport = Viewport {
+        width: 400.0,
+        height: 200.0,
+        auto_height: false,
+    };
+    doc.update(viewport);
+    let frame = doc.frame(viewport);
+    let cpu = doc.render(&frame, 1.0);
+    save(&out_dir().join("code-cpu.png"), &cpu);
+    let mut failures = Vec::new();
+    no_red(&doc, &cpu, "CPU", &mut failures);
+    // In the text and not beside it, where the minimap and the scrollbar mark the same things.
+    let text = |i: &usize| *i as u32 % cpu.width < 120;
+    let (high, low) = (|c: u8| c > 170, |c: u8| c < 120);
+    let blue = |p: &[u8]| high(p[2]) && low(p[0]) && low(p[1]);
+    let yellow = |p: &[u8]| high(p[0]) && high(p[1]) && low(p[2]);
+    let green = |p: &[u8]| p[1] > p[0].saturating_add(40) && p[1] > p[2].saturating_add(40);
+    let teal = |p: &[u8]| low(p[0]) && p[1] > 140 && p[2] > 140;
+    for (what, is, least) in [
+        ("keywords", &blue as &dyn Fn(&[u8]) -> bool, 10),
+        ("the selection", &yellow, 200),
+        ("the line under a problem", &green, 20),
+        ("line numbers", &teal, 4),
+    ] {
+        let pixels = cpu.pixels.chunks(4).enumerate().filter(|(i, _)| text(i));
+        let drawn = pixels.filter(|(_, p)| is(p)).count();
+        if drawn < least {
+            failures.push(format!("{what}: {drawn} pixels in their color, fewer than {least}"));
+        }
+    }
+    report(failures);
+    if let Some(mut gpu) = common::gpu() {
+        common::compare("smoke-code", &mut doc, &mut gpu, viewport, 1.0);
+    }
+}
+
 /// Keep the interaction of slots, forwarded defaults and event payloads in
 /// the hopper's quick checks as well as the more extensive binding tests.
 #[cfg(feature = "bind")]

@@ -99,6 +99,45 @@ fn immediate_mode_keeps_a_string_in_step() {
     assert_eq!(d.diagnostics(), vec![]);
 }
 
+#[cfg(feature = "im")]
+#[test]
+fn a_response_stands_for_its_editor() {
+    use crate::code::{Answers, Ask, Hover, HoverPart, Problem, Severity};
+    use crate::im::{CodeOptions, Context};
+    let mut d = Document::new();
+    let mut im = Context::new(&mut d);
+    let mut source = String::from("count = 1;");
+    let answers = Answers {
+        hovers: true,
+        ..Answers::default()
+    };
+    let mut control = None;
+    im.frame(&mut d, |ui| {
+        let options = CodeOptions::new("").answers(answers);
+        control = Some(ui.code_editor("Source", &mut source, options).node());
+    });
+    d.update(viewport());
+    let control = control.unwrap();
+    let editor = d.code_editor_mut(control).unwrap();
+    assert_eq!(editor.answers(), answers);
+    let word = Place::new(0, 0)..Place::new(0, 5);
+    let problem = Problem::new(word, Severity::Error, "no such thing");
+    assert_eq!(editor.set_problems([problem]), Change::Changed);
+    assert_eq!(d.reveal_code(control), Change::Changed);
+    let n = d.tree().node(control).first_child().unwrap();
+    assert_eq!(d.code_editor(n).unwrap().problems().len(), 1);
+    // What's asked names the editor itself.
+    d.focus(User::FIRST, Some(n), FocusFrom::Script);
+    key(&mut d, "c", "k");
+    key(&mut d, "c", "i");
+    d.update(viewport());
+    let (asks, question) = d.take_code_question().unwrap();
+    assert_eq!((asks, question.ask), (n, Ask::Hover));
+    let hover = Hover::new([HoverPart::Text("How many".into())]);
+    let editor = d.code_editor_mut(control).unwrap();
+    assert_eq!(editor.answer_hover(question.id, hover), Change::Changed);
+}
+
 #[cfg(feature = "widgets")]
 #[test]
 fn widgets_keep_a_var_in_step() {
@@ -113,8 +152,11 @@ fn widgets_keep_a_var_in_step() {
     }
     ui.update(&mut d);
     d.update(viewport());
-    let n = (d.tree().descendants(app)).find(|&n| d.code_editor(n).is_some());
-    let n = n.unwrap();
+    let n = (d.tree().descendants(app)).filter(|&n| d.code_editor(n).is_some());
+    // The control, which stands for the editor in it, and the editor.
+    let [_, n] = n.collect::<Vec<_>>()[..] else {
+        panic!("a control and an editor");
+    };
     d.focus(User::FIRST, Some(n), FocusFrom::Script);
     key(&mut d, "", "x");
     ui.update(&mut d);

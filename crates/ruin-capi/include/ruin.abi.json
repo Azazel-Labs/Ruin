@@ -11793,6 +11793,470 @@
    ]
   },
   {
+   "name": "code_answers",
+   "docs": "What the host knows about the text in a code editor, such as a language server's answers: what's wrong with it, what\nthere's to say about a word, where something is defined, and what changes when it has another name.\n\nExperimental, as `code_editor` is, and declared with it.\n\nWhat's wrong is set when the host finds out, with `ruin_document_set_code_problems`. The rest is asked when someone\nwants it, if the editor was told that the host answers:\n\n```c\nruin_document_set_code_answers(doc, editor, RUIN_CODE_ANSWERS_HOVERS | RUIN_CODE_ANSWERS_DEFINITIONS);\n\n// After each frame's input, for all of the page's editors:\nRuinCodeQuestion asked;\nwhile (ruin_document_take_code_question(doc, &asked)) {\n    if (asked.ask == RUIN_CODE_ASK_HOVER) {\n        RuinCodeHoverPart parts[2] = {0};\n        parts[0].kind = RUIN_CODE_HOVER_CODE;\n        parts[0].language = RUIN_STR(\"rust\");\n        parts[0].text = RUIN_STR(\"let count: i32\");\n        parts[1].text = RUIN_STR(\"How many there are.\");\n        ruin_document_answer_code_hover(doc, asked.editor, asked.id, parts, 2, NULL);\n    } else if (asked.ask == RUIN_CODE_ASK_DEFINITION) {\n        RuinCodeTarget target = {0};\n        target.range = my_definition(asked.line, asked.column);\n        ruin_document_answer_code_definition(doc, asked.editor, asked.id, &target, 1);\n    }\n}\n```\n\nAn answer can come frames later. One to a question that's no longer asked, as someone has gone elsewhere since, is\nunchanged, and not a failure. In immediate mode, `RuinUiResponse`'s `node` can stand for the editor.",
+   "feature": "code-editor",
+   "items": [
+    {
+     "kind": "constant",
+     "name": "RUIN_CODE_HINT",
+     "type": "u32",
+     "value": 0,
+     "docs": "Something that could be better: three dots under it."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CODE_INFO",
+     "type": "u32",
+     "value": 1,
+     "docs": "Something to know about the text."
+    },
+    {"kind": "constant", "name": "RUIN_CODE_WARNING", "type": "u32", "value": 2, "docs": ""},
+    {"kind": "constant", "name": "RUIN_CODE_ERROR", "type": "u32", "value": 3, "docs": ""},
+    {
+     "kind": "constant",
+     "name": "RUIN_CODE_PROBLEM_UNNECESSARY",
+     "type": "u32",
+     "value": 1,
+     "docs": "`RuinCodeProblem::flags`: the text has no use, so it's faded."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CODE_PROBLEM_DEPRECATED",
+     "type": "u32",
+     "value": 2,
+     "docs": "`RuinCodeProblem::flags`: what the text names is going away, so it's crossed out."
+    },
+    {
+     "kind": "struct",
+     "name": "RuinCodeProblem",
+     "docs": "Something that's wrong with the text of a code editor.",
+     "size": {"64": 88, "32": 48},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {
+       "name": "range",
+       "type": "RuinCodeRange",
+       "offset": {"64": 0, "32": 0},
+       "docs": "Where it is. It goes with the text as that's edited, until there are other problems."
+      },
+      {
+       "name": "severity",
+       "type": "u32",
+       "values": "RuinCodeSeverity",
+       "offset": {"64": 32, "32": 16},
+       "docs": "How bad it is: `RUIN_CODE_HINT` to `RUIN_CODE_ERROR`."
+      },
+      {
+       "name": "flags",
+       "type": "u32",
+       "values": "RuinCodeProblemFlags",
+       "offset": {"64": 36, "32": 20},
+       "docs": "`RUIN_CODE_PROBLEM_*` flags."
+      },
+      {
+       "name": "message",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 40, "32": 24},
+       "docs": "What's wrong, as plain text, which can have several lines."
+      },
+      {
+       "name": "source",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 56, "32": 32},
+       "docs": "What found it, such as `rustc`. Can be empty."
+      },
+      {
+       "name": "code",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 72, "32": 40},
+       "docs": "What that calls it, such as `E0308`. Can be empty."
+      }
+     ]
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CODE_ANSWERS_HOVERS",
+     "type": "u32",
+     "value": 1,
+     "docs": "What there's to say about what the mouse is on: `ruin_document_answer_code_hover`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CODE_ANSWERS_DEFINITIONS",
+     "type": "u32",
+     "value": 2,
+     "docs": "Where something is defined, for F12 and a click with Ctrl, or Command on a Mac: `ruin_document_answer_code_definition`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CODE_ANSWERS_RENAMES",
+     "type": "u32",
+     "value": 4,
+     "docs": "What changes when something has another name, for F2: `ruin_document_answer_code_rename`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CODE_ANSWERS_RENAME_PLACES",
+     "type": "u32",
+     "value": 8,
+     "docs": "Which text is the name, before someone types another: `ruin_document_answer_code_rename_place`. Without this it's the\nword at the cursor."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CODE_ASK_HOVER",
+     "type": "u32",
+     "value": 0,
+     "docs": "What there's to say about what's there."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CODE_ASK_DEFINITION",
+     "type": "u32",
+     "value": 1,
+     "docs": "Where what's there is defined."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CODE_ASK_RENAME_PLACE",
+     "type": "u32",
+     "value": 2,
+     "docs": "Which text is renamed there."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CODE_ASK_RENAME",
+     "type": "u32",
+     "value": 3,
+     "docs": "What changes, in this text and in other files, for what's there to have the name in `RuinCodeQuestion::text`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CODE_ASK_OPEN",
+     "type": "u32",
+     "value": 4,
+     "docs": "To show `RuinCodeQuestion::range` of the file in `RuinCodeQuestion::text`, where someone is going. There's no answer\nto it. An editor that has the file shows it with `ruin_document_show_code_place`."
+    },
+    {
+     "kind": "struct",
+     "name": "RuinCodeQuestion",
+     "docs": "What a code editor asks the host about its text, which `ruin_document_value` has.",
+     "size": {"64": 88, "32": 56},
+     "align": {"64": 8, "32": 8},
+     "fields": [
+      {
+       "name": "editor",
+       "type": "RuinNode",
+       "offset": {"64": 0, "32": 0},
+       "docs": "The `code-editor` element that asks."
+      },
+      {
+       "name": "id",
+       "type": "u64",
+       "offset": {"64": 8, "32": 8},
+       "docs": "Which question of that editor's it is, for the answer."
+      },
+      {"name": "line", "type": "usize", "offset": {"64": 16, "32": 16}, "docs": "The line that it's about, from 0."},
+      {
+       "name": "column",
+       "type": "usize",
+       "offset": {"64": 24, "32": 20},
+       "docs": "How many bytes of the line are before what it's about."
+      },
+      {
+       "name": "ask",
+       "type": "u32",
+       "values": "RuinCodeAsk",
+       "offset": {"64": 32, "32": 24},
+       "docs": "What's asked: `RUIN_CODE_ASK_*`."
+      },
+      {
+       "name": "text",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 40, "32": 28},
+       "docs": "The new name or the file, for those that say so. Valid until the next call on the document."
+      },
+      {
+       "name": "range",
+       "type": "RuinCodeRange",
+       "offset": {"64": 56, "32": 36},
+       "docs": "What to show of the file, with `RUIN_CODE_ASK_OPEN`."
+      }
+     ]
+    },
+    {"kind": "constant", "name": "RUIN_CODE_HOVER_TEXT", "type": "u32", "value": 0, "docs": "Plain text."},
+    {
+     "kind": "constant",
+     "name": "RUIN_CODE_HOVER_CODE",
+     "type": "u32",
+     "value": 1,
+     "docs": "Code in `RuinCodeHoverPart::language`, colored as the editor's own text is."
+    },
+    {
+     "kind": "struct",
+     "name": "RuinCodeHoverPart",
+     "docs": "A part of what's said about something.",
+     "size": {"64": 40, "32": 20},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {
+       "name": "kind",
+       "type": "u32",
+       "values": "RuinCodeHoverKind",
+       "offset": {"64": 0, "32": 0},
+       "docs": "`RUIN_CODE_HOVER_*`."
+      },
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty", "offset": {"64": 8, "32": 4}},
+      {
+       "name": "language",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 24, "32": 12},
+       "docs": "The id of the language that code is in, such as `rust`."
+      }
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinCodeTarget",
+     "docs": "A place to go to.",
+     "size": {"64": 48, "32": 24},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {
+       "name": "file",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 0, "32": 0},
+       "docs": "The file it's in, by whatever name the host has for it. Empty is the one that the editor has."
+      },
+      {
+       "name": "range",
+       "type": "RuinCodeRange",
+       "offset": {"64": 16, "32": 8},
+       "docs": "What's there, such as the name of a function. The cursor goes to its start."
+      }
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_code_problems",
+     "docs": "Says what's wrong with the text of a code editor, in the place of what was said before: `count` problems, in any order.\nEach is underlined and goes with the text as that's edited. F8 goes from one to the next.\n\n# Safety\n\n`doc` is null or live. `all` is readable for `count`, and so are their strings. No pointers are retained.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {
+       "name": "all",
+       "type": {"pointer": "RuinCodeProblem", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["all"]}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_code_answers",
+     "docs": "Says what the host answers about a code editor's text, as `RUIN_CODE_ANSWERS_*` flags: for an editor in markup, or one\nwhose options leave it out. It isn't asked about the rest.\n\n# Safety\n\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "answers", "type": "u32"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "set_code_answers"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_take_code_question",
+     "docs": "Takes what a code editor asks the host into `out`: false when nothing is asked. Each question is taken once, whichever\nof the page's editors asks it, and answered with the function that its `RUIN_CODE_ANSWERS_*` flag names, now or later.\n\n# Safety\n\n`doc` is null or live, and `out` null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "out",
+       "type": {"pointer": "RuinCodeQuestion"},
+       "is": "value",
+       "direction": "out",
+       "null": "refused",
+       "valid": {"until": "next_call", "on": "doc"}
+      }
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_answer_code_hover",
+     "docs": "Answers `RUIN_CODE_ASK_HOVER` with what's said about it: `count` parts, each under the one before. None is an answer\ntoo. `range` is what they're about, and with null that's the word which was asked about.\n\n# Safety\n\n`doc` is null or live. `parts` is readable for `count`, and so are their strings. `range` is null or readable. No pointers\nare retained.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "id", "type": "u64"},
+      {
+       "name": "parts",
+       "type": {"pointer": "RuinCodeHoverPart", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["parts"]},
+      {
+       "name": "range",
+       "type": {"pointer": "RuinCodeRange", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "none"
+      }
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_answer_code_definition",
+     "docs": "Answers `RUIN_CODE_ASK_DEFINITION` with each place that defines it, `count` of them, or none. With several, someone\nwho goes there goes to the first.\n\n# Safety\n\n`doc` is null or live. `all` is readable for `count`, and so are their strings. No pointers are retained.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "id", "type": "u64"},
+      {
+       "name": "all",
+       "type": {"pointer": "RuinCodeTarget", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["all"]}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_answer_code_rename_place",
+     "docs": "Answers `RUIN_CODE_ASK_RENAME_PLACE`: `range` is the name, and with null it's the word that's there. The field for the\nnew name begins with `text`, or with the name when that's empty. When `refused` isn't empty, it can't have another\nname, and that says why, at the cursor.\n\n# Safety\n\n`doc` is null or live, `range` null or readable, and the strings are readable for their lengths. No pointers are retained.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "id", "type": "u64"},
+      {
+       "name": "range",
+       "type": {"pointer": "RuinCodeRange", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "none"
+      },
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "refused", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_answer_code_rename",
+     "docs": "Answers `RUIN_CODE_ASK_RENAME` with what changes in this editor's text, `count` edits, which one undo takes back. What\nchanges in other files is the host's to do. When `refused` isn't empty, nothing changes, and that says why, at the\ncursor. It fails when edits are over each other.\n\n# Safety\n\n`doc` is null or live. `edits` is readable for `count`, and so are their strings and `refused`. No pointers are retained.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "id", "type": "u64"},
+      {
+       "name": "edits",
+       "type": {"pointer": "RuinCodeEdit", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["edits"]},
+      {"name": "refused", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_show_code_place",
+     "docs": "Puts the cursor of a code editor at the start of `range`, which comes into view and is marked for a moment: for someone\nwho has gone there, such as by `RUIN_CODE_ASK_OPEN` from another file.\n\n# Safety\n\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "range", "type": "RuinCodeRange"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "method": "show_code_place"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_show_code_notice",
+     "docs": "Says something at the cursor of a code editor, in a small box that goes with the next key or click: such as why what\nsomeone asked for can't be done.\n\n# Safety\n\n`doc` is null or live, and `text` is readable for its length.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "method": "show_code_notice"}
+    },
+    {
+     "kind": "enum",
+     "name": "RuinCodeSeverity",
+     "type": "u32",
+     "in_c": false,
+     "constants": ["RUIN_CODE_HINT", "RUIN_CODE_INFO", "RUIN_CODE_WARNING", "RUIN_CODE_ERROR"]
+    },
+    {
+     "kind": "enum",
+     "name": "RuinCodeAsk",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_CODE_ASK_HOVER",
+      "RUIN_CODE_ASK_DEFINITION",
+      "RUIN_CODE_ASK_RENAME_PLACE",
+      "RUIN_CODE_ASK_RENAME",
+      "RUIN_CODE_ASK_OPEN"
+     ]
+    },
+    {
+     "kind": "enum",
+     "name": "RuinCodeHoverKind",
+     "type": "u32",
+     "in_c": false,
+     "constants": ["RUIN_CODE_HOVER_TEXT", "RUIN_CODE_HOVER_CODE"]
+    },
+    {
+     "kind": "flags",
+     "name": "RuinCodeProblemFlags",
+     "type": "u32",
+     "in_c": false,
+     "constants": ["RUIN_CODE_PROBLEM_UNNECESSARY", "RUIN_CODE_PROBLEM_DEPRECATED"]
+    },
+    {
+     "kind": "flags",
+     "name": "RuinCodeAnswers",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_CODE_ANSWERS_HOVERS",
+      "RUIN_CODE_ANSWERS_DEFINITIONS",
+      "RUIN_CODE_ANSWERS_RENAMES",
+      "RUIN_CODE_ANSWERS_RENAME_PLACES"
+     ]
+    }
+   ]
+  },
+  {
    "name": "code_editor",
    "docs": "The code editor: a text with line numbers, several cursors and VS Code's keys, colored by VS Code's own grammars\nand themes.\n\nExperimental: only in a library built with the `code-editor` feature, and declared when\n`RUIN_FEATURE_CODE_EDITOR` is defined before this header is included. Its functions may change in any release.\n\nIn markup it's `<code-editor language=\"rust\">`, whose text is its value\n(`ruin_document_value` and\n`ruin_document_set_value`). Immediate mode has `ruin_ui_code_editor`. Both know the languages and themes of the\nVS Code extensions that the document was given: each is a folder with a `package.json` and the files it names.\n\n```c\nstatic bool read_file(RuinStr path, RuinString *text, void *data) {\n    // Opens `path`, which is from the extension's folder, `data`.\n    char *bytes = my_read((const char *)data, path);\n    if (!bytes) return false;\n    ruin_string_set(text, ruin_str(bytes));\n    free(bytes);\n    return true;\n}\n\nRuinCodeExtensions *extensions = ruin_code_extensions_new();\nruin_code_extensions_add(extensions, ruin_str(package_json), read_file, (void *)\"extensions/rust\");\nruin_document_set_code_extensions(doc, extensions);\nruin_code_extensions_free(extensions); // the document keeps what it was given\n\n// In a frame:\nRuinCodeOptions options = {0};\noptions.language = RUIN_STR(\"rust\");\nruin_ui_code_editor(ui, RUIN_STR(\"Source\"), source, options);\n```",
    "feature": "code-editor",
@@ -11822,7 +12286,7 @@
      "kind": "struct",
      "name": "RuinCodeOptions",
      "docs": "What a code editor edits and how it looks. All zero is plain text in colors that go with the page.",
-     "size": {"64": 56, "32": 32},
+     "size": {"64": 64, "32": 36},
      "align": {"64": 8, "32": 4},
      "fields": [
       {
@@ -11856,21 +12320,28 @@
        "docs": "What it suggests and when. With null that stays as it is: the words in the text and the language's snippets,\nunless `ruin_document_set_code_suggesting` said\notherwise."
       },
       {
+       "name": "answers",
+       "type": "u32",
+       "values": "RuinCodeAnswers",
+       "offset": {"64": 48, "32": 24},
+       "docs": "What the host answers about the text, such as where something is defined: `RUIN_CODE_ANSWERS_*` flags. With 0 that\nstays as it is: nothing, unless `ruin_document_set_code_answers`\nsaid otherwise."
+      },
+      {
        "name": "no_minimap",
        "type": "bool",
-       "offset": {"64": 48, "32": 24},
+       "offset": {"64": 52, "32": 28},
        "docs": "There's no minimap beside the text."
       },
       {
        "name": "no_sticky_scroll",
        "type": "bool",
-       "offset": {"64": 49, "32": 25},
+       "offset": {"64": 53, "32": 29},
        "docs": "None of the lines that hold what's on screen, such as its function's first line, stay at the top."
       },
       {
        "name": "sticky_lines",
        "type": "u32",
-       "offset": {"64": 52, "32": 28},
+       "offset": {"64": 56, "32": 32},
        "docs": "How many of those can stay there, 20 at most. 0 is as in VS Code, which has 5."
       }
      ]

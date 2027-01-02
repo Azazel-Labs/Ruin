@@ -1,6 +1,6 @@
 //! What a code editor is for, which each front end says the same way.
 
-use crate::code::Suggesting;
+use crate::code::{Answers, Suggesting};
 use crate::document::{Document, NodeId};
 
 /// What a code editor edits and how it looks: `CodeOptions::new("rust").theme("Default Dark Modern")`.
@@ -17,6 +17,9 @@ pub struct CodeOptions<'a> {
     /// What it suggests and when. With `None` that stays as the editor has it: the words in the text and the language's
     /// snippets, unless [`Editor::set_suggesting`](crate::code::Editor::set_suggesting) said otherwise.
     pub suggesting: Option<&'a Suggesting>,
+    /// What the app answers about the text, such as where something is defined. With `None` that stays as the editor has it:
+    /// nothing, unless [`Editor::set_answers`](crate::code::Editor::set_answers) said otherwise.
+    pub answers: Option<Answers>,
     /// Whether there's a minimap beside the text: all of it, tiny.
     pub minimap: Minimap,
     /// How many of the lines that hold what's on screen can stay at the top, such as its function's first line: 20 at most,
@@ -60,6 +63,14 @@ impl<'a> CodeOptions<'a> {
         }
     }
 
+    /// These options, with what the app answers about the text. It's told what's asked by [`Document::take_code_question`].
+    pub fn answers(self, answers: Answers) -> CodeOptions<'a> {
+        CodeOptions {
+            answers: Some(answers),
+            ..self
+        }
+    }
+
     /// These options, with a minimap or without.
     pub fn minimap(self, minimap: Minimap) -> CodeOptions<'a> {
         CodeOptions { minimap, ..self }
@@ -74,7 +85,7 @@ impl<'a> CodeOptions<'a> {
     }
 
     /// Has the `code-editor` element `node` go by them, as its `language`, `theme`, `readonly`, `minimap` and
-    /// `sticky-scroll` attributes and what its editor suggests.
+    /// `sticky-scroll` attributes and what its editor suggests and asks.
     pub fn apply(&self, doc: &mut Document, node: NodeId) {
         let named = |name: &'a str| (!name.is_empty()).then_some(name);
         doc.set_attr(node, "language", named(self.language));
@@ -83,10 +94,17 @@ impl<'a> CodeOptions<'a> {
         doc.set_attr(node, "minimap", (self.minimap == Minimap::Hidden).then_some("off"));
         let lines = self.sticky_lines.map(|lines| lines.to_string());
         doc.set_attr(node, "sticky-scroll", lines.as_deref());
-        if let (Some(suggesting), Some(editor)) = (self.suggesting, doc.code_editor_mut(node))
-            && editor.suggesting() != suggesting
-        {
+        if self.suggesting.is_none() && self.answers.is_none() {
+            return;
+        }
+        let Some(editor) = doc.code_editor_mut(node) else {
+            return;
+        };
+        if let Some(suggesting) = self.suggesting.filter(|&s| editor.suggesting() != s) {
             editor.set_suggesting(suggesting.clone());
+        }
+        if let Some(answers) = self.answers {
+            editor.set_answers(answers);
         }
     }
 }

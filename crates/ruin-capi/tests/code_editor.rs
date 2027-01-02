@@ -57,6 +57,7 @@ unsafe extern "C" fn build(ui: *mut RuinUi, data: *mut c_void) {
             theme: RuinStr::of("Loud"),
             read_only: state.read_only,
             suggesting: state.suggesting,
+            answers: 0,
             no_minimap: state.read_only,
             no_sticky_scroll: state.read_only,
             sticky_lines: 3,

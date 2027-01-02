@@ -106,6 +106,8 @@ enum Step {
     Drag(&'static str, f32, f32),
     Key(ruin::document::Key),
     ShiftKey(ruin::document::Key),
+    /// A key by its name on the web, for those that no control but a code editor has a use for.
+    Named(&'static str),
     Type(&'static str),
     /// Nothing, for this many frames.
     Wait(u32),
