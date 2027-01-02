@@ -247,6 +247,7 @@ fn a_network_link_is_heard_at_both_kinds_of_address() {
         return;
     }
     let mut host = TcpHost::network(0).unwrap();
+    assert!(host.is_open_to_others());
     let port = host.address().unwrap().port();
     let mut hears = |address: &str| {
         let mut link = TcpLink::connect(&format!("{address}:{port}")).unwrap();
@@ -266,10 +267,22 @@ fn a_network_link_is_heard_at_both_kinds_of_address() {
     }
 }
 
+/// What decides whether a device asks for a code, without listening to a network.
+#[test]
+fn only_this_devices_own_addresses_need_no_code() {
+    let here = |ip: &str| tcp::is_here(ip.parse().unwrap());
+    for ip in ["127.0.0.1", "127.8.0.1", "::1", "::ffff:127.0.0.1"] {
+        assert!(here(ip), "{ip}");
+    }
+    for ip in ["0.0.0.0", "::", "192.168.1.20", "::ffff:192.168.1.20"] {
+        assert!(!here(ip), "{ip}");
+    }
+}
+
 /// On a network the device shows a code, says nothing of its pages without it, and stops listening to guesses.
 #[test]
 fn a_network_link_takes_the_code_the_device_shows() {
-    let host = TcpHost::at("0.0.0.0:0".parse().unwrap()).unwrap();
+    let host = TcpHost::here(0).unwrap().pretend_open();
     let port = host.address().unwrap().port();
     let (device, viewer) = tcp(host, None);
     let code = device.code().unwrap().to_owned();

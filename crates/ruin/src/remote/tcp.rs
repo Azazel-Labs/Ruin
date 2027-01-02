@@ -96,6 +96,13 @@ impl TcpHost {
         })
     }
 
+    /// This one as if others could reach it, for a test: heard here alone, so that no firewall asks.
+    #[cfg(test)]
+    pub(super) fn pretend_open(mut self) -> TcpHost {
+        self.open_to_others = true;
+        self
+    }
+
     /// Where it listens.
     pub fn address(&self) -> io::Result<SocketAddr> {
         self.listener.local_addr()
@@ -129,7 +136,7 @@ fn listen(address: SocketAddr) -> io::Result<TcpListener> {
     Ok(listener)
 }
 
-fn is_here(ip: IpAddr) -> bool {
+pub(super) fn is_here(ip: IpAddr) -> bool {
     ip.to_canonical().is_loopback()
 }
 

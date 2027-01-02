@@ -28,6 +28,8 @@ mod gpu_time;
 mod help;
 mod inspect;
 #[cfg(test)]
+mod launch_tests;
+#[cfg(test)]
 mod level_editor_tests;
 #[cfg(test)]
 mod library_tests;

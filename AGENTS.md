@@ -116,6 +116,9 @@ resize, redraw); when you add a word like those, add it there.
   taken through the same clicks and keys, by the tests in `crates/ruin-capi/src/parity`. A new control or function goes
   in its list, with a reason for each way that lacks it. They fail until it does, and when the page, what a screen
   reader hears or a value differs. `RUIN_PARITY_WRITE=1 cargo test -p ruin-capi parity` writes design.md's table from it.
+- **Nothing listens until it's asked to, and a test listens at 127.0.0.1 alone.** On any other address, `0.0.0.0` too, Windows
+  asks about its firewall on the screen of whoever runs it, again for each new build. What only a network can show is
+  tested in CI (`a_network_link_is_heard_at_both_kinds_of_address`).
 - **Incremental paths match a fresh frame.** `ruin::document`'s tests apply changes to a live document and compare
   `Document::update`'s frame with `Document::frame`'s after each one; the GPU parity test does the same for
   patched instances. A new mutation, cache or in-place update gets the same kind of test.
