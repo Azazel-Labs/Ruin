@@ -3,6 +3,7 @@
 //! file, so escaped quotes in a host language survive without re-encoding it.
 use std::ops::Range;
 
+use ruin::document::EVENTS;
 use ruin::dom::markup::{binding_name, braces_start};
 
 use super::css::{Found, What};
@@ -93,8 +94,12 @@ impl Page<'_> {
                             continue;
                         }
                         let value = &self.text[a.value.clone()];
-                        is_one |= ["class:", "style:", "on:", "bind:"].iter().any(|k| attr.starts_with(k))
-                            && value.starts_with('{');
+                        // `on:click` is somebody else's: Ruin has no such event, and a component may.
+                        let ours = match attr.strip_prefix("on:") {
+                            Some(event) => EVENTS.contains(&event) || event.contains('-') || tag.contains('-'),
+                            None => ["class:", "style:", "bind:"].iter().any(|k| attr.starts_with(k)),
+                        };
+                        is_one |= ours && value.starts_with('{');
                         ranges.push(a.value.clone());
                     }
                 }

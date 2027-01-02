@@ -104,6 +104,19 @@ fn a_pages_own_braces_and_its_double_ones_stay() {
     assert_eq!(folder.upgrade(true).1, 0);
 }
 
+/// What looks like the blocks and attributes that were in single braces for a while, in a page that never had them.
+#[test]
+fn a_pages_own_else_and_attributes_are_text() {
+    let words = "<p>{{gold}} and {name}, or {else}</p>";
+    let other = r#"<button on:click="{go()}">{name}, or {else}</button>"#;
+    let folder = Folder::new("own-else", &[("a.html", words), ("b.html", other)]);
+    assert_eq!(folder.upgrade(true).1, 0);
+    assert_eq!(
+        (folder.read("a.html"), folder.read("b.html")),
+        (words.into(), other.into())
+    );
+}
+
 /// As pages were written between two releases.
 #[test]
 fn a_page_in_single_braces_gets_double_ones_once() {

@@ -78,7 +78,12 @@ impl Document {
             wanted.push(("font", src.to_string(), rule.source, rule.span));
         }
         for (what, name, source, span) in wanted {
-            if bound(&name) {
+            // One that waits for a value has a warning of its own.
+            #[cfg(feature = "bind")]
+            let waits = crate::bind::asks_for_a_value(&name);
+            #[cfg(not(feature = "bind"))]
+            let waits = bound(&name);
+            if waits {
                 continue;
             }
             let message = format!("the {what} `{name}` was never loaded, so the page is drawn without it");

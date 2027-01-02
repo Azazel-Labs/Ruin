@@ -480,12 +480,16 @@ impl Document {
     }
 
     /// Whether `node`'s `src` is no address yet but a binding, `{{item.icon}}`, whose value names the file once a model
-    /// gives it one. In a component's `<template>` it stays a binding.
+    /// gives it one. In a component's `<template>` it stays a binding. What waits with no model has a warning that says so,
+    /// [`unbound`](crate::bind::unbound); one written into the page as text, `data:`, is a file already.
     #[cfg(feature = "bind")]
     fn waits_for_value(&self, node: NodeId, src: &str) -> bool {
         let template = |n| self.tag_name(n) == Some("template");
         let mut around = std::iter::successors(Some(node), |&n| self.tree.node(n).parent());
-        lint::unheard::bound(src) && (!self.was_bound() || around.any(template))
+        lint::unheard::bound(src)
+            && !data_address::is_text(src)
+            && crate::bind::asks_for_a_value(src)
+            && (!self.was_bound() || around.any(template))
     }
 
     #[cfg(not(feature = "bind"))]

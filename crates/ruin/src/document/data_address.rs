@@ -45,6 +45,12 @@ pub(crate) fn is(address: &str) -> bool {
     after_scheme(address).is_some()
 }
 
+/// Whether `address` is a `data:` one with its file in it as text, which braces may be part of. In base64 they can't be.
+#[cfg(feature = "bind")]
+pub(crate) fn is_text(address: &str) -> bool {
+    after_scheme(address).is_some_and(|rest| rest.split_once(',').is_some_and(|(kind, _)| !is_base64(kind)))
+}
+
 /// `address` as a message names it: a `data:` address by its start.
 pub(crate) fn short(address: &str) -> Cow<'_, str> {
     const SHOWN: usize = 40;

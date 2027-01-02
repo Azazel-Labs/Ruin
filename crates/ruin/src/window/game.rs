@@ -19,7 +19,7 @@ use crate::window::{AppFrame, Options, open_page, run_page};
 ///
 /// #[derive(Bind)]
 /// struct Shop {
-///     gold: i32, // {gold}
+///     gold: i32, // {{gold}}
 /// }
 ///
 /// #[calls]
@@ -34,7 +34,8 @@ use crate::window::{AppFrame, Options, open_page, run_page};
 /// }
 /// ```
 ///
-/// A picture or Lottie file that the page names by a value, as in `src="{{item.icon}}"`, is read once it has one.
+/// A picture or Lottie file that the page names by a value, as in `src="{{item.icon}}"`, is read once it has one,
+/// from the page's folder or one in it.
 ///
 /// What's wrong between the two, such as a name in the page that `game` doesn't have, is printed. For a page that isn't a
 /// file, or a page to change by hand too, use [`run_app`](crate::window::run_app) with a [`PageOf`] of your own.

@@ -69,6 +69,61 @@ fn a_bound_picture_is_asked_for_once_it_has_an_address() {
     assert_eq!(doc.wanted_animations(), ["spin.json"]);
 }
 
+/// Braces that ask for no value are part of the address, in a page that no model is bound to.
+#[test]
+fn a_picture_with_braces_in_its_address_is_drawn() {
+    const RED: &str = "<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80'><style>rect{fill:red}</style><rect width='80' height='80'/></svg>";
+    const STYLE: &str = "<style>body{margin:0;background:white} img{display:block;width:80px;height:80px}</style>";
+    let red = |html: &str| {
+        let mut doc = open(&format!("{STYLE}{html}"));
+        doc.load_images_with(|_| Ok(RED.as_bytes().to_vec()));
+        assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+        // It's drawn either way.
+        assert_eq!(crate::bind::unbound(&doc).is_some(), html.contains("{{name}}"));
+        let frame = doc.frame(viewport());
+        let shot = doc.render(&frame, 1.0);
+        shot.pixels.chunks(4).filter(|p| p[..3] == [255, 0, 0]).count()
+    };
+    let written = [
+        "data:image/svg+xml,".to_owned() + RED,
+        "data:image/svg+xml,".to_owned() + &RED.replace("rect{fill:red}", "@media all{rect{fill:red}}"),
+        "data:image/svg+xml,".to_owned() + &RED.replace("<rect", "<rect id='{{name}}'"),
+    ];
+    for src in &written {
+        assert_eq!(red(&format!("<img src=\"{src}\">")), 6400, "{src}");
+    }
+    let named = [
+        "{3F2504E0-4F89-11D3-9A0C-0305E82C3301}.svg",
+        "icon{1}.svg",
+        "icon{{1}}.svg",
+        "{{a b}}.svg",
+    ];
+    for pair in named.chunks(2) {
+        let html = format!("<img src='{}'><img src='{}'>", pair[0], pair[1]);
+        assert_eq!(open(&html).wanted_images(), pair);
+        assert_eq!(red(&html), 12800, "{pair:?}");
+        let html = format!("<lottie src='{}'></lottie>", pair[0]);
+        assert_eq!(open(&html).wanted_animations(), pair[..1]);
+    }
+    // Without its file, it's said.
+    let doc = open("<img src='icon{{1}}.svg'>");
+    assert!(doc.lints().iter().any(|d| d.code == "file-not-loaded"));
+    // One that waits for a value is told of.
+    for src in [
+        "{{icon}}",
+        "icons/{{icon}}.svg",
+        "{{file(1)}}",
+        "data:image/png;base64,{{photo}}",
+    ] {
+        let doc = open(&format!("<img src='{src}'><lottie src='{src}'></lottie>"));
+        assert!(
+            doc.wanted_images().is_empty() && doc.wanted_animations().is_empty(),
+            "{src}"
+        );
+        assert!(crate::bind::unbound(&doc).is_some(), "{src}");
+    }
+}
+
 #[test]
 fn definitions_load_beside_the_page_on_disk_and_from_an_archive() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/binding/inventory.html");

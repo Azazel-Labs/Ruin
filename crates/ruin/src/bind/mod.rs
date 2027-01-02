@@ -53,7 +53,7 @@ pub use model::{
     Model, Outcome, Record, ToValue, Translation, TranslationArg, Use, Used, Value,
 };
 
-pub(crate) use model::leftover_lints;
+pub(crate) use model::{asks_for_a_value, leftover_lints};
 pub use unbound::unbound;
 
 #[doc(hidden)]

@@ -261,6 +261,51 @@ fn files_are_beside_the_page() {
     }
 }
 
+/// What's read once the page is open is in the page's folder.
+#[cfg(all(feature = "window", feature = "derive"))]
+#[test]
+fn what_is_read_later_is_in_the_pages_folder() {
+    let read = |page: &str, address: &str| {
+        let folder = beside(page, "-");
+        is_in(folder.trim_end_matches('-'), &beside(page, address))
+    };
+    for page in [
+        "p.html",
+        "ui/p.html",
+        "/home/me/ui/p.html",
+        r"C:\me\ui\p.html",
+        "//host/share/p.html",
+    ] {
+        for address in [
+            "a.png",
+            "icons/a.png",
+            "./a.png",
+            "icons/../a.png",
+            ".hidden.png",
+            r"icons\a.png",
+        ] {
+            assert!(read(page, address), "{address} from {page}");
+        }
+        for address in [
+            "../a.png",
+            "//other/share/a.png",
+            r"\\other\share\a.png",
+            r"icons\..\..\a.png",
+            r"..\a.png",
+            ".. /a.png",
+            "/etc/a.png",
+            "D:/a.png",
+            "D:a.png",
+            "a.png:b",
+            "file:///a.png",
+        ] {
+            assert!(!read(page, address), "{address} from {page}");
+        }
+    }
+    assert!(read("/home/me/ui/p.html", "/home/me/ui/a.png"));
+    assert!(read("ui/p.html", "../ui/a.png"));
+}
+
 /// A page opened from disk gets the pictures that its values name, and each that's missing is said once.
 #[cfg(all(feature = "window", feature = "derive"))]
 #[test]

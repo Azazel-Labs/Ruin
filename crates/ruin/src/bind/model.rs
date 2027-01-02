@@ -14,6 +14,7 @@ pub use blocks::{ComponentEvent, ComponentInfo, ComponentLibrary};
 pub use calls::{Answer, Argument, Function, Handler, Outcome};
 pub use data::{Data, find_row};
 pub(crate) use leftover::lints as leftover_lints;
+pub(crate) use markup::asks_for_a_value;
 pub use translation::{Translation, TranslationArg};
 
 use std::cell::{Cell, RefCell};

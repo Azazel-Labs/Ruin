@@ -57,6 +57,20 @@ impl<'a> Iterator for Fields<'a> {
     }
 }
 
+/// Whether `text` has a binding whose value isn't there until a model gives it one: `{{item.icon}}`, but not `{{1}}`, nor
+/// braces that are no expression.
+pub(crate) fn asks_for_a_value(text: &str) -> bool {
+    let sites = Cell::new(0);
+    let asks = |field: Field<'_>| {
+        let mut asks = false;
+        if let Ok(e) = expr::parse(field.body, &sites) {
+            expr::walk(&e, &mut |e| asks |= matches!(e, Expr::Name(..) | Expr::App { .. }));
+        }
+        asks
+    };
+    fields(text).map_while(Result::ok).filter(|f| f.raw.is_none()).any(asks)
+}
+
 /// The expression in the braces that open at `open`.
 fn expression(text: &str, open: usize) -> Result<Field<'_>, String> {
     let end = braces_end(text, open).ok_or_else(|| {

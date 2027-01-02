@@ -371,15 +371,32 @@ impl Later {
         Later(files)
     }
 
-    /// Reads those that edits named since the last time, and returns what's wrong with them.
+    /// Reads those that edits named since the last time, from the page's folder and those in it, and returns what's wrong
+    /// with them.
     pub(crate) fn load(&mut self, doc: &mut Document) -> Vec<Diagnostic> {
         if !std::mem::take(&mut doc.named_file) {
             return Vec::new();
         }
         let known = doc.parse_diagnostics.len();
-        self.0.load(doc, |path| std::fs::read(path).map_err(|e| e.to_string()));
+        let folder = beside(&self.0.page, "-").trim_end_matches('-').to_owned();
+        self.0.load(doc, |path| {
+            if !is_in(&folder, path) {
+                return Err("only files in the page's folder, or one in that, are read once the page is open".into());
+            }
+            std::fs::read(path).map_err(|e| e.to_string())
+        });
         doc.parse_diagnostics[known..].to_vec()
     }
+}
+
+/// Whether `path`, from [`beside`], is of a file in `folder` or a folder in it. `folder` ends with its `/`, if it has one.
+#[cfg(all(feature = "window", feature = "derive"))]
+fn is_in(folder: &str, path: &str) -> bool {
+    path.strip_prefix(folder).is_some_and(|rest| {
+        // Windows leaves out dots and spaces at the end of a name.
+        let plain = |part: &str| !part.trim_matches(['.', ' ']).is_empty();
+        !rest.contains(':') && rest.split(['/', '\\']).all(plain)
+    })
 }
 
 /// The path of the file that the page at `page` calls `address`.
