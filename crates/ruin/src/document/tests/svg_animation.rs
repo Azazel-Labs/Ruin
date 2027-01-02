@@ -395,6 +395,45 @@ fn svg_pattern_tiles_join_without_a_line_between_them() {
     }
 }
 
+/// Curves in the tiles of a big shape: all of it is drawn, with one color where tiles of one color are.
+#[test]
+fn svg_patterns_with_curves_fill_a_big_shape_to_its_end() {
+    let tile = r#"<rect width="40" height="20" fill="teal"/>
+        <path d="M0 10Q10 0 20 10T40 10" fill="none" stroke="teal" stroke-width="3"/>"#;
+    let wave = r#"<path d="M0 10Q10 0 20 10T40 10" fill="none" stroke="teal" stroke-width="3"/>"#;
+    let draw = |tile: &str, turn: f32, [w, h]: [f32; 2]| {
+        let svg = format!(
+            r##"<html><head><style>body {{ margin: 0; background: white }} svg {{ display: block }}</style></head><body>
+            <svg width="{w}" height="{h}"><pattern id="p" width="40" height="20" patternUnits="userSpaceOnUse"
+            patternTransform="rotate({turn})">{tile}</pattern><rect width="{w}" height="{h}" fill="url(#p)"/></svg>"##
+        );
+        let mut doc = Document::from_html("a.html", &svg);
+        let size = Viewport {
+            width: w,
+            height: h,
+            auto_height: false,
+        };
+        let frame = doc.frame(size);
+        doc.render(&frame, 2.0)
+    };
+    for turn in [0.0, -4.0] {
+        for size in [[1200.0, 36.0], [960.0, 100.0], [400.0, 300.0]] {
+            let image = draw(tile, turn, size);
+            let off = |p: &&[u8]| (0..3).any(|i| p[i].abs_diff([0, 128, 128][i]) > 2);
+            let other = image.pixels.chunks(4).filter(off).count();
+            assert_eq!(other, 0, "{size:?}, turned {turn}");
+        }
+        // The wave alone covers about as much of each of eight parts of the shape.
+        let image = draw(wave, turn, [1200.0, 36.0]);
+        let mut ink = [0u32; 8];
+        for (i, p) in image.pixels.chunks(4).enumerate() {
+            ink[i % 2400 / 300] += u32::from(255 - p[0]);
+        }
+        let (least, most) = (ink.iter().min().unwrap(), ink.iter().max().unwrap());
+        assert!(*least > most / 2, "turned {turn}: {ink:?}");
+    }
+}
+
 #[test]
 fn svg_patterns_resolve_their_tiles_and_contents_independently() {
     for (attrs, width, height) in [

@@ -3,6 +3,7 @@
 //! Keep the tiles as vectors so they follow the shape at any zoom on all renderers.
 
 mod joined;
+mod rings;
 
 use super::*;
 use joined::{Source, Tiles};
