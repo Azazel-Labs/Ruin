@@ -39,8 +39,8 @@ pub(crate) struct Skipping {
     /// Whether the host said how far it scrolled the page. A page as tall as its content is one it scrolls then; until
     /// it does, it draws all of it (into a picture, say), and only scroll containers in it leave anything out.
     pub(crate) paged: bool,
-    /// An element to scroll to once it's laid out: what it's in was left out when it was asked for.
-    pub(crate) reveal: Option<NodeId>,
+    /// What to scroll to once it's laid out: what it's in was left out when it was asked for, or something had changed.
+    pub(crate) reveal: Option<into_view::Reveal>,
 }
 
 impl Skipping {
@@ -402,8 +402,8 @@ impl Document {
                 keep(n);
             }
         }
-        if let Some(n) = self.skip.reveal {
-            keep(n);
+        if let Some(r) = &self.skip.reveal {
+            keep(r.node);
         }
         for (a, b) in self.selections.ends() {
             keep(a);
@@ -501,33 +501,13 @@ impl Document {
             .is_some_and(|(f, _)| f.styles.in_skipped(&self.tree, node))
     }
 
-    /// What to scroll to for `node`: itself, or, while it's in content left out, the box it's in that has a place, and
-    /// it once the next update has laid it out.
-    pub(crate) fn reveal_later(&mut self, node: NodeId) -> Option<NodeId> {
-        let (frame, _) = self.current.as_ref()?;
-        if !frame.styles.in_skipped(&self.tree, node) {
-            return Some(node);
-        }
-        self.skip.reveal = Some(node);
-        self.tree.ancestors(node).find(|&a| frame.layout.box_index(a).is_some())
-    }
-
-    /// Scrolls to what [`Document::scroll_into_view`] was asked for while what it's in was left out, and selects the
+    /// Scrolls to what [`Document::scroll_into_view`] was asked for before it was laid out as it is now, and selects the
     /// rest of a page selected whole, now that they're laid out. Returns whether anything changed.
     pub(crate) fn reveal_skipped(&mut self) -> bool {
         if self.selections.whole() && self.select_whole() {
             return true;
         }
-        let Some(n) = self.skip.reveal.take_if(|_| self.current.is_some()) else {
-            return false;
-        };
-        let had = self.scrolled.len();
-        if self.tree.get(n).is_some() {
-            self.scroll_into_view(n);
-        }
-        // One still left out (its content is `hidden` now) isn't waited for.
-        self.skip.reveal = None;
-        self.scrolled.len() > had
+        self.show_again()
     }
 }
 

@@ -6,10 +6,10 @@
 use crate::dom::{ElementState, NodeId, NodeKind, USERS};
 use crate::hash::SlimMap;
 use crate::layout::Rect;
-use crate::style::computed::{ComputedStyle, ContentVisibility, Display, Position, Visibility};
+use crate::style::computed::{ComputedStyle, ContentVisibility, Display, Visibility};
 use crate::{Change, Modifiers};
 
-use crate::document::{Document, TextRange};
+use crate::document::Document;
 
 /// One of the users a document tells apart, numbered from 1 up to 8. A page used by one person needs only
 /// [`User::FIRST`].
@@ -828,86 +828,6 @@ impl Document {
             self.pointer_in_field(user, n, x, y);
         }
         self.focused(user)
-    }
-
-    /// Scrolls the scroll containers element `node` is in, innermost first, as little as shows it in each (its
-    /// start, if it doesn't fit). Those outside a `position: fixed` box it's in (a popup's) are left alone: they
-    /// don't move it. Returns where it is then (once any `scroll-behavior: smooth` glide is over), as
-    /// [`Document::element_rect`] has it, for a host that scrolls the page to show it too.
-    pub fn scroll_into_view(&mut self, node: NodeId) -> Option<Rect> {
-        let node = self.reveal_later(node)?;
-        self.scroll_to_show(node, |doc| doc.element_rect(node))
-    }
-
-    /// [`Document::scroll_into_view`], of `range` of the page's text: the first line it's on, or the element it's in
-    /// while `content-visibility: auto` leaves it out. `None` when it isn't on the page.
-    pub fn scroll_text_into_view(&mut self, range: &TextRange) -> Option<Rect> {
-        let node = self.text_node_at(range.start)?;
-        if self.left_out(node) {
-            return self.scroll_into_view(self.tree.node(node).parent()?);
-        }
-        self.scroll_to_show(node, |doc| doc.text_rects(range).first().copied())
-    }
-
-    /// [`Document::scroll_into_view`], of what `place` finds the place of, in `node`.
-    fn scroll_to_show(&mut self, node: NodeId, place: impl Fn(&Document) -> Option<Rect>) -> Option<Rect> {
-        let mut rect = place(self)?;
-        let fixed = |doc: &Document, n: NodeId| {
-            doc.current
-                .as_ref()
-                .and_then(|(f, _)| f.styles.get(n))
-                .is_some_and(|s| s.position == Position::Fixed || s.overlay.is_on())
-        };
-        // How much further a scroll container still gliding will go.
-        let left = |doc: &Document, n: NodeId| {
-            let (to, at) = (doc.scroll_aim(n), doc.media.scroll_offset(n));
-            (to.0 - at.0, to.1 - at.1)
-        };
-        let mut owed = (0.0, 0.0);
-        let mut next = (!fixed(self, node)).then(|| self.tree.node(node).parent()).flatten();
-        while let Some(a) = next {
-            next = (!fixed(self, a)).then(|| self.tree.node(a).parent()).flatten();
-            if self.kept_scroll_range(a).is_none() {
-                continue;
-            }
-            let Some(mut view) = self
-                .current
-                .as_ref()
-                .and_then(|(f, _)| f.layout.box_of(a))
-                .map(|b| b.padding_box())
-            else {
-                continue;
-            };
-            // Where it'll be once `a` is where it's going.
-            let (mut lx, mut ly) = left(self, a);
-            rect.x -= lx;
-            rect.y -= ly;
-            for o in self.tree.ancestors(a) {
-                let (sx, sy) = self.media.scroll_offset(o);
-                view.x -= sx;
-                view.y -= sy;
-            }
-            // As little as shows it: its start when it's bigger than the view.
-            let by = |r0: f32, r1: f32, v0: f32, v1: f32| {
-                if r0 < v0 {
-                    r0 - v0
-                } else if r1 > v1 {
-                    (r1 - v1).min(r0 - v0)
-                } else {
-                    0.0
-                }
-            };
-            let dx = by(rect.x, rect.right(), view.x, view.right());
-            let dy = by(rect.y, rect.bottom(), view.y, view.bottom());
-            if (dx != 0.0 || dy != 0.0) && self.scroll_onward(a, (dx, dy)) {
-                (lx, ly) = left(self, a);
-                rect = place(self)?;
-                rect.x -= owed.0 + lx;
-                rect.y -= owed.1 + ly;
-            }
-            owed = (owed.0 + lx, owed.1 + ly);
-        }
-        Some(rect)
     }
 
     /// Handles a key of `user`'s going down: Tab moves their focus along the Tab order (back with `shift`), the

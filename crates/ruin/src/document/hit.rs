@@ -369,6 +369,7 @@ impl Document {
     /// Before the page's first update nothing is laid out: the offset is where the first frame has it, kept
     /// within its range then, for a list opened where it was left.
     pub fn scroll_to(&mut self, node: NodeId, offset: (f32, f32)) -> Change {
+        self.skip.reveal = None;
         if self.current.is_none() {
             if self.tree.element(node).is_none() {
                 return Change::Failed(self.why_not(node));
@@ -466,6 +467,7 @@ impl Document {
     /// `scroll-snap-stop: always` one is on the way. One still gliding (`scroll-behavior: smooth`) goes on from
     /// where it was going.
     pub fn scroll_by(&mut self, node: NodeId, delta: (f32, f32)) -> bool {
+        self.skip.reveal = None;
         let from = self.scroll_heading(node);
         let moved = self.scroll_onward(node, delta);
         self.note_scrolled(node, from);

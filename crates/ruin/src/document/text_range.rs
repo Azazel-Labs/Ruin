@@ -725,9 +725,23 @@ impl Document {
             return Vec::new();
         };
         let mut out = Vec::new();
-        for (i, r) in Placer::new(&self.tree, &frame.layout, &frame.styles).place(range) {
+        for (i, r) in self.text_places(range) {
             let t = &frame.layout.texts[i];
             let at = self.text_rect(t);
+            out.push(Rect::new(r.x + at.x - t.rect.x, r.y + at.y - t.rect.y, r.w, r.h));
+        }
+        out
+    }
+
+    /// The texts `range` is in and where in each of them, a rectangle for each line, as laid out: before scrolling and
+    /// transforms.
+    pub(crate) fn text_places(&self, range: &TextRange) -> Vec<(usize, Rect)> {
+        let Some((frame, _)) = self.current.as_ref() else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for (i, r) in Placer::new(&self.tree, &frame.layout, &frame.styles).place(range) {
+            let t = &frame.layout.texts[i];
             let lines = &t.paragraph.lines;
             let first = lines.partition_point(|l| l.range.end <= r.start);
             for line in lines[first..].iter().take_while(|l| l.range.start < r.end) {
@@ -745,7 +759,7 @@ impl Document {
                 }
                 if x0 < x1 {
                     let r = t.rect_to_page(Rect::new(x0, line.top + up, x1 - x0, line.height + down - up));
-                    out.push(Rect::new(at.x + r.x, at.y + r.y, r.w, r.h));
+                    out.push((i, Rect::new(t.rect.x + r.x, t.rect.y + r.y, r.w, r.h)));
                 }
             }
         }

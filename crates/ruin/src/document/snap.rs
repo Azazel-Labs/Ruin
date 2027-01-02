@@ -255,6 +255,24 @@ impl Document {
         let from = self.scroll_aim(node);
         let end = (end.0.clamp(0.0, w), end.1.clamp(0.0, h));
         let to = self.snap_end(node, from, end, intent).unwrap_or(end);
+        self.send_scroll(node, to)
+    }
+
+    /// Scrolls scroll container `node` on to `end`, as from `from` rather than from where it is.
+    pub(super) fn scroll_onward_from(&mut self, node: NodeId, from: (f32, f32), end: (f32, f32)) {
+        let Some((w, h)) = self.kept_scroll_range(node) else {
+            return;
+        };
+        let end = (end.0.clamp(0.0, w), end.1.clamp(0.0, h));
+        let to = self.snap_end(node, from, end, Intent::Onward).unwrap_or(end);
+        if to != self.scroll_aim(node) {
+            self.send_scroll(node, to);
+        }
+    }
+
+    /// Scrolls scroll container `node` to `to`, a place in its range: at once, or gliding there with `scroll-behavior:
+    /// smooth`. Returns whether it moved, or will.
+    pub(super) fn send_scroll(&mut self, node: NodeId, to: (f32, f32)) -> bool {
         if self.scrolls_smoothly(node) {
             // One already on its way there or elsewhere goes on from the speed it has.
             let v = self.input.snapping.glide(node).map_or([0.0; 2], |g| g.v);

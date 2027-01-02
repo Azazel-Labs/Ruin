@@ -3472,9 +3472,8 @@ differences, not a claim of complete browser compatibility. The
   root does nothing yet, nor does `scroll-behavior`. Keys, a scrollbar's page, `scroll_by` and `scroll_to` jump to
   their snap position unless `scroll-behavior` is `smooth` (browsers glide for keys either way), and a wheel snaps
   0.1s after it stops. A touch that reaches an end stops there: no rubber band or glow. A layout that moves
-  the items doesn't snap it again until it's next scrolled, and focus scrolling (`scroll_into_view`) snaps after it
-  shows the element rather than taking `scroll-padding` and `scroll-margin` into its view. `block` and `inline` are
-  `y` and `x`, the horizontal writing mode's.
+  the items doesn't snap it again until it's next scrolled. `block` and `inline` are `y` and `x`, the horizontal
+  writing mode's.
 - **Scroll-driven animations:** the page's own scrolling is the host's, so `scroll(root)` (and `scroll()` with no
   scroll container around the element) follows the root element only when it's a scroll container itself, and is
   inactive otherwise, as root snapping is. Scroll offsets run from the scroll container's top left in every

@@ -10,6 +10,57 @@ use crate::style::transform3d as t3;
 
 use crate::document::{Document, TextRange};
 
+/// The corners of a rectangle as it's taken from a box's own coordinates out to the page.
+pub(super) struct Corners([[f32; 2]; 4]);
+
+impl Corners {
+    pub(super) fn of(rect: Rect) -> Corners {
+        let (x0, y0, x1, y1) = (rect.x, rect.y, rect.right(), rect.bottom());
+        Corners([[x0, y0], [x1, y0], [x0, y1], [x1, y1]])
+    }
+
+    pub(super) fn shift(&mut self, x: f32, y: f32) {
+        for c in &mut self.0 {
+            c[0] += x;
+            c[1] += y;
+        }
+    }
+
+    /// Takes them out of a box drawn as `placed` has it. Returns false, and leaves them, where nothing of it shows.
+    pub(super) fn go_through(&mut self, placed: &Placement) -> bool {
+        match placed {
+            Placement::Flat(t) => {
+                for c in &mut self.0 {
+                    *c = crate::paint::vector::apply(t, *c);
+                }
+            }
+            // Seen in perspective, the box around what its corners come to.
+            p => {
+                let Some([x0, y0, x1, y1]) = p.bounds(self.edges()) else {
+                    return false;
+                };
+                self.0 = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]];
+            }
+        }
+        true
+    }
+
+    /// The box around them.
+    pub(super) fn bounds(&self) -> Rect {
+        let [x0, y0, x1, y1] = self.edges();
+        Rect::new(x0, y0, x1 - x0, y1 - y0)
+    }
+
+    fn edges(&self) -> [f32; 4] {
+        let [mut x0, mut y0] = self.0[0];
+        let [mut x1, mut y1] = self.0[0];
+        for [x, y] in self.0 {
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+        }
+        [x0, y0, x1, y1]
+    }
+}
+
 impl Document {
     /// Where element `node` is drawn in the live frame, in page pixels: its border box, or for an inline
     /// element, what its text covers. The scroll containers it's drawn in move it, and so do those an anchored box
@@ -87,7 +138,7 @@ impl Document {
 
     /// The svg that draws `node`, a shape or a group of them in it, and the box around what `node` draws, laid out
     /// with the svg's box.
-    fn shapes_rect(&self, node: NodeId) -> Option<(NodeId, Rect)> {
+    pub(super) fn shapes_rect(&self, node: NodeId) -> Option<(NodeId, Rect)> {
         let (frame, index) = self.current.as_ref()?;
         let (svg, i) = self
             .tree
@@ -112,46 +163,21 @@ impl Document {
 
     fn drawn_through(&self, node: NodeId, rect: Rect, own: bool) -> Option<Rect> {
         let (frame, _) = self.current.as_ref()?;
-        let mut corners = [
-            [rect.x, rect.y],
-            [rect.right(), rect.y],
-            [rect.x, rect.bottom()],
-            [rect.right(), rect.bottom()],
-        ];
+        let mut at = Corners::of(rect);
         // From the element out, as hit testing goes in: each box's transform maps its own coordinates to its
         // holder's content, which its holder's scroll moves.
         for (a, placement) in self.placements(&frame.layout, node) {
             if a != node {
                 let (sx, sy) = self.media.scroll_offset(a);
-                for c in &mut corners {
-                    c[0] -= sx;
-                    c[1] -= sy;
-                }
+                at.shift(-sx, -sy);
             }
-            match placement.filter(|_| own || a != node) {
-                Some(Placement::Flat(t)) => {
-                    for c in &mut corners {
-                        *c = crate::paint::vector::apply(&t, *c);
-                    }
-                }
-                // Seen in perspective, the box around what its corners come to.
-                Some(p) => {
-                    let (mut x0, mut y0, mut x1, mut y1) =
-                        (f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
-                    for [x, y] in corners {
-                        (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
-                    }
-                    let [x0, y0, x1, y1] = p.bounds([x0, y0, x1, y1])?;
-                    corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]];
-                }
-                None => {}
+            if let Some(p) = placement.filter(|_| own || a != node)
+                && !at.go_through(&p)
+            {
+                return None;
             }
         }
-        let (mut x0, mut y0, mut x1, mut y1) = (f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
-        for [x, y] in corners {
-            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
-        }
-        Some(Rect::new(x0, y0, x1 - x0, y1 - y0))
+        Some(at.bounds())
     }
 
     /// How much of the page shows what's in element `node`: `page`, cut to each box that clips it, itself among them.
@@ -229,7 +255,7 @@ impl Document {
     /// [`Document::holders`] with how each is drawn ([`ruin::paint::placement_now`]). A plane of a 3D scene is
     /// drawn through its own transform and those of the planes holding it, up to the box starting the scene: it
     /// stands for them all, and they're passed over.
-    fn placements<'a>(
+    pub(super) fn placements<'a>(
         &'a self,
         layout: &'a LayoutResult,
         node: NodeId,
@@ -283,7 +309,7 @@ impl Document {
     }
 
     /// Element `node`'s box (or its text's) as laid out, before scrolling and transforms.
-    fn laid_out_rect(&self, node: NodeId) -> Option<Rect> {
+    pub(super) fn laid_out_rect(&self, node: NodeId) -> Option<Rect> {
         let (frame, _) = self.current.as_ref()?;
         let layout = &frame.layout;
         let own = layout.box_index(node);

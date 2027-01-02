@@ -95,6 +95,7 @@ mod individual_transforms;
 mod inline_edges;
 mod inline_opacity;
 mod inline_style;
+mod into_view;
 mod keyframe_easing;
 mod language;
 mod layers;

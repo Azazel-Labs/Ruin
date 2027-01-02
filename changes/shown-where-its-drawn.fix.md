@@ -1,0 +1,1 @@
+Scrolling to an element shows it where it's drawn: a transform on it or around it counts, and so do its `scroll-margin` and the scroll container's `scroll-padding`, which only snapping used. Styles changed just before count too, such as a `:focus` rule's, and in a dialog or another fixed box it's the same however far the page behind is scrolled.

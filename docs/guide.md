@@ -581,7 +581,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `scroll-snap-stop`, `scroll-padding` and `scroll-margin`, with their longhands and logical forms) makes a scroll
   container come to rest where its items line up: a key, a scrollbar's page, `scroll_by` and `scroll_to` land on
   one at once, a wheel or a touchpad snaps once it's been still a moment, a fling glides to the one it would
-  have reached, and a dropped thumb snaps where it's let go. With `scroll-behavior: smooth`, keys, a scrollbar's
+  have reached, and a dropped thumb snaps where it's let go. `scroll-padding` and `scroll-margin` also
+  say how much room is left around an element that's scrolled into view, by the focus or `scroll_into_view`. With `scroll-behavior: smooth`, keys, a scrollbar's
   page, the focus, `scroll_by` and `scroll_to` glide there instead, one after another adding up. A touch scrolls
   the box under it that scrolls the way it moves, keeps to one axis unless it's slanted, flings on when it's let
   go moving (a second flick adds to the first) and holds what it lands on while that's still going. A scroll the

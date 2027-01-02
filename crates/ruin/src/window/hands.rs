@@ -160,14 +160,7 @@ impl Page {
             }
             KeyOutcome::Focused(n) => {
                 // The page scrolls as little as shows it.
-                let h = self.height();
-                if let Some(r) = self.doc.element_rect(n) {
-                    if r.y < self.scroll {
-                        self.scroll = r.y;
-                    } else if r.bottom() > self.scroll + h {
-                        self.scroll = (r.bottom() - h).min(r.y);
-                    }
-                }
+                self.scroll = self.doc.page_scroll_to_show(n, self.scroll, self.height());
                 self.scrolled();
             }
             _ => {}
