@@ -67,14 +67,14 @@ jobs:
     if: needs.step.outputs.tag != ''
     permissions:
       contents: write
+      actions: write
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.step.outputs.tag }}
     secrets:
       CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
-  # What each release starts: its speed goes into the history, the playground says its version, and what waited on main
-  # while it was under way begins its own way.
+  # Start the benchmarks and the next step now. Release dispatches Pages once crates.io has the new version.
   after:
     needs: step
     if: needs.step.outputs.tag != ''
@@ -89,5 +89,4 @@ jobs:
           TAG: ${{ needs.step.outputs.tag }}
         run: |
           gh workflow run bench.yml --ref main -f ref="$TAG" -f store=true
-          gh workflow run pages.yml --ref main
           gh workflow run gauntlet.yml --ref main

@@ -125,6 +125,20 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: python3 scripts/publish.py
 
+  # A Pages build reads the crates.io index. Starting it when the tag is made can publish the previous release's docs.
+  pages:
+    needs: crates
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: gh workflow run pages.yml --ref main -f published="$TAG"
+
   # What crates.io hands out now, installed and used as the README says (scripts/careful/first_use.py).
   arrived:
     needs: crates

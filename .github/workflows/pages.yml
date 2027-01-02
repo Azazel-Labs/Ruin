@@ -27,6 +27,11 @@ name: Pages
 # scripts/hopper.py starts it whenever main has moved. On another branch it does all but publish, to try a change to it.
 on:
   workflow_dispatch:
+    inputs:
+      published:
+        description: Release tag to wait for in the crates.io index
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -372,7 +377,9 @@ jobs:
           python3 scripts/llms.py --site site
       # Every doc that docs/README.md lists, as a page at docs/, with its text from the newest release on crates.io and its look from here.
       - name: Add the docs
-        run: python3 scripts/site_docs.py site
+        env:
+          PUBLISHED: ${{ inputs.published }}
+        run: python3 scripts/site_docs.py site --published "$PUBLISHED"
       # How a hovered button is drawn, at docs/hover/: a page of its own, whose words open into the details behind them.
       - name: Add the page about a hover
         run: mkdir -p site/docs/hover && cp docs/hover/index.html site/docs/hover/index.html

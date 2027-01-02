@@ -1,6 +1,7 @@
 """Tests of scripts/site_docs.py: that every doc can be a page of the site, before a release has it."""
 import html, json, posixpath, re, tempfile, unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import site_docs
 from site_markdown import Markdown, Wrong, subjects, whole
@@ -103,6 +104,22 @@ class SiteDocs(unittest.TestCase):
     def test_the_newest_release(self):
         lines = [("0.9.0", False), ("0.10.1", False), ("0.10.2", True), ("0.11.0-rc.1", False)]
         self.assertEqual(site_docs.newest("\n".join(json.dumps({"vers": v, "yanked": y}) for v, y in lines)), "0.10.1")
+
+    @patch("site_docs.time.sleep")
+    @patch("site_docs.fetch.fetch")
+    def test_release_waits_for_the_index(self, fetch, sleep):
+        old = b'{"vers":"0.9.0","yanked":false}'
+        both = old + b'\n{"vers":"0.10.0","yanked":false}'
+        fetch.side_effect = [old, both, both, old]
+        self.assertEqual(site_docs.newest(site_docs.published_index("v0.10.0")), "0.10.0")
+        # Publishing a patch for an older release must not move the site backwards.
+        self.assertEqual(site_docs.newest(site_docs.published_index("v0.9.0")), "0.10.0")
+        self.assertEqual(site_docs.newest(site_docs.published_index("")), "0.9.0")
+        sleep.assert_called_once()
+        fetch.side_effect = None
+        fetch.return_value = old
+        with self.assertRaisesRegex(SystemExit, "still lacks v0.10.0"):
+            site_docs.published_index("v0.10.0")
 
 
 if __name__ == "__main__":

@@ -23,6 +23,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import fetch
@@ -339,6 +340,17 @@ def newest(lines):
     return max(out, key=lambda v: [int(n) for n in v.split(".")])
 
 
+def published_index(tag):
+    """A release's tag can reach GitHub before its crates reach the index served to this runner."""
+    for wait in (*fetch.WAITS, None):
+        lines = fetch.fetch(INDEX, "ruin-site-docs").decode().strip()
+        if not tag or any("v" + json.loads(line)["vers"] == tag for line in lines.splitlines()):
+            return lines
+        if wait is None:
+            sys.exit(f"The crates.io index still lacks {tag}. Run Pages again when it arrives.")
+        time.sleep(wait)
+
+
 def git(*args):
     return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True)
 
@@ -367,13 +379,14 @@ def build(site, tag, read, exists):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("site", type=Path, help="the folder Pages is about to publish")
+    parser.add_argument("--published", default="", help="wait for this tag to appear in the crates.io index")
     parser.add_argument("--newest", action="store_true", help="the docs as they're here, rather than the newest release's")
     args = parser.parse_args()
     if args.newest:
         tag = "main"
         read, exists = lambda path: (ROOT / path).read_bytes(), lambda path: (ROOT / path).exists()
     else:
-        tag = "v" + newest(fetch.fetch(INDEX, "ruin-site-docs").decode().strip())
+        tag = "v" + newest(published_index(args.published))
         listed = git("ls-tree", "-r", "-t", "--name-only", f"refs/tags/{tag}")
         if listed.returncode:
             sys.exit(f"crates.io has Ruin {tag[1:]}, and there's no {tag} here: git fetch --tags")
