@@ -524,21 +524,46 @@ impl Shared {
     }
 }
 
-/// A call an element's `on:EVENT` makes.
+/// One thing an element's `on:EVENT` does.
 pub(super) struct Calls {
     pub event: Rc<str>,
-    pub handler: Rc<str>,
+    pub does: Does,
+    /// What a handler is given, or the one new value.
     pub args: Vec<Expr>,
 }
 
+pub(super) enum Does {
+    Call(Rc<str>),
+    /// Gives a component's own value another: see [`Place::Own`].
+    Set(u32, u32),
+}
+
 impl Calls {
+    /// Does it, for the element `env` is at. `rows` are the lists' rows that's in.
+    pub fn run(&self, doc: &Document, env: &Env<'_>, rows: &[InRow<'_>]) {
+        let mut args = self.arguments(env);
+        match &self.does {
+            Does::Call(handler) => {
+                env.shared.origins.replace(self.origins(rows));
+                env.shared.handle(doc, handler, &args, env.node);
+                env.shared.origins.borrow_mut().clear();
+            }
+            Does::Set(id, at) => {
+                if let Some(var) = env.own(*id, *at) {
+                    var.set(args.pop().unwrap_or_default());
+                }
+                env.shared.keep_problems(doc);
+            }
+        }
+    }
+
     /// The arguments, as `env` has their values now.
-    pub fn arguments(&self, env: &Env<'_>) -> Vec<Data> {
+    fn arguments(&self, env: &Env<'_>) -> Vec<Data> {
         self.args.iter().map(|a| super::expr::argument(a, env)).collect()
     }
 
     /// Where each argument is from, in the list and the row that the call is in.
-    pub fn origins(&self, rows: &[InRow<'_>]) -> Vec<Option<Origin>> {
+    fn origins(&self, rows: &[InRow<'_>]) -> Vec<Option<Origin>> {
         origins(&self.args, |depth| rows.iter().rev().nth(depth).copied())
     }
 }
@@ -555,7 +580,7 @@ fn origins<'a>(args: &[Expr], row_at: impl Fn(usize) -> Option<InRow<'a>>) -> Ve
             (Place::Index(depth), _) => (depth, Part::Row),
             (Place::Item(depth), None) => (depth, Part::Item),
             (Place::Item(depth), Some(f)) => (depth, Part::Field(f.into())),
-            (Place::Nowhere, _) => return None,
+            (Place::Nowhere | Place::Own(..), _) => return None,
             (Place::Model(_) | Place::Optional(_), f) => {
                 let (name, part) = ((**name).into(), Part::Value(f.unwrap_or_default().into()));
                 return Some(Origin {

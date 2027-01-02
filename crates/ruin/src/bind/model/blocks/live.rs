@@ -28,6 +28,7 @@ impl Region {
             original,
             program,
             events,
+            own,
         } = self;
         for n in original {
             _ = doc.remove(n);
@@ -37,7 +38,7 @@ impl Region {
         let frontend = mounted.is_some();
         let live = mounted.unwrap_or_default();
         let mut previous = HashSet::new();
-        let (plan, view, shared) = (program.clone(), live.clone(), model.shared.clone());
+        let (plan, view, shared, starts) = (program.clone(), live.clone(), model.shared.clone(), own.clone());
         let b = binds.add_of(
             doc,
             game,
@@ -52,13 +53,20 @@ impl Region {
                     node: parent,
                     host: parent,
                     item: None,
+                    own: None,
                     memos: &memos,
                     game,
                 };
                 if frontend {
                     shared.missing_fields.borrow_mut().clear();
                 }
-                view.borrow_mut().update(&plan, doc, buf, &env, &mut after);
+                let mut view = view.borrow_mut();
+                let kept = starts.as_ref().map(|own| view.keep(own, &env));
+                let env = Env {
+                    own: kept.as_ref(),
+                    ..env
+                };
+                view.update(&plan, doc, buf, &env, &mut after);
                 if !frontend && (!previous.is_empty() || !shared.missing_fields.borrow().is_empty()) {
                     let missing = shared.missing_fields.take();
                     if missing != previous {
@@ -71,14 +79,17 @@ impl Region {
             }),
         );
         for event in events {
-            let (plan, view, model) = (program.clone(), live.clone(), model.clone());
+            let (plan, view, model, starts) = (program.clone(), live.clone(), model.clone(), own.clone());
             binds.add_listener(event.clone(), b, move |doc, node, game| {
                 let memos = Memos::default();
+                let view = view.borrow();
+                let kept = view.kept(starts.as_deref(), None);
                 let env = Env {
                     shared: &model.shared,
                     node,
                     host: parent,
                     item: None,
+                    own: kept.as_ref(),
                     memos: &memos,
                     game,
                 };
@@ -87,7 +98,7 @@ impl Region {
                     model: &model,
                     event: &event,
                 };
-                view.borrow().dispatch(&plan, &hit, &env, &mut vec![]);
+                view.dispatch(&plan, &hit, &env, &mut vec![]);
                 if !frontend && !model.shared.missing_fields.borrow().is_empty() {
                     let missing = model.shared.missing_fields.take();
                     model.shared.report_fields(doc, missing.iter());
@@ -107,6 +118,8 @@ struct Hit<'a> {
 #[derive(Default)]
 pub(super) struct Fragment {
     parts: Vec<Live>,
+    /// The component's own values, when these are its template's.
+    pub(super) own: Option<Rc<[Var<Data>]>>,
 }
 
 enum Live {
@@ -221,9 +234,11 @@ impl Fragment {
                         move_after(doc, *node, env.node, *after);
                     }
                     *after = Some(*node);
+                    let kept = spec.own.as_ref().map(|own| children.keep(own, env));
                     let here = Env {
                         node: *node,
                         host: if spec.component { *node } else { env.host },
+                        own: kept.as_ref().or(env.own),
                         memos,
                         ..*env
                     };
@@ -335,8 +350,10 @@ impl Fragment {
             match (part, state) {
                 (Part::Node(spec), Live::Node(n, body, _)) => {
                     if *n != env.node {
+                        let kept = body.kept(spec.own.as_deref(), env.own);
                         let here = Env {
                             host: if spec.component { *n } else { env.host },
+                            own: kept.as_ref().or(env.own),
                             ..*env
                         };
                         if body.dispatch(&spec.children, hit, &here, origin) {
@@ -347,19 +364,19 @@ impl Fragment {
                     // Handlers see the new value regardless of attribute order.
                     if hit.event == "edited" {
                         for op in &spec.ops {
+                            if env.write_own(op, hit.doc) {
+                                continue;
+                            }
                             if let Some((_, mut write)) = hit.model.writer(op) {
                                 write(hit.doc, *n);
                             }
                         }
                     }
                     for op in &spec.ops {
-                        if let Op::On(call) = op
-                            && &*call.event == hit.event
+                        if let Op::On(calls) = op
+                            && &*calls[0].event == hit.event
                         {
-                            let args = call.arguments(env);
-                            env.shared.origins.replace(call.origins(origin));
-                            env.shared.handle(hit.doc, &call.handler, &args, *n);
-                            env.shared.origins.borrow_mut().clear();
+                            calls.iter().for_each(|c| c.run(hit.doc, env, origin));
                         }
                     }
                     return true;

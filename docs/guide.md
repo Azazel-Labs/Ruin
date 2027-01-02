@@ -427,7 +427,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   A missing required input or field warns at the call and leaves the other controls working.
   Write `{player.name ?? 'Guest'}` to make the field optional.
   A component with an editable input can [write a field back](binding.md#editing-a-component-input)
-  through `bind:value="{settings.volume}"`.
+  through `bind:value="{settings.volume}"`, and can have
+  [values of its own](binding.md#a-components-own-values) with `state="open: false"`.
   Editors and front ends can [inspect these names before mounting](front-ends.md#inspecting-components-before-mounting).
   Load [external component files](binding.md#external-component-files) with `<link rel="components" href="cards.html">`.
 - **Selectors:** type, class, id, universal and attribute selectors, compounds, descendant, child and sibling (`+`, `~`) combinators,

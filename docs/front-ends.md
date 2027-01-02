@@ -147,6 +147,10 @@ ui.close(doc);
   immediately after delivering events. For each `(host, name, value)` with a binding, update the caller's
   state before running its handlers. The next build supplies that state back to the template.
 
+- A template's own values (`state="open: false"`) live with the host, and need nothing from you. What an event changes
+  of them shows at the host's next `show`. If you don't build after every batch of events, call
+  `library.flush(doc)` after `take_events`.
+
 If part of the same page is written in HTML, `library.bind(&model, &mut binds, doc, html_root)`
 gives that subtree the same definitions. Keep its root separate from the definitions and your own
 front end's root.

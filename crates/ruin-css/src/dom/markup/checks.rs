@@ -67,6 +67,12 @@ pub fn is_known_attribute(name: &str) -> bool {
         || name.starts_with("on")
 }
 
+/// Whether `name` is one Ruin knows on a `<tag>`.
+#[doc(hidden)]
+pub fn is_known_on(name: &str, tag: &str) -> bool {
+    is_known_attribute(name) || (name == "state" && tag == "template")
+}
+
 /// The warning for an attribute named `name`, which isn't one Ruin knows, on a `<tag>`.
 #[doc(hidden)]
 pub fn unknown_attribute(name: &str, tag: &str) -> Problem {

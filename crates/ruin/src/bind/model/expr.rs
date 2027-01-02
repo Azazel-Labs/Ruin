@@ -94,6 +94,8 @@ pub(crate) enum Place {
     Index(usize),
     /// An input the component wasn't given.
     Nowhere,
+    /// A component's own value: which component, and which of its template's `state`.
+    Own(u32, u32),
 }
 
 impl Deref for Name {
@@ -149,18 +151,59 @@ impl fmt::Display for ParseError {
 
 /// Parses an expression. `sites` counts the calls of the app's functions, to number them.
 pub(crate) fn parse(src: &str, sites: &Cell<u32>) -> Result<Expr, ParseError> {
-    let mut p = Parser {
-        src,
-        pos: 0,
-        depth: 0,
-        sites,
-    };
+    let mut p = Parser::new(src, sites);
     let e = p.ternary()?;
     p.space();
     if p.pos < src.len() {
         return Err(p.error(format!("`{}` after the expression", &src[p.pos..])));
     }
     Ok(e)
+}
+
+/// One of the things a handler does.
+pub(crate) enum Step {
+    Call(Expr),
+    /// `open = !open`
+    Set(String, Expr),
+}
+
+/// Parses what a handler does, in its order: `open = false; buy(item.id)`.
+pub(crate) fn steps(src: &str, sites: &Cell<u32>) -> Result<Vec<Step>, ParseError> {
+    let mut p = Parser::new(src, sites);
+    let mut steps = Vec::new();
+    loop {
+        steps.push(match p.target() {
+            Some(name) => Step::Set(name, p.ternary()?),
+            None => Step::Call(p.ternary()?),
+        });
+        let more = p.eat(";");
+        p.space();
+        if p.pos == src.len() {
+            return Ok(steps);
+        }
+        if !more {
+            return Err(p.error(format!("`{}` after the expression", &src[p.pos..])));
+        }
+    }
+}
+
+/// Parses a template's `state`, the names of its own values and what each starts as: `open: false, count: first`.
+/// One with nothing after it starts with no value.
+pub(crate) fn state(src: &str, sites: &Cell<u32>) -> Result<Vec<(String, Option<Expr>)>, ParseError> {
+    let mut p = Parser::new(src, sites);
+    let mut values = Vec::new();
+    loop {
+        let name = p.name()?;
+        let start = if p.eat(":") { Some(p.ternary()?) } else { None };
+        values.push((name, start));
+        p.space();
+        if p.pos == src.len() {
+            return Ok(values);
+        }
+        if !p.eat(",") {
+            return Err(p.error("write `name: value`, with a comma between two".into()));
+        }
+    }
 }
 
 /// A text made of pieces, `x + 'px ' + y + 'px'`: the text around its values, one more than there are values, and
@@ -202,7 +245,16 @@ struct Parser<'a> {
 /// Objects and lists in one another, at most: each takes a few functions' room on the stack.
 const DEEPEST: usize = 64;
 
-impl Parser<'_> {
+impl<'a> Parser<'a> {
+    fn new(src: &'a str, sites: &'a Cell<u32>) -> Self {
+        Parser {
+            src,
+            pos: 0,
+            depth: 0,
+            sites,
+        }
+    }
+
     fn error(&self, message: String) -> ParseError {
         ParseError { message, at: self.pos }
     }
@@ -221,6 +273,19 @@ impl Parser<'_> {
         } else {
             false
         }
+    }
+
+    /// The name before a `=`, when that's what is next.
+    fn target(&mut self) -> Option<String> {
+        let start = self.pos;
+        if let Ok(name) = self.name()
+            && self.eat("=")
+            && !self.src[self.pos..].starts_with('=')
+        {
+            return Some(name);
+        }
+        self.pos = start;
+        None
     }
 
     fn ternary(&mut self) -> Result<Expr, ParseError> {

@@ -4,7 +4,7 @@ use super::*;
 
 #[derive(Clone)]
 pub(in crate::bind::model) struct Input {
-    value: Expr,
+    pub(super) value: Expr,
     read: Rc<Cell<bool>>,
     /// It was written as an attribute, whose name is lowercase whatever it was written as.
     attribute: bool,
@@ -12,7 +12,7 @@ pub(in crate::bind::model) struct Input {
 
 /// The input of `props` that a template reads as `name`: `{showHealth}` is the attribute `showHealth`, which is
 /// `showhealth` in the tree.
-fn input_of<'a>(props: &'a HashMap<String, Input>, name: &str) -> Option<&'a Input> {
+pub(super) fn input_of<'a>(props: &'a HashMap<String, Input>, name: &str) -> Option<&'a Input> {
     props.get(name).or_else(|| {
         let capitals = name.bytes().any(|c| c.is_ascii_uppercase());
         let lower = capitals.then(|| name.to_ascii_lowercase())?;
@@ -37,21 +37,25 @@ impl Input {
 impl Model {
     pub(in crate::bind::model) fn parse_local(&self, src: &str) -> Result<Expr, String> {
         let mut e = expr::parse(src, &self.shared.sites).map_err(|e| e.to_string())?;
+        self.resolve(&mut e)?;
+        Ok(e)
+    }
+
+    /// Puts what the component's inputs and its own values are in place of their names.
+    pub(in crate::bind::model) fn resolve(&self, e: &mut Expr) -> Result<(), String> {
         if let Some(props) = &self.props {
             // A chain of components passing `x + x` must not double its
             // expression tree at every level without a bound.
-            substitute(&mut e, props, self.component.as_deref(), &mut 4096)?;
+            substitute(e, props, self.component.as_deref(), &mut 4096)?;
         }
-        if src.contains('$') {
-            let mut missing = false;
-            expr::walk(&e, &mut |part| {
-                missing |= matches!(part, Expr::Name(n, _) if &**n == "$event");
-            });
-            if missing {
-                return Err("use `$event` in a listener for a component event with a payload".into());
-            }
+        let mut missing = false;
+        expr::walk(e, &mut |part| {
+            missing |= matches!(part, Expr::Name(n, _) if &**n == "$event");
+        });
+        if missing {
+            return Err("use `$event` in a listener for a component event with a payload".into());
         }
-        Ok(e)
+        Ok(())
     }
 
     pub(super) fn instance(&self, doc: &Document, n: NodeId, def: NodeId) -> Result<Model, String> {
@@ -99,6 +103,7 @@ impl Model {
                     return Err(bad());
                 }
                 match self.shared.names.borrow().get(target) {
+                    _ if path.is_none() && matches!(target.place.get(), Place::Own(..)) => {}
                     Some(Source::Data(var, _)) if var.with(|d| d.writable(path.as_deref())) => {}
                     Some(Source::Value { .. }) if path.is_none() => {}
                     None if self.shared.late.get() => {}
@@ -143,8 +148,9 @@ impl Model {
             return;
         }
         let read = |src: &str| {
-            if let Ok(expr) = expr::parse(src, &Cell::new(0)) {
-                expr::walk(&expr, &mut |e| {
+            for step in expr::steps(src, &Cell::new(0)).unwrap_or_default() {
+                let (expr::Step::Call(e) | expr::Step::Set(_, e)) = step;
+                expr::walk(&e, &mut |e| {
                     if let Expr::Name(name, _) = e
                         && let Some(input) = input_of(props, name)
                     {
@@ -247,7 +253,9 @@ impl Model {
         }
         let expr = self.parse_local(list.trim())?;
         let (slot, field, list) = match &expr {
-            Expr::Name(name, None) if name.level == 0 && name.not_given.is_none() => {
+            Expr::Name(name, None)
+                if name.level == 0 && name.not_given.is_none() && !matches!(name.place.get(), Place::Own(..)) =>
+            {
                 (self.list_slot(doc, n, name)?, None, name.to_string().into())
             }
             Expr::Name(..) | Expr::Choice(_) => {

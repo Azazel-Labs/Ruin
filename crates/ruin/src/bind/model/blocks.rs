@@ -3,11 +3,14 @@
 mod instance;
 mod library;
 mod live;
+mod own;
 mod props;
 use super::*;
 use crate::dom::{NodeKind, SourceId, Span};
 pub(super) use instance::Instance;
 pub use library::{ComponentEvent, ComponentInfo, ComponentLibrary};
+pub(super) use own::Kept;
+use own::Own;
 pub(super) use props::Input;
 
 #[cfg(test)]
@@ -22,6 +25,8 @@ pub(super) struct Region {
     original: Vec<NodeId>,
     program: Rc<Vec<Part>>,
     events: Vec<Rc<str>>,
+    /// The own values of the component whose template this is.
+    own: Option<Rc<Own>>,
 }
 
 enum Part {
@@ -37,6 +42,8 @@ enum Part {
 struct Blueprint {
     kind: NodeKind,
     component: bool,
+    /// The component's own values, if its template has any.
+    own: Option<Rc<Own>>,
     textarea: Option<String>,
     source: Option<SourceId>,
     span: Span,
@@ -144,6 +151,7 @@ impl Model {
                         original: doc.tree().children(root).collect(),
                         program: Rc::new(program),
                         events: compiler.events,
+                        own: instance.own(),
                     });
                     page.attrs(doc, root, None, Some(&instance), found);
                 }
@@ -262,6 +270,7 @@ impl Model {
                     original,
                     program: Rc::new(program),
                     events: compiler.events,
+                    own: None,
                 });
             }
             Err(error) => found.errors.push(error),
@@ -307,7 +316,10 @@ impl<'a> Compiler<'a> {
         if self.expansions >= 32 {
             return Err(BindError::at(doc, n, "components are nested more than 32 levels deep"));
         }
-        let inner = model.instance(doc, n, def).map_err(|m| BindError::at(doc, n, m))?;
+        let mut inner = model.instance(doc, n, def).map_err(|m| BindError::at(doc, n, m))?;
+        inner
+            .declare(doc, n, def, scope)
+            .map_err(|m| BindError::at(doc, n, m))?;
         self.expansions += 1;
         let children = self.children(&inner, def, scope);
         self.expansions -= 1;
@@ -405,6 +417,7 @@ impl<'a> Compiler<'a> {
             let mut piece = Blueprint {
                 kind: node.kind.clone(),
                 component: false,
+                own: None,
                 textarea: None,
                 span: node.span,
                 source: node.source,
@@ -440,6 +453,7 @@ impl<'a> Compiler<'a> {
                 if let Some(def) = model.definition(doc, n) {
                     let (children, call) = self.expand(model, n, def, scope)?;
                     piece.component = true;
+                    piece.own = call.own();
                     piece.children = children;
                     instance = Some(call);
                 } else if tag == "textarea" {
@@ -452,11 +466,11 @@ impl<'a> Compiler<'a> {
                 self.errors.append(&mut attrs.errors);
                 for (_, op) in attrs.steps {
                     let event: Option<Rc<str>> = match &op {
-                        Op::On(call) => Some(call.event.clone()),
+                        Op::On(calls) => Some(calls[0].event.clone()),
                         Op::Checked(Expr::Name(name, path)) | Op::Value(Expr::Name(name, path))
-                            if model.writer(&op).is_some() =>
+                            if model.writer(&op).is_some() || op.own().is_some() =>
                         {
-                            if self.changing_slots {
+                            if self.changing_slots && op.own().is_none() {
                                 self.editable.insert(name.to_string());
                                 if name.binding.is_some() {
                                     self.targets.push((name.to_string(), path.clone()));

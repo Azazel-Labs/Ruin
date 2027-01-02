@@ -110,7 +110,8 @@ pub use bindings::{binding_name, find_old_braces, old_binding, old_braces};
 #[doc(hidden)]
 pub use built::BUILT;
 pub use checks::{
-    Problem, attribute_problems, duplicate_attribute, element_problem, is_known_attribute, unknown_attribute,
+    Problem, attribute_problems, duplicate_attribute, element_problem, is_known_attribute, is_known_on,
+    unknown_attribute,
 };
 pub use elements::{ELEMENTS, ElementSpec};
 
@@ -758,7 +759,7 @@ impl<'a> Parser<'a> {
 
         let atom = self.atoms.intern(&name);
         // Asked for every tag's, which notes that the page has it (see [`Markup::read_attribute`]).
-        if !self.known_attribute(atom, &name) && !is_custom_element_name(tag) {
+        if !self.known_attribute(atom, &name) && !is_known_on(&name, tag) && !is_custom_element_name(tag) {
             self.problem(unknown_attribute(&name, tag), name_span, value_span);
         }
         if element.attr(atom).is_some() {

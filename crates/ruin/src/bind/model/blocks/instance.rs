@@ -1,5 +1,6 @@
 //! The caller owns the expressions projected into slots and event handlers.
 //! This chain exists only while an instance is being compiled.
+use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
 use super::*;
@@ -19,6 +20,8 @@ pub(in crate::bind::model) struct Instance {
     /// The inputs that the template reads and the call doesn't give, for the spelling of those it gives.
     pub(super) wanted: RefCell<BTreeSet<String>>,
     frontend: bool,
+    /// Its own values, once the template's `state` is read.
+    pub(super) own: OnceCell<Rc<Own>>,
     pub(super) inspecting: Option<Box<RefCell<ComponentInfo>>>,
 }
 
@@ -41,6 +44,7 @@ impl Instance {
             events: RefCell::default(),
             wanted: RefCell::default(),
             frontend: true,
+            own: OnceCell::new(),
             inspecting: None,
         }
     }
@@ -90,6 +94,7 @@ impl Instance {
             events: RefCell::default(),
             wanted: RefCell::default(),
             frontend: false,
+            own: OnceCell::new(),
             inspecting: None,
         })
     }
@@ -148,14 +153,19 @@ impl Instance {
         if let Ok(Some(field)) = markup::next(handler)
             && field.open == 0
             && field.end == handler.len()
-            && let Ok(Expr::App { name, args, .. }) = expr::parse(field.body, &Cell::new(0))
-            && name == "emit"
-            && let Ok(event) = Self::event_name(&args)
-            && self.declare(event, &args)
-            && let Some(parent) = &self.caller.component
-            && let Some(next) = doc.attr(self.host, &format!("on:{event}"))
+            && let Ok(steps) = expr::steps(field.body, &Cell::new(0))
         {
-            parent.fallback_event(doc, next);
+            for step in steps {
+                if let expr::Step::Call(Expr::App { name, args, .. }) = step
+                    && name == "emit"
+                    && let Ok(event) = Self::event_name(&args)
+                    && self.declare(event, &args)
+                    && let Some(parent) = &self.caller.component
+                    && let Some(next) = doc.attr(self.host, &format!("on:{event}"))
+                {
+                    parent.fallback_event(doc, next);
+                }
+            }
         }
     }
 
@@ -167,20 +177,20 @@ impl Instance {
         trigger: &str,
         args: &[Expr],
         scope: Option<&Scope>,
-    ) -> Result<Option<Rc<Calls>>, String> {
+    ) -> Result<Vec<Rc<Calls>>, String> {
         let event = Self::event_name(args)?;
         self.declare(event, args);
         if self.frontend {
             // A private handler, unreachable by a markup identifier. No front end
             // value or callback ever becomes a string for the parser to evaluate.
-            return Ok(Some(Rc::new(Calls {
+            return Ok(vec![Rc::new(Calls {
                 event: trigger.into(),
-                handler: library::EMIT.into(),
+                does: Does::Call(library::EMIT.into()),
                 args: args.to_vec(),
-            })));
+            })]);
         }
         let Some(handler) = doc.attr(self.host, &format!("on:{event}")) else {
-            return Ok(None);
+            return Ok(vec![]);
         };
         let field = markup::next(handler)?
             .filter(|s| s.open == 0 && s.end == handler.len())

@@ -865,6 +865,8 @@ from the same selected record, including fields used as lists.
 The rest of the template remains live. Filled slots suppress warnings about their unused fallbacks.
 A component's `bind:value="{settings.volume}"` connects a control to a caller's scalar or record field.
 The binding follows the input through nested templates. List items and calculated expressions are read-only.
+A template's `state="open: false"` names values that each instance has for itself, and `on:activated="{open = !open}"`
+changes one. They belong to the instance's place in the page, so they move with a keyed row and go when it goes.
 A page can link a file of named templates with `<link rel="components" href="cards.html">`.
 Ruin loads each address once before binding and keeps the source locations in each file. Component files
 contain definitions only. The page supplies the styles and links, including any other component files.

@@ -240,7 +240,7 @@ fn values_in_markup() {
     let mut doc = Document::from_html(
         "values.html",
         "<style>html { background: #fff } .t { height: 24px; margin: 8px; display: flex; gap: 4px }
-         #frontend check-mark { display: flex; gap: 4px }
+         #frontend check-mark, step-button { display: flex; gap: 4px }
          i { display: block; width: 20px; height: 20px; background: #f00 } i.ok, i[data-own='{\"a\": 1}'] { background: #0a0 }</style>
          <template name='check-mark'><slot></slot><i class:ok='{good}'></i></template>
          <link rel='components' href='step.html'>
@@ -314,8 +314,8 @@ fn values_in_markup() {
     let mut failures = Vec::new();
     no_red(&doc, &cpu, "CPU", &mut failures);
     let green = cpu.pixels.chunks(4).filter(|p| p[..3] == [0, 0xaa, 0]).count();
-    if green < 7 * 20 * 20 {
-        failures.push(format!("{green} green pixels, fewer than seven boxes of them"));
+    if green < 8 * 20 * 20 {
+        failures.push(format!("{green} green pixels, fewer than eight boxes of them"));
     }
     report(failures);
     if let Some(mut gpu) = common::gpu() {

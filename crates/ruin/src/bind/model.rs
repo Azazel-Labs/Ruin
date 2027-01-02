@@ -23,7 +23,7 @@ use crate::document::{Document, EVENTS, NodeId, StyleError, is_event_name};
 
 use crate::bind::{AnyGame, Binding, Bindings, Var};
 use crate::style::{MOST_NUMBERS, NumberValue};
-use calls::{Calls, Memos, Named};
+use calls::{Calls, Does, Memos, Named};
 use expr::{Expr, Name, Place};
 use names::{Slot, Source, Sources};
 
@@ -790,19 +790,18 @@ impl Model {
             if let Op::On(calls) = op {
                 let b = binds.add(doc, Box::new(|_, _, _| ()));
                 let shared = self.shared.clone();
-                binds.add_listener(calls.event.clone(), b, move |doc, at, game| {
+                binds.add_listener(calls[0].event.clone(), b, move |doc, at, game| {
                     if at == node {
-                        let args = calls.arguments(&Env {
+                        let env = Env {
                             shared: &shared,
                             node,
                             host: node,
                             item: None,
+                            own: None,
                             memos: &Memos::default(),
                             game,
-                        });
-                        shared.origins.replace(calls.origins(&[]));
-                        shared.handle(doc, &calls.handler, &args, node);
-                        shared.origins.borrow_mut().clear();
+                        };
+                        calls.iter().for_each(|c| c.run(doc, &env, &[]));
                     }
                 });
                 bound.bindings.push(b);
@@ -820,6 +819,7 @@ impl Model {
                         node,
                         host: node,
                         item: None,
+                        own: None,
                         memos: &memos,
                         game,
                     };
@@ -860,11 +860,7 @@ impl Model {
             return None;
         };
         Some((checked, move |doc: &Document, node| {
-            let v = if checked {
-                doc.checked(node).map(Value::Bool)
-            } else {
-                doc.value(node).map(Value::from)
-            };
+            let v = held(doc, node, checked);
             // Edits are taken outside any binding's run, so reading the value here makes no dependency.
             let source = shared.names.borrow().at(slot).cloned();
             match (v, source) {
@@ -930,7 +926,7 @@ impl Model {
         Ok(e)
     }
 
-    /// Reads `on:EVENT`'s `handler(argument, ...)`.
+    /// Reads what `on:EVENT` does: `handler(argument, ...)`, a component's own `name = value`, or some with `;` between.
     fn calls(
         &self,
         doc: &Document,
@@ -938,14 +934,34 @@ impl Model {
         event: &str,
         src: &str,
         scope: Option<&Scope>,
-    ) -> Result<Option<Rc<Calls>>, String> {
+    ) -> Result<Vec<Rc<Calls>>, String> {
         if !is_event_name(event) {
             let known = EVENTS.join(", ");
             return Err(format!(
                 "there's no event `{event}`: there's {known}, and the app's own, whose names have a hyphen"
             ));
         }
-        let e = self.parse_local(src)?;
+        let mut all = Vec::new();
+        for step in expr::steps(src, &self.shared.sites).map_err(|e| e.to_string())? {
+            match step {
+                expr::Step::Set(name, value) => all.push(self.set_own(doc, node, event, &name, value, scope)?),
+                expr::Step::Call(mut e) => {
+                    self.resolve(&mut e)?;
+                    all.extend(self.call(doc, node, event, e, scope)?);
+                }
+            }
+        }
+        Ok(all)
+    }
+
+    fn call(
+        &self,
+        doc: &Document,
+        node: NodeId,
+        event: &str,
+        e: Expr,
+        scope: Option<&Scope>,
+    ) -> Result<Vec<Rc<Calls>>, String> {
         let Expr::App { name, args, .. } = e else {
             return Err("write a handler's name and its arguments, as in `buy(item.id)`".into());
         };
@@ -960,11 +976,11 @@ impl Model {
         self.used(doc, node, &name, Used::Handler(args.len()));
         self.shared.check_handler(&name, args.len())?;
         args.iter().try_for_each(|a| self.check(doc, node, a, scope))?;
-        Ok(Some(Rc::new(Calls {
+        Ok(vec![Rc::new(Calls {
             event: event.into(),
-            handler: name.into(),
+            does: Does::Call(name.into()),
             args,
-        })))
+        })])
     }
 
     fn take_missing(&self) -> Vec<(NodeId, String)> {
@@ -990,6 +1006,9 @@ impl Model {
             let optional = self.reflecting || default.is_some();
             if self.component.is_some() && field.is_some() {
                 name.required_field.set(required_field && !self.reflecting);
+            }
+            if let Place::Own(..) = name.place.get() {
+                continue;
             }
             // A template reads what its call gives it, whatever the page has.
             if let Some(call) = name.not_given {
@@ -1117,7 +1136,33 @@ enum Op {
     Value(Expr),
     Checked(Expr),
     /// Nothing until its event: see [`Bindings::add_listener`].
-    On(Rc<Calls>),
+    On(Vec<Rc<Calls>>),
+}
+
+fn held(doc: &Document, node: NodeId, checked: bool) -> Option<Value> {
+    if checked {
+        doc.checked(node).map(Value::Bool)
+    } else {
+        doc.value(node).map(Value::from)
+    }
+}
+
+impl Op {
+    /// The component's own value that the control shows, when what's done to the control is written back to one.
+    fn own(&self) -> Option<(u32, u32)> {
+        match self {
+            Op::Value(Expr::Name(name, None)) | Op::Checked(Expr::Name(name, None)) => match name.place.get() {
+                Place::Own(id, at) => Some((id, at)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// What the control holds.
+    fn held(&self, doc: &Document, node: NodeId) -> Option<Value> {
+        held(doc, node, matches!(self, Op::Checked(_)))
+    }
 }
 
 struct Style {
@@ -1184,6 +1229,8 @@ struct Env<'a> {
     /// The live component call, including inside a repeated row.
     host: NodeId,
     item: Option<Item<'a>>,
+    /// The values of the components it's in.
+    own: Option<&'a blocks::Kept<'a>>,
     /// What the functions the binding calls answered before.
     memos: &'a Memos,
     game: AnyGame<'a>,
@@ -1205,6 +1252,10 @@ impl Env<'_> {
             item = item.outer?;
         }
         Some(item)
+    }
+
+    fn own(&self, id: u32, at: u32) -> Option<&Var<Data>> {
+        self.own?.find(id)?.get(at as usize)
     }
 
     fn eval(&self, e: &Expr) -> Value {
@@ -1245,6 +1296,12 @@ impl expr::Names for Env<'_> {
                 return Some(Value::Num(self.row(depth)?.index as f64));
             }
             Place::Nowhere => return None,
+            Place::Own(id, at) => {
+                let value = self
+                    .own(id, at)
+                    .and_then(|var| var.with(|d| d.present(field, name.required_field.get())));
+                return self.checked(name, field, value);
+            }
         };
         let value = match source? {
             Source::Value { get, .. } => Some(get()),
@@ -1264,6 +1321,14 @@ impl expr::Names for Env<'_> {
                     .unwrap_or_default();
             }
             Place::Model(slot) | Place::Optional(slot) => self.shared.names.borrow().at(slot).cloned(),
+            Place::Own(id, at) => {
+                let Some(var) = self.own(id, at) else { return Data::Null };
+                return var.with(|d| {
+                    self.checked(name, field, field.map_or(Some(d), |path| d.at(path)))
+                        .cloned()
+                        .unwrap_or_default()
+                });
+            }
             _ => None,
         };
         match source {

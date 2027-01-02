@@ -504,6 +504,51 @@ value for the same input or a template with no matching editable control is an e
 For fields, supply an existing scalar in `Model::data` or a nested struct with `PageOf`.
 An ordinary control such as `<input value="{name}">` still writes a bare model name directly.
 
+### A component's own values
+
+A component can keep values of its own, such as whether a part of it is open. Name them on the template with what each
+starts as:
+
+```html
+<template name="fold-out" state="open: false">
+  <button on:activated="{open = !open}">{open ? 'Hide' : 'Show'} {title}</button>
+  {if open}<slot></slot>{/if}
+</template>
+
+<fold-out title="Helmets">…</fold-out>
+<fold-out title="Shields">…</fold-out>
+```
+
+Each `<fold-out>` on the page has its own `open`, so one can be open while the other is closed. A component in a
+`{for}` with a `key` keeps its values when its row moves, and a new row starts with new ones.
+
+`open = !open` in an `on:` gives the value another. Only the component can do that. Its inputs belong to the caller:
+`emit` an event to ask for a change to one. To do several things, put `;` between them. They happen in order:
+
+```html
+<template name="confirm-button" state="asked: false">
+  {if asked}
+    <button on:activated="{emit('confirmed'); asked = false}">Sure?</button>
+    <button on:activated="{asked = false}">Keep it</button>
+  {else}
+    <button on:activated="{asked = true}">{label}</button>
+  {/if}
+</template>
+
+<confirm-button label="Sell" on:confirmed="{sell(item.id)}" />
+```
+
+- Separate several values with commas, as in `state="open: false, filter: 'all', chosen"`. One with nothing after it,
+  like `chosen`, is empty until it's given a value. It can hold a whole record: `chosen = item`.
+- A start can read the component's inputs, as in `state="count: start ?? 1"`. Ruin reads it once, when the component
+  appears.
+- A control writes one directly, as in `<input value="{filter}">` and `<input type="checkbox" checked="{open}">`.
+- A component inside can edit one through `bind:`, as in `<search-box bind:text="{filter}" />`, and a listener can set one
+  from an event, as in `on:picked="{chosen = $event}"`.
+- The caller can't pass or read them.
+- They last as long as the component does. One in an `{if}` starts again each time the branch shows, so what should
+  last longer belongs in the page's values, passed in.
+
 ### Slots and component events
 
 ```html

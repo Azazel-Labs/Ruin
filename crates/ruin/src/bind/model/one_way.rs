@@ -2,7 +2,7 @@
 
 use crate::document::{Document, NodeId};
 
-use super::expr::Expr;
+use super::expr::{Expr, Place};
 use super::{Model, Op, Scope};
 
 /// Handlers that say the program takes what's done to a control itself.
@@ -18,6 +18,9 @@ impl Model {
         let (Op::Value(Expr::Name(name, field)) | Op::Checked(Expr::Name(name, field))) = op else {
             return;
         };
+        if field.is_none() && matches!(name.place.get(), Place::Own(..)) {
+            return;
+        }
         let has = |at: NodeId, attrs: &[&str]| attrs.iter().any(|a| doc.attr(at, a).is_some());
         let finding_uses = self.shared.late.get() && self.shared.uses.borrow().is_some();
         if name.binding.is_some() || finding_uses || !is_control(doc, node) || has(node, &FIXED) {

@@ -77,6 +77,7 @@ struct Plan {
     /// What components inside the template aren't given, each at its call there.
     missing_inside: Vec<(NodeId, String)>,
     program: Rc<Vec<Part>>,
+    own: Option<Rc<Own>>,
     events: Vec<Rc<str>>,
     emits: HashSet<String>,
     editable: HashSet<String>,
@@ -177,6 +178,9 @@ impl ComponentLibrary {
         let instance = Rc::new(call);
         model.component = Some(instance.clone());
         let mut errors = vec![];
+        if let Err(why) = model.declare(doc, definition, definition, None) {
+            errors.push(BindError::at(doc, definition, why));
+        }
         let mut compiler = Compiler::new(doc, &mut errors);
         compiler.expansions = 1;
         compiler.changing_slots = true;
@@ -448,6 +452,7 @@ impl ComponentLibrary {
             original: vec![],
             program: plan.program.clone(),
             events: plan.events.clone(),
+            own: plan.own.clone(),
         };
         doc.note_bound();
         model.read_edits();
@@ -482,7 +487,7 @@ impl ComponentLibrary {
             .collect();
         let definition = shape.definition;
         let instance = Rc::new(Instance::frontend(model, host, definition, slots));
-        let inner = Model {
+        let mut inner = Model {
             props: Some(Rc::new(props)),
             component: Some(instance.clone()),
             ..model.clone()
@@ -492,7 +497,11 @@ impl ComponentLibrary {
         compiler.expansions = 1;
         compiler.changing_slots = true;
         model.shared.uses.replace(Some(vec![]));
-        let program = compiler.children(&inner, definition, None);
+        let declared = inner.declare(doc, host, definition, None);
+        let program = match declared {
+            Ok(()) => compiler.children(&inner, definition, None),
+            Err(why) => Err(BindError::at(doc, host, why)),
+        };
         let mut checks = vec![];
         for usage in model.shared.uses.take().unwrap_or_default() {
             if matches!(usage.what, Used::List | Used::Field(_))
@@ -532,6 +541,7 @@ impl ComponentLibrary {
             missing: missing.into_iter().map(|(_, name)| name).collect(),
             missing_inside,
             program: Rc::new(program),
+            own: inner.own(),
             events,
             emits: instance.emitted(),
             editable,
@@ -572,6 +582,18 @@ impl ComponentLibrary {
             }
         }
         self.events.take()
+    }
+
+    /// Shows what the last events changed of the components' own values, a template's `state`. A build does it for
+    /// each component that it shows, so this is for a front end that doesn't build after every event.
+    pub fn flush(&mut self, doc: &mut Document) -> Change {
+        let mut ran = 0;
+        for (&host, mounted) in &mut self.mounted {
+            if doc.tree().get(host).is_some() {
+                ran += mounted.binds.flush(doc);
+            }
+        }
+        Change::when(ran > 0)
     }
 
     /// Drop bindings for hosts removed by the front end. Call after a build.

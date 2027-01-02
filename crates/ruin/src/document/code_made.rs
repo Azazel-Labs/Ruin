@@ -2,7 +2,7 @@
 //! made it, when that's known ([`Document::set_site`]).
 
 use crate::dom::markup::{
-    attribute_problems, duplicate_attribute, element_problem, is_known_attribute, unknown_attribute,
+    attribute_problems, duplicate_attribute, element_problem, is_known_attribute, is_known_on, unknown_attribute,
 };
 use crate::dom::{Atom, Diagnostic, NodeId, NodeKind, Source, SourceId};
 use ruin_css::sort::Sort as _;
@@ -154,7 +154,7 @@ impl Document {
         if let Wrong::Twice(_) = what {
             return tell(duplicate_attribute(text));
         }
-        if !is_known_attribute(text) {
+        if !is_known_on(text, tag) {
             if !crate::dom::markup::is_custom_element_name(tag) {
                 tell(unknown_attribute(text, tag));
             }

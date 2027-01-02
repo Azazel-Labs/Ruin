@@ -203,7 +203,10 @@ impl Model {
                 return Err("give a name after the colon".into());
             }
             return Ok(Some(match kind {
-                "on" => return self.calls(doc, node, part, field.body, scope).map(|c| c.map(Op::On)),
+                "on" => {
+                    let calls = self.calls(doc, node, part, field.body, scope)?;
+                    return Ok((!calls.is_empty()).then_some(Op::On(calls)));
+                }
                 "class" => Op::Class(part.into(), read(field.body)?),
                 _ => style(part, field.body)?,
             }));
