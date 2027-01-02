@@ -610,6 +610,9 @@ impl TextEngine {
         if joined {
             joined::restyle(runs, &mut out.glyphs);
         }
+        if !self.bands.is_empty() && spans.len() > 1 {
+            refine_insets(out, &self.bands, params.align);
+        }
         // Glyphux aligns relative to each bidi paragraph. Ruin layout has already resolved CSS alignment
         // to a physical side; apply it once, independently of the paragraph's embedding level.
         let width = params.width.unwrap_or(out.content_width);
@@ -975,6 +978,36 @@ impl GlyphSource for TextEngine {
 
     fn color_art(&mut self, font: FontId, glyph: u32, color: [u8; 4]) -> Option<ColorArt> {
         self.glyphs.color_art(font, glyph, color)
+    }
+}
+
+/// A line broken again beside a float can lose its tallest run. Keep the chosen break (trying
+/// the taller run again could oscillate), but align in the space beside the line's final height.
+fn refine_insets(out: &mut Paragraph, bands: &[Band], align: TextAlign) {
+    for line in &mut out.lines {
+        if line.inset == [0.0; 2] || line.height <= 0.0 {
+            continue;
+        }
+        let bottom = line.top + line.height;
+        let mut inset = [0.0_f32; 2];
+        for band in bands {
+            if band.top < bottom && band.bottom > line.top {
+                inset = [inset[0].max(band.left), inset[1].max(band.right)];
+                if inset == line.inset {
+                    break;
+                }
+            }
+        }
+        // Distribution expects the glyphs to start at the left edge before it shares out space.
+        // Whole-line alignment below already moves them from line.x to their final positions.
+        if align.distributes() && inset[0] != line.inset[0] {
+            let shift = inset[0] - line.x;
+            for glyph in &mut out.glyphs[line.glyphs.clone()] {
+                glyph.x += shift;
+            }
+            line.x = inset[0];
+        }
+        line.inset = inset;
     }
 }
 

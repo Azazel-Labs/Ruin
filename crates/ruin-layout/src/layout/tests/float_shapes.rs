@@ -1,4 +1,4 @@
-//! Many floats that text goes around the shapes of: how much is worked out for them, counted rather than timed.
+//! How lines follow a float's outline, and how much work many shapes take, counted rather than timed.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -123,5 +123,34 @@ fn paragraphs_ask_only_the_floats_they_are_beside() {
         // One is followed line by line.
         let one = reaches("<i></i>", shape, 300);
         assert!(one <= 1024, "{one}");
+    }
+}
+
+#[test]
+fn a_taller_box_wrapped_off_the_line_does_not_push_it_away_from_a_round_float() {
+    // The line breaker first tries both boxes. With the float beside a 36px line they no longer
+    // fit together. At 24px the circle's edge reaches 60 + sqrt(60^2 - 36^2) = 108px.
+    for (side, align, x) in [
+        ("left", "left", 108.0),
+        ("right", "right", 32.0),
+        ("left", "center", 124.0),
+        ("left", "justify", 108.0),
+    ] {
+        let css = format!(
+            "main {{ width: 200px; line-height: 0; text-align: {align} }}
+             i {{ float: {side}; width: 120px; height: 120px; shape-outside: border-box; border-radius: 50% }}
+             b {{ display: inline-block; width: 60px; height: 24px }}
+             #tall {{ height: 36px }}"
+        );
+        let p = page(
+            "<main id='mainbox'><i></i><b id='short'></b><b id='tall'></b></main>",
+            &css,
+            fixed(240.0, 200.0),
+        );
+        let origin = p.by_id("mainbox").rect;
+        let first = p.by_id("short").rect;
+        assert!((first.x - origin.x - x).abs() < 0.01, "{side} {align}: {first:?}");
+        assert_eq!(first.y, origin.y);
+        assert_eq!(p.by_id("tall").rect.y, origin.y + 24.0);
     }
 }
