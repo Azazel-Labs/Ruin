@@ -44,8 +44,9 @@ pub fn Meter({ label: String, value: f64 }) {
 pub fn Tip({ text: String, children }) {
     <style>
         .tip {
-            position: fixed; white-space: nowrap; padding: 6px 10px; border-radius: 8px; font-size: 13px; pointer-events: none;
-            background: var(--foam); color: var(--deep); translate: 0 -100%; box-shadow: 0 6px 24px rgb(0 0 0 / 40%);
+            position: fixed; white-space: nowrap; padding: 6px 10px; border-radius: 8px; font-size: 13px;
+            pointer-events: none; background: var(--foam); color: var(--deep); translate: 0 -100%;
+            box-shadow: 0 6px 24px rgb(0 0 0 / 40%);
         }
     </style>
     let id = use_id();
@@ -56,11 +57,20 @@ pub fn Tip({ text: String, children }) {
         at.value = Some(#{ left: box.x, top: box.y - 6.0 });
     };
     let hide = || at.value = None;
-    <span ref={of} aria-describedby={if at.value.is_some() { id }} onpointerenter={show} onpointerleave={hide} onfocus={show} onblur={hide}>
+    <span
+        ref={of}
+        aria-describedby={if at.value.is_some() { id }}
+        onpointerenter={show}
+        onpointerleave={hide}
+        onfocus={show}
+        onblur={hide}
+    >
         {children}
         {if let Some(place) = at.value {
             <Portal>
-                <span id={id} class="tip" role="tooltip" style={`left: ${place.left}px; top: ${place.top}px`}>{text}</span>
+                <span id={id} class="tip" role="tooltip" style={`left: ${place.left}px; top: ${place.top}px`}>
+                    {text}
+                </span>
             </Portal>
         }}
     </span>

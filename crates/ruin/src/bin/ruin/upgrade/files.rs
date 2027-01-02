@@ -63,19 +63,8 @@ pub struct Project {
 impl Project {
     pub fn read(root: &Path) -> Project {
         let mut project = Project::default();
-        let mut paths = match in_git(root) {
-            Some(paths) => {
-                project.git = true;
-                paths
-            }
-            None => {
-                let mut paths = Vec::new();
-                walk(root, &mut paths);
-                paths
-            }
-        };
-        paths.sort();
-        paths.dedup();
+        let (paths, git) = in_folder(root);
+        project.git = git;
         let mut versions = Vec::new();
         // Where Ruin's own crates are.
         let mut crates: Vec<PathBuf> = Vec::new();
@@ -135,6 +124,20 @@ impl Project {
         project.version = versions.into_iter().min();
         project
     }
+}
+
+/// The files of a project in the order of their names, and whether git keeps it, which then says which are its own.
+pub(crate) fn in_folder(root: &Path) -> (Vec<PathBuf>, bool) {
+    let kept = in_git(root);
+    let git = kept.is_some();
+    let mut paths = kept.unwrap_or_else(|| {
+        let mut paths = Vec::new();
+        walk(root, &mut paths);
+        paths
+    });
+    paths.sort();
+    paths.dedup();
+    (paths, git)
 }
 
 /// What git has of the folder, or would take.
