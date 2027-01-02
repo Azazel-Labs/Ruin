@@ -673,6 +673,12 @@ impl Model {
         self.shared.told.borrow_mut().clear();
     }
 
+    /// Whether `text` is an expression, by how it's written: what `ruin upgrade` asks.
+    #[doc(hidden)]
+    pub fn is_expression(text: &str) -> bool {
+        expr::parse(text, &Cell::new(0)).is_ok()
+    }
+
     /// Whether `name` can be named: letters, digits and `_`, not starting with a digit, and neither `true` nor
     /// `false`.
     pub fn is_name(name: &str) -> bool {

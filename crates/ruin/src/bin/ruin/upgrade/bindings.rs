@@ -2,6 +2,7 @@
 //! file, so escaped quotes in a host language survive without re-encoding it.
 use std::ops::Range;
 
+use ruin::bind::Model;
 use ruin::dom::markup::{binding_name, find_old_braces};
 
 use super::css::{Found, What};
@@ -33,6 +34,15 @@ pub fn find(text: &str, raw: &str, at: usize, delimiter: Option<char>, out: &mut
             Piece::Text(r) => find_old_braces(&text[r.clone()]).is_some(),
             Piece::Style(_) | Piece::Script(_) => false,
         }),
+        begun: parts.iter().any(|p| match p {
+            Piece::Tag { attributes, .. } => attributes.iter().any(|a| {
+                let name = &text[a.name.clone()];
+                let new = ["class:", "style:", "on:"].iter().any(|k| name.starts_with(k));
+                new || has_new(&text[a.value.clone()])
+            }),
+            Piece::Text(r) => has_new(&text[r.clone()]),
+            Piece::Style(_) | Piece::Script(_) => false,
+        }),
         out,
     };
     for part in parts {
@@ -60,19 +70,38 @@ struct Page<'a> {
     /// It has bindings as they were written before single braces, so a single brace in it is text. In a page without,
     /// it may be a binding as they're written now.
     bound: bool,
+    /// It has some as they're written now too: it was upgraded before, with something left for a person. So what reads as
+    /// a binding in it is one.
+    begun: bool,
     out: &'a mut Vec<Found>,
 }
 
 /// Whether `body`, in single braces, can't be a binding as they're written now: JSON, code, `{0}`.
 fn is_own(body: &str) -> bool {
     let body = body.trim();
-    let first = body.trim_start_matches(|c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '-'));
-    let first = match body.chars().next() {
-        Some(q @ ('"' | '\'')) => body[1..].split_once(q).map_or("", |(_, rest)| rest),
-        Some(c) if c.is_alphabetic() || matches!(c, '_' | '!' | '(' | '/') => first,
-        _ => return true,
-    };
-    first.trim_start().starts_with(':') || body.contains(';')
+    let number = body.starts_with(|c: char| c.is_ascii_digit()) && body.parse::<f64>().is_ok();
+    !is_block(body) && (number || !Model::is_expression(body))
+}
+
+/// Whether `body` opens, parts or closes a block: `if ready`, `for p in players key p.id`, `else`, `/for`.
+fn is_block(body: &str) -> bool {
+    let (word, rest) = body.split_once(char::is_whitespace).unwrap_or((body, ""));
+    match word {
+        "if" => Model::is_expression(rest),
+        "else" => rest.is_empty() || is_block(rest.trim_start()),
+        "for" => rest.contains(" in ") && !rest.contains(';'),
+        "/if" | "/for" => rest.is_empty(),
+        _ => false,
+    }
+}
+
+/// Whether `text` has what only a page has whose bindings are in single braces.
+fn has_new(text: &str) -> bool {
+    text.match_indices('{').any(|(i, _)| {
+        let rest = &text[i..];
+        let block = || rest[1..].split_once('}').is_some_and(|(body, _)| is_block(body.trim()));
+        !rest.starts_with("{{") && (written_now(rest).is_some() || block())
+    })
 }
 
 /// How long what `rest` starts with is, when it's a binding, as they were written or as they are now, and not text: one in
@@ -171,10 +200,13 @@ impl Page<'_> {
             if let Some(body) = body.filter(|b| whole && !is_own(b)) {
                 i = start + body.len() + 2;
                 self.keep(run.take(), quote);
+                if self.begun {
+                    continue;
+                }
                 self.push(
                     start..i,
                     What::Left(format!(
-                        "`{{{body}}}` was text and is a binding now. To show it as it is, write `{{raw}}{{{body}}}{{/raw}}`"
+                        "`{{{body}}}` is a binding now. If it was text, write `{{raw}}{{{body}}}{{/raw}}`"
                     )),
                 );
                 continue;
