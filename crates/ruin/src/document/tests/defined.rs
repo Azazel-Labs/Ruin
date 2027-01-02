@@ -66,6 +66,30 @@ fn a_definition_fills_in_what_the_page_has_and_what_comes_later() {
 }
 
 #[test]
+fn an_attribute_with_capitals_is_found_lowercase() {
+    for (css, wide) in [
+        ("x-gauge[maxvalue='40'] { width: 40px }", 40.0),
+        ("x-gauge[maxValue='40'] { width: 40px }", 40.0),
+        ("x-gauge { width: attr(maxValue px, 7px) }", 40.0),
+        ("x-gauge[maxvalue='9'] { width: 90px }", 7.0),
+    ] {
+        let page = format!(
+            "<style>x-gauge {{ display: block; width: 7px; height: 10px }} {css}</style><x-gauge id='g' maxValue='40'></x-gauge>"
+        );
+        let mut d = Document::from_html("gauge.html", &page);
+        let def = ElementDef::new().attr("maxValue", "100");
+        d.define_element("x-gauge", def).unwrap();
+        d.update(viewport());
+        let g = d.element_by_id("g").unwrap();
+        assert_eq!(d.element_rect(g).map(|r| r.w), Some(wide), "{css}");
+        assert_eq!(d.attr(g, "maxvalue"), Some("40"));
+        step(&mut d, |d| assert!(d.set_attr(g, "maxValue", Some("9")).changed()));
+        assert_eq!(d.attr(g, "maxvalue"), Some("9"));
+        assert_eq!(d.tree.element(g).unwrap().attrs.len(), 2, "its id, and the one value");
+    }
+}
+
+#[test]
 fn names_must_be_custom_and_defined_once() {
     let mut d = Document::from_html("cards.html", PAGE);
     assert_eq!(

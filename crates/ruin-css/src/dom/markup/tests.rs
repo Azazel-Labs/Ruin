@@ -251,7 +251,7 @@ fn tells_every_use_of_a_name() {
 }
 
 #[test]
-fn component_inputs_keep_their_case_and_html_attributes_still_fold() {
+fn attributes_are_lowercase_and_a_components_inputs_may_have_capitals() {
     let (m, atoms) = parse_str("<x-card showHealth='{false}' bind:displayName='{name}' CLASS='a'/>");
     assert_eq!(codes(&m), ["uppercase-name"]);
     let host = m
@@ -261,7 +261,7 @@ fn component_inputs_keep_their_case_and_html_attributes_still_fold() {
         .unwrap();
     assert_eq!(
         host.attrs.iter().map(|a| atoms.name(a.name)).collect::<Vec<_>>(),
-        ["showHealth", "bind:displayName", "class"]
+        ["showhealth", "bind:displayname", "class"]
     );
 }
 

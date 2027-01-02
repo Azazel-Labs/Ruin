@@ -438,7 +438,8 @@ An unrecognized attribute that the component doesn't read is an error. Check its
 ```
 
 The first card shows the default title and health. The second hides health. Both offer an Inspect
-button. Input names such as `showHealth` keep their case on a component. Use `"{false}"` to pass a
+button. An input such as `showHealth` can be written with its capitals; to CSS and to
+`Document::attr` it's `showhealth`, as HTML has it. Use `"{false}"` to pass a
 boolean. The literal attribute `"false"` is text.
 
 `??` uses the right side only when the left side is missing or null. It preserves zero, false and

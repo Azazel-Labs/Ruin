@@ -6,6 +6,18 @@ use super::*;
 pub(in crate::bind::model) struct Input {
     value: Expr,
     read: Rc<Cell<bool>>,
+    /// It was written as an attribute, whose name is lowercase whatever it was written as.
+    attribute: bool,
+}
+
+/// The input of `props` that a template reads as `name`: `{showHealth}` is the attribute `showHealth`, which is
+/// `showhealth` in the tree.
+fn input_of<'a>(props: &'a HashMap<String, Input>, name: &str) -> Option<&'a Input> {
+    props.get(name).or_else(|| {
+        let capitals = name.bytes().any(|c| c.is_ascii_uppercase());
+        let lower = capitals.then(|| name.to_ascii_lowercase())?;
+        props.get(&lower).filter(|i| i.attribute)
+    })
 }
 
 impl Input {
@@ -13,6 +25,7 @@ impl Input {
         Self {
             value,
             read: Rc::default(),
+            attribute: false,
         }
     }
 
@@ -90,7 +103,11 @@ impl Model {
                 }
                 target.binding.get_or_insert_with(Rc::default);
             }
-            if props.insert(name.to_owned(), Input::new(input)).is_some() {
+            let input = Input {
+                attribute: true,
+                ..Input::new(input)
+            };
+            if props.insert(name.to_owned(), input).is_some() {
                 return Err(format!("give `{name}` only once, with or without `bind:`"));
             }
         }
@@ -126,7 +143,7 @@ impl Model {
             if let Ok(expr) = expr::parse(src, &Cell::new(0)) {
                 expr::walk(&expr, &mut |e| {
                     if let Expr::Name(name, _) = e
-                        && let Some(input) = props.get(&**name)
+                        && let Some(input) = input_of(props, name)
                     {
                         input.read.set(true);
                     }
@@ -266,7 +283,7 @@ fn substitute(
     let mut sub = |e: &mut Expr| substitute(e, props, component, remaining);
     match e {
         Expr::Name(name, field) => {
-            if let Some(input) = props.get(&**name) {
+            if let Some(input) = input_of(props, name) {
                 input.read.set(true);
                 let input = &input.value;
                 let mut size = 0;

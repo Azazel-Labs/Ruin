@@ -148,6 +148,33 @@ fn a_forwarded_binding_edits_the_callers_number_and_keeps_the_control() {
 }
 
 #[test]
+fn an_input_with_capitals_is_matched_however_its_written() {
+    let template =
+        "<template name='x-card'>{if showHealth ?? true}<em>Health</em>{/if}<b>{showHealth ?? 'none'}</b></template>";
+    for call in ["showHealth", "showhealth", "SHOWHEALTH"] {
+        let mut doc = open(&format!(
+            "{template}<x-card id='c' {call}='{{false}}'></x-card><div id='d'></div>"
+        ));
+        let d = doc.element_by_id("d").unwrap();
+        doc.create_element(d, None, "x-card", &[(call, "{false}")]).unwrap();
+        let mut binds = Bindings::new();
+        bind(&Model::new(&binds), &mut binds, &mut doc);
+        for id in ["c", "d"] {
+            assert_eq!(doc.text_content(doc.element_by_id(id).unwrap()), "false", "{call} {id}");
+        }
+    }
+    // A row's name is as it's written.
+    let mut doc = open(
+        "<template name='x-row'><b>{rowName ?? 'none'}</b></template><p id='p'>{for rowname in rows}<x-row></x-row>{/for}</p>",
+    );
+    let mut binds = Bindings::new();
+    let model = Model::new(&binds);
+    model.data("rows", &binds.var(Data::List(vec!["a".into()])));
+    bind(&model, &mut binds, &mut doc);
+    assert_eq!(doc.text_content(doc.element_by_id("p").unwrap()), "none");
+}
+
+#[test]
 fn inline_defaults_only_replace_absent_or_null_values() {
     let mut doc = open(
         r#"<template name="player-card"><b>{player.name}</b><i>{title ?? 'Adventurer'}</i>{if showHealth ?? true}<em>Health</em>{/if}<button>{buttonLabel ?? 'Inspect'}</button></template><player-card id="first" player="{hero}"/><player-card id="other" player="{hero}" title="{caption}" showHealth="{false}" buttonLabel=""/>"#,

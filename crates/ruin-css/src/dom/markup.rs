@@ -694,8 +694,8 @@ impl<'a> Parser<'a> {
         if end == start {
             return false;
         }
-        // A component input is an identifier in the binding language. Keep
-        // its spelling (showHealth), while ordinary HTML names still fold.
+        // HTML has no capitals in names, so selectors, `attr()` and the program find them lowercase. A component's input
+        // may be written as its template reads it (showHealth): it's matched whatever its case, so there's nothing to fix.
         let raw = &self.text[start..end];
         let input = raw.strip_prefix("bind:").unwrap_or(raw);
         let name = if raw.bytes().any(|c| c.is_ascii_uppercase())
@@ -704,7 +704,7 @@ impl<'a> Parser<'a> {
             && input.chars().all(|c| c.is_alphanumeric() || c == '_')
             && !is_known_attribute(&raw.to_ascii_lowercase())
         {
-            Cow::Borrowed(raw)
+            Cow::Owned(raw.to_ascii_lowercase())
         } else {
             self.lowercase_name(start, end, "attribute name")
         };
