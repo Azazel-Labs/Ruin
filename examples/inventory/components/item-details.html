@@ -1,0 +1,28 @@
+<!-- What an item is, and what can be done with it. -->
+<template name="item-details">
+  <style>
+    item-details { display: block }
+    img { display: block; width: 104px; height: 104px; margin: 4px auto 14px }
+    h2 { margin: 0 0 6px; font-size: 19px; color: var(--gold) }
+    p { margin: 0 }
+    .about { margin-bottom: 16px; color: var(--dim); line-height: 1.45 }
+    .fact { display: flex; justify-content: space-between; margin-top: 8px }
+    .fact span { color: var(--dim) }
+    .acts { display: flex; gap: 8px; margin-top: 18px }
+    button {
+      flex: 1; padding: 9px; border: none; border-radius: 6px; background: var(--gold); color: oklch(20% 0.03 60);
+      font-size: 14px; font-weight: 700;
+    }
+    button:hover { background: oklch(88% 0.12 88) }
+  </style>
+  <img src="{item.icon}" alt="{item.name}">
+  <h2>{item.name}</h2>
+  <p class="about">{item.about}</p>
+  {if item.kind == 'gear'}<stat-bar label="Condition" amount="{item.condition}"/>{/if}
+  <p class="fact"><span>Weight</span> {item.weight} kg</p>
+  <p class="fact"><span>Value</span> {item.price} gold</p>
+  <div class="acts">
+    <button on:activated="{emit('used')}">{item.verb}</button>
+    <confirm-button label="Sell" on:confirmed="{emit('sold')}"/>
+  </div>
+</template>
