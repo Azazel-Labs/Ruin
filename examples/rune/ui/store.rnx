@@ -2,6 +2,8 @@
 
 use crate::parts::{crowns, use_game, use_say, Empty, Panel};
 
+type Order = "price" | "demand" | "name";
+
 pub fn Store() {
     let game = use_game();
     let say = use_say();
@@ -44,11 +46,7 @@ pub fn Store() {
                     </button>
                 }}
             </div>
-            <select aria-label="Order" value={order.value} oninput={|e| order.value = e.value}>
-                <option value="price">Dearest first</option>
-                <option value="demand">Most wanted first</option>
-                <option value="name">By name</option>
-            </select>
+            <OrderBy order={order.value} pick={|by| order.value = by} />
             <button class="main" disabled={finds.is_empty()} onclick={sell_all}>
                 {if finds.is_empty() { "Sell these" } else { `Sell these for ${crowns(worth)}` }}
             </button>
@@ -68,7 +66,15 @@ pub fn Store() {
     </Panel>
 }
 
-fn Find({ find }) {
+fn OrderBy({ order: Order, pick: Fn }) {
+    <select aria-label="Order" value={order} oninput={|e| pick(e.value)}>
+        <option value="price">Dearest first</option>
+        <option value="demand">Most wanted first</option>
+        <option value="name">By name</option>
+    </select>
+}
+
+fn Find({ find: Find }) {
     let f = find;
     let game = use_game();
     let say = use_say();

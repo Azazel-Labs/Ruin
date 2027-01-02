@@ -82,8 +82,14 @@ pub enum EventKind {
     /// [`EventKind::Press`] has it.
     Drag { x: f32, y: f32 },
     /// The press ended: let go, cancelled, or taken over by a scroll or a gesture. Whether it was a click is
-    /// [`EventKind::Activated`]'s to say.
+    /// [`EventKind::Clicked`]'s to say.
     Release,
+    /// The user's primary button (or a tap) went down and was let go on the element, at this point on the page, as
+    /// [`EventKind::Press`] has it: on anything, not only what does something by itself. `count` is 2 for the second of a
+    /// double click, 3 for a third, and starts again after that. What's in a disabled button or field isn't clicked. A
+    /// button's [`EventKind::Activated`] follows, which a key or a gamepad gives it as well, so a button listens for that
+    /// one.
+    Clicked { x: f32, y: f32, count: u8 },
     /// The element, `draggable`, started being dragged: [`Document::drag`] has what it carries, which
     /// [`Document::set_drag_data`] can still change.
     DragStart,
@@ -102,6 +108,19 @@ pub enum EventKind {
     /// `navkeys="app"`, the arrow, Home/End and PageUp/PageDown keys do nothing else. [`Event::mods`] has the modifier
     /// keys held.
     Key { key: crate::document::Key, shift: bool },
+    /// A key of the keyboard went down or came up, whichever it is, as [`crate::document::KeyEvent`] has it: on the element
+    /// with the user's focus, or the body when nothing has. For shortcuts, and for a game that's played with letters. It
+    /// comes before whatever the key does, and says nothing of what's typed in a field, which
+    /// [`EventKind::Edited`] does. `nav` is what it does if it's one of Ruin's navigation keys: with something
+    /// focused, [`EventKind::Key`] follows as it goes down. A host that sends [`crate::document::Input::Nav`], and a
+    /// gamepad, give that one alone.
+    Keyboard {
+        key: Arc<str>,
+        code: Arc<str>,
+        down: bool,
+        repeat: bool,
+        nav: Option<crate::document::Key>,
+    },
     /// Committed text for a focused custom control inside `navkeys="app"`. Native fields and
     /// selects take text first; composition preedit is not logged here. The owned text can outlive
     /// the frame. `time` is the document clock at input, for buffered type-ahead timeouts.
@@ -406,6 +425,7 @@ impl Document {
         adjusted: Option<(NodeId, (f32, f32))>,
         r: &Response,
     ) {
+        let clicked = self.take_clicked();
         let u = &self.users[user.index()];
         let now = u.press_target;
         let (x, y) = u.pointer.unwrap_or_default();
@@ -415,6 +435,9 @@ impl Document {
             && now != pressed
         {
             push(n, EventKind::Release);
+        }
+        if let Some((n, (x, y), count)) = clicked {
+            push(n, EventKind::Clicked { x, y, count });
         }
         if let Some((n, (x, y))) = adjusted {
             push(n, EventKind::TouchAdjusted { x, y });
@@ -527,10 +550,164 @@ mod tests {
                 (pressed, EventKind::Press { x: 10.0, y: 10.0 }),
                 (b, EventKind::Focused),
                 (pressed, EventKind::Release),
+                (pressed, clicked(10.0, 10.0, 1)),
                 (b, EventKind::Activated),
             ]
         );
         assert!(drain(&mut doc).is_empty(), "the update started the next frame's");
+    }
+
+    fn clicked(x: f32, y: f32, count: u8) -> EventKind {
+        EventKind::Clicked { x, y, count }
+    }
+
+    fn clicks(events: &[Event]) -> Vec<(NodeId, EventKind)> {
+        let clicks = events.iter().filter(|e| matches!(e.kind, EventKind::Clicked { .. }));
+        clicks.map(|e| (e.node, e.kind.clone())).collect()
+    }
+
+    #[test]
+    fn anything_can_be_clicked_and_clicks_in_a_row_are_counted() {
+        let mut doc = doc();
+        let t = id(&doc, "t");
+        let mut click = |time: f64, x: f32| {
+            doc.set_time(time);
+            down(&mut doc, x, 50.0);
+            up(&mut doc, x, 50.0);
+            clicks(&drain(&mut doc))
+        };
+        assert_eq!(click(1.0, 100.0), [(t, clicked(100.0, 50.0, 1))]);
+        assert_eq!(click(1.1, 101.0), [(t, clicked(101.0, 50.0, 2))]);
+        assert_eq!(click(1.2, 101.0), [(t, clicked(101.0, 50.0, 3))]);
+        assert_eq!(click(1.3, 101.0), [(t, clicked(101.0, 50.0, 1))]);
+        assert_eq!(
+            click(1.4, 180.0),
+            [(t, clicked(180.0, 50.0, 1))],
+            "too far from the last one"
+        );
+        assert_eq!(
+            click(5.0, 180.0),
+            [(t, clicked(180.0, 50.0, 1))],
+            "too long after the last one"
+        );
+    }
+
+    #[test]
+    fn a_double_click_that_selects_a_word_is_told_and_text_dragged_over_is_not() {
+        let mut doc = Document::from_html(
+            "text.html",
+            "<body style='margin: 0'><p id=p style='margin: 0'>Some words</p></body>",
+        );
+        doc.update(viewport());
+        let p = id(&doc, "p");
+        let mut press = |from: f32, to: f32| {
+            down(&mut doc, from, 8.0);
+            doc.input(User::FIRST, Input::PointerMove(Pointer::mouse(to, 8.0)));
+            up(&mut doc, to, 8.0);
+            let told = clicks(&drain(&mut doc));
+            (told, doc.page_selection(User::FIRST))
+        };
+        assert_eq!(press(12.0, 12.0).0, [(p, clicked(12.0, 8.0, 1))]);
+        let (told, text) = press(12.0, 12.0);
+        assert_eq!(told, [(p, clicked(12.0, 8.0, 2))]);
+        assert_eq!(text.as_deref(), Some("Some"));
+        // Dragged on from there, it takes whole words.
+        press(12.0, 12.0);
+        press(12.0, 12.0);
+        let (told, text) = press(12.0, 60.0);
+        assert!(told.is_empty(), "{told:?}");
+        assert_eq!(text.as_deref(), Some("Some words"));
+        let (told, text) = press(60.0, 2.0);
+        assert!(told.is_empty() && text.is_some(), "{told:?} {text:?}");
+    }
+
+    #[test]
+    fn a_press_let_go_elsewhere_clicks_what_is_around_both() {
+        let mut doc = Document::from_html(
+            "parts.html",
+            "<style>body { margin: 0 } button { display: block; padding: 0; border: 0 } i, b { display: block; width: 100px; \
+             height: 20px }</style><body><button id=go><i id=picture></i><b id=label></b></button><button id=other><i></i></button></body>",
+        );
+        doc.update(viewport());
+        let (go, picture) = (id(&doc, "go"), id(&doc, "picture"));
+        down(&mut doc, 10.0, 10.0);
+        up(&mut doc, 10.0, 30.0);
+        let events = drain(&mut doc);
+        assert_eq!(clicks(&events), [(go, clicked(10.0, 30.0, 1))]);
+        assert!(events.contains(&Event::new(User::FIRST, go, EventKind::Activated)));
+        // Over another button, that's the body, and neither does anything.
+        doc.set_time(5.0);
+        down(&mut doc, 10.0, 10.0);
+        up(&mut doc, 10.0, 50.0);
+        let events = drain(&mut doc);
+        assert_eq!(clicks(&events), [(doc.body().unwrap(), clicked(10.0, 50.0, 1))]);
+        assert!(!events.iter().any(|e| e.kind == EventKind::Activated));
+        // What was pressed has left the page.
+        down(&mut doc, 10.0, 10.0);
+        doc.remove(picture).unwrap();
+        doc.update(viewport());
+        up(&mut doc, 10.0, 10.0);
+        assert!(clicks(&drain(&mut doc)).is_empty());
+    }
+
+    #[test]
+    fn nothing_in_a_disabled_control_is_clicked() {
+        let mut doc = doc();
+        let b = id(&doc, "b");
+        doc.set_attr(b, "disabled", Some(""));
+        doc.update(viewport());
+        down(&mut doc, 10.0, 10.0);
+        up(&mut doc, 10.0, 10.0);
+        assert!(clicks(&drain(&mut doc)).is_empty());
+    }
+
+    #[test]
+    fn a_tap_is_a_click_and_a_finger_that_goes_on_is_not() {
+        let mut doc = doc();
+        let (t, f) = (id(&doc, "t"), id(&doc, "f"));
+        // A finger near a field or a button is taken to mean it.
+        doc.set_attr(f, "hidden", Some(""));
+        doc.update(viewport());
+        let mut touch = |time: f64, from: (f32, f32), to: (f32, f32)| {
+            doc.set_time(time);
+            let (pointer, button) = (Pointer::touch(1, from.0, from.1), Button::Primary);
+            doc.input(User::FIRST, Input::PointerDown { pointer, button });
+            let pointer = Pointer::touch(1, to.0, to.1);
+            doc.input(User::FIRST, Input::PointerMove(pointer));
+            doc.input(User::FIRST, Input::PointerUp { pointer, button });
+            clicks(&drain(&mut doc))
+        };
+        assert_eq!(touch(1.0, (180.0, 50.0), (180.0, 50.0)), [(t, clicked(180.0, 50.0, 1))]);
+        assert_eq!(touch(1.2, (186.0, 50.0), (186.0, 50.0)), [(t, clicked(186.0, 50.0, 2))]);
+        assert!(touch(3.0, (180.0, 50.0), (180.0, 250.0)).is_empty());
+    }
+
+    #[test]
+    fn every_key_is_told_with_and_without_a_focus() {
+        use crate::document::{Key, KeyEvent};
+        let mut doc = doc();
+        let (body, f) = (doc.body().unwrap(), id(&doc, "f"));
+        let told = |key: &str, code: &str, down, repeat, nav| EventKind::Keyboard {
+            key: key.into(),
+            code: code.into(),
+            down,
+            repeat,
+            nav,
+        };
+        let w = KeyEvent::down("w", "KeyW");
+        doc.input(User::FIRST, Input::Key(w));
+        doc.input(User::FIRST, Input::Key(KeyEvent { repeat: true, ..w }));
+        doc.input(User::FIRST, Input::Key(KeyEvent { down: false, ..w }));
+        let all = [(true, false), (true, true), (false, false)];
+        let all = all.map(|(down, repeat)| (body, told("w", "KeyW", down, repeat, None)));
+        assert_eq!(kinds(&drain(&mut doc)), all);
+
+        // In a field it's told before what it does there, and what it's called comes with it.
+        doc.focus(User::FIRST, Some(f), crate::document::FocusFrom::Script);
+        doc.input(User::FIRST, Input::Key(KeyEvent::down("Enter", "Enter")));
+        let events = kinds(&drain(&mut doc));
+        assert_eq!(events[0], (f, told("Enter", "Enter", true, false, Some(Key::Enter))));
+        assert_eq!(events.last(), Some(&(f, EventKind::Submitted)));
     }
 
     #[test]
@@ -636,9 +813,16 @@ mod tests {
         assert!(r.taken);
         assert_eq!(doc.focused(User::FIRST), Some(a));
         let key = |key, shift| EventKind::Key { key, shift };
+        let keyboard = EventKind::Keyboard {
+            key: "ArrowDown".into(),
+            code: "ArrowDown".into(),
+            down: true,
+            repeat: false,
+            nav: Some(crate::document::Key::Down),
+        };
         assert_eq!(
             kinds(&drain(&mut doc)),
-            vec![(a, key(crate::document::Key::Down, false))]
+            vec![(a, keyboard), (a, key(crate::document::Key::Down, false))]
         );
         // Outside, it's logged and moves the focus as before.
         doc.focus(User::FIRST, Some(c), crate::document::FocusFrom::Keyboard);

@@ -2985,6 +2985,24 @@ RuinChange ruin_document_set_checked(RuinDocument *doc, RuinNode node, bool chec
 // `doc` is null or a live document.
 bool ruin_document_is_valid(RuinDocument *doc, RuinNode node);
 
+// The form that `node` submits: the one a button is in when it's for that (not `type="button"` or `"reset"`, and not
+// disabled), and the one a text field is in, for Enter in it. `RUIN_NO_NODE` for anything else. Ruin sends a form nowhere
+// but to close its dialog: on `RUIN_EVENT_ACTIVATED` or
+// `RUIN_EVENT_SUBMITTED`, ask this, then `ruin_document_report_validity`, and
+// read what the form says.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinNode ruin_document_submits_form(RuinDocument *doc, RuinNode node);
+
+// `ruin_document_is_valid`, which also shows the current user what isn't filled in as it asks, as HTML's
+// `reportValidity()` does: every invalid control matches `:user-invalid`, and the first gets the focus and is scrolled to.
+// True for what's neither a control nor a form, as nothing is wrong with it.
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_report_validity(RuinDocument *doc, RuinNode node);
+
 // The option a select has chosen (the first, when it's `multiple`): `RUIN_NO_NODE` when it has none, or the
 // node isn't a select.
 //
@@ -3807,7 +3825,7 @@ RuinChange ruin_document_focus(RuinDocument *doc, uint32_t user, RuinNode node);
 #define RUIN_EVENT_DRAG 5u
 
 // The press ended: let go, cancelled, or taken over by a scroll or a gesture. Whether it was a click is
-// `RUIN_EVENT_ACTIVATED`'s to say.
+// `RUIN_EVENT_CLICKED`'s to say.
 #define RUIN_EVENT_RELEASE 6u
 
 // The element, `draggable`, started being dragged.
@@ -3867,6 +3885,17 @@ RuinChange ruin_document_focus(RuinDocument *doc, uint32_t user, RuinNode node);
 
 // A dialog closed: `ruin_document_dialog_return_value` has what with.
 #define RUIN_EVENT_CLOSE 23u
+
+// The user's primary button (or a tap) went down and was let go on the element, at `x`, `y`: on anything, not only what
+// does something by itself. `count` is 2 for the second of a double click. A button's `RUIN_EVENT_ACTIVATED` follows,
+// which a key or a gamepad gives it as well, so a button listens for that one.
+#define RUIN_EVENT_CLICKED 24u
+
+// A key of the keyboard, whichever it is, went down or came up (`down`) on the focused element, or on the body when
+// nothing is: `text` is what it means on the user's layout (`a`, `Enter`) and `name` which key it is (`KeyA`), as
+// `ruin_document_key` was given them. A navigation key has its operation in `key`, and a `RUIN_EVENT_KEY` follows on
+// what's focused as it goes down; the others have `RUIN_NAV_OTHER`.
+#define RUIN_EVENT_KEYBOARD 25u
 
 // For `RUIN_EVENT_SCENE`: the primary button (or a touch) went down on the node, at `x`, `y`.
 #define RUIN_SCENE_PRESS 0u
@@ -3974,22 +4003,22 @@ typedef struct RuinEvent {
     uint32_t kind;
     // Whose input it was, from 1, as `ruin_document_set_input_user` numbers them.
     uint32_t user;
-    // For `RUIN_EVENT_PRESS`, `RUIN_EVENT_DRAG`, `RUIN_EVENT_DROP`, `RUIN_EVENT_CONTEXT_MENU`,
-    // `RUIN_EVENT_TOUCH_ADJUSTED` and `RUIN_EVENT_WHEEL`, where, in target pixels.
+    // For `RUIN_EVENT_PRESS`, `RUIN_EVENT_DRAG`, `RUIN_EVENT_CLICKED`, `RUIN_EVENT_DROP`,
+    // `RUIN_EVENT_CONTEXT_MENU`, `RUIN_EVENT_TOUCH_ADJUSTED` and `RUIN_EVENT_WHEEL`, where, in target pixels.
     float x;
     float y;
     // For `RUIN_EVENT_DRAG_END`, 1 when it was dropped on a target that took it.
     uint32_t dropped;
-    // For `RUIN_EVENT_KEY`, a `RUIN_NAV_*` operation; for `RUIN_EVENT_NAV_BLOCKED`, the way it was blocked;
-    // zero otherwise.
+    // For `RUIN_EVENT_KEY` and `RUIN_EVENT_KEYBOARD`, a `RUIN_NAV_*` operation; for `RUIN_EVENT_NAV_BLOCKED`, the
+    // way it was blocked; zero otherwise.
     uint32_t key;
     // For `RUIN_EVENT_KEY`, whether Shift was held.
     uint32_t shift;
     // For `RUIN_EVENT_CONTEXT_MENU`, 1 for keyboard invocation; 0 for a pointer.
     // Keyboard `x`, `y` anchor the focused control, not the pointer.
     uint32_t keyboard;
-    // For `RUIN_EVENT_TEXT`, and for `RUIN_EVENT_CUSTOM`'s detail, UTF-8 bytes owned by the document, not
-    // NUL-terminated.
+    // For `RUIN_EVENT_TEXT`, for `RUIN_EVENT_CUSTOM`'s detail and `RUIN_EVENT_KEYBOARD`'s key, UTF-8 bytes owned by
+    // the document, not NUL-terminated.
     // Valid until the next document update, disabling its log, or freeing it. Copy to retain it.
     RuinStr text;
     // Document clock at text input, in seconds, for type-ahead timeouts.
@@ -4005,13 +4034,20 @@ typedef struct RuinEvent {
     // The modifier keys the user held when it happened, `RUIN_MOD_SHIFT` and the
     // rest, or'd, as `ruin_document_key` last said: for a click that adds to a selection.
     uint32_t mods;
-    // For `RUIN_EVENT_CUSTOM`, its name, as `text` is held: UTF-8 bytes owned by the document, not
-    // NUL-terminated.
+    // For `RUIN_EVENT_CUSTOM`, its name, and for `RUIN_EVENT_KEYBOARD`, which key it is, as `text` is held: UTF-8
+    // bytes owned by the document, not NUL-terminated.
     RuinStr name;
     // The `id` of the element or, when it has none, of the nearest one around it that has: `buy` for the picture
     // in `<button id=buy>`. So `ruin_str_is(e.id, "buy")` says which button it was. Empty when none has one, or the
     // element is gone by now. Held as `text` is.
     RuinStr id;
+    // For `RUIN_EVENT_CLICKED`, which click in a row it was: 2 for the second of a double click, 3 for a third, and
+    // then from 1 again.
+    uint32_t count;
+    // For `RUIN_EVENT_KEYBOARD`, 1 when the key went down and 0 when it came up.
+    uint32_t down;
+    // For `RUIN_EVENT_KEYBOARD`, 1 when it's the key repeating while it's held.
+    uint32_t repeat;
 } RuinEvent;
 
 // A keyframe animation started (its delay over).
@@ -4120,7 +4156,7 @@ typedef struct RuinAnimationEvent {
     uint32_t pseudo;
 } RuinAnimationEvent;
 
-RUIN_STATIC_ASSERT(sizeof(void *) != 8 || sizeof(RuinEvent) == 120, RuinEvent_is_120_bytes);
+RUIN_STATIC_ASSERT(sizeof(void *) != 8 || sizeof(RuinEvent) == 136, RuinEvent_is_136_bytes);
 RUIN_STATIC_ASSERT(sizeof(void *) != 8 || sizeof(RuinAnimationEvent) == 40, RuinAnimationEvent_is_40_bytes);
 
 // Turns the event log off, or on again: it's on from the start. Turning it off drops what's logged, for every reader.

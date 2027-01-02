@@ -6,27 +6,65 @@ use std::collections::HashMap;
 use ruin::Document;
 use ruin::bind::{ComponentInfo, ComponentLibrary};
 
-use super::markup::{Given, Kind, Needed, Signature, Site, Type};
+use super::markup::{Found, Given, Kind, Needed, Signature, Site};
 use super::node::BUILT_IN;
 use super::program::File;
-use super::report::{Problems, at_site};
+use super::report::{Problems, at_site, report};
+use super::types::{self, Alias};
+
+/// Finds the types that the files name, and looks at the defaults of the props that have them.
+pub(super) fn types(found: &mut Found, files: &[File]) -> Result<(), Problems> {
+    let of = |name: &str| files.iter().find(|f| f.name == *name).expect("its file is one of them");
+    let from = |file: &str, name: &str| {
+        let renamed = of(file).compiled.renamed.iter().find(|(_, here)| here == name);
+        renamed.map_or(name, |(there, _)| there).to_owned()
+    };
+    types::resolve(found, from)
+        .map_err(|(file, m)| report("component", &file, &of(&file).text, m.span, m.message, m.help))?;
+    for signature in &found.signatures {
+        for prop in &signature.props {
+            let Some((default, span)) = &prop.default else { continue };
+            if let Err(wrong) = prop.fit(&default.value(), &found.types) {
+                let message = wrong.of_prop(&prop.name, &signature.function);
+                let text = &of(&signature.file).text;
+                return Err(report("component", &signature.file, text, span.clone(), message, None));
+            }
+        }
+    }
+    Ok(())
+}
 
 /// Says which elements are HTML components, and what's wrong with any of them, as a message with its place.
 pub(super) fn all(
-    sites: &mut [Site],
-    signatures: &[Signature],
+    found: &mut Found,
     files: &[File],
     components: &ComponentLibrary,
     doc: &Document,
 ) -> Result<(), Problems> {
     let mut interfaces = HashMap::new();
-    for site in sites {
+    for site in &mut found.sites {
         if site.kind == Kind::Element && components.contains(&site.tag) {
             site.kind = Kind::Template;
         }
         let has = |prefix: &str| site.given.iter().any(|(n, _)| n.starts_with(prefix));
         let error = match site.kind {
-            Kind::Component => of_component(site, signatures, files),
+            Kind::Component => {
+                let Err((at, message)) = of_component(site, &found.signatures, &found.types, files) else {
+                    continue;
+                };
+                let source = files.iter().find(|f| *f.name == *site.file).map_or("", |f| &f.text);
+                return Err(match at {
+                    Some(i) => report(
+                        "component",
+                        &site.file,
+                        source,
+                        site.written[i].0.clone(),
+                        message,
+                        None,
+                    ),
+                    None => at_site("component", site, source, message),
+                });
+            }
             Kind::Element if ruin::dom::markup::is_custom_element_name(&site.tag) && !doc.is_defined(&site.tag) => {
                 Some(format!(
                     "unknown component `<{}>`: define it in the page or a linked component file",
@@ -60,19 +98,25 @@ pub(super) fn all(
     Ok(())
 }
 
-/// A component that names its props, against what it's given. What's an expression is checked as it runs.
-fn of_component(site: &Site, signatures: &[Signature], files: &[File]) -> Option<String> {
+/// A component that names its props, against what it's given: what's wrong, and with which of them. What's an
+/// expression is checked as it runs.
+fn of_component(
+    site: &Site,
+    signatures: &[Signature],
+    types: &[Alias],
+    files: &[File],
+) -> Result<(), (Option<usize>, String)> {
     let name = site.tag.rsplit("::").next().unwrap_or(&site.tag);
-    if BUILT_IN.contains(&name) || files.iter().any(|f| f.compiled.renamed.iter().any(|n| n == name)) {
-        return None;
+    if BUILT_IN.contains(&name) || files.iter().any(|f| f.compiled.renamed.iter().any(|(_, n)| n == name)) {
+        return Ok(());
     }
     let mut same = signatures.iter().filter(|s| s.function == name);
-    let signature = same.next()?;
+    let Some(signature) = same.next() else { return Ok(()) };
     // Two modules with a component of this name: it's not worked out here which is meant.
     if same.next().is_some() {
-        return None;
+        return Ok(());
     }
-    for (name, given) in &site.given {
+    for (i, (name, given)) in site.given.iter().enumerate() {
         if *given == Given::Spread || &**name == "key" {
             continue;
         }
@@ -80,29 +124,23 @@ fn of_component(site: &Site, signatures: &[Signature], files: &[File]) -> Option
             if signature.rest {
                 continue;
             }
-            return Some(signature.unknown(name));
+            return Err((Some(i), signature.unknown(name)));
         };
-        let what = match (given, &prop.of) {
-            (_, Type::Any) | (Given::Code | Given::Spread, _) => continue,
-            (Given::Text, Type::Text | Type::Element) | (Given::Bare, Type::Bool) => continue,
-            (Given::Text, _) => "a text",
-            (Given::Bare, _) => "`true`",
-        };
-        return Some(format!(
-            "`{name}` of `<{}>` is {}, and not {what}",
-            signature.function,
-            prop.of.describe()
-        ));
+        if let Some(literal) = &site.written[i].1
+            && let Err(wrong) = prop.fit(&literal.value(), types)
+        {
+            return Err((Some(i), wrong.of_prop(name, &signature.function)));
+        }
     }
     if site.given.iter().any(|(_, g)| *g == Given::Spread) {
-        return None;
+        return Ok(());
     }
     let is_given = |name: &str| name == "children" || site.given.iter().any(|(n, _)| &**n == name);
-    let missing = signature
-        .props
-        .iter()
-        .find(|p| p.needed == Needed::Yes && !is_given(&p.name))?;
-    Some(format!("`<{}>` needs `{}`", signature.function, missing.name))
+    let mut needed = signature.props.iter().filter(|p| p.needed == Needed::Yes);
+    match needed.find(|p| !is_given(&p.name)) {
+        Some(missing) => Err((None, format!("`<{}>` needs `{}`", signature.function, missing.name))),
+        None => Ok(()),
+    }
 }
 
 // Check every call site, even one on a screen the player hasn't visited.

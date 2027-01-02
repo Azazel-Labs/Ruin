@@ -442,6 +442,33 @@ public struct RuinElement: Hashable, CustomStringConvertible {
         return r
     }
 
+    /// The form that `node` submits: the one a button is in when it's for that (not `type="button"` or `"reset"`, and not
+    /// disabled), and the one a text field is in, for Enter in it. `RUIN_NO_NODE` for anything else. Ruin sends a form nowhere
+    /// but to close its dialog: on `RUIN_EVENT_ACTIVATED` or
+    /// `RUIN_EVENT_SUBMITTED`, ask this, then `ruin_document_report_validity`, and
+    /// read what the form says.
+    ///
+    /// In C: `ruin_document_submits_form`.
+    public var submitsForm: RuinElement? {
+        ruin_clear_last_error()
+        let r = ruin_document_submits_form(document, node)
+        answered()
+        return RuinElement(document, node: r)
+    }
+
+    /// `ruin_document_is_valid`, which also shows the current user what isn't filled in as it asks, as HTML's
+    /// `reportValidity()` does: every invalid control matches `:user-invalid`, and the first gets the focus and is scrolled to.
+    /// True for what's neither a control nor a form, as nothing is wrong with it.
+    ///
+    /// In C: `ruin_document_report_validity`.
+    @discardableResult
+    public func reportValidity() -> Bool {
+        ruin_clear_last_error()
+        let r = ruin_document_report_validity(document, node)
+        answered()
+        return r
+    }
+
     /// The option a select has chosen (the first, when it's `multiple`): `RUIN_NO_NODE` when it has none, or the
     /// node isn't a select.
     ///

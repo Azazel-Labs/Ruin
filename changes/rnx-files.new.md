@@ -4,6 +4,14 @@ reload with everything kept, and each mistake at your line. A `ref` has an eleme
 measure, or open as a dialog, all at once. The feature `rnx` adds it (`ruin::rnx`), an app without it
 carries none of it, and [the guide](https://github.com/Azazel-Labs/Ruin/blob/main/docs/rnx.md) starts at the first component.
 
+Its events are the web's: `onclick` on anything, `ondblclick`, `onchange`, `onblur`, `onkeyup`, `onpointerenter`, `onscroll`,
+`onresize` and more, with `use_event` for a shortcut that works wherever the focus is. A form gives its `onsubmit` all that's in
+it as `e.data`, once it's filled in as it asks.
+
+Props have types as precise as TypeScript's: `size: "small" | "large"`, `crew?: Vec<Crew>`, objects with the fields they need, and
+`type BoatProps = { … }` to share them between files. `size="smal"` is told at its place before the page runs, with what it was
+meant to be. Habits from JavaScript, `===`, `null`, `(e) => …` and `export` among them, are told with what Rune has for them.
+
 The `ruin` command knows these files too: `ruin view ui/main.rnx` opens a page as you write it, and `ruin render`, `ruin record`
 and `ruin check` (with `--json` for an editor) draw one and say what's wrong with it. `--prop name=Ada` gives `App` a prop, and
 `--in page.html` has the page it goes in.

@@ -261,6 +261,8 @@ const EVENTS: &[(&str, &str)] = &[
     ("press", "Press"),
     ("release", "Release"),
     ("drag", "Drag"),
+    ("click", "Click"),
+    ("keyboard", "Keyboard"),
     ("key", "Key"),
     ("text", "Text"),
     ("focus", "Focus"),

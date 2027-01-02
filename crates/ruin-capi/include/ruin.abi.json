@@ -4841,6 +4841,28 @@
     },
     {
      "kind": "function",
+     "name": "ruin_document_submits_form",
+     "docs": "The form that `node` submits: the one a button is in when it's for that (not `type=\"button\"` or `\"reset\"`, and not\ndisabled), and the one a text field is in, for Enter in it. `RUIN_NO_NODE` for anything else. Ruin sends a form nowhere\nbut to close its dialog: on `RUIN_EVENT_ACTIVATED` or\n`RUIN_EVENT_SUBMITTED`, ask this, then `ruin_document_report_validity`, and\nread what the form says.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "RuinNode", "failure": 0},
+     "element": {"param": "node", "get": "submits_form"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_report_validity",
+     "docs": "`ruin_document_is_valid`, which also shows the current user what isn't filled in as it asks, as HTML's\n`reportValidity()` does: every invalid control matches `:user-invalid`, and the first gets the focus and is scrolled to.\nTrue for what's neither a control nor a form, as nothing is wrong with it.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "node", "method": "report_validity"}
+    },
+    {
+     "kind": "function",
      "name": "ruin_document_selected_option",
      "docs": "The option a select has chosen (the first, when it's `multiple`): `RUIN_NO_NODE` when it has none, or the\nnode isn't a select.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
@@ -6306,7 +6328,7 @@
      "name": "RUIN_EVENT_RELEASE",
      "type": "u32",
      "value": 6,
-     "docs": "The press ended: let go, cancelled, or taken over by a scroll or a gesture. Whether it was a click is\n`RUIN_EVENT_ACTIVATED`'s to say."
+     "docs": "The press ended: let go, cancelled, or taken over by a scroll or a gesture. Whether it was a click is\n`RUIN_EVENT_CLICKED`'s to say."
     },
     {
      "kind": "constant",
@@ -6426,6 +6448,20 @@
      "type": "u32",
      "value": 23,
      "docs": "A dialog closed: `ruin_document_dialog_return_value` has what with."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_EVENT_CLICKED",
+     "type": "u32",
+     "value": 24,
+     "docs": "The user's primary button (or a tap) went down and was let go on the element, at `x`, `y`: on anything, not only what\ndoes something by itself. `count` is 2 for the second of a double click. A button's `RUIN_EVENT_ACTIVATED` follows,\nwhich a key or a gamepad gives it as well, so a button listens for that one."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_EVENT_KEYBOARD",
+     "type": "u32",
+     "value": 25,
+     "docs": "A key of the keyboard, whichever it is, went down or came up (`down`) on the focused element, or on the body when\nnothing is: `text` is what it means on the user's layout (`a`, `Enter`) and `name` which key it is (`KeyA`), as\n`ruin_document_key` was given them. A navigation key has its operation in `key`, and a `RUIN_EVENT_KEY` follows on\nwhat's focused as it goes down; the others have `RUIN_NAV_OTHER`."
     },
     {
      "kind": "constant",
@@ -6655,7 +6691,7 @@
      "kind": "struct",
      "name": "RuinEvent",
      "docs": "Something one user's input did to an element. A later release may add fields after the last, which is why\n`ruin_document_event` asks for its size.",
-     "size": {"64": 120, "32": 96},
+     "size": {"64": 136, "32": 112},
      "align": {"64": 8, "32": 8},
      "size_asserted": true,
      "fields": [
@@ -6682,7 +6718,7 @@
        "name": "x",
        "type": "f32",
        "offset": {"64": 16, "32": 16},
-       "docs": "For `RUIN_EVENT_PRESS`, `RUIN_EVENT_DRAG`, `RUIN_EVENT_DROP`, `RUIN_EVENT_CONTEXT_MENU`,\n`RUIN_EVENT_TOUCH_ADJUSTED` and `RUIN_EVENT_WHEEL`, where, in target pixels."
+       "docs": "For `RUIN_EVENT_PRESS`, `RUIN_EVENT_DRAG`, `RUIN_EVENT_CLICKED`, `RUIN_EVENT_DROP`,\n`RUIN_EVENT_CONTEXT_MENU`, `RUIN_EVENT_TOUCH_ADJUSTED` and `RUIN_EVENT_WHEEL`, where, in target pixels."
       },
       {"name": "y", "type": "f32", "offset": {"64": 20, "32": 20}},
       {
@@ -6696,7 +6732,7 @@
        "type": "u32",
        "values": "RuinNavKey",
        "offset": {"64": 28, "32": 28},
-       "docs": "For `RUIN_EVENT_KEY`, a `RUIN_NAV_*` operation; for `RUIN_EVENT_NAV_BLOCKED`, the way it was blocked;\nzero otherwise."
+       "docs": "For `RUIN_EVENT_KEY` and `RUIN_EVENT_KEYBOARD`, a `RUIN_NAV_*` operation; for `RUIN_EVENT_NAV_BLOCKED`, the\nway it was blocked; zero otherwise."
       },
       {
        "name": "shift",
@@ -6716,7 +6752,7 @@
        "is": "string",
        "null": "empty",
        "offset": {"64": 40, "32": 40},
-       "docs": "For `RUIN_EVENT_TEXT`, and for `RUIN_EVENT_CUSTOM`'s detail, UTF-8 bytes owned by the document, not\nNUL-terminated.\nValid until the next document update, disabling its log, or freeing it. Copy to retain it."
+       "docs": "For `RUIN_EVENT_TEXT`, for `RUIN_EVENT_CUSTOM`'s detail and `RUIN_EVENT_KEYBOARD`'s key, UTF-8 bytes owned by\nthe document, not NUL-terminated.\nValid until the next document update, disabling its log, or freeing it. Copy to retain it."
       },
       {
        "name": "time",
@@ -6751,7 +6787,7 @@
        "is": "string",
        "null": "empty",
        "offset": {"64": 88, "32": 80},
-       "docs": "For `RUIN_EVENT_CUSTOM`, its name, as `text` is held: UTF-8 bytes owned by the document, not\nNUL-terminated."
+       "docs": "For `RUIN_EVENT_CUSTOM`, its name, and for `RUIN_EVENT_KEYBOARD`, which key it is, as `text` is held: UTF-8\nbytes owned by the document, not NUL-terminated."
       },
       {
        "name": "id",
@@ -6760,6 +6796,24 @@
        "null": "empty",
        "offset": {"64": 104, "32": 88},
        "docs": "The `id` of the element or, when it has none, of the nearest one around it that has: `buy` for the picture\nin `<button id=buy>`. So `ruin_str_is(e.id, \"buy\")` says which button it was. Empty when none has one, or the\nelement is gone by now. Held as `text` is."
+      },
+      {
+       "name": "count",
+       "type": "u32",
+       "offset": {"64": 120, "32": 96},
+       "docs": "For `RUIN_EVENT_CLICKED`, which click in a row it was: 2 for the second of a double click, 3 for a third, and\nthen from 1 again."
+      },
+      {
+       "name": "down",
+       "type": "u32",
+       "offset": {"64": 124, "32": 100},
+       "docs": "For `RUIN_EVENT_KEYBOARD`, 1 when the key went down and 0 when it came up."
+      },
+      {
+       "name": "repeat",
+       "type": "u32",
+       "offset": {"64": 128, "32": 104},
+       "docs": "For `RUIN_EVENT_KEYBOARD`, 1 when it's the key repeating while it's held."
       }
      ]
     },
@@ -7108,6 +7162,8 @@
       "RUIN_EVENT_HIDDEN",
       "RUIN_EVENT_CANCEL",
       "RUIN_EVENT_CLOSE",
+      "RUIN_EVENT_CLICKED",
+      "RUIN_EVENT_KEYBOARD",
       "RUIN_EVENT_OTHER"
      ]
     },

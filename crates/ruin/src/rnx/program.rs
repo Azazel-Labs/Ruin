@@ -140,7 +140,8 @@ impl Program {
         let Ok(unit) = unit else {
             return Err(compile_errors(&diagnostics, &files));
         };
-        check::all(&mut found.sites, &found.signatures, &files, components, doc)?;
+        check::types(&mut found, &files)?;
+        check::all(&mut found, &files, components, doc)?;
         let _ = table.set(found.into());
         let unit = Arc::new(unit);
         let mut vm = Vm::new(Arc::<RuntimeContext>::new(runtime), unit.clone());
@@ -161,6 +162,15 @@ impl Program {
     /// What's wrong with element or component `site`.
     pub fn at(&self, code: &'static str, site: &Site, message: String) -> Problems {
         at_site(code, site, self.file(&site.file).map_or("", |f| &f.text), message)
+    }
+
+    /// What's wrong with what component `site` is given as `prop`.
+    pub fn at_prop(&self, code: &'static str, site: &Site, prop: Option<&str>, message: String) -> Problems {
+        let given = site.given.iter().position(|(name, _)| Some(&**name) == prop);
+        let (Some(i), Some(file)) = (given, self.file(&site.file)) else {
+            return self.at(code, site, message);
+        };
+        report(code, &site.file, &file.text, site.written[i].0.clone(), message, None)
     }
 
     /// What went wrong in the code: where that is, or when Rune can't tell, the element or component it's for.
@@ -189,6 +199,7 @@ fn main_site(file: &File) -> Site {
         kind: Kind::Component,
         fixed: vec![],
         given: vec![],
+        written: vec![],
         key: None,
         file: file.name.as_str().into(),
         line: before.matches('\n').count() as u32 + 1,

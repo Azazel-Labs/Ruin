@@ -2,7 +2,7 @@
 
 use crate::parts::use_game;
 
-pub fn Settings({ leave }) {
+pub fn Settings({ leave: Fn }) {
     let game = use_game();
     <dialog id="settings" aria-labelledby="settings-title">
         <h2 id="settings-title">Settings</h2>

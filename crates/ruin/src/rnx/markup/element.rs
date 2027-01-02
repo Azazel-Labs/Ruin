@@ -6,6 +6,7 @@ use super::text::{comment, entities, literal, said};
 use super::{Compiler, Given, Kind, Mistake, Site, VOID};
 use crate::rnx::events;
 use crate::rnx::node::BUILT_IN;
+use crate::rnx::types::Literal;
 
 impl Compiler<'_> {
     /// An element, from its `<`.
@@ -40,6 +41,7 @@ impl Compiler<'_> {
             kind: if component { Kind::Component } else { Kind::Element },
             fixed: vec![],
             given: vec![],
+            written: vec![],
             key: None,
             file: self.file.into(),
             line: self.line(start) as u32,
@@ -82,6 +84,15 @@ impl Compiler<'_> {
                 self.write(&format!("|{arg}| {path} = {arg}.value, "), a.span.start);
             }
             site.given.push((a.name.as_str().into(), kind));
+            if component {
+                let literal = match &a.value {
+                    Value::Nothing => Some(Literal::Bool(true)),
+                    Value::Text(text) => Some(Literal::Text(text.clone())),
+                    Value::Code(code, _) => Literal::of(&code[1..code.len() - 1]),
+                    Value::Spread(..) => None,
+                };
+                site.written.push((a.span.clone(), literal));
+            }
         }
         self.write("], ", start);
         self.found.sites.push(site);
@@ -139,15 +150,10 @@ impl Compiler<'_> {
                 .strip_prefix("on:")
                 .is_some_and(|n| !n.is_empty() && (tag.contains('-') || n.contains('-')));
             if handler && !emitted && !events::NAMES.contains(&name.as_str()) {
-                let lower = name.to_lowercase();
                 return Err(Mistake {
                     span,
                     message: format!("there's no `{name}`"),
-                    help: Some(if events::NAMES.contains(&lower.as_str()) {
-                        format!("it's `{lower}`, as HTML has it")
-                    } else {
-                        format!("a handler is one of {}", events::NAMES.join(", "))
-                    }),
+                    help: Some(events::instead(&name)),
                 });
             }
             if !component && let Some((_, html)) = REACTS.iter().find(|(react, _)| *react == name) {
@@ -215,7 +221,11 @@ impl Compiler<'_> {
                 Value::Nothing if !component => Value::Text(String::new()),
                 value => value,
             };
-            attrs.push(Attr { name, value, span });
+            attrs.push(Attr {
+                name,
+                value,
+                span: at..self.at,
+            });
         }
     }
 

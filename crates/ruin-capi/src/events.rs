@@ -28,7 +28,7 @@ pub const RUIN_EVENT_PRESS: u32 = 4;
 /// The pointer moved to `x`, `y` with the button still down on what it pressed.
 pub const RUIN_EVENT_DRAG: u32 = 5;
 /// The press ended: let go, cancelled, or taken over by a scroll or a gesture. Whether it was a click is
-/// [`RUIN_EVENT_ACTIVATED`]'s to say.
+/// [`RUIN_EVENT_CLICKED`]'s to say.
 pub const RUIN_EVENT_RELEASE: u32 = 6;
 /// The element, `draggable`, started being dragged.
 pub const RUIN_EVENT_DRAG_START: u32 = 7;
@@ -71,6 +71,15 @@ pub const RUIN_EVENT_HIDDEN: u32 = 21;
 pub const RUIN_EVENT_CANCEL: u32 = 22;
 /// A dialog closed: `ruin_document_dialog_return_value` has what with.
 pub const RUIN_EVENT_CLOSE: u32 = 23;
+/// The user's primary button (or a tap) went down and was let go on the element, at `x`, `y`: on anything, not only what
+/// does something by itself. `count` is 2 for the second of a double click. A button's [`RUIN_EVENT_ACTIVATED`] follows,
+/// which a key or a gamepad gives it as well, so a button listens for that one.
+pub const RUIN_EVENT_CLICKED: u32 = 24;
+/// A key of the keyboard, whichever it is, went down or came up (`down`) on the focused element, or on the body when
+/// nothing is: `text` is what it means on the user's layout (`a`, `Enter`) and `name` which key it is (`KeyA`), as
+/// `ruin_document_key` was given them. A navigation key has its operation in `key`, and a [`RUIN_EVENT_KEY`] follows on
+/// what's focused as it goes down; the others have [`RUIN_NAV_OTHER`].
+pub const RUIN_EVENT_KEYBOARD: u32 = 25;
 /// For [`RUIN_EVENT_SCENE`]: the primary button (or a touch) went down on the node, at `x`, `y`.
 pub const RUIN_SCENE_PRESS: u32 = 0;
 /// For [`RUIN_EVENT_SCENE`]: the pointer moved to `x`, `y` with the button still down on the node it pressed.
@@ -149,14 +158,14 @@ pub struct RuinEvent {
     pub kind: u32,
     /// Whose input it was, from 1, as `ruin_document_set_input_user` numbers them.
     pub user: u32,
-    /// For [`RUIN_EVENT_PRESS`], [`RUIN_EVENT_DRAG`], [`RUIN_EVENT_DROP`], [`RUIN_EVENT_CONTEXT_MENU`],
-    /// [`RUIN_EVENT_TOUCH_ADJUSTED`] and [`RUIN_EVENT_WHEEL`], where, in target pixels.
+    /// For [`RUIN_EVENT_PRESS`], [`RUIN_EVENT_DRAG`], [`RUIN_EVENT_CLICKED`], [`RUIN_EVENT_DROP`],
+    /// [`RUIN_EVENT_CONTEXT_MENU`], [`RUIN_EVENT_TOUCH_ADJUSTED`] and [`RUIN_EVENT_WHEEL`], where, in target pixels.
     pub x: f32,
     pub y: f32,
     /// For [`RUIN_EVENT_DRAG_END`], 1 when it was dropped on a target that took it.
     pub dropped: u32,
-    /// For [`RUIN_EVENT_KEY`], a `RUIN_NAV_*` operation; for [`RUIN_EVENT_NAV_BLOCKED`], the way it was blocked;
-    /// zero otherwise.
+    /// For [`RUIN_EVENT_KEY`] and [`RUIN_EVENT_KEYBOARD`], a `RUIN_NAV_*` operation; for [`RUIN_EVENT_NAV_BLOCKED`], the
+    /// way it was blocked; zero otherwise.
     #[cfg_attr(abi, values(RuinNavKey))]
     pub key: u32,
     /// For [`RUIN_EVENT_KEY`], whether Shift was held.
@@ -164,8 +173,8 @@ pub struct RuinEvent {
     /// For [`RUIN_EVENT_CONTEXT_MENU`], 1 for keyboard invocation; 0 for a pointer.
     /// Keyboard `x`, `y` anchor the focused control, not the pointer.
     pub keyboard: u32,
-    /// For [`RUIN_EVENT_TEXT`], and for [`RUIN_EVENT_CUSTOM`]'s detail, UTF-8 bytes owned by the document, not
-    /// NUL-terminated.
+    /// For [`RUIN_EVENT_TEXT`], for [`RUIN_EVENT_CUSTOM`]'s detail and [`RUIN_EVENT_KEYBOARD`]'s key, UTF-8 bytes owned by
+    /// the document, not NUL-terminated.
     /// Valid until the next document update, disabling its log, or freeing it. Copy to retain it.
     pub text: RuinStr,
     /// Document clock at text input, in seconds, for type-ahead timeouts.
@@ -183,13 +192,20 @@ pub struct RuinEvent {
     /// rest, or'd, as `ruin_document_key` last said: for a click that adds to a selection.
     #[cfg_attr(abi, values(RuinMods))]
     pub mods: u32,
-    /// For [`RUIN_EVENT_CUSTOM`], its name, as `text` is held: UTF-8 bytes owned by the document, not
-    /// NUL-terminated.
+    /// For [`RUIN_EVENT_CUSTOM`], its name, and for [`RUIN_EVENT_KEYBOARD`], which key it is, as `text` is held: UTF-8
+    /// bytes owned by the document, not NUL-terminated.
     pub name: RuinStr,
     /// The `id` of the element or, when it has none, of the nearest one around it that has: `buy` for the picture
     /// in `<button id=buy>`. So `ruin_str_is(e.id, "buy")` says which button it was. Empty when none has one, or the
     /// element is gone by now. Held as `text` is.
     pub id: RuinStr,
+    /// For [`RUIN_EVENT_CLICKED`], which click in a row it was: 2 for the second of a double click, 3 for a third, and
+    /// then from 1 again.
+    pub count: u32,
+    /// For [`RUIN_EVENT_KEYBOARD`], 1 when the key went down and 0 when it came up.
+    pub down: u32,
+    /// For [`RUIN_EVENT_KEYBOARD`], 1 when it's the key repeating while it's held.
+    pub repeat: u32,
 }
 
 /// The smallest `size` that [`ruin_document_event`] takes: a [`RuinEvent`]'s in the first release that asked.
@@ -378,7 +394,7 @@ pub struct RuinAnimationEvent {
     pub pseudo: u32,
 }
 
-const _: () = assert!(cfg!(not(target_pointer_width = "64")) || size_of::<RuinEvent>() == 120);
+const _: () = assert!(cfg!(not(target_pointer_width = "64")) || size_of::<RuinEvent>() == 136);
 const _: () = assert!(cfg!(not(target_pointer_width = "64")) || size_of::<RuinAnimationEvent>() == 40);
 
 /// Turns the event log off, or on again: it's on from the start. Turning it off drops what's logged, for every reader.
@@ -460,6 +476,11 @@ pub unsafe extern "C" fn ruin_document_event(
                     RUIN_EVENT_TOUCH_ADJUSTED
                 }
                 EventKind::Release => RUIN_EVENT_RELEASE,
+                EventKind::Clicked { x, y, count } => {
+                    (ev.x, ev.y) = (x * s, y * s);
+                    ev.count = (*count).into();
+                    RUIN_EVENT_CLICKED
+                }
                 EventKind::DragStart => RUIN_EVENT_DRAG_START,
                 EventKind::DragEnter => RUIN_EVENT_DRAG_ENTER,
                 EventKind::DragLeave => RUIN_EVENT_DRAG_LEAVE,
@@ -475,6 +496,18 @@ pub unsafe extern "C" fn ruin_document_event(
                     ev.key = nav_code(*key);
                     ev.shift = (*shift).into();
                     RUIN_EVENT_KEY
+                }
+                EventKind::Keyboard {
+                    key,
+                    code,
+                    down,
+                    repeat,
+                    nav,
+                } => {
+                    (ev.text, ev.name) = (RuinStr::of(key), RuinStr::of(code));
+                    (ev.down, ev.repeat) = ((*down).into(), (*repeat).into());
+                    ev.key = nav.map_or(RUIN_NAV_OTHER, nav_code);
+                    RUIN_EVENT_KEYBOARD
                 }
                 EventKind::NavBlocked { toward } => {
                     ev.key = nav_code(*toward);

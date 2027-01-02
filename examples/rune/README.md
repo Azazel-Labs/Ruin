@@ -94,11 +94,11 @@ and a loop that doesn't end, which is stopped.
 
 | | |
 |---|---|
-| [main.rnx](ui/main.rnx) | the header and which screen is open |
-| [title.rnx](ui/title.rnx) | a form that checks what's typed |
+| [main.rnx](ui/main.rnx) | the header, which screen is open, and Alt+1 to Alt+4 to change it |
+| [title.rnx](ui/title.rnx) | a form, and what the game says of the name in it |
 | [harbour.rnx](ui/harbour.rnx) | the bay, with boats that move as the game's clock runs |
-| [store.rnx](ui/store.rnx) | a list with a search, filters and an order |
-| [yard.rnx](ui/yard.rnx) | buying a boat, and changing the name of one |
+| [store.rnx](ui/store.rnx) | a list with a search, filters and an order, which has its own type |
+| [yard.rnx](ui/yard.rnx) | a form to buy a boat with, and one for the name of each |
 | [logbook.rnx](ui/logbook.rnx) | what happened, newest first |
 | [settings.rnx](ui/settings.rnx) | a dialog |
 | [parts.rnx](ui/parts.rnx) | components that the others share |

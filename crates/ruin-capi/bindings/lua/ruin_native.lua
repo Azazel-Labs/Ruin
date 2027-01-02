@@ -573,6 +573,8 @@ RuinStr ruin_document_class_name(RuinDocument *doc, RuinClass class_id);
 bool ruin_document_checked(RuinDocument *doc, RuinNode node);
 RuinChange ruin_document_set_checked(RuinDocument *doc, RuinNode node, bool checked);
 bool ruin_document_is_valid(RuinDocument *doc, RuinNode node);
+RuinNode ruin_document_submits_form(RuinDocument *doc, RuinNode node);
+bool ruin_document_report_validity(RuinDocument *doc, RuinNode node);
 RuinNode ruin_document_selected_option(RuinDocument *doc, RuinNode node);
 RuinChange ruin_document_select_option(RuinDocument *doc, RuinNode option);
 bool ruin_document_option_selected(RuinDocument *doc, RuinNode option);
@@ -702,6 +704,9 @@ struct RuinEvent {
     uint32_t mods;
     RuinStr name;
     RuinStr id;
+    uint32_t count;
+    uint32_t down;
+    uint32_t repeat;
 };
 struct RuinTransitionEvent {
     RuinNode node;
@@ -2551,6 +2556,8 @@ local K = {
     RUIN_EVENT_HIDDEN = 21,
     RUIN_EVENT_CANCEL = 22,
     RUIN_EVENT_CLOSE = 23,
+    RUIN_EVENT_CLICKED = 24,
+    RUIN_EVENT_KEYBOARD = 25,
     RUIN_SCENE_PRESS = 0,
     RUIN_SCENE_DRAG = 1,
     RUIN_SCENE_RELEASE = 2,
@@ -2899,7 +2906,7 @@ local K = {
         RuinAccessControl = { 16, 16 },
         RuinAccessUpdate = { 48, 32 },
         RuinSpoken = { 48, 32 },
-        RuinEvent = { 120, 96 },
+        RuinEvent = { 136, 112 },
         RuinTransitionEvent = { 40, 32 },
         RuinAnimationEvent = { 40, 32 },
         RuinCue = { 24, 24 },
@@ -3046,6 +3053,11 @@ local K = {
 --- (a disabled or read-only one, a plain button) is valid. A click activates an invalid form's button like any other,
 --- so ask this before sending what the form says. In C: `ruin_document_is_valid`.
 ---@field is_valid boolean
+--- The form that `node` submits: the one a button is in when it's for that (not `type="button"` or `"reset"`, and not
+--- disabled), and the one a text field is in, for Enter in it. `RUIN_NO_NODE` for anything else. Ruin sends a form
+--- nowhere but to close its dialog: on `RUIN_EVENT_ACTIVATED` or `RUIN_EVENT_SUBMITTED`, ask this, then
+--- `ruin_document_report_validity`, and read what the form says. In C: `ruin_document_submits_form`.
+---@field submits_form ruin.Element
 --- The option a select has chosen (the first, when it's `multiple`): `RUIN_NO_NODE` when it has none, or the node isn't
 --- a select. In C: `ruin_document_selected_option`.
 ---@field selected_option ruin.Element
@@ -3349,6 +3361,23 @@ function K.elements(C, h)
 
     function get:is_valid()
         local r = C.ruin_document_is_valid(h.ask(self), self.node)
+        h.answered()
+        return r
+    end
+
+    function get:submits_form()
+        local r = C.ruin_document_submits_form(h.ask(self), self.node)
+        h.answered()
+        return h.at(self, r, "submits_form")
+    end
+
+    --- `ruin_document_is_valid`, which also shows the current user what isn't filled in as it asks, as HTML's
+    --- `reportValidity()` does: every invalid control matches `:user-invalid`, and the first gets the focus and is
+    --- scrolled to. True for what's neither a control nor a form, as nothing is wrong with it. In C:
+    --- `ruin_document_report_validity`.
+    ---@return boolean
+    function method:report_validity()
+        local r = C.ruin_document_report_validity(h.ask(self), self.node)
         h.answered()
         return r
     end

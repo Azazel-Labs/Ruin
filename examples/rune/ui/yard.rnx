@@ -19,17 +19,15 @@ pub fn Yard() {
 }
 
 /// A kind of boat, and once it's asked for, what it'll be called.
-fn Model({ model }) {
+fn Model({ model: Model }) {
     let game = use_game();
     let say = use_say();
     let buying = use_state(false);
-    let name = use_state("");
-    let buy = || {
-        match game.buy(model.kind, name.value) {
+    let buy = |e| {
+        match game.buy(model.kind, e.data.name) {
             Ok(_) => {
-                say(`${name.value} is in the harbour`, false);
+                say(`${e.data.name.trim()} is in the harbour`, false);
                 buying.value = false;
-                name.value = "";
             }
             Err(why) => say(why, true),
         }
@@ -43,18 +41,11 @@ fn Model({ model }) {
         <p>{model.about}</p>
         <Traits of={model} />
         {if buying.value {
-            <div class="row">
-                <input
-                    aria-label="The new boat's name"
-                    placeholder="What's she called?"
-                    autofocus
-                    value={name.value}
-                    oninput={|e| name.value = e.value}
-                    onsubmit={buy}
-                />
-                <button class="main" onclick={buy}>Launch</button>
-                <button class="quiet" onclick={|| buying.value = false}>Cancel</button>
-            </div>
+            <form class="row" onsubmit={buy}>
+                <input name="name" aria-label="The new boat's name" placeholder="What's she called?" autofocus />
+                <button class="main">Launch</button>
+                <button type="button" class="quiet" onclick={|| buying.value = false}>Cancel</button>
+            </form>
         } else {
             <button disabled={short > 0} onclick={|| buying.value = true}>
                 {if short > 0 { `${crowns(short)} short` } else { `Buy a ${model.kind.to_lowercase()}` }}
@@ -63,10 +54,10 @@ fn Model({ model }) {
     </li>
 }
 
-fn Name({ boat }) {
+fn Name({ boat: Boat }) {
     let game = use_game();
     let say = use_say();
-    // What's typed is the page's until Enter: the game knows a name only once it's a good one.
+    // What's typed is the page's until it's sent: the game knows a name only once it's a good one. Escape forgets it.
     let typed = use_state(None);
     let name = typed.value.unwrap_or(boat.name);
     let rename = || {
@@ -78,14 +69,16 @@ fn Name({ boat }) {
             Err(why) => say(why, true),
         }
     };
-    <li class="row">
-        <input
-            aria-label={`Name of ${boat.name}`}
-            value={name}
-            oninput={|e| typed.value = Some(e.value)}
-            onsubmit={rename}
-        />
-        {if typed.value.is_some() { <button class="main" onclick={rename}>Paint it</button> }}
+    <li>
+        <form class="row" onsubmit={rename}>
+            <input
+                aria-label={`Name of ${boat.name}`}
+                value={name}
+                oninput={|e| typed.value = Some(e.value)}
+                onkeydown={|e| if e.key == "Escape" { typed.value = None }}
+            />
+            {if typed.value.is_some() { <button class="main">Paint it</button> }}
+        </form>
     </li>
 }
 
