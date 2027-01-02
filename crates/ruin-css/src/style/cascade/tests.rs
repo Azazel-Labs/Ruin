@@ -819,14 +819,7 @@ fn shared_changes_are_told_as_alone() {
             let (Some(old), Some(new)) = (old, d.styles.get(n)) else {
                 continue;
             };
-            if old != new {
-                let layout = affects_layout(old, new);
-                want.push(StyleChange {
-                    node: n,
-                    layout,
-                    recolor: !layout && crate::style::only_colors_differ(old, new),
-                });
-            }
+            want.extend(Differs::between(old, new).map(|d| StyleChange::of(n, d)));
         }
         let mut got = changes.clone();
         got.sort_by_key(|c| c.node);

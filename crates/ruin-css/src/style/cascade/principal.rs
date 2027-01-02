@@ -48,11 +48,7 @@ impl Styles {
             for node in nodes.into_iter().flatten().filter(|&n| tree.get(n).is_some()) {
                 match changes.iter_mut().find(|c| c.node == node) {
                     Some(c) => (c.layout, c.recolor) = (true, false),
-                    None => changes.push(StyleChange {
-                        node,
-                        layout: true,
-                        recolor: false,
-                    }),
+                    None => changes.push(StyleChange::rendered(node)),
                 }
             }
         }

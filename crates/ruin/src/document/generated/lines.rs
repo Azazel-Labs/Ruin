@@ -112,9 +112,9 @@ fn put(
         }
         e
     });
-    let (differs, layout, recolor) = styles.set_own(node, &style);
-    if let Some(c) = changed.as_mut().filter(|_| differs) {
-        c.changes.push(StyleChange { node, layout, recolor });
+    let differs = styles.set_own(node, &style);
+    if let Some((c, d)) = changed.as_mut().zip(differs) {
+        c.changes.push(StyleChange::of(node, d));
     }
 }
 

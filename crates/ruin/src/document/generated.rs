@@ -241,13 +241,9 @@ impl Sync<'_, '_> {
                 let from = AnimatedValues::of(old);
                 styles.transition_from.push((n, from));
             }
-            let (differs, layout, recolor) = styles.set_own(n, style);
-            if let Some(c) = changed.as_mut().filter(|_| differs) {
-                c.changes.push(StyleChange {
-                    node: n,
-                    layout,
-                    recolor,
-                });
+            let differs = styles.set_own(n, style);
+            if let Some((c, d)) = changed.as_mut().zip(differs) {
+                c.changes.push(StyleChange::of(n, d));
             }
             if tag != GROUP {
                 children::sync(tree, atoms, styles, n, text, &images, changed);
@@ -275,11 +271,7 @@ impl Sync<'_, '_> {
             styles.set_own(e, style);
             if let Some(c) = changed.as_mut() {
                 c.splices.parent(holder);
-                c.changes.push(StyleChange {
-                    node: e,
-                    layout: true,
-                    recolor: false,
-                });
+                c.changes.push(StyleChange::rendered(e));
             }
             return Some(e);
         }
