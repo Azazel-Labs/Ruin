@@ -255,6 +255,15 @@ impl Editor {
         self.problems.at = None;
     }
 
+    /// Shows what the problem says that's drawn from `start`, as [`Self::go_to_problem`] does, and the cursors stay.
+    pub(crate) fn show_problem(&mut self, problem: &Problem) {
+        let known = &mut self.problems;
+        if let Some(at) = known.order.iter().position(|&i| known.all[i] == *problem) {
+            known.at = Some(at);
+            known.tell(at, problem.range.start);
+        }
+    }
+
     /// Goes to the next problem or the one before, the worst first, and shows what it says.
     pub(super) fn go_to_problem(&mut self, back: bool) {
         let (caret, count) = (self.cursors[0].caret, self.problems.order.len());

@@ -110,6 +110,8 @@ pub(super) enum In {
     Replacement,
     /// Something else in the find box.
     Box,
+    /// The box that says what something is.
+    Hover,
 }
 
 /// The markup of a find box. Tab goes through it in this order, which has the two fields one after the other.

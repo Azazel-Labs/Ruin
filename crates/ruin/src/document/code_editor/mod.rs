@@ -9,10 +9,11 @@ use std::sync::Arc;
 
 use super::*;
 use crate::Change;
-use crate::code::{Editor, Extensions, Keymap, Place, Selection, SuggestionsWanted};
+use crate::code::{Editor, Extensions, Keymap, Place, Question, Selection, SuggestionsWanted};
 
 mod finder;
 mod headings;
+mod hover;
 mod input;
 mod marks;
 mod minimap;
@@ -64,6 +65,7 @@ struct View {
     headings: headings::Shown,
     minimap: minimap::Shown,
     problems: problems::Shown,
+    hover: hover::Shown,
     /// How tall a line is.
     height: f32,
     /// The widest line that was shown so far, of this text: which that is of those that were opened.
@@ -278,6 +280,7 @@ impl Document {
             headings: headings::Shown::default(),
             minimap: minimap::Shown::default(),
             problems: problems::Shown::default(),
+            hover: hover::Shown::default(),
             height: 0.0,
             widest: 0.0,
             opened: 0,
@@ -327,6 +330,7 @@ impl Document {
             changed |= self.sync_problem_box(view);
             let rows = self.sync_code_rows(view, viewport);
             changed |= rows;
+            changed |= self.sync_hover_box(view);
             changed |= self.sync_code_headings(view);
             changed |= self.sync_code_minimap(view);
             changed |= self.sync_code_ruler(view);
@@ -335,10 +339,12 @@ impl Document {
                 changed |= self.sync_problem_lines(view);
                 changed |= self.sync_code_marks(view);
                 changed |= self.place_list_box(view);
+                changed |= self.place_hover_box(view);
             }
         }
         // None came while they were out: what's made is in an editor.
         self.code.list = list;
+        self.leave_closed_hovers();
         changed
     }
 
@@ -382,6 +388,7 @@ impl Document {
         view.read = self.code.read;
         let extensions = self.code.extensions.clone();
         if other_language {
+            view.hover.close();
             let id = view.language.as_deref().unwrap_or("").trim();
             if again && view.editor.language() == Some(id) {
                 // The same language may be read from other files now.

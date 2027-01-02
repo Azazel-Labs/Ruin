@@ -28,7 +28,7 @@ const MARKUP: &str = r#"<ruin-code-problem>
 const BUTTONS: [Command; 3] = [Command::NextProblem, Command::PreviousProblem, Command::CloseProblem];
 
 /// The classes of the box, one for each kind of problem, and what its icon is drawn with.
-const KINDS: [(&str, &str); 4] = [
+pub(super) const KINDS: [(&str, &str); 4] = [
     (
         "error",
         "M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM5.5 5.5l5 5M10.5 5.5l-5 5",
@@ -164,6 +164,15 @@ fn line_of(problem: &Problem) -> Option<usize> {
         Severity::Hint if problem.deprecated => None,
         Severity::Hint if problem.unnecessary => Some(4),
         Severity::Hint => Some(3),
+    }
+}
+
+/// What found a problem, and its code for it.
+pub(super) fn source_of(problem: &Problem) -> String {
+    match (problem.source.as_str(), problem.code.as_str()) {
+        ("", "") => String::new(),
+        (source, "") => source.to_owned(),
+        (source, code) => format!("{source}({code})"),
     }
 }
 
@@ -366,12 +375,7 @@ impl Document {
         let count = format!("{} of {} {many}", told.nth, told.count);
         changed |= self.set_text(shown.count, &count).changed();
         changed |= self.set_text(shown.text, problem.message.trim_end()).changed();
-        let from = match (problem.source.as_str(), problem.code.as_str()) {
-            ("", "") => String::new(),
-            (source, "") => source.to_owned(),
-            (source, code) => format!("{source}({code})"),
-        };
-        changed | self.set_text(shown.from, &from).changed()
+        changed | self.set_text(shown.from, &source_of(problem)).changed()
     }
 
     fn make_problem_box(&mut self, space: NodeId) -> Option<ToldBox> {

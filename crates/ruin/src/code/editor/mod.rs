@@ -2,6 +2,7 @@
 //!
 //! What it does follows VS Code's own editor closely, whose license is in this folder's LICENSE.
 
+mod ask;
 mod brackets;
 mod change;
 mod colors;
@@ -39,6 +40,8 @@ use ruin_css::{Change, SetError};
 
 use super::{Extensions, Highlighter, Token};
 use crate::history::History;
+use ask::Asking;
+pub use ask::{Answers, Ask, Hover, HoverPart, Question};
 use colors::Colors;
 pub use command::{Command, Press};
 use compose::Composing;
@@ -122,6 +125,7 @@ pub struct Editor {
     state: u64,
     snippet: Option<Session>,
     problems: Problems,
+    asking: Asking,
     suggest: Suggestions,
     variables: Variables,
     /// The text as one string, once something asked for it. An edit takes it away.
@@ -166,6 +170,7 @@ impl Editor {
             state: 0,
             snippet: None,
             problems: Problems::default(),
+            asking: Asking::default(),
             suggest: Suggestions::default(),
             variables: Variables::default(),
             whole: OnceLock::new(),
@@ -192,6 +197,7 @@ impl Editor {
         self.closed.clear();
         self.snippet = None;
         self.problems.start_over();
+        self.asking.start_over();
         self.suggest.choice = None;
         self.close_suggestions();
         self.doing = Doing::Other;

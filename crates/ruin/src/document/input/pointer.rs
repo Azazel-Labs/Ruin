@@ -409,6 +409,8 @@ impl Document {
         self.users[user.index()].pointer = Some((p.x, p.y));
         let mut r = self.hover_pointer(user);
         self.point_at_edit(user, p.x, p.y);
+        #[cfg(feature = "code-editor")]
+        self.hover_code(user, (p.x, p.y), t.down);
         let dragged = match t.drag {
             Drag::Thumb(node, vertical) => Some((node, vertical)),
             _ => None,
@@ -1178,6 +1180,8 @@ impl Document {
             self.input.pointers.latest[u] = None;
             self.users[u].pointer = None;
             self.set_hovered(user, None);
+            #[cfg(feature = "code-editor")]
+            self.leave_code(user);
             self.mouse_near_bars(user, None, None, None);
         }
         Response::IGNORED

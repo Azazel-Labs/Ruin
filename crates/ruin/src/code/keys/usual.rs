@@ -135,7 +135,13 @@ pub(super) fn bindings(system: usize) -> Vec<Binding> {
         let when = WHEN.iter().find(|w| w.0 == command).map_or("", |w| w.1);
         (command, when, every, own)
     });
-    let over = SNIPPET.iter().chain(FIND).chain(PROBLEMS).chain(SUGGEST).copied();
+    let over = SNIPPET
+        .iter()
+        .chain(FIND)
+        .chain(PROBLEMS)
+        .chain(HOVER)
+        .chain(SUGGEST)
+        .copied();
     for (command, when, every, own) in usual.chain(over) {
         for keys in [every, own[system]].into_iter().flat_map(|keys| keys.split(" or ")) {
             // A test has read each of them on each system, so none is left out.
@@ -202,6 +208,21 @@ const PROBLEMS: &[FindKeys] = &[
     ("closeMarkersNavigation", "editorFocus && markersNavigationVisible", "escape or shift+escape", NONE),
 ];
 
+/// The keys of the box that says what something is. Escape has it go away wherever it is.
+#[rustfmt::skip]
+const HOVER: &[FindKeys] = &[
+    ("editor.action.showHover", IN_TEXT, "mod+k mod+i", NONE),
+    ("editor.action.scrollUpHover", "editorHoverFocused", "up", NONE),
+    ("editor.action.scrollDownHover", "editorHoverFocused", "down", NONE),
+    ("editor.action.scrollLeftHover", "editorHoverFocused", "left", NONE),
+    ("editor.action.scrollRightHover", "editorHoverFocused", "right", NONE),
+    ("editor.action.pageUpHover", "editorHoverFocused", "pageup or alt+up", NONE),
+    ("editor.action.pageDownHover", "editorHoverFocused", "pagedown or alt+down", NONE),
+    ("editor.action.goToTopHover", "editorHoverFocused", "home or mod+up", NONE),
+    ("editor.action.goToBottomHover", "editorHoverFocused", "end or mod+down", NONE),
+    ("editor.action.hideHover", "editorHoverFocused", "escape", NONE),
+];
+
 const LISTED: &str = "editorTextFocus && suggestWidgetVisible && suggestWidgetHasFocusedSuggestion";
 const SEVERAL: &str = "editorTextFocus && suggestWidgetVisible && suggestWidgetMultipleSuggestions";
 
@@ -230,6 +251,7 @@ pub(super) fn written() -> impl Iterator<Item = (&'static str, &'static str)> {
         .iter()
         .chain(SNIPPET)
         .chain(PROBLEMS)
+        .chain(HOVER)
         .chain(SUGGEST)
         .map(|&(command, _, every, own)| (command, every, own));
     KEYS.iter().copied().chain(find).flat_map(|(command, every, own)| {

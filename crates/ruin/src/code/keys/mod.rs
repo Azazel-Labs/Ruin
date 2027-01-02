@@ -55,8 +55,25 @@ pub(crate) enum Act {
     ScrollPages(i8),
     /// Tab moves the focus from now on, or indents again.
     TabMovesFocus,
+    /// Shows what there's to say about the text at the cursor, or goes into the box that says it.
+    ShowHover,
+    HideHover,
+    ScrollHover(Scroll),
     /// What it did before is taken away.
     Nothing,
+}
+
+/// How the box that says what something is scrolls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Scroll {
+    Up,
+    Down,
+    Left,
+    Right,
+    PageUp,
+    PageDown,
+    Top,
+    Bottom,
 }
 
 /// What [`Keymap::find`] found.
@@ -308,6 +325,16 @@ fn act(name: &str) -> Option<Act> {
         "scrollPageUp" => Act::ScrollPages(-1),
         "scrollPageDown" => Act::ScrollPages(1),
         "editor.action.toggleTabFocusMode" => Act::TabMovesFocus,
+        "editor.action.showHover" => Act::ShowHover,
+        "editor.action.hideHover" => Act::HideHover,
+        "editor.action.scrollUpHover" => Act::ScrollHover(Scroll::Up),
+        "editor.action.scrollDownHover" => Act::ScrollHover(Scroll::Down),
+        "editor.action.scrollLeftHover" => Act::ScrollHover(Scroll::Left),
+        "editor.action.scrollRightHover" => Act::ScrollHover(Scroll::Right),
+        "editor.action.pageUpHover" => Act::ScrollHover(Scroll::PageUp),
+        "editor.action.pageDownHover" => Act::ScrollHover(Scroll::PageDown),
+        "editor.action.goToTopHover" => Act::ScrollHover(Scroll::Top),
+        "editor.action.goToBottomHover" => Act::ScrollHover(Scroll::Bottom),
         name => Act::Run(Command::named(name)?),
     })
 }

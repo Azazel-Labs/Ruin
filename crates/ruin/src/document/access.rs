@@ -704,6 +704,10 @@ impl Document {
             self.access_node(walk, problem, parent, tree, out);
         }
         #[cfg(feature = "code-editor")]
+        if let Some(hover) = self.open_hover_box(node) {
+            self.access_node(walk, hover, parent, tree, out);
+        }
+        #[cfg(feature = "code-editor")]
         if let Some((list, details)) = self.open_list_box(node) {
             for part in [list].into_iter().chain(details) {
                 self.access_node(walk, part, parent, tree, out);

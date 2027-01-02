@@ -40,14 +40,15 @@ mod suggest;
 mod theme;
 
 pub use editor::{
-    BracketPair, Command, Copied, Edit, Editor, Find, Fold, FoldWith, LineEnd, NotYet, Place, Press, Problem, SelectBy,
-    Selection, Severity, SnippetPlace, SuggestReason, Suggested, Suggesting, SuggestionsWanted, Tabs, Text,
+    Answers, Ask, BracketPair, Command, Copied, Edit, Editor, Find, Fold, FoldWith, Hover, HoverPart, LineEnd, NotYet,
+    Place, Press, Problem, Question, SelectBy, Selection, Severity, SnippetPlace, SuggestReason, Suggested, Suggesting,
+    SuggestionsWanted, Tabs, Text,
 };
 pub(crate) use editor::{Headings, Message, PAGE};
 pub use extensions::{Extensions, Language};
 pub use grammar::{Highlighter, Scopes, State, Token};
 pub use keys::Keymap;
-pub(crate) use keys::{Act, Chord, Context, Found};
+pub(crate) use keys::{Act, Chord, Context, Found, Scroll};
 pub use snippets::NamedSnippet;
 pub use suggest::{Suggestion, SuggestionKind};
 pub use theme::{Base, Look, Theme};

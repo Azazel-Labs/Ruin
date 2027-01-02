@@ -3,22 +3,22 @@
 use super::*;
 use crate::code::{Problem, Severity};
 
-fn problem(line: usize, at: Range<usize>, severity: Severity, message: &str) -> Problem {
+pub(super) fn problem(line: usize, at: Range<usize>, severity: Severity, message: &str) -> Problem {
     Problem::new(Place::new(line, at.start)..Place::new(line, at.end), severity, message)
 }
 
-fn set(d: &mut Document, n: NodeId, problems: Vec<Problem>) {
+pub(super) fn set(d: &mut Document, n: NodeId, problems: Vec<Problem>) {
     step(d, |d| {
         assert!(d.code_editor_mut(n).unwrap().set_problems(problems).changed())
     });
 }
 
-fn has_class(d: &Document, n: NodeId, class: &str) -> bool {
+pub(super) fn has_class(d: &Document, n: NodeId, class: &str) -> bool {
     d.attr(n, "class").is_some_and(|all| all.split(' ').any(|c| c == class))
 }
 
 /// The boxes with this tag that are shown, from the top.
-fn boxes(d: &Document, n: NodeId, tag: &str) -> Vec<Rect> {
+pub(super) fn boxes(d: &Document, n: NodeId, tag: &str) -> Vec<Rect> {
     let all = d.tree.descendants(n).filter(|&c| d.tag_name(c) == Some(tag));
     let mut all: Vec<Rect> = (all.filter(|&c| has_class(d, c, "on")))
         .filter_map(|c| d.drawn_rect(c))
@@ -27,7 +27,7 @@ fn boxes(d: &Document, n: NodeId, tag: &str) -> Vec<Rect> {
     all
 }
 
-fn one(d: &Document, n: NodeId, tag: &str) -> NodeId {
+pub(super) fn one(d: &Document, n: NodeId, tag: &str) -> NodeId {
     d.tree.descendants(n).find(|&c| d.tag_name(c) == Some(tag)).unwrap()
 }
 

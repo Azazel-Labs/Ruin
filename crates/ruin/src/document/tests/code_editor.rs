@@ -3,6 +3,7 @@
 mod finder;
 mod folding;
 mod headings;
+mod hover;
 mod minimap;
 mod problems;
 mod reader;
@@ -95,7 +96,26 @@ fn draws_a_picture_when_asked() {
             crate::code::Problem::new(at(91, 4, 20), crate::code::Severity::Hint, "hm"),
         ]);
         e.set_selections([Selection::at(Place::new(95, 2))]);
-        key(&mut d, "", "F8");
+        if std::env::var("RUIN_CODE_HOVER").is_ok() {
+            let places = [Selection::at(Place::new(95, 12))];
+            e.set_selections(places);
+            e.set_answers(crate::code::Answers { hovers: true });
+            key(&mut d, "ctrl", "k");
+            key(&mut d, "ctrl", "i");
+            d.update(viewport());
+            let (_, question) = d.take_code_question().unwrap();
+            let code = crate::code::HoverPart::Code {
+                language: "rust".to_owned(),
+                text: "pub fn resolve(&self, name: &str) -> Option<Value>".to_owned(),
+            };
+            let says = "Finds what a name stands for.\n\nIt looks in the page first, then in what it was given.";
+            let says = crate::code::HoverPart::Text(says.to_owned());
+            let hover = crate::code::Hover::new([code, says]);
+            d.code_editor_mut(n).unwrap().answer_hover(question.id, hover);
+            d.update(viewport());
+        } else {
+            key(&mut d, "", "F8");
+        }
         d.update(viewport());
     }
     if let Ok(typed) = std::env::var("RUIN_CODE_SUGGEST") {

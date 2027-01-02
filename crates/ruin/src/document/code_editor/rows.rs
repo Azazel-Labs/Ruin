@@ -244,7 +244,7 @@ impl Document {
     }
 
     /// Appends a text node with nothing in it yet.
-    fn append_text(&mut self, parent: NodeId) -> NodeId {
+    pub(super) fn append_text(&mut self, parent: NodeId) -> NodeId {
         let text = self.tree.create(NodeKind::Text("".into()), Span::default());
         self.tree.append(parent, text);
         self.added(parent, text, false);

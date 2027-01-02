@@ -448,7 +448,7 @@ impl Document {
     }
 
     /// Moves a box that's over the page so that it's drawn at a point of the page.
-    fn move_to(&mut self, node: NodeId, (x, y): (f32, f32)) -> bool {
+    pub(super) fn move_to(&mut self, node: NodeId, (x, y): (f32, f32)) -> bool {
         let Some(drawn) = self.drawn_rect(node) else {
             return false;
         };
@@ -458,7 +458,7 @@ impl Document {
     }
 
     /// Where a place in the text is drawn: a line at it, as tall as the text's lines. `None` for one that's out of view.
-    fn code_place_rect(&self, view: &View, place: Place) -> Option<Rect> {
+    pub(super) fn code_place_rect(&self, view: &View, place: Place) -> Option<Rect> {
         let (frame, _) = self.current.as_ref()?;
         let row = view.rows.iter().find(|r| r.line == place.line)?;
         let text = Rows::of(frame, row.node)?;

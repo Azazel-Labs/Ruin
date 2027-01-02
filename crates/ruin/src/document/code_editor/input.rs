@@ -54,6 +54,8 @@ struct Now<'a> {
     picks: bool,
     /// Whether the box that says what's wrong is open.
     telling: bool,
+    /// Whether the box that says what something is is open.
+    hovering: bool,
     /// How many suggestions are listed. `None` with no list.
     suggested: Option<usize>,
     /// Whether what's said about the chosen one is open.
@@ -68,7 +70,9 @@ impl Context for Now<'_> {
             "editorFocus" | "inputFocus" => true,
             "editorTextFocus" | "textInputFocus" => self.place == In::Text,
             "findWidgetVisible" => self.finding,
-            "findWidgetFocused" => self.place != In::Text,
+            "findWidgetFocused" => matches!(self.place, In::Find | In::Replacement | In::Box),
+            "editorHoverVisible" => self.hovering,
+            "editorHoverFocused" => self.place == In::Hover,
             "findInputFocussed" => self.place == In::Find,
             "replaceInputFocussed" => self.place == In::Replacement,
             "editorReadonly" => self.read_only,
@@ -118,13 +122,13 @@ fn for_list(editor: &Editor, key: Key, shift: bool) -> Option<Command> {
 }
 
 /// Where a pointer is in an editor.
-struct Pointed {
+pub(super) struct Pointed {
     place: Place,
     column: usize,
     /// On the lines' numbers.
-    gutter: bool,
+    pub(super) gutter: bool,
     /// How many lines past the editor's bottom it is, or above its top when that's less than 0.
-    outside: f32,
+    pub(super) outside: f32,
 }
 
 impl Doing {
@@ -192,7 +196,9 @@ impl Document {
 
     /// A key that goes down in a code editor or its find box. `None` leaves it to the page.
     pub(in crate::document) fn code_key(&mut self, user: User, k: &KeyEvent<'_>) -> Option<Response> {
-        let (i, place) = (self.focused_code(user).map(|i| (i, In::Text))).or_else(|| self.finding_code(user))?;
+        let (i, place) = (self.focused_code(user).map(|i| (i, In::Text)))
+            .or_else(|| self.finding_code(user))
+            .or_else(|| self.hovering_code(user).map(|i| (i, In::Hover)))?;
         if !k.down
             || matches!(
                 k.key,
@@ -218,6 +224,7 @@ impl Document {
             goes: view.editor.snippet_goes(),
             picks: view.editor.is_in_snippet_choice(),
             telling: view.editor.told().is_some(),
+            hovering: view.hover.is_open(),
             suggested: view.editor.is_suggesting().then(|| view.editor.suggestion_count()),
             detailed: view.editor.has_suggestion_details(),
             language: view.editor.language().unwrap_or(""),
@@ -227,8 +234,19 @@ impl Document {
         // In the find box the rest are its fields' own.
         let found = keys.find(first, k, &now).filter(|found| match found {
             Found::Act(Act::Run(command)) => place == In::Text || is_for_finding(*command),
+            Found::Act(Act::HideHover | Act::ScrollHover(_)) => place == In::Hover,
             _ => place == In::Text,
         });
+        let stays = match &found {
+            Some(Found::First(_) | Found::Act(Act::ShowHover | Act::ScrollHover(_))) => true,
+            // Tab goes through the box, and its button takes a key.
+            None => place == In::Hover,
+            _ => false,
+        };
+        let hid = !stays && self.code.list[i].hover.is_open();
+        if !stays {
+            self.close_hover(i);
+        }
         if (found.is_some() || first.is_some()) && k.key.chars().nth(1).is_none() {
             // What it types comes after it, and isn't for the text.
             self.users[user.index()].access_key_down = true;
@@ -241,7 +259,12 @@ impl Document {
             Some(Found::Act(act)) => return Some(Response::taken(self.act_in_code(user, i, act))),
             // The second key of two that do nothing together.
             None if first.is_some() => return Some(Response::taken(KeyOutcome::Pressed)),
+            // It has done something.
+            None if hid && k.key == "Escape" => return Some(Response::taken(KeyOutcome::Pressed)),
             None => {}
+        }
+        if place == In::Hover {
+            return None;
         }
         if place != In::Text {
             // Enter goes to the next match, so a line break takes another key too.
@@ -267,10 +290,15 @@ impl Document {
     pub(in crate::document) fn code_action(&mut self, user: User, key: Key, shift: bool) -> Option<KeyOutcome> {
         use Command as C;
         let Some(i) = self.focused_code(user) else {
-            return self.find_box_action(user, key);
+            return (self.hover_box_action(user, key)).or_else(|| self.find_box_action(user, key));
         };
+        let hid = self.code.list[i].hover.is_open();
+        self.close_hover(i);
         if let Some(command) = for_list(&self.code.list[i].editor, key, shift) {
             return Some(self.run_in_code(user, i, command));
+        }
+        if hid && key == Key::Escape {
+            return Some(KeyOutcome::Pressed);
         }
         let changes = match key {
             Key::Copy => return Some(self.act_in_code(user, i, Act::Copy)),
@@ -338,7 +366,10 @@ impl Document {
                 let doing = &mut self.code.list[i].doing;
                 doing.tab_leaves = !doing.tab_leaves;
             }
-            Act::Nothing => {}
+            Act::ShowHover => self.show_code_hover(user, i),
+            // That a key is pressed has hidden it.
+            Act::HideHover | Act::Nothing => {}
+            Act::ScrollHover(by) => self.scroll_code_hover(i, by),
         }
         KeyOutcome::Pressed
     }
@@ -464,11 +495,14 @@ impl Document {
     }
 
     /// Whether `node` is in one of the boxes that an editor shows over its text.
-    fn is_in_code_box(&self, node: NodeId) -> bool {
-        self.is_in_find_box(node) || self.is_in_list_box(node) || self.is_in_problem_box(node)
+    pub(super) fn is_in_code_box(&self, node: NodeId) -> bool {
+        self.is_in_find_box(node)
+            || self.is_in_list_box(node)
+            || self.is_in_problem_box(node)
+            || self.hover_box_of(node).is_some()
     }
 
-    fn point_in_code(&self, view: &View, (x, y): (f32, f32)) -> Option<Pointed> {
+    pub(super) fn point_in_code(&self, view: &View, (x, y): (f32, f32)) -> Option<Pointed> {
         let (_, tall) = self.code_view(view)?;
         let (_, down) = self.point_in(view.boxes.space, x, y)?;
         let (across, _) = self.point_in(view.boxes.text, x, y)?;
@@ -511,6 +545,7 @@ impl Document {
         at: (f32, f32),
         count: u8,
     ) -> Option<(NodeId, KeyOutcome)> {
+        self.press_by_hover(target);
         let i = self.code_at(target)?;
         if let Some(out) = self.press_code_minimap(user, i, target?, at) {
             return Some((self.code.list[i].node, out));
@@ -615,6 +650,7 @@ impl Document {
     pub(in crate::document) fn tap_code(&mut self, user: User, at: (f32, f32)) -> Option<KeyOutcome> {
         let i = self.focused_code(user)?;
         let target = self.hit_test(at.0, at.1);
+        self.press_by_hover(target);
         if target.is_some_and(|n| self.is_in_code_box(n)) {
             return None;
         }
