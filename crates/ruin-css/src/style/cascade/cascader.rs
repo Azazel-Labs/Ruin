@@ -6,7 +6,6 @@ use crate::dom::{LETTER, LINE};
 use crate::sort::Sort as _;
 use crate::style::WEB;
 use crate::style::layers::Placement;
-use crate::style::only_colors_differ;
 
 /// Matches and cascades one element at a time.
 pub(crate) struct Cascader<'a> {
@@ -199,17 +198,15 @@ impl<'a> Cascader<'a> {
                 styles.root = root;
             }
             let old = styles.take(node);
-            let (same, layout, recolor) = match (old, styled) {
+            let differs = match (old, styled) {
                 (Some(o), Styled::Shared(id)) => self.diff(styles, o, id),
                 (Some(o), Styled::Fresh(_)) => {
                     let style = self.scratch.fresh.as_ref().expect("a fresh style");
-                    let o = styles.style(o);
-                    let same = o == style;
-                    let layout = !same && affects_layout(o, style);
-                    (same, layout, !same && !layout && only_colors_differ(o, style))
+                    Differs::between(styles.style(o), style)
                 }
-                (None, _) => (false, true, false),
+                (None, _) => Some(Differs::RENDERED),
             };
+            let same = differs.is_none();
             // A change of an element with transitions starts them from what it was. One with `transition: none`
             // before and after has none to start, nor any running: they stopped when it changed to `none`.
             if !same
@@ -273,19 +270,13 @@ impl<'a> Cascader<'a> {
                 styles.transition_from.push((node, from));
             }
             if let Some(changes) = changes.as_deref_mut() {
-                if !same {
-                    changes.push(StyleChange { node, layout, recolor });
-                }
+                changes.extend(differs.map(|d| StyleChange::of(node, d)));
                 if hidden {
                     // Nothing under `display: none` is styled.
                     for d in self.tree.descendants(node).skip(1) {
                         if let Some(old) = styles.take(d) {
                             styles.release(old);
-                            changes.push(StyleChange {
-                                node: d,
-                                layout: true,
-                                recolor: false,
-                            });
+                            changes.push(StyleChange::rendered(d));
                         }
                     }
                     continue;
@@ -369,29 +360,22 @@ impl<'a> Cascader<'a> {
         self.scratch.diffed_next = 0;
     }
 
-    /// Whether an element's `old` style is the same as the shared one it now has, and if not, whether the change
-    /// affects layout and whether it's only of colors: remembered, since the elements sharing a style mostly had
-    /// the same one before it too.
-    pub(crate) fn diff(&mut self, styles: &mut Styles, old: StyleId, new: StyleId) -> (bool, bool, bool) {
+    /// How the shared style an element now has differs from its `old` one: remembered, since the elements sharing a style
+    /// mostly had the same one before it too.
+    pub(crate) fn diff(&mut self, styles: &mut Styles, old: StyleId, new: StyleId) -> Option<Differs> {
         if old == new {
-            return (true, false, false);
+            return None;
         }
         let s = &mut self.scratch;
         if let Some(d) = s.diffed.iter().find(|d| d.old == old && d.new == new) {
-            return (d.same, d.layout, d.recolor);
+            return d.differs;
         }
-        let (o, n) = (styles.style(old), styles.style(new));
-        let same = o == n;
-        let layout = !same && affects_layout(o, n);
-        let recolor = !same && !layout && only_colors_differ(o, n);
+        let differs = Differs::between(styles.style(old), styles.style(new));
         let d = Diffed {
             old: styles.retain(old),
             new: styles.retain(new),
-            same,
-            layout,
-            recolor,
+            differs,
         };
-        let found = (d.same, d.layout, d.recolor);
         if s.diffed.len() < DIFFED {
             s.diffed.push(d);
         } else {
@@ -400,7 +384,7 @@ impl<'a> Cascader<'a> {
             styles.release(gone.new);
             s.diffed_next = (s.diffed_next + 1) % DIFFED;
         }
-        found
+        differs
     }
 
     /// The computed style of one element, given its parent's: one made before when it can share it, else a new
