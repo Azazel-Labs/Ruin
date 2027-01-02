@@ -888,6 +888,12 @@ inside it before beyond it. `accesskey` presses its element with a key or a game
 ([how](input.md#a-key-for-a-button-accesskey)). A finger on a remote's or a gamepad's touch surface (`Input::Swipe`) takes the same steps through
 the same code, and winds sliders ([how](input.md#remotes)). See [input.md](input.md) for routing and [engines.md](engines.md) for host drawing and
 textures. An `on<event>` name does not install an embedded script runtime; the host implements behavior.
+
+Rust hosts can register [application commands](commands.md). Bound button activations, keyboard and gamepad
+shortcuts and explicit requests share the same state and queue. The nearest state on the target or its ancestors
+wins, followed by the document, window and application. A disabled action blocks fallback. The host handles
+the queue and updates state. This registry is created on demand and is independent of the event log.
+
 SVG presentation attributes enter the author cascade below author stylesheet rules. Unknown or unsupported
 features should be reported; known implementation differences remain listed under [Status](#status).
 

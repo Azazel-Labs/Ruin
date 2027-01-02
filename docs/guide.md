@@ -1514,6 +1514,11 @@ let row = doc.template(r#"<div class="row"><b>_</b> <span>_</span></div>"#)?; //
 let copy = doc.insert_template(list, None, &row)?;                             // as cheap as insert_clone
 ```
 
+Rust applications can [register an application command](commands.md) once for menus, toolbars,
+keyboard, gamepad and a searchable command palette. Bound buttons share the label, key hint,
+enabled state and checkmark. `Document::take_commands` gives the host each request and the
+scope that handles it, from the focused element up through the application.
+
 `Document::input` answers each input with what it did; a caller that reads input once a frame instead reads
 the frame's events: presses, drags and releases with the element under them, and the buttons activated, fields
 edited and submitted, focus moved, context menus asked for, and the wheel turned where nothing under the

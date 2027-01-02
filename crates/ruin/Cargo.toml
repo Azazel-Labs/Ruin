@@ -272,6 +272,11 @@ name = "armory"
 path = "examples/document/armory.rs"
 
 [[example]]
+name = "commands"
+path = "examples/document/commands.rs"
+required-features = ["widgets"]
+
+[[example]]
 name = "document_long_page"
 path = "examples/document/long_page.rs"
 

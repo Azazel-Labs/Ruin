@@ -184,7 +184,7 @@ pub(crate) struct UserInput {
     /// What the user's primary button went down on, while it's down: a click when it comes up there too.
     pub(crate) press_target: Option<NodeId>,
     pub(crate) button_down: bool,
-    /// The key that's down pressed an element by its `accesskey`, so the text it types is for nobody.
+    /// This printable key pressed an `accesskey` or ran an application command. Suppress its text.
     pub(crate) access_key_down: bool,
     /// Where their primary button last went down, and on what, and where it last came up: see
     /// [`Document::gizmo_input`].
@@ -503,6 +503,9 @@ impl Document {
         if let Some(n) = node {
             self.set_user_state(n, user, ElementState::FOCUS, true);
             self.set_user_state(n, user, ElementState::FOCUS_VISIBLE, visible);
+        }
+        if let Some(commands) = &mut self.input.commands {
+            commands.moved(user, old, node);
         }
         self.users[user.index()].focused = node;
         self.access_edits += 1;

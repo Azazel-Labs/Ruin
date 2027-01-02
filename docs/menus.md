@@ -59,11 +59,17 @@ arrows, Home/End and committed text with `navkeys="app"`; writing those classes 
 controller. A custom front end can use `ruin::components::menu` to interpret navigation and apply open/close
 commands to its own state.
 
+## Application actions
+
+Rust hosts can [bind a command](commands.md) to a menu item, context action and toolbar button.
+The command supplies the label and keyboard hint and updates the checkmark and disabled state.
+Read the action once with `Document::take_commands`. The menu still handles closing and focus.
+
 ## Reference and remaining differences
 
 The [W3C menu and menubar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/) is the keyboard reference.
 These are toolkit controls, not a claim of complete ARIA support:
 
 - Disabled items are skipped, consistent with Ruin's disabled buttons. APG describes disabled menu items as focusable.
-- Only horizontal menu bars with vertical popups are implemented. Shortcut labels are display text; the host routes application shortcuts.
+- Only horizontal menu bars with vertical popups are implemented. A shortcut label passed to `menu_item` alone is display text.
 - Menus set no ARIA menu roles and no `aria-expanded`, so screen readers aren't told that they're menus.

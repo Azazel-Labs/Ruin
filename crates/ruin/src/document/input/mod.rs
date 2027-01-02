@@ -62,6 +62,11 @@ use crate::layout::Rect;
 use crate::document::focus::{FocusFrom, Key, KeyOutcome, User};
 use crate::document::{Document, KeyboardMode, NodeId};
 
+/// Commands follow the same keyboard layouts as the built-in editing shortcuts.
+pub(super) fn command_letter(key: &str, code: &str) -> Option<char> {
+    keys::shortcut_letter(key, code)
+}
+
 /// A pointer's button.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -648,6 +653,8 @@ pub trait Clipboard: Send {
 /// Every user's input state beyond hover, press and focus.
 #[derive(Debug, Default)]
 pub(crate) struct InputState {
+    /// Only pages that register application commands need a registry.
+    pub(super) commands: Option<Box<super::commands::Registry>>,
     pointers: pointer::Pointers,
     /// How many times any user's primary button, or finger, went down or came up.
     pub(crate) turns: u64,
@@ -732,6 +739,9 @@ impl Document {
         }
         self.track_modifiers(user, &input);
         self.track_playing(user, &input);
+        if self.input.commands.is_some() && self.command_input(user, &input) {
+            return Response::taken(KeyOutcome::Pressed);
+        }
         if matches!(input, Input::PointerDown { .. } | Input::Blur) {
             self.reset_select_search(user);
         }
