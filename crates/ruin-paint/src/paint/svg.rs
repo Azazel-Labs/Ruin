@@ -48,6 +48,15 @@ pub(crate) const MAX_USES: u32 = 8;
 /// billions.
 const MOST_USED: u32 = 100_000;
 
+/// What an svg has used of what one may, as it's drawn.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Used {
+    /// How many elements were drawn through its `use` elements and patterns.
+    elements: u32,
+    /// How many edges were made to join the tiles of its patterns.
+    edges: usize,
+}
+
 /// How many `tspan` elements deep svg text goes.
 const MAX_TSPANS: u32 = 16;
 
@@ -515,7 +524,7 @@ impl Builder<'_> {
         // The svg's own opacity is its box's layer.
         self.read_outside.set(false);
         self.svg_hit = Some((self.cmds.len(), None));
-        self.svg_used = 0;
+        self.svg_used = Used::default();
         self.svg_element(b.node, b.node, t, 1.0, basis, None, 0);
         self.svg_hit = None;
         if self.read_outside.get() {
@@ -852,12 +861,12 @@ impl Builder<'_> {
             return;
         }
         if depth > 0 {
-            if self.svg_used >= MOST_USED {
+            if self.svg_used.elements >= MOST_USED {
                 // Distinguish drawing exactly the last element from having to cut off a tile.
-                self.svg_used = MOST_USED + 1;
+                self.svg_used.elements = MOST_USED + 1;
                 return;
             }
-            self.svg_used += 1;
+            self.svg_used.elements += 1;
         }
         let Some(p) = self.svg_parsed(node, basis) else { return };
         let is_root = node == root;
@@ -1114,7 +1123,7 @@ impl Builder<'_> {
     ) {
         let tree = self.tree;
         for child in tree.children(node) {
-            if self.svg_used > MOST_USED && depth > 0 {
+            if self.svg_used.elements > MOST_USED && depth > 0 {
                 break;
             }
             if tree.element(child).is_some() {

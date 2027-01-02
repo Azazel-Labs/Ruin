@@ -17,6 +17,22 @@ const MOST_TURN: f32 = 0.4;
 /// How many times a curve is halved to turn less than that.
 const MOST_HALVES: u32 = 7;
 
+/// How many more edges may be made of a pattern's shapes. What's repeated, as by dashes or a `use`, takes little to write.
+pub(super) struct Room(pub(super) usize);
+
+impl Room {
+    /// Takes `n` of them, or all there are and `None`: then the tiles are drawn one by one.
+    pub(super) fn take(&mut self, n: usize) -> Option<()> {
+        let left = self.0.checked_sub(n);
+        self.0 = left.unwrap_or(0);
+        left.map(|_| ())
+    }
+
+    pub(super) fn is_used_up(&self) -> bool {
+        self.0 == 0
+    }
+}
+
 fn add(p: Point, d: Point, k: f32) -> Point {
     [p[0] + d[0] * k, p[1] + d[1] * k]
 }
@@ -40,8 +56,9 @@ fn unit(v: Point) -> Option<Point> {
 }
 
 /// The subpaths of `path`, and whether each is closed. One that isn't has its end as its last corner. Cubic curves are
-/// quadratic ones, no further than `near` from them.
-pub(super) fn subpaths(path: &Path, near: f32) -> Vec<(Ring, bool)> {
+/// quadratic ones, no further than `near` from them. `None` when there's no `room` for them.
+pub(super) fn subpaths(path: &Path, near: f32, room: &mut Room) -> Option<Vec<(Ring, bool)>> {
+    room.take(path.segs().len())?;
     let mut out = Vec::new();
     let mut ring: Ring = Vec::new();
     let (mut start, mut at) = ([0.0; 2], [0.0; 2]);
@@ -67,6 +84,7 @@ pub(super) fn subpaths(path: &Path, near: f32) -> Vec<(Ring, bool)> {
                 let bend = |i: usize| p[i] - 3.0 * c2[i] + 3.0 * c1[i] - at[i];
                 let far = bend(0).hypot(bend(1)) * 3.0f32.sqrt() / 36.0;
                 let n = (far / near).powf(1.0 / 3.0).ceil().clamp(1.0, 32.0) as usize;
+                room.take(n - 1)?;
                 let on = |t: f32| {
                     let u = 1.0 - t;
                     let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
@@ -103,7 +121,7 @@ pub(super) fn subpaths(path: &Path, near: f32) -> Vec<(Ring, bool)> {
         ring.push((at, None));
         out.push((ring, false));
     }
-    out
+    Some(out)
 }
 
 /// A piece of a stroke's line, with the way it goes at each end.
@@ -150,21 +168,24 @@ fn pieces(from: Point, control: Option<Point>, to: Point, halves: u32, out: &mut
 }
 
 /// What `s` covers along `path`, as rings that share whole edges where one goes on in the next. `None` for a stroke this
-/// doesn't draw: one with dashes, a dot with no length, or a curve that's tighter than half the stroke's width.
-pub(super) fn stroked(path: &Path, s: &Stroke, near: f32) -> Option<Vec<Ring>> {
+/// doesn't draw: one with dashes, a dot with no length, or a curve that's tighter than half the stroke's width. Nor for one there's no `room` for.
+pub(super) fn stroked(path: &Path, s: &Stroke, near: f32, room: &mut Room) -> Option<Vec<Ring>> {
     let hw = s.width / 2.0;
     if s.dash.is_some() || hw.is_nan() || hw <= 0.0 {
         return None;
     }
     let mut out = Vec::new();
-    for (ring, closed) in subpaths(path, near) {
+    for (ring, closed) in subpaths(path, near, room)? {
         let n = ring.len();
         let mut line = Vec::new();
         for i in 0..if closed { n } else { n - 1 } {
             let (from, control) = ring[i];
             let to = ring[(i + 1) % n].0;
             if from != to || control.is_some_and(|c| c != from) {
+                let had = line.len();
                 pieces(from, control, to, MOST_HALVES, &mut line)?;
+                // Six corners each.
+                room.take((line.len() - had) * 6)?;
             }
         }
         // A line there and back has ends, and one with no length is a dot.
@@ -179,6 +200,7 @@ pub(super) fn stroked(path: &Path, s: &Stroke, near: f32) -> Option<Vec<Ring>> {
                 line[(i + 1) % n].ways[0] = a;
             } else {
                 join(line[i].to, [a, b], s, hw, &mut out);
+                room.take(out.last().map_or(0, Vec::len))?;
             }
         }
         for p in &line {

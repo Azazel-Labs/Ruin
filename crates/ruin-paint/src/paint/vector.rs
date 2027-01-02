@@ -731,13 +731,11 @@ impl Dash {
     }
 }
 
-/// Cuts `polylines` into their dashes: open polylines, a single point for a dash of zero length (which round and
-/// square caps draw as a dot). The pattern starts again on each subpath; a closed one whose first and last dash
-/// meet at its start joins them.
-pub fn dash(polylines: &Polylines, d: &Dash, out: &mut Polylines) {
-    let lengths = d.lengths();
-    let period: f32 = lengths.iter().sum();
-    // A pattern so fine it would make more dashes than pixels: drawn solid.
+/// How many times a pattern of dashes goes along a path at most. A finer one is drawn solid.
+pub const MOST_PERIODS: f32 = 100_000.0;
+
+/// How many times the pattern of `d` goes along `polylines`.
+pub fn periods(polylines: &Polylines, d: &Dash) -> f32 {
     let total: f32 = polylines
         .iter()
         .map(|(l, closed)| {
@@ -749,7 +747,17 @@ pub fn dash(polylines: &Polylines, d: &Dash, out: &mut Polylines) {
             open + back
         })
         .sum();
-    if total / period > 100_000.0 {
+    total / d.lengths().iter().sum::<f32>()
+}
+
+/// Cuts `polylines` into their dashes: open polylines, a single point for a dash of zero length (which round and
+/// square caps draw as a dot). The pattern starts again on each subpath; a closed one whose first and last dash
+/// meet at its start joins them.
+pub fn dash(polylines: &Polylines, d: &Dash, out: &mut Polylines) {
+    let lengths = d.lengths();
+    let period: f32 = lengths.iter().sum();
+    // A pattern so fine it would make more dashes than pixels: drawn solid.
+    if periods(polylines, d) > MOST_PERIODS {
         for (l, closed) in polylines.iter() {
             out.push_run(l.iter().copied(), Polyline::when(closed));
         }
@@ -1060,6 +1068,12 @@ pub fn flatten(path: &Path, device: &Transform, out_t: &Transform, out: &mut Pol
     cur.flush(false);
 }
 
+/// How many sides a round join or end has whose radius is `r` pixels: enough that it strays less than the tolerance.
+pub fn round_sides(r: f32) -> usize {
+    let r = r.max(TOLERANCE * 2.0);
+    ((PI / (1.0 - TOLERANCE / r).clamp(-1.0, 1.0).acos()).ceil() as usize).clamp(8, 256)
+}
+
 /// Outlines strokes of `polylines` (in the path's units) as closed polygons that, filled with the nonzero rule once
 /// each is turned the same way, cover the stroke. `scale` is how much the drawing scales lengths, to choose how
 /// finely to draw round joins and caps.
@@ -1068,9 +1082,7 @@ pub fn stroke(polylines: &Polylines, s: &Stroke, scale: f32, out: &mut Polylines
     if hw <= 0.0 {
         return;
     }
-    // Enough sides that a round join strays less than the tolerance once drawn.
-    let r = (hw * scale).max(TOLERANCE * 2.0);
-    let sides = ((PI / (1.0 - TOLERANCE / r).clamp(-1.0, 1.0).acos()).ceil() as usize).clamp(8, 256);
+    let sides = round_sides(hw * scale);
     let circle = |c: Point, out: &mut Polylines| {
         out.push_run(
             (0..sides).map(|i| {

@@ -53,8 +53,8 @@ pub(crate) struct Builder<'a> {
     /// not themselves (the outermost `use` they're drawn through); `None` while a mask draws, whose shapes aren't
     /// hit.
     pub(crate) svg_hit: Option<(usize, Option<NodeId>)>,
-    /// How many elements the svg being drawn has drawn through its `use` elements.
-    pub(crate) svg_used: u32,
+    /// What the svg being drawn has used of what one may.
+    pub(crate) svg_used: svg::Used,
     /// The pattern definitions being drawn, by reference depth. References to an ancestor are invalid.
     pub(crate) svg_patterns: [Option<NodeId>; svg::MAX_USES as usize],
     /// The bounds of svg elements, as they were first asked for.
@@ -338,7 +338,7 @@ fn rebuild_here(
         readers,
         svg_shapes,
         svg_hit: None,
-        svg_used: 0,
+        svg_used: Default::default(),
         svg_patterns: Default::default(),
         svg_boxes: Default::default(),
         read_outside: std::cell::Cell::new(false),

@@ -127,7 +127,7 @@ impl Builder<'_> {
         if self.svg_patterns.contains(&Some(node)) {
             return false;
         }
-        if depth >= MAX_USES || alpha <= 0.0 || self.svg_used >= MOST_USED {
+        if depth >= MAX_USES || alpha <= 0.0 || self.svg_used.elements >= MOST_USED {
             return true;
         }
         let Some(p) = self.svg_parsed(node, basis) else {
@@ -141,7 +141,7 @@ impl Builder<'_> {
         };
         // Bound even the work of discovering what a tile draws. Empty definitions need no clips.
         let tiles = grid.columns.len().saturating_mul(grid.rows.len());
-        let available = (MOST_USED - self.svg_used) as usize;
+        let available = (MOST_USED - self.svg_used.elements) as usize;
         if tiles == 0 || tiles > available {
             return true;
         }
@@ -155,7 +155,7 @@ impl Builder<'_> {
             return true;
         }
         let first = self.cmds.len();
-        let used = self.svg_used;
+        let used = self.svg_used.elements;
         self.svg_patterns[depth as usize] = Some(node);
         self.cmds.push(Cmd::PushClipPath(ClipPath {
             parts: Arc::from([ClipPart::new(path.clone(), rule)]),
@@ -176,11 +176,11 @@ impl Builder<'_> {
         'tiles: for row in grid.rows.clone() {
             let y = tile.y + row as f32 * tile.h;
             for column in grid.columns.clone() {
-                if self.svg_used >= MOST_USED {
+                if self.svg_used.elements >= MOST_USED {
                     complete = false;
                     break 'tiles;
                 }
-                self.svg_used += 1;
+                self.svg_used.elements += 1;
                 let x = tile.x + column as f32 * tile.w;
                 let transform = vector::concat(&map, &[1.0, 0.0, 0.0, 1.0, x, y]);
                 let inner = vector::concat(&transform, &grid.content);
@@ -199,7 +199,7 @@ impl Builder<'_> {
                     // Every copy expands the same subtree. Include nested uses, patterns and clips before
                     // committing to the rest of the grid. A blank tile leaves no commands at all.
                     let commands = self.cmds.len() - start;
-                    let each = (self.svg_used - used) as usize;
+                    let each = (self.svg_used.elements - used) as usize;
                     if commands > 2 && each <= available / tiles {
                         let source = Source {
                             tile,
@@ -209,10 +209,10 @@ impl Builder<'_> {
                         };
                         let all = Tiles::new(&grid.columns, &grid.rows, tile, &grid.inverse, bbox);
                         let drawn = start + 1..self.cmds.len() - 1;
-                        if let Some(joined) = joined::join(&self.cmds[drawn], &source, &all) {
+                        if let Some(joined) = joined::join(&self.cmds[drawn], &source, &all, &mut self.svg_used.edges) {
                             self.cmds.truncate(start);
                             self.cmds.extend(joined);
-                            self.svg_used = used + (each * tiles) as u32;
+                            self.svg_used.elements = used + (each * tiles) as u32;
                             complete = true;
                             break 'tiles;
                         }
@@ -227,7 +227,7 @@ impl Builder<'_> {
         }
         self.svg_hit = hit;
         self.svg_patterns[depth as usize] = None;
-        if !complete || self.svg_used > MOST_USED {
+        if !complete || self.svg_used.elements > MOST_USED {
             self.cmds.truncate(first);
             return true;
         }

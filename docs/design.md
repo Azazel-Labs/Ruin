@@ -2032,7 +2032,7 @@ Where all a tile draws is shapes in plain colors, each is cut to the tile and jo
 edges that two tiles share are left out of it, so no line shows between them at any angle or zoom (`svg/pattern/joined.rs`).
 Curves stay curves (`svg/pattern/rings.rs`). Where one outline would have too many edges beside a pixel to be drawn
 from them, it's made in blocks of tiles that overlap. A see-through color whose blocks still don't fit in one path,
-and a pattern of more than 200,000 edges, can show faint lines between tiles.
+a pattern of more than 200,000 edges, and those past a million edges in one SVG, can show faint lines between tiles.
 Tiles with gradients, text, groups or clips in them are drawn one by one, and a thin line can show where two meet off
 the pixel grid.
 A reference back to an active pattern uses the fill's fallback if one is given. Pattern references share
