@@ -108,11 +108,11 @@ For example, put this in the page or a [linked file](binding.md#external-compone
 
 ```html
 <template name="health-bar">
-  <div role="progressbar" aria-valuenow="{hp}">
-    <i style:width="{hp + '%'}"></i>
+  <div role="progressbar" aria-valuenow="{{hp}}">
+    <i style:width="{{hp + '%'}}"></i>
   </div>
   <slot name="label">Health</slot>
-  <button on:activated="{emit('heal')}">Heal</button>
+  <button on:activated="{{emit('heal')}}">Heal</button>
 </template>
 ```
 
@@ -172,7 +172,7 @@ connected to controls. `slots` uses `""` for the default slot. `events` includes
 
 The `required` and `optional` lists distinguish names read directly from names always guarded
 by `??`. `defaults` pairs the input name with each distinct fallback expression as written.
-For example, `{title ?? 'Adventurer'}` contributes `("title", "'Adventurer'")`. The editor
+For example, `{{title ?? 'Adventurer'}}` contributes `("title", "'Adventurer'")`. The editor
 can show these defaults without running application code.
 
 An editor can keep the result until definitions change. The Rune example uses it to check call sites
@@ -185,7 +185,7 @@ without a default. Refresh these warnings on each build. The view remains usable
 ### Calling a component through the model
 
 A front end using C can open a `health-bar` host with fixed binding expressions such as
-`hp="{health}"` and `on:heal="{heal()}"`. Register the host's values and handlers on its own model,
+`hp="{{health}}"` and `on:heal="{{heal()}}"`. Register the host's values and handlers on its own model,
 then call `ruin_model_bind(model, doc, host)` once. Binding a single component looks up the page's
 definitions and keeps the host handle. Its initial children supply the slots. Leave the expanded
 children to the model. Update values with `ruin_model_set` and `ruin_model_flush` and collect calls
@@ -211,7 +211,7 @@ It has components, lists, handlers, live reload and errors at the author's line,
 as any program would:
 
 - [compile.lua](../examples/luax/compile.lua) makes plain Lua of it. Each element becomes a call,
-  `__e("p",4,9,{…},{"You have ",(game.gold)," g"})`, with its line and column, and all code stays on the line it was on.
+  `__e("p",4,9,{{…}},{"You have ",(game.gold)," g"})`, with its line and column, and all code stays on the line it was on.
   So an error of Lua's own names the right line, with no source map.
 - [luax.lua](../examples/luax/luax.lua) runs it. The author's function returns the page as tables, which are then said to
   the reconciler.
@@ -237,7 +237,7 @@ Rune functions with the same templates an HTML page can use.
 
 An element with a key is matched with the last build's of the same tag and key in the same parent, wherever it was among
 the others. One without is matched by its place: the third `li` with the third `li`. So let authors give a list's items
-keys, as `<Item key={item.name}/>` does, and say so in your documentation: without them, taking the first row away looks
+keys, as `<Item key={{item.name}}/>` does, and say so in your documentation: without them, taking the first row away looks
 like changing every row and taking the last away, and the focus is then on the wrong one.
 
 Two of the same tag and key in one parent are a warning, `duplicate-key`, in the reconciler's diagnostics.
@@ -265,7 +265,7 @@ reported as it would be in an HTML file:
 
 ```text
 shop.luax:7:9: warning[unknown-element]: `<spam>` isn't an element Ruin knows
-  7 |         <spam>{item.name}</spam>
+  7 |         <spam>{{item.name}}</spam>
     |         ^^^^^
   help: did you mean `<span>`?
 ```
@@ -295,7 +295,7 @@ and display settings. Use the new view's node handles after the swap.
 ## Fields
 
 A field's `value` attribute is what it starts with, as in HTML. What the user has typed since is its value, which
-`Document::value` reads and `Document::set_value` sets. Decide which your language means by `value={game.search}`. If it's
+`Document::value` reads and `Document::set_value` sets. Decide which your language means by `value={{game.search}}`. If it's
 that the field always shows what the game has, set the value when it differs, after opening the element.
 
 ## What it costs

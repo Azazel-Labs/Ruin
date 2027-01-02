@@ -35,7 +35,7 @@
 //! fields bind both ways with [`Bindings::input`]: what's typed is written to the value, given the document's
 //! events with [`Bindings::take_events`].
 //!
-//! Markup can name what it binds itself, with `{expr}` in text and `data-*` attributes, and have its text
+//! Markup can name what it binds itself, with `{{expr}}` in text and attributes, and have its text
 //! translated: see [`Model`].
 //!
 //! Bindings live with the document on the page's thread: [`Var`] is an `Rc`, cheap to clone into closures (the
@@ -53,6 +53,7 @@ pub use model::{
     Model, Outcome, Record, ToValue, Translation, TranslationArg, Use, Used, Value,
 };
 
+pub(crate) use model::leftover_lints;
 pub use unbound::unbound;
 
 #[doc(hidden)]

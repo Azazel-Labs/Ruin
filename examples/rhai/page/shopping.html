@@ -21,27 +21,27 @@
 </head>
 <body>
   <template name="shopping-item">
-    <span>{number}. {product.name}</span>
-    <span class:many="{product.count > 2}">{product.count}</span>
+    <span>{{number}}. {{product.name}}</span>
+    <span class:many="{{product.count > 2}}">{{product.count}}</span>
     <slot></slot>
   </template>
   <main>
     <h1>Shopping</h1>
     <div class="add">
-      <input id="name" value="{name}" aria-label="What to buy">
-      <button id="add" on:activated="{add(name)}" disabled="{!name}">Add</button>
+      <input id="name" value="{{name}}" aria-label="What to buy">
+      <button id="add" on:activated="{{add(name)}}" disabled="{{!name}}">Add</button>
     </div>
     <ul>
-      {for item, i in items key item.name}
+      {{for item, i in items key item.name}}
         <li>
-          <shopping-item product="{item}" number="{i + 1}">
-            <button on:activated="{remove(i)}" aria-label="Got {item.name}">Got it</button>
+          <shopping-item product="{{item}}" number="{{i + 1}}">
+            <button on:activated="{{remove(i)}}" aria-label="Got {{item.name}}">Got it</button>
           </shopping-item>
         </li>
-      {/for}
+      {{/for}}
     </ul>
-    <p class="total">{total(items)}</p>
-    {if items}<button id="clear" on:activated="{clear()}">Clear</button>{/if}
+    <p class="total">{{total(items)}}</p>
+    {{if items}}<button id="clear" on:activated="{{clear()}}">Clear</button>{{/if}}
   </main>
   <script type="text/rhai" src="shopping.rhai"></script>
 </body>

@@ -1,24 +1,24 @@
 <!DOCTYPE html>
 <title>Bound to a class</title>
-<p id="health">{health}/{max_health} {maxHealth} {percent(health, max_health)}</p>
-<p id="low" class:on="{low}" style:width="{health / 2 + '%'}">{low}</p>
-<p id="bears">{bears(50)}{for t in shop}<i> {bears(t.price)}</i>{/for}</p>
-<p id="calls">{priced(5)} {priced(5, '!')} {cost(5)} {cost(5, 2)}</p>
-<p id="kinds">{speed} {mood} {secret}</p>
-<p id="hero">{player.name} {player.health}</p>
-<div id="shop">{for t in shop}<i>{t.name} {t.price}<button class="buy" on:activated="{buy(t)}">Buy</button></i>{/for}</div>
-<p id="tags">{for t in tags}<i>{t};</i>{/for}</p>
-<p id="cheap">{for t in cheap}<i>{t};</i>{/for}</p>
-<p id="stock">{for e, i in stock}<i>{i} {e.key} {e.value.name} {e.value.price};</i>{/for}</p>
-<p id="prices">{for e in prices}<i>{e.key} {e.value};</i>{/for}</p>
-<div id="rows">{for t, row in shop}<i><button id="{'drop-' + t.name}" on:activated="{drop(row)}">{t.price}</button></i>{/for}</div>
-<div>{for e in stock}<i><button id="{'take-' + e.key}" on:activated="{take(e.key, e.value, e.value.price)}">Take</button></i>{/for}</div>
-<div>{for t, row in shop key t.name}<i><button id="{'keep-' + t.name}" on:activated="{keep(t, row)}">Keep</button></i>{/for}</div>
-<p id="given">{given}</p>
-<button id="heal" on:activated="{heal(player)}">Heal</button>
-<button id="hit" on:activated="{hit(3)}">Hit</button>
-<button id="hits" on:activated="{hit(3, 2)}">Hit</button>
+<p id="health">{{health}}/{{max_health}} {{maxHealth}} {{percent(health, max_health)}}</p>
+<p id="low" class:on="{{low}}" style:width="{{health / 2 + '%'}}">{{low}}</p>
+<p id="bears">{{bears(50)}}{{for t in shop}}<i> {{bears(t.price)}}</i>{{/for}}</p>
+<p id="calls">{{priced(5)}} {{priced(5, '!')}} {{cost(5)}} {{cost(5, 2)}}</p>
+<p id="kinds">{{speed}} {{mood}} {{secret}}</p>
+<p id="hero">{{player.name}} {{player.health}}</p>
+<div id="shop">{{for t in shop}}<i>{{t.name}} {{t.price}}<button class="buy" on:activated="{{buy(t)}}">Buy</button></i>{{/for}}</div>
+<p id="tags">{{for t in tags}}<i>{{t}};</i>{{/for}}</p>
+<p id="cheap">{{for t in cheap}}<i>{{t}};</i>{{/for}}</p>
+<p id="stock">{{for e, i in stock}}<i>{{i}} {{e.key}} {{e.value.name}} {{e.value.price}};</i>{{/for}}</p>
+<p id="prices">{{for e in prices}}<i>{{e.key}} {{e.value}};</i>{{/for}}</p>
+<div id="rows">{{for t, row in shop}}<i><button id="{{'drop-' + t.name}}" on:activated="{{drop(row)}}">{{t.price}}</button></i>{{/for}}</div>
+<div>{{for e in stock}}<i><button id="{{'take-' + e.key}}" on:activated="{{take(e.key, e.value, e.value.price)}}">Take</button></i>{{/for}}</div>
+<div>{{for t, row in shop key t.name}}<i><button id="{{'keep-' + t.name}}" on:activated="{{keep(t, row)}}">Keep</button></i>{{/for}}</div>
+<p id="given">{{given}}</p>
+<button id="heal" on:activated="{{heal(player)}}">Heal</button>
+<button id="hit" on:activated="{{hit(3)}}">Hit</button>
+<button id="hits" on:activated="{{hit(3, 2)}}">Hit</button>
 <button id="plain">Plain</button>
-<input id="name" value="{player_name}" on:edited="{name_typed()}">
-<input id="volume" type="range" min="0" max="10" value="{volume}">
-<input id="sound" type="checkbox" checked="{sound}">
+<input id="name" value="{{player_name}}" on:edited="{{name_typed()}}">
+<input id="volume" type="range" min="0" max="10" value="{{volume}}">
+<input id="sound" type="checkbox" checked="{{sound}}">

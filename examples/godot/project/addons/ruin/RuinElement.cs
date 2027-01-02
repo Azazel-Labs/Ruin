@@ -30,14 +30,14 @@ public sealed record RuinElement(RuinPage Page, string Id)
     /// is open, and holds for the pages opened after it. A page without the element is a warning when it opens.
     /// <code>this["pause"].Pressed += Pause;</code>
     /// </summary>
-    /// <exception cref="NotSupportedException">It's a row: those come and go. Say <c>on:activated="{buy(item)}"</c> on it.</exception>
+    /// <exception cref="NotSupportedException">It's a row: those come and go. Say <c>on:activated="{{buy(item)}}"</c> on it.</exception>
     public event Action Pressed
     {
         add
         {
             if (Row is not null)
             {
-                throw new NotSupportedException("A row has no Pressed: say on:activated=\"{buy(item)}\" on it in the page");
+                throw new NotSupportedException("A row has no Pressed: say on:activated=\"{{buy(item)}}\" on it in the page");
             }
             Page.Listen(Id, value);
         }

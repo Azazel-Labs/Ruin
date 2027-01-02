@@ -31,7 +31,7 @@ def money(gold):  # {money(gold)} shows what this returns.
 
 
 @page.handler
-def buy(i):  # on:activated="{buy(i)}" calls this.
+def buy(i):  # on:activated="{{buy(i)}}" calls this.
     item = page["shop"].pop(i)
     page["gold"] -= item.price
 

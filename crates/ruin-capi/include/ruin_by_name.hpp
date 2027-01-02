@@ -1,12 +1,12 @@
 // ruin_by_name.hpp: a page whose values and handlers are those of an object of the game's, found by their names. For C++
 // engines that know their classes' members while the game runs. C++17, over ruin.h, with no exceptions and no RTTI.
 //
-//     {gold}                             its member Gold
-//     {for item in items}             its list Items, and {item.price} the Price of each
-//     {for entry in prices}           its map Prices, and {entry.key} and {entry.value.price} of each
-//     on:activated="{buy(item)}"        calls its Buy with the item, or for `item, row in items` buy(row) with its row
-//     {money(gold)}                      shows what its Money returns
-//     value="{name}"                    what's typed is set on its Name
+//     {{gold}}                            its member Gold
+//     {{for item in items}}                its list Items, and {{item.price}} the Price of each
+//     {{for entry in prices}}             its map Prices, and {{entry.key}} and {{entry.value.price}} of each
+//     on:activated="{{buy(item)}}"        calls its Buy with the item, or for `item, row in items` buy(row) with its row
+//     {{money(gold)}}                     shows what its Money returns
+//     value="{{name}}"                    what's typed is set on its Name
 //
 // Nothing is registered, and nothing has to be told when a value changes. A name is the same whatever its case and
 // underscores: `max_health` and `maxHealth` are both MaxHealth, and `poisoned` is a bool bPoisoned. One the class doesn't
@@ -255,7 +255,7 @@ inline std::string wrong_argument(
         was = record.type ? engine.name_of(record.type) : "nothing";
     }
     return "was given " + was + ", and " + method.written + " takes " + takes +
-           (given.is_record && takes_number ? ". For its row, name it, {for item, row in items}, and give it row" : "");
+           (given.is_record && takes_number ? ". For its row, name it, {{for item, row in items}}, and give it row" : "");
 }
 
 /// A page bound to an object. Make it once the page is open, call `take_events` and `flush` each frame, as with any model,
@@ -600,7 +600,7 @@ private:
             break;
         case RUIN_USE_FIELD:
             if (s->holds != Holds::List) s->holds = Holds::Record;
-            if (has != Holds::Record) wrong = has == Holds::List ? "is a list: `{for item in items}` reads its rows" : "has no fields";
+            if (has != Holds::Record) wrong = has == Holds::List ? "is a list: `{{for item in items}}` reads its rows" : "has no fields";
             break;
         case RUIN_USE_EDITED:
             s->edited = true;

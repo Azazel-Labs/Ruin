@@ -79,14 +79,14 @@
 <body>
   <div class="menu">
     <h1>Wickfall</h1>
-    {if !over}<p class="how">Paused. Dawn is in <b>{dawn}</b>.</p>{/if}
-    {if over && won}<p class="how">Dawn. The fire lasted, and you put out <b>{put_out}</b> wisps.</p>{/if}
-    {if over && !won}<p class="how">The fire is out, with <b>{dawn}</b> left of the night.</p>{/if}
+    {{if !over}}<p class="how">Paused. Dawn is in <b>{{dawn}}</b>.</p>{{/if}}
+    {{if over && won}}<p class="how">Dawn. The fire lasted, and you put out <b>{{put_out}}</b> wisps.</p>{{/if}}
+    {{if over && !won}}<p class="how">The fire is out, with <b>{{dawn}}</b> left of the night.</p>{{/if}}
     <nav>
-      {if !over}<button id="resume" on:activated="{resume()}">Resume<img src="pad:south"></button>{/if}
-      <button id="again" on:activated="{play_again()}">Start again<img src="pad:south"></button>
-      <button id="settings" class:open="{settings}" on:activated="{open_settings()}">Settings<img src="pad:south"></button>
-      <button id="quit" on:activated="{quit()}">Quit<img src="pad:south"></button>
+      {{if !over}}<button id="resume" on:activated="{{resume()}}">Resume<img src="pad:south"></button>{{/if}}
+      <button id="again" on:activated="{{play_again()}}">Start again<img src="pad:south"></button>
+      <button id="settings" class:open="{{settings}}" on:activated="{{open_settings()}}">Settings<img src="pad:south"></button>
+      <button id="quit" on:activated="{{quit()}}">Quit<img src="pad:south"></button>
     </nav>
     <div class="keys">
       <img src="pad:left-stick?key=WASD">Walk
@@ -97,29 +97,29 @@
     </div>
   </div>
 
-  {if settings}<div class="settings" navkeys="dpad" navscope>
+  {{if settings}}<div class="settings" navkeys="dpad" navscope>
     <div class="group">
       <h2>Picture</h2>
-      <label class="row"><span>Field of view</span><input id="field-of-view" type="range" min="45" max="80" step="1" value="{field_of_view}"><b>{round(field_of_view)}°</b></label>
-      <label class="row"><span>Brightness</span><input type="range" min="0" max="100" step="5" value="{brightness}"><b>{round(brightness)}</b></label>
-      <label class="row"><span>Glow</span><input type="range" min="0" max="100" step="5" value="{glow}"><b>{round(glow)}</b></label>
+      <label class="row"><span>Field of view</span><input id="field-of-view" type="range" min="45" max="80" step="1" value="{{field_of_view}}"><b>{{round(field_of_view)}}°</b></label>
+      <label class="row"><span>Brightness</span><input type="range" min="0" max="100" step="5" value="{{brightness}}"><b>{{round(brightness)}}</b></label>
+      <label class="row"><span>Glow</span><input type="range" min="0" max="100" step="5" value="{{glow}}"><b>{{round(glow)}}</b></label>
     </div>
     <div class="group">
       <h2>Looking around</h2>
-      <label class="row"><span>Look speed</span><input type="range" min="0" max="100" step="5" value="{look_speed}"><b>{round(look_speed)}</b></label>
-      <label class="row"><span>Invert up and down</span><input type="checkbox" class="switch" checked="{invert_look}"></label>
+      <label class="row"><span>Look speed</span><input type="range" min="0" max="100" step="5" value="{{look_speed}}"><b>{{round(look_speed)}}</b></label>
+      <label class="row"><span>Invert up and down</span><input type="checkbox" class="switch" checked="{{invert_look}}"></label>
     </div>
     <div class="group">
       <h2>On the screen</h2>
-      <label class="row"><span>HUD size</span><input type="range" min="75" max="140" step="5" value="{hud_size}"><b>{round(hud_size)}%</b></label>
+      <label class="row"><span>HUD size</span><input type="range" min="75" max="140" step="5" value="{{hud_size}}"><b>{{round(hud_size)}}%</b></label>
       <div class="row"><span>Crosshair</span><div class="colors">
-        <label style="color: #fff"><input type="radio" name="aim" aria-label="White" checked="{aim == 'white'}" on:edited="{set_aim('white')}"><i></i></label>
-        <label style="color: #8dff9a"><input type="radio" name="aim" aria-label="Green" checked="{aim == 'green'}" on:edited="{set_aim('green')}"><i></i></label>
-        <label style="color: #ff9ae6"><input type="radio" name="aim" aria-label="Pink" checked="{aim == 'pink'}" on:edited="{set_aim('pink')}"><i></i></label>
+        <label style="color: #fff"><input type="radio" name="aim" aria-label="White" checked="{{aim == 'white'}}" on:edited="{{set_aim('white')}}"><i></i></label>
+        <label style="color: #8dff9a"><input type="radio" name="aim" aria-label="Green" checked="{{aim == 'green'}}" on:edited="{{set_aim('green')}}"><i></i></label>
+        <label style="color: #ff9ae6"><input type="radio" name="aim" aria-label="Pink" checked="{{aim == 'pink'}}" on:edited="{{set_aim('pink')}}"><i></i></label>
       </div></div>
-      <label class="row"><span>Hit numbers</span><input type="checkbox" class="switch" checked="{show_hits}"></label>
+      <label class="row"><span>Hit numbers</span><input type="checkbox" class="switch" checked="{{show_hits}}"></label>
     </div>
-    <button id="back" class="back" on:activated="{close_settings()}"><img src="pad:east">Back</button>
-  </div>{/if}
+    <button id="back" class="back" on:activated="{{close_settings()}}"><img src="pad:east">Back</button>
+  </div>{{/if}}
 </body>
 </html>

@@ -38,7 +38,7 @@ pub(super) fn content(d: &RuinDocument, id: &str) -> String {
 fn a_frontend_binds_each_host_once_and_keeps_its_handle() {
     let mut d = RuinDocument::new(Document::from_html(
         "library.html",
-        "<template name='health-bar'><b>{hp + 1}</b><slot></slot></template><body></body>",
+        "<template name='health-bar'><b>{{hp + 1}}</b><slot></slot></template><body></body>",
     ));
     let parent = d.doc.body().unwrap();
     // SAFETY: exclusive handles on this thread. All views live through their calls.
@@ -46,7 +46,7 @@ fn a_frontend_binds_each_host_once_and_keeps_its_handle() {
         for (id, start) in [("hero", 10.0), ("pet", 5.0)] {
             let host = d
                 .doc
-                .create_element(parent, None, "health-bar", &[("id", id), ("hp", "{health}")])
+                .create_element(parent, None, "health-bar", &[("id", id), ("hp", "{{health}}")])
                 .unwrap();
             d.doc.create_text(host, None, "%").unwrap();
             let m = ruin_model_new(&mut d);
@@ -136,9 +136,9 @@ fn c_model_formats_typed_messages_and_updates_live_text_and_attributes() {
     unsafe {
         let mut d = RuinDocument::new(Document::from_html(
             "i18n",
-            r#"<p id="items">{t('items',count: count)}</p>
-            <input id="field" placeholder="{t_attr('input','placeholder')}">
-            <p id="literal">{t('literal')}</p><p id="empty">{t('empty')}</p><p id="missing">{t('missing')}</p>"#,
+            r#"<p id="items">{{t('items',count: count)}}</p>
+            <input id="field" placeholder="{{t_attr('input','placeholder')}}">
+            <p id="literal">{{t('literal')}}</p><p id="empty">{{t('empty')}}</p><p id="missing">{{t('missing')}}</p>"#,
         ));
         let m = ruin_model_new(&mut d);
         let mut locale = Locale {
@@ -204,7 +204,7 @@ fn c_model_reports_bad_values_and_binding_errors_without_hiding_valid_bindings()
     unsafe {
         let mut d = RuinDocument::new(Document::from_html(
             "model",
-            "<p>{unknown}</p><p id='ok'>{value}</p><p>{t('x', value)}</p>",
+            "<p>{{unknown}}</p><p id='ok'>{{value}}</p><p>{{t('x', value)}}</p>",
         ));
         let m = ruin_model_new(&mut d);
         assert_eq!(ruin_model_set(m, view("value"), text("before")), RUIN_CHANGED);

@@ -44,9 +44,9 @@
 //!
 //! **Values for markup.** A script can say what the page shows instead of changing it: a runtime gives a script's
 //! values their names with [`Cx::set`], and markup reads them as [`Model`](crate::bind::Model) has it
-//! (`{count}`, `{for item in items}`). What a user types in a control bound to one comes back through
-//! [`Runtime::edited`]. Markup can call a script's functions too: one that works out what to show, `{money(gold)}`,
-//! named with [`Cx::function`], and one that an event calls, `on:activated="{buy(item.id)}"`, named with
+//! (`{{count}}`, `{{for item in items}}`). What a user types in a control bound to one comes back through
+//! [`Runtime::edited`]. Markup can call a script's functions too: one that works out what to show, `{{money(gold)}}`,
+//! named with [`Cx::function`], and one that an event calls, `on:activated="{{buy(item.id)}}"`, named with
 //! [`Cx::handler`].
 //!
 //! **Hot reload.** [`Scripts::poll_files`] reloads a block whose `src` file changed, and [`Scripts::reload`]
@@ -210,7 +210,7 @@ pub trait Runtime {
     }
 
     /// The user changed a value the block gave the page's markup with [`Cx::set`], in a control bound to it
-    /// (`value="{name}"`, `checked="{name}"`): the script's own copy should be `value` from now on. It comes before
+    /// (`value="{{name}}"`, `checked="{{name}}"`): the script's own copy should be `value` from now on. It comes before
     /// the frame's events do.
     fn edited(&mut self, block: &Block, name: &str, value: &Value) {
         let _ = (block, name, value);

@@ -102,7 +102,8 @@ fn shown(doc: &Document, id: &str) -> String {
     text.collect()
 }
 
-const PAGE: &str = "<button id=go>Go</button><p id=n>{n}</p><ul id=xs>{for x in xs}<li>{x.name};</li>{/for}</ul>
+const PAGE: &str =
+    "<button id=go>Go</button><p id=n>{{n}}</p><ul id=xs>{{for x in xs}}<li>{{x.name}};</li>{{/for}}</ul>
 <script type=text/x-give id=b>
 n 3
 xs a,b
@@ -162,7 +163,7 @@ fn a_page_opened_again_is_bound_again() {
 #[test]
 fn what_a_user_types_goes_back_to_the_script() {
     let (mut doc, mut s, log) =
-        start("<input id=f value='{who}'><p id=p>{who}</p><script type=text/x-give>\nwho Ada\n</script>");
+        start("<input id=f value='{{who}}'><p id=p>{{who}}</p><script type=text/x-give>\nwho Ada\n</script>");
     let field = doc.element_by_id("f").unwrap();
     assert_eq!(doc.value(field), Some("Ada"));
     doc.focus(User::FIRST, Some(field), FocusFrom::Script);
@@ -178,8 +179,8 @@ fn what_a_user_types_goes_back_to_the_script() {
 #[test]
 fn markup_calls_a_scripts_functions_and_handlers() {
     let (mut doc, mut s, log) = start(
-        "<p id=p>{triple(n)} {count(xs)} {triple('x')}</p><button id=b on:activated='{pick(n + 1)}'></button>
-<button id=c on:activated='{pick()}'></button><script type=text/x-give id=s>
+        "<p id=p>{{triple(n)}} {{count(xs)}} {{triple('x')}}</p><button id=b on:activated='{{pick(n + 1)}}'></button>
+<button id=c on:activated='{{pick()}}'></button><script type=text/x-give id=s>
 n 2
 xs a,b
 fn triple 3
@@ -238,7 +239,7 @@ fn round 1
 
 #[test]
 fn a_host_names_its_own_values_for_the_same_page() {
-    let html = "<p id=p>{n} {gold}</p><script type=text/x-give>\nn 1\ngold 2\n</script>";
+    let html = "<p id=p>{{n}} {{gold}}</p><script type=text/x-give>\nn 1\ngold 2\n</script>";
     let mut doc = Document::from_html("page.html", html);
     let mut s = Scripts::new();
     let give = Give::default();
@@ -256,7 +257,7 @@ fn a_host_names_its_own_values_for_the_same_page() {
 
 #[test]
 fn a_page_nothing_gives_a_value_stays_as_its_written() {
-    let (doc, mut s, _) = start("<p id=p>{n}</p><script type=text/x-give></script>");
-    assert_eq!(shown(&doc, "p"), "{n}");
+    let (doc, mut s, _) = start("<p id=p>{{n}}</p><script type=text/x-give></script>");
+    assert_eq!(shown(&doc, "p"), "{{n}}");
     assert_eq!(s.take_problems(), []);
 }

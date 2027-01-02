@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <title>Bound page</title>
 <link rel="stylesheet" href="boundpage.css">
-<p id="gold">{money(gold)} {letters}</p>
-<p id="near">{near ? near.name : 'nobody'}</p>
-<div id="bar" style:width="{health * 100 + 'px'}"></div>
-<input id="player" value="{player}">
-<div id="items">{for item in items}<div>{item.name} {item.price};
-  <button id="{'buy-' + item.name}" on:activated="{buy(item)}">Buy</button></div>{/for}</div>
-<p id="can">{for item in items}<i>{canBuy(item.price) ? 'yes' : 'no'} </i>{/for}</p>
+<p id="gold">{{money(gold)}} {{letters}}</p>
+<p id="near">{{near ? near.name : 'nobody'}}</p>
+<div id="bar" style:width="{{health * 100 + 'px'}}"></div>
+<input id="player" value="{{player}}">
+<div id="items">{{for item in items}}<div>{{item.name}} {{item.price}};
+  <button id="{{'buy-' + item.name}}" on:activated="{{buy(item)}}">Buy</button></div>{{/for}}</div>
+<p id="can">{{for item in items}}<i>{{canBuy(item.price) ? 'yes' : 'no'}} </i>{{/for}}</p>

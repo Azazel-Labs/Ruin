@@ -479,7 +479,7 @@ impl Document {
         srcs
     }
 
-    /// Whether `node`'s `src` is no address yet but a binding, `{item.icon}`, whose value names the file once a model
+    /// Whether `node`'s `src` is no address yet but a binding, `{{item.icon}}`, whose value names the file once a model
     /// gives it one. In a component's `<template>` it stays a binding.
     #[cfg(feature = "bind")]
     fn waits_for_value(&self, node: NodeId, src: &str) -> bool {

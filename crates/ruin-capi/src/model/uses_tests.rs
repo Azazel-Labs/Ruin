@@ -15,7 +15,7 @@ fn said(s: RuinStr) -> String {
     unsafe { CStr::from_ptr(s.ptr) }.to_str().unwrap().to_owned()
 }
 
-/// `{of(record)}`: which record it's given.
+/// `{{of(record)}}`: which record it's given.
 unsafe extern "C" fn of(call: *const RuinCall, answer: *mut RuinAnswer, _: *mut c_void) {
     // SAFETY: Ruin gives a call with an argument, and an answer that lives as long as the callback.
     unsafe {
@@ -32,8 +32,8 @@ fn a_pages_names_are_found_and_its_records_say_which_they_are() {
     unsafe {
         let mut d = RuinDocument::new(Document::from_html(
             "shop.html",
-            "<p id=gold>{gold} {hero.name} {of(hero)}</p><ul id=shop>{for item in shop}<li>\
-             <button on:activated='{buy(item, 2)}'>{item.name}, {of(item)};</button></li>{/for}</ul>",
+            "<p id=gold>{{gold}} {{hero.name}} {{of(hero)}}</p><ul id=shop>{{for item in shop}}<li>\
+             <button on:activated='{{buy(item, 2)}}'>{{item.name}}, {{of(item)}};</button></li>{{/for}}</ul>",
         ));
         let d = &raw mut d;
         let m = ruin_model_new(d);
@@ -117,8 +117,8 @@ fn a_call_says_which_row_and_field_its_arguments_are_from() {
     unsafe {
         let mut d = RuinDocument::new(Document::from_html(
             "prices.html",
-            r#"<p id="all">{for e, i in prices}<span>{i} {e.key} {e.value.price};</span>{/for}</p>
-            {for e, i in prices key e.key + e.value.price}<div><button on:activated="{buy(i, e.value.price, gold)}">Buy</button></div>{/for}"#,
+            r#"<p id="all">{{for e, i in prices}}<span>{{i}} {{e.key}} {{e.value.price}};</span>{{/for}}</p>
+            {{for e, i in prices key e.key + e.value.price}}<div><button on:activated="{{buy(i, e.value.price, gold)}}">Buy</button></div>{{/for}}"#,
         ));
         let d = &raw mut d;
         let m = ruin_model_new(d);
@@ -178,7 +178,7 @@ fn a_press_in_a_list_with_keys_follows_its_record() {
     unsafe {
         let mut d = RuinDocument::new(Document::from_html(
             "party.html",
-            r#"{for e, i in party key e.id}<div><button on:activated="{pick(i, e.id, e)}">Pick</button></div>{/for}"#,
+            r#"{{for e, i in party key e.id}}<div><button on:activated="{{pick(i, e.id, e)}}">Pick</button></div>{{/for}}"#,
         ));
         let d = &raw mut d;
         let m = ruin_model_new(d);

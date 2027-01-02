@@ -267,7 +267,10 @@ fn files_are_beside_the_page() {
 fn a_picture_that_a_value_names_is_read_from_disk_once_it_has_one() {
     use crate::bind::{Bindings, Data, Model};
     let page = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/bag.html");
-    let mut doc = Document::from_html(page, r#"{for item in items key item.id}<img src="{item.icon}">{/for}"#);
+    let mut doc = Document::from_html(
+        page,
+        r#"{{for item in items key item.id}}<img src="{{item.icon}}">{{/for}}"#,
+    );
     let mut files = Later::new(&mut doc);
     assert_eq!(files.load(&mut doc), []);
     let item = |id: i32, icon: &str| Data::map([("id", id.into()), ("icon", icon.into())]);

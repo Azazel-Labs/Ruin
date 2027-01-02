@@ -323,8 +323,8 @@ impl RuinView {
             .unwrap_or_default()
     }
 
-    /// Gives the page's markup a value, as JSON: `{gold}` shows it, `{if gold &gt; 0}` tests it, and
-    /// `{for item in shop}` makes a row for each object of an array, showing `{item.name}`. The page has it in the
+    /// Gives the page's markup a value, as JSON: `{{gold}}` shows it, `{{if gold &gt; 0}}` tests it, and
+    /// `{{for item in shop}}` makes a row for each object of an array, showing `{{item.name}}`. The page has it in the
     /// next frame, and the same value again costs next to nothing. The values stay when another page opens. False, with
     /// the reason in the log, when it isn't JSON or markup can't read the name.
     #[uoverride]

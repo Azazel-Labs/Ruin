@@ -39,7 +39,7 @@ impl Model {
             _ if of_list => "in a list, a control only shows the value".to_owned(),
             Some(field) => {
                 let own = field.rsplit('.').next().unwrap_or(field);
-                format!("only a name by itself is, as `{attr}=\"{{{own}}}\"`")
+                format!("only a name by itself is, as `{attr}=\"{{{{{own}}}}}\"`")
             }
             None => return,
         };

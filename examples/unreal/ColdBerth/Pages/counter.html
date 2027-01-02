@@ -20,14 +20,14 @@
   body:not(.pad) img, [hidden] { display: none; }
 </style>
 </head>
-<body class:open="{open}" class:pad="{pad}">
-  <div id="light" class:on="{at == 'lever'}">
-    {if at == ''}<img src="pad:dpad-right">{/if}{if at == 'lever'}<img src="pad:left-stick">{/if}{if at == 'button'}<img src="pad:dpad-left">{/if}
+<body class:open="{{open}}" class:pad="{{pad}}">
+  <div id="light" class:on="{{at == 'lever'}}">
+    {{if at == ''}}<img src="pad:dpad-right">{{/if}}{{if at == 'lever'}}<img src="pad:left-stick">{{/if}}{{if at == 'button'}}<img src="pad:dpad-left">{{/if}}
     Light
   </div>
-  <div id="trade" class:on="{at == 'button'}" class:can="{can}">
-    {if at == 'lever'}<img src="pad:dpad-right">{/if}{if at == 'button' && can}<img src="pad:south">{/if}
-    {deal}
+  <div id="trade" class:on="{{at == 'button'}}" class:can="{{can}}">
+    {{if at == 'lever'}}<img src="pad:dpad-right">{{/if}}{{if at == 'button' && can}}<img src="pad:south">{{/if}}
+    {{deal}}
   </div>
 </body>
 </html>

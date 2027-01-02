@@ -1,4 +1,4 @@
-//! The program's lists and maps, as markup goes through them with `{for …}`.
+//! The program's lists and maps, as markup goes through them with `{{for …}}`.
 
 use ruin_css::sort::Sort as _;
 use std::collections::{BTreeMap, HashMap, VecDeque};

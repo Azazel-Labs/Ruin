@@ -15,7 +15,7 @@ static void money(const RuinCall *call, RuinAnswer *answer, void *data) {
     ruin_answer_text(answer, ruin_str(text));
 }
 
-/* on:activated="{buy(i)}" calls this. */
+/* on:activated="{{buy(i)}}" calls this. */
 static void buy(Game *game, size_t i) {
     game->gold -= game->shop[i].price;
     game->shop_count--;

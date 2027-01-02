@@ -24,7 +24,7 @@ use crate::{RuinSystems, event, page};
 ///
 /// #[calls]
 /// impl Shop {
-///     fn buy(&mut self, price: i32) { // on:activated="{buy(5)}"
+///     fn buy(&mut self, price: i32) { // on:activated="{{buy(5)}}"
 ///         self.gold -= price;
 ///     }
 /// }

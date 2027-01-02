@@ -449,7 +449,7 @@ pub fn spec_json() -> String {
         out += &format!("    {{\"name\":{},\"meaning\":{}}}", json::string(n), json::string(m));
     }
     out += ",\n    {\"name\":\"data-*\",\"meaning\":\"Your own data, for scripts and attribute selectors\"}";
-    out += ",\n    {\"name\":\"on:EVENT\",\"meaning\":\"Call a model handler, as in on:activated='{buy(item)}'\"}";
+    out += ",\n    {\"name\":\"on:EVENT\",\"meaning\":\"Call a model handler, as in on:activated='{{buy(item)}}'\"}";
     out += ",\n    {\"name\":\"class:NAME\",\"meaning\":\"Toggle a class with a bound expression\"}";
     out += ",\n    {\"name\":\"style:PROPERTY\",\"meaning\":\"Set a CSS property with a bound expression\"}";
     out += ",\n    {\"name\":\"on*\",\"meaning\":\"JavaScript event attributes run nothing\"}";

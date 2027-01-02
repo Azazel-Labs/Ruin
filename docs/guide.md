@@ -119,8 +119,8 @@ ruin upgrade --write    # changes it
 ```
 
 It reads your pages, style sheets, and the CSS and markup in your code. Each edit shows the affected lines before
-and after the change. [Upgrading a page](binding.md#upgrading-a-page) lists the replacements for double braces
-and old binding attributes. These now produce errors (`old-binding` or `braces-in-attribute`).
+and after the change. [Upgrading a page](binding.md#upgrading-a-page) lists the replacements for the
+old binding attributes, which are errors now (`old-binding`).
 
 ```text
 ui/hud.css:613
@@ -419,15 +419,15 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   draws, see below), `<style>`, `<link rel="stylesheet">` and `style` attributes. An element of the app's own is
   named as a custom element is, with a hyphen in it (`<my-knob steps="5">`): it's taken, with any attribute,
   without a diagnostic, and styled by its tag. `ruin-` names are Ruin's, so `<ruin-knob>` is unknown.
-- **[Bound pages](binding.md)** use `{name}` in text and attributes, `{if ready}…{/if}` for branches and
-  `{for item in items}…{/for}` for lists. A [component template](binding.md#component-templates)
+- **[Bound pages](binding.md)** use `{{name}}` in text and attributes, `{{if ready}}…{{/if}}` for branches and
+  `{{for item in items}}…{{/for}}` for lists. A [component template](binding.md#component-templates)
   such as `<template name="player-card">` gives a custom tag its children. [Slots and component events](binding.md#slots-and-component-events)
-  let a caller fill `<slot>` and `<slot name="title">` and handle `emit('equip', item.id)` with `on:equip="{equip($event)}"`.
-  Write `{title ?? 'Adventurer'}` for an [optional input](binding.md#inline-defaults) with an inline default.
+  let a caller fill `<slot>` and `<slot name="title">` and handle `emit('equip', item.id)` with `on:equip="{{equip($event)}}"`.
+  Write `{{title ?? 'Adventurer'}}` for an [optional input](binding.md#inline-defaults) with an inline default.
   A missing required input or field warns at the call and leaves the other controls working.
-  Write `{player.name ?? 'Guest'}` to make the field optional.
+  Write `{{player.name ?? 'Guest'}}` to make the field optional.
   A component with an editable input can [write a field back](binding.md#editing-a-component-input)
-  through `bind:value="{settings.volume}"`, and can have
+  through `bind:value="{{settings.volume}}"`, and can have
   [values of its own](binding.md#a-components-own-values) with `state="open: false"`.
   Editors and front ends can [inspect these names before mounting](front-ends.md#inspecting-components-before-mounting).
   Load [external component files](binding.md#external-component-files) with `<link rel="components" href="cards.html">`.
@@ -925,7 +925,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   names beside it, and a host gives its own with
   `Document::load_image(src, bytes)` or `set_image(src, image)`; one that fetches them in its own time asks
   `wanted_images` what the page names, and says which it couldn't have with `image_failed` (`wanted_animations` and
-  `animation_failed` do the same for Lottie files). One that's named by a value, as in `src="{item.icon}"`, is asked for once a
+  `animation_failed` do the same for Lottie files). One that's named by a value, as in `src="{{item.icon}}"`, is asked for once a
   model gives it one: `run_game` reads it then, and your own host asks again after binding. A file can be written into the page itself, as in
   `url("data:image/svg+xml,%3Csvg ...%3E")` or `data:image/png;base64,...`: style sheets, animations and fonts too. Ruin reads
   it without asking for a file; a host that goes by `wanted_images` reads it with `ruin::document::data_address`. A `#`
@@ -1227,9 +1227,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **What a page asks for and doesn't get:** `ruin check` warns about characters no font here has, which are drawn as
   empty boxes (`no-glyph`), a rule for `body` or `html` on a page without one, as Ruin doesn't add them
   (`rule-without-element`), a class no rule has that's a letter or two from one in a rule (`unknown-class`),
-  and JavaScript in a `<script>` or an attribute such as `onclick` (`script-not-run`). On a page made from text, `Document::lints` also names
+  JavaScript in a `<script>` or an attribute such as `onclick` (`script-not-run`), and a `{gold}` that was probably meant to
+  be `{{gold}}` (`single-braces`). On a page made from text, `Document::lints` also names
   each style sheet, image, animation and font it was never given (`file-not-loaded`), and `ruin::bind::unbound` says when
-  a page asks for values, as in `{gold}`, and no model was ever bound to it (`not-bound`). In C, `ruin_document_check`
+  a page asks for values, as in `{{gold}}`, and no model was ever bound to it (`not-bound`). In C, `ruin_document_check`
   finds all of these with the page's other problems, and `ruin_document_problem` reads each: its severity, kind, file,
   line and column, and what to do about it.
 - **Marks that can't be seen:** `ruin check` warns about a checkbox or radio button that shows nothing when it's checked
@@ -3151,25 +3152,25 @@ State lives only in memory: Ruin never writes it. A game keeps it across restart
 `scripts.restore_all(&mut doc, saved)`, through its own save system. A block the runtime can't load, or a handler
 that fails, is a problem from `scripts.take_problems()`, with its line; the old code keeps running.
 
-A script's values can be what the page's markup shows, `{count}`, its functions what the markup calls, and its handlers
+A script's values can be what the page's markup shows, `{{count}}`, its functions what the markup calls, and its handlers
 what a button names: [Values in markup](binding.md#a-script).
 
 `binds.attr` and `binds.value` bind attributes and fields, `binds.input` binds a text field both ways, and
 `binds.effect` runs any code of yours when what it read changes.
 
 Markup can say what it binds itself: a `Model` names values, lists, functions, handlers and a translator, and
-`Model::bind` reads `{expr}` in text and attributes, `{if …}…{/if}` and `{for …}…{/for}` around siblings,
+`Model::bind` reads `{{expr}}` in text and attributes, `{{if …}}…{{/if}}` and `{{for …}}…{{/for}}` around siblings,
 and [component templates](binding.md#component-templates) anywhere on the page. [Values in markup](binding.md) has the whole of it,
 with the same page in Rust, C and a script:
 
 ```html
-<p>{name}: {score} points</p>
-{for task, i in tasks}<li class:done="{task.done}">{i + 1}. {task.title}</li>{/for}
-<input value="{name}">                       <!-- both ways -->
-<p>{money(gold)}</p>                        <!-- a function of the app's -->
-<button on:activated="{buy(5)}">Buy</button> <!-- a handler of the app's -->
-<h1>{t('title')}</h1>                        <!-- translated -->
-<p>{t('greeting', name: name)}</p>           <!-- host formats named arguments -->
+<p>{{name}}: {{score}} points</p>
+{{for task, i in tasks}}<li class:done="{{task.done}}">{{i + 1}}. {{task.title}}</li>{{/for}}
+<input value="{{name}}">                       <!-- both ways -->
+<p>{{money(gold)}}</p>                        <!-- a function of the app's -->
+<button on:activated="{{buy(5)}}">Buy</button> <!-- a handler of the app's -->
+<h1>{{t('title')}}</h1>                        <!-- translated -->
+<p>{{t('greeting', name: name)}}</p>           <!-- host formats named arguments -->
 ```
 
 ```rust

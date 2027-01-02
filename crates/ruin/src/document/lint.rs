@@ -114,6 +114,8 @@ impl Document {
     /// - `rule-without-element`: a rule for `body` or `html` on a page without one, which Ruin doesn't add. The first
     ///   is reported.
     /// - `unknown-class`: an element's class no rule has, a letter or two from a rule's class no element has.
+    /// - `single-braces`: a `{gold}` in text or an attribute where the page has a `{{gold}}` or another expression with
+    ///   `gold`, and an attribute such as `on:activated="{buy()}"`. Single braces are text. This needs the feature `bind`.
     /// - `script-not-run`: a `<script>` of JavaScript, or an attribute such as `onclick`. Ruin runs none.
     ///
     /// A page is judged as it stands: call it once its styles and fonts are loaded and what the app adds is in. The
@@ -214,6 +216,8 @@ impl Document {
         self.unloaded_lints(&mut out);
         self.unmatched_lints(&mut out);
         self.script_lints(&mut out);
+        #[cfg(feature = "bind")]
+        crate::bind::leftover_lints(self, &mut out);
         out
     }
 }

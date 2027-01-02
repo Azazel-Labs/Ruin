@@ -67,9 +67,9 @@ unsafe extern "C" fn counted(call: *const RuinCall, answer: *mut RuinAnswer, dat
 /// A host whose methods have optional arguments, or one name for two, names each number of arguments that the page gives.
 #[test]
 fn a_name_is_registered_for_each_number_of_arguments() {
-    let html = "<p id=all>{money(1)}{money(1, 2)}{money(3, 4)}</p><p>{money()}</p>\
-                <button on:activated='{buy(1)}'></button><button on:activated='{buy(1, 2)}'></button>\
-                <button on:activated='{buy()}'></button>";
+    let html = "<p id=all>{{money(1)}}{{money(1, 2)}}{{money(3, 4)}}</p><p>{{money()}}</p>\
+                <button on:activated='{{buy(1)}}'></button><button on:activated='{{buy(1, 2)}}'></button>\
+                <button on:activated='{{buy()}}'></button>";
     let mut doc = RuinDocument::new(Document::from_html("hud.html", html));
     let (mut a, mut b, mut c) = ('a', 'b', 'c');
     // SAFETY: the handles are live and used one call at a time, and the letters outlive the model.
@@ -120,9 +120,9 @@ fn a_name_is_registered_for_each_number_of_arguments() {
 
 #[test]
 fn markup_calls_the_hosts_functions_and_handlers() {
-    let html = "<p id=gold>{money(gold)}</p><p id=name>{money(name)}</p>\
-                <ul id=shop>{for i in shop}<li>{money(i.price)}<button id=buy on:activated='{buy(i.name, 2)}'>\
-                </button></li>{/for}</ul>";
+    let html = "<p id=gold>{{money(gold)}}</p><p id=name>{{money(name)}}</p>\
+                <ul id=shop>{{for i in shop}}<li>{{money(i.price)}}<button id=buy on:activated='{{buy(i.name, 2)}}'>\
+                </button></li>{{/for}}</ul>";
     let mut doc = RuinDocument::new(Document::from_html("hud.html", html));
     let mut shop = Shop {
         calls: Vec::new(),
@@ -163,7 +163,7 @@ fn markup_calls_the_hosts_functions_and_handlers() {
         assert_eq!(content(&*d, "shop"), "12g3g");
         shop.calls.sort();
         assert_eq!(std::mem::take(&mut shop.calls), ["12", "3", "30", "Ada"]);
-        let problem = "hud.html:1:40: `money` failed: not a number";
+        let problem = "hud.html:1:42: `money` failed: not a number";
         assert_eq!(said(ruin_model_take_problems(m)), problem);
         assert_eq!(said(ruin_model_take_problems(m)), "");
 
