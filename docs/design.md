@@ -2011,7 +2011,9 @@ bounds by default, or viewport units under `patternUnits="userSpaceOnUse"`. Its 
 by default, fractions of those bounds with `patternContentUnits="objectBoundingBox"`, or the tile's
 `viewBox` when present. The grid and its contents move together through `patternTransform`. Paint visits
 the tiles that intersect the bounds in pattern space, clipping each tile and fading the grid as a whole.
-Patterns on strokes and inheritance between pattern definitions through `href` aren't supported.
+A reference back to an active pattern uses the fill's fallback if one is given. Pattern references share
+the eight-level depth limit with `use`. Patterns on strokes and inheritance between pattern definitions
+through `href` aren't supported.
 
 `marker-start`, `marker-mid` and `marker-end` (properties, inherited, and attributes; `marker` sets all three) name a
 `marker` by `url(#id)`. A path's vertices are its subpaths' starts and its segments' ends; a closed subpath's start
@@ -3247,7 +3249,8 @@ differences, not a claim of complete browser compatibility. The
   within 16 million pixels around the page to draw them from; something further off that shows only by its shadow is drawn
   where that lands. Filters, masks, blend modes and isolated groups go 32
   deep in each other; an element further in is drawn without its own. An `<svg>` has a shared limit of 100,000
-  expanded elements and pattern tiles. A grid with more tiles than the remaining limit paints nothing.
+  expanded elements and pattern tiles. Before repeating a tile Ruin checks that its descendants and
+  drawing commands fit that limit across the whole grid. Grids that exceed the limit paint nothing.
   A wavy line is straight after 10,000 half waves. Those three have no warning.
 - **Custom layouts:** `display: -ruin-layout(<name>)` is Ruin's, for a layout the app defines (CSS's own is the Houdini
   Layout API, which browsers haven't shipped). Its inputs are unregistered custom properties, so they change at once

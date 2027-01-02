@@ -100,6 +100,9 @@ pub fn duplicate_attribute(name: &str) -> Problem {
 /// Gives `report` what's wrong with an attribute Ruin knows, `name`, with the value `value`, on a `<tag>`.
 #[doc(hidden)]
 pub fn attribute_problems(name: &str, value: &str, tag: &str, mut report: impl FnMut(Problem)) {
+    if tag == "pattern" || matches!(name, "patternunits" | "patterncontentunits" | "patterntransform") {
+        pattern_attribute(name, value, tag, &mut report);
+    }
     if name == "disabled" && tag == "fieldset" {
         report(Problem {
             code: "unsupported-attribute",
@@ -147,4 +150,42 @@ pub fn attribute_problems(name: &str, value: &str, tag: &str, mut report: impl F
             in_value: true,
         });
     }
+}
+
+/// A pattern's own attributes. Check lengths as the renderer reads them, including overflow and user units.
+fn pattern_attribute(name: &str, value: &str, tag: &str, report: &mut impl FnMut(Problem)) {
+    use crate::style::path::{svg_length, svg_transform};
+
+    let advice = match name {
+        _ if tag != "pattern" => "put this attribute on the <pattern> used by the fill",
+        "href" | "xlink:href" => {
+            "put the tile and its drawing in this pattern. Ruin doesn't inherit patterns by reference"
+        }
+        "patternunits" | "patterncontentunits" if !matches!(value.trim(), "userSpaceOnUse" | "objectBoundingBox") => {
+            "use userSpaceOnUse or objectBoundingBox"
+        }
+        "patterntransform" if svg_transform(value).is_none() => {
+            "use an SVG transform list with finite coordinates, for example translate(4 2)"
+        }
+        "width" | "height" if svg_length(value, 1.0).is_none_or(|v| v < 0.0) => {
+            "use a nonnegative number, absolute length or percentage. Zero disables the fill"
+        }
+        "x" | "y" if svg_length(value, 1.0).is_none() => "use a number, absolute length or percentage",
+        _ => return,
+    };
+    let in_value = tag == "pattern" && !matches!(name, "href" | "xlink:href");
+    report(Problem {
+        code: if in_value {
+            "unsupported-attribute-value"
+        } else {
+            "unsupported-attribute"
+        },
+        message: if in_value {
+            format!("`{value}` isn't a supported value of `{name}` on an SVG pattern")
+        } else {
+            format!("`{name}` isn't supported on `<{tag}>`")
+        },
+        help: advice.into(),
+        in_value,
+    });
 }

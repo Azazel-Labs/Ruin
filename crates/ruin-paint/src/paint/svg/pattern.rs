@@ -49,7 +49,11 @@ impl Pattern {
         } else {
             (self.transform, 1.0, 1.0)
         };
-        let [x0, y0, x1, y1] = vector::bounds(&vector::invert(&map)?, bbox);
+        let inverse = vector::invert(&map)?;
+        if !inverse.iter().all(|v| v.is_finite()) {
+            return None;
+        }
+        let [x0, y0, x1, y1] = vector::bounds(&inverse, bbox);
         let columns = cells(x0, x1, r.x, r.w)?;
         let rows = cells(y0, y1, r.y, r.h)?;
         let (content, basis) = if let (Some(v), fit) = view {
@@ -112,6 +116,10 @@ impl Builder<'_> {
         else {
             return false;
         };
+        // A circular paint server reference is invalid. Use the URL's fallback, if any, just for that fill.
+        if self.svg_patterns.contains(&Some(node)) {
+            return false;
+        }
         if depth >= MAX_USES || alpha <= 0.0 || self.svg_used >= MOST_USED {
             return true;
         }
@@ -124,10 +132,24 @@ impl Builder<'_> {
         let Some(grid) = bbox.and_then(|b| pattern.grid(b, basis, (p.view_box, p.fit))) else {
             return true;
         };
-        // Tiles and their descendants share the SVG expansion budget with use, masks and markers.
-        if grid.columns.len().saturating_mul(grid.rows.len()) > (MOST_USED - self.svg_used) as usize {
+        // Bound even the work of discovering what a tile draws. Empty definitions need no clips.
+        let tiles = grid.columns.len().saturating_mul(grid.rows.len());
+        let available = (MOST_USED - self.svg_used) as usize;
+        if tiles == 0 || tiles > available {
             return true;
         }
+        let children = self
+            .tree
+            .children(node)
+            .filter(|&n| self.tree.element(n).is_some())
+            .take(available / tiles)
+            .count();
+        if children == 0 || children >= available / tiles {
+            return true;
+        }
+        let first = self.cmds.len();
+        let used = self.svg_used;
+        self.svg_patterns[depth as usize] = Some(node);
         self.cmds.push(Cmd::PushClipPath(ClipPath {
             parts: Arc::from([ClipPart::new(path.clone(), rule)]),
             transform: t,
@@ -143,25 +165,47 @@ impl Builder<'_> {
             FillRule::NonZero,
         )]);
         let map = vector::concat(&t, &grid.map);
+        let mut complete = false;
         'tiles: for row in grid.rows {
             let y = tile.y + row as f32 * tile.h;
             for column in grid.columns.clone() {
                 if self.svg_used >= MOST_USED {
+                    complete = false;
                     break 'tiles;
                 }
                 self.svg_used += 1;
                 let x = tile.x + column as f32 * tile.w;
                 let transform = vector::concat(&map, &[1.0, 0.0, 0.0, 1.0, x, y]);
+                let inner = vector::concat(&transform, &grid.content);
+                if !inner.iter().chain(&transform).all(|v| v.is_finite()) {
+                    complete = false;
+                    break 'tiles;
+                }
+                let start = self.cmds.len();
                 self.cmds.push(Cmd::PushClipPath(ClipPath {
                     parts: Arc::clone(&clip),
                     transform,
                 }));
-                let inner = vector::concat(&transform, &grid.content);
                 self.svg_children(root, node, inner, 1.0, grid.basis, None, depth + 1);
                 self.cmds.push(Cmd::PopClip);
+                if !complete {
+                    // Every copy expands the same subtree. Include nested uses, patterns and clips before
+                    // committing to the rest of the grid. A blank tile leaves no commands at all.
+                    let commands = self.cmds.len() - start;
+                    let cost = commands.max((self.svg_used - used) as usize);
+                    if commands == 2 || cost > available / tiles {
+                        break 'tiles;
+                    }
+                    complete = true;
+                }
             }
         }
         self.svg_hit = hit;
+        self.svg_patterns[depth as usize] = None;
+        if !complete || self.svg_used > MOST_USED {
+            self.cmds.truncate(first);
+            return true;
+        }
         if alpha < 1.0 {
             self.cmds.push(Cmd::PopOpacity);
         }

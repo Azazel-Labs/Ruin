@@ -55,6 +55,8 @@ pub(crate) struct Builder<'a> {
     pub(crate) svg_hit: Option<(usize, Option<NodeId>)>,
     /// How many elements the svg being drawn has drawn through its `use` elements.
     pub(crate) svg_used: u32,
+    /// The pattern definitions being drawn, by reference depth. References to an ancestor are invalid.
+    pub(crate) svg_patterns: [Option<NodeId>; svg::MAX_USES as usize],
     /// The bounds of svg elements, as they were first asked for.
     pub(crate) svg_boxes: svg::Boxes,
     /// Set when an svg lookup found its element outside the svg it searched first.
@@ -338,6 +340,7 @@ fn rebuild_here(
         svg_shapes,
         svg_hit: None,
         svg_used: 0,
+        svg_patterns: Default::default(),
         svg_boxes: Default::default(),
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),

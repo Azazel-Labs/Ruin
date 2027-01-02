@@ -106,6 +106,7 @@ fn patch_here(
         svg_shapes: std::mem::take(&mut index.svg_shapes),
         svg_hit: None,
         svg_used: 0,
+        svg_patterns: Default::default(),
         svg_boxes: Default::default(),
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),

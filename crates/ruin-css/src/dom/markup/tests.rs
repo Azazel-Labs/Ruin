@@ -370,3 +370,38 @@ fn svg_identity_and_html_integration_points_are_kept_on_elements() {
             .all(|n| fragment.tree.element(n).is_none_or(|e| e.namespace == Svg))
     );
 }
+
+#[test]
+fn svg_pattern_attributes_report_bad_values_and_unsupported_uses_at_their_source() {
+    let source = r##"<svg>
+        <pattern id="p" width="0" height="25%" patternUnits="userSpaceOnUse" patternContentUnits="objectBoundingBox"
+          patternTransform="rotate(90) translate(5, 5)"/>
+        <pattern width="-1" height="1px%" x="Infinity" patternUnits="unknown" patternContentUnits="object"
+          patternTransform="rotate(2,3)" href="#p"/>
+        <pattern patternTransform="scale(1e38) scale(10)"/>
+        <rect patternTransform="scale(2)"/>
+        </svg>"##;
+    let (markup, _) = parse_str(source);
+    let found: Vec<_> = markup
+        .diagnostics
+        .iter()
+        .map(|d| {
+            assert!(d.help.is_some());
+            (d.code, &source[d.span.start as usize..d.span.end as usize])
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("unsupported-attribute-value", "-1"),
+            ("unsupported-attribute-value", "1px%"),
+            ("unsupported-attribute-value", "Infinity"),
+            ("unsupported-attribute-value", "unknown"),
+            ("unsupported-attribute-value", "object"),
+            ("unsupported-attribute-value", "rotate(2,3)"),
+            ("unsupported-attribute", "href"),
+            ("unsupported-attribute-value", "scale(1e38) scale(10)"),
+            ("unsupported-attribute", "patternTransform"),
+        ]
+    );
+}

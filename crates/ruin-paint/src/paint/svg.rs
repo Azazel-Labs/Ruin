@@ -42,7 +42,7 @@ use crate::paint::{
 const MAX_HREFS: usize = 8;
 
 /// How many `use` elements deep a drawing goes before it stops (on one that draws itself, say).
-const MAX_USES: u32 = 8;
+pub(crate) const MAX_USES: u32 = 8;
 
 /// How many elements one svg draws through its `use` elements: ten uses each of ten of the one before, a few times over, are
 /// billions.
@@ -226,21 +226,7 @@ fn number(v: &str) -> Option<f32> {
     n.is_finite().then_some(n)
 }
 
-/// A length in user units: a number, an absolute CSS length, or a percentage of `basis`.
-fn length(v: &str, basis: f32) -> Option<f32> {
-    let v = v.trim();
-    if let Some(p) = v.strip_suffix('%') {
-        return number(p).map(|p| p / 100.0 * basis);
-    }
-    let n = v.trim_end_matches(|c: char| c.is_ascii_alphabetic());
-    if n.len() == v.len() {
-        return number(v);
-    }
-    match crate::style::values::dimension(n.parse().ok()?, &v[n.len()..])? {
-        Length::Px(px) if px.is_finite() => Some(px),
-        _ => None,
-    }
-}
+use crate::style::path::svg_length as length;
 
 /// `preserveAspectRatio`.
 /// The first length of a list of them (svg text's `x`, `y`, `dx` and `dy` can give one per character).
@@ -866,7 +852,9 @@ impl Builder<'_> {
             return;
         }
         if depth > 0 {
-            if self.svg_used == MOST_USED {
+            if self.svg_used >= MOST_USED {
+                // Distinguish drawing exactly the last element from having to cut off a tile.
+                self.svg_used = MOST_USED + 1;
                 return;
             }
             self.svg_used += 1;
@@ -1126,6 +1114,9 @@ impl Builder<'_> {
     ) {
         let tree = self.tree;
         for child in tree.children(node) {
+            if self.svg_used > MOST_USED && depth > 0 {
+                break;
+            }
             if tree.element(child).is_some() {
                 self.svg_element(root, child, t, opacity, basis, via, depth);
             }

@@ -1,6 +1,6 @@
 //! Reading SVG's attribute syntax: path data, number lists and transforms.
 
-use super::{IDENTITY, Path, PathBuilder, Point, Transform, concat};
+use super::{Path, PathBuilder, Point, Transform};
 use crate::paint::vector::{ArcSize, ArcTurn};
 use crate::style::path::Numbers;
 
@@ -99,58 +99,7 @@ pub fn parse_numbers(s: &str, out: &mut Vec<f32>) -> Option<()> {
     Some(())
 }
 
-/// SVG's `transform` attribute: `matrix`, `translate`, `scale`, `rotate`, `skewX` and `skewY`, applied left to
-/// right as written (the first is outermost).
+/// SVG's `transform` attribute, shared with the validator for `patternTransform`.
 pub fn parse_transform(s: &str) -> Option<Transform> {
-    let mut t = IDENTITY;
-    let mut rest = s.trim();
-    let mut args = [0.0f32; 6];
-    while !rest.is_empty() {
-        let open = rest.find('(')?;
-        let close = rest[open..].find(')')? + open;
-        let name = rest[..open].trim();
-        let mut r = Numbers::new(&rest[open + 1..close]);
-        let mut n = 0;
-        while !r.at_end() {
-            if n == 6 {
-                return None;
-            }
-            args[n] = r.number()?;
-            n += 1;
-        }
-        let a = &args[..n];
-        let m: Transform = match (name, a.len()) {
-            ("matrix", 6) => [a[0], a[1], a[2], a[3], a[4], a[5]],
-            ("translate", 1) => [1.0, 0.0, 0.0, 1.0, a[0], 0.0],
-            ("translate", 2) => [1.0, 0.0, 0.0, 1.0, a[0], a[1]],
-            ("scale", 1) => [a[0], 0.0, 0.0, a[0], 0.0, 0.0],
-            ("scale", 2) => [a[0], 0.0, 0.0, a[1], 0.0, 0.0],
-            ("rotate", 1 | 3) => {
-                // Exact quarter turns keep the same subpixel edges as the unturned shape.
-                let (s, c) = match a[0] % 360.0 {
-                    0.0 => (0.0, 1.0),
-                    90.0 | -270.0 => (1.0, 0.0),
-                    180.0 | -180.0 => (0.0, -1.0),
-                    270.0 | -90.0 => (-1.0, 0.0),
-                    _ => a[0].to_radians().sin_cos(),
-                };
-                let r = [c, s, -s, c, 0.0, 0.0];
-                if a.len() == 3 {
-                    let (cx, cy) = (a[1], a[2]);
-                    concat(
-                        &concat(&[1.0, 0.0, 0.0, 1.0, cx, cy], &r),
-                        &[1.0, 0.0, 0.0, 1.0, -cx, -cy],
-                    )
-                } else {
-                    r
-                }
-            }
-            ("skewX", 1) => [1.0, 0.0, a[0].to_radians().tan(), 1.0, 0.0, 0.0],
-            ("skewY", 1) => [1.0, a[0].to_radians().tan(), 0.0, 1.0, 0.0, 0.0],
-            _ => return None,
-        };
-        t = concat(&t, &m);
-        rest = rest[close + 1..].trim_start_matches(|c: char| c.is_ascii_whitespace() || c == ',');
-    }
-    Some(t)
+    crate::style::path::svg_transform(s)
 }

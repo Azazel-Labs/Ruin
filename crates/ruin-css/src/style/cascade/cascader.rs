@@ -28,6 +28,8 @@ pub(crate) struct Cascader<'a> {
     /// A field's caret's tag, `ruin-caret`: its `currentColor` is its field's `caret-color`.
     caret: Option<Atom>,
     list_hints: crate::style::lists::hints::Hints,
+    /// Populated once per cascade, only if a stroke URL and a pattern occur together.
+    pattern_ids: Option<FastSet<Atom>>,
     /// Tables' attributes, in a document with any.
     table_hints: Option<Arc<crate::style::table_hints::Names>>,
     /// What formulas' elements start from, in a document with any.
@@ -123,6 +125,7 @@ impl<'a> Cascader<'a> {
             animation_reverts,
             tree,
             names: atoms,
+            pattern_ids: None,
             sheets,
             index,
             source,
@@ -1217,44 +1220,30 @@ impl<'a> Cascader<'a> {
                 }
             }
         }
-        // Svg text doesn't draw decoration lines: one an svg element declares is reported.
-        let none = DecorationLines::default();
-        if in_svg && style.text_decoration_line != none {
-            let declared = decls().rfind(|(_, d, _, _)| matches!(d.decl, Decl::TextDecorationLine(l) if l != none));
-            if let Some((src, d, _, _)) = declared {
+        if in_svg {
+            svg_issues(&mut ctx, &style, decls, in_svg_parent);
+            if let crate::style::computed::SvgFill::Url { id, .. } = &style.svg.stroke
+                && let Some(tag) = self.names.get("pattern")
+                && let Some(id) = self.names.get(id)
+                && let Some((src, d, ..)) =
+                    decls().rfind(|(_, d, ..)| matches!(&d.decl, Decl::Stroke(v) if **v == style.svg.stroke))
+                && self
+                    .pattern_ids
+                    .get_or_insert_with(|| {
+                        tree.descendants(tree.root())
+                            .filter_map(|n| tree.element(n).filter(|e| e.tag == tag)?.id)
+                            .collect()
+                    })
+                    .contains(&id)
+            {
                 ctx.report(
                     Diagnostic::warning(
                         "unsupported-value",
                         src,
                         d.span,
-                        "svg text doesn't draw decoration lines",
+                        "SVG patterns are supported only on fills",
                     )
-                    .with_help("draw the line as a `line` or `rect` in the svg, or decorate html text instead"),
-                );
-            }
-        }
-        // Nor shadows.
-        if in_svg && !style.text_shadow.is_empty() {
-            let declared = decls().rfind(|(_, d, _, _)| matches!(&d.decl, Decl::TextShadow(s) if !s.is_empty()));
-            if let Some((src, d, _, _)) = declared {
-                ctx.report(
-                    Diagnostic::warning("unsupported-value", src, d.span, "svg text doesn't draw text shadows")
-                        .with_help("draw the shadow as a copy of the text, or shadow html text instead"),
-                );
-            }
-        }
-        // An svg element inside an svg isn't placed along a motion path.
-        if in_svg_parent && style.has_motion_path() {
-            let declared = decls().rfind(|(_, d, _, _)| matches!(d.decl, Decl::OffsetPath(..)));
-            if let Some((src, d, _, _)) = declared {
-                ctx.report(
-                    Diagnostic::warning(
-                        "unsupported-value",
-                        src,
-                        d.span,
-                        "an svg element isn't placed along its `offset-path`",
-                    )
-                    .with_help("put the motion path on the `svg` element, or move the shape with `transform`"),
+                    .with_help("use a solid color or gradient for the stroke, or draw the outline as a filled path"),
                 );
             }
         }
@@ -1440,4 +1429,52 @@ pub(crate) struct Work<'a, 'c, 'f> {
     /// See [`CascadeInput::fonts`].
     pub(crate) fonts: &'a mut Option<&'f mut MeasureFont<'f>>,
     pub(crate) ctx: &'a mut Ctx<'c>,
+}
+
+/// Report the particular SVG declarations that cannot be drawn.
+fn svg_issues<'a, D>(ctx: &mut Ctx<'_>, style: &ComputedStyle, decls: impl Fn() -> D, in_svg_parent: bool)
+where
+    D: DoubleEndedIterator<Item = (SourceId, &'a Declaration, bool, Scope)>,
+{
+    // Svg text doesn't draw decoration lines: one an svg element declares is reported.
+    let none = DecorationLines::default();
+    if style.text_decoration_line != none {
+        let declared = decls().rfind(|(_, d, _, _)| matches!(d.decl, Decl::TextDecorationLine(l) if l != none));
+        if let Some((src, d, _, _)) = declared {
+            ctx.report(
+                Diagnostic::warning(
+                    "unsupported-value",
+                    src,
+                    d.span,
+                    "svg text doesn't draw decoration lines",
+                )
+                .with_help("draw the line as a `line` or `rect` in the svg, or decorate html text instead"),
+            );
+        }
+    }
+    // Nor shadows.
+    if !style.text_shadow.is_empty() {
+        let declared = decls().rfind(|(_, d, _, _)| matches!(&d.decl, Decl::TextShadow(s) if !s.is_empty()));
+        if let Some((src, d, _, _)) = declared {
+            ctx.report(
+                Diagnostic::warning("unsupported-value", src, d.span, "svg text doesn't draw text shadows")
+                    .with_help("draw the shadow as a copy of the text, or shadow html text instead"),
+            );
+        }
+    }
+    // An svg element inside an svg isn't placed along a motion path.
+    if in_svg_parent && style.has_motion_path() {
+        let declared = decls().rfind(|(_, d, _, _)| matches!(d.decl, Decl::OffsetPath(..)));
+        if let Some((src, d, _, _)) = declared {
+            ctx.report(
+                Diagnostic::warning(
+                    "unsupported-value",
+                    src,
+                    d.span,
+                    "an svg element isn't placed along its `offset-path`",
+                )
+                .with_help("put the motion path on the `svg` element, or move the shape with `transform`"),
+            );
+        }
+    }
 }

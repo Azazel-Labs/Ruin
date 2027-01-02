@@ -815,7 +815,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   spread methods, `gradientTransform`, `href` chains) and repeating `pattern` fills through `fill="url(#id)"`.
   A pattern's `width` and `height` are fractions of the shape's bounds by default. Set
   `patternUnits="userSpaceOnUse"` for a fixed tile size. Set `patternContentUnits` or give the tile a
-  `viewBox` to size its contents, and move or turn the grid with `patternTransform`. Shapes support `transform`, opacities and
+  `viewBox` to size its contents, and move or turn the grid with `patternTransform`. Put the tile drawing
+  inside the pattern itself. A zero size disables the fill. Use a solid color or gradient for strokes.
+  A circular reference uses the fallback color
+  when given, as in `fill="url(#tile) green"`. Shapes support `transform`, opacities and
   `currentColor`; `clipPath`, `symbol` and `use`, nested `svg` viewports, and group opacity; `fill`,
   `stroke` and the rest are CSS properties too, so `.icon:hover path { stroke: red }` works, and so is a shape's
   geometry: `cx`, `cy` and `r` of a circle, `rx` and `ry` of an ellipse or a rect's corners, and `x`, `y`, `width`

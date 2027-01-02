@@ -330,3 +330,79 @@ fn empty_or_excessive_svg_patterns_are_bounded() {
         );
     }
 }
+
+#[test]
+fn svg_pattern_cycles_use_the_invalid_paints_fallback_and_leave_other_tiles_alone() {
+    for target in ["a", "b"] {
+        let shapes = format!(
+            r##"<defs>
+            <pattern id="a" width="1" height="1"><rect width="20" height="20" fill="url(#{target}) green"/></pattern>
+            <pattern id="b" width="1" height="1"><rect width="20" height="20" fill="url(#a) blue"/></pattern>
+            </defs>
+            <rect width="20" height="20" fill="url(#a)"/>
+            <rect x="30" width="20" height="20" fill="url(#a)"/>"##
+        );
+        let color = if target == "a" { "green" } else { "blue" };
+        matches_still("", &shapes, |_| {
+            format!(
+                r#"<rect width="20" height="20" fill="{color}"/><rect x="30" width="20" height="20" fill="{color}"/>"#
+            )
+        });
+    }
+}
+
+#[test]
+fn svg_patterns_stop_at_the_reference_depth_and_leave_the_next_shape_visible() {
+    let mut shapes = String::new();
+    for depth in 0..24 {
+        shapes.push_str(&format!(
+            r##"<pattern id="p{depth}" width="1" height="1">
+            <rect width="20" height="20" fill="url(#p{})"/></pattern>"##,
+            depth + 1
+        ));
+    }
+    shapes.push_str(
+        r##"<pattern id="p24" width="1" height="1"><rect width="20" height="20" fill="red"/></pattern>
+        <rect width="20" height="20" fill="url(#p0)"/>
+        <rect x="30" width="20" height="20" fill="url(#p24)"/>"##,
+    );
+    matches_still("", &shapes, |_| {
+        r#"<rect x="30" width="20" height="20" fill="red"/>"#.into()
+    });
+}
+
+#[test]
+fn svg_patterns_preflight_the_whole_grid_and_clear_discarded_clips_between_updates() {
+    let shapes = r##"<pattern id="p" width="1" height="1"><g><rect width="40" height="40" fill="red"/></g></pattern>
+        <rect width="40" height="40" fill="url(#p)"/><rect x="50" width="10" height="10" fill="green"/>"##;
+    let mut doc = Document::from_html("grid.html", &page("", shapes));
+    let p = doc.element_by_id("p").unwrap();
+    doc.update(VP);
+    for (width, shown) in [
+        ("0.004", false), // 250 by 250 tiles would run out of elements before the last row.
+        ("0.005", false), // A group and its child already take three visits per tile.
+        ("1e-39", false),
+        ("1e39%", false),
+        ("1px%", false),
+        ("0", false),
+        ("0.5", true),
+    ] {
+        doc.set_attr(p, "width", Some(width));
+        doc.set_attr(p, "height", Some(width));
+        doc.update(VP);
+        let live = doc.current().unwrap().clone();
+        assert!(live.display_list.cmds.len() < 50, "{width}");
+        assert_eq!(live.display_list, doc.frame(VP).display_list, "{width}");
+        let expected = if shown {
+            r#"<rect width="40" height="40" fill="red"/><rect x="50" width="10" height="10" fill="green"/>"#
+        } else {
+            r#"<rect x="50" width="10" height="10" fill="green"/>"#
+        };
+        let mut reference = Document::from_html("ref.html", &page("", expected));
+        let frame = reference.frame(VP);
+        assert!(
+            doc.render(&live, 1.0).pixels == reference.render(&frame, 1.0).pixels,
+            "{width}"
+        );
+    }
+}
