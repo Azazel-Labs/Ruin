@@ -8,6 +8,7 @@ const PAGE: &str = r#"<style>
       column-rule: 2px solid #00f; row-rule: 2px solid #f00 }
     #m > div { background: #ccc } .wide { grid-column: span 2 }
     .rows { grid-template: repeat(2, 60px) / none !important } .dense { grid-auto-flow: dense }
+    .back { grid-lanes-direction: fill-reverse track-reverse; grid-lanes-pack: dense }
 </style><body><div id="m"><div id="a">a</div><div id="b" style="height: 80px"></div><div id="c">c</div><div
   id="d">d</div><div id="e" style="height: 50px"></div></div><p id="after">on</p></body>"#;
 
@@ -19,7 +20,7 @@ fn rect(doc: &Document, name: &str) -> Rect {
 /// Each change leaves the page, its lines too, as a fresh one of the same content is.
 #[test]
 fn cards_move_as_others_grow_come_and_go() {
-    for class in ["", "rows", "dense"] {
+    for class in ["", "rows", "dense", "back", "rows back"] {
         let mut doc = Document::from_html("lanes.html", PAGE);
         let of = |doc: &Document, id: &str| doc.element_by_id(id).unwrap();
         let (m, a, b, c, d) = (
@@ -48,6 +49,9 @@ fn cards_move_as_others_grow_come_and_go() {
         });
         step(&mut doc, |doc| {
             _ = doc.set_attr(m, "style", Some("grid-template-columns: repeat(auto-fill, auto)"))
+        });
+        step(&mut doc, |doc| {
+            _ = doc.set_attr(m, "style", Some("grid-lanes-direction: column fill-reverse"))
         });
         step(&mut doc, |doc| _ = doc.set_attr(m, "style", Some("display: grid")));
         step(&mut doc, |doc| {

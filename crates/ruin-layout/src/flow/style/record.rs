@@ -25,9 +25,6 @@ pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
     pub display: Display,
     /// What it is to the box that lays it out
     pub item: ItemKind,
-    /// Is its width a form control's own, standing in for `auto` (see
-    /// [`CoreStyle::stretches_auto_width`])?
-    pub item_stretches_auto_width: bool,
     /// Where it sits on a line of text as an inline box
     pub line_baseline: LineBaseline,
     /// Should size styles apply to the content box or the border box of the node
@@ -142,6 +139,8 @@ pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
     /// How much further along than the emptiest a lane can be and still take the next item in turn, in
     /// [`Display::GridLanes`]
     pub fit_tolerance: LengthPercentage,
+    /// Which way the lanes of [`Display::GridLanes`] go, and from which ends they're filled
+    pub lanes_direction: LanesDirection,
 
     // Grid container named properties
     /// Defines the rectangular grid areas
@@ -164,7 +163,6 @@ impl<S: CheapCloneStr> Style<S> {
         dummy: core::marker::PhantomData,
         display: Display::DEFAULT,
         item: ItemKind::Plain,
-        item_stretches_auto_width: false,
         line_baseline: LineBaseline::Content,
         box_sizing: BoxSizing::BorderBox,
         direction: Direction::Ltr,
@@ -215,6 +213,7 @@ impl<S: CheapCloneStr> Style<S> {
         grid_auto_columns: GridTrackVec::new(),
         grid_auto_flow: GridAutoFlow::Row,
         fit_tolerance: LengthPercentage::length(0.0),
+        lanes_direction: LanesDirection::DEFAULT,
         grid_row: Line {
             start: GridPlacement::<S>::Auto,
             end: GridPlacement::<S>::Auto,
@@ -269,7 +268,7 @@ impl<S: CheapCloneStr> CoreStyle for Style<S> {
     }
     #[inline(always)]
     fn stretches_auto_width(&self) -> bool {
-        self.item_stretches_auto_width
+        self.contain.contains(Contain::STRETCHES_WIDTH)
     }
     #[inline(always)]
     fn box_sizing(&self) -> BoxSizing {
@@ -765,6 +764,10 @@ impl<S: CheapCloneStr> GridContainerStyle for Style<S> {
         self.fit_tolerance
     }
     #[inline(always)]
+    fn lanes_direction(&self) -> LanesDirection {
+        self.lanes_direction
+    }
+    #[inline(always)]
     fn gap(&self) -> Size<LengthPercentage> {
         self.gap
     }
@@ -907,6 +910,10 @@ impl<T: GridContainerStyle> GridContainerStyle for &'_ T {
     #[inline(always)]
     fn fit_tolerance(&self) -> LengthPercentage {
         (*self).fit_tolerance()
+    }
+    #[inline(always)]
+    fn lanes_direction(&self) -> LanesDirection {
+        (*self).lanes_direction()
     }
     #[inline(always)]
     fn gap(&self) -> Size<LengthPercentage> {

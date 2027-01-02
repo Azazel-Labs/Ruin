@@ -519,7 +519,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   tracks: with `display: grid; grid-row: span 3; grid-template-rows: subgrid`, the titles, texts and buttons of cards side by side
   line up), masonry (`display: grid-lanes` stacks cards of any height in
   the columns of `grid-template-columns`, each in the one with the most room, or in rows when only `grid-template-rows` is set;
-  `fit-tolerance` says how much longer a column may be and still take the next card in turn), wrappers with no box (`display: contents`
+  `fit-tolerance` says how much longer a column may be and still take the next card in turn, `grid-lanes-direction: fill-reverse` stacks
+  them from the bottom and `track-reverse` starts with the last column, and `grid-lanes-pack: dense` fills holes), wrappers with no box (`display: contents`
   leaves what's in an element to the grid, row or text around it, so a list or a component can hold several cells), `direction: ltr | rtl` (and the `dir` attribute: rows,
   grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering), `unicode-bidi`,
   logical properties (`margin-inline`, `padding-block`, `inset-inline-start`, `border-inline-end`, `inline-size`,

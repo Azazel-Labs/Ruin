@@ -2,8 +2,8 @@
 //! out in and how wide (`column-count`, `column-width`), how they're filled (`column-fill`), what spans them
 //! (`column-span`), and where their content may break between columns (`break-before`, `break-after`,
 //! `break-inside`, `orphans`, `widows`). Rare, so kept together in one group that most styles don't have. The lines
-//! drawn between them are in it too, as [`super::GapRules`], and so is `fit-tolerance`, of the boxes that stack their
-//! items in lanes.
+//! drawn between them are in it too, as [`super::GapRules`], and so are `fit-tolerance`, `grid-lanes-direction` and
+//! `grid-lanes-pack`, of the boxes that stack their items in lanes.
 
 use std::sync::{Arc, LazyLock};
 
@@ -32,6 +32,10 @@ pub struct Columns {
     /// `fit-tolerance`: how much longer than the shortest a lane of `display: grid-lanes` may be and still take the next
     /// item in turn. `None` is `normal`, and an infinite length `infinite`.
     pub fit_tolerance: Option<Length>,
+    /// `grid-lanes-direction`.
+    pub lanes_direction: LanesDirection,
+    /// `grid-lanes-pack`: whether it's `dense`, so that items go back to fill the room others left.
+    pub lanes_dense: bool,
     /// The lines in its gaps, which grids and flex boxes have too; `None` when all of that is initial. See
     /// [`ComputedStyle::gap_rules`].
     pub rules: Option<Arc<GapRules>>,
@@ -50,6 +54,8 @@ impl Default for Columns {
             orphans: 2,
             widows: 2,
             fit_tolerance: None,
+            lanes_direction: LanesDirection::default(),
+            lanes_dense: false,
             rules: None,
         }
     }
@@ -80,6 +86,17 @@ pub(super) fn inherited(parent: &Option<Arc<Columns>>) -> Option<Arc<Columns>> {
     } else {
         Some(Arc::new(child))
     }
+}
+
+/// `grid-lanes-direction`: which way the lanes of `display: grid-lanes` go, and from which ends they're filled.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LanesDirection {
+    /// Whether the lanes are rows. `None` says neither: they're rows if those alone have a template.
+    pub rows: Option<bool>,
+    /// `fill-reverse`: items stack from the far end of the lanes.
+    pub fill_reverse: bool,
+    /// `track-reverse`: items take the last lane first.
+    pub track_reverse: bool,
 }
 
 /// `column-fill`: how a multi-column box's content is shared between its columns.

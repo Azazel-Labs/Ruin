@@ -54,7 +54,7 @@ pub use language::Language;
 pub use look::HostLook;
 pub use mask::{MaskBox, MaskComposite, MaskImage, MaskLayer, MaskLayers, MaskMode};
 pub use math::{Math, MathShift, MathStyle};
-pub use multicol::{Break, BreakInside, ColumnFill, Columns};
+pub use multicol::{Break, BreakInside, ColumnFill, Columns, LanesDirection};
 pub use overflow::{Overflow, OverscrollBehavior, TouchAction};
 pub use overlay::Overlay;
 pub use ruby::{Ruby, RubyAlign, RubyMerge, RubyPosition};

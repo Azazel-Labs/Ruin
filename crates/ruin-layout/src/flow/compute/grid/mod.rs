@@ -677,7 +677,7 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
         &constants,
         &name_resolver,
         &mut items,
-        [(final_col_counts, &columns), (final_row_counts, &rows)],
+        [(final_col_counts, &columns, false), (final_row_counts, &rows, false)],
         container_border_box,
     );
 
@@ -1189,7 +1189,11 @@ fn position_other_children<Tree: LayoutGridContainer>(
     constants: &GridContainerConstants,
     name_resolver: &NamedLineResolver<Tree::CustomIdent>,
     items: &mut [GridItem],
-    [(final_col_counts, columns), (final_row_counts, rows)]: [(TrackCounts, &[GridTrack]); 2],
+    // The columns and the rows, and whether they're filled from their end.
+    [
+        (final_col_counts, columns, turned_columns),
+        (final_row_counts, rows, turned_rows),
+    ]: [(TrackCounts, &[GridTrack], bool); 2],
     container_border_box: Size<f32>,
 ) -> OofCandidates {
     let GridContainerConstants {
@@ -1246,12 +1250,13 @@ fn position_other_children<Tree: LayoutGridContainer>(
             let justify_self = child_style
                 .justify_self()
                 .unwrap_or(justify_items)
-                .resolve_self_relative(item_direction, direction, true);
-            let align_self =
-                child_style
-                    .align_self()
-                    .unwrap_or(align_items)
-                    .resolve_self_relative(item_direction, direction, false);
+                .resolve_self_relative(item_direction, direction, true)
+                .follow(turned_columns);
+            let align_self = child_style
+                .align_self()
+                .unwrap_or(align_items)
+                .resolve_self_relative(item_direction, direction, false)
+                .follow(turned_rows);
 
             // The static-position rectangle: the grid area determined by the grid-placement
             // properties when this grid is the child's containing block, and otherwise the

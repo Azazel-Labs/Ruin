@@ -375,12 +375,13 @@ mod computed_math {
 
 mod computed_multicol {
     use super::wire;
-    use crate::style::computed::{Break, BreakInside, ColumnFill};
+    use crate::style::computed::{Break, BreakInside, ColumnFill, LanesDirection};
 
     wire! {
         enum ColumnFill { Balance, Auto, BalanceAll }
         enum Break { Auto, Avoid, Column, Page }
         enum BreakInside { Auto, Avoid, AvoidPage }
+        struct LanesDirection { rows, fill_reverse, track_reverse }
     }
 }
 
@@ -746,6 +747,7 @@ mod props_decl {
             CustomWide(a, b), FontDetail(a), HostBend(a), Spatial(a), SpatialNavigationContain(a), TextAlignHeading, WindowDrag(a), FloatShape(a), WillChange(a), ScrollbarGutter(a), Overlay(a),
             FieldSizing(a), ViewTransitionName(a), ViewTransitionClass(a), BorderCollapse(a),
             BorderSpacing(a, b), CaptionSide(a), EmptyCells(a), TableLayout(a), Rule(a), Pending { name, value }, Clip(a), UnicodeBidi(a), BoxRendering(a),
+            LanesDirection(a), LanesPack(a),
         }
         enum CssWide { Inherit, Initial, Unset, Revert, RevertLayer, RevertRule }
         enum FontSizeValue { Length(a), Px(a), Smaller, Larger, Math }

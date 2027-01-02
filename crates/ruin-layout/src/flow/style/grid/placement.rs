@@ -2,6 +2,43 @@
 
 use super::*;
 
+/// Which way the lanes of a grid lanes container go, and from which ends they're filled
+/// (`grid-lanes-direction`). A byte, as every box's style has one.
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+pub struct LanesDirection(u8);
+
+impl LanesDirection {
+    /// From the start, in both axes.
+    pub const DEFAULT: Self = Self(0);
+
+    /// `axis` has the tracks: horizontal if the lanes are columns. `None` leaves it to the templates. The items stack from
+    /// the far end with `fill_reverse`, and take the last lane first with `track_reverse`.
+    pub const fn new(axis: Option<AbsoluteAxis>, fill_reverse: bool, track_reverse: bool) -> Self {
+        let axis = match axis {
+            None => 0,
+            Some(AbsoluteAxis::Horizontal) => 1,
+            Some(AbsoluteAxis::Vertical) => 2,
+        };
+        Self(axis | (fill_reverse as u8) << 2 | (track_reverse as u8) << 3)
+    }
+
+    pub const fn axis(self) -> Option<AbsoluteAxis> {
+        match self.0 & 3 {
+            0 => None,
+            1 => Some(AbsoluteAxis::Horizontal),
+            _ => Some(AbsoluteAxis::Vertical),
+        }
+    }
+
+    pub const fn fill_reverse(self) -> bool {
+        self.0 & 4 != 0
+    }
+
+    pub const fn track_reverse(self) -> bool {
+        self.0 & 8 != 0
+    }
+}
+
 /// Controls whether grid items are placed row-wise or column-wise. And whether the sparse or dense packing algorithm is used.
 ///
 /// The "dense" packing algorithm attempts to fill in holes earlier in the grid, if smaller items come up later. This may cause items to appear out-of-order, when doing so would fill in holes left by larger items.

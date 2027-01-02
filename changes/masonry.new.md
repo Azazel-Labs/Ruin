@@ -5,5 +5,7 @@
   `auto-fill` and `auto-fit` count columns that are as wide as their content too.
 - `fit-tolerance` says how much longer than the shortest a column may be and still take the next card in turn: `normal` (`1em`),
   a length, a percentage, or `infinite` for cards that go strictly from side to side.
+- `grid-lanes-direction` picks `row` or `column` itself, stacks from the far end with `fill-reverse` and starts with the last column
+  with `track-reverse`. `grid-lanes-pack: dense` is a second way to have holes filled. Both are a proposal that may still change.
 - `column-rule` and `row-rule` draw lines between the columns, and between the cards of each.
 - `flow-start` and `flow-end` are read wherever things are aligned.

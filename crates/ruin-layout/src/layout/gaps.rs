@@ -420,8 +420,9 @@ fn lanes(info: &DetailedGridInfo, stacks: &DetailedStacks, rtl: bool, room: usiz
         gaps.left_out = true;
         return gaps;
     }
-    // Along the stacks, from where they start: right to left that's the end further right.
-    let turned = rtl && !down;
+    // Along the stacks, from where they start: right to left that's the end further right, as it is, or the lowest, where
+    // they're filled from the far end.
+    let turned = (rtl && !down) ^ stacks.fill_reverse;
     let extent = stacks.extent;
     let long = extent.end - extent.start;
     let along = |l: crate::flow::Line<f32>| match turned {
@@ -457,6 +458,7 @@ fn lanes(info: &DetailedGridInfo, stacks: &DetailedStacks, rtl: bool, room: usiz
     for c in 0..between {
         let [near, far] = tracks.gap(c);
         let sides = [c, c + 1];
+        let turn = if stacks.track_reverse { between - 1 - c } else { c };
         let meets = merged(sides.iter().flat_map(|&t| after(t).iter().map(before)).collect());
         let first = gaps.joints.len() as u32;
         gaps.joints.extend(meets.iter().map(|m| match down {
@@ -486,18 +488,29 @@ fn lanes(info: &DetailedGridInfo, stacks: &DetailedStacks, rtl: bool, room: usiz
         }
         changes.order_by(|a, b| a.0.total_cmp(&b.0));
         let segments = stretches(&meets, first, long, &changes);
+        let mut segments: Vec<GapSegment> = (segments.into_iter())
+            .map(|s| GapSegment {
+                start: back(s.start),
+                end: back(s.end),
+                ..s
+            })
+            .collect();
+        // Filled from the far end, a line still goes from the near one.
+        if stacks.fill_reverse {
+            let mut flanked = false;
+            for s in &mut segments {
+                core::mem::swap(&mut s.start, &mut s.end);
+                s.joints.reverse();
+                core::mem::swap(&mut s.flanked, &mut flanked);
+            }
+            segments.reverse();
+        }
         across.push(Gap {
-            at: [c as u32, between as u32],
+            at: [turn as u32, between as u32],
             middle: 0.5 * (near + far),
             size: far - near,
-            backwards: turned,
-            segments: (segments.into_iter())
-                .map(|s| GapSegment {
-                    start: back(s.start),
-                    end: back(s.end),
-                    ..s
-                })
-                .collect(),
+            backwards: rtl && !down,
+            segments,
         });
         met.push((meets, first));
     }

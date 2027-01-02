@@ -373,6 +373,12 @@ pub const PROPERTIES: &[PropSpec] = &[
         "grid",
         "normal | <length [0,∞]> | <percentage [0,∞]> | infinite",
     ),
+    p(
+        "grid-lanes-direction",
+        "grid",
+        "normal | [row | column] || fill-reverse || track-reverse",
+    ),
+    p("grid-lanes-pack", "grid", "normal | dense"),
     p("justify-items", "grid", JUSTIFY_ITEMS),
     p(
         "justify-self",

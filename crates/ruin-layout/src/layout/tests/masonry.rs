@@ -107,6 +107,47 @@ fn rows_are_filled_from_the_left() {
     assert_eq!(places(&p, 2), [(270.0, 0.0), (230.0, 50.0)]);
 }
 
+/// From the bottom, from the last column, or both, and beside each other though the template is for columns.
+#[test]
+fn lanes_are_filled_from_the_far_ends() {
+    let way = |way: &str| {
+        places(
+            &stacked(
+                &FIVE,
+                &format!("#m {{ fit-tolerance: 0px; grid-lanes-direction: {way} }}"),
+            ),
+            5,
+        )
+    };
+    assert_eq!(
+        way("fill-reverse"),
+        [(0.0, 40.0), (110.0, 0.0), (220.0, 70.0), (220.0, 30.0), (0.0, 20.0)]
+    );
+    assert_eq!(
+        way("track-reverse"),
+        [(220.0, 0.0), (110.0, 0.0), (0.0, 0.0), (0.0, 30.0), (220.0, 60.0)]
+    );
+    assert_eq!(way("column fill-reverse track-reverse")[3], (0.0, 30.0));
+    let wide = ["width: 50px; height: 20px", "width: 90px; height: 20px"];
+    let css = "#m { grid-template-columns: none; fit-tolerance: 0px; grid-lanes-direction: row";
+    assert_eq!(
+        places(&stacked(&wide, &format!("{css} }}")), 2),
+        [(0.0, 0.0), (60.0, 0.0)]
+    );
+    assert_eq!(
+        places(&stacked(&wide, &format!("{css} fill-reverse }}")), 2),
+        [(270.0, 0.0), (170.0, 0.0)]
+    );
+}
+
+/// As wide as its content, a grid of `fr` columns is no wider than there's room for.
+#[test]
+fn fr_columns_fit_the_room() {
+    let html = r#"<div id="g"><div>some words that wrap</div><div>on</div></div>"#;
+    let css = "body { margin: 0; width: 120px } #g { float: left; display: grid; grid-template-columns: 1fr 1fr }";
+    assert_eq!(page(html, css, fixed(800.0, 600.0)).by_id("g").rect.w, 120.0);
+}
+
 /// As many columns as fit of the width the widest item has.
 #[test]
 fn columns_repeat_as_often_as_their_content_fits() {
@@ -163,6 +204,19 @@ fn lines_go_between_the_columns_and_the_items_of_each() {
     let mut rows = ends(g.axis(RuleAxis::Row));
     rows.sort_by(|a, b| a.partial_cmp(b).unwrap());
     assert_eq!(rows, [(25.0, [220.0, 320.0]), (55.0, [0.0, 100.0])]);
+}
+
+/// Filled from the bottom, the lines are as they'd be upside down.
+#[test]
+fn lines_follow_the_way_lanes_are_filled() {
+    let g = gaps(&FIVE, "#m { grid-lanes-direction: fill-reverse }");
+    assert_eq!(
+        ends(g.axis(RuleAxis::Column)),
+        [(105.0, [0.0, 90.0]), (215.0, [0.0, 90.0])]
+    );
+    let mut rows = ends(g.axis(RuleAxis::Row));
+    rows.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    assert_eq!(rows, [(35.0, [0.0, 100.0]), (65.0, [220.0, 320.0])]);
 }
 
 /// One that spans columns has a line before it in each, wherever its column starts, but not at the very top.

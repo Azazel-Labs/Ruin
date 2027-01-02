@@ -237,9 +237,12 @@ pub trait GridContainerStyle: CoreStyle {
         false
     }
 
-    /// Which way the lanes go if it's a grid lanes container: they're rows where the flow says so
-    /// (`grid-auto-flow: column`), or only rows have a template.
+    /// Which way the lanes go if it's a grid lanes container: as [`Self::lanes_direction`] says. Otherwise they're rows
+    /// where the flow says so (`grid-auto-flow: column`), or only rows have a template.
     fn lanes_axis(&self) -> AbsoluteAxis {
+        if let Some(axis) = self.lanes_direction().axis() {
+            return axis;
+        }
         let flows_down = matches!(self.grid_auto_flow(), GridAutoFlow::Column | GridAutoFlow::ColumnDense);
         let columns = self.grid_template_columns().is_some_and(|tracks| tracks.len() > 0)
             || self.subgrid_lines(AbsoluteAxis::Horizontal).is_some();
@@ -250,6 +253,12 @@ pub trait GridContainerStyle: CoreStyle {
         } else {
             AbsoluteAxis::Horizontal
         }
+    }
+
+    /// Which way the lanes go, and from which ends they're filled
+    #[inline(always)]
+    fn lanes_direction(&self) -> LanesDirection {
+        LanesDirection::DEFAULT
     }
 
     /// How much further along than the emptiest a lane can be and still take the next item in turn

@@ -358,6 +358,14 @@ pub(super) fn track_sizing_algorithm<Tree: LayoutPartialTree>(
         }
     };
 
+    // As wide as its content, it's still no wider than the room there is, if its content can be narrower.
+    let axis_max_size = match available_grid_space.get(axis) {
+        AvailableSpace::Definite(room) if axis == AbstractAxis::Inline => {
+            Some(axis_max_size.map_or(room, |most| f32_min(most, room)))
+        }
+        _ => axis_max_size,
+    };
+
     // 11.7. Expand Flexible Tracks
     // This step sizes flexible tracks using the largest value it can assign to an fr without exceeding the available space.
     expand_flexible_tracks(

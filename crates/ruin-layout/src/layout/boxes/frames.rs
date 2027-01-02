@@ -241,7 +241,7 @@ where
         if across {
             own = own.transpose();
             // Its lines are as long as its holder is in their axis, or the initial containing block is, unless it's asked
-            // for how short its content can make them, as a grid does for its rows.
+            // for how short its content can make them, as a grid does for its rows and its own `min-content` does.
             let in_grid = own.axis == crate::flow::RequestedAxis::Horizontal
                 && node.parent.is_some_and(|p| {
                     matches!(
@@ -250,7 +250,9 @@ where
                     )
                 });
             let shortest = own.available_space.width == AvailableSpace::MinContent
-                && (in_grid || own.sizing_mode == crate::flow::SizingMode::ContentSize);
+                && (in_grid
+                    || own.sizing_mode == crate::flow::SizingMode::ContentSize
+                    || self.boxes.own_style(n).size.width == crate::flow::Dimension::min_content());
             // Size containment and opposing min/max constraints can make a
             // block's used height definite without specifying its height.
             // Orthogonal fallback sizing still applies to those auto heights.
