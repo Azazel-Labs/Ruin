@@ -151,6 +151,9 @@ pub mod custom;
 #[cfg(feature = "browser")]
 pub mod browser;
 
+#[cfg(feature = "code-editor")]
+pub mod code_editor;
+
 #[cfg(feature = "bind")]
 pub mod model;
 

@@ -1,9 +1,12 @@
 //! What edits a value: fields, sliders, combos, colors and text.
 
+use ruin::components::CodeOptions;
 use ruin::document::Key;
 use ruin::im::{DragSpec, Selected, SpinSpec};
 use ruin::widgets::ui;
 
+#[cfg(not(feature = "code-editor"))]
+use super::Way;
 use super::{Part, Row, Step, has, no, str};
 use crate::ffi::RuinStr;
 use crate::immediate_layout::*;
@@ -502,6 +505,44 @@ fn texts() -> Vec<Row> {
                     }),
                 ),
                 steps: &[Step::Click(".ru-input"), Step::Key(Key::Enter), Step::Type("x")],
+            }],
+        },
+        Row {
+            name: "Code editor",
+            about: "VS Code's keys, grammars and themes, several cursors and undo; optional (`code-editor`)",
+            next: "find, folding, suggestions",
+            parts: vec![Part {
+                what: "code editor",
+                im: has(&["code_editor"], |ui, v| {
+                    ui.code_editor("Source", &mut v.text, CodeOptions::new(""));
+                }),
+                widgets: has(&["code_editor"], |ui, doc, at, v| {
+                    ui.code_editor(doc, at, "Source", &v.text, CodeOptions::new(""));
+                }),
+                markup: has(&["code_editor"], |ui, doc, at, v| {
+                    ui! { ui, doc, at; [] code_editor("Source", v.text, CodeOptions::new("")) };
+                }),
+                #[cfg(feature = "code-editor")]
+                c: has(
+                    &["code_editor"],
+                    c!(|ui, v| {
+                        let options = crate::code_editor::RuinCodeOptions {
+                            language: str(""),
+                            theme: str(""),
+                            read_only: false,
+                        };
+                        crate::code_editor::ruin_ui_code_editor(ui, str("Source"), (*v).text, options);
+                    }),
+                ),
+                #[cfg(not(feature = "code-editor"))]
+                c: Way::Off(&["code_editor"]),
+                steps: &[
+                    Step::Click(".ru-code"),
+                    Step::Key(Key::Enter),
+                    Step::Type("(x"),
+                    Step::Key(Key::SelectAll),
+                    Step::Key(Key::Backspace),
+                ],
             }],
         },
     ]

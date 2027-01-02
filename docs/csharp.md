@@ -31,7 +31,8 @@ Its declarations are C's, with C's names, so the header's comments read the same
 | a callback typedef (`RuinEffectPaint`) | `IntPtr`, a function pointer; a delegate of that name has its signature |
 | a function | `[DllImport("ruin_capi")] RuinNative.ruin_...` |
 
-The functions of the experimental browser are inside `#if RUIN_FEATURE_BROWSER`, as they are in the header. Since
+The functions of the experimental browser are inside `#if RUIN_FEATURE_BROWSER`, and the code editor's inside
+`#if RUIN_FEATURE_CODE_EDITOR`, as they are in the header. Since
 every struct is blittable, the declarations work as they are with `DllImport`, and turn into `LibraryImport`
 declarations without changing a type.
 

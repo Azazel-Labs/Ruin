@@ -201,7 +201,7 @@ fn every_function_of_a_front_end_is_a_controls_or_explained() {
     let of = |w: Option<&'static [&'static str]>| w.unwrap_or_default().iter().copied();
     fn names<F>(w: &Way<F>) -> Option<&'static [&'static str]> {
         match w {
-            Way::Has(names, _) => Some(names),
+            Way::Has(names, _) | Way::Off(names) => Some(names),
             Way::No(_) => None,
         }
     }

@@ -76,6 +76,9 @@ type BuildC = unsafe extern "C" fn(*mut RuinUi, *mut c_void);
 enum Way<F> {
     /// With these functions, as the builder does.
     Has(&'static [&'static str], F),
+    /// With these functions, in a library with a feature that this build of it is without: they aren't tried.
+    #[cfg_attr(feature = "code-editor", allow(dead_code))]
+    Off(&'static [&'static str]),
     /// Not at all, because of this.
     No(&'static str),
 }

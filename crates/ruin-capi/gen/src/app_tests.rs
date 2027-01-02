@@ -60,6 +60,7 @@ fn an_app_gets_what_its_features_have_and_no_more() {
         ("ruin_ui_site", false),
         ("ruin_view3d_begin", false),
         ("ruin_browser_new", false),
+        ("ruin_code_extensions_new", false),
         ("ruin_document_set_theme", false),
     ] {
         assert_eq!(header.iter().any(|f| f == function), there, "{function} in ruin.h");
@@ -94,12 +95,12 @@ fn every_feature_stands_by_itself() {
     let none = functions("");
     let mut all = none.clone();
     assert!(none.contains("ruin_document_render_cpu"));
-    for on in ["bind", "browser", "components", "gpu", "im", "views3d"] {
+    for on in ["bind", "browser", "code-editor", "components", "gpu", "im", "views3d"] {
         let with = functions(&format!("{on:?}"));
         assert!(with.is_superset(&none) && with.len() > none.len(), "{on}");
         all.extend(with);
     }
-    assert_eq!(all, functions("\"api\", \"browser\""));
+    assert_eq!(all, functions("\"api\", \"browser\", \"code-editor\""));
 }
 
 /// The hand-written C# goes by whole files: one that's always there can't use a class from one that isn't.
@@ -268,6 +269,7 @@ fn the_help_says_what_there_is_to_choose() {
     for part in [
         "* bind\n",
         "  browser\n",
+        "  code-editor\n",
         "  api\n",
         "[csharp] is C#",
         "extra mvvm, which needs bind",

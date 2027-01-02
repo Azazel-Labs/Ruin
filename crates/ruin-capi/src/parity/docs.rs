@@ -13,7 +13,7 @@ fn cell<'a, F: 'a>(ways: impl Iterator<Item = &'a Way<F>>) -> String {
     let mut names: Vec<&str> = Vec::new();
     let mut written = false;
     for way in ways {
-        if let Way::Has(all, _) = way {
+        if let Way::Has(all, _) | Way::Off(all) = way {
             written |= all.is_empty();
             for name in *all {
                 if !names.contains(name) {
@@ -75,7 +75,7 @@ fn table(rows: &[Row]) -> String {
 
 fn why<F>(way: &Way<F>) -> Option<&'static str> {
     match way {
-        Way::Has(..) => None,
+        Way::Has(..) | Way::Off(_) => None,
         Way::No(why) => Some(why),
     }
 }

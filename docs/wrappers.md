@@ -50,7 +50,7 @@ All of `ruin.toml` can be left out:
 
 | | | When it's left out |
 |---|---|---|
-| `features` | What the library has | The default ones: all below but `browser`, `emoji`, `inspector` and `tracy` |
+| `features` | What the library has | The default ones: all below but `browser`, `code-editor`, `emoji`, `inspector` and `tracy` |
 | `to` | The folder to write, from the file's own | `ruin` |
 | `[csharp]`, `[lua]`, `[swift]` | A language to write wrappers for | Only the header and `ruin.abi.json` |
 | `extras` | In a language's table, its [extras](#extras) | None |
@@ -77,6 +77,7 @@ drawing it on the CPU are always there. These add functions:
 | `views3d` | 3D views in a page: `ruin_view3d_*`, `View3D` in C#. Most programs that have them want `gpu` too |
 | `components` | The look of Ruin's own buttons, fields and windows, for markup that uses their classes |
 | `browser` | Experimental: web pages written for browsers |
+| `code-editor` | Experimental: an editor for code with VS Code's keys, languages and themes: `ruin_code_*` and `ruin_ui_code_editor`. It turns on `im` |
 
 `api` is the first five together. These change what the same functions do:
 

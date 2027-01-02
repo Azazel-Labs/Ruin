@@ -2,7 +2,10 @@
  "format": 1,
  "abi_version": 27,
  "library": "ruin_capi",
- "features": [{"name": "browser", "symbol": "RUIN_FEATURE_BROWSER"}],
+ "features": [
+  {"name": "browser", "symbol": "RUIN_FEATURE_BROWSER"},
+  {"name": "code-editor", "symbol": "RUIN_FEATURE_CODE_EDITOR"}
+ ],
  "modules": [
   {
    "name": "lib",
@@ -11307,6 +11310,128 @@
       {"name": "style", "type": "RuinFontStyle"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
+    }
+   ]
+  },
+  {
+   "name": "code_editor",
+   "docs": "The code editor: a text with line numbers, several cursors and VS Code's keys, colored by VS Code's own grammars\nand themes.\n\nExperimental: only in a library built with the `code-editor` feature, and declared when\n`RUIN_FEATURE_CODE_EDITOR` is defined before this header is included. Its functions may change in any release.\n\nIn markup it's `<code-editor language=\"rust\">`, whose text is its value\n(`ruin_document_value` and\n`ruin_document_set_value`). Immediate mode has `ruin_ui_code_editor`. Both know the languages and themes of the\nVS Code extensions that the document was given: each is a folder with a `package.json` and the files it names.\n\n```c\nstatic bool read_file(RuinStr path, RuinString *text, void *data) {\n    // Opens `path`, which is from the extension's folder, `data`.\n    char *bytes = my_read((const char *)data, path);\n    if (!bytes) return false;\n    ruin_string_set(text, ruin_str(bytes));\n    free(bytes);\n    return true;\n}\n\nRuinCodeExtensions *extensions = ruin_code_extensions_new();\nruin_code_extensions_add(extensions, ruin_str(package_json), read_file, (void *)\"extensions/rust\");\nruin_document_set_code_extensions(doc, extensions);\nruin_code_extensions_free(extensions); // the document keeps what it was given\n\n// In a frame:\nRuinCodeOptions options = {0};\noptions.language = RUIN_STR(\"rust\");\nruin_ui_code_editor(ui, RUIN_STR(\"Source\"), source, options);\n```",
+   "feature": "code-editor",
+   "items": [
+    {
+     "kind": "handle",
+     "name": "RuinCodeExtensions",
+     "docs": "The languages and themes of VS Code extensions. Make one with `ruin_code_extensions_new`, add each extension, give it\nto the documents whose editors use it, and free it with `ruin_code_extensions_free`.",
+     "free": "ruin_code_extensions_free",
+     "threads": "one_at_a_time"
+    },
+    {
+     "kind": "callback",
+     "name": "RuinCodeRead",
+     "docs": "Reads one of an extension's files: writes it to `text` with `ruin_string_set` and returns true, or returns false when\nthere's no such file. `path` is as the extension has it, from its own folder (`./syntaxes/rust.tmLanguage.json`).\nBoth are valid only until it returns. It can't use the set of extensions that it reads for.",
+     "from": "host",
+     "called": "during",
+     "threads": "caller",
+     "params": [
+      {"name": "path", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "text", "type": {"pointer": "RuinString"}, "is": "handle", "null": "never"},
+      {"name": "data", "type": {"pointer": "void"}, "is": "data", "null": "none"}
+     ],
+     "returns": {"type": "bool"}
+    },
+    {
+     "kind": "struct",
+     "name": "RuinCodeOptions",
+     "docs": "What a code editor edits and how it looks. All zero is plain text in colors that go with the page.",
+     "size": {"64": 40, "32": 20},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {
+       "name": "language",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 0, "32": 0},
+       "docs": "The language's id, such as `rust` (`ruin_code_extensions_language_of`). Empty for plain text."
+      },
+      {
+       "name": "theme",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 16, "32": 8},
+       "docs": "The theme's name, such as `Default Dark Modern`. Empty for colors that go with the page."
+      },
+      {
+       "name": "read_only",
+       "type": "bool",
+       "offset": {"64": 32, "32": 16},
+       "docs": "The text can be read, selected and copied, but not changed."
+      }
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_code_extensions_new",
+     "docs": "Makes an empty set of extensions. Null when it fails.",
+     "params": [],
+     "returns": {"type": {"pointer": "RuinCodeExtensions"}, "is": "handle", "free": "ruin_code_extensions_free", "failure": null}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_code_extensions_free",
+     "docs": "Frees a set of extensions; null is fine. Documents keep what they were given.\n\n# Safety\n\n`extensions` is null or came from `ruin_code_extensions_new`, and isn't used again.",
+     "params": [{"name": "extensions", "type": {"pointer": "RuinCodeExtensions"}, "is": "handle", "null": "ignored"}]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_code_extensions_add",
+     "docs": "Adds the languages, grammars and themes of a VS Code extension, whose `package.json` is `package`. `read` is asked\nfor the files that it names, during this call.\n\nWhat it can read is added. Files that it can't make it fail with\n`RUIN_ERROR_FORMAT`, and `ruin_last_error` says which. Add all of them before\ngiving any to a document: after that it fails with `RUIN_ERROR_STATE`.\n\n# Safety\n\n`extensions` is null or live, `package` is readable for its length, and `read` may be called with `data` until this\nreturns.",
+     "params": [
+      {"name": "extensions", "type": {"pointer": "RuinCodeExtensions"}, "is": "handle", "null": "refused"},
+      {"name": "package", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "read", "type": "RuinCodeRead", "is": "callback", "null": "refused"},
+      {"name": "data", "type": {"pointer": "void"}, "is": "data", "null": "none"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_code_extensions_language_of",
+     "docs": "The id of the language that a file is in by its name: `rust` for `src/main.rs`. Empty when none of the extensions has\none for it. Valid until the next call on the set.\n\n# Safety\n\n`extensions` is null or live, and `file_name` is readable for its length.",
+     "params": [
+      {"name": "extensions", "type": {"pointer": "RuinCodeExtensions"}, "is": "handle", "null": "refused"},
+      {"name": "file_name", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "empty",
+      "valid": {"until": "next_call", "on": "extensions"},
+      "failure": "zero"
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_code_extensions",
+     "docs": "Gives a document's code editors the languages and themes of `extensions`, which it shares: the handle can be freed, or\ngiven to other documents. Null takes them away.\n\n# Safety\n\n`doc` and `extensions` are each null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "extensions", "type": {"pointer": "RuinCodeExtensions"}, "is": "handle", "null": "none"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_ui_code_editor",
+     "docs": "A code editor for `text`, bound both ways, with VS Code's keys, several cursors and undo. Read the text after the frame\nwith `ruin_string_get`. Text set elsewhere is a newly opened file to it. Size it with CSS on `.ru-code` (20 lines\ntall by default).\n\n# Safety\n\n`ui` is the current callback's builder. `label` and the options' strings are readable for their lengths, and `text` is a\nlive, exclusively used string handle. No pointers are retained.",
+     "params": [
+      {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
+      {"name": "label", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "text", "type": {"pointer": "RuinString"}, "is": "handle", "null": "refused"},
+      {"name": "options", "type": "RuinCodeOptions"}
+     ],
+     "returns": {"type": "RuinUiResponse", "failure": "zero"}
     }
    ]
   },

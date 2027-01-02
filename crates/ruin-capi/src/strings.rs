@@ -18,6 +18,16 @@ impl Handle for RuinString {
     }
 }
 
+impl From<String> for RuinString {
+    fn from(value: String) -> RuinString {
+        RuinString {
+            value,
+            out: String::new(),
+            poisoned: false,
+        }
+    }
+}
+
 /// Copies UTF-8 into a new growable string, or returns null on failure.
 ///
 /// # Safety
@@ -28,11 +38,7 @@ pub unsafe extern "C" fn ruin_string_new(text: RuinStr) -> *mut RuinString {
     guard(std::ptr::null_mut(), || {
         // SAFETY: the caller provides readable text.
         let value = unsafe { utf8(text, "text")? }.to_owned();
-        Ok(Box::into_raw(Box::new(RuinString {
-            value,
-            out: String::new(),
-            poisoned: false,
-        })))
+        Ok(Box::into_raw(Box::new(RuinString::from(value))))
     })
 }
 

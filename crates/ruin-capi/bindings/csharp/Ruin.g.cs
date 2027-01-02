@@ -2680,6 +2680,51 @@ namespace Ruin
 
 #endif // RUIN_FEATURE_BROWSER
 
+    // code_editor -------------------------------------------------------------------------------------------------
+
+#if RUIN_FEATURE_CODE_EDITOR
+
+    /// <summary>
+    /// The languages and themes of VS Code extensions. Make one with `ruin_code_extensions_new`, add each extension, give it
+    /// to the documents whose editors use it, and free it with `ruin_code_extensions_free`.
+    /// </summary>
+    public partial struct RuinCodeExtensions
+    {
+    }
+
+    /// <summary>
+    /// Reads one of an extension's files: writes it to `text` with `ruin_string_set` and returns true, or returns false when
+    /// there's no such file. `path` is as the extension has it, from its own folder (`./syntaxes/rust.tmLanguage.json`).
+    /// Both are valid only until it returns. It can't use the set of extensions that it reads for.
+    /// </summary>
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    public unsafe delegate bool RuinCodeRead(RuinStr path, RuinString* text, void* data);
+
+    /// <summary>
+    /// What a code editor edits and how it looks. All zero is plain text in colors that go with the page.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinCodeOptions
+    {
+        /// <summary>
+        /// The language's id, such as `rust` (`ruin_code_extensions_language_of`). Empty for plain text.
+        /// </summary>
+        public RuinStr language;
+
+        /// <summary>
+        /// The theme's name, such as `Default Dark Modern`. Empty for colors that go with the page.
+        /// </summary>
+        public RuinStr theme;
+
+        /// <summary>
+        /// The text can be read, selected and copied, but not changed.
+        /// </summary>
+        public byte read_only;
+    }
+
+#endif // RUIN_FEATURE_CODE_EDITOR
+
     // model -------------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -12283,6 +12328,104 @@ namespace Ruin
         public static extern RuinStatus ruin_browser_add_font(RuinBrowser* browser, RuinStr family, byte* data, nuint data_len, ushort weight, ushort max_weight, RuinFontStyle style);
 
 #endif // RUIN_FEATURE_BROWSER
+
+        // code_editor ---------------------------------------------------------------------------------------------
+        //
+        // The code editor: a text with line numbers, several cursors and VS Code's keys, colored by VS Code's own grammars
+        // and themes.
+        //
+        // Experimental: only in a library built with the `code-editor` feature, and declared when
+        // `RUIN_FEATURE_CODE_EDITOR` is defined before this header is included. Its functions may change in any release.
+        //
+        // In markup it's `<code-editor language="rust">`, whose text is its value
+        // (`ruin_document_value` and
+        // `ruin_document_set_value`). Immediate mode has `ruin_ui_code_editor`. Both know the languages and themes of the
+        // VS Code extensions that the document was given: each is a folder with a `package.json` and the files it names.
+        //
+        //     static bool read_file(RuinStr path, RuinString *text, void *data) {
+        //         // Opens `path`, which is from the extension's folder, `data`.
+        //         char *bytes = my_read((const char *)data, path);
+        //         if (!bytes) return false;
+        //         ruin_string_set(text, ruin_str(bytes));
+        //         free(bytes);
+        //         return true;
+        //     }
+        //     
+        //     RuinCodeExtensions *extensions = ruin_code_extensions_new();
+        //     ruin_code_extensions_add(extensions, ruin_str(package_json), read_file, (void *)"extensions/rust");
+        //     ruin_document_set_code_extensions(doc, extensions);
+        //     ruin_code_extensions_free(extensions); // the document keeps what it was given
+        //     
+        //     // In a frame:
+        //     RuinCodeOptions options = {0};
+        //     options.language = RUIN_STR("rust");
+        //     ruin_ui_code_editor(ui, RUIN_STR("Source"), source, options);
+
+#if RUIN_FEATURE_CODE_EDITOR
+
+        /// <summary>
+        /// Makes an empty set of extensions. Null when it fails.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinCodeExtensions* ruin_code_extensions_new();
+
+        /// <summary>
+        /// Frees a set of extensions; null is fine. Documents keep what they were given.
+        ///
+        /// Safety:
+        /// `extensions` is null or came from `ruin_code_extensions_new`, and isn't used again.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void ruin_code_extensions_free(RuinCodeExtensions* extensions);
+
+        /// <summary>
+        /// Adds the languages, grammars and themes of a VS Code extension, whose `package.json` is `package`. `read` is asked
+        /// for the files that it names, during this call.
+        ///
+        /// What it can read is added. Files that it can't make it fail with
+        /// `RUIN_ERROR_FORMAT`, and `ruin_last_error` says which. Add all of them before
+        /// giving any to a document: after that it fails with `RUIN_ERROR_STATE`.
+        ///
+        /// Safety:
+        /// `extensions` is null or live, `package` is readable for its length, and `read` may be called with `data` until this
+        /// returns.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_code_extensions_add(RuinCodeExtensions* extensions, RuinStr package, IntPtr read, void* data);
+
+        /// <summary>
+        /// The id of the language that a file is in by its name: `rust` for `src/main.rs`. Empty when none of the extensions has
+        /// one for it. Valid until the next call on the set.
+        ///
+        /// Safety:
+        /// `extensions` is null or live, and `file_name` is readable for its length.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_code_extensions_language_of(RuinCodeExtensions* extensions, RuinStr file_name);
+
+        /// <summary>
+        /// Gives a document's code editors the languages and themes of `extensions`, which it shares: the handle can be freed, or
+        /// given to other documents. Null takes them away.
+        ///
+        /// Safety:
+        /// `doc` and `extensions` are each null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_set_code_extensions(RuinDocument* doc, RuinCodeExtensions* extensions);
+
+        /// <summary>
+        /// A code editor for `text`, bound both ways, with VS Code's keys, several cursors and undo. Read the text after the frame
+        /// with `ruin_string_get`. Text set elsewhere is a newly opened file to it. Size it with CSS on `.ru-code` (20 lines
+        /// tall by default).
+        ///
+        /// Safety:
+        /// `ui` is the current callback's builder. `label` and the options' strings are readable for their lengths, and `text` is a
+        /// live, exclusively used string handle. No pointers are retained.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinUiResponse ruin_ui_code_editor(RuinUi* ui, RuinStr label, RuinString* text, RuinCodeOptions options);
+
+#endif // RUIN_FEATURE_CODE_EDITOR
 
         // model ---------------------------------------------------------------------------------------------------
         //

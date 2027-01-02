@@ -245,8 +245,8 @@ jobs:
           done
       - name: Check the optional C inspector and shipping dependency graph
         run: |
-          cargo clippy -p ruin-capi --features inspector,browser,emoji --all-targets --locked -- -D warnings
-          cargo test -p ruin-capi --features inspector,browser,emoji --locked
+          cargo clippy -p ruin-capi --features inspector,browser,code-editor,emoji --all-targets --locked -- -D warnings
+          cargo test -p ruin-capi --features inspector,browser,code-editor,emoji --locked
           cargo tree -p ruin-capi --no-default-features --features api --edges normal,features --locked > "$RUNNER_TEMP/ruin-capi-shipping.txt"
           if grep -E 'ruin feature "(reflector|widgets|inspector|event-trace|inspect|remote)"' "$RUNNER_TEMP/ruin-capi-shipping.txt"; then
             echo 'Shipping C API unexpectedly includes inspector widgets or event tracing'
@@ -291,7 +291,7 @@ jobs:
       - name: Build each of ruin's features alone
         run: |
           cargo check -p ruin --no-default-features --locked
-          for feature in threads wgpu wgpu-30 wgpu-30,precompiled winit window window-software gamepads system-clipboard math word-breaks jpeg lottie screen im bind derive components browser web \
+          for feature in threads wgpu wgpu-30 wgpu-30,precompiled winit window window-software gamepads system-clipboard math word-breaks jpeg lottie screen im bind derive components browser web code-editor \
             widgets event-trace inspect cast remote remote,reflector remote,window-software reflector inspector script access tracy tracy-lan linux-console-kms surface terminal cli; do
             echo "-- $feature"
             cargo check -p ruin --no-default-features --features "$feature" --locked
@@ -1420,9 +1420,9 @@ jobs:
       - name: Compile the header as C++
         run: |
           echo '#include "ruin.h"' | g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
-          # With the experimental browser declared too, as C and C++.
-          echo '#include "ruin.h"' | g++ -x c++ -std=c++11 -DRUIN_FEATURE_BROWSER -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
-          echo '#include "ruin.h"' | gcc -x c -std=c99 -DRUIN_FEATURE_BROWSER -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
+          # With the experimental browser and code editor declared too, as C and C++.
+          echo '#include "ruin.h"' | g++ -x c++ -std=c++11 -DRUIN_FEATURE_BROWSER -DRUIN_FEATURE_CODE_EDITOR -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
+          echo '#include "ruin.h"' | gcc -x c -std=c99 -DRUIN_FEATURE_BROWSER -DRUIN_FEATURE_CODE_EDITOR -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
           # C++20's std::source_location as a widget's site.
           printf '#include "ruin.h"\nRuinSite here(void) { return ruin_site(); }\n' \
             | g++ -x c++ -std=c++20 -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
@@ -1469,7 +1469,7 @@ jobs:
       - run: cargo test --locked -p ruin-capi --no-default-features --features api
       - name: Check that each feature stands by itself
         run: |
-          for feature in "" bind components gpu im views3d inspector browser; do
+          for feature in "" bind components gpu im views3d inspector browser code-editor; do
             echo "-- ${feature:-none}"
             cargo clippy --locked -p ruin-capi --no-default-features --features "$feature" --all-targets -- -D warnings
           done
@@ -1574,8 +1574,8 @@ jobs:
         shell: bash
         run: |
           printf '#include <windows.h>\n#include "ruin.h"\n' >"$RUNNER_TEMP/after.c"
-          gcc -x c -std=c99 -DRUIN_FEATURE_BROWSER -Wall -Wextra -Werror -fsyntax-only -Icrates/ruin-capi/include "$RUNNER_TEMP/after.c"
-          g++ -x c++ -std=c++11 -DRUIN_FEATURE_BROWSER -Wall -Wextra -Werror -fsyntax-only -Icrates/ruin-capi/include "$RUNNER_TEMP/after.c"
+          gcc -x c -std=c99 -DRUIN_FEATURE_BROWSER -DRUIN_FEATURE_CODE_EDITOR -Wall -Wextra -Werror -fsyntax-only -Icrates/ruin-capi/include "$RUNNER_TEMP/after.c"
+          g++ -x c++ -std=c++11 -DRUIN_FEATURE_BROWSER -DRUIN_FEATURE_CODE_EDITOR -Wall -Wextra -Werror -fsyntax-only -Icrates/ruin-capi/include "$RUNNER_TEMP/after.c"
 
   # The bench is a workspace of its own that uses Ruin as an app does. The careful checks before a release measure the last
   # release with its scenes too, so they must build with that one as well.

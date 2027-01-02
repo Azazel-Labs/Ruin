@@ -436,6 +436,7 @@ pub extern "C" fn ruin_build() -> RuinStr {
         },
         feature!("bind"),
         feature!("browser"),
+        feature!("code-editor"),
         feature!("components"),
         feature!("emoji"),
         feature!("gpu"),

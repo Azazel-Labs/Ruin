@@ -3027,6 +3027,41 @@ or `ui.textarea(doc, parent, "Notes", &notes)` with a retained `Var<String>` (al
 `ui!`). C has `ruin_ui_input_text_multiline`; markup uses `<textarea>`. These share the core's editing,
 selection and IME behavior, with Enter inserting a line break. Size them with `.ru-textarea` CSS.
 
+### Editing code (experimental)
+
+With the feature `code-editor`, Ruin has an editor for code, all native: line numbers, several cursors, VS Code's keys for
+Windows, Linux and the Mac, its undo, and its colors. It reads VS Code's own files, so the languages and themes are those
+of any VS Code extension you give it: each is a folder with a `package.json`, and Ruin asks for the files that it names.
+
+```rust
+use ruin::code::Extensions;
+use ruin::components::CodeOptions;
+
+let folder = std::path::Path::new("extensions/rust");
+let mut extensions = Extensions::new();
+let package = std::fs::read_to_string(folder.join("package.json"))?;
+// An error names the files it couldn't read. The rest is there.
+extensions.add(&package, |path| std::fs::read_to_string(folder.join(path)).ok());
+doc.set_code_extensions(extensions);
+
+// Immediate mode: `source` is a String.
+ui.code_editor("Source", &mut source, CodeOptions::new("rust").theme("Default Dark Modern"));
+```
+
+`ruin::widgets` and `ui!` have `code_editor` too, on a `Var<String>`, and markup has an element:
+`<code-editor language="rust">fn main() {}</code-editor>`, with `readonly` for one that's only
+read, and `value="{source}"` to bind it. Without a `theme` its colors go with the page, and without a `language` it's plain
+text. The widgets' editor is 20 lines tall until CSS on `.ru-code` says otherwise. Text that your app sets is a newly opened
+file: its undo starts over.
+
+From C, build ruin-capi with `--features code-editor` and define `RUIN_FEATURE_CODE_EDITOR` before including ruin.h:
+`ruin_code_extensions_add` reads an extension through your callback, `ruin_document_set_code_extensions` gives them to a
+document, and `ruin_ui_code_editor` is the editor in immediate mode.
+
+A screen reader reads the editor by letter, word and line, moves its cursor and writes in it. Of a file with more than
+3,000 lines it has the 2,000 to 3,000 around the cursor (`AccessNode::first_line` says where they start). What the editor does and its API may change in any release.
+Finding, folding and suggestions aren't there yet.
+
 For large editable collections, give `ruin::widgets::Grid` a `ruin::collections::Axis` of
 `(key, height)` pairs for rows and another of `(key, width)` for columns. Give `.ru-grid` a height in CSS.
 `Grid::mount` calls your builder with a row key and column key for each visible cell. It keeps focused

@@ -55,6 +55,9 @@ inspector = ["ruin/reflector"]
 # Experimental: the browser (ruin_browser_*), which shows web pages written for browsers. Its functions may change
 # in any release; ruin.h declares them when RUIN_FEATURE_BROWSER is defined.
 browser = ["components", "ruin/browser"]
+# Experimental: the code editor (ruin_code_*), and ruin_ui_code_editor in immediate mode. Its functions may change in any
+# release; ruin.h declares them when RUIN_FEATURE_CODE_EDITOR is defined.
+code-editor = ["im", "ruin/code-editor"]
 # Ruin's stages in Tracy, on the engine's timeline (docs/profiling.md). Compiles Tracy's client into the library: an
 # engine with a Tracy client of its own would have two.
 tracy = ["ruin/tracy"]
@@ -67,7 +70,7 @@ ruin-emoji = { path = "../ruin-emoji", optional = true }
 
 [dev-dependencies]
 # The retained widgets, which C has none of: src/parity holds the front ends to the same controls.
-ruin = { workspace = true, features = ["im", "widgets"] }
+ruin = { workspace = true, features = ["im", "widgets", "code-editor"] }
 # The header generator, so a test fails when include/ruin.h is stale.
 ruin-capi-gen = { path = "gen" }
 

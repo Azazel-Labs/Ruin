@@ -204,6 +204,8 @@ typedef struct RuinRequest RuinRequest;
 typedef uint32_t RuinNavigationKind;
 typedef struct RuinNavigation RuinNavigation;
 typedef struct RuinResponder RuinResponder;
+typedef struct RuinCodeExtensions RuinCodeExtensions;
+typedef struct RuinCodeOptions RuinCodeOptions;
 
 
 struct RuinStr {
@@ -2124,6 +2126,20 @@ RuinStr ruin_browser_loading_url(RuinBrowser *browser);
 size_t ruin_browser_scripts_skipped(RuinBrowser *browser);
 RuinStr ruin_browser_diagnostics(RuinBrowser *browser);
 RuinStatus ruin_browser_add_font(RuinBrowser *browser, RuinStr family, const uint8_t *data, size_t data_len, uint16_t weight, uint16_t max_weight, RuinFontStyle style);
+
+// Only in a library built with the feature `code-editor`:
+typedef bool (*RuinCodeRead)(RuinStr path, RuinString *text, void *data);
+struct RuinCodeOptions {
+    RuinStr language;
+    RuinStr theme;
+    bool read_only;
+};
+RuinCodeExtensions *ruin_code_extensions_new(void);
+void ruin_code_extensions_free(RuinCodeExtensions *extensions);
+RuinStatus ruin_code_extensions_add(RuinCodeExtensions *extensions, RuinStr package, RuinCodeRead read, void *data);
+RuinStr ruin_code_extensions_language_of(RuinCodeExtensions *extensions, RuinStr file_name);
+RuinChange ruin_document_set_code_extensions(RuinDocument *doc, RuinCodeExtensions *extensions);
+RuinUiResponse ruin_ui_code_editor(RuinUi *ui, RuinStr label, RuinString *text, RuinCodeOptions options);
 ]]
 
 local K = {
@@ -2987,6 +3003,7 @@ local K = {
         RuinComparison = { 56, 56 },
         RuinRequest = { 32, 24 },
         RuinNavigation = { 40, 20 },
+        RuinCodeOptions = { 40, 20 },
     },
 }
 
