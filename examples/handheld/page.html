@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Games</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; color: #f4f1ea;
+    font: 18px/1.3 Inter, sans-serif; background: #17151f; transition: background-color .35s }
+  body.amber { background: #2a1a10 }
+  body.green { background: #0f2219 }
+  body.blue { background: #101d33 }
+  body.plum { background: #26122b }
+
+  header { display: flex; align-items: center; gap: 10px; padding: 14px 18px 0 }
+  header img { height: 26px }
+  #tabs { display: flex; gap: 4px; flex: 1; overflow: hidden }
+  .tab { padding: 5px 14px; border-radius: 999px; color: #f4f1eaa0; font-weight: 600; white-space: nowrap;
+    transition: background-color .2s, color .2s }
+  .tab.on { background: #f4f1ea; color: #17151f }
+  #battery { font-size: 15px; font-weight: 600; color: #f4f1eaa0 }
+
+  #shelf { flex: 1; display: flex; align-items: center; gap: 22px; padding: 0 calc(50vw - 105px); overflow-x: auto;
+    scroll-behavior: smooth; scrollbar-width: none }
+  #shelf.still { scroll-behavior: auto }
+  .game { flex: none; width: 210px; height: 210px; padding: 0; border: 0; border-radius: 22px; overflow: hidden;
+    background: #ffffff14; color: inherit; font: inherit; opacity: .55; scale: .8;
+    transition: scale .22s cubic-bezier(.2, .9, .3, 1.25), opacity .22s, box-shadow .22s }
+  .game:focus { outline: none; opacity: 1; scale: 1; box-shadow: 0 0 0 4px #f4f1ea, 0 18px 40px #00000070 }
+  .game:active { scale: .95 }
+  .game:nav-blocked { animation: wall .22s }
+  @keyframes wall { 30% { translate: 9px 0 } 70% { translate: -5px 0 } }
+  .game img { width: 100%; height: 100%; object-fit: cover; display: block }
+  .game b { display: flex; width: 100%; height: 100%; padding: 18px; align-items: center; justify-content: center;
+    text-align: center; font-size: 24px; line-height: 1.15 }
+
+  #about { padding: 0 24px; text-align: center }
+  h1 { margin: 0; font-size: 32px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  #more { margin: 4px 0 0; min-height: 24px; color: #f4f1eab0 }
+
+  footer { display: flex; justify-content: center; gap: 26px; padding: 14px 18px 18px; font-size: 16px; font-weight: 600;
+    color: #f4f1eac0 }
+  footer span { display: flex; align-items: center; gap: 8px }
+  footer img { height: 26px }
+
+  /* Small screens, such as an RG351's 480 by 320. */
+  @media (max-height: 400px) {
+    .game { width: 140px; height: 140px; border-radius: 16px }
+    #shelf { padding: 0 calc(50vw - 70px); gap: 14px }
+    h1 { font-size: 24px }
+    header { padding-top: 8px }
+    footer { padding: 8px 18px 10px }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <img src="pad:left-bumper?key=Q">
+    <div id="tabs"></div>
+    <img src="pad:right-bumper?key=E">
+    <span id="battery"></span>
+  </header>
+  <main id="shelf" navscope></main>
+  <section id="about">
+    <h1 id="name">No games yet</h1>
+    <p id="more">Put some in the folder the launcher was given.</p>
+  </section>
+  <footer>
+    <span><img id="ok" src="pad:south">Play</span>
+    <span><img id="start" src="pad:start?key=Escape">Quit</span>
+  </footer>
+</body>
+</html>

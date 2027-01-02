@@ -1,0 +1,10 @@
+<template name="tide-meter">
+    <style>
+        tide-meter { display: block; }
+        div { height: 6px; border-radius: 3px; background: var(--deep); overflow: hidden; }
+        i { display: block; height: 100%; background: var(--lamp); border-radius: 3px; transition: width 200ms linear; }
+    </style>
+    <div role="progressbar" aria-label="{{label}}" aria-valuenow="{{percent}}">
+        <i style:width="{{percent + '%'}}"></i>
+    </div>
+</template>

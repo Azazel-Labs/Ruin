@@ -1,0 +1,37 @@
+{
+  "A component": {
+    "prefix": "component",
+    "body": ["fn ${1:Name}({ ${2:title: String} }) {", "    <style>", "        ${4:div} { ${5:display: flex;} }", "    </style>", "    <${4:div}>", "        ${0:{title\\}}", "    </${4:div}>", "}"],
+    "description": "A component with its props and its style"
+  },
+  "The app": {
+    "prefix": "app",
+    "body": ["pub fn App() {", "    <main>", "        $0", "    </main>", "}"],
+    "description": "What the page shows"
+  },
+  "A state": {
+    "prefix": "state",
+    "body": "let ${1:count} = use_state(${2:0});",
+    "description": "A value the component remembers, and is shown again for"
+  },
+  "An effect": {
+    "prefix": "effect",
+    "body": ["use_effect(|| {", "    $0", "}, [${1}]);"],
+    "description": "Runs after the page shows it, when one of these has changed"
+  },
+  "Items of a list": {
+    "prefix": "each",
+    "body": "{for ${1:item} in ${2:items} { <${3:li} key={${1:item}.${4:id}}>$0</${3:li}> }}",
+    "description": "An element for each item"
+  },
+  "Shown if": {
+    "prefix": "when",
+    "body": ["{if ${1:open.value} {", "    $0", "}}"],
+    "description": "Elements that are only there when this is so"
+  },
+  "A type for props": {
+    "prefix": "props",
+    "body": "type ${1:Name}Props = { ${2:title: String}, ${3:note?: String} };",
+    "description": "What a component takes, by a name"
+  }
+}

@@ -1,0 +1,1 @@
+Omitting a required component input now warns at the call and leaves the rest of the view working. Optional inputs and unused slot fallbacks stay quiet. `ComponentLibrary::missing_inputs` gives front ends the missing names for each host.

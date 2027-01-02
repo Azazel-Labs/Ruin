@@ -1,0 +1,1 @@
+The `ruin` crate is a smaller download: the Arabic and Hebrew fonts of its `ruin` command are WOFF2 files now, which makes the command 0.6 MB smaller too, and the hero sample's pictures are lossless WebP. `FallbackFont::new` takes WOFF and WOFF2 files too.

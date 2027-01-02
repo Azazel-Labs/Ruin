@@ -1,0 +1,1 @@
+A word split by an inline box keeps its letter spacing. Fonts restricted to a range that excludes spaces no longer set the line height and `ex` size. Inter-character justification separates optional ligatures.

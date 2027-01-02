@@ -1,0 +1,21 @@
+body { width: 900px; height: 620px; }
+#maker { position: absolute; left: 20px; top: 20px; width: 860px; height: 580px; border-radius: 48px; background: #2f7f7b; --depth: 70; --bevel: 14; --rough: .4; }
+#brand { position: absolute; left: 44px; top: 24px; font-size: 38px; line-height: 48px; letter-spacing: 3px; color: #f2e8d2; --raise: 4; }
+#slot { position: absolute; left: 40px; top: 84px; width: 780px; height: 108px; border-radius: 18px; border: 10px solid #b9bcc0; background: #191714; --depth: 2; --bevel: 1; --metal: 1; --rough: .25; --rim: 12; }
+#strip { position: absolute; left: 14px; top: 11px; width: 732px; height: 66px; border-radius: 4px; background: #b8321f; padding: 0 20px; display: flex; align-items: center; --depth: 4; --bevel: 1; --rough: .16; }
+#text { font-size: 44px; line-height: 66px; letter-spacing: 8px; color: #f7f1e4; --raise: 4; white-space: pre; }
+#caret { width: 6px; height: 44px; border-radius: 3px; background: #f7f1e4; --depth: 3; --bevel: 1; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 0% { opacity: 1; } 100% { opacity: 0; } }
+#letters { position: absolute; left: 40px; top: 214px; width: 780px; display: grid; gap: 12px; }
+#letters div { display: flex; gap: 12px; justify-content: center; }
+#letters button { width: 67px; height: 70px; border-radius: 14px; background: #efe6d2; display: grid; place-items: center; font-size: 32px; line-height: 40px;
+  --depth: 26; --bevel: 6; --rough: .3; --raise: 2.5; --click: -8; transition: --lift .09s ease-out .03s, --glow .2s; }
+#letters button:hover, #letters button:focus-visible { --lift: 4; }
+#letters button:focus-visible { --glow: .35; }
+#letters button.down, #letters button:active { --lift: -16; transition: --lift .05s ease-out, --glow .2s; }
+#letters #k-del { background: #3b3f44; color: #f2e8d2; }
+#letters #k-space { width: 383px; }
+/* Dead until there's a tape to name. */
+.off #strip { background: #5d5a55; }
+#letters #done { width: 225px; background: #b8461a; --rough: .55; color: #fbf3e2; font-size: 28px; }
+svg { width: 34px; height: 34px; fill: currentColor; }

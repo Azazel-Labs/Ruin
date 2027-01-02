@@ -1,0 +1,12 @@
+# What the README's animation does, as steps.txt says it.
+4.0 swipe 720 260 330 250 0.45
+5.7 swipe 700 250 320 260 0.45
+7.4 cross 0.12
+8.8 tap 880 250 0.15
+9.9 tap 795 470 0.15
+11.3 right 0.12
+12.2 right 0.12
+13.1 cross 0.12
+14.5 swipe 250 250 640 260 0.45
+16.2 left 0.12
+17.0 left 0.12

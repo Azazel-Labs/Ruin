@@ -1,0 +1,12 @@
+<template name="inventory-item">
+  <style>
+    inventory-item { display: flex; gap: 16px; align-items: center; padding: 16px; border-radius: 10px; background: #1b222e }
+    .details { flex: 1 }
+    button { background: #d1ebff; color: #142737; border: none; padding: 8px 16px; border-radius: 8px }
+  </style>
+  <div class="details">
+    <strong><slot name="title">{{gear.name}}</slot></strong>
+    <slot>No description</slot>
+  </div>
+  <button id="equip-{{gear.id}}" on:activated="{{emit('equip')}}">Equip</button>
+</template>

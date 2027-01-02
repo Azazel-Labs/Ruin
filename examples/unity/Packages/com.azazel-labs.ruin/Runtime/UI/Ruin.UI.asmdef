@@ -1,0 +1,25 @@
+{
+  "name": "Ruin.UI",
+  "rootNamespace": "Ruin.Unity",
+  "references": [
+    "Ruin.Runtime",
+    "UnityEngine.UI"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "RUIN_UGUI"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.ugui",
+      "expression": "1.0.0",
+      "define": "RUIN_UGUI"
+    }
+  ],
+  "noEngineReferences": false
+}

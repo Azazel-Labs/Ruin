@@ -1,0 +1,92 @@
+name: Gauntlet
+
+# Moves commits from the hopper to a release (RELEASING.md): main moves up to what passed the quick checks in the hopper,
+# and what didn't is found and undone. Once the maintainer says go for a commit on main, it goes to `stabilize` with a
+# release commit on top, where the whole suite and then the careful checks run, and is then tagged
+# and published on GitHub and crates.io. scripts/gauntlet.py decides what's due from what GitHub says now, so
+# this can run at any time and as often as it likes: whenever a check ends, whenever a careful review says what
+# it found or the maintainer says go, and twice an hour in case one of those was missed. The run's summary says where everything stands.
+#
+# To stop every release, disable this workflow (Actions → Gauntlet → ... → Disable workflow). To try a change to it, run
+# it by hand with `rehearsal` on: it then uses the branches dev/rehearsal/hopper, main and stabilize, and
+# publishes nothing.
+on:
+  workflow_run:
+    workflows: [CI, Nightly, Careful checks]
+    types: [completed]
+    branches: [hopper, stabilize, 'stable/**']
+  status:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: Use the rehearsal branches, and publish nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  # git gives up on GitHub when nothing comes for a minute, and the checkout tries again. It would wait for ever.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
+jobs:
+  step:
+    if: >-
+      github.repository == 'Azazel-Labs/Ruin' &&
+      (github.event_name != 'status' || github.event.context == 'Careful review' || github.event.context == 'Go') &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One step at a time, each from what the last one left. Those that pile up meanwhile become one.
+    concurrency:
+      group: gauntlet
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: write
+      checks: read
+      statuses: write
+    outputs:
+      tag: ${{ steps.step.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: step
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GAUNTLET_REHEARSAL: ${{ inputs.rehearsal && '1' || '' }}
+        run: python3 -B scripts/gauntlet.py step
+
+  publish:
+    needs: step
+    if: needs.step.outputs.tag != ''
+    permissions:
+      contents: write
+      actions: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.step.outputs.tag }}
+    secrets:
+      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+  # Start the benchmarks and the next step now. Release dispatches Pages once crates.io has the new version.
+  after:
+    needs: step
+    if: needs.step.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.step.outputs.tag }}
+        run: |
+          gh workflow run bench.yml --ref main -f ref="$TAG" -f store=true
+          gh workflow run gauntlet.yml --ref main

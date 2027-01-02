@@ -1,0 +1,12 @@
+# A visual novel's opening, read a line at a time. Lost Property's clerk types out a greeting, a knight bursts in with a
+# word that shakes, the clerk jumps when it's said, and a language picked in the middle of a line goes on typing from
+# the same place in it.
+wait 2.6
+click 640 300 0.4
+wait 0.7
+click "العربية" 0.6
+wait 2.6
+click "English" 0.5
+wait 0.6
+click 640 300 0.4
+wait 1.8

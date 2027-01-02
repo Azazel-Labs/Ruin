@@ -1,0 +1,1653 @@
+name: CI
+
+# Formatting, clippy, the API docs, the dependencies' licenses and known security holes, the notes in changes/ and the
+# breaking changes none of them mentions, conformance (layout, and Lottie against ThorVG), the smoke test, a page on a
+# simulated Linux screen with no window system, the web build drawing in Chrome, Ruin without a GPU on 64-bit ARM
+# Linux, that it compiles for the platforms with no runner here (Macs, phones, other Linuxes, FreeBSD), the Playdate,
+# Game Boy Advance, Nintendo DS, Pebble, Raspberry Pi Pico, Flipper Zero, TI-89, NumWorks, Stream Deck, smart glasses and Cloud Phone examples, the C API with
+# its examples and Python over it, the HLSL shaders, that the bench builds, and the minimum Rust version Cargo.toml declares. The whole test suite, on Linux, Windows and macOS, is
+# nightly.yml.
+#
+# Work is checked in to the hopper, where only the quick jobs run, those whose `if` doesn't leave it out, and main moves
+# up to what passes them (scripts/hopper.py, RELEASING.md). All of them run on each release, on main each night, and on
+# any branch where someone starts this by hand. One run at a time goes on in the hopper, and what comes in meanwhile
+# shares the next. So the quick ones ought to take ten minutes, and a third of the 60 machines GitHub gives us at once, as a
+# release under way needs the others. `find.yml` runs single jobs on single commits, to find the one that broke them.
+
+# A PC of ours takes the longer of the hopper's quick jobs while it's there (`look`). Each gets a virtual machine that is
+# deleted after it, and that has this repository's code and a build of main already: `clean: false` keeps those, and
+# there's no cache to fetch. A pull request never goes there, nor does a job with a secret, one that writes anything, or
+# what a release is checked or built by. A job that is run again goes to GitHub, and all of them do once the repository's
+# variable RUIN_BUILDER is deleted.
+
+on:
+  push:
+    branches: [hopper, 'dev/rehearsal/hopper', 'stable/**']
+  pull_request:
+  schedule:
+    # An hour before the Nightly. It keeps the caches that every branch builds on (`save-if`).
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit to check, instead of the one it's called from
+        type: string
+      jobs:
+        description: The jobs to run, each with a space on both sides
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ inputs.commit || github.ref }}
+  cancel-in-progress: ${{ !endsWith(github.ref, '/hopper') && !inputs.commit }}
+
+# GitHub keeps 10 GB of caches for the whole repository and drops the oldest first. Main's CI alone fills most of that, so
+# only main saves one (`save-if`), and every branch builds on main's. A branch or a workflow that saves its own pushes
+# main's out, and then everyone compiles every dependency again: before this, seven jobs in ten did. The Nightly and the
+# checks before a release run too seldom for a cache to last until the next one, so they save none.
+env:
+  # git gives up on GitHub when nothing comes for a minute, and the checkout tries again. It would wait for ever.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # No debugger runs here. Without what one reads, tests compile and link faster, and the caches are smaller.
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  # What the jobs below may leave out: in the hopper, a change of documents alone spares those that don't read them
+  # (scripts/look.py). Everywhere else all of them run, so what's released has passed them all.
+  look:
+    if: ${{ !inputs.jobs || contains(inputs.jobs, ' look ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      spared: ${{ steps.look.outputs.spared }}
+      pc: ${{ steps.pc.outputs.pc }}
+    steps:
+      - uses: actions/checkout@v7
+        if: endsWith(github.ref, '/hopper')
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+          fetch-depth: 0
+      # Main's own branch, or a rehearsal's. When this can't tell, everything runs.
+      - id: look
+        if: endsWith(github.ref, '/hopper')
+        run: python3 -B scripts/look.py "refs/remotes/origin/${GITHUB_REF_NAME%hopper}main" >> "$GITHUB_OUTPUT" || true
+      # The name to ask for our PC by, or nothing, and then GitHub's machines are used. Each push to the hopper gives the PC
+      # three empty jobs too (pc.yml). It's off, or hasn't three machines free, when it hasn't done the last of those by now.
+      - id: pc
+        if: >-
+          vars.RUIN_BUILDER && github.ref == 'refs/heads/hopper' && contains('push workflow_dispatch', github.event_name) &&
+          github.run_attempt == 1 && !inputs.commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PC: ${{ vars.RUIN_BUILDER }}
+        run: |
+          for _ in 1 2 3 4 5 6 7 8; do
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pc.yml/runs?branch=hopper&per_page=1" --jq '
+              .workflow_runs[0] | if .status != "completed" then "waits"
+              elif .conclusion == "success" and now - (.updated_at | fromdate) < 3600 then "ran" else "none" end') || last=none
+            echo "The PC's last empty jobs: $last"
+            if [ "$last" != waits ]; then break; fi
+            sleep 5
+          done
+          if [ "$last" = ran ]; then echo "pc=$PC" >> "$GITHUB_OUTPUT"; fi
+
+  # Until our PC has begun all it was given. When it doesn't, this stops the run, and the hopper asks GitHub's machines
+  # for the rest (scripts/pc.py).
+  pc:
+    needs: look
+    if: ${{ (!inputs.jobs || contains(inputs.jobs, ' pc ')) && needs.look.outputs.pc && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PC: ${{ needs.look.outputs.pc }}
+        run: python3 -B scripts/pc.py "$GITHUB_RUN_ID" "$PC"
+
+  # What's written, rather than what's built, so whatever changed.
+  words:
+    if: ${{ !inputs.jobs || contains(inputs.jobs, ' words ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - name: Look for a merge's conflict markers
+        run: |
+          if git grep -nE '^(<{7}|\|{7}|>{7}) '; then
+            echo '::error::A merge left its conflict markers in these lines'
+            exit 1
+          fi
+      - name: Check that the ratings form, script and table agree
+        run: python3 -B -m unittest discover -s scripts/ratings
+      - name: Check the notes in changes/, and what makes releases of them
+        run: |
+          # Those of the last release stay until the next. Its tag says which they are; a release's own commit has none yet.
+          tag="refs/tags/v$(sed -n '/^\[workspace.package\]/,/^\[/ s/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -1)"
+          git fetch --quiet --depth=1 origin "$tag:$tag" || true
+          python3 -B scripts/changes.py --check
+          python3 -B -m unittest discover -s scripts
+
+  # What the code looks like, which needs no build: a slip shows within a minute.
+  style:
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' style ')) || contains(inputs.jobs, ' style '))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - name: Validate the workflows
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 -O https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          curl --fail --location --retry 3 -O https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_checksums.txt
+          sha256sum --check --ignore-missing actionlint_1.7.12_checksums.txt
+          tar -xzf actionlint_1.7.12_linux_amd64.tar.gz actionlint
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/actionlint"
+      - run: rustup toolchain install
+      - run: cargo fmt --all --check
+      - name: Keep Rust files and functions short
+        run: python3 scripts/long-files.py
+      - name: Check the API's rules (lint/README.md)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lint"
+          "$RUNNER_TEMP/lint/bin/pip" install --quiet ast-grep-cli==0.51.4
+          "$RUNNER_TEMP/lint/bin/python" -B scripts/lint.py
+      - name: Check portable benchmark source exports
+        run: python3 -B -m unittest discover -s bench -p test_export_cloud.py
+      - name: Check language registry tables
+        run: python3 scripts/update-language-registry.py --check
+      - name: Check pinned quotation tables
+        run: python3 scripts/update-quotes.py --check
+      - name: Check immutable Lumina draw roots without the engine
+        run: |
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic examples/lumina/tests/draw_roots.cpp -o "$RUNNER_TEMP/ruin-draw-roots"
+          "$RUNNER_TEMP/ruin-draw-roots"
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic examples/lumina/tests/image_selectors.cpp -o "$RUNNER_TEMP/ruin-image-selectors"
+          "$RUNNER_TEMP/ruin-image-selectors"
+
+  quality:
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' quality ')) || contains(inputs.jobs, ' quality '))
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          clean: false
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      # All features include Linux with no window system, which builds with these libraries' headers.
+      - name: Install the screen and input libraries
+        run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
+      - name: Check that Ruin's own style sheets are cooked as they are now (cargo xtask own-sheets)
+        run: cargo test -p ruin-css --features inspect --lib ruins_own_sheets_are_cooked --locked
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - name: Test `cargo xtask`, and that its list of SDKs has the versions used here
+        run: cargo test -p xtask --locked
+      # What the engines' plugins are set up with, a workspace of its own, and that each still makes a bundle.
+      - name: Check the plugins' setup and bundles
+        run: |
+          (cd plugins/setup && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test)
+          sh -n plugins/setup.sh
+          python3 -B scripts/plugins.py --crates crates
+      - name: Build the viewer without its development inspector
+        run: |
+          cargo check -p ruin --features cli --locked
+          cargo tree -p ruin --features cli --edges normal,features --locked > "$RUNNER_TEMP/ruin-cli-shipping.txt"
+          if grep -E 'ruin feature "(reflector|inspector|event-trace|inspect|remote)"' "$RUNNER_TEMP/ruin-cli-shipping.txt"; then
+            echo 'Shipping viewer unexpectedly includes the inspector or event tracing'
+            exit 1
+          fi
+      - name: Check native software builds without GPU dependencies
+        run: |
+          cargo clippy -p ruin -p ruin-css -p ruin-layout -p ruin-paint --no-default-features \
+            --features ruin/window-software,ruin/inspector --all-targets --locked -- -D warnings
+          for features in window-software window-software,inspector; do
+            cargo check -p ruin --no-default-features --features "$features" --locked
+            cargo tree -p ruin --no-default-features --features "$features" --edges normal --locked > "$RUNNER_TEMP/ruin-software.txt"
+            if grep -E '(wgpu|wgpu-core|wgpu-hal|naga) v' "$RUNNER_TEMP/ruin-software.txt"; then
+              echo 'Native software window unexpectedly includes a GPU API or shader compiler'
+              exit 1
+            fi
+          done
+      - name: Check the optional C inspector and shipping dependency graph
+        run: |
+          cargo clippy -p ruin-capi --features inspector,browser,emoji --all-targets --locked -- -D warnings
+          cargo test -p ruin-capi --features inspector,browser,emoji --locked
+          cargo tree -p ruin-capi --no-default-features --features api --edges normal,features --locked > "$RUNNER_TEMP/ruin-capi-shipping.txt"
+          if grep -E 'ruin feature "(reflector|widgets|inspector|event-trace|inspect|remote)"' "$RUNNER_TEMP/ruin-capi-shipping.txt"; then
+            echo 'Shipping C API unexpectedly includes inspector widgets or event tracing'
+            exit 1
+          fi
+          python3 examples/godot/csharp.py --check
+          (cd examples/godot && cargo tree --no-default-features --edges normal,features --locked) > "$RUNNER_TEMP/ruin-godot-shipping.txt"
+          if grep -E 'ruin feature "(reflector|widgets|inspector|event-trace|inspect|remote)"' "$RUNNER_TEMP/ruin-godot-shipping.txt"; then
+            echo 'Shipping Godot extension unexpectedly includes inspector widgets or event tracing'
+            exit 1
+          fi
+      - run: cargo doc --workspace --no-deps --all-features --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+      # 0.219.0 and 0.220.0 have no docs there: a feature needed a library that docs.rs lacks and this machine has.
+      - name: Build the published crates' docs with only what docs.rs has
+        run: python3 -B scripts/docs_rs.py
+
+  # Each of ruin's features must build on its own, and it must with none.
+  features:
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' features ')) || contains(inputs.jobs, ' features '))
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          clean: false
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      # The window reads gamepads with libudev, and Linux with no window system builds with the others.
+      - name: Install the screen and input libraries
+        run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
+      - name: Build each of ruin's features alone
+        run: |
+          cargo check -p ruin --no-default-features --locked
+          for feature in threads wgpu wgpu-30 wgpu-30,precompiled winit window window-software gamepads system-clipboard math word-breaks jpeg lottie screen im bind rnx derive components browser web \
+            widgets event-trace inspect cast remote remote,reflector remote,window-software reflector inspector script access tracy tracy-lan linux-console-kms surface terminal cli; do
+            echo "-- $feature"
+            cargo check -p ruin --no-default-features --features "$feature" --locked
+          done
+
+  # Cargo.lock's crates against deny.toml: no known security hole (rustsec.org), only licenses as free to use as Ruin's,
+  # and nothing from outside crates.io. A new advisory can fail this with no change here: update the crate
+  # (`cargo update -p NAME`), or say in deny.toml why the hole can't reach Ruin.
+  dependencies:
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' dependencies ')) || contains(inputs.jobs, ' dependencies '))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install
+      # The samples' own as well: they go stale when Ruin's crates change what they depend on.
+      - name: Check that every Cargo.lock is up to date
+        run: python3 -B scripts/locks.py
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: cargo deny --locked check
+      # More than the fewest there have been needs the maintainer's OK (RELEASING.md, What may cost more).
+      - name: Count the crates a window brings in, against the fewest
+        run: |
+          git worktree add "$RUNNER_TEMP/last" "$(python3 -B scripts/careful/common.py)"
+          python3 -B scripts/careful/costs.py came "$RUNNER_TEMP/last" .
+          python3 -B scripts/careful/costs.py measure "$RUNNER_TEMP/last" dependencies > "$RUNNER_TEMP/old.json"
+          python3 -B scripts/careful/costs.py measure . dependencies > "$RUNNER_TEMP/new.json"
+          python3 -B scripts/careful/costs.py compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json"
+
+  # What breaks for Rust code that uses Ruin since the newest version on crates.io, and for C since the newest release.
+  # Breaking is fine while Ruin is 0.x, but fails here when no note in changes/ names it (scripts/breaking.py), or
+  # when RUIN_ABI_VERSION stays as it was (scripts/abi.py).
+  breaking:
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' breaking ')) || contains(inputs.jobs, ' breaking '))
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          clean: false
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+          # The releases' tags: which notes are new, and the last release's ruin.h.
+          fetch-depth: 0
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Check that the C API's version goes up when it breaks
+        run: python3 -B scripts/abi.py
+      - name: Check that each mark raised since the last release has its reason and the maintainer's OK
+        run: python3 -B scripts/careful/best.py check
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-semver-checks
+      # All features include Linux with no window system, which builds with these libraries' headers.
+      - name: Install the screen and input libraries
+        run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
+      - run: python3 -B scripts/breaking.py
+
+  # Lays out the browser-measured pages in conform/ and compares every box with Chrome's. The tables go in the
+  # run's summary and the report page is kept as an artifact; `cargo test` already fails on a lost case.
+  conformance:
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' conformance ')) || contains(inputs.jobs, ' conformance '))
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          clean: false
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - run: cargo run --release --locked -p ruin-conform -- --report "$RUNNER_TEMP/conform" --summary "$GITHUB_STEP_SUMMARY"
+      - name: Check compatibility inventory and report
+        run: |
+          node --test conform/compatibility/view.test.cjs
+          RUIN_CONFORM_REPORT="$RUNNER_TEMP/conform" node --test conform/compatibility/report.test.cjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: conformance-report
+          path: ${{ runner.temp }}/conform
+
+  # Draws the Lottie suite in conform/lottie with the pinned ThorVG, checks its drawings still match the committed
+  # references, and compares Ruin's with them. The table goes in the summary; the report keeps each case's
+  # reference, Ruin's drawing and where they differ. `cargo test` already fails on a lost case.
+  lottie:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' lottie ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - name: Build ThorVG's reference renderer
+        run: |
+          command -v meson >/dev/null || sudo apt-get install -y meson ninja-build
+          meson setup "$RUNNER_TEMP/thorvg-lottie" conform/lottie/thorvg
+          meson compile -C "$RUNNER_TEMP/thorvg-lottie" ruin-thorvg-lottie
+      - name: Draw the cases with ThorVG
+        run: |
+          "$RUNNER_TEMP/thorvg-lottie/ruin-thorvg-lottie" conform/lottie "$RUNNER_TEMP/thorvg-drawn" \
+            --font Inter=crates/ruin/fonts/InterVariable.ttf
+      - run: >-
+          cargo run --release --locked -p ruin-conform -- --lottie --references "$RUNNER_TEMP/thorvg-drawn"
+          --report "$RUNNER_TEMP/lottie" --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: lottie-report
+          path: ${{ runner.temp }}/lottie
+  # The smoke test (ruin::gpu's tests/smoke.rs): one dense page with a tile for each feature, hovered, clicked,
+  # typed into and scrolled, checked tile by tile and drawn on the CPU and the GPU (lavapipe), which must match; an
+  # immediate-mode UI built and clicked the same way; and every example page opened without a diagnostic. A few
+  # minutes rather than the whole suite's fifteen or more: that runs nightly (nightly.yml).
+  smoke:
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' smoke ')) || contains(inputs.jobs, ' smoke '))
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          clean: false
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - name: Install lavapipe
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+      # And the Rust of docs/binding.md, whose C is the c-api job's.
+      - run: cargo test -p ruin --features wgpu,im,derive --test gpu_smoke --example bind_shop --example inventory --locked -- --test-threads=1
+      - name: Draw and check the README charts with Ruin
+        run: |
+          cargo test -p ruin-charts --locked
+          python3 -B -m unittest discover -s bench/history -p test_chart.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-drawings
+          path: |
+            target/tmp/smoke
+            target/tmp/parity
+          if-no-files-found: ignore
+
+  # A page straight on a Linux screen, with no window system: on the kernel's own simulated one (vkms), whose picture
+  # must be the page's, pixel for pixel. Its keyboard, mouse and touch screen are a virtual machine's (nightly.yml).
+  linux-console:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' linux-console ') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+      FEATURES: linux-console-kms,inspector
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - name: Install the screen and input libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev libx11-data xkb-data
+      - name: Test the keyboard's layouts and the rest of the window
+        run: cargo test -p ruin --no-default-features --features "$FEATURES" --locked --lib window
+      - name: Make a simulated screen
+        run: |
+          modinfo vkms > /dev/null || sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+          sudo modprobe vkms
+          sleep 1
+          for card in /sys/class/drm/card*; do
+            if [[ "$(readlink -f "$card/device")$(cat "$card/device/uevent" 2> /dev/null)" == *vkms* ]]; then
+              echo "RUIN_TEST_CARD=/dev/dri/$(basename "$card")" >> "$GITHUB_ENV"
+              break
+            fi
+          done
+          ls -l /dev/dri
+      # As root, as nobody's signed in on a console of the runner's. One at a time, as there's one screen.
+      - name: Show pages on it
+        run: |
+          test -n "$RUIN_TEST_CARD"
+          test=$(cargo test -p ruin --no-default-features --features "$FEATURES" --locked --lib --no-run \
+            --message-format=json | jq -r 'select(.executable != null and .target.kind[0] == "lib") | .executable')
+          sudo env RUIN_TEST_CARD="$RUIN_TEST_CARD" LIBSEAT_BACKEND=builtin SEATD_VTBOUND=0 RUST_BACKTRACE=1 \
+            "$test" window::kms::host --ignored --test-threads=1
+      - name: Check the sample installer
+        working-directory: examples/installer
+        run: |
+          cargo fmt --all --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo clippy --no-default-features --all-targets --locked -- -D warnings
+          cargo test --no-default-features --locked
+      # The nightly plays it in a virtual machine with a handheld's buttons.
+      - name: Check the sample launcher for handhelds
+        working-directory: examples/handheld
+        run: |
+          cargo fmt --all --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo clippy --no-default-features --all-targets --locked -- -D warnings
+          cargo test --no-default-features --locked
+      # The nightly uses it on virtual phones.
+      - name: Check the sample for Linux phones
+        working-directory: examples/linux-phone
+        run: |
+          cargo fmt --all --check
+          cargo clippy --all-targets --locked -- -D warnings
+      # The nightly reads a book with it on an emulated reMarkable.
+      - name: Check the sample for e-readers
+        working-directory: examples/ereader
+        run: |
+          cargo fmt --all --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo clippy --no-default-features --all-targets --locked -- -D warnings
+          cargo test --no-default-features --locked
+      # The nightly uses it in Google's TV emulator, with a remote's keys, and in Apple's simulator.
+      - name: Check the sample for TVs
+        working-directory: examples/tv
+        run: |
+          rustup target add aarch64-apple-tvos-sim
+          cargo fmt --all --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo clippy --bin lamplight --target aarch64-apple-tvos-sim --locked -- -D warnings
+          cargo test --locked
+      # The nightly uses it in real terminals.
+      - name: Check the sample for terminals
+        working-directory: examples/terminal
+        run: |
+          cargo fmt --all --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
+
+  # Ruin as an embedded Linux device runs it: 64-bit ARM, drawn by the CPU, with no GPU code in the build. Its own tests
+  # (layout, text, the CPU renderer), the software window presenting under Xvfb, and the conformance pages, whose boxes
+  # must match Chrome's as they do on x86-64. The GPU's tests on ARM run nightly (nightly.yml).
+  arm:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' arm ') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+      FEATURES: ruin/threads,ruin/math,ruin/word-breaks,ruin/jpeg,ruin/lottie,ruin/window-software,ruin/im,ruin/widgets
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - name: Install Xvfb
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth libxkbcommon-x11-0
+      - name: Test Ruin without a GPU
+        run: >-
+          cargo test -p ruin -p ruin-css -p ruin-layout -p ruin-paint --no-default-features --features "$FEATURES"
+          --locked --lib
+      # The examples in the docs of the crates under `ruin`, which have no `ruin` to name: its own are the nightly's.
+      - name: Test the examples in the docs
+        run: >-
+          cargo test -p ruin-css -p ruin-layout -p ruin-paint --no-default-features
+          --features ruin-layout/threads,ruin-layout/math --locked --doc
+      - name: Present the CPU's pixels in a native window
+        run: >-
+          xvfb-run -a cargo test -p ruin --no-default-features --features "$FEATURES" --locked --lib
+          software_presents_on_owner_and_render_threads -- --ignored
+      - name: Compare layout with Chrome's
+        run: cargo run --release --locked -p ruin-conform -- --summary "$GITHUB_STEP_SUMMARY"
+
+  # Ruin and its C API must compile for the platforms CI doesn't run it on, without the GPU's code and with it. Checking
+  # Rust needs no linker or C compiler for the platform, so Linux does it for all of them, Apple's too: Mac runners can
+  # keep a push waiting. What needs those (the C library itself, the browser component's TLS) is built nightly, where the
+  # tests run on macOS, Windows on ARM and musl too (nightly.yml).
+  platforms:
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' platforms ')) || contains(inputs.jobs, ' platforms '))
+    name: compiles for ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS, iOS and tvOS
+            targets: aarch64-apple-darwin aarch64-apple-ios aarch64-apple-tvos
+          - name: Android and HarmonyOS
+            targets: aarch64-linux-android armv7-linux-androideabi aarch64-unknown-linux-ohos
+          - name: musl and RISC-V Linux
+            targets: x86_64-unknown-linux-musl riscv64gc-unknown-linux-gnu
+          - name: Windows on ARM and FreeBSD
+            targets: aarch64-pc-windows-msvc x86_64-unknown-freebsd
+          # Rust has no standard library made for these, so it's compiled too.
+          - name: Nintendo 3DS and PS Vita
+            targets: armv6k-nintendo-3ds armv7-sony-vita-newlibeabihf
+            homebrew: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TARGETS: ${{ matrix.targets }}
+      HOMEBREW: ${{ matrix.homebrew }}
+      # Checking links nothing, so this machine's libudev stands in for RISC-V's.
+      PKG_CONFIG_ALLOW_CROSS: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      # Its headers, which the window reads gamepads with.
+      - name: Install libudev
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev
+      - name: Install Rust for the platforms
+        run: |
+          rustup toolchain install
+          if [ -n "$HOMEBREW" ]; then rustup component add rust-src; exit; fi
+          for target in $TARGETS; do rustup target add "$target"; done
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.targets }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - name: Check Ruin for each console, with no window and no GPU code
+        if: matrix.homebrew
+        env:
+          RUSTC_BOOTSTRAP: 1
+          # Some crates' build scripts read that, so one folder for this and the other platforms has each compile the
+          # other's crates again.
+          CARGO_TARGET_DIR: target/consoles
+        run: |
+          for target in $TARGETS; do
+            cargo check -Z build-std=std,panic_abort -p ruin -p ruin-capi --no-default-features --features ruin-capi/api \
+              --target "$target" --locked
+          done
+      - name: Check Ruin for each
+        if: ${{ !matrix.homebrew }}
+        run: |
+          crates=(-p ruin -p ruin-css -p ruin-layout -p ruin-paint -p ruin-capi)
+          ui=ruin/threads,ruin/im,ruin/widgets,ruin/rnx,ruin/script,ruin/screen,ruin-capi/settings,ruin-capi/api
+          for target in $TARGETS; do
+            case "$target" in
+              # DEBT(until winit 0.31 is out): this checks no window for HarmonyOS. The sample has its own (examples/harmony),
+              # which the nightly builds.
+              *ohos*)
+                echo "-- $target without a window"
+                cargo check "${crates[@]}" --no-default-features --features "$ui,ruin/bind,ruin/wgpu" --target "$target" --locked
+                continue
+                ;;
+              # DEBT(until winit has windows for tvOS): this checks no window for it. The sample has its own (examples/tv).
+              *tvos*)
+                echo "-- $target without a window"
+                cargo check "${crates[@]}" --no-default-features --features "$ui,ruin/bind,ruin/wgpu" --target "$target" --locked
+                continue
+                ;;
+              # An Android app picks its kind of activity; the other, a GameActivity, compiles C++.
+              *android*) window=ruin/android-native-activity,ruin/system-clipboard ;;
+              *) window=ruin/system-clipboard ;;
+            esac
+            software=,ruin/window-software,$window gpu=,ruin/window,ruin/access,$window
+            echo "-- $target without a GPU"
+            cargo check "${crates[@]}" --no-default-features --features "$ui$software" --target "$target" --locked
+            echo "-- $target with a GPU"
+            cargo check "${crates[@]}" --no-default-features --features "$ui$gpu" --target "$target" --locked
+            echo "-- $target, the lean C library"
+            cargo check -p ruin-capi --no-default-features --features api --target "$target" --locked
+          done
+
+  # The playground's web build in headless Chrome: a few samples opened with WebGPU (SwiftShader, as runners have no
+  # GPU), each failing when its canvas shows nothing, which no native test sees. The first must draw again once the
+  # browser's GPU process ends. Then a page used by touch, mouse and keyboard, and the VR page in a pretended headset,
+  # which must do what they should.
+  web:
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' web ')) || contains(inputs.jobs, ' web '))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      # Its headers, which the window reads gamepads with.
+      - name: Install libudev
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      # The version Cargo.lock has: the tool and the crate must match.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: node scripts/web-draws.mjs --software --crash --out "$RUNNER_TEMP/web-draws"
+      # An app's own build, without the samples and the inspector, which nothing here builds otherwise until a release.
+      - run: cargo check --release --locked -p ruin-web --no-default-features --target wasm32-unknown-unknown
+      - name: Use it by touch, mouse and keyboard
+        if: success() || failure()
+        run: node scripts/web-input.mjs --site "$RUNNER_TEMP/web-draws/site"
+      - name: Read it as a screen reader's browser does
+        if: success() || failure()
+        run: node scripts/web-access.mjs --site "$RUNNER_TEMP/web-draws/site"
+      - name: Use it in a pretended headset
+        if: success() || failure()
+        run: node scripts/web-vr.mjs --cpu --site "$RUNNER_TEMP/web-draws/site" --out "$RUNNER_TEMP/web-draws/vr"
+      - name: Show a page in a browser as OBS does
+        if: success() || failure()
+        run: node scripts/cast-browser.mjs --out "$RUNNER_TEMP/web-draws/cast"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: web-drawings
+          path: |
+            ${{ runner.temp }}/web-draws/*.png
+            ${{ runner.temp }}/web-draws/cast/*.png
+          if-no-files-found: ignore
+
+  # The same samples with WebGL 2, which browsers without WebGPU get: a second build, so a job of its own.
+  webgl:
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' webgl ')) || contains(inputs.jobs, ' webgl '))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - name: Install libudev
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: node scripts/web-draws.mjs --webgl --software --out "$RUNNER_TEMP/web-draws"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: webgl-drawings
+          path: ${{ runner.temp }}/web-draws/*.png
+          if-no-files-found: ignore
+
+  # The Playdate example, all but Panic's SDK, which only packs the game and simulates the console: its page compiled by
+  # Ruin and its screens checked, the simulator's library in a stand-in for the Playdate, and the program for the
+  # Playdate's chip. That last one also keeps ruin-layout's `flow` building without an operating system. First, what the
+  # examples for small devices share (examples/small).
+  playdate:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' playdate ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        # Named, so that a failure before a pipe counts.
+        shell: bash
+        working-directory: examples/playdate
+    env:
+      # crankstart, Panic's API as safe Rust, uses features Rust hasn't finished.
+      RUSTC_BOOTSTRAP: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add rust-src llvm-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/playdate
+            examples/small
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - name: Check what small devices share
+        working-directory: examples/small
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --lib --bins --tests --locked -- -D warnings
+          cargo clippy -p ruin-small --lib --features inspect --locked -- -D warnings
+          cargo test --locked
+      - run: cargo fmt --all --check
+      - run: |
+          cargo clippy --workspace --lib --locked -- -D warnings
+          cargo clippy --test run --test inspect --example inspected --features inspect --locked -- -D warnings
+      - run: cargo test --locked --features inspect
+      - name: Play it in a stand-in for the Playdate
+        run: |
+          cargo build --release -p lantern_bay --locked && python3 stand_in.py
+          cargo build --release -p lantern_bay --features inspect --locked && python3 stand_in.py --inspect
+      - name: Build it for the Playdate's chip
+        run: |
+          ./device.sh --features inspect
+          ./device.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: playdate-screens
+          path: examples/playdate/target/tmp/*.pbm
+          if-no-files-found: ignore
+
+  # The Game Boy Advance example: its page compiled by Ruin, its drawing checked in a pretend console, and the cartridge
+  # built. An emulator plays that each night (nightly.yml).
+  gba:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' gba ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/gba
+    env:
+      # agb uses features Rust hasn't finished, which a new Rust may change.
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src,llvm-tools,clippy,rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/gba
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - run: cargo fmt --all --check
+      - run: |
+          cargo clippy --lib --test run --examples --locked -- -D warnings
+          ./build.sh clippy
+      - run: cargo test --locked
+      - name: Build the cartridge
+        run: ./build.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lantern-bay
+          path: examples/gba/out/lantern-bay.gba
+
+  # The Nintendo DS example: its pages compiled by Ruin and played on this computer, and the game built, a program for each of
+  # the console's two chips. An emulator plays it each night (nightly.yml).
+  nds:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' nds ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/nds
+    env:
+      # The console's standard library is built here, which a new Rust may change.
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src,clippy,rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/nds
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - run: cargo fmt --all --check
+      - run: |
+          cargo clippy --lib --test run --examples --locked -- -D warnings
+          ./build.sh clippy
+      - run: cargo test --locked
+      - name: Build the game
+        run: ./build.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xylophone
+          path: examples/nds/out/xylophone.nds
+
+  # The Nintendo 3DS example: its pages checked and played, and the program built with devkitPro's tools. An emulator plays
+  # that each night (nightly.yml).
+  n3ds:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' n3ds ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/3ds
+    env:
+      # The console's standard library is built here, which a new Rust may change.
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src,clippy,rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/3ds
+            examples/3ds/game
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - name: Get devkitPro's tools
+        working-directory: .
+        run: docker run --rm devkitpro/devkitarm:20260610 tar -cC /opt devkitpro | sudo tar -xC /opt
+      - run: |
+          cargo fmt --check
+          cargo fmt --check --manifest-path game/Cargo.toml
+      - run: |
+          cargo clippy --all-targets --locked -- -D warnings
+          ./build.sh clippy
+      - run: cargo test --locked
+      - name: Build it for the console
+        run: ./build.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: satchel-3ds
+          path: examples/3ds/out/satchel.3dsx
+
+  # The PS Vita example: its pages checked and played, and the program built with VitaSDK. An emulator plays that each night
+  # (nightly.yml).
+  vita:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' vita ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/vita
+    env:
+      VITASDK: /usr/local/vitasdk
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/vita
+            examples/vita/game
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - name: Get VitaSDK
+        run: docker run --rm --entrypoint tar vitasdk/vitasdk:nightly-20261227 -cC /usr/local vitasdk | sudo tar -xC /usr/local
+      - name: Get cargo-vita
+        working-directory: .
+        run: |
+          cargo xtask sdks install cargo-vita --to "$RUNNER_TEMP/sdks" --yes
+          cargo xtask sdks env --github
+      - run: |
+          cargo fmt --check
+          cargo fmt --check --manifest-path game/Cargo.toml
+      - run: |
+          cargo clippy --all-targets --locked -- -D warnings
+          ./build.sh clippy
+      - run: cargo test --locked
+      - name: Build it for the console
+        run: ./build.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: voyages-vita
+          path: examples/vita/out/voyages.vpk
+
+  # The PSP example: its page checked and played, and the program built. An emulator plays that each night (nightly.yml).
+  # DEBT(until the PSP's compiler no longer crashes on code that's fine): a failed build for the console is only a warning.
+  psp:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' psp ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/psp
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/psp
+            examples/psp/game
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - name: Get cargo-psp
+        working-directory: .
+        run: |
+          cargo xtask sdks install cargo-psp --to "$RUNNER_TEMP/sdks" --yes
+          cargo xtask sdks env --github
+      - run: |
+          cargo fmt --check
+          rustfmt --check --edition 2024 game/src/main.rs
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Build it for the console
+        id: build
+        continue-on-error: true
+        run: ./build.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: steps.build.outcome == 'failure'
+        run: echo "::warning::The PSP example didn't build for the console, which may be its compiler's fault (examples/psp/game/Cargo.toml)"
+      - name: See that it fits the first PSP
+        if: steps.build.outcome == 'success'
+        run: python3 tests/size.py out/EBOOT.PBP | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: steps.build.outcome == 'success'
+        with:
+          name: market-psp
+          path: examples/psp/out/EBOOT.PBP
+
+  # The Pebble example, all but Pebble's SDK, which the nightly has: its page compiled by Ruin and its screens checked,
+  # its C header, and the Rust half for the watch's chip.
+  pebble:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' pebble ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: examples/pebble
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add rust-src llvm-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/pebble
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - run: cargo fmt --all --check
+      - run: |
+          cargo clippy --workspace --lib --locked -- -D warnings
+          cargo clippy --test run --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Check the C header
+        run: cargo test -p today-glue --features headers --locked
+      - name: Build it for the watch's chip
+        run: ./device.sh
+
+  # The Analogue Pocket example, all but openfpgaOS's SDK, which the nightly has: its page compiled by Ruin and its screens
+  # checked, its C header, and the Rust half for the Pocket's chip.
+  pocket:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' pocket ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: examples/pocket
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add riscv32imafc-unknown-none-elf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/pocket
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - run: cargo fmt --all --check
+      - run: |
+          cargo clippy --workspace --lib --locked -- -D warnings
+          cargo clippy --test run --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Check the C header
+        run: cargo test -p lantern-glue --features headers --locked
+      - name: Build it for the Pocket's chip
+        run: cargo rustc --locked --release -p lantern-glue --crate-type staticlib --target riscv32imafc-unknown-none-elf
+
+  # The Raspberry Pi Pico example: its page compiled by Ruin and its screens checked, the program for the chip, and that
+  # program run in an emulator of the chip, where each pixel of its display must be the ones `cargo test` drew.
+  pico:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' pico ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/pico
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add thumbv6m-none-eabi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/pico
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - run: cargo fmt --all --check
+      - run: cargo clippy --lib --test run --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Build it for the Pico
+        working-directory: examples/pico/board
+        run: |
+          cargo clippy --release --locked -- -D warnings
+          cargo build --release --locked
+      - name: Use it in an emulator of the chip
+        run: |
+          npm ci --ignore-scripts --prefix emulator
+          node emulator/check.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: pico-screens
+          path: |
+            examples/pico/target/tmp/*.ppm
+            examples/pico/target/emulator/*.ppm
+          if-no-files-found: ignore
+
+  # The Flipper Zero example: its page compiled by Ruin and its screens checked, and the app for the device. The nightly
+  # plays it in an emulator.
+  flipper:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' flipper ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: examples/flipper
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add thumbv7em-none-eabihf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/flipper
+            examples/flipper/board
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - run: cargo fmt --all --check
+      - run: cargo clippy --lib --test run --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Build it for the Flipper
+        working-directory: examples/flipper/board
+        run: |
+          cargo fmt --check
+          cargo clippy --release --locked -- -D warnings
+          cargo build --release --locked
+
+  # The Stream Deck example, as a Stream Deck gets it: the kernel believes that one is plugged in, and each key has to
+  # show its part of the page after every frame. Then the program itself runs on it.
+  streamdeck:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' streamdeck ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/streamdeck
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: sudo apt-get update -q && sudo apt-get install -yq libudev-dev
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/streamdeck
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Use it on a virtual Stream Deck
+        run: |
+          sudo cp tests/99-virtual-deck.rules /etc/udev/rules.d/
+          sudo udevadm control --reload
+          sudo modprobe uhid
+          sudo udevadm trigger --name-match=uhid
+          sudo udevadm settle
+          timeout 300 cargo test --locked --test usb -- --ignored --nocapture | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The TI-89 example, all but MAME, which the nightly has: its page compiled by Ruin and its screens checked, and the
+  # program for the calculator.
+  calculator:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' calculator ') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/calculator
+    env:
+      # What `pack` works around is this Rust's LLVM's.
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src,llvm-tools,clippy,rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/calculator
+            examples/calculator/pack
+            examples/calculator/ti89
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - run: for part in . pack ti89; do (cd $part && cargo fmt --all --check); done
+      - run: |
+          cargo clippy --lib --test run --locked -- -D warnings
+          (cd pack && cargo clippy --all-targets --locked -- -D warnings)
+      - run: |
+          cargo test --locked
+          (cd pack && cargo test --locked)
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends binutils-m68k-linux-gnu
+      - name: Build it for the calculator
+        run: ti89/build.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ti-89
+          path: |
+            examples/calculator/ti89/target/elements.89z
+            examples/calculator/ti89/target/elemdata.89y
+          if-no-files-found: error
+
+  # The NumWorks example: its page compiled by Ruin and its screens checked, and the calculator's own program, on an
+  # emulated chip. The nightly uses it in NumWorks' simulator.
+  numworks:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' numworks ') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/numworks
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add thumbv7em-none-eabihf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/numworks
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - run: cargo fmt --all --check
+      - run: |
+          cargo clippy --lib --test run --locked -- -D warnings
+          cargo clippy -p final-grade-glue --locked -- -D warnings
+      - run: |
+          cargo test --locked
+          cargo test --locked -p final-grade-glue --features headers
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi
+      - name: Build it for the calculator
+        run: ./build.sh
+      - name: Run that program
+        run: |
+          python3 -m venv target/venv
+          target/venv/bin/pip install --quiet unicorn==2.1.4 pyelftools==0.32
+          target/venv/bin/python chip/check.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: numworks
+          path: examples/numworks/target/numworks/grade.nwa
+          if-no-files-found: error
+
+  # The smart glasses example: its page compiled by Ruin and its screens checked, then used in Chrome as Meta says to test
+  # an app for its glasses, and in Even's own simulator, where each pixel must be the ones `cargo test` drew.
+  glasses:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' glasses ') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/glasses
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/glasses
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      # The version its Cargo.lock has: the tool and the crate must match.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo clippy --all-targets --features g2 --locked -- -D warnings
+      - run: cargo test --locked
+      - run: cargo test --features g2 --locked
+      - name: Build it for both
+        run: |
+          npm ci --ignore-scripts --prefix g2
+          node build.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Use it in Chrome
+        run: node ray-ban/check.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Use it in Even's simulator
+        if: success() || failure()
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb xauth libwebkit2gtk-4.1-0 libasound2t64
+          xvfb-run -a node g2/check.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: glasses-screens
+          path: |
+            examples/glasses/target/tmp/*.ppm
+            examples/glasses/target/ray-ban/*.ppm
+            examples/glasses/target/g2/*.ppm
+          if-no-files-found: ignore
+
+  # The Cloud Phone example, in Chrome set up like the phone: its till worked by the phone's keys, on both sizes of screen.
+  cloud-phone:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' cloud-phone ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/cloud-phone
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/cloud-phone
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      # The version Cargo.lock has: the tool and the crate must match.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - run: node build.mjs
+      - name: Use it by the phone's keys
+        run: node check.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cloud-phone-screens
+          path: examples/cloud-phone/out/shots/*.png
+          if-no-files-found: ignore
+
+  # The C API: the committed ruin.h, its description ruin.abi.json and the bindings made of it must be what
+  # ruin-capi-gen writes, the header must compile as C99 and C++, the C example, linked against the static library,
+  # must draw every frame as Ruin's CPU renderer does, and the C# and Lua bindings must pass their tests against the
+  # shared library (the runner has .NET). The Lua sample's window is LÖVE's, on a display that isn't there.
+  c-api:
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' c-api ')) || contains(inputs.jobs, ' c-api '))
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          clean: false
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - name: Check that the header and the bindings are current
+        run: cargo run --locked -p ruin-capi-gen -- --check
+      # As a game ships it, and the static one for the C examples below.
+      - run: cargo library --locked --crate-type staticlib
+      - name: Build the C# bindings and run their tests
+        env:
+          DOTNET_NOLOGO: 1
+          DOTNET_CLI_TELEMETRY_OPTOUT: 1
+          RUIN_CAPI_LIB: target/release/libruin_capi.so
+        run: |
+          dotnet build crates/ruin-capi/bindings/csharp
+          dotnet run --project crates/ruin-capi/bindings/csharp/tests -p:SkipCargo=true
+      - name: Test the Lua bindings and run their samples
+        env:
+          RUIN_CAPI_LIB: ${{ github.workspace }}/target/release/libruin_capi.so
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y luajit love xvfb
+          luajit crates/ruin-capi/bindings/lua/tests/run.lua
+          luajit examples/lua/shop.lua
+          luajit examples/luax/shop.lua
+          xvfb-run -a love examples/lua/love --check
+      # The library, header and wrappers of one app, for the features in its ruin.toml, and then the text of others'.
+      - name: Make an app's own wrappers, and run it
+        env:
+          DOTNET_NOLOGO: 1
+          DOTNET_CLI_TELEMETRY_OPTOUT: 1
+        run: |
+          cargo xtask wrappers examples/csharp/ruin.toml
+          cargo xtask wrappers examples/csharp/ruin.toml --check
+          dotnet run --project examples/csharp -- --check
+          python3 scripts/wrappers.py "$RUNNER_TEMP/wrappers"
+      - name: Compile the header as C++
+        run: |
+          echo '#include "ruin.h"' | g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
+          # With the experimental browser declared too, as C and C++.
+          echo '#include "ruin.h"' | g++ -x c++ -std=c++11 -DRUIN_FEATURE_BROWSER -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
+          echo '#include "ruin.h"' | gcc -x c -std=c99 -DRUIN_FEATURE_BROWSER -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
+          # C++20's std::source_location as a widget's site.
+          printf '#include "ruin.h"\nRuinSite here(void) { return ruin_site(); }\n' \
+            | g++ -x c++ -std=c++20 -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
+      - name: Build and run C99 and C23 examples with gcc and clang
+        run: scripts/c-examples.sh target/release/libruin_capi.a "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: c-example-frames
+          path: ${{ runner.temp }}/frames-gcc
+
+  # The C library with its functions and none of its other features, for a platform where Ruin may start no threads and
+  # there's no desktop to ask
+  # (docs/guide.md, "Embedding from C"). Apart from the other, as a workspace's build would turn its features on: nothing
+  # it leaves out may come back through another crate, its tests must pass, and the C examples must draw the same.
+  c-api-lean:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' c-api-lean ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - name: Check what it depends on
+        run: |
+          # On every platform's behalf, and without what only builds it (procedural macros).
+          cargo tree --locked -p ruin-capi --no-default-features --features api --target all \
+            -e no-dev,no-build,no-proc-macro,features \
+            > "$RUNNER_TEMP/lean.txt"
+          if grep -E '\b(rayon|rayon-core|crossbeam-[a-z]+|wgpu|wgpu-[a-z]+|winit|arboard|clipboard-rs|ureq|rustls|tracy-client|tracing|windows|windows-sys|libc|objc2|jni|gilrs|accesskit) v' "$RUNNER_TEMP/lean.txt"; then
+            echo 'The lean C library has a dependency that it should do without'
+            exit 1
+          fi
+          if grep -E 'ruin feature "(threads|screen|math|word-breaks|reflector|widgets|inspector|event-trace|inspect|remote|web|tracy)"' "$RUNNER_TEMP/lean.txt"; then
+            echo 'The lean C library has a feature of Ruin that it should do without'
+            exit 1
+          fi
+      - run: cargo clippy --locked -p ruin-capi --no-default-features --features api --all-targets -- -D warnings
+      - run: cargo test --locked -p ruin-capi --no-default-features --features api
+      - name: Check that each feature stands by itself
+        run: |
+          for feature in "" bind components gpu im views3d inspector browser; do
+            echo "-- ${feature:-none}"
+            cargo clippy --locked -p ruin-capi --no-default-features --features "$feature" --all-targets -- -D warnings
+          done
+      - name: Build the static library alone
+        run: |
+          cargo rustc --locked -p ruin-capi --release --no-default-features --features api --crate-type staticlib \
+            --target-dir target/lean
+          test ! -e target/lean/release/libruin_capi.so
+          nm -C target/lean/release/libruin_capi.a > "$RUNNER_TEMP/symbols.txt" 2> /dev/null
+          grep -q ' T ruin_document_from_html$' "$RUNNER_TEMP/symbols.txt"
+          if grep -E 'rayon|glyphux_gpu::workers' "$RUNNER_TEMP/symbols.txt"; then
+            echo 'The lean C library has a pool of threads in it'
+            exit 1
+          fi
+      - name: Build and run C99 and C23 examples with gcc and clang
+        run: scripts/c-examples.sh target/lean/release/libruin_capi.a "$RUNNER_TEMP"
+      # What the symbols can't say: Glyphux can share a glyph's rows among threads, which Ruin never asks it to, and
+      # Rust's own library can open files. main.c draws a whole page, and first.c a page whose files are in the program,
+      # here in an empty folder, where nothing is opened but the system's libraries that it's linked to.
+      - name: Check that it starts no threads and opens no files
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y strace
+          strace -f -e trace=clone,clone3 -o "$RUNNER_TEMP/main.txt" "$RUNNER_TEMP/ruin-main-gcc" "$RUNNER_TEMP/frames-gcc"
+          mkdir "$RUNNER_TEMP/empty"
+          cd "$RUNNER_TEMP/empty"
+          strace -f -e trace=clone,clone3,open,openat,stat,newfstatat,socket,connect -o "$RUNNER_TEMP/first.txt" \
+            "$RUNNER_TEMP/ruin-first-gcc"
+          grep -q 'exited with 0' "$RUNNER_TEMP/main.txt"
+          grep -q 'exited with 0' "$RUNNER_TEMP/first.txt"
+          if grep clone "$RUNNER_TEMP/main.txt" "$RUNNER_TEMP/first.txt"; then
+            echo 'The lean C library started a thread'
+            exit 1
+          fi
+          if grep -vE 'exited with 0|\.so[.0-9a-z]*"|AT_EMPTY_PATH' "$RUNNER_TEMP/first.txt"; then
+            echo 'The lean C library asked the system for a file'
+            exit 1
+          fi
+      # As a studio does with a library that it built itself. The nightly makes the others from nothing.
+      - name: Use the integration kit and a package without Rust
+        run: |
+          cargo xtask kit --to "$RUNNER_TEMP/made/kit"
+          cargo xtask package --library target/lean/release/libruin_capi.a --platform linux-x86_64 --configuration release \
+            --system-library pthread --system-library dl --system-library m --to "$RUNNER_TEMP/made/package"
+          python3 scripts/kit.py "$RUNNER_TEMP/made/kit" "$RUNNER_TEMP/made/package"
+
+  # The app API for other languages, and Python over it: its tests, and the sample from the installed package, in windows
+  # on a display that isn't there.
+  python:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' python ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      # A screen for the windows, and the headers they read gamepads with.
+      - run: sudo apt-get update && sudo apt-get install -y libudev-dev xvfb xauth libxkbcommon-x11-0
+      - run: cargo test -p ruin-app --locked
+      - run: python3 crates/ruin-app/bindings/python/build.py --debug
+      - name: Test the package, with its windows
+        env:
+          RUIN_TEST_WINDOW: 1
+        run: xvfb-run -a python3 -m unittest discover -v crates/ruin-app/bindings/python/tests
+      - name: Install the package and run the sample
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install ./crates/ruin-app/bindings/python
+          xvfb-run -a "$RUNNER_TEMP/venv/bin/python" examples/python/shop.py --check
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: python-shop
+          path: shop.png
+          if-no-files-found: ignore
+
+  # The HLSL shaders ruin-capi-gen writes (ruin-capi's tests check they're what the WGSL makes) must compile with
+  # their bindings, warnings as errors, as HLSL 2021 and 2018: dxc from the Windows SDK, so nothing to install.
+  hlsl:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' hlsl ') }}
+    runs-on: windows-latest
+    # Three, but a slow machine once took nine to check the sources out.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - name: Compile the HLSL shaders with dxc
+        shell: bash
+        run: |
+          DXC=$(printf '%s\n' "/c/Program Files (x86)/Windows Kits/10/bin/"10.*/x64/dxc.exe | sort -V | tail -1)
+          echo "$DXC"
+          DXC="$DXC" bash scripts/check-hlsl.sh
+      # Windows' headers define plain words, `near` and `far` among them: a field with such a name would be gone.
+      - name: Compile the C header after Windows' own, as C and C++
+        shell: bash
+        run: |
+          printf '#include <windows.h>\n#include "ruin.h"\n' >"$RUNNER_TEMP/after.c"
+          gcc -x c -std=c99 -DRUIN_FEATURE_BROWSER -Wall -Wextra -Werror -fsyntax-only -Icrates/ruin-capi/include "$RUNNER_TEMP/after.c"
+          g++ -x c++ -std=c++11 -DRUIN_FEATURE_BROWSER -Wall -Wextra -Werror -fsyntax-only -Icrates/ruin-capi/include "$RUNNER_TEMP/after.c"
+
+  # The bench is a workspace of its own that uses Ruin as an app does. The careful checks before a release measure the last
+  # release with its scenes too, so they must build with that one as well.
+  bench:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' bench ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bench
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - run: cargo check --manifest-path bench/Cargo.toml --locked
+      - name: Check its scenes with the last release
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/bench/target
+        run: |
+          last="$(python3 -B scripts/careful/common.py)"
+          git worktree add "$RUNNER_TEMP/last" "$last"
+          bench/history/overlay.sh . "$RUNNER_TEMP/last" "$last"
+          cd "$RUNNER_TEMP/last/bench"
+          cargo check || { python3 "$GITHUB_WORKSPACE/bench/history/fixes.py" retry "$GITHUB_WORKSPACE" .. && cargo check; }
+
+  msrv:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' msrv ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - name: Install the rust-version from Cargo.toml
+        id: msrv
+        run: |
+          msrv="$(sed -n '/^\[workspace.package\]/,/^\[/ s/^rust-version = "\([^"]*\)".*/\1/p' Cargo.toml)"
+          rustup toolchain install "$msrv" --profile minimal
+          echo "rust=$msrv" >> "$GITHUB_OUTPUT"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: msrv-${{ steps.msrv.outputs.rust }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - name: Install the screen and input libraries
+        run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
+      - run: cargo +${{ steps.msrv.outputs.rust }} check --workspace --all-targets --all-features --locked
+
+  # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
+  # again, once every other job is done (scripts/gauntlet.py), for the branches that it looks after.
+  gauntlet:
+    needs: [look, pc, words, style, quality, features, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms,
+      web, webgl, playdate, gba, nds, n3ds, vita, psp, pebble, pocket, pico, flipper, streamdeck, calculator, numworks, glasses, cloud-phone, c-api, c-api-lean, python, hlsl, bench, msrv]
+    if: >-
+      always() && !inputs.commit &&
+      (contains(fromJSON('["hopper", "stabilize", "dev/rehearsal/hopper", "dev/rehearsal/stabilize"]'), github.ref_name) ||
+        startsWith(github.ref_name, 'stable/') || startsWith(github.ref_name, 'dev/rehearsal/stable/')) &&
+      (github.actor == 'github-actions[bot]' || github.triggering_actor == 'github-actions[bot]' || cancelled())
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          case "$GITHUB_REF_NAME" in
+            dev/rehearsal/*) gh workflow run gauntlet.yml --ref dev/rehearsal/main -f rehearsal=true ;;
+            *) gh workflow run gauntlet.yml --ref main ;;
+          esac

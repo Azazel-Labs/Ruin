@@ -1,0 +1,1 @@
+A window where most of the page changes every frame, such as while it's resized, a list scrolls or many numbers count, now takes less time to draw: the page goes straight into the window rather than being drawn in pieces and copied. Small changes are drawn as before.

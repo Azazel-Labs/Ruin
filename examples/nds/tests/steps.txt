@@ -1,0 +1,37 @@
+# What's done to the xylophone, for `cargo test` and for play.sh. `hold` has buttons down or the stylus somewhere for some
+# frames, 60 a second: a, start, up, down, left and right; `cell`, the row and the beat it's on, from 0; or `key`, the
+# button beside the grid. `wait` does nothing for some frames, `hear` says which note should be sounding, from 0, and `shot`
+# saves a picture of both screens.
+wait 30
+shot 1-start
+hold 6 cell 2 2
+wait 14
+hear 5
+wait 16
+shot 2-note
+hold 4 down
+wait 6
+hold 4 right
+wait 6
+hold 4 a
+wait 30
+shot 3-buttons
+hold 4 cell 6 4
+hold 4 cell 5 4
+hold 4 cell 4 4
+hold 4 cell 3 4
+hold 4 cell 1 4
+hold 4 cell 0 4
+wait 10
+hold 6 key 0
+wait 150
+shot 4-playing
+hold 60 key 1
+wait 60
+shot 5-faster
+hold 4 start
+wait 30
+shot 6-stopped
+hold 6 key 3
+wait 30
+shot 7-clear

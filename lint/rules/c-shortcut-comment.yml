@@ -1,0 +1,18 @@
+id: c-shortcut-comment
+language: C
+severity: error
+message: "A comment that marks a shortcut is written `DEBT(until what has to happen first): what the shortcut is`."
+note: |
+  `DEBT(until wgpu 31 (or 32) is out): draws the shadow twice` says when it can go, and scripts/debt.py lists it with that.
+  The part in parentheses may run on into the next line.
+rule:
+  kind: comment
+  all:
+    - regex: '(?m)^\s*(//[/!]?|/\*[*!]?|\*)?\s*DEBT\b|\sDEBT\s*[(:]'
+    - not:
+        regex: 'DEBT\(until\s+\S([^()]|\([^()]*\))*\):\s+\S'
+    # On two lines, each a comment of its own.
+    - not:
+        regex: '^//.*DEBT\(until\b([^()]|\([^()]*\))*(\([^()]*)?$'
+        precedes:
+          regex: '^//[^()]*(\([^()]*\)[^()]*|\)[^()]*)*\):\s+\S'

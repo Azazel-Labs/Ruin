@@ -1,0 +1,1 @@
+Big vector shapes are drawn much faster without a GPU, and look exactly the same. On several threads, a detailed picture zoomed to fill the window takes about a twentieth of the time it did, gradients less than a third, and curves and lines less than half.

@@ -1,0 +1,56 @@
+name: Find
+
+# Runs the jobs of CI that failed in the hopper on some of the commits that came in, to find the first that breaks them.
+# scripts/hopper.py starts this, reads what came of it, and starts it again until it knows.
+run-name: Find what broke ${{ inputs.tip }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commits:
+        description: The commits, as a JSON list
+        required: true
+      jobs:
+        description: The jobs of ci.yml, each with a space on both sides
+        required: true
+      tip:
+        description: The commit they failed on
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    name: ${{ matrix.commit }}
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        commit: ${{ fromJSON(inputs.commits) }}
+    # Each called run asks for what its jobs do.
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/ci.yml
+    with:
+      commit: ${{ matrix.commit }}
+      jobs: ${{ inputs.jobs }}
+
+  # As at the end of ci.yml.
+  gauntlet:
+    needs: try
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          case "$GITHUB_REF_NAME" in
+            dev/rehearsal/*) gh workflow run gauntlet.yml --ref dev/rehearsal/main -f rehearsal=true ;;
+            *) gh workflow run gauntlet.yml --ref main ;;
+          esac

@@ -1,0 +1,1 @@
+Text fields and text areas support Ctrl+Z and Command+Z for undo, Shift with either shortcut or Ctrl+Y for redo. Hosts can use `Document::undo_text` and `redo_text` from a menu. Passwords keep no history.

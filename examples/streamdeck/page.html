@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Going live</title>
+<style>
+  /* One page behind fifteen keys: each is 72 pixels wide and high, and 25 pixels of the page are hidden between two. */
+  :root {
+    --ink: #fff; --dim: #b9b4e6; --red: #ff3b4e; --sun: #ffb238; --leaf: #35d29a; --sky: #58a6ff;
+    --out: cubic-bezier(.2, .8, .2, 1); --back: cubic-bezier(.3, 1.5, .5, 1);
+  }
+  html, body { margin: 0; height: 100%; }
+  body {
+    position: relative; overflow: hidden; color: var(--ink); user-select: none;
+    font: 700 12px/14px sans-serif; background: #0d0b1f;
+  }
+  .wall { position: absolute; inset: 0; transition: opacity .8s; }
+  .night { background: radial-gradient(circle at 50% 118%, #5b3fd6, #2a2170 45%, #0d0b1f 80%); }
+  .day { opacity: 0; background: radial-gradient(circle at 50% 118%, #ffb238, #e8344f 42%, #5a1245 85%); }
+  .live .day { opacity: 1; }
+
+  /* The voice, across the top row and through what's between its keys. */
+  .voice { position: absolute; inset: 0 0 auto; height: 72px; display: flex; gap: 4px; align-items: center; }
+  .voice i {
+    flex: 1; height: 68px; border-radius: 3px; background: #8d7bff; opacity: .75;
+    transform: scaleY(calc(.05 + var(--v, 0) * .95)); transition: background-color .3s;
+  }
+  .live .voice i { background: #ffd9a0; }
+  .muted .voice i { background: #6f6a8c; }
+
+  .keys { position: absolute; inset: 0; display: grid; grid-template-rows: repeat(3, 72px); grid-template-columns: repeat(5, 72px); gap: 25px; }
+  .key, .tile {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+    margin: 0; padding: 0; border: 0; color: inherit; font: inherit; white-space: nowrap;
+  }
+  button.key { background: #ffffff1c; transition: background-color .25s, transform .3s var(--back); }
+  button.key:active { transform: scale(.86); transition-duration: .06s; }
+  .key svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .key .full { fill: currentColor; stroke: none; }
+
+  .tile { background: #0d0b1fb3; }
+  .tile b { font-size: 21px; line-height: 23px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .tile span { font-size: 11px; color: var(--dim); }
+  .live .tile span { color: #ffd9c4; }
+  .air b { font-size: 16px; }
+  .live .air b { color: var(--ink); }
+  .lamp { width: 10px; height: 10px; border-radius: 50%; background: #6f6a8c; }
+  .live .lamp { background: var(--red); animation: lamp 1.2s ease-in-out infinite; }
+  @keyframes lamp { 50% { opacity: .25; } }
+
+  /* The light behind the scene that's on. It slides from one to the next, out of sight between them. */
+  .spot {
+    position: absolute; left: 0; top: 97px; width: 72px; height: 72px;
+    background: linear-gradient(135deg, var(--sun), #ff7a3d); transition: transform .45s var(--out);
+    transform: translateX(calc(var(--scene, 0) * 97px));
+  }
+  .scene.on { color: #2a1206; background: #0000; }
+
+  .toggle.on { color: #06281c; background: var(--leaf); }
+  .toggle.off { background: var(--red); }
+  .off .is-on, .on .is-off { display: none; }
+  .song.on { color: #04203f; background: var(--sky); }
+
+  .go { z-index: 3; background: var(--red) !important; overflow: hidden; }
+  .go .fill { position: absolute; inset: 0; background: #7a0c1c; transform: translateX(-100%); transition: transform .2s; }
+  .live .go:active .fill { transform: none; transition: transform 1s linear; }
+  .go svg, .go span { position: relative; }
+  .go .stop, .live .go .start, .counting .go .start, .live .go .cancel, .go .cancel { display: none; }
+  .live .go .stop, .counting .go .cancel { display: block; }
+
+  /* What takes the whole deck: a flood from the red key, the count, and the light a clip is saved with. */
+  .flood {
+    position: absolute; z-index: 2; left: 424px; top: 230px; width: 0; height: 0;
+  }
+  .flood::before {
+    content: ""; position: absolute; left: -560px; top: -560px; width: 1120px; height: 1120px; border-radius: 50%;
+    background: var(--red); transform: scale(0); transition: transform .3s ease-in, opacity .5s; opacity: 0;
+  }
+  .counting .flood::before, .ending .flood::before { transform: none; opacity: 1; transition: transform .6s ease-in-out; }
+  .ending .flood::before { background: #2a2170; }
+  .say {
+    position: absolute; z-index: 2; inset: 0; display: none; align-items: center; justify-content: center;
+    font-weight: 900; letter-spacing: -.04em;
+  }
+  .say.shown { display: flex; animation: land .45s var(--back) backwards; }
+  .count { font-size: 330px; line-height: 266px; }
+  #count-1 { left: -44px; }
+  .bye { font-size: 184px; line-height: 230px; bottom: 36px; }
+  @keyframes land { from { transform: scale(2.2); opacity: 0; } }
+  .flash {
+    position: absolute; z-index: 2; left: -260px; top: -60px; width: 160px; height: 400px; opacity: 0;
+    background: linear-gradient(90deg, #fff0, #fff 50%, #fff0); transform: rotate(18deg);
+  }
+  .flash.shown { animation: sweep .75s ease-in-out; }
+  @keyframes sweep { from { opacity: 1; } to { opacity: 1; transform: translateX(840px) rotate(18deg); } }
+</style>
+</head>
+<body>
+<div class="wall night"></div>
+<div class="wall day"></div>
+<div class="voice" id="voice"></div>
+<div class="spot" id="spot"></div>
+<div class="keys">
+  <div class="tile air"><i class="lamp"></i><b id="air">OFF AIR</b><span id="clock">ready</span></div>
+  <div></div><div></div><div></div>
+  <div class="tile"><b id="watching">0</b><span>watching</span></div>
+
+  <button class="key scene on" id="scene-soon"><svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="13"/><path d="M17 9v8l6 4"/></svg><span>Soon</span></button>
+  <button class="key scene" id="scene-wheel"><svg viewBox="0 0 34 34"><path d="M10 7h14M12 7c0 5-5 6-5 12 0 5 4 8 10 8s10-3 10-8c0-6-5-7-5-12"/><path d="M4 31h26"/></svg><span>Wheel</span></button>
+  <button class="key scene" id="scene-kiln"><svg viewBox="0 0 34 34"><path d="M17 4c2 6 9 9 9 16a9 9 0 0 1-18 0c0-4 2-6 4-8 1 3 2 4 4 4 1-4-1-7 1-12Z"/></svg><span>Kiln</span></button>
+  <button class="key scene" id="scene-chat"><svg viewBox="0 0 34 34"><path d="M5 7h24v16H16l-7 6v-6H5Z"/><path d="M12 15h.1M17 15h.1M22 15h.1"/></svg><span>Chat</span></button>
+  <button class="key scene" id="scene-break"><svg viewBox="0 0 34 34"><path d="M6 12h18v9a7 7 0 0 1-7 7h-4a7 7 0 0 1-7-7ZM24 15h2a4 4 0 0 1 0 8h-2M11 4v3M18 4v3"/></svg><span>Break</span></button>
+
+  <button class="key toggle on" id="mic"><svg viewBox="0 0 34 34"><rect class="full" x="12" y="3" width="10" height="17" rx="5"/><path d="M6 16a11 11 0 0 0 22 0M17 27v4"/><path class="is-off" d="M5 5l24 24"/></svg><span class="is-on">Mic on</span><span class="is-off">Muted</span></button>
+  <button class="key toggle on" id="camera"><svg viewBox="0 0 34 34"><rect class="full" x="3" y="9" width="19" height="16" rx="4"/><path class="full" d="M24 15l7-5v14l-7-5Z"/><path class="is-off" d="M5 5l24 24"/></svg><span class="is-on">Camera</span><span class="is-off">Hidden</span></button>
+  <button class="key" id="clip"><svg viewBox="0 0 34 34"><circle cx="9" cy="25" r="5"/><circle cx="25" cy="25" r="5"/><path d="M12 21L25 4M22 21L9 4"/></svg><span id="clips">Clip</span></button>
+  <button class="key song" id="music"><svg viewBox="0 0 34 34"><circle class="full" cx="9" cy="26" r="5"/><circle class="full" cx="25" cy="23" r="5"/><path d="M13 26V8l15-3v18"/></svg><span>Music</span></button>
+  <button class="key go" id="go"><i class="fill"></i><svg viewBox="0 0 34 34"><circle class="full" cx="17" cy="17" r="6"/><path d="M8 8a13 13 0 0 0 0 18M26 8a13 13 0 0 1 0 18"/></svg><span class="start">Go live</span><span class="cancel">Wait!</span><span class="stop">Hold: end</span></button>
+</div>
+<div class="flood"></div>
+<div class="say count" id="count-3">3</div>
+<div class="say count" id="count-2">2</div>
+<div class="say count" id="count-1">1</div>
+<div class="say bye" id="bye">Bye!</div>
+<div class="flash" id="flash"></div>
+</body>
+</html>

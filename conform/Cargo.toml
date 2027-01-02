@@ -1,0 +1,28 @@
+[package]
+name = "ruin-conform"
+description = "Runs the web standards' own CSS tests (web-platform-tests) in Ruin, and suites of its own for layout and Lottie"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# `inspect` tells which elements are positioned, for measuring each box from its offset parent.
+ruin = { workspace = true, features = ["threads", "inspect", "math", "word-breaks", "jpeg", "lottie", "browser"] }
+# Reads and writes the Lottie suite's reference images.
+png.workspace = true
+# What a browser reads the tests' files with, which aren't all UTF-8.
+encoding_rs = "0.8.42"
+# Nothing here uses it: see `tracy`.
+tracy-client = { workspace = true, features = ["ondemand"], optional = true }
+
+[features]
+# The workspace's tests run with every feature, and `ruin`'s Tracy keeps what it records until a viewer takes it: with
+# none, the tests filled the memory of GitHub's Windows machines. With this on beside it, nothing is recorded before a
+# viewer is there.
+tracy = ["dep:tracy-client"]
+
+[lints]
+workspace = true

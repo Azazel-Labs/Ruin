@@ -1,0 +1,35 @@
+<!-- The bottom screen, by touch or with the buttons. `lib.rs` puts the slots in. -->
+<style>
+  body { margin: 0; width: 320px; height: 240px; display: flex; flex-direction: column; background: #131c3a; color: #ece6d2;
+    font: 600 12px/16px Inter }
+  .head { display: flex; justify-content: space-between; align-items: center; height: 26px; padding: 0 12px;
+    background: #090e20; flex-shrink: 0 }
+  .head b { font: 700 13px/16px Inter; color: #ffd27a }
+  .head span { font: 600 11px/14px Inter; color: #93a0cc }
+  .slots { display: grid; grid-template-columns: repeat(4, 68px); gap: 8px; padding: 12px 12px 0; flex-grow: 1;
+    align-content: start }
+  .slot { position: relative; width: 68px; height: 68px; padding: 8px; box-sizing: border-box; border: 0;
+    border-radius: 12px; background: #1f2c58; outline: none }
+  .slot svg { display: block; width: 52px; height: 52px }
+  .slot.picked, .slot:focus { background: #33468c; box-shadow: 0 0 0 3px #f5b544 }
+  .slot:active { background: #f5b544 }
+  .many { position: absolute; right: 4px; bottom: 4px; min-width: 9px; padding: 0 4px; border-radius: 7px;
+    background: #090e20; font: 700 10px/14px Inter; color: #ece6d2; text-align: center }
+  .slot.set::after { content: ""; position: absolute; left: 6px; top: 6px; width: 8px; height: 8px; border-radius: 4px;
+    background: #6fc3d8 }
+  .slot.none { opacity: .35 }
+  .foot { display: flex; gap: 8px; padding: 0 12px 12px; flex-shrink: 0 }
+  .foot button { display: flex; align-items: center; justify-content: center; gap: 7px; flex: 1; height: 34px; border: 0;
+    border-radius: 10px; background: #2c3c74; color: #ece6d2; font: 600 13px/16px Inter; outline: none }
+  .foot button:active { background: #f5b544; color: #231500 }
+  .key { width: 17px; height: 17px; border-radius: 9px; background: #f5b544; color: #231500; font: 700 11px/17px Inter;
+    text-align: center }
+</style>
+<body>
+  <div class="head"><b>Satchel</b><span id="says">Touch something, or use the D-pad</span></div>
+  <div class="slots">{slots}</div>
+  <div class="foot">
+    <button id="use" tabindex="-1"><div class="key">A</div><div id="use-says">Use</div></button>
+    <button id="sell" tabindex="-1"><div class="key">Y</div><div id="sell-says">Sell</div></button>
+  </div>
+</body>

@@ -1,0 +1,16 @@
+/* What a piece is like as a thing. The game reads these, and the page moves them as it moves anything. */
+@property --depth { syntax: "<number>"; inherits: false; initial-value: 4; }   /* how thick */
+@property --lift  { syntax: "<number>"; inherits: false; initial-value: 0; }   /* how far out of what it stands on */
+@property --bevel { syntax: "<number>"; inherits: false; initial-value: 2; }
+@property --raise { syntax: "<number>"; inherits: true;  initial-value: 3; }   /* how far its letters stand out */
+@property --metal { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --rough { syntax: "<number>"; inherits: false; initial-value: 0.45; }
+@property --click { syntax: "<number>"; inherits: false; initial-value: 0; }   /* the lift it clicks at, on its way in and out */
+@property --glow  { syntax: "<number>"; inherits: false; initial-value: 0; }
+
+* { box-sizing: border-box; margin: 0; }
+body { font: 700 28px "Bahnschrift", "Segoe UI", sans-serif; color: #2b2622; }
+button { border: 0; padding: 0; outline: none; color: inherit; font: inherit; }
+ruin-track { height: 12px; border-radius: 6px; background: #2b2622; }
+ruin-fill { background: #d8622b; }
+ruin-thumb { width: 34px; height: 50px; border-radius: 8px; background: #c4c7cb; border: 0; }

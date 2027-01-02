@@ -1,0 +1,12 @@
+id: cpp-no-todo
+valid:
+  - |
+    // Mentions a TODOLIST
+    int a;
+invalid:
+  - |
+    // TODO: ask once
+    int a;
+  - |
+    /* a HACK */
+    int a;

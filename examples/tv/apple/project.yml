@@ -1,0 +1,27 @@
+# For XcodeGen: an app that does nothing, which a UI test has to have, and the test.
+name: Remote
+options: { bundleIdPrefix: labs.azazel.ruin.remote, deploymentTarget: { tvOS: "18.0" } }
+targets:
+  Host:
+    type: application
+    platform: tvOS
+    sources: [Host.swift]
+    settings: { GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO }
+  Remote:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [Remote.swift, Film.swift]
+    dependencies: [{ target: Host }]
+    settings: { GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO, TEST_TARGET_NAME: Host }
+schemes:
+  Remote:
+    build: { targets: { Host: all, Remote: [test] } }
+    test: { targets: [Remote] }
+  # Films what it does.
+  Film:
+    build: { targets: { Host: all, Remote: [test] } }
+    test:
+      targets: [Remote]
+      captureScreenshotsAutomatically: true
+      deleteScreenshotsWhenEachTestSucceeds: false
+      preferredScreenCaptureFormat: screenRecording

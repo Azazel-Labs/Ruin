@@ -1,0 +1,3 @@
+# Lets anyone be a USB device's other end, and use a Stream Deck: for the test that plugs in a virtual one.
+KERNEL=="uhid", MODE="0666"
+SUBSYSTEM=="hidraw", KERNELS=="*:0FD9:*", MODE="0666"

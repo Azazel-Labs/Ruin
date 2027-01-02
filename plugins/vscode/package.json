@@ -1,0 +1,81 @@
+{
+  "name": "ruin",
+  "displayName": "Ruin",
+  "description": "RNX (Rune + HTML): colors, mistakes as you type, completion, rename and one layout",
+  "version": "0.1.0",
+  "publisher": "azazel-labs",
+  "license": "MIT-0",
+  "repository": { "type": "git", "url": "https://github.com/Azazel-Labs/Ruin.git", "directory": "plugins/vscode" },
+  "homepage": "https://github.com/Azazel-Labs/Ruin/blob/main/docs/rnx.md",
+  "categories": ["Programming Languages", "Formatters", "Snippets"],
+  "keywords": ["ruin", "rune", "rnx", "html", "css"],
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./extension.js",
+  "activationEvents": [],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Colors and snippets work. The rest runs the `ruin` command, and only in a folder you trust.",
+      "restrictedConfigurations": ["ruin.path"]
+    },
+    "virtualWorkspaces": { "supported": "limited", "description": "Only colors and snippets, as `ruin` reads files from disk." }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "rnx",
+        "aliases": ["RNX", "rnx"],
+        "extensions": [".rnx"],
+        "configuration": "./language-configuration.json"
+      },
+      { "id": "rnx-tags", "aliases": [], "configuration": "./tags-language-configuration.json" }
+    ],
+    "grammars": [
+      {
+        "language": "rnx",
+        "scopeName": "source.rnx",
+        "path": "./syntaxes/rnx.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.children.rnx": "rnx-tags",
+          "meta.tag.rnx": "rnx",
+          "meta.embedded.expression.rnx": "rnx",
+          "source.css.embedded": "css"
+        },
+        "tokenTypes": { "meta.template.expression.rnx": "other", "source.css.embedded": "other" }
+      },
+      {
+        "scopeName": "markdown.rnx.codeblock",
+        "path": "./syntaxes/markdown.tmLanguage.json",
+        "injectTo": ["text.html.markdown"],
+        "embeddedLanguages": { "meta.embedded.block.rnx": "rnx" }
+      }
+    ],
+    "snippets": [{ "language": "rnx", "path": "./snippets/rnx.json" }],
+    "commands": [{ "command": "ruin.restart", "title": "Start ruin lsp Again", "category": "Ruin" }],
+    "menus": { "commandPalette": [{ "command": "ruin.restart", "when": "isWorkspaceTrusted" }] },
+    "configuration": {
+      "title": "Ruin",
+      "properties": {
+        "ruin.path": {
+          "type": "string",
+          "default": "ruin",
+          "scope": "machine-overridable",
+          "description": "The `ruin` command, when it isn't on your PATH or you want another one."
+        },
+        "ruin.closeTags": {
+          "type": "boolean",
+          "default": true,
+          "scope": "language-overridable",
+          "description": "Write </div> for you when you end <div>."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[rnx]": {
+        "editor.defaultFormatter": "azazel-labs.ruin",
+        "editor.linkedEditing": true,
+        "editor.wordBasedSuggestions": "off"
+      }
+    }
+  }
+}

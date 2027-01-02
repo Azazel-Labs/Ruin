@@ -1,0 +1,33 @@
+<!-- Where to sail next: a row of postcards to swipe, or to go through with the D-pad. `lib.rs` puts the postcards in, and the
+     console's graphics chip draws them, each from a page of its own (card.html), so that moving them costs no drawing. -->
+<style>
+  body { margin: 0; width: 960px; height: 544px; display: flex; flex-direction: column; color: #ece6d2;
+    background: linear-gradient(#0d1533, #1c2858 60%, #2a4a86); font: 500 18px/26px Inter }
+  .head { display: flex; justify-content: space-between; align-items: baseline; padding: 24px 40px 0; flex-shrink: 0 }
+  .head b { font: 700 28px/36px Inter; color: #ffd27a }
+  .head span { font: 600 18px/24px Inter; color: #93a0cc }
+  .row { display: flex; gap: 28px; margin-top: 16px; padding: 14px 290px 26px; overflow-x: scroll; overflow-y: hidden;
+    scrollbar-width: none; scroll-snap-type: x mandatory; scroll-behavior: smooth; flex-shrink: 0 }
+  .card { appearance: host(postcard); display: block; width: 380px; height: 308px; flex-shrink: 0; scroll-snap-align: center;
+    scale: .9; transition: scale .25s }
+  .card.picked { scale: 1 }
+  .card.picked:active { scale: .97 }
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 40px; padding: 0 40px 28px; flex-grow: 1 }
+  .foot p { margin: 0; width: 560px; font: 500 20px/28px Inter }
+  .foot button { display: flex; align-items: center; justify-content: center; gap: 12px; width: 250px; height: 62px; border: 0;
+    border-radius: 14px; background: #f5b544; color: #231500; font: 700 21px/28px Inter; outline: none; flex-shrink: 0 }
+  .foot button:active { background: #ffd27a }
+  .foot button.back { background: #5468b4; color: #fff }
+  .key { width: 28px; height: 28px }
+</style>
+<body>
+  <div class="head"><b>Where to?</b><span id="says">Swipe, or use the D-pad</span></div>
+  <div class="row" id="row">{cards}</div>
+  <div class="foot">
+    <p id="about">About</p>
+    <button id="go" tabindex="-1">
+      <svg class="key" viewBox="0 0 28 28"><circle cx="14" cy="14" r="13" fill="#231500"/><path d="M9 9l10 10M19 9l-10 10" stroke="#8fb4ff" stroke-width="2.500" stroke-linecap="round"/></svg>
+      <div id="go-says">Set sail</div>
+    </button>
+  </div>
+</body>

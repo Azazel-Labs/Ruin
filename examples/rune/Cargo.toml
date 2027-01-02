@@ -1,0 +1,23 @@
+[package]
+name = "ruin-rune"
+description = "A game's UI written in RNX (Rune + HTML), drawn by Ruin"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, as a game that uses Ruin is.
+[workspace]
+
+[features]
+default = ["window"]
+# The game in a window (`cargo run`).
+window = ["ruin/window"]
+
+[dependencies]
+ruin = { path = "../../crates/ruin", default-features = false, features = ["rnx"] }
+
+[[bin]]
+name = "low-tide"
+path = "src/main.rs"
+required-features = ["window"]

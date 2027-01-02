@@ -1,0 +1,1 @@
+Components can read fields and repeat lists on a record passed as `player="{{selected ?? guest}}"`. A listener can also read `$event.name` when the payload chooses a record with `??`. The selected record supplies all its fields.

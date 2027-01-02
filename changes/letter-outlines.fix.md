@@ -1,0 +1,1 @@
+Drawing an outlined letter avoids copying its contours when they don't overlap. A font with a curve far outside the page can no longer make Ruin allocate millions of lines for that curve or overflow its line count.

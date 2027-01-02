@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- A title menu like any other: buttons, sliders, hover, focus. What's lit on it is where the fireflies go.
+     The game has `screen`, `moon`, `flies` and `wind`; docs/binding.md says how markup reads them. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Le’ Firefly</title>
+<link rel="stylesheet" href="menu.css">
+<style>.far button:focus-visible { --lift: 140px; }</style>
+</head>
+<body>
+
+<svg class="stalks" viewBox="0 0 1280 720" aria-hidden="true">
+  <g id="stalk">
+    <path pathLength="1" d="M70 720 C 96 560 60 420 118 262 C 136 214 168 186 206 178" />
+    <path class="leaf" d="M86 560 C 128 520 160 512 190 520 C 158 548 122 562 86 560 Z" />
+    <path class="leaf" d="M88 470 C 56 436 34 420 14 418 C 30 452 56 472 88 470 Z" />
+    <path class="leaf" d="M100 366 C 138 334 166 328 194 334 C 166 360 134 372 100 366 Z" />
+    <circle class="seed" cx="212" cy="178" r="7" />
+    <circle class="seed" cx="196" cy="160" r="4" />
+    <circle class="seed" cx="222" cy="196" r="4" />
+  </g>
+  <use href="#stalk" transform="translate(1280 0) scale(-1 1)" />
+</svg>
+
+{{if screen == 'title'}}<main class:far="{{far}}">
+  <h1 id="name">Le’ Firefly</h1>
+  <p class="under" id="under">a game about the dark</p>
+  <nav>
+    <button id="begin" on:activated="{{go('begin')}}"><i></i><span>Begin</span><i></i></button>
+    <button id="continue" on:activated="{{go('begin')}}"><i></i><span>Continue</span><i></i></button>
+    <button id="settings" on:activated="{{go('settings')}}"><i></i><span>Settings</span><i></i></button>
+    <button id="leave" on:activated="{{go('leave')}}"><i></i><span>Leave</span><i></i></button>
+  </nav>
+</main>{{/if}}
+
+{{if screen == 'settings'}}<main class="settings" navkeys="dpad">
+  <h2>Settings</h2>
+  <label><span>Moonlight</span><input id="moon" type="range" min="0" max="100" step="5" value="{{moon}}"></label>
+  <label><span>Fireflies</span><input id="flies" type="range" min="10" max="100" step="5" value="{{flies}}"></label>
+  <label><span>Wind</span><input id="wind" type="range" min="0" max="100" step="5" value="{{wind}}"></label>
+  <nav>
+    <button id="back" on:activated="{{go('title')}}"><i></i><span>Back</span><i></i></button>
+  </nav>
+</main>{{/if}}
+
+{{if screen == 'chapter'}}<main class="chapter">
+  <p>One</p>
+  <h2>The long grass</h2>
+</main>{{/if}}
+
+</body>
+</html>

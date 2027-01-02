@@ -1,0 +1,1 @@
+`{{title ?? 'Adventurer'}}` supplies a default for absent or null values, preserving false, zero and empty text. Component inputs can use camelCase. `ComponentLibrary::describe` lists required inputs, optional inputs and their fallback expressions.

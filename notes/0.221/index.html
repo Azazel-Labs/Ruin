@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ruin 0.221 release notes</title>
+<meta name="description" content="What's new in Ruin 0.221, in pictures: eighteen new places, your class on the page, a frame debugger, solid buttons, and what to change in your code.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Ruin 0.221 release notes">
+<meta property="og:description" content="What's new in Ruin 0.221, in pictures: eighteen new places, your class on the page, a frame debugger, solid buttons, and what to change in your code.">
+<meta property="og:url" content="https://azazel-labs.github.io/Ruin/notes/0.221/">
+<meta property="og:image" content="https://azazel-labs.github.io/Ruin/notes/0.221/media/deck.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../../press/icon/favicon.ico">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* A poster on top, then one feature after another, each led by a moving picture of it: the picture says what, the words
+   say how to turn it on. Same cream, ink and tomato as Ruin's press kit. */
+:root {
+  color-scheme: light;
+  --ground: #f3ede2; --sheet: #fffaf2; --ink: #141414; --quiet: #5f584d; --tomato: #ff4f2b; --deep: #c4310f; --line: #d9cfbc;
+  --face: Inter, system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 500 17px/1.55 var(--face); }
+h1, h2, h3, p, ul, figure, pre { margin: 0; }
+a { color: inherit; text-decoration-color: var(--tomato); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+a:hover { background: #ffc531; }
+:focus-visible { outline: 3px solid #2348ff; outline-offset: 3px; }
+code { font: 500 .88em/1.5 var(--mono); }
+p code, li code { background: #e6ddcc; padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+
+.poster { background: #0c0f12; color: #f3ede2; }
+.poster .clip { border-radius: 0; max-width: 1600px; margin: 0 auto; }
+.poster video { max-height: 72vh; object-fit: cover; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+.top { padding-top: 34px; padding-bottom: 8px; display: grid; gap: 18px; }
+.top .when { color: var(--quiet); font-weight: 600; }
+h1 { font-size: clamp(52px, 13vw, 128px); line-height: .92; font-weight: 900; letter-spacing: -.055em; }
+h1 i { font-style: normal; color: var(--tomato); }
+.lede { font-size: clamp(19px, 2.4vw, 23px); line-height: 1.45; max-width: 36em; }
+.in { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.in a { display: block; padding: 9px 14px; border: 2px solid var(--ink); border-radius: 12px; text-decoration: none; font-weight: 700; font-size: 15px; background: var(--sheet); }
+
+.feature { padding-top: 72px; display: grid; gap: 20px; }
+.feature > * { min-width: 0; }
+h2 { font-size: clamp(30px, 5.4vw, 48px); line-height: 1.06; font-weight: 900; letter-spacing: -.035em; text-wrap: balance; max-width: 20em; }
+h2 b { color: var(--deep); font-weight: inherit; }
+h3 { font-size: 19px; line-height: 1.3; font-weight: 800; letter-spacing: -.01em; }
+.feature > p, .say p { max-width: 62ch; }
+.say { display: grid; gap: 16px; align-content: start; }
+.not { color: var(--quiet); font-size: 15.5px; }
+.go { display: flex; flex-wrap: wrap; gap: 6px 22px; font-weight: 700; }
+
+.clip { position: relative; border-radius: 16px; overflow: hidden; background: #0c0f12; }
+.clip video, .clip img { display: block; width: 100%; height: auto; }
+.clip button { position: absolute; right: 8px; bottom: 8px; width: 40px; height: 40px; border: 0; border-radius: 50%; padding: 0;
+  background: #0009; color: #fff; display: grid; place-items: center; cursor: pointer; }
+.clip button svg { width: 16px; height: 16px; fill: currentColor; }
+.clip button .play, .clip.still button .pause { display: none; }
+.clip.still button .play { display: block; }
+figcaption { font-size: 15.5px; color: var(--quiet); padding-top: 10px; }
+figcaption a { color: var(--ink); font-weight: 700; }
+
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 20px; }
+.beside { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; align-items: center; }
+.shelf { display: grid; grid-template-columns: 454fr 270fr 880fr; gap: 20px; align-items: end; }
+.shelf .round .clip { border-radius: 50%; }
+.shelf .round button { right: 50%; margin-right: -20px; }
+
+pre { background: #141414; color: #f3ede2; padding: 18px 20px; border-radius: 16px; overflow-x: auto; font: 500 14.5px/1.6 var(--mono); }
+pre em { font-style: normal; color: #ff8a6d; }
+pre s { text-decoration: none; color: #a29a8c; }
+
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 14px 14px 14px 0; border-top: 1px solid var(--line); vertical-align: top; }
+thead th { border-top: 0; color: var(--quiet); font-size: 14px; font-weight: 600; padding-bottom: 8px; }
+tbody th { font-weight: 600; width: 46%; }
+td:last-child { font-weight: 800; padding-right: 0; }
+
+.short { padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 36px; }
+.short p { font-size: 16px; }
+.care { margin-top: 80px; background: var(--ink); color: var(--ground); padding: 56px 0 64px; }
+.care h2 { margin-bottom: 14px; }
+.care .short { margin-top: 32px; }
+.care code { background: #333; padding: 1px 5px; border-radius: 5px; }
+.care a:hover { color: var(--ink); }
+.care h3 { color: #ff8a6d; margin-bottom: 4px; }
+footer { padding: 40px 0 64px; }
+footer .wrap { display: grid; gap: 16px; }
+footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
+
+@media (max-width: 760px) {
+  .feature { padding-top: 60px; gap: 16px; }
+  .two, .short { grid-template-columns: minmax(0, 1fr); }
+  .beside { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .shelf { grid-template-columns: 454fr 270fr; align-items: center; }
+  .shelf .wide { grid-column: 1 / -1; }
+  pre { font-size: 13px; padding: 16px; }
+  th, td { padding-right: 10px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+.state { font-size: 15.5px; padding-left: 14px; border-left: 4px solid var(--line); color: var(--quiet); }
+.state b { color: var(--deep); }
+.state.ok b { color: #2f6b2a; }
+.tape video { display: block; width: 100%; height: auto; border-radius: 16px; background: #1b1b1b; }
+.care.first { margin-top: 56px; }
+.care pre { background: #000; }
+.wall { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 16px; }
+.wall .clip { aspect-ratio: 4 / 3; background: #0c0f12; }
+.wall .clip video { height: 100%; object-fit: contain; }
+.wall .clip button { width: 34px; height: 34px; }
+.wall figcaption { padding-top: 8px; line-height: 1.35; }
+.wall figcaption b { color: var(--ink); display: block; }
+.tall { grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); }
+@media (max-width: 760px) { .tall { grid-template-columns: minmax(0, 1fr); } .tall figure { max-width: 330px; } .wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; } }
+.code h3 { margin-bottom: 10px; }
+.clip.up button { top: 8px; bottom: auto; }
+pre, code { font-variant-ligatures: none; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.three .clip { margin-bottom: 12px; }
+@media (max-width: 760px) { .three { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
+.three img { display: block; width: 100%; height: auto; border-radius: 18px; margin-bottom: 12px; }
+.sub { margin: 48px 0 16px; font-size: 26px; font-weight: 800; letter-spacing: -0.03em; }
+.diff { margin: 26px 0; white-space: pre-wrap; overflow-wrap: anywhere; } .diff s { text-decoration: none; opacity: .85; }
+.speed { margin: 24px 0 14px; }
+.speed th, .speed td { padding: 10px 10px 10px 0; }
+.speed td { text-align: right; } .speed td:last-child { padding-right: 0; }
+.speed th { width: 38%; }
+.speed thead td { border-top: 0; color: var(--quiet); font-size: 14px; font-weight: 600; }
+.speed .slow td:last-child { color: var(--deep); }
+.under { font-size: 15.5px; color: var(--quiet); }
+#fast details { margin: 22px 0; } #fast summary { cursor: pointer; font-weight: 700; }
+@media (max-width: 760px) { .speed th, .speed td { font-size: 14px; padding-right: 6px; } .speed th { width: 34%; } .speed thead th, .speed thead td { font-size: 12px; } }
+.film { margin-top: 28px; }
+.code .under { margin-top: 12px; }
+/* On a phone a section's heading comes before its film, or the film reads as the last section's. */
+@media (max-width: 760px) { #places .say { display: contents; } #places h2 { order: -1; } #places .state { order: 3; } }
+@media (max-width: 420px) { main pre { font-size: 12px; padding: 14px; } }
+.watch { margin-top: 26px; font-size: 22px; }
+.film-card { position: relative; display: block; border-radius: 16px; overflow: hidden; background: #0c0f12; }
+.film-card img, video.film-card { display: block; width: 100%; height: auto; }
+.film-card .press { position: absolute; inset: 0; margin: auto; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: #ff5230; }
+.film-card .press svg { width: 32px; height: 32px; fill: #fff; }
+.film-card:hover .press { background: #e23c1b; }
+.film-card:focus-visible { outline: 3px solid #ff5230; outline-offset: 3px; }
+.also-film { margin: 8px 0 26px; }
+.names { margin-top: 36px; padding-top: 28px; border-top: 1px solid #444; display: grid; gap: 14px; }
+.names h3 { font-size: 22px; }
+.names p { max-width: 62ch; }
+.under { max-width: 62ch; margin-top: 12px; }
+.names h3 code { white-space: nowrap; } .names pre { margin: 0; }
+.aside { background: var(--sheet); border-radius: 16px; padding: 20px 22px; margin: 6px 0 14px; }
+.aside p, .aside li { max-width: 66ch; font-size: 16px; }
+.aside ul { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+.aside h3 { margin-bottom: 6px; }
+.aside code { white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<div class="poster">
+  <div class="clip"><video src="media/deck.mp4" poster="media/deck.jpg" width="1280" height="720" muted loop playsinline preload="metadata" aria-label="A toy tape deck with thick plastic keys and a stack of cassettes. A tape goes in, a key is pressed, and the page it is made from turns into curves, triangles and solid keys"></video></div>
+</div>
+
+<header class="wrap top">
+  <p class="when">Released December 29, 2026</p>
+  <h1>Ruin 0.221<i>.</i></h1>
+  <p class="lede">This is a big one. Every key on that tape deck is a button on a page of HTML and CSS, and now a page can be solid things in your game like that. It can also read your own class by name, and Ruin runs in eighteen new places.</p>
+  <ul class="in" aria-label="On this page">
+    <li><a href="#change">What to change first</a></li>
+    <li><a href="#places">Eighteen places</a></li>
+    <li><a href="#class">Your class on the page</a></li>
+    <li><a href="#own">Your own way to write it</a></li>
+    <li><a href="#debugger">Watch a frame draw</a></li>
+    <li><a href="#solid">Solid letters and buttons</a></li>
+    <li><a href="#motion">Motion without code</a></li>
+    <li><a href="#type">Drop caps and type</a></li>
+    <li><a href="#unseen">Draw what can't be seen</a></li>
+    <li><a href="#three">Handles for a level editor</a></li>
+    <li><a href="#everybody">For every player</a></li>
+    <li><a href="#sharp">Sharp while it zooms</a></li>
+    <li><a href="#fast">Fast again</a></li>
+    <li><a href="#also">Also new</a></li>
+  </ul>
+</header>
+
+<section class="care first" id="change">
+  <div class="wrap">
+    <h2>First, what to change in your code</h2>
+    <p>Many names changed to say what they do, and types can now grow later without breaking your code.
+      A command makes the changes it's sure of, and your compiler finds most of the rest.</p>
+    <pre class="diff">$ ruin upgrade
+
+panel.css:2
+<s>  - :root { -ruin-bend: y 50deg }</s>
+<em>  + :root { -ruin-host-bend: y 50deg }</em>
+
+hud.css:601
+<s>  - .row input[type="range"]:focus ruin-thumb { …</s>
+<em>  + .row input[type="range"]:focus::-ruin-slider-thumb { …</em>
+
+classes.c:15
+<s>  - assert(ruin_document_set_class_id(…) == RUIN_OK);</s>
+<em>  + assert(ruin_document_set_class_id(…) != RUIN_CHANGE_FAILED);</em>
+
+13 changes in 3 files, and 5 places left for you.
+Nothing is written yet.</pre>
+    <p>That's three of our own files from 0.220, cut a little to fit. <code>ruin upgrade --write</code> makes the changes, and what it leaves to you it lists, with
+      the file and the line. It can't read Blueprints.</p>
+    <ul class="short">
+      <li><h3>C: look for <code>== RUIN_OK</code></h3><p>On calls that set something it still compiles, and now means that the call failed. <code>ruin upgrade</code> turns it into <code>!= RUIN_CHANGE_FAILED</code>. Your compiler doesn't catch this one, so check it yourself.</p></li>
+      <li><h3>C: text goes in as one thing</h3><p><code>"3 left", 6</code> becomes <code>RUIN_STR("3 left")</code>. In C++, pass the string itself.</p></li>
+      <li><h3>C and C#: <code>near</code> and <code>far</code></h3><p>In <code>RuinCamera</code> and <code>RuinWorldView</code>, <code>near</code> is <code>near_plane</code>. In <code>RuinVoxelHit3d</code>, <code>far</code> is <code>distance</code>. The old names clashed with Windows' own headers. Your compiler finds each one.</p></li>
+      <li><h3>Rust: setters answer with <code>Change</code></h3><p>Changed, unchanged or failed. Add <code>.changed()</code> where you used the bool, and <code>.result()?</code> where you used the error.</p></li>
+      <li><h3>Rust: names in place of bools</h3><p><code>focus_next(user, true)</code> is <code>focus_next(user, Toward::Previous)</code>.</p></li>
+      <li><h3>Rust: a <code>_</code> in your matches</h3><p>On <code>Decl</code>, <code>PseudoElement</code> and others that grow with CSS.</p></li>
+      <li><h3>3D calls say so</h3><p><code>set_camera</code> is <code>set_camera3d</code>, and the rest follow. A bend is a <code>Bend::Y(40.0)</code> where it was a number.</p></li>
+      <li><h3>Unity, Unreal, Godot</h3><p>Nearly all old calls still work, with a warning that says what to write. In a Blueprint, set the new pins again: a checkbox doesn't carry over.</p></li>
+      <li><h3>Your own web build: ask for the inspector</h3><p>A release build of <code>ruin-web</code> with <code>--no-default-features</code> leaves out the inspector and the perf overlay. Add <code>--features inspector</code> to keep them. Debug builds still have both.</p></li>
+      <li><h3>Pages: three things to know</h3><p>An address in a linked style sheet starts from that sheet, not from the page. And <code>-ruin-bend</code> is <code>-ruin-host-bend</code>; the old name still works for now. The parts of sliders, checkboxes and pickers have new names too, such as <code>::checkmark</code>.</p></li>
+    </ul>
+    <div class="names" id="names">
+      <h3>Why some names start with <code>-ruin-</code></h3>
+      <p>You can lay out an element's children with code of your own, and name that layout in CSS. The name has changed:</p>
+      <pre class="diff">.wheel {
+<s>-  display: layout(radial);</s>
+<em>+  display: -ruin-layout(radial);</em>
+}</pre>
+      <p>The idea is from a proposed standard, the <a href="https://www.w3.org/TR/css-layout-api-1/">CSS Layout API</a>. It has been a W3C working draft since April 2018, and no
+        browser has it on by default. In Ruin, the layout is Rust or C in your app, where a browser would run a script.</p>
+      <p><b>Our rule:</b> where browsers have a feature, Ruin uses the standard name. Where it's only proposed, Ruin uses the proposal's name with
+        <code>-ruin-</code> in front. When browsers ship it, Ruin takes the plain name, and <code>ruin upgrade</code> drops the prefix for you.</p>
+      <p><code>::-ruin-slider-thumb</code> above is one of these too, from a W3C working draft on <a href="https://www.w3.org/TR/css-forms-1/">styling form controls</a>.
+        <code>-ruin-host-bend</code> is ours alone. The <a href="https://azazel-labs.github.io/Ruin/conform/#additions">full list</a> has every name, with its closest proposal if there is one.</p>
+    </div>
+  </div>
+</section>
+
+<main class="wrap">
+
+<section class="feature beside tall" id="places">
+  <figure class="tape"><video src="media/xylophone.mp4" poster="media/xylophone.jpg" width="768" height="1188" controls playsinline preload="metadata" aria-label="A toy xylophone on a Nintendo DS. Notes are tapped into a grid on the lower screen and the bars on the upper one play them"></video>
+    <figcaption>On a Nintendo DS, in an emulator. Turn the sound on: the white ring is the stylus.</figcaption></figure>
+  <div class="say">
+    <h2><b>New:</b> eighteen new places</h2>
+    <p>Yep, that's HTML and CSS on a Nintendo DS. You tap a tune into the lower screen with the stylus, and the xylophone on the top one plays it.</p>
+    <p>None of the eighteen has run on the real thing yet, only in emulators, simulators and virtual devices. If you own one of
+      these, we'd love to hear how it goes.</p>
+  </div>
+</section>
+
+<section class="feature" id="wall">
+  <div class="wall">
+    <figure><div class="clip"><video src="media/3ds.mp4" poster="media/3ds.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A game inventory over two screens"></video></div><figcaption><b>Nintendo 3DS</b> a game's satchel, on both screens</figcaption></figure>
+    <figure><div class="clip"><video src="media/vita.mp4" poster="media/vita.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A row of postcards of places to sail to"></video></div><figcaption><b>PS Vita</b> postcards to swipe through</figcaption></figure>
+    <figure><div class="clip"><video src="media/psp.mp4" poster="media/psp.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A market with food, gear and charms"></video></div><figcaption><b>PSP</b> a night market</figcaption></figure>
+    <figure><div class="clip"><video src="media/pocket.mp4" poster="media/pocket.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A pixel game menu beside a lighthouse"></video></div><figcaption><b>Analogue Pocket</b> a game's menu</figcaption></figure>
+    <figure><div class="clip"><video src="media/handheld.mp4" poster="media/handheld.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A launcher showing Snake, then a number puzzle"></video></div><figcaption><b>Linux handhelds</b> a launcher with five small games</figcaption></figure>
+    <figure><div class="clip"><video src="media/tv.mp4" poster="media/tv.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A cinema app with rows of films"></video></div><figcaption><b>Android TV and Google TV</b> what's on, from the couch</figcaption></figure>
+    <figure><div class="clip"><video src="media/ereader.mp4" poster="media/ereader.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A shelf of four books, then pages of text in black and white"></video></div><figcaption><b>reMarkable and Kobo</b> a book, turned page by page</figcaption></figure>
+    <figure><div class="clip"><video src="media/glasses.mp4" poster="media/glasses.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="Constellations in thin lines on black"></video></div><figcaption><b>Meta Ray-Ban Display</b> a guide to the stars</figcaption></figure>
+    <figure><div class="clip"><video src="media/g2.mp4" poster="media/g2.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="The same constellations in green"></video></div><figcaption><b>Even Realities G2</b> the same page, in green</figcaption></figure>
+    <figure><div class="clip"><video src="media/flipper.mp4" poster="media/flipper.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="Five dice in black on orange"></video></div><figcaption><b>Flipper Zero</b> a dice game</figcaption></figure>
+    <figure><div class="clip"><video src="media/ti89.mp4" poster="media/ti89.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A periodic table on a calculator screen"></video></div><figcaption><b>TI-89</b> the periodic table, from 1998</figcaption></figure>
+    <figure><div class="clip"><video src="media/numworks.mp4" poster="media/numworks.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="Marks for homework, quizzes and a midterm, and what an A takes on the final"></video></div><figcaption><b>NumWorks</b> the grade you need on the final</figcaption></figure>
+    <figure><div class="clip"><video src="media/pico.mp4" poster="media/pico.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A cup of oolong and a countdown"></video></div><figcaption><b>Raspberry Pi Pico</b> a tea timer</figcaption></figure>
+    <figure><div class="clip"><video src="media/streamdeck.mp4" poster="media/streamdeck.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="Fifteen keys for going live"></video></div><figcaption><b>Stream Deck</b> one page behind fifteen keys</figcaption></figure>
+    <figure><div class="clip"><video src="media/harmony.mp4" poster="media/harmony.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A shopping list on a phone"></video></div><figcaption><b>HarmonyOS</b> a shopping list</figcaption></figure>
+    <figure><div class="clip"><video src="media/linux-phone.mp4" poster="media/linux-phone.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A garden diary on two phones"></video></div><figcaption><b>Linux phones</b> a garden's diary, on Phosh and Plasma</figcaption></figure>
+    <figure><div class="clip"><video src="media/cloud-phone.mp4" poster="media/cloud-phone.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A market till with nine goods"></video></div><figcaption><b>Cloud Phone</b> a till for a market stall</figcaption></figure>
+  </div>
+  <p class="not">The Kobo half of the e-reader app has only been compiled, as Kobo has no emulator. The Cloud Phone sample has run in Chrome set up like the phone.</p>
+</section>
+
+<section class="feature" id="class">
+  <h2><b>New:</b> name it in your class, use it on the page</h2>
+  <figure><div class="clip up"><video src="media/wickfall.mp4" poster="media/wickfall.jpg" width="1280" height="804" muted loop playsinline preload="none" aria-label="A game's settings menu. The field of view slider widens the scene behind it, then the HUD size slider makes the ammo counter at the lower right grow"></video></div>
+    <figcaption>Wickfall, a small game made in Lumina, a C++ engine. Watch the HUD size slider: the ammo at the lower right grows with it.</figcaption></figure>
+  <div class="two code">
+    <div><h3>The game's class, in C++</h3>
+<pre>PROPERTY()
+float <em>HudSize</em> = 100.0f;
+
+FUNCTION()
+void <em>CloseSettings</em>();</pre></div>
+    <div><h3>The menu, in HTML</h3>
+<pre>&lt;input type="range"
+  data-value="<em>hud_size</em>"&gt;
+&lt;b&gt;{{round(<em>hud_size</em>)}}%&lt;/b&gt;
+
+&lt;button data-on-activated=
+  "<em>close_settings()</em>"&gt;Back&lt;/button&gt;</pre></div>
+  </div>
+  <p>The HUD is a second page of the same class, and takes the size of its text from <code>hud_size</code> too. A page finds what it shows and what it calls in your class by name, so there's nothing to
+    register and nothing to call when a value changes. Get a name wrong, and a warning says which one you may have meant.</p>
+  <p>Capitals and underscores don't count: <code>close_settings()</code> and <code>CloseSettings()</code> are both your
+    <code>CloseSettings</code>. So write names the way you like, in Unity, Unreal, Godot, Bevy and plain Rust too.</p>
+</section>
+<section class="feature" id="own">
+  <h2><b>New:</b> invent your own way to write Ruin</h2>
+  <p>You can write pages in a format of your own, such as HTML inside Lua, or an outline with no tags.</p>
+  <div class="two code">
+    <div><h3>Lua with HTML in it</h3>
+<pre>for i, item in ipairs(game.shop) do
+  rows[i] = <em>&lt;li key={item.name}&gt;
+    {item.name}
+    &lt;button onclick={</em>function()
+        game:buy(item) end<em>}&gt;
+      {item.price} g
+    &lt;/button&gt;
+  &lt;/li&gt;</em>
+end</pre></div>
+    <div><h3>An outline, with no tags</h3>
+<pre><em>nav.menu</em>
+  <em>button</em> Play
+  <em>button.quiet</em> Quit</pre>
+      <p class="under">The guide makes this one in thirty lines of Rust.</p></div>
+  </div>
+  <div class="beside tall film">
+    <figure><div class="clip up"><video src="media/luax.mp4" poster="media/luax.jpg" width="1120" height="1416" muted loop playsinline preload="none" aria-label="A Lua file with HTML in it, and the shop it draws. A rope is bought, then two lines of the file are edited and the shop follows at once"></video></div>
+      <figcaption>The Lua file, and the shop it draws. It's edited while the shop is open, and nothing starts over.</figcaption></figure>
+    <div class="say">
+      <p>Neither is built into Ruin. The Lua one is a sample: two Lua files that anyone could have written, over the C API. Copy it for the
+        language your game already uses, or make one up.</p>
+      <p>Your code says the whole page each time, and Ruin changes only what's different. So a field keeps its text and its focus, and
+        animations carry on. Misspell something, and the warning names the line in your own file.</p>
+      <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.221.0/docs/front-ends.md">A way of your own to write Ruin</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="feature" id="debugger">
+  <h2><b>New:</b> watch a frame draw itself</h2>
+  <div class="three">
+    <div><div class="clip up"><video src="media/watch.mp4" poster="media/watch.jpg" width="870" height="1010" muted loop playsinline preload="none" aria-label="A store page is painted step by step, each step with its cost and its line of CSS"></video></div><h3>Watch it draw</h3><p>It plays a frame step by step and says what each one costs, down to the line of CSS.</p></div>
+    <div><div class="clip"><video src="media/apart.mp4" poster="media/apart.jpg" width="870" height="596" muted loop playsinline preload="none" aria-label="The layers of the store page stand apart in 3D and turn, then are colored by what they cost"></video></div><h3>Take it apart</h3><p>The page's layers stand up in 3D, to turn and pull apart, in their colors or by what they cost.</p></div>
+    <div><div class="clip"><video src="media/fix.mp4" poster="media/fix.jpg" width="870" height="1016" muted loop playsinline preload="none" aria-label="A chart of frames with one tall bar, and below it what to change"></video></div><h3>Record to fix</h3><p>It records while you play, names the slowest moment and what to change, and tries the change on the page.</p></div>
+  </div>
+  <p>So the next time a frame is slow, you can go and see why. It's all in the inspector, under Draw. Save a recording and open it on another machine, and its frames can be watched there
+    too.</p>
+</section>
+
+<section class="feature" id="solid">
+  <h2><b>New:</b> solid letters and buttons</h2>
+  <figure><div class="clip"><video src="media/fireflies.mp4" poster="media/fireflies.jpg" width="960" height="540" muted loop playsinline preload="none" aria-label="Fireflies over a lake gather into a glowing menu"></video></div>
+    <figcaption>In Unreal. The menu is a page, and each of 40,000 fireflies has a place on one of its letters.</figcaption></figure>
+  <p>A page tells you its shapes: every letter, box and border, where it is right now and the curves around it. Make them solid with
+    one call, as on the tape deck at the top, or give them to particles as here. It's in Rust, C, C#, Unity and Unreal, and Lua;
+    Godot gets the curves.</p>
+  <h3 class="watch">Watch them whole, with sound</h3>
+  <div class="two">
+    <figure><a class="film-card" href="https://azazel-labs.github.io/Ruin/fireflies/" data-film="https://azazel-labs.github.io/Ruin/fireflies/le-firefly-making-of.mp4"><img src="media/film-fireflies.jpg" width="1280" height="720" loading="lazy" alt="A night meadow. Fireflies spell Le' Firefly, a game about the dark, and its menu: Begin, Continue, Settings, Leave"><span class="press"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z"/></svg></span></a>
+      <figcaption><b>How the fireflies do it</b> 3 minutes 18, narrated, and made inside Unreal. <a href="https://azazel-labs.github.io/Ruin/fireflies/">The film's own page</a></figcaption></figure>
+    <figure class="tape"><video src="media/deck-film.mp4" poster="media/deck-film.jpg" width="1280" height="720" controls playsinline preload="none" aria-label="The tape deck used as a game's save menu. Tapes go in and out, a new game is named on a label maker, a key is taken apart, and its CSS is edited until the keys are round and teal"></video>
+      <figcaption><b>The tape deck, start to end</b> 58 seconds, with its clicks and clunks. Near the end the CSS of its keys is changed, and they change shape.</figcaption></figure>
+  </div>
+</section>
+<section class="feature" id="motion">
+  <h2><b>New:</b> things move without code</h2>
+  <figure><div class="clip"><video src="media/market.mp4" poster="media/market.jpg" width="1280" height="676" muted loop playsinline preload="none" aria-label="Six fruit cards glide into order by price, one opens wider, and the ones that aren't ripe leave and come back"></video></div>
+    <figcaption>Sorted by price, opened, and only what's ripe. It's all CSS, with <code>order</code> and <code>:has()</code>.</figcaption></figure>
+<pre>.card {
+  transition: <em>-ruin-move .45s</em>;
+}</pre>
+  <p>With that line, a card glides to wherever the page puts it next, whatever the reason: a sort, a filter, a neighbor that grew. What you
+    take away can fade out first, and one screen can grow into the next with a view transition.</p>
+  <aside class="aside">
+    <h3>Isn't there a standard for this?</h3>
+    <p>We found none that does it with one line of CSS and no script, so <code>-ruin-move</code> is our own name.</p>
+    <ul>
+      <li><b>The nearest is <a href="https://drafts.csswg.org/css-view-transitions/">view transitions</a>.</b> Within a page, a script starts each one, and the browser animates
+        between pictures of before and after. Ruin has them too. Chrome 147 can also run them on <a href="https://developer.chrome.com/blog/element-scoped-view-transitions">one part of a page</a>.</li>
+      <li><b>The closest idea is <a href="https://github.com/w3c/csswg-drafts/issues/5524">an open request</a></b> from 2020, for animations that run when something moves.</li>
+      <li><b>On the web, a JavaScript library can do it,</b> such as Motion with its <a href="https://motion.dev/docs/react-layout-animations"><code>layout</code></a> setting.</li>
+    </ul>
+  </aside>
+  <div class="two">
+    <figure><div class="clip"><video src="media/season.mp4" poster="media/season.jpg" width="1350" height="840" muted loop playsinline preload="none" aria-label="A season page: news slides by at a press of an arrow, tabs change what is shown, and a strip of rewards scrolls"></video></div>
+      <figcaption>Carousels, dots, arrows and tabs, all from CSS. They work by mouse, touch, keys and gamepad.</figcaption></figure>
+    <figure><div class="clip"><video src="media/reward.mp4" poster="media/reward.jpg" width="1064" height="1050" muted loop playsinline preload="none" aria-label="A reward screen: coins fly out of a button, cards lift under the pointer, details unfold and a power cools down"></video></div>
+      <figcaption>A click starts the coins, a pointer lifts the cards, and a press starts a cooldown. No code here either.</figcaption></figure>
+  </div>
+</section>
+<section class="feature" id="type">
+  <h2><b>New:</b> drop caps, and text that goes around things</h2>
+  <div class="clip"><video src="media/peach.mp4" poster="media/peach.jpg" width="1280" height="1000" muted loop playsinline preload="none" aria-label="A magazine page with a large orange first letter. A peach rolls across the page, and the lines of text make way for it"></video></div>
+<pre>p<em>::first-letter</em> {
+  float: left; font-size: 112px;
+}
+.peach {
+  float: right;
+  <em>shape-outside: circle() border-box</em>;
+}</pre>
+  <p>Text can go around a circle, any path, or what a picture shows. Variable fonts have all their axes, emoji take your colors, and
+    vertical Japanese and Chinese use the font's own forms.</p>
+  <div class="clip"><video src="media/corners.mp4" poster="media/corners.jpg" width="1280" height="840" muted loop playsinline preload="none" aria-label="Six colored tiles go from round corners to squircle, bevel, scoop, notch and superellipse, and one has a different shape in each corner"></video></div>
+  <p>And corners don't have to be round. <code>corner-shape</code> cuts them, and the border, the shadow and what's inside follow the
+    cut.</p>
+</section>
+<section class="feature" id="unseen">
+  <h2><b>New:</b> draw what can't be seen</h2>
+  <figure><div class="clip"><video src="media/visual.mp4" poster="media/visual.jpg" width="1184" height="1536" muted loop playsinline preload="none" aria-label="Six small 3D views: a guard's sight sweeping over people, hills with water, a field of arrows, a bouncing ball's path, a heat map with a probe, and wind flowing round a pillar"></video></div>
+    <figcaption>Six of the twenty-eight views in the Visualizers sample. Every one of them can be turned.</figcaption></figure>
+  <p>What a guard sees, where the wind goes, how hot the wall is, where most players fall. One or two calls each draw them in a 3D view, with
+    a key in the same colors.</p>
+  <p>There are also light cones, camera frustums, joint limits, skeletons, contacts, ray casts, land from a height map, and any mesh as wires
+    for colliders. There are curves through your points, smooth enough for a camera to ride, and a throw's path and a spring. They're all in Rust, C and C#.</p>
+</section>
+<section class="feature" id="three">
+  <h2><b>New:</b> handles for your own level editor</h2>
+  <figure><div class="clip"><video src="media/editor.mp4" poster="media/editor.jpg" width="1200" height="1038" muted loop playsinline preload="none" aria-label="A level editor. A crate is moved along an arrow, turned by a ring and made bigger, two of these are undone, and then the camera turns"></video></div>
+    <figcaption>The level editor sample. The bar and the numbers are HTML and CSS.</figcaption></figure>
+  <p>Making a level editor? You don't have to write the handles yourself any more. One call gives you move, turn and scale, with snapping, and
+    it tells you when a drag ends, for undo. There are handles
+    for lights, cameras, splines and joints too, and a camera to look round with. The camera can be flat too, for top and side views.</p>
+  <p>In Unity and Unreal, 3D views are now drawn by the graphics card.</p>
+  <p>A panel in your world can bend three ways, and the pointer still finds what's under it:</p>
+  <div class="three">
+    <figure><img src="media/bend-y.jpg" width="960" height="691" loading="lazy" alt="A shop panel behind a post, with its left and right sides bent toward the reader"><figcaption><code>y 50deg</code></figcaption></figure>
+    <figure><img src="media/bend-x.jpg" width="960" height="691" loading="lazy" alt="The same panel with its top and bottom bent toward the reader"><figcaption><code>x 50deg</code></figcaption></figure>
+    <figure><img src="media/bend-dome.jpg" width="960" height="691" loading="lazy" alt="The same panel as part of the inside of a ball"><figcaption><code>dome 70deg</code></figcaption></figure>
+  </div>
+<pre>.shop { <em>-ruin-host-bend: dome 70deg</em> }</pre>
+  <p class="under">This one is ours alone. An open request for CSS, <a href="https://github.com/w3c/csswg-drafts/issues/6293">bend()</a>, is about bending single elements. Ours
+    bends the whole panel in your world.</p>
+</section>
+<section class="feature" id="everybody">
+  <h2><b>New:</b> every player's own settings</h2>
+  <figure><div class="clip"><video src="media/ferry.mp4" poster="media/ferry.jpg" width="1280" height="972" muted loop playsinline preload="none" aria-label="A game's main menu with a boat on moving waves. The waves stop, then the text grows, then the colors turn to black and white, as three settings are switched on"></video></div>
+    <figcaption>One menu. The switches on top stand for what a player set in their system.</figcaption></figure>
+<pre>@media (<em>prefers-reduced-motion: reduce</em>) {
+  .wave, .boat { animation: none }
+}</pre>
+  <p>Pages in Unreal, Unity, Godot, Bevy and the browser now hear what each player set in their system: less motion, more contrast, larger
+    text and their accent color. Your page says what to do about it, in CSS.</p>
+  <h3 class="sub">And what a screen reader needs</h3>
+  <figure><div class="clip up"><video src="media/reader.mp4" poster="media/reader.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A settings page in Unity. Each control is outlined in turn, and under the page is what Unity is told about it: its name, what it is, and its value"></video></div>
+    <figcaption>A page in Unity, and what Ruin tells Unity's screen reader support about each control. No screen reader is running in this film: it presses the buttons through the same support a reader uses.</figcaption></figure>
+  <p>Ruin now gives a page's names, roles and values to Unreal, Unity, Godot, Bevy and the browser, as it does in its own window. You need at least Unity 6000.3, or Godot 4.5, for theirs, and in Unreal it's a setting. An engine of your
+    own can have the same through C.</p>
+  <p>No screen reader reads a game on a console. There, a <code>Narrator</code> gives your game the lines to say in a voice of its own.</p>
+  <p class="not">So far one real screen reader has read these pages: Orca on Linux, in Ruin's window, Chrome, Godot and Bevy. If you use
+    Narrator, NVDA, JAWS, VoiceOver or TalkBack, we'd love to hear how it goes.</p>
+</section>
+<section class="feature" id="sharp">
+  <h2><b>New:</b> text stays sharp while it zooms</h2>
+  <figure><div class="clip"><video src="media/zoom.mp4" poster="media/zoom.jpg" width="960" height="928" muted loop playsinline preload="none" aria-label="The same map zooming in twice. In 0.220 the names go soft, in 0.221 they stay sharp"></video></div>
+    <figcaption>The same map in both versions. Each of its pixels is shown as four, so you can see the edges.</figcaption></figure>
+  <p>Text that's zoomed or turned is sharp from 20 pixels up, where it took 48 before. A label that grows is sharp from its first frame. Still
+    text looks and costs the same.</p>
+</section>
+<section class="feature" id="fast">
+  <h2>Fast again</h2>
+  <p>Ruin grew a lot between 0.180 and 0.220, and got slower as it did. So we went back and fixed most of it: next to 0.220, a page's first
+    frame comes 40% sooner, resizing a window takes 46% less time, and hovering 36% less.</p>
+  <div class="speed"><table>
+    <thead><tr><th>Each frame</th><td>0.180</td><td>0.220</td><td>0.221</td><td>Since 0.220</td></tr></thead>
+    <tbody>
+      <tr><th>The first frame, from nothing</th><td>13,708</td><td>23,085</td><td><b>13,857</b></td><td>−40%</td></tr>
+      <tr><th>Resizing the window</th><td>1,434</td><td>2,477</td><td><b>1,326</b></td><td>−46%</td></tr>
+      <tr><th>Light to dark theme</th><td>1,110</td><td>1,299</td><td><b>1,033</b></td><td>−21%</td></tr>
+      <tr><th>Hovering, 1,000 buttons</th><td>22.0</td><td>22.8</td><td><b>14.7</b></td><td>−36%</td></tr>
+      <tr><th>Scrolling 10,000 rows</th><td>13.4</td><td>19.2</td><td><b>14.2</b></td><td>−26%</td></tr>
+      <tr><th>Scrolling a million rows</th><td>13.0</td><td>18.3</td><td><b>13.5</b></td><td>−26%</td></tr>
+      <tr><th>A feed, a new row each frame</th><td>13.5</td><td>19.2</td><td><b>14.2</b></td><td>−26%</td></tr>
+      <tr><th>1,000 numbers changing</th><td>326</td><td>347</td><td><b>342</b></td><td>−1%</td></tr>
+      <tr><th>100 spinners turning</th><td>38.6</td><td>43.5</td><td><b>40.3</b></td><td>−7%</td></tr>
+    </tbody>
+  </table></div>
+  <p class="under">Millionths of a second for a frame, on the CPU: updating the page and handing the graphics card what changed. The first three rows are a dashboard of
+    1,500 cards. Each number is the middle one of five rounds, with the versions taking turns on one machine at GitHub (<a href="https://github.com/Azazel-Labs/Ruin/actions/runs/52653377749">the run</a>).
+    A difference of 3% or less is too close to call.</p>
+  <p>Next to 0.180, five of the nine still take a little longer, by 4 to 6%: scrolling, a million rows, the feed, the numbers and the
+    spinners.</p>
+  <details><summary>The same in immediate mode, where your code builds the page every frame</summary>
+  <div class="speed"><table>
+    <thead><tr><th>Each frame</th><td>0.180</td><td>0.220</td><td>0.221</td><td>Since 0.220</td></tr></thead>
+    <tbody>
+      <tr><th>The first frame, from nothing</th><td>22,528</td><td>27,854</td><td><b>22,765</b></td><td>−18%</td></tr>
+      <tr><th>Resizing the window</th><td>3,823</td><td>5,347</td><td><b>3,668</b></td><td>−31%</td></tr>
+      <tr><th>Light to dark theme</th><td>10,789</td><td>11,923</td><td><b>9,670</b></td><td>−19%</td></tr>
+      <tr><th>Hovering, 1,000 buttons</th><td>224</td><td>282</td><td><b>211</b></td><td>−25%</td></tr>
+      <tr><th>Scrolling 10,000 rows</th><td>110</td><td>139</td><td><b>114</b></td><td>−18%</td></tr>
+      <tr><th>Scrolling a million rows</th><td>112</td><td>139</td><td><b>115</b></td><td>−18%</td></tr>
+      <tr><th>A feed, a new row each frame</th><td>193</td><td>221</td><td><b>208</b></td><td>−6%</td></tr>
+      <tr><th>1,000 numbers changing</th><td>762</td><td>829</td><td><b>767</b></td><td>−7%</td></tr>
+      <tr><th>100 spinners turning</th><td>39.6</td><td>45.3</td><td><b>40.9</b></td><td>−10%</td></tr>
+      <tr><th>Nothing changing</th><td>536</td><td>512</td><td><b>509</b></td><td>−1%</td></tr>
+    </tbody>
+  </table></div>
+  </details>
+  <p>Also quicker: a very large blur, which used to take seconds on the CPU. Unity and Unreal parse your pages when they package your game, as Godot does, so the
+    player's machine doesn't have to. In a browser without WebGPU, Ruin draws with WebGL 2.</p>
+  <h3 class="sub">Size and memory</h3>
+  <p>A page of 1,500 cards holds 19.6 MB of memory, where 0.220 held 24.7. Small pages hold about 0.1 MB more than they did. The web build is 14 MB before it's
+    compressed, 2% more than in 0.220. The C library grew the most, from 17 to 20 MB on Linux: it has 720 functions now, and it had 517.</p>
+</section>
+
+<section class="feature" id="also">
+  <h2>Also new</h2>
+  <div class="beside also-film">
+    <a class="film-card" href="https://azazel-labs.github.io/Ruin/film/"><img src="media/film-button.jpg" width="1280" height="720" loading="lazy" alt="The secret life of a button. 28:54 minutes, drawn as you watch. A red Play button with eyes and legs"></a>
+    <div class="say"><h3>The film about Ruin, longer and in 17 languages</h3>
+      <p>What happens between your HTML and the screen, told by one button in 29 minutes. Ruin draws it while you watch. It has a new order, new
+        scenes and a new narrator. The voice is English; the words on screen come in all 17.</p>
+      <p class="go"><a href="https://azazel-labs.github.io/Ruin/film/">Watch The secret life of a button</a></p></div>
+  </div>
+  <ul class="short">
+    <li><h3>A plugin for your engine</h3><p>One download each for Unreal, Unity, Godot, Bevy, macroquad and Lumina, with a setup script.</p></li>
+    <li><h3>A C library to ship</h3><p><code>cargo library</code> builds one that opens pages in 7 to 11% less time than <code>cargo build --release</code> gives you, on Windows and Linux. The build takes about a minute longer.</p></li>
+    <li><h3>日本語, 中文, 한국어</h3><p>Type them in a page's fields in Unity, Unreal and Godot, with the system's own input method.</p></li>
+    <li><h3>GIFs play</h3><p>Animated WebPs and PNGs too.</p></li>
+    <li><h3>Find on the page</h3><p>Find text and highlight it, with no element for each piece.</p></li>
+    <li><h3>Long pages</h3><p><code>content-visibility: auto</code> lays out and draws only what's near the view.</p></li>
+    <li><h3>Your own title bar</h3><p><code>window-drag: move</code> is what the window is dragged by.</p></li>
+    <li><h3>Functions in CSS</h3><p><code>@function</code>, <code>if()</code>, <code>random()</code> and <code>@scope</code>.</p></li>
+    <li><h3>Toasts and modals</h3><p>In every way of writing Ruin, C too.</p></li>
+    <li><h3>Closer to the web's standards</h3><p>Of the 21,317 CSS tests that browser makers share and that need no JavaScript, Ruin passes <!--WPT-->12,944<!--/WPT-->. In 0.220 it was 11,467.</p></li>
+  </ul>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="go" style="font-size:17px;color:var(--ink)"><a href="https://github.com/Azazel-Labs/Ruin/releases/tag/v0.221.0">Full changelog</a>
+      <a href="https://azazel-labs.github.io/Ruin/playground/">Try Ruin in your browser</a>
+      <a href="https://github.com/Azazel-Labs/Ruin">Ruin on GitHub</a>
+      <a href="../0.222/">Ruin 0.222's notes</a>
+      <a href="../0.220/">Ruin 0.220's notes</a>
+      <a href="../0.219/">Ruin 0.219's notes</a>
+      <a href="../0.218/">Ruin 0.218's notes</a></p>
+    <p>Everything here is a recording of Ruin or of a game drawing its pages, in emulators where it says so.</p>
+  </div>
+</footer>
+
+<script>
+// Clips play while they're on the screen, and each has a button to stop it. With reduced motion they wait for the button.
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const seen = new IntersectionObserver(list => {
+  for (const { target: v, isIntersecting } of list) {
+    v.near = isIntersecting;
+    if (isIntersecting && !v.held) v.play().catch(() => {}); else v.pause();
+  }
+}, { rootMargin: '80px' });
+for (const v of document.querySelectorAll('.clip video')) {
+  const clip = v.parentElement, b = document.createElement('button');
+  b.type = 'button';
+  b.innerHTML = '<svg class="pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h4v12H3zM9 2h4v12H9z"/></svg><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z"/></svg>';
+  const show = () => { clip.classList.toggle('still', v.paused); b.setAttribute('aria-label', v.paused ? 'Play the clip' : 'Pause the clip'); };
+  const turn = () => { v.held = !v.paused; v.paused ? v.play().catch(() => {}) : v.pause(); };
+  b.onclick = turn; v.onclick = turn;
+  v.onplay = v.onpause = show;
+  v.held = calm;
+  clip.append(b); show(); seen.observe(v);
+}
+</script>
+<script>
+// On the website a film's card plays it in place. Where a page can't load a film from there, the card's link opens the film's own page.
+if (/github\.io$/.test(location.hostname) || location.protocol === 'file:')
+  for (const card of document.querySelectorAll('[data-film]')) card.onclick = e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    const v = Object.assign(document.createElement('video'), { src: card.dataset.film, poster: card.firstElementChild.src, controls: true, playsInline: true, width: 1280, height: 720 });
+    v.setAttribute('aria-label', card.firstElementChild.alt); v.className = 'film-card';
+    card.replaceWith(v); v.focus(); v.play().catch(() => {});
+  };
+</script>
+</body>
+</html>

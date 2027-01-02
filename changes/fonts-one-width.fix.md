@@ -1,0 +1,1 @@
+The `ruin` crate and command are 0.14 MB smaller: the command's Arabic and Hebrew fonts have every weight still, at the normal width alone. A font of your own can have its narrow widths, which `font-width` picks.

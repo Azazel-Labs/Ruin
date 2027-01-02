@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head>
+  <title>Inventory</title>
+  <link rel="components" href="components/inventory.html">
+  <style>
+    body { margin: 0; padding: 24px; font: 16px sans-serif; background: #10141b; color: #f3f6fa }
+    h1 { margin: 0 0 16px; font-size: 24px }
+    inventory-item { margin-bottom: 8px }
+    p { margin: 4px 0 0; color: #abb6c9 }
+  </style>
+</head>
+<body>
+  <h1>Inventory</h1>
+  {{for item in inventory key item.id}}
+    <inventory-item gear="{{item}}" on:equip="{{equip(item.id)}}">
+      <span slot="title">{{item.name}}</span>
+      <p>{{item.description}}</p>
+    </inventory-item>
+  {{/for}}
+</body>
+</html>

@@ -1,0 +1,40 @@
+[package]
+name = "ruin-tv"
+description = "A sample app for a TV, used from the couch with a remote, on Android TV, Google TV and Apple TV"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, as the app builds for TVs only. Its tests run on any computer.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Apple TV's app is a program, and Android's a library.
+[[bin]]
+name = "lamplight"
+path = "src/main.rs"
+
+[dependencies]
+ruin = { path = "../../crates/ruin", default-features = false }
+
+[target.'cfg(target_os = "android")'.dependencies]
+ruin = { path = "../../crates/ruin", default-features = false, features = ["threads", "window", "system-clipboard", "android-native-activity"] }
+# Its `exit` ends the process at once.
+signal-hook = { version = "0.4", default-features = false }
+
+[target.'cfg(target_os = "tvos")'.dependencies]
+ruin = { path = "../../crates/ruin", default-features = false, features = ["threads", "wgpu", "surface"] }
+objc2 = "0.6"
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSRunLoop", "NSSet", "NSString", "NSUserDefaults"] }
+objc2-game-controller = { version = "0.3", default-features = false, features = ["std", "GCController", "GCControllerAxisInput", "GCControllerDirectionPad", "GCControllerElement", "GCDevice", "GCExtendedGamepad", "GCMicroGamepad", "GCPhysicalInputProfile"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CADisplayLink", "CALayer", "CAMetalLayer"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "objc2-quartz-core", "UIApplication", "UIEvent", "UIPress", "UIPressesEvent", "UIResponder", "UIScene", "UISceneOptions", "UISceneSession", "UIScreen", "UIView", "UIViewController", "UIWindow", "UIWindowScene"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

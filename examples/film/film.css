@@ -1,0 +1,133 @@
+/* What the film's scenes share: the poster's palette, the stage, the narration, the wipes between scenes, and the
+   buttons with eyes and feet. Each scene is a page of its own, 1280 by 720, that plays from its first frame. */
+:root {
+  --cream: #f3ede2; --paper: #fffaf2; --ink: #141414; --soft: #6b6458;
+  --tomato: #ff4f2b; --cobalt: #2348ff; --mustard: #ffc531; --mint: #1fc58e; --bare: #d9d2c4;
+  --boing: cubic-bezier(.3, 1.7, .5, 1); --out: cubic-bezier(.2, .8, .3, 1); --in: cubic-bezier(.7, 0, .9, .4);
+}
+html, body { margin: 0; }
+body { position: relative; width: 1280px; height: 720px; overflow: hidden; background: var(--cream); color: var(--ink);
+  font-family: Inter; user-select: none; }
+.stage { position: absolute; inset: 0; overflow: hidden; }
+/* The corner has Ruin's name in it, as a nature channel's would: over everything, and in one place through every wipe. */
+.stage::after { content: ""; position: absolute; right: 30px; bottom: 36px; width: 106px; height: 40px; background: url(bug.svg) 0 0 / 106px 40px no-repeat; opacity: .85; isolation: isolate; z-index: 101; }
+code { font-family: Inter; font-weight: 700; }
+
+/* The narration, as subtitles: each line has its --at and --for. */
+.say { position: absolute; left: 0; right: 0; bottom: 30px; display: flex; justify-content: center; opacity: 0;
+  animation: say var(--for) linear var(--at) both; z-index: 90; }
+.say span { padding: 9px 22px 11px; border-radius: 14px; background: var(--ink); color: var(--cream); font-size: 28px;
+  font-weight: 600; letter-spacing: -0.01em; }
+@keyframes say { 0% { opacity: 0; translate: 0 10px; } 5%, 96% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 0; } }
+
+/* The field notes: what is really going on. */
+.note { position: absolute; left: 44px; top: 38px; padding: 12px 20px 14px 18px; border: 3px solid var(--ink);
+  border-radius: 14px; background: var(--paper); box-shadow: 6px 6px 0 var(--ink); rotate: -2deg; z-index: 80;
+  transform-origin: 0 0; animation: pin .5s var(--boing) var(--at, .4s) both; }
+.note b { display: block; font-size: 30px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.1; }
+.note b i { font-style: normal; color: var(--tomato); }
+.note p { margin: 4px 0 0; font-size: 19px; font-weight: 600; color: var(--soft); line-height: 1.3; }
+/* Which of the seven steps this is: a dot each, those behind it black. */
+.note.on::after { content: ""; display: block; width: 110px; height: 12px; margin: 5px 0 -4px;
+  background: radial-gradient(circle, var(--tomato) 5px, transparent 5.6px) calc((var(--s) - 1) * 16px) 0 / 14px 12px no-repeat,
+    linear-gradient(var(--paper), var(--paper)) calc((var(--s) - 1) * 16px) 0 / 14px 12px no-repeat,
+    radial-gradient(circle, var(--ink) 3.5px, transparent 4.1px) -1px 0 / 16px 12px repeat-x; }
+.note.on i.rest { display: none; }
+@keyframes pin { from { transform: scale(0) rotate(-20deg); } }
+
+/* One scene hands over to the next behind a slanted sheet of the same color. */
+.wipe { position: absolute; left: -300px; top: -20px; width: 1880px; height: 760px; z-index: 100; transform: skewX(-12deg); }
+.wipe.open { animation: open .4s cubic-bezier(.25, .4, .5, 1) both; }
+.wipe.shut { animation: shut .34s cubic-bezier(.5, 0, .75, .6) var(--at) both; }
+@keyframes open { from { translate: 0 0; } to { translate: 1900px 0; } }
+@keyframes shut { from { translate: -1900px 0; } to { translate: 0 0; } }
+
+/* A button. Its feet stand on the bottom of its box. Bare until the style sheet dresses it. */
+.b { position: absolute; width: 150px; height: 104px; }
+.b .body { position: absolute; left: 0; right: 0; bottom: 22px; height: 58px; display: flex; align-items: center;
+  justify-content: center; box-sizing: border-box; border: 2px solid #8a8273; background: var(--bare); color: #4b463d;
+  font-size: 23px; font-weight: 500; }
+.b .eye { position: absolute; bottom: 68px; width: 28px; height: 28px; box-sizing: border-box; border-radius: 50%;
+  border: 3px solid var(--ink); background: #fff; animation: blink 3.1s linear var(--blink, 0s) infinite; }
+.b .eye.l { left: 42px; } .b .eye.r { left: 76px; }
+.b .eye::after { content: ""; position: absolute; left: 6px; top: 6px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--ink); translate: var(--lx, 0px) var(--ly, 0px); }
+@keyframes blink { 0%, 93%, 100% { scale: 1 1; } 96.5% { scale: 1 .08; } }
+.b .leg { position: absolute; bottom: 0; width: 5px; height: 25px; background: var(--ink); transform-origin: 50% 0; }
+.b .leg::after { content: ""; position: absolute; left: -1px; bottom: 0; width: 17px; height: 7px;
+  border-radius: 6px 8px 2px 2px; background: var(--ink); }
+.b .leg.l { left: 46px; } .b .leg.r { left: 96px; }
+.b.walk .leg.l { animation: step .32s ease-in-out infinite alternate; }
+.b.walk .leg.r { animation: step .32s ease-in-out infinite alternate-reverse; }
+@keyframes step { from { rotate: 32deg; } to { rotate: -32deg; } }
+
+.play .body, .play.body { background: var(--tomato); border: 3px solid var(--ink); border-radius: 16px; color: var(--paper);
+  font-weight: 900; box-shadow: 5px 5px 0 var(--ink); }
+.settings .body { background: var(--paper); border: 3px solid var(--ink); border-radius: 16px; color: var(--ink); font-weight: 800; }
+.quit .body { background: var(--cobalt); border: 3px solid var(--ink); border-radius: 16px; color: var(--paper); font-weight: 800; }
+
+/* The way through: seven steps, and the screen at the end. Every step's card has it in the same place. */
+.path { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; }
+.path::before { content: ""; position: absolute; left: 124px; top: 546px; width: 1040px; height: 8px; border-radius: 4px; background: var(--ink); transform-origin: 0 50%; }
+.stop { position: absolute; left: calc(68px + var(--i) * 153px); top: 520px; width: 120px; text-align: center; }
+.stop i { display: block; width: 60px; height: 60px; margin: 0 auto; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 50%; background: var(--paper);
+  font-style: normal; font-size: 30px; line-height: 51px; font-weight: 900; }
+.stop b { display: block; margin-top: 8px; font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+.stop.done i { background: var(--ink); color: var(--cream); }
+.stop.here i { background: var(--tomato); color: var(--paper); animation: here .5s var(--boing) 1.05s both; }
+@keyframes here { from { transform: scale(1); background-color: var(--paper); color: var(--ink); } to { transform: scale(1.25); } }
+.path .screen { position: absolute; left: 1158px; top: 512px; width: 84px; height: 72px; }
+.path .screen path { fill: var(--paper); stroke: var(--ink); stroke-width: 6px; stroke-linejoin: round; stroke-linecap: round; }
+
+/* A step's card: its number, its name, what it works out, and the button on its way there. */
+.titles { position: absolute; left: 0; right: 0; top: 96px; text-align: center; }
+.titles b { display: inline-block; font-size: 128px; line-height: 1; font-weight: 900; letter-spacing: -.055em; animation: pin .5s var(--boing) .3s both; transform-origin: 50% 80%; }
+.titles p { margin: 12px 0 0; font-size: 42px; font-weight: 700; letter-spacing: -.02em; animation: cardline .4s var(--out) .75s both; }
+@keyframes cardline { from { opacity: 0; translate: 0 18px; } }
+.walker { position: absolute; left: 0; top: 0; width: 153px; height: 128px; transform-origin: 50% 100%; animation: onward 2.8s linear both; }
+@keyframes onward { 0%, 21% { translate: var(--from) 382px; scale: 1 1; animation-timing-function: ease-out; } 27% { translate: var(--from) 382px; scale: 1.12 .82; animation-timing-function: cubic-bezier(.2, .6, .5, 1); }
+  34% { translate: calc(var(--from) + 76.5px) 316px; scale: .95 1.08; animation-timing-function: cubic-bezier(.5, 0, .8, .5); } 41% { translate: calc(var(--from) + 153px) 382px; scale: 1 1; } 45% { translate: calc(var(--from) + 153px) 382px; scale: 1.14 .8; } 52%, 100% { translate: calc(var(--from) + 153px) 382px; scale: 1 1; } }
+.walker .b { left: 1.5px; top: 24px; }
+.walker .sheet { position: absolute; left: 50%; bottom: 4px; translate: -50% 0; box-sizing: border-box; padding: 9px 15px 11px; border: 3px solid var(--ink); border-radius: 10px; background: var(--paper); box-shadow: 5px 5px 0 var(--ink); font-size: 21px; font-weight: 800; white-space: nowrap; }
+
+/* The stops inside a step, in a balloon over it. */
+.titles.small { top: 52px; }
+.titles.small b { font-size: 100px; }
+.titles.small p { margin-top: 8px; font-size: 36px; }
+.inside { position: absolute; left: 110px; top: 278px; width: 1060px; height: 212px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 30px; background: var(--paper); box-shadow: 7px 7px 0 var(--ink);
+  transform-origin: 783px 240px; animation: pop-in .45s var(--boing) .7s both; }
+.inside::before { content: ""; position: absolute; left: 102px; top: 143px; width: 848px; height: 6px; border-radius: 3px; background: var(--ink); }
+.inside::after { content: ""; position: absolute; left: 763px; top: 204px; width: 32px; height: 26px; background: var(--ink); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.knot { position: absolute; left: calc(var(--i) * 212px); top: 130px; width: 204px; text-align: center; }
+.knot i { display: block; width: 32px; height: 32px; margin: 0 auto; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 50%; background: var(--paper); }
+.knot b { display: block; margin-top: 3px; font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+.knot.done i { background: var(--ink); }
+.knot.here i { background: var(--tomato); animation: here .4s var(--boing) 1.95s both; }
+.stop.on i { background: var(--tomato); color: var(--paper); transform: scale(1.25); }
+.hopper { position: absolute; left: 0; top: 0; width: 204px; height: 122px; transform-origin: 50% 100%; animation: hopper 2.2s linear both; }
+@keyframes hopper { 0%, 56% { translate: var(--from) 0; scale: 1 1; } 62% { translate: var(--from) 0; scale: 1.12 .82; animation-timing-function: cubic-bezier(.2, .6, .5, 1); }
+  74% { translate: calc((var(--from) + var(--to)) / 2) -20px; scale: .95 1.06; animation-timing-function: cubic-bezier(.5, 0, .8, .5); } 86% { translate: var(--to) 0; scale: 1 1; } 91% { translate: var(--to) 0; scale: 1.14 .8; } 100% { translate: var(--to) 0; scale: 1 1; } }
+.mini-list { position: absolute; left: 66px; bottom: 2px; width: 72px; height: 80px; box-sizing: border-box; padding: 11px 10px; border: 3px solid var(--ink); border-radius: 10px; background: #dcebff; box-shadow: 4px 4px 0 var(--ink); }
+.mini-list u { display: block; height: 8px; margin-bottom: 6px; border-radius: 4px; background: var(--ink); }
+.mini-list u:nth-child(2) { width: 34px; background: var(--tomato); } .mini-list u:nth-child(3) { background: #b9b0a0; } .mini-list u:nth-child(4) { width: 25px; }
+
+/* What comes after: three states, and the ways between them. */
+.state { position: absolute; width: 300px; height: 92px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 46px; background: var(--paper); box-shadow: 6px 6px 0 var(--ink); text-align: center; font-size: 28px; line-height: 80px;
+  font-weight: 900; letter-spacing: -.03em; animation: pop-in .4s var(--boing) var(--at) both; }
+.state.on { background: var(--tomato); color: var(--paper); animation: pop-in .4s var(--boing) var(--at) both, chosen .5s var(--boing) 2.9s forwards; }
+@keyframes chosen { to { transform: scale(1.08); } }
+.ring3 { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; overflow: visible; }
+.ring3 path { fill: none; stroke: var(--ink); stroke-width: 9px; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1.02; animation: along3 .5s linear var(--at) both, seen3 .01s linear var(--at) both; }
+.ring3 .tip { stroke-dasharray: none; animation: seen3 .1s linear var(--at) both; }
+@keyframes along3 { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes seen3 { from { opacity: 0; } to { opacity: 1; } }
+
+/* One pixel, awake: as big as its font size. */
+.cell { position: absolute; width: 1em; height: 1em; background: radial-gradient(circle at .34em .42em, #141414 0 .05em, #fff .06em .125em, transparent .135em), radial-gradient(circle at .66em .42em, #141414 0 .05em, #fff .06em .125em, transparent .135em), var(--c, var(--cobalt)); }
+/* Things that come and go at a time of their own. */
+.pop { animation: pop-in .4s var(--boing) var(--at) both; }
+.gone { animation: gone .3s linear var(--end) forwards; }
+.pop.gone { animation: pop-in .4s var(--boing) var(--at) both, gone .3s linear var(--end) forwards; }
+@keyframes pop-in { from { transform: scale(0); } }
+@keyframes gone { to { opacity: 0; } }
+.chip { position: absolute; padding: 8px 18px 10px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); font-size: 26px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; box-shadow: 5px 5px 0 var(--ink); }

@@ -1,0 +1,19 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "",
+	"Description": "Ruin in Unreal from a prebuilt package, in C++ alone: a menu for two players, with a selftest against Ruin's CPU renderer.",
+	"Modules": [
+		{
+			"Name": "RuinKitSample",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "RuinKit",
+			"Enabled": true
+		}
+	]
+}

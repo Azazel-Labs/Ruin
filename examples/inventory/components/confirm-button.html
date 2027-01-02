@@ -1,0 +1,17 @@
+<!-- A button that asks once more before it says so. Each one has its own `asked`. -->
+<template name="confirm-button" state="asked: false">
+  <style>
+    confirm-button { display: block; flex: 1 }
+    button {
+      width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--well); color: var(--ink);
+      font-size: 14px;
+    }
+    button:hover { border-color: var(--dim) }
+    .sure { border-color: oklch(62% 0.2 28); color: oklch(75% 0.15 28) }
+  </style>
+  {{if asked}}
+    <button class="sure" on:activated="{{asked = false; emit('confirmed')}}">Sure?</button>
+  {{else}}
+    <button on:activated="{{asked = true}}">{{label}}</button>
+  {{/if}}
+</template>

@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ruin 0.220 release notes</title>
+<meta name="description" content="What's new in Ruin 0.220, in pictures: pages inside the world in every engine, live in OBS, tables, emoji, and what to check before you upgrade.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Ruin 0.220 release notes">
+<meta property="og:description" content="What's new in Ruin 0.220, in pictures: pages inside the world in every engine, live in OBS, tables, emoji, and what to check before you upgrade.">
+<meta property="og:url" content="https://azazel-labs.github.io/Ruin/notes/0.220/">
+<meta property="og:image" content="https://azazel-labs.github.io/Ruin/notes/0.220/media/orrery.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../../press/icon/favicon.ico">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* A poster on top, then one feature after another, each led by a moving picture of it: the picture says what, the words
+   say how to turn it on. Same cream, ink and tomato as Ruin's press kit. */
+:root {
+  color-scheme: light;
+  --ground: #f3ede2; --sheet: #fffaf2; --ink: #141414; --quiet: #5f584d; --tomato: #ff4f2b; --deep: #c4310f; --line: #d9cfbc;
+  --face: Inter, system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 500 17px/1.55 var(--face); }
+h1, h2, h3, p, ul, figure, pre { margin: 0; }
+a { color: inherit; text-decoration-color: var(--tomato); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+a:hover { background: #ffc531; }
+:focus-visible { outline: 3px solid #2348ff; outline-offset: 3px; }
+code { font: 500 .88em/1.5 var(--mono); }
+p code, li code { background: #e6ddcc; padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+
+.poster { background: #0c0f12; color: #f3ede2; }
+.poster .clip { border-radius: 0; max-width: 1600px; margin: 0 auto; }
+.poster video { max-height: 72vh; object-fit: cover; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+.top { padding-top: 34px; padding-bottom: 8px; display: grid; gap: 18px; }
+.top .when { color: var(--quiet); font-weight: 600; }
+h1 { font-size: clamp(52px, 13vw, 128px); line-height: .92; font-weight: 900; letter-spacing: -.055em; }
+h1 i { font-style: normal; color: var(--tomato); }
+.lede { font-size: clamp(19px, 2.4vw, 23px); line-height: 1.45; max-width: 36em; }
+.in { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.in a { display: block; padding: 9px 14px; border: 2px solid var(--ink); border-radius: 12px; text-decoration: none; font-weight: 700; font-size: 15px; background: var(--sheet); }
+
+.feature { padding-top: 72px; display: grid; gap: 20px; }
+.feature > * { min-width: 0; }
+h2 { font-size: clamp(30px, 5.4vw, 48px); line-height: 1.06; font-weight: 900; letter-spacing: -.035em; text-wrap: balance; max-width: 20em; }
+h2 b { color: var(--deep); font-weight: inherit; }
+h3 { font-size: 19px; line-height: 1.3; font-weight: 800; letter-spacing: -.01em; }
+.feature > p, .say p { max-width: 62ch; }
+.say { display: grid; gap: 16px; align-content: start; }
+.not { color: var(--quiet); font-size: 15.5px; }
+.go { display: flex; flex-wrap: wrap; gap: 6px 22px; font-weight: 700; }
+
+.clip { position: relative; border-radius: 16px; overflow: hidden; background: #0c0f12; }
+.clip video, .clip img { display: block; width: 100%; height: auto; }
+.clip button { position: absolute; right: 8px; bottom: 8px; width: 40px; height: 40px; border: 0; border-radius: 50%; padding: 0;
+  background: #0009; color: #fff; display: grid; place-items: center; cursor: pointer; }
+.clip button svg { width: 16px; height: 16px; fill: currentColor; }
+.clip button .play, .clip.still button .pause { display: none; }
+.clip.still button .play { display: block; }
+figcaption { font-size: 15.5px; color: var(--quiet); padding-top: 10px; }
+figcaption a { color: var(--ink); font-weight: 700; }
+
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 20px; }
+.beside { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; align-items: center; }
+.shelf { display: grid; grid-template-columns: 454fr 270fr 880fr; gap: 20px; align-items: end; }
+.shelf .round .clip { border-radius: 50%; }
+.shelf .round button { right: 50%; margin-right: -20px; }
+
+pre { background: #141414; color: #f3ede2; padding: 18px 20px; border-radius: 16px; overflow-x: auto; font: 500 14.5px/1.6 var(--mono); }
+pre em { font-style: normal; color: #ff8a6d; }
+pre s { text-decoration: none; color: #a29a8c; }
+
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 14px 14px 14px 0; border-top: 1px solid var(--line); vertical-align: top; }
+thead th { border-top: 0; color: var(--quiet); font-size: 14px; font-weight: 600; padding-bottom: 8px; }
+tbody th { font-weight: 600; width: 46%; }
+td:last-child { font-weight: 800; padding-right: 0; }
+
+.short { padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 36px; }
+.short p { font-size: 16px; }
+.care { margin-top: 80px; background: var(--ink); color: var(--ground); padding: 56px 0 64px; }
+.care h2 { margin-bottom: 14px; }
+.care .short { margin-top: 32px; }
+.care code { background: #333; padding: 1px 5px; border-radius: 5px; }
+.care a:hover { color: var(--ink); }
+.care h3 { color: #ff8a6d; margin-bottom: 4px; }
+footer { padding: 40px 0 64px; }
+footer .wrap { display: grid; gap: 16px; }
+footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
+
+@media (max-width: 760px) {
+  .feature { padding-top: 60px; gap: 16px; }
+  .two, .short { grid-template-columns: minmax(0, 1fr); }
+  .beside { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .shelf { grid-template-columns: 454fr 270fr; align-items: center; }
+  .shelf .wide { grid-column: 1 / -1; }
+  pre { font-size: 13px; padding: 16px; }
+  th, td { padding-right: 10px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<div class="poster">
+  <div class="clip"><video src="media/orrery.mp4" poster="media/orrery.jpg" width="1280" height="720" muted loop playsinline preload="metadata" aria-label="A brass orrery turns in a dark round room, lit by the lamp in its middle. A glowing almanac bends around it, and the planets pass in front of its words"></video></div>
+</div>
+
+<header class="wrap top">
+  <p class="when">Released December 28, 2026</p>
+  <h1>Ruin 0.220<i>.</i></h1>
+  <p class="lede">The almanac around that brass machine is a page of HTML and CSS, and the planets pass in front of it. In this
+    release a page can stand inside the world in five engines, as sharp as the screen it's on. It can also go out live to OBS,
+    lay out a proper table, and say it all with emoji.</p>
+  <ul class="in" aria-label="In this release">
+    <li><a href="#sharp">Sharp in the world</a></li>
+    <li><a href="#engines">In five engines</a></li>
+    <li><a href="#cast">Live in OBS</a></li>
+    <li><a href="#tables">Tables</a></li>
+    <li><a href="#emoji">Emoji</a></li>
+    <li><a href="#lines">Korean, Chinese, Japanese</a></li>
+    <li><a href="#film">The film, longer</a></li>
+    <li><a href="#also">Also new</a></li>
+    <li><a href="#upgrade">Before you upgrade</a></li>
+  </ul>
+</header>
+
+<main class="wrap">
+
+<section class="feature" id="sharp">
+  <h2><b>New:</b> pages in the world are as sharp as your screen</h2>
+  <figure><div class="clip"><video src="media/sharp.mp4" poster="media/sharp.jpg" width="1280" height="612" muted loop playsinline preload="none" aria-label="The same words on a panel in an Unreal level, close up, twice: blurred above and crisp below"></video></div>
+    <figcaption>The same panel in Unreal, close up. Above, through a texture, as in 0.219. Below, as it's drawn now.</figcaption></figure>
+  <p>Until now a page in an Unreal level was a picture on a panel, and it blurred when you walked up to it. Now Ruin draws it
+    straight into the frame. Its text is sharp from any distance and any side, and what the page lifts with
+    <code>translateZ</code> really stands off the panel.</p>
+  <div class="clip"><video src="media/unroll.mp4" poster="media/unroll.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A pilot walks up to a counter and a store unrolls over it as a curved hologram, its layers standing off one another"></video></div>
+  <p>A page can bend its own panel, and animate it. This store unrolls as you walk up:</p>
+<pre>:root {
+  <em>-ruin-bend: y 40deg</em>;
+  transition: -ruin-bend .5s;
+}
+.price { transform: <em>translateZ(24px)</em> }</pre>
+  <p>Panels you have already are drawn this way with nothing to change. Up to about 1080p it's the cheaper way too. For a panel
+    that fills a 4K screen on a slow graphics card, turn <code>bDirect</code> off to get the texture back.</p>
+  <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.220.0/docs/world.md">Pages in a 3D world</a></p>
+</section>
+
+<section class="feature" id="engines">
+  <h2><b>New:</b> the same in Unity, Godot, Bevy and Lumina</h2>
+  <div class="two">
+    <figure><div class="clip"><img src="media/unity.jpg" width="1280" height="720" loading="lazy" alt="A curved panel headed Parcel lift with three parcels listed, a yellow crate standing in front of it"></div>
+      <figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.220.0/examples/unity/README.md#pages-in-the-world">Unity</a>: <code>RuinPanel</code>, in all three render pipelines</figcaption></figure>
+    <figure><div class="clip"><img src="media/godot.jpg" width="1280" height="720" loading="lazy" alt="A curved green glass panel headed Glasshouse 3 with buttons and sliders, blades of grass in front of it"></div>
+      <figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.220.0/examples/godot/README.md#pages-in-the-world">Godot</a>: <code>RuinPanel3D</code></figcaption></figure>
+    <figure><div class="clip"><img src="media/bevy.jpg" width="1280" height="720" loading="lazy" alt="A purple ticket board headed Night ferry that curves around its reader at night, with a lamp post in front of it"></div>
+      <figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.220.0/examples/bevy/README.md#pages-in-the-world">Bevy</a>: a <code>RuinPanel</code> beside the page</figcaption></figure>
+    <figure><div class="clip"><img src="media/orrery.jpg" width="1280" height="720" loading="lazy" alt="The brass orrery with its almanac"></div>
+      <figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.220.0/examples/lumina/README.md#a-page-in-a-world">Lumina</a>: <code>FRuinWorldPanel</code>, in the orrery at the top of this page</figcaption></figure>
+  </div>
+  <p>Stand a page in the scene, flat or curved, and use it there with the mouse, a finger or a ray. What's in front of it hides
+    it. If your renderer is your own, <code>Renderer::render_in_world</code> does it with wgpu, and others get the shader.</p>
+</section>
+
+<section class="feature" id="cast">
+  <h2><b>New:</b> your live HUD in OBS</h2>
+  <figure><div class="clip"><video src="media/obs.mp4" poster="media/obs.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A game's HUD with health bars, a map, a combat log and damage numbers, live over a night landscape"></video></div>
+    <figcaption>Recorded in OBS. The HUD is a browser source, laid over a drawn backdrop where your game would be.</figcaption></figure>
+<pre>ruin view hud.html <em>--cast</em></pre>
+  <p>That prints an address. Add it to OBS as a browser source, and the page is there as it runs, sharp at any size and see-through
+    where it's empty. In a game of your own it's one line a frame. Only the page's changes are sent, so it's light, and
+    <code>data-cast="none"</code> keeps an element for the player's eyes alone.</p>
+  <p>A phone beside your keyboard can show the same page, and so can another program that runs Ruin.</p>
+  <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.220.0/docs/cast.md">Show a page somewhere else</a></p>
+</section>
+
+<section class="feature beside" id="tables">
+  <div class="clip"><img src="media/tables.png" width="1200" height="1314" loading="lazy" alt="Two tables: a racing league's points, where one cell spans two columns to say out with a broken gearbox, and a race week whose blocks span days and hours"></div>
+  <div class="say">
+    <h2><b>New:</b> real tables</h2>
+    <p>Write a <code>&lt;table&gt;</code>, and each column is as wide as what's in it needs. Cells can span columns and rows, borders
+      can be shared, and captions, headers and fixed layouts work as CSS says.</p>
+<pre>&lt;tr&gt;
+  &lt;td&gt;Kaz Nishimura&lt;/td&gt;
+  &lt;td&gt;10&lt;/td&gt;&lt;td&gt;12&lt;/td&gt;
+  &lt;td <em>colspan="2"</em>&gt;out with a
+    broken gearbox&lt;/td&gt;
+&lt;/tr&gt;</pre>
+    <p>Screen readers hear which row and column each cell is in.</p>
+    <p class="not">Ruin passes 280 of the web standards' 396 tests for tables so far.</p>
+    <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.220.0/docs/tables.md">Tables</a></p>
+  </div>
+</section>
+
+<section class="feature" id="emoji">
+  <h2><b>New:</b> emoji in every engine, with nothing to set up</h2>
+  <figure><div class="clip"><img src="media/emoji.png" width="1280" height="824" loading="lazy" alt="A squad's chat full of emoji: fire, a running man, pizza, a firefighter, an octopus, and thumbs and a flag as reactions"></div>
+    <figcaption>Drawn by Ruin with the font that now comes with it.</figcaption></figure>
+  <p>Pages in Unreal, Unity, Godot, Bevy, Lumina and macroquad now have Google's Noto Color Emoji, up to Unicode 18. In a world
+    they stay sharp up close and don't shimmer far away. The font adds 5 MB to a game, and each engine's guide says how to leave
+    it out.</p>
+</section>
+
+<section class="feature" id="lines">
+  <h2><b>New:</b> lines break where Korean, Chinese and Japanese readers expect</h2>
+  <div class="clip"><img src="media/lines.png" width="1280" height="472" loading="lazy" alt="A Korean sentence twice: on the left its last word is split over two lines, on the right the word stays whole"></div>
+  <p><code>word-break: keep-all</code> keeps Korean words whole. <code>line-break</code> says how strict to be about what may start a
+    line of Chinese or Japanese. Every language now follows Unicode 18's rules for where a line may break.</p>
+</section>
+
+<section class="feature" id="film">
+  <h2><b>New:</b> thirteen more scenes in the film</h2>
+  <div class="clip"><video src="media/film.mp4" poster="media/film.jpg" width="960" height="540" muted loop playsinline preload="none" aria-label="A cartoon: buttons hatch from eggs, sit in a tree and line up to be painted"></video></div>
+  <p>"The secret life of a button" is twenty-four minutes long now. It covers how letters are found, where an emoji comes from and
+    how a page stands inside a game, and visits the same button in parallel universes where other renderers draw it.</p>
+  <p class="go"><a href="https://azazel-labs.github.io/Ruin/film/">Watch it, with sound</a></p>
+</section>
+
+<section class="feature" id="also">
+  <h2>Also new</h2>
+  <ul class="short">
+    <li><h3>Fewer crates on Linux</h3><p>A window builds 43 crates fewer there, and a program is about 1.7 MB smaller.</p></li>
+    <li><h3>A C library with no threads of its own</h3><p>Built with <code>--no-default-features</code>, Ruin starts none, and can use your engine's workers.</p></li>
+    <li><h3>Things that pop in are sharp from the start</h3><p>A picture or emoji on a card that grows from nothing could stay a flat square of color on the GPU.</p></li>
+    <li><h3>Nothing shows ahead of its time</h3><p>What waits for its <code>animation-delay</code> stays hidden when something else on the page changes size. On the GPU it could show for one frame.</p></li>
+    <li><h3>Quicker restyling</h3><p>A rule like <code>[hidden]</code> or <code>[lang]</code> is only tried on elements that have the attribute.</p></li>
+    <li><h3>Debug builds open on Windows</h3><p><code>ruin view</code> no longer ends with a stack overflow in a debug build.</p></li>
+    <li><h3>Boxes in a line of text</h3><p>Positioned boxes, buttons and pictures in text go where browsers put them.</p></li>
+    <li><h3>Clicks land on shapes beside text</h3><p>A shape in an SVG that shares its box with text is hit where it's drawn.</p></li>
+  </ul>
+</section>
+</main>
+
+<section class="care" id="upgrade">
+  <div class="wrap">
+    <h2>Before you upgrade</h2>
+    <p>These are the changes most likely to alter how your page looks or stop it building.</p>
+    <ul class="short">
+      <li><h3>Pictures sit in the line of text</h3><p>As in browsers, an image alone in a block now has a little room under it, and two side by side share a line. For the old way, add <code>img, svg, canvas, lottie { display: block }</code>.</p></li>
+      <li><h3>The size of a <code>canvas</code></h3><p>It's as big as its <code>width</code> and <code>height</code> attributes say. To go back, style it <code>width: 300px; height: 150px</code>.</p></li>
+      <li><h3><code>word-break: break-all</code></h3><p>Punctuation stays with its letter. To break anywhere at all, use <code>line-break: anywhere</code>.</p></li>
+      <li><h3>A C library without default features</h3><p>It leaves out more. Add <code>--features threads,screen</code> to get back what you had.</p></li>
+    </ul>
+    <p style="margin-top:32px">Did you write your own renderer, or do you match on Ruin's types in Rust? More changed for you. <a href="https://github.com/Azazel-Labs/Ruin/releases/tag/v0.220.0">The full changelog</a> has all of it, with what to do about each.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p class="go" style="font-size:17px;color:var(--ink)"><a href="https://github.com/Azazel-Labs/Ruin/releases/tag/v0.220.0">Full changelog</a>
+      <a href="https://azazel-labs.github.io/Ruin/playground/">Try Ruin in your browser</a>
+      <a href="https://github.com/Azazel-Labs/Ruin">Ruin on GitHub</a>
+      <a href="../0.222/">Ruin 0.222's notes</a>
+      <a href="../0.221/">Ruin 0.221's notes</a>
+      <a href="../0.219/">Ruin 0.219's notes</a>
+      <a href="../0.218/">Ruin 0.218's notes</a></p>
+    <p>Everything here is a recording of Ruin or of a game drawing its pages. Manny, whose suit the pilot wears, is Epic Games'.</p>
+  </div>
+</footer>
+
+<script>
+// Clips play while they're on the screen, and each has a button to stop it. With reduced motion they wait for the button.
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const seen = new IntersectionObserver(list => {
+  for (const { target: v, isIntersecting } of list) {
+    v.near = isIntersecting;
+    if (isIntersecting && !v.held) v.play().catch(() => {}); else v.pause();
+  }
+}, { rootMargin: '80px' });
+for (const v of document.querySelectorAll('.clip video')) {
+  const clip = v.parentElement, b = document.createElement('button');
+  b.type = 'button';
+  b.innerHTML = '<svg class="pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h4v12H3zM9 2h4v12H9z"/></svg><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z"/></svg>';
+  const show = () => { clip.classList.toggle('still', v.paused); b.setAttribute('aria-label', v.paused ? 'Play the clip' : 'Pause the clip'); };
+  const turn = () => { v.held = !v.paused; v.paused ? v.play().catch(() => {}) : v.pause(); };
+  b.onclick = turn; v.onclick = turn;
+  v.onplay = v.onpause = show;
+  v.held = calm;
+  clip.append(b); show(); seen.observe(v);
+}
+</script>
+</body>
+</html>

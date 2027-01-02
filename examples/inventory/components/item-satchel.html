@@ -1,0 +1,61 @@
+<!-- A bag of items to look through and pick from. Which kind it shows is its own business, so the app never hears of it. -->
+<template name="item-satchel" state="only: ''">
+  <style>
+    item-satchel { display: block; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel) }
+    div { display: flex; gap: 6px; margin-bottom: 14px }
+    button { padding: 5px 12px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--dim); font-size: 13px }
+    button:hover { color: var(--ink) }
+    .on { border-color: var(--line); background: var(--well); color: var(--gold) }
+    input {
+      flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid transparent; border-radius: 6px; background: none;
+      color: var(--ink); font-size: 17px; font-weight: 700;
+    }
+    input:hover, input:focus { border-color: var(--line); background: var(--well) }
+    ul { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none }
+    .none { grid-column: 1 / -1; padding: 24px; color: var(--dim); text-align: center }
+    /* What's added pops in, what's sold or filtered out shrinks away, and the others slide to their new places. */
+    @media (prefers-reduced-motion: no-preference) {
+      li {
+        transition: opacity 0.2s, transform 0.2s, -ruin-move 0.25s ease;
+        @starting-style { opacity: 0; transform: scale(0.8) }
+        @-ruin-exit-style { opacity: 0; transform: scale(0.8) }
+      }
+    }
+  </style>
+  <div>
+    <input value="{{called}}" aria-label="The bag's name">
+    <button class:on="{{only == ''}}" on:activated="{{only = ''}}">All</button>
+    <button class:on="{{only == 'gear'}}" on:activated="{{only = 'gear'}}">Gear</button>
+    <button class:on="{{only == 'supply'}}" on:activated="{{only = 'supply'}}">Supplies</button>
+  </div>
+  <ul>
+    {{for item in items key item.id}}
+      {{if only == '' || item.kind == only}}
+        <li><item-cell item="{{item}}" on="{{item.id == chosen}}" on:picked="{{emit('picked', item.id)}}"/></li>
+      {{/if}}
+    {{else}}
+      <li class="none">There's nothing left in it.</li>
+    {{/for}}
+  </ul>
+</template>
+
+<!-- One of the things in it. -->
+<template name="item-cell">
+  <style>
+    item-cell { display: block }
+    button {
+      position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 76px;
+      border: 1px solid var(--line); border-radius: 8px; background: var(--well); color: var(--ink);
+    }
+    button:hover { background: oklch(28% 0.03 60) }
+    .on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 14px oklch(82% 0.13 85 / 0.35) }
+    img { width: 44px; height: 44px }
+    .worn { position: absolute; right: 5px; top: 5px; color: var(--gold); font-size: 11px; font-weight: 700 }
+    .count { position: absolute; right: 7px; bottom: 5px; font-size: 12px; font-weight: 700 }
+  </style>
+  <button class:on="{{on}}" on:activated="{{emit('picked')}}">
+    <img src="{{item.icon}}" alt="{{item.name}}">
+    {{if item.worn}}<span class="worn">worn</span>{{/if}}
+    {{if item.count > 1}}<span class="count">{{item.count}}</span>{{/if}}
+  </button>
+</template>

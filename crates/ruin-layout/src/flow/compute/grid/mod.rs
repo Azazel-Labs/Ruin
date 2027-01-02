@@ -1,0 +1,1435 @@
+//! This module is a partial implementation of the CSS Grid Level 1 specification
+//! <https://www.w3.org/TR/css-grid-1>
+use crate::flow::compute::proportions::limits_in;
+use crate::flow::geometry::{AbsoluteAxis, AbstractAxis, InBothAbsAxis};
+use crate::flow::geometry::{Line, Point, Rect, Size};
+use crate::flow::style::{AlignContent, AlignItems, AvailableSpace, Contain, ContainingBlockClaims};
+use crate::flow::tree::{
+    AxisStaticPosition, Baselines, Layout, LayoutInput, LayoutOutput, LayoutPartialTreeExt, NodeId, OofCandidate,
+    OofCandidates, OofPositioningArea, RunMode, SizingMode,
+};
+use crate::flow::util::MaybeMath;
+use crate::flow::util::debug::debug_log;
+use crate::flow::util::sys::{Box, GridTrackVec, Vec, f32_max, f32_min};
+use crate::flow::util::{MaybeResolve, ResolveOrZero};
+use crate::flow::{
+    BoxGenerationMode, BoxSizing, CoreStyle, Direction, GridContainerStyle, GridItemStyle, LayoutGridContainer,
+    RequestedAxis, style_helpers::*,
+};
+use alignment::{align_and_position_item, align_tracks};
+use explicit_grid::{AutoRepeatStrategy, compute_explicit_grid_size_in_axis, initialize_grid_tracks};
+use implicit_grid::compute_grid_size_estimate;
+use placement::{ItemPlacement, place_grid_items};
+use ruin_css::sort::Sort as _;
+use subgrid::{Placed, Subgrids, used_gap};
+use track_sizing::{
+    determine_if_item_crosses_flexible_or_intrinsic_tracks, resolve_item_baselines, resolve_item_track_indexes,
+    track_sizing_algorithm,
+};
+use types::{CellOccupancyMatrix, GridAreasMap, GridTrack, NamedLineResolver};
+
+use crate::flow::sys::{DefaultCheapStr, String};
+use crate::flow::{CheapCloneStr, GridAreaAxis, GridPlacement};
+use core::ops::Range;
+use types::{GridItem, GridTrackKind, TrackCounts};
+
+pub(crate) use types::{GridCoordinate, GridLine, MAX_GRID_TRACKS, MAX_OZ_LINE, MIN_OZ_LINE, OriginZeroLine};
+
+pub use types::{GridLineNames, GridLineNamesIter};
+
+mod alignment;
+mod detailed;
+mod explicit_grid;
+mod implicit_grid;
+mod lanes;
+mod placement;
+mod subgrid;
+mod track_sizing;
+mod types;
+mod util;
+
+pub use detailed::*;
+pub use lanes::compute_grid_lanes_layout;
+pub use subgrid::{InheritedTracks, SubgridTurn};
+
+/// The grid container's resolved box, size constraints, alignment styles and available space,
+/// computed once from the container's style and the layout inputs before the grid is laid out
+#[derive(Clone, Copy)]
+struct GridContainerConstants {
+    /// The container's `direction` style
+    direction: Direction,
+    /// The container's `contain` style
+    contain: Contain,
+    /// Which positioning schemes the container is a containing block for
+    containing_block_claims: ContainingBlockClaims,
+    /// The container's resolved padding
+    padding: Rect<f32>,
+    /// The container's resolved border
+    border: Rect<f32>,
+    /// The sum of padding and border in each axis
+    padding_border_size: Size<f32>,
+    /// The container's border-box min size, if definite
+    min_size: Size<Option<f32>>,
+    /// The container's border-box max size, if definite
+    max_size: Size<Option<f32>>,
+    /// The container's border-box preferred size, if definite
+    preferred_size: Size<Option<f32>>,
+    /// The space reserved for scrollbars in each axis
+    scrollbar_gutter: Rect<f32>,
+    /// Padding, border and scrollbar gutter combined
+    content_box_inset: Rect<f32>,
+    /// The container's `align-content` style
+    align_content: AlignContent,
+    /// The container's `justify-content` style
+    justify_content: AlignContent,
+    /// The container's `align-items` style
+    align_items: AlignItems,
+    /// The container's `justify-items` style
+    justify_items: AlignItems,
+    /// The space available to size the grid tracks in each axis
+    available_grid_space: Size<AvailableSpace>,
+    /// The container's border-box size, if definite
+    outer_node_size: Size<Option<f32>>,
+    /// The container's content-box min size, if definite
+    inner_min_size: Size<Option<f32>>,
+    /// The container's content-box max size, if definite
+    inner_max_size: Size<Option<f32>>,
+    /// The container's content-box size, if definite
+    inner_node_size: Size<Option<f32>>,
+}
+
+/// Resolve the grid container's style against the layout inputs (step 1 of `compute_grid_layout`)
+fn compute_container_constants<Tree: LayoutGridContainer>(
+    tree: &Tree,
+    style: &Tree::GridContainerStyle<'_>,
+    inputs: LayoutInput,
+    inherited: Option<&InheritedTracks<Tree::CustomIdent>>,
+) -> GridContainerConstants {
+    let LayoutInput {
+        known_dimensions,
+        parent_size,
+        available_space,
+        ..
+    } = inputs;
+
+    let direction = style.direction();
+    let contain = style.contain();
+    let containing_block_claims = style.is_containing_block();
+
+    // 1. Compute "available grid space"
+    // https://www.w3.org/TR/css-grid-1/#available-grid-space
+    let padding = style
+        .padding()
+        .resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
+    let border = style
+        .border()
+        .resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
+    let padding_border = padding + border;
+    let padding_border_size = padding_border.sum_axes();
+    let box_sizing_adjustment = if style.box_sizing() == BoxSizing::ContentBox {
+        padding_border_size
+    } else {
+        Size::ZERO
+    };
+
+    let [min_size, max_size] = limits_in(
+        inputs.sizing_mode,
+        known_dimensions,
+        &style,
+        box_sizing_adjustment,
+        parent_size,
+        |val, basis| tree.calc(val, basis),
+    );
+    let preferred_size = if inputs.sizing_mode == SizingMode::InherentSize {
+        style
+            .size()
+            .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
+            .maybe_apply_aspect_ratio(style.aspect_ratio())
+            .maybe_add(box_sizing_adjustment)
+    } else {
+        Size::NONE
+    };
+
+    // A subgrid is as big as its tracks, whatever its sizes and limits say.
+    let own = |size: Size<Option<f32>>| match inherited {
+        None => size,
+        Some(inherited) => Size {
+            width: size.width.filter(|_| inherited.columns.is_none()),
+            height: size.height.filter(|_| inherited.rows.is_none()),
+        },
+    };
+    let (min_size, max_size, preferred_size) = (own(min_size), own(max_size), own(preferred_size));
+
+    let scrollbar_gutter = style.scrollbar_gutter();
+    let content_box_inset = padding_border + scrollbar_gutter;
+
+    // `normal` behaves as `stretch` for grid containers
+    let align_content = style.grid_align_content(AbstractAxis::Block);
+    let justify_content = style.grid_align_content(AbstractAxis::Inline);
+    let align_items = style.align_items();
+    let justify_items = style.justify_items();
+    let constrained_available_space = known_dimensions
+        .or(preferred_size)
+        .map(|size| size.map(AvailableSpace::Definite))
+        .unwrap_or(available_space)
+        .maybe_clamp(min_size, max_size)
+        .maybe_max(padding_border_size);
+
+    let available_grid_space = Size {
+        width: constrained_available_space
+            .width
+            .map_definite_value(|space| space - content_box_inset.horizontal_axis_sum()),
+        height: constrained_available_space
+            .height
+            .map_definite_value(|space| space - content_box_inset.vertical_axis_sum()),
+    };
+
+    let outer_node_size = known_dimensions
+        .or(preferred_size)
+        .maybe_clamp(min_size, max_size)
+        .maybe_max(padding_border_size);
+
+    // The track sizing algorithm operates on the grid container's content box, so the min/max sizes
+    // (which are border-box sizes) need converting to content-box sizes before being passed to it
+    let inner_min_size = min_size.maybe_sub(content_box_inset.sum_axes());
+    let inner_max_size = max_size.maybe_sub(content_box_inset.sum_axes());
+    let inner_node_size = Size {
+        width: outer_node_size
+            .width
+            .map(|space| space - content_box_inset.horizontal_axis_sum()),
+        height: outer_node_size
+            .height
+            .map(|space| space - content_box_inset.vertical_axis_sum()),
+    };
+
+    GridContainerConstants {
+        direction,
+        contain,
+        containing_block_claims,
+        padding,
+        border,
+        padding_border_size,
+        min_size,
+        max_size,
+        preferred_size,
+        scrollbar_gutter,
+        content_box_inset,
+        align_content,
+        justify_content,
+        align_items,
+        justify_items,
+        available_grid_space,
+        outer_node_size,
+        inner_min_size,
+        inner_max_size,
+        inner_node_size,
+    }
+}
+
+/// Grid layout algorithm
+/// This consists of a few phases:
+///   - Resolving the explicit grid
+///   - Placing items (which also resolves the implicit grid)
+///   - Track (row/column) sizing
+///   - Alignment & Final item placement
+pub fn compute_grid_layout<Tree: LayoutGridContainer>(
+    tree: &mut Tree,
+    node: NodeId,
+    inputs: LayoutInput,
+) -> LayoutOutput {
+    let inputs = if tree.get_grid_container_style(node).aspect_ratio().is_some() {
+        crate::flow::compute::in_proportion(tree, node, inputs)
+    } else {
+        inputs
+    };
+    let LayoutInput {
+        known_dimensions,
+        run_mode,
+        ..
+    } = inputs;
+
+    let style = tree.get_grid_container_style(node);
+    let is_subgrid = [AbsoluteAxis::Horizontal, AbsoluteAxis::Vertical]
+        .into_iter()
+        .any(|axis| style.subgrid_lines(axis).is_some());
+    let inherited = if is_subgrid { tree.inherited_tracks(node) } else { None };
+    let inherited = inherited.as_deref();
+    let constants = compute_container_constants(tree, &style, inputs, inherited);
+    drop(style);
+    let GridContainerConstants {
+        direction,
+        contain,
+        padding: _,
+        border,
+        padding_border_size,
+        min_size,
+        max_size,
+        preferred_size,
+        scrollbar_gutter,
+        content_box_inset,
+        align_content,
+        justify_content,
+        align_items,
+        justify_items,
+        available_grid_space,
+        outer_node_size,
+        inner_min_size,
+        inner_max_size,
+        containing_block_claims: _,
+        mut inner_node_size,
+    } = constants;
+
+    debug_log!("parent_size", dbg:inputs.parent_size);
+    debug_log!("outer_node_size", dbg:outer_node_size);
+    debug_log!("inner_node_size", dbg:inner_node_size);
+
+    // Short-circuit layout if the container's size is fully determined by the container's size and the run mode
+    // is ComputeSize (and thus the container's size is all that we're interested in)
+    if run_mode == RunMode::ComputeSize {
+        if let Size {
+            width: Some(width),
+            height: Some(height),
+        } = outer_node_size
+        {
+            return LayoutOutput::from_outer_size(Size { width, height });
+        }
+
+        // We can also short-circuit if the width is known and only the width has been requested.
+        if inputs.axis == RequestedAxis::Horizontal
+            && let Some(width) = outer_node_size.width
+        {
+            return LayoutOutput::from_outer_size(Size { width, height: 0.0 });
+        }
+    }
+
+    // 2 to 5. Resolve the explicit grid, place the items and make the tracks
+    let Placed {
+        names: name_resolver,
+        mut items,
+        mut columns,
+        mut rows,
+        column_counts: final_col_counts,
+        row_counts: final_row_counts,
+    } = place_items(tree, node, &constants, inherited);
+
+    // 6. Track Sizing
+
+    // The items of subgrids take part in it
+    let mut subgrids = Subgrids::find(tree, &name_resolver, &items, direction.is_rtl());
+    let is_sized = |axis: AbstractAxis| inherited.is_some_and(|inherited| inherited.is_sized(axis));
+    if !subgrids.is_empty() && !is_sized(AbstractAxis::Inline) {
+        let gap = used_gap(tree, node, inherited, inner_node_size);
+        let given_rows = inherited
+            .and_then(|inherited| inherited.axis(AbstractAxis::Block))
+            .is_some_and(|given| given.place_tracks(&mut rows, false));
+        subgrids.add_columns(tree, &mut items, gap, given_rows.then_some(&rows[..]));
+    }
+
+    // For each item, and in each axis, determine whether the item crosses any flexible (fr) tracks
+    // Record this as a boolean (per-axis) on each item for later use in the track-sizing algorithm
+    determine_if_item_crosses_flexible_or_intrinsic_tracks(&mut items, &columns, &rows);
+
+    // Determine if the grid has any baseline aligned items
+    let mut has_baseline_aligned_item = items.iter().any(|item| item.participates_in_baseline_alignment());
+
+    // Run track sizing algorithm for Inline axis
+    size_tracks(
+        tree,
+        AbstractAxis::Inline,
+        &constants,
+        &mut columns,
+        &mut rows,
+        &mut items,
+    );
+    let initial_column_sum = columns.iter().map(|track| track.base_size).sum::<f32>();
+    inner_node_size.width = inner_node_size.width.or_else(|| initial_column_sum.into());
+
+    // An item in an intrinsic column whose height is a percentage of its row may be wider once the rows are sized
+    // (by its aspect ratio, or content laid out to that height). Chrome then sizes the columns again, and the
+    // container's intrinsic width follows them, so its size can't be had without sizing the rows.
+    let widths_follow_rows = items.iter().any(|item| {
+        item.crosses_intrinsic_column
+            && [
+                item.size.height.into_raw(),
+                item.min_size.height.into_raw(),
+                item.max_size.height.into_raw(),
+            ]
+            .into_iter()
+            .any(|h| h.uses_percentage())
+    });
+
+    // If only the container's width has been requested then we can skip sizing the rows entirely (which avoids
+    // measuring the height of every item), as column sizing is not re-run when only computing the container's size.
+    // Note: the short-circuit above has already handled the case where the container's width is known.
+    if run_mode == RunMode::ComputeSize && inputs.axis == RequestedAxis::Horizontal && !widths_follow_rows {
+        let width = (initial_column_sum + content_box_inset.horizontal_axis_sum())
+            .maybe_clamp(min_size.width, max_size.width)
+            .max(padding_border_size.width);
+        return LayoutOutput::from_outer_size(Size { width, height: 0.0 });
+    }
+
+    items.iter_mut().for_each(|item| item.grid_area_size_cache = None);
+
+    // With the columns known, so are the widths of what subgrids have in the rows.
+    let resolved_style_size = known_dimensions.or(preferred_size);
+    let border_box_width = |column_sum: f32| {
+        resolved_style_size
+            .get(AbstractAxis::Inline)
+            .unwrap_or_else(|| column_sum + content_box_inset.horizontal_axis_sum())
+            .maybe_clamp(min_size.width, max_size.width)
+            .max(padding_border_size.width)
+    };
+    if !subgrids.is_empty() && !is_sized(AbstractAxis::Block) {
+        place_columns(
+            &constants,
+            border_box_width(initial_column_sum),
+            &mut columns,
+            inherited,
+        );
+        let gap = used_gap(tree, node, inherited, inner_node_size);
+        subgrids.add_rows(tree, &mut items, gap, &columns, &rows);
+    }
+
+    // Baseline-aligned items sit lower in their rows by how they line up at the widths they have now.
+    // TODO: Support baseline alignment in the vertical axis
+    if !subgrids.is_empty() {
+        has_baseline_aligned_item = items.iter().any(|item| item.participates_in_baseline_alignment());
+    }
+    if let Some(inherited) = inherited.filter(|_| is_sized(AbstractAxis::Block)) {
+        // They're lined up with what's in their rows outside of this grid.
+        has_baseline_aligned_item = false;
+        inherited.shift(&mut items);
+    }
+    if has_baseline_aligned_item {
+        resolve_item_baselines(tree, justify_content, &mut columns, &rows, &mut items, inner_node_size);
+    }
+
+    // Run track sizing algorithm for Block axis
+    track_sizing_algorithm(
+        tree,
+        AbstractAxis::Block,
+        inner_min_size.get(AbstractAxis::Block),
+        inner_max_size.get(AbstractAxis::Block),
+        align_content,
+        justify_content,
+        available_grid_space,
+        inner_node_size,
+        &mut rows,
+        &mut columns,
+        &mut items,
+        |track: &GridTrack, _, _| Some(track.base_size),
+    );
+    let initial_row_sum = rows.iter().map(|track| track.base_size).sum::<f32>();
+
+    debug_log!("initial_column_sum", dbg:initial_column_sum);
+    debug_log!(dbg: columns.iter().map(|track| track.base_size).collect::<Vec<_>>());
+    debug_log!("initial_row_sum", dbg:initial_row_sum);
+    debug_log!(dbg: rows.iter().map(|track| track.base_size).collect::<Vec<_>>());
+
+    // 6. Compute container size
+    let mut container_border_box = Size {
+        width: border_box_width(initial_column_sum),
+        height: resolved_style_size
+            .get(AbstractAxis::Block)
+            .unwrap_or_else(|| initial_row_sum + content_box_inset.vertical_axis_sum())
+            .maybe_clamp(min_size.height, max_size.height)
+            .max(padding_border_size.height),
+    };
+    let container_content_box = Size {
+        width: f32_max(
+            0.0,
+            container_border_box.width - content_box_inset.horizontal_axis_sum(),
+        ),
+        height: f32_max(0.0, container_border_box.height - content_box_inset.vertical_axis_sum()),
+    };
+
+    // If only the container's size has been requested (and sizing the columns again can't change it)
+    if run_mode == RunMode::ComputeSize && !widths_follow_rows {
+        return LayoutOutput::from_outer_size(container_border_box);
+    }
+
+    // The container's size is now determined, so percentages resolve against its content box when re-running track sizing.
+    // This may be a no-op if the container's size was known upfront (in which case it already equals `inner_node_size`).
+    inner_node_size = container_content_box.map(Some);
+
+    // Column sizing must be re-run (once) if:
+    //   - The grid container's width was initially indefinite and there are any columns with percentage track sizing functions
+    //   - Any grid item crossing an intrinsically sized track's min content contribution width has changed
+    // TODO: Only rerun sizing for tracks that actually require it rather than for all tracks if any need it.
+    let mut rerun_column_sizing;
+    let mut intrinsic_column_contribution_changed = false;
+
+    let has_percentage_column = columns.iter().any(|track| track.uses_percentage());
+    let has_percentage_row = rows.iter().any(|track| track.uses_percentage());
+    let parent_width_indefinite = outer_node_size.width.is_none();
+    rerun_column_sizing = parent_width_indefinite && has_percentage_column;
+
+    if !rerun_column_sizing {
+        // Note: every item must be visited (no short-circuiting) as the closure updates each item's caches
+        intrinsic_column_contribution_changed =
+            items
+                .iter_mut()
+                .filter(|item| item.crosses_intrinsic_column)
+                .fold(false, |any_changed, item| {
+                    let grid_area_size = item.grid_area_size(
+                        AbstractAxis::Inline,
+                        &columns,
+                        &rows,
+                        inner_node_size,
+                        |track: &GridTrack, _| Some(track.base_size),
+                        &|val, basis| tree.calc(val, basis),
+                    );
+                    any_changed | item.contributes_anew(AbstractAxis::Inline, tree, grid_area_size)
+                });
+        rerun_column_sizing = intrinsic_column_contribution_changed;
+    } else {
+        // Clear intrinsic width caches
+        items.iter_mut().for_each(|item| {
+            item.grid_area_size_cache = None;
+            item.forget_contributions(AbstractAxis::Inline);
+        });
+    }
+
+    // Row sizing must be re-run (once) if:
+    //   - The grid container's height was initially indefinite and there are any rows with percentage track sizing functions
+    //   - Column sizing was re-run and any grid item crossing an intrinsically sized track's min content contribution height has changed
+    // TODO: Only rerun sizing for tracks that actually require it rather than for all tracks if any need it.
+    let parent_height_indefinite = outer_node_size.height.is_none();
+    // Items of subgrids may be as wide as columns that are sized again: they're had anew, and so are the rows.
+    let renew_subgrids = rerun_column_sizing && !subgrids.is_empty() && !is_sized(AbstractAxis::Block);
+    let mut rerun_row_sizing = (parent_height_indefinite && has_percentage_row) || renew_subgrids;
+    let mut intrinsic_row_contribution_changed = renew_subgrids;
+
+    if rerun_row_sizing {
+        // Clear intrinsic height caches
+        items.iter_mut().for_each(|item| {
+            item.grid_area_size_cache = None;
+            item.forget_contributions(AbstractAxis::Block);
+        });
+    }
+
+    if rerun_column_sizing {
+        // Re-run track sizing algorithm for Inline axis
+        track_sizing_algorithm(
+            tree,
+            AbstractAxis::Inline,
+            inner_min_size.get(AbstractAxis::Inline),
+            inner_max_size.get(AbstractAxis::Inline),
+            justify_content,
+            align_content,
+            available_grid_space,
+            inner_node_size,
+            &mut columns,
+            &mut rows,
+            &mut items,
+            |track: &GridTrack, _, _| Some(track.base_size),
+        );
+
+        if renew_subgrids {
+            let column_sum = columns.iter().map(|track| track.base_size).sum::<f32>();
+            place_columns(&constants, border_box_width(column_sum), &mut columns, inherited);
+            let gap = used_gap(tree, node, inherited, inner_node_size);
+            subgrids.add_rows(tree, &mut items, gap, &columns, &rows);
+        }
+
+        let baselines_moved = has_baseline_aligned_item
+            && resolve_item_baselines(tree, justify_content, &mut columns, &rows, &mut items, inner_node_size);
+
+        // The column widths may have changed, so the items' intrinsic height contributions need to be recomputed
+        // (unless row sizing is being re-run anyway, in which case the caches have already been cleared).
+        if !rerun_row_sizing {
+            // Note: every item must be visited (no short-circuiting) as the closure updates each item's caches
+            intrinsic_row_contribution_changed =
+                items
+                    .iter_mut()
+                    .filter(|item| item.crosses_intrinsic_row)
+                    .fold(false, |any_changed, item| {
+                        let grid_area_size = item.grid_area_size(
+                            AbstractAxis::Block,
+                            &rows,
+                            &columns,
+                            inner_node_size,
+                            |track: &GridTrack, _| Some(track.base_size),
+                            &|val, basis| tree.calc(val, basis),
+                        );
+                        any_changed | item.contributes_anew(AbstractAxis::Block, tree, grid_area_size)
+                    })
+                    | baselines_moved;
+            rerun_row_sizing = intrinsic_row_contribution_changed;
+        }
+    }
+
+    if rerun_row_sizing {
+        // Re-run track sizing algorithm for Block axis
+        track_sizing_algorithm(
+            tree,
+            AbstractAxis::Block,
+            inner_min_size.get(AbstractAxis::Block),
+            inner_max_size.get(AbstractAxis::Block),
+            align_content,
+            justify_content,
+            available_grid_space,
+            inner_node_size,
+            &mut rows,
+            &mut columns,
+            &mut items,
+            |track: &GridTrack, _, _| Some(track.base_size),
+        );
+    }
+
+    if (intrinsic_column_contribution_changed && !has_percentage_column)
+        || (intrinsic_row_contribution_changed && !has_percentage_row)
+    {
+        let final_column_sum = columns.iter().map(|track| track.base_size).sum::<f32>();
+        let final_row_sum = rows.iter().map(|track| track.base_size).sum::<f32>();
+
+        if intrinsic_column_contribution_changed && !has_percentage_column {
+            container_border_box.width = border_box_width(final_column_sum);
+        }
+
+        if intrinsic_row_contribution_changed && !has_percentage_row {
+            container_border_box.height = resolved_style_size
+                .get(AbstractAxis::Block)
+                .unwrap_or_else(|| final_row_sum + content_box_inset.vertical_axis_sum())
+                .maybe_clamp(min_size.height, max_size.height)
+                .max(padding_border_size.height);
+        }
+    }
+
+    // If only the container's size has been requested
+    if run_mode == RunMode::ComputeSize {
+        return LayoutOutput::from_outer_size(container_border_box);
+    }
+
+    // 8. Track Alignment
+
+    place_columns(&constants, container_border_box.width, &mut columns, inherited);
+    place_rows(&constants, container_border_box.height, &mut rows, inherited);
+    let ends = [tracks_end(&columns), tracks_end(&rows)];
+    note_end(tree, node, AbstractAxis::Inline, ends);
+
+    if !subgrids.is_empty() {
+        let gap = used_gap(tree, node, inherited, inner_node_size);
+        subgrids.finish(tree, &mut items, gap, &columns, &rows, inherited);
+    }
+
+    // 9. Size, Align, and Position Grid Items
+
+    let container_alignment_styles = InBothAbsAxis {
+        horizontal: justify_items,
+        vertical: align_items,
+    };
+
+    let padding_box_inset = border + scrollbar_gutter;
+
+    // Position in-flow children (stored in items vector)
+    for (index, item) in items.iter_mut().enumerate() {
+        // Tracks are stored in logical order. In RTL the physical offsets are assigned
+        // right-to-left, so an item's physical left edge is derived from its logical end
+        // line and its physical right edge from its logical start line.
+        let mut grid_area = Rect {
+            top: rows[item.row_indexes.start as usize + 1].offset,
+            bottom: rows[item.row_indexes.end as usize].offset,
+            left: if direction.is_rtl() {
+                columns[item.column_indexes.end as usize - 1].offset
+            } else {
+                columns[item.column_indexes.start as usize + 1].offset
+            },
+            right: if direction.is_rtl() {
+                columns[item.column_indexes.start as usize].offset
+            } else {
+                columns[item.column_indexes.end as usize].offset
+            },
+        };
+        if inherited.is_some() {
+            // A subgrid's padding may be wider than the track it's in.
+            if direction.is_rtl() {
+                grid_area.left = f32_min(grid_area.left, grid_area.right);
+            } else {
+                grid_area.right = f32_max(grid_area.left, grid_area.right);
+            }
+            grid_area.bottom = f32_max(grid_area.top, grid_area.bottom);
+        }
+        let aligned = align_and_position_item(
+            tree,
+            item.node,
+            index as u32,
+            grid_area,
+            Size {
+                width: Some(grid_area.right - grid_area.left),
+                height: Some(grid_area.bottom - grid_area.top),
+            },
+            None,
+            item.subgridded.map(|size| size.is_some()),
+            container_alignment_styles,
+            item.baseline_shim,
+            direction,
+            &mut item.oof_candidates,
+        );
+        item.y_position = aligned.y;
+        item.height = aligned.height;
+        (item.baseline, item.last_baseline) = (aligned.baselines.first, aligned.baselines.last);
+    }
+
+    let oof_candidates = position_other_children(
+        tree,
+        node,
+        &constants,
+        &name_resolver,
+        &mut items,
+        [(final_col_counts, &columns), (final_row_counts, &rows)],
+        container_border_box,
+    );
+
+    let absolute_position_area = container_border_box - padding_box_inset.sum_axes();
+    let absolute_position_offset = Point {
+        x: padding_box_inset.left,
+        y: padding_box_inset.top,
+    };
+    // Store the detailed grid info before the out-of-flow positioning pass so that the pass can
+    // resolve the grid areas of out-of-flow boxes whose containing block is this grid
+    // The per-line names of the explicit grid come from the name resolver's collected pairs
+    let mut detailed_column_line_names = name_resolver.detailed_line_names(AbsoluteAxis::Horizontal);
+    let mut detailed_row_line_names = name_resolver.detailed_line_names(AbsoluteAxis::Vertical);
+    let areas =
+        name_resolver.populate_detailed_line_resolvers(&mut detailed_row_line_names, &mut detailed_column_line_names);
+    let mut detailed_rows =
+        DetailedGridTracksInfo::from_grid_tracks_and_track_count(final_row_counts, rows, detailed_row_line_names);
+    let mut detailed_columns =
+        DetailedGridTracksInfo::from_grid_tracks_and_track_count(final_col_counts, columns, detailed_column_line_names);
+    if let Some(inherited) = inherited {
+        inherited.describe(AbstractAxis::Inline, &mut detailed_columns);
+        inherited.describe(AbstractAxis::Block, &mut detailed_rows);
+    }
+    tree.set_detailed_grid_info(
+        node,
+        DetailedGridInfo {
+            rows: detailed_rows,
+            columns: detailed_columns,
+            items: items.iter().map(DetailedGridItemsInfo::from_grid_item).collect(),
+            stacks: None,
+            areas,
+        },
+    );
+
+    let oof_positioning_area = Some(OofPositioningArea {
+        size: absolute_position_area,
+        offset: absolute_position_offset,
+    });
+
+    // If there are no in-flow items then return the container size (no baseline)
+    if items.is_empty() {
+        let mut output = LayoutOutput::from_outer_size(container_border_box);
+        output.oof_candidates = oof_candidates;
+        output.oof_positioning_area = oof_positioning_area;
+        return output;
+    }
+
+    // Determine the grid container's baselines
+    // Layout containment suppresses the box's baselines for baseline-alignment purposes
+    let grid_container_baselines = if contain.suppresses_baseline() {
+        Baselines::NONE
+    } else {
+        container_baselines(&items)
+    };
+
+    let mut output = LayoutOutput::from_sizes_and_baselines(container_border_box, grid_container_baselines);
+    output.oof_candidates = oof_candidates;
+    output.oof_positioning_area = oof_positioning_area;
+    output
+}
+
+/// The first and last baselines of a grid from those of its `items` in its first and last rows that have any.
+/// See <https://www.w3.org/TR/css-grid-1/#grid-baselines>
+fn container_baselines(items: &[GridItem]) -> Baselines {
+    let first_row = items.iter().map(|item| item.row_indexes.start).min();
+    let last_row = items.iter().map(|item| item.row_indexes.end).max();
+    Baselines {
+        first: baseline_of(
+            items.iter().filter(|item| Some(item.row_indexes.start) == first_row),
+            false,
+        ),
+        last: baseline_of(items.iter().filter(|item| Some(item.row_indexes.end) == last_row), true),
+    }
+}
+
+/// The first (or `last`) baseline that `items`, all of a row and placed, give their grid: what some of them share, those
+/// of the first (or last) baseline before those of the other, or else that of the first (or last) item in the grid's order.
+/// Items with no line are passed over, unless none has one.
+/// (An item with an `auto` block-axis margin shares none: <https://www.w3.org/TR/css-align-3/#baseline-align-self>.)
+fn baseline_of<'a>(items: impl Iterator<Item = &'a GridItem> + Clone, last: bool) -> Option<f32> {
+    let of = |item: &GridItem, last: bool| {
+        let own = if last { item.last_baseline } else { item.baseline };
+        item.y_position + own.unwrap_or(item.height)
+    };
+    let sharing = |last: bool| {
+        let shares =
+            |item: &&GridItem| item.participates_in_baseline_alignment() && item.shares_last_baseline() == last;
+        items.clone().find(shares).map(|item| of(item, last))
+    };
+    sharing(last).or_else(|| sharing(!last)).or_else(|| {
+        // One with a line of its own goes before those with none.
+        let lined = |item: &&GridItem| item.baseline.is_some();
+        let place = |item: &&GridItem| (item.row_indexes.start, item.column_indexes.start);
+        let end = |items: &mut dyn Iterator<Item = &'a GridItem>| {
+            if last {
+                items.max_by_key(place)
+            } else {
+                items.min_by_key(place)
+            }
+        };
+        let item = end(&mut items.clone().filter(lined)).or_else(|| end(&mut items.clone()));
+        item.map(|item| of(item, last))
+    })
+}
+
+/// Resolves a grid's explicit grid, places its items in it and in what tracks they add, and makes the tracks (steps 2 to 5 of
+/// `compute_grid_layout`). `inherited` is what it has from the grid it's a subgrid of, if it's one.
+fn place_items<Tree: LayoutGridContainer>(
+    tree: &Tree,
+    node: NodeId,
+    constants: &GridContainerConstants,
+    inherited: Option<&InheritedTracks<Tree::CustomIdent>>,
+) -> Placed<Tree::CustomIdent> {
+    let GridContainerConstants {
+        padding_border_size,
+        min_size,
+        max_size,
+        content_box_inset,
+        outer_node_size,
+        ..
+    } = *constants;
+    let style = tree.get_grid_container_style(node);
+
+    // 2. Resolve the explicit grid
+
+    // This is very similar to the inner_node_size except if the inner_node_size is not definite but the node
+    // has a min- or max- size style then that will be used in it's place.
+    let auto_fit_container_size = outer_node_size
+        .or(max_size)
+        .or(min_size)
+        .maybe_clamp(min_size, max_size)
+        .maybe_max(padding_border_size)
+        .maybe_sub(content_box_inset.sum_axes());
+
+    // If the grid container has a definite size or max size in the relevant axis:
+    //   - then the number of repetitions is the largest possible positive integer that does not cause the grid to overflow the content
+    //     box of its grid container.
+    // Otherwise, if the grid container has a definite min size in the relevant axis:
+    //   - then the number of repetitions is the smallest possible positive integer that fulfills that minimum requirement
+    // Otherwise, the specified track list repeats only once.
+    let auto_repeat_fit_strategy = outer_node_size.or(max_size).map(|val| match val {
+        Some(_) => AutoRepeatStrategy::MaxRepetitionsThatDoNotOverflow,
+        None => AutoRepeatStrategy::MinRepetitionsThatDoOverflow,
+    });
+
+    // Compute the number of rows and columns in the explicit grid *template*
+    // (explicit tracks from grid_areas are computed separately below)
+    let (col_auto_repetition_count, grid_template_col_count) = compute_explicit_grid_size_in_axis(
+        &style,
+        auto_fit_container_size.width,
+        auto_repeat_fit_strategy.width,
+        |val, basis| tree.calc(val, basis),
+        AbsoluteAxis::Horizontal,
+    );
+    let (row_auto_repetition_count, grid_template_row_count) = compute_explicit_grid_size_in_axis(
+        &style,
+        auto_fit_container_size.height,
+        auto_repeat_fit_strategy.height,
+        |val, basis| tree.calc(val, basis),
+        AbsoluteAxis::Vertical,
+    );
+
+    // type CustomIdent<'a> = <<Tree as LayoutPartialTree>::CoreContainerStyle<'_> as CoreStyle>::CustomIdent;
+    let mut name_resolver = NamedLineResolver::new(&style, col_auto_repetition_count, row_auto_repetition_count);
+
+    // A subgrid's lines have their names in the grid it's in too
+    let [inherited_columns, inherited_rows] = match inherited {
+        Some(inherited) => [inherited.columns.as_ref(), inherited.rows.as_ref()],
+        None => [None, None],
+    };
+    for (axis, given) in [
+        (GridAreaAxis::Column, inherited_columns),
+        (GridAreaAxis::Row, inherited_rows),
+    ] {
+        let own = match axis {
+            GridAreaAxis::Column => style.subgrid_lines(AbsoluteAxis::Horizontal),
+            GridAreaAxis::Row => style.subgrid_lines(AbsoluteAxis::Vertical),
+        };
+        if let (Some(given), Some(own)) = (given, own) {
+            name_resolver.name_subgrid(axis, own.lines(given.names.len()), &given.names);
+        }
+    }
+
+    // Clamp the explicit grid to MAX_GRID_TRACKS tracks in each axis
+    // https://www.w3.org/TR/css-grid-1/#overlarge-grids
+    let explicit_col_count = match inherited_columns {
+        Some(columns) => columns.count(),
+        None => grid_template_col_count
+            .max(name_resolver.area_column_count())
+            .min(MAX_GRID_TRACKS),
+    };
+    let explicit_row_count = match inherited_rows {
+        Some(rows) => rows.count(),
+        None => grid_template_row_count
+            .max(name_resolver.area_row_count())
+            .min(MAX_GRID_TRACKS),
+    };
+
+    name_resolver.set_explicit_column_count(explicit_col_count);
+    name_resolver.set_explicit_row_count(explicit_row_count);
+
+    // 3. Create the grid items (in document order) and resolve the named lines in their `grid-row`/`grid-column` styles
+    // Absolutely positioned children do not take part in grid placement and do not create implicit tracks,
+    // so they are excluded here. Each child's style is read and its named lines resolved exactly once; the
+    // results drive both the grid size estimate and item placement below.
+    let (mut items, mut placements) = gather_items(
+        tree,
+        node,
+        &name_resolver,
+        Size {
+            width: explicit_col_count,
+            height: explicit_row_count,
+        },
+        constants.align_items,
+        constants.justify_items,
+        Size {
+            width: true,
+            height: true,
+        },
+    );
+
+    // An item stays in the tracks of a subgrid, which adds none of its own
+    if let Some(given) = inherited_columns {
+        placements
+            .iter_mut()
+            .for_each(|placement| given.keep_placement(&mut placement.horizontal));
+    }
+    if let Some(given) = inherited_rows {
+        placements
+            .iter_mut()
+            .for_each(|placement| given.keep_placement(&mut placement.vertical));
+    }
+
+    // 4. Implicit Grid: Estimate Track Counts
+    // Estimate the number of rows and columns in the implicit grid (= the entire grid)
+    // This is necessary as part of placement. Doing it early here is a perf optimisation to reduce allocations.
+    let (est_col_counts, est_row_counts) =
+        compute_grid_size_estimate(explicit_col_count, explicit_row_count, &placements);
+
+    // 5. Grid Item Placement
+    // Match items (children) to a definite grid position (row start/end and column start/end position)
+    let mut cell_occupancy_matrix = CellOccupancyMatrix::with_track_counts(est_col_counts, est_row_counts);
+    // `items` is in `order`-modified document order from here on (placement only fills in each item's grid area). The track
+    // sizing and baseline passes sort references to the items rather than the items themselves.
+    place_grid_items(
+        &mut cell_occupancy_matrix,
+        &mut items,
+        &placements,
+        style.grid_auto_flow(),
+    );
+
+    // Extract track counts from previous step (auto-placement can expand the number of tracks)
+    let mut final_col_counts = *cell_occupancy_matrix.track_counts(AbsoluteAxis::Horizontal);
+    let mut final_row_counts = *cell_occupancy_matrix.track_counts(AbsoluteAxis::Vertical);
+
+    // but not a subgrid's, for which what's out of room goes to the last
+    if let Some(given) = inherited_columns {
+        final_col_counts = TrackCounts::from_raw(0, given.count(), 0);
+        given.keep_in(items.iter_mut().map(|item| &mut item.column));
+    }
+    if let Some(given) = inherited_rows {
+        final_row_counts = TrackCounts::from_raw(0, given.count(), 0);
+        given.keep_in(items.iter_mut().map(|item| &mut item.row));
+    }
+    let gap = inherited.map_or(Size::ZERO, |_| {
+        used_gap(tree, node, inherited, constants.inner_node_size)
+    });
+
+    // 5. Initialize Tracks
+    // Initialize (explicit and implicit) grid tracks (and gutters)
+    // This resolves the min and max track sizing functions for all tracks and gutters
+    let mut columns = GridTrackVec::new();
+    let mut rows = GridTrackVec::new();
+    match inherited_columns {
+        Some(given) => given.make_tracks(&mut columns, gap.width, constants.direction.is_rtl()),
+        None => initialize_grid_tracks(
+            &mut columns,
+            final_col_counts,
+            &style,
+            AbsoluteAxis::Horizontal,
+            col_auto_repetition_count,
+            |column_index| cell_occupancy_matrix.column_is_occupied(column_index),
+        ),
+    }
+    match inherited_rows {
+        Some(given) => given.make_tracks(&mut rows, gap.height, false),
+        None => initialize_grid_tracks(
+            &mut rows,
+            final_row_counts,
+            &style,
+            AbsoluteAxis::Vertical,
+            row_auto_repetition_count,
+            |row_index| cell_occupancy_matrix.row_is_occupied(row_index),
+        ),
+    }
+
+    // Convert grid placements in origin-zero coordinates to indexes into the GridTrack (rows and columns) vectors
+    // This computation is relatively trivial, but it requires the final number of negative (implicit) tracks in
+    // each axis, and doing it up-front here means we don't have to keep repeating that calculation
+    resolve_item_track_indexes(&mut items, final_col_counts, final_row_counts);
+
+    Placed {
+        names: name_resolver,
+        items,
+        columns,
+        rows,
+        column_counts: final_col_counts,
+        row_counts: final_row_counts,
+    }
+}
+
+/// Runs the track sizing algorithm for a grid's columns, or its rows, before the other tracks are sized.
+fn size_tracks<Tree: LayoutGridContainer>(
+    tree: &mut Tree,
+    axis: AbstractAxis,
+    constants: &GridContainerConstants,
+    columns: &mut GridTrackVec<GridTrack>,
+    rows: &mut GridTrackVec<GridTrack>,
+    items: &mut [GridItem],
+) {
+    let (alignment, other_alignment) = (constants.justify_content, constants.align_content);
+    let (tracks, other_tracks, alignment, other_alignment) = match axis {
+        AbstractAxis::Inline => (columns, rows, alignment, other_alignment),
+        AbstractAxis::Block => (rows, columns, other_alignment, alignment),
+    };
+    track_sizing_algorithm(
+        tree,
+        axis,
+        constants.inner_min_size.get(axis),
+        constants.inner_max_size.get(axis),
+        alignment,
+        other_alignment,
+        constants.available_grid_space,
+        constants.inner_node_size,
+        tracks,
+        other_tracks,
+        items,
+        |track: &GridTrack, parent_size: Option<f32>, tree: &Tree| {
+            track
+                .max_track_sizing_function
+                .definite_value(parent_size, |val, basis| tree.calc(val, basis))
+        },
+    );
+}
+
+/// Tells `tree` where the tracks of grid `node` end: the ones along `axis`, then the others.
+fn note_end<Tree: LayoutGridContainer>(tree: &mut Tree, node: NodeId, axis: AbstractAxis, ends: [f32; 2]) {
+    let end = Size::NONE.with(axis, Some(ends[0]));
+    tree.note_content_end(node, end.with(axis.other(), Some(ends[1])));
+}
+
+/// Where the last of `tracks`, which are placed, ends.
+fn tracks_end(tracks: &[GridTrack]) -> f32 {
+    tracks.iter().fold(0.0, |end, t| f32_max(end, t.offset + t.base_size))
+}
+
+/// Puts a grid's columns where they go in it, `width` being that of its border box.
+fn place_columns<S: CheapCloneStr>(
+    constants: &GridContainerConstants,
+    width: f32,
+    columns: &mut [GridTrack],
+    inherited: Option<&InheritedTracks<S>>,
+) {
+    let GridContainerConstants {
+        direction,
+        padding,
+        border,
+        padding_border_size,
+        scrollbar_gutter,
+        content_box_inset,
+        justify_content,
+        ..
+    } = *constants;
+    if let Some(given) = inherited.and_then(|inherited| inherited.columns.as_ref())
+        && given.place_tracks(columns, direction.is_rtl())
+    {
+        return;
+    }
+    let inline_size_without_scrollbar = f32_max(width - padding_border_size.width, 0.0);
+    let left_gutter = f32_min(scrollbar_gutter.left, inline_size_without_scrollbar);
+    let right_gutter = f32_min(scrollbar_gutter.right, inline_size_without_scrollbar - left_gutter);
+    align_tracks(
+        f32_max(0.0, width - content_box_inset.horizontal_axis_sum()),
+        Line {
+            start: padding.left + left_gutter,
+            end: padding.right + right_gutter,
+        },
+        Line {
+            start: border.left,
+            end: border.right,
+        },
+        columns,
+        justify_content,
+        direction.is_rtl(),
+    );
+}
+
+/// Puts a grid's rows where they go in it, `height` being that of its border box.
+fn place_rows<S: CheapCloneStr>(
+    constants: &GridContainerConstants,
+    height: f32,
+    rows: &mut [GridTrack],
+    inherited: Option<&InheritedTracks<S>>,
+) {
+    if let Some(given) = inherited.and_then(|inherited| inherited.rows.as_ref())
+        && given.place_tracks(rows, false)
+    {
+        return;
+    }
+    let GridContainerConstants {
+        padding,
+        border,
+        content_box_inset,
+        align_content,
+        ..
+    } = *constants;
+    align_tracks(
+        f32_max(0.0, height - content_box_inset.vertical_axis_sum()),
+        Line {
+            start: padding.top,
+            end: padding.bottom,
+        },
+        Line {
+            start: border.top,
+            end: border.bottom,
+        },
+        rows,
+        align_content,
+        false,
+    );
+}
+
+/// The container's items in the order they're placed, and where each asks to be: its lines by number, with names
+/// resolved. `subgrids` says in which axes they can be subgrids of it.
+fn gather_items<Tree: LayoutGridContainer>(
+    tree: &Tree,
+    node: NodeId,
+    name_resolver: &NamedLineResolver<Tree::CustomIdent>,
+    explicit: Size<u16>,
+    align_items: AlignItems,
+    justify_items: AlignItems,
+    subgrids: Size<bool>,
+) -> (Vec<GridItem>, Vec<ItemPlacement>) {
+    let child_count = tree.child_count(node);
+    let mut items: Vec<GridItem> = Vec::with_capacity(child_count);
+    let mut placements: Vec<ItemPlacement> = Vec::with_capacity(child_count);
+    for (index, child_node) in tree.child_ids(node).enumerate() {
+        let child_style = tree.get_grid_child_style(child_node);
+        if child_style.box_generation_mode() == BoxGenerationMode::None || child_style.position().is_out_of_flow() {
+            continue;
+        }
+        let is_subgrid = [AbsoluteAxis::Horizontal, AbsoluteAxis::Vertical]
+            .into_iter()
+            .any(|axis| child_style.subgrid_span(axis).is_some());
+        let turn = if is_subgrid {
+            tree.subgrid_turn(child_node)
+        } else {
+            None
+        };
+        let spans = match turn {
+            Some(turn) => [AbstractAxis::Inline, AbstractAxis::Block].map(|axis| {
+                let span = child_style.subgrid_span(turn.own_axis(axis).as_abs_naive());
+                span.filter(|_| subgrids.get(axis))
+            }),
+            None => [None; 2],
+        };
+        let mut placement = InBothAbsAxis {
+            horizontal: name_resolver
+                .resolve_column_names(&child_style.grid_column())
+                .into_origin_zero(explicit.width),
+            vertical: name_resolver
+                .resolve_row_names(&child_style.grid_row())
+                .into_origin_zero(explicit.height),
+        };
+        let mut item =
+            GridItem::new_with_style_and_order(child_node, child_style, align_items, justify_items, index as u16);
+        let [columns, rows] = spans;
+        if let Some(span) = columns {
+            item.subgrid(AbstractAxis::Inline);
+            placement.horizontal = placement.horizontal.spanning(span);
+        }
+        if let Some(span) = rows {
+            item.subgrid(AbstractAxis::Block);
+            placement.vertical = placement.vertical.spanning(span);
+        }
+        placements.push(placement);
+        items.push(item);
+    }
+
+    // `order` moves items among their siblings for placement; the sort is stable, so equals keep document order.
+    if items
+        .iter()
+        .any(|item| tree.get_grid_child_style(item.node).order() != 0)
+    {
+        let mut paired: Vec<_> = items.drain(..).zip(placements.drain(..)).collect();
+        paired.order_by_key(|(item, _)| tree.get_grid_child_style(item.node).order());
+        for (item, placement) in paired {
+            items.push(item);
+            placements.push(placement);
+        }
+    }
+    (items, placements)
+}
+
+/// Lays out a grid container's hidden children, and gives those out of flow, its own and its items', in document order.
+fn position_other_children<Tree: LayoutGridContainer>(
+    tree: &mut Tree,
+    node: NodeId,
+    constants: &GridContainerConstants,
+    name_resolver: &NamedLineResolver<Tree::CustomIdent>,
+    items: &mut [GridItem],
+    [(final_col_counts, columns), (final_row_counts, rows)]: [(TrackCounts, &[GridTrack]); 2],
+    container_border_box: Size<f32>,
+) -> OofCandidates {
+    let GridContainerConstants {
+        direction,
+        containing_block_claims,
+        padding,
+        border,
+        scrollbar_gutter,
+        align_items,
+        justify_items,
+        ..
+    } = *constants;
+    // Out-of-flow candidates in document order: direct out-of-flow children of the grid
+    // interleaved with candidates bubbled from in-flow children's subtrees. These are laid out
+    // by the out-of-flow positioning pass (`compute_oof_layout`), which runs after this algorithm.
+    let mut oof_candidates = OofCandidates::new();
+
+    // Position hidden and absolutely positioned children, merging in the candidates bubbled out
+    // of in-flow children's subtrees (`items` is sorted by `source_order`, i.e. child index)
+    let mut order = items.len() as u32;
+    let mut in_flow_items = items.iter_mut().peekable();
+    (0..tree.child_count(node)).for_each(|index| {
+        if let Some(item) = in_flow_items.next_if(|item| item.source_order as usize == index) {
+            oof_candidates.append(&mut item.oof_candidates);
+            return;
+        }
+
+        let child = tree.get_child_id(node, index);
+        let child_style = tree.get_grid_child_style(child);
+
+        // Position hidden child
+        if child_style.box_generation_mode() == BoxGenerationMode::None {
+            drop(child_style);
+            tree.set_unrounded_layout(child, &Layout::with_order(order));
+            tree.perform_child_layout(
+                child,
+                Size::NONE,
+                Size::NONE,
+                Size::MAX_CONTENT,
+                SizingMode::InherentSize,
+                Line::FALSE,
+            );
+            order += 1;
+            return;
+        }
+
+        // Emit out-of-flow children as candidates for the out-of-flow positioning pass
+        // (`compute_oof_layout`), which lays out those for which this grid is the containing
+        // block after this algorithm has run (resolving their grid areas from the detailed grid
+        // info recorded below).
+        if child_style.position().is_out_of_flow() {
+            let position = child_style.position();
+            let item_direction = child_style.direction();
+            let justify_self = child_style
+                .justify_self()
+                .unwrap_or(justify_items)
+                .resolve_self_relative(item_direction, direction, true);
+            let align_self =
+                child_style
+                    .align_self()
+                    .unwrap_or(align_items)
+                    .resolve_self_relative(item_direction, direction, false);
+
+            // The static-position rectangle: the grid area determined by the grid-placement
+            // properties when this grid is the child's containing block, and otherwise the
+            // grid's content box, as if the child were the sole grid item in a grid area
+            // coinciding with the grid's content edges (grid placement does not apply when the
+            // grid is not the containing block).
+            // https://www.w3.org/TR/css-grid-1/#static-position
+            let top_layer = child_style.contain().intersects(Contain::TOP_LAYER);
+            let area = if containing_block_claims.for_position(position) && !top_layer {
+                resolve_static_position_grid_area(
+                    &child_style,
+                    name_resolver,
+                    final_row_counts,
+                    final_col_counts,
+                    rows,
+                    columns,
+                    direction,
+                    border,
+                    scrollbar_gutter,
+                    container_border_box,
+                )
+            } else {
+                Rect {
+                    left: border.left + padding.left + scrollbar_gutter.left,
+                    right: container_border_box.width - border.right - padding.right - scrollbar_gutter.right,
+                    top: border.top + padding.top,
+                    bottom: container_border_box.height - border.bottom - padding.bottom - scrollbar_gutter.bottom,
+                }
+            };
+            drop(child_style);
+
+            oof_candidates.push(OofCandidate {
+                node: child,
+                order,
+                position,
+                top_layer,
+                static_position: Point {
+                    x: AxisStaticPosition::from_alignment(
+                        justify_self,
+                        Line {
+                            start: area.left,
+                            end: area.right,
+                        },
+                        direction.is_rtl(),
+                    ),
+                    y: AxisStaticPosition::from_alignment(
+                        align_self,
+                        Line {
+                            start: area.top,
+                            end: area.bottom,
+                        },
+                        false,
+                    ),
+                },
+            });
+
+            order += 1;
+        }
+    });
+    oof_candidates
+}
+
+/// Resolve the static-position rectangle (the grid area determined by the grid-placement
+/// properties) for an out-of-flow child of a positioned grid container.
+///
+/// Content alignment (align-content/justify-content) may distribute free space before, between,
+/// or after tracks. Grid lines used by absolutely positioned items resolve to the edges of the
+/// tracks adjacent to the line rather than to the raw gutter offset:
+///   - As a start edge, a line resolves to the start of the track that follows it
+///   - As an end edge, a line resolves to the end of the track that precedes it
+#[allow(clippy::too_many_arguments)]
+fn resolve_static_position_grid_area<S: CheapCloneStr>(
+    child_style: &impl GridItemStyle<CustomIdent = S>,
+    name_resolver: &NamedLineResolver<S>,
+    final_row_counts: TrackCounts,
+    final_col_counts: TrackCounts,
+    rows: &[GridTrack],
+    columns: &[GridTrack],
+    direction: Direction,
+    border: Rect<f32>,
+    scrollbar_gutter: Rect<f32>,
+    container_border_box: Size<f32>,
+) -> Rect<f32> {
+    // Convert grid-col-{start/end} into Option's of indexes into the columns vector
+    // The Option is None if the style property is Auto and an unresolvable Span
+    let maybe_col_indexes = name_resolver
+        .resolve_column_names(&child_style.grid_column())
+        .into_origin_zero(final_col_counts.explicit)
+        .resolve_absolutely_positioned_grid_tracks()
+        .map(|maybe_grid_line| {
+            maybe_grid_line.and_then(|line: OriginZeroLine| line.try_into_track_vec_index(final_col_counts))
+        });
+    // Convert grid-row-{start/end} into Option's of indexes into the row vector
+    // The Option is None if the style property is Auto and an unresolvable Span
+    let maybe_row_indexes = name_resolver
+        .resolve_row_names(&child_style.grid_row())
+        .into_origin_zero(final_row_counts.explicit)
+        .resolve_absolutely_positioned_grid_tracks()
+        .map(|maybe_grid_line| {
+            maybe_grid_line.and_then(|line: OriginZeroLine| line.try_into_track_vec_index(final_row_counts))
+        });
+
+    /// Resolve a grid line (by track vector index) used as a start edge to a position
+    fn line_as_start_edge(tracks: &[GridTrack], index: usize) -> f32 {
+        tracks.get(index + 1).unwrap_or(&tracks[index]).offset
+    }
+    /// Resolve a grid line (by track vector index) used as an end edge to a position
+    fn line_as_end_edge(tracks: &[GridTrack], index: usize) -> f32 {
+        if index == 0 {
+            tracks.get(1).unwrap_or(&tracks[0]).offset
+        } else {
+            tracks[index].offset
+        }
+    }
+    // In RTL, tracks remain in logical order but physical offsets are assigned
+    // right-to-left: a line used as an inline-start edge resolves to the physical
+    // *right* edge of the track that follows it (its gutter's offset), and a line
+    // used as an inline-end edge resolves to the physical *left* edge (offset) of
+    // the track that precedes it.
+    /// Resolve a grid line used as an inline-start edge to a physical right x-position (RTL)
+    fn rtl_line_as_start_edge(tracks: &[GridTrack], index: usize) -> f32 {
+        if tracks.len() > index + 1 {
+            // The gutter's offset is the physical right edge of the track that follows the line
+            tracks[index].offset
+        } else if index == 0 {
+            tracks[0].offset
+        } else {
+            // No track follows the line: resolve to the line itself, which is the physical
+            // left edge of the track that precedes it (the trailing gutter is assigned its
+            // offset before any alignment offset is applied, so it cannot be used here)
+            tracks[index - 1].offset
+        }
+    }
+    /// Resolve a grid line used as an inline-end edge to a physical left x-position (RTL)
+    fn rtl_line_as_end_edge(tracks: &[GridTrack], index: usize) -> f32 {
+        if index == 0 {
+            tracks[0].offset
+        } else {
+            tracks[index - 1].offset
+        }
+    }
+
+    // In RTL the item's physical left edge derives from its logical end line and its
+    // physical right edge from its logical start line.
+    let (grid_area_left, grid_area_right) = if direction.is_rtl() {
+        (
+            maybe_col_indexes
+                .end
+                .map(|index| rtl_line_as_end_edge(columns, index))
+                .unwrap_or(border.left + scrollbar_gutter.left),
+            maybe_col_indexes
+                .start
+                .map(|index| rtl_line_as_start_edge(columns, index))
+                .unwrap_or(container_border_box.width - border.right - scrollbar_gutter.right),
+        )
+    } else {
+        (
+            maybe_col_indexes
+                .start
+                .map(|index| line_as_start_edge(columns, index))
+                .unwrap_or(border.left + scrollbar_gutter.left),
+            maybe_col_indexes
+                .end
+                .map(|index| line_as_end_edge(columns, index))
+                .unwrap_or(container_border_box.width - border.right - scrollbar_gutter.right),
+        )
+    };
+
+    Rect {
+        top: maybe_row_indexes
+            .start
+            .map(|index| line_as_start_edge(rows, index))
+            .unwrap_or(border.top),
+        bottom: maybe_row_indexes
+            .end
+            .map(|index| line_as_end_edge(rows, index))
+            .unwrap_or(container_border_box.height - border.bottom - scrollbar_gutter.bottom),
+        left: grid_area_left,
+        right: grid_area_right,
+    }
+}

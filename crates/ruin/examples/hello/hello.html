@@ -1,0 +1,10 @@
+<style>
+  body { display: grid; place-content: center; justify-items: center; gap: 16px; height: 100vh; margin: 0; background: #f6f1e7 }
+  h1 { margin: 0; color: #2b2620 }
+  button { padding: 12px 24px; border: 0; border-radius: 10px; background: #2b2620; color: white }
+  button:hover { background: #c4562b }
+</style>
+<body>
+  <h1>Clicks: {{clicks}}</h1>
+  <button on:activated="{{add()}}">Click me</button>
+</body>

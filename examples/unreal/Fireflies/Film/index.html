@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How forty thousand fireflies draw a menu</title>
+<meta name="description" content="A film from inside Unreal Engine: a menu in HTML and CSS, read by Ruin and drawn by a swarm of fireflies. Three minutes, narrated.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta property="og:type" content="video.other">
+<meta property="og:title" content="How forty thousand fireflies draw a menu">
+<meta property="og:description" content="A menu in HTML and CSS, read by Ruin and drawn by a swarm of fireflies in Unreal Engine. Three minutes, narrated.">
+<meta property="og:url" content="https://azazel-labs.github.io/Ruin/fireflies/">
+<meta property="og:image" content="https://azazel-labs.github.io/Ruin/fireflies/poster.jpg">
+<meta property="og:video" content="https://azazel-labs.github.io/Ruin/fireflies/le-firefly-making-of.mp4">
+<meta property="og:video:type" content="video/mp4">
+<meta property="og:video:width" content="1920">
+<meta property="og:video:height" content="1080">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../press/icon/favicon.ico">
+<style>
+/* The film first, as wide as the window lets it be with its controls in view; then what it is, and what it says. */
+:root { color-scheme: dark; --night: #070d14; --text: #e9e6d8; --quiet: #a3acaa; --gold: #ffc24a; --leaf: #b9e28a; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--night); color: var(--text); font: 18px/1.6 Georgia, "Times New Roman", serif; }
+main { width: min(100% - 32px, 1280px, (100vh - 150px) * 16 / 9); min-width: min(100% - 32px, 560px); margin: 0 auto; padding: 28px 0 64px; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; }
+h1 { font-size: clamp(26px, 4vw, 40px); line-height: 1.15; font-weight: 400; margin: 28px 0 10px; text-wrap: balance; }
+p { margin: 0 0 14px; max-width: 65ch; }
+.links { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 22px 0 30px; }
+a { color: var(--gold); text-underline-offset: 4px; }
+a:hover { color: var(--leaf); }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; border-radius: 4px; }
+summary { cursor: pointer; margin-bottom: 14px; }
+small { display: block; color: var(--quiet); font-size: 15px; margin-top: 30px; }
+</style>
+</head>
+<body>
+<main>
+  <video controls playsinline preload="metadata" poster="poster.jpg" src="le-firefly-making-of.mp4">
+    <a href="le-firefly-making-of.mp4">Download the film</a>
+  </video>
+  <h1>How forty thousand fireflies draw a menu</h1>
+  <p>The menu is a page of HTML and CSS. Ruin reads it and gives Unreal Engine its letters and lines, and a swarm of
+    fireflies settles on them. The film was made inside Unreal, and lasts three minutes.</p>
+  <div class="links">
+    <a href="https://github.com/Azazel-Labs/Ruin/blob/main/examples/unreal/README.md#fireflies">Build it yourself</a>
+    <a href="https://github.com/Azazel-Labs/Ruin">Ruin on GitHub</a>
+    <a href="https://azazel-labs.github.io/Ruin/film/">The secret life of a button, another film</a>
+  </div>
+  <details>
+    <summary>What the narrator says</summary>
+    <p>This is the menu of a game. You can point at it, press it, and change its settings. And it is made of forty thousand fireflies. Not one of them can read.</p>
+    <p>So who knows what it says? This does. It is a page. Plain HTML, and a plain style sheet. Ruin reads them, and works out where everything goes.</p>
+    <p>Now, the simple trick would be a picture. Draw the page, hide it, and let the fireflies settle wherever it is bright. It works. But a picture has forgotten everything. It cannot tell you that this is a button. It is only bright, or dark.</p>
+    <p>Ruin has not forgotten. So let us take the page apart. Every element is a thing, with a place and a size. Every word is letters. And every letter is made of curves. It knows which button you are pointing at, and how far a slider has moved. All of that goes to the engine. Not as pixels. As shapes.</p>
+    <p>So a firefly is not looking for a bright spot. It has an address. This one lives on the letter B, in the word Begin, on the first button.</p>
+    <p>Now all forty thousand, at once. Niagara, Unreal's particle system, flies every one of them home. Point at a button, and its style makes it gold, and bigger. That is one rule of CSS. The letters grow, so the addresses move. And the fireflies move with them.</p>
+    <p>Open the settings, and there are new words. New words, new letters, new addresses. Everybody up. Move a slider, and the game reads its value. This one is the moon.</p>
+    <p>So what does this look like in Unreal? One actor, with a Ruin panel on it. The panel knows which page to open. Every frame, the game asks the page for its shapes. And each shape says what it is, where it is, and what color it has now. Here, they go to Niagara. What you do with them is up to you.</p>
+    <p>And once the engine has the shapes, nothing here needs to be a firefly. Cast the letters in brass. Or string them with beads, using the cloners in Unreal's own Motion Design. This is an effector. It pushes things about. How far? That is one line of the style sheet. Or let the words come up as flowers. The same line makes these grow. And it is still the same page. It still hovers, and it still clicks.</p>
+    <p>A page can hand over a single control, too. Here, its slider is a brass lever. Or Ruin can draw right into the scene itself: sharp up close, and hidden by whatever is in front.</p>
+    <p>The page says what the menu is. The engine decides what it is made of. And when you choose Leave… they do.</p>
+  </details>
+</main>
+</body>
+</html>

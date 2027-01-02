@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- The playground was at this address, so links to it go on to where it is now: those with a sample's name after the #, and those
+     with one of its settings. First of all, so that nothing here is loaded for them. -->
+<script>
+function toPlayground() {
+  const sample = /^#[\w-]+\.(html|rs)(\/|%2F|$)/i.test(location.hash);
+  const settings = ["renderer", "hide-code", "main-thread", "no-access"];
+  if (sample || settings.some((name) => new URLSearchParams(location.search).has(name)))
+    location.replace("playground/" + location.search + location.hash);
+}
+toPlayground();
+addEventListener("hashchange", toPlayground);
+</script>
+<title>Ruin: UI for games, apps and gadgets</title>
+<meta name="description" content="A UI system for games, apps and gadgets. Write HTML and CSS, or Rust, or both on one page. Try it in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Ruin: UI for games, apps and gadgets">
+<meta property="og:description" content="A UI system for games, apps and gadgets. Write HTML and CSS, or Rust, or both on one page. Try it in your browser.">
+<meta property="og:url" content="https://azazel-labs.github.io/Ruin/">
+<meta property="og:image" content="https://azazel-labs.github.io/Ruin/press/pictures/ruin-social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://azazel-labs.github.io/Ruin/">
+<link rel="icon" href="press/icon/favicon.ico">
+<!-- Where a coding agent finds Ruin's documentation. -->
+<link rel="describedby" type="text/markdown" href="llms.txt">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* The poster's look (docs/readme/hero.png): cream, ink and tomato, thick lines and hard shadows. */
+:root { color-scheme: light; --ground: #f3ede2; --sheet: #fffaf2; --ink: #141414; --quiet: #5f584d; --tomato: #ff4f2b; --cobalt: #2348ff; --mustard: #ffc531;
+  --mint: #1fc48c; --line: #d9cfbc; --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 500 18px/1.55 Inter, system-ui, sans-serif; overflow-x: clip; }
+h1, h2, h3, p, ul, pre { margin: 0; }
+ul { padding: 0; list-style: none; }
+a { color: inherit; text-decoration-color: var(--tomato); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 3px; }
+code { font-family: var(--mono); }
+img, video { display: block; }
+
+.hero { position: relative; overflow: hidden; border-bottom: 3px solid var(--ink); }
+.hero > div { max-width: 1240px; margin: 0 auto; padding: 64px 28px; min-height: min(660px, 52vw); display: flex; flex-direction: column; justify-content: center;
+  align-items: flex-start; }
+.hero > div > * { position: relative; max-width: 560px; }
+.hero h1 img { width: min(400px, 74vw); height: auto; }
+.hero > img { position: absolute; top: 0; right: 0; width: 49%; height: 100%; object-fit: cover; object-position: 0 40%; }
+.lede { margin-top: 30px; font-size: clamp(21px, 2.1vw, 27px); line-height: 1.4; }
+.lede b { display: inline-block; margin: 2px 0 0 -3px; background: var(--mustard); border-radius: 7px; padding: 0 7px; line-height: 1.35; }
+.hero .about { margin-top: 16px; max-width: 520px; }
+.go { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 32px; }
+.button { display: inline-flex; align-items: center; gap: 12px; padding: 16px 24px; border: 3px solid var(--ink); border-radius: 16px; background: var(--sheet);
+  font-weight: 800; font-size: 19px; line-height: 1.2; text-decoration: none; box-shadow: 0 6px 0 var(--ink); transition: transform 0.1s, box-shadow 0.1s; }
+.button:hover { transform: translateY(2px); box-shadow: 0 4px 0 var(--ink); }
+.button:active { transform: translateY(6px); box-shadow: 0 0 0 var(--ink); }
+.button.play { background: var(--tomato); font-size: 23px; padding: 20px 30px; }
+.button.play::before { content: ""; border-left: 17px solid; border-block: 11px solid transparent; }
+.small { font-size: 15px; color: var(--quiet); }
+.hero .small { margin-top: 20px; }
+
+section { max-width: 1240px; margin: 0 auto; padding: 76px 28px 0; }
+h2 { font-size: clamp(32px, 4.4vw, 50px); line-height: 1.08; font-weight: 900; letter-spacing: -0.035em; text-wrap: balance; }
+h2 i { color: var(--tomato); font-style: normal; }
+h2 + p { margin-top: 12px; max-width: 64ch; }
+.after { margin-top: 26px; }
+h3 { font-size: 20px; line-height: 1.25; font-weight: 800; letter-spacing: -0.015em; }
+.cards { display: grid; gap: 26px 22px; margin-top: 30px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cards.three, .cards.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cards li { position: relative; background: var(--sheet); border: 3px solid var(--ink); border-radius: 16px; overflow: hidden; box-shadow: 0 5px 0 var(--ink);
+  transition: transform 0.1s, box-shadow 0.1s; }
+.cards li:hover { transform: translateY(2px); box-shadow: 0 3px 0 var(--ink); }
+.cards li:focus-within:has(:focus-visible) { outline: 3px solid var(--cobalt); outline-offset: 3px; }
+.cards img, .cards video { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; background: #0c0f12; }
+/* In place of a clip, for the engine that nobody else has. */
+.cards .yours { display: grid; place-content: center; padding: 0; aspect-ratio: 16 / 9; background: #0c0f12; color: #f3ede2; }
+.cards .yours code { font-size: clamp(12px, 1.9vw, 21px); white-space: nowrap; }
+.cards div { padding: 14px 16px 17px; font-size: 16px; line-height: 1.45; }
+/* A pixel over the picture, or a line of the sheet's color shows between them where they don't end on a whole one. */
+.cards li > :last-child { border-top: 3px solid var(--ink); margin-top: -1px; }
+.cards p { margin-top: 5px; color: var(--quiet); }
+/* The whole card is its link. */
+.cards h3 a { text-decoration: none; outline: none; }
+.cards h3 a::after { content: ""; position: absolute; inset: 0; }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px 24px; }
+.head > div { flex: 1 1 420px; }
+.head p { margin-top: 12px; max-width: 64ch; }
+#still { font: 700 15px/1 Inter, system-ui, sans-serif; padding: 11px 14px; border: 2px solid var(--ink); border-radius: 11px; background: none; color: inherit; cursor: pointer; }
+#still:hover { background: var(--mustard); }
+
+.ways { display: grid; gap: 22px; margin-top: 30px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ways > div { display: flex; flex-direction: column; border: 3px solid var(--ink); border-radius: 16px; overflow: hidden; background: var(--ink); border-top: 14px solid var(--tomato); }
+.ways > div:nth-child(2) { border-top-color: var(--cobalt); }
+.ways > div:nth-child(3) { border-top-color: var(--mint); }
+.ways > div > div { background: var(--sheet); padding: 14px 18px 17px; font-size: 16px; line-height: 1.45; }
+.ways p { color: var(--quiet); margin-top: 4px; }
+pre { flex: 1; color: var(--ground); padding: 18px; font: 500 clamp(11px, 0.87vw, 13px)/1.65 var(--mono); overflow-x: auto; font-variant-ligatures: none; color-scheme: dark; }
+pre i { font-style: normal; }
+pre .s { color: #ffc531; } pre .k { color: #ff8d73; }
+
+.places { display: flex; flex-wrap: wrap; gap: 10px; margin: 28px 0 22px; }
+.places a { display: block; padding: 9px 15px; border: 2px solid var(--ink); border-radius: 13px; background: var(--sheet); font-weight: 600; font-size: 16px; line-height: 1.3; text-decoration: none; }
+.places a:hover, .links a:hover, p a:hover { background: var(--mustard); }
+
+.two { display: grid; gap: 60px 48px; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
+.frames { display: block; margin: 24px 0 14px; overflow-x: auto; border: 2px solid var(--ink); border-radius: 14px; }
+.frames img { width: 100%; min-width: 720px; height: auto; }
+.count { margin-top: 22px; font-size: clamp(40px, 5.4vw, 66px); line-height: 1; font-weight: 900; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; }
+.count span { display: block; margin-top: 10px; font-size: 20px; letter-spacing: -0.01em; font-weight: 700; }
+.count + p { margin-top: 16px; }
+
+.film { position: relative; display: grid; grid-template-columns: 1.25fr 1fr; border: 3px solid var(--ink); border-radius: 22px; overflow: hidden; background: var(--mustard); box-shadow: 0 6px 0 var(--ink); }
+.film video { width: 100%; height: 100%; object-fit: cover; aspect-ratio: 16 / 9; border-right: 3px solid var(--ink); }
+.film div { padding: 34px; align-self: center; }
+.film h2 { font-size: clamp(28px, 3.2vw, 40px); }
+.film h2 + p { margin: 12px 0 24px; }
+
+.me { padding-bottom: 80px; }
+.me p { max-width: 68ch; margin-top: 14px; }
+footer { background: var(--ink); color: var(--ground); }
+footer > div { max-width: 1240px; margin: 0 auto; padding: 44px 28px 56px; }
+.links { display: flex; flex-wrap: wrap; gap: 8px 26px; font-weight: 600; }
+.links a:hover { color: var(--ink); }
+footer p { margin-top: 24px; font-size: 15px; color: #c9c1b3; }
+
+@media (max-width: 1180px) { .two { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1060px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cards.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ways { grid-template-columns: minmax(0, 1fr); } pre { font-size: 13.5px; } }
+@media (max-width: 820px) {
+  body { font-size: 17px; }
+  .hero > div { padding: 44px 20px 30px; min-height: 0; }
+  .hero > img { position: static; width: 100%; height: auto; }
+  section { padding: 60px 20px 0; }
+  .cards.three, .film { grid-template-columns: minmax(0, 1fr); }
+  .cards.six { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .film video { height: auto; border-right: 0; border-bottom: 3px solid var(--ink); }
+  .film div { padding: 24px 22px 28px; }
+  .me { padding-bottom: 60px; }
+  footer > div { padding-inline: 20px; }
+}
+/* Two to a row on a phone, by name alone, so that what's under them isn't far away. */
+@media (max-width: 560px) { .cards:not(.three) { gap: 18px 14px; } .cards:not(.three) p { display: none; } .cards:not(.three) div { padding: 10px 11px 12px; } .cards:not(.three) h3 { font-size: 16px; }
+  .go { align-self: stretch; } .button, .button.play { width: 100%; justify-content: center; }
+  pre { font-size: min(12.5px, 2.95vw); } }
+@media (prefers-reduced-motion: reduce) { .button, .cards li { transition: none; } }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div>
+    <h1><img src="press/logo/ruin-logo-color.svg" alt="Ruin" width="928" height="315"></h1>
+    <p class="lede">UI for games, apps and gadgets. GPU, CPU, tinyU. <b>Redrawn only where it changed.</b></p>
+    <p class="about">Write HTML and CSS, or Rust, or both on one page. It can be your game’s menus, its debug panels, the editor you make it in and the app next to it.</p>
+    <div class="go">
+      <a class="button play" href="playground/">Open the playground</a>
+      <a class="button" href="{{START}}">Get started</a>
+    </div>
+    <p class="small">The playground runs in this browser, with nothing to install.</p>
+  </div>
+  <img src="home/media/hero.webp" width="1298" height="1280" alt="A pile of every kind of UI: a player’s health bars, an inspector, a quest, a pause menu, a chat bubble and a row of spells. It’s a page drawn by Ruin.">
+</header>
+
+<main>
+<section>
+  <div class="head">
+    <div>
+      <h2>Pick one and play with it<i>.</i></h2>
+      <p>Each of these opens in the playground with its code. Change the code and the page changes.</p>
+    </div>
+    <button type="button" id="still" hidden>Pause the clips</button>
+  </div>
+  <ul class="cards">
+    <li><video data-clip src="home/media/heroes.mp4" poster="home/media/heroes.webp" muted loop playsinline preload="none" aria-hidden="true" width="800" height="450"></video>
+      <div><h3><a href="playground/#heroes.html">Hero select</a></h3><p>Glowing cards that open up as you pick.</p></div></li>
+    <li><video data-clip src="home/media/city.mp4" poster="home/media/city.webp" muted loop playsinline preload="none" aria-hidden="true" width="800" height="450"></video>
+      <div><h3><a href="playground/#city.html">City map</a></h3><p>A 3D city to drive through, with turn-by-turn directions.</p></div></li>
+    <li><video data-clip src="home/media/novel.mp4" poster="home/media/novel.webp" muted loop playsinline preload="none" aria-hidden="true" width="800" height="450"></video>
+      <div><h3><a href="playground/#visual-novel.html">Visual novel</a></h3><p>A short story in English, German and Arabic.</p></div></li>
+    <li><video data-clip src="home/media/editor.mp4" poster="home/media/editor.webp" muted loop playsinline preload="none" aria-hidden="true" width="800" height="500"></video>
+      <div><h3><a href="playground/#editor.rs">Game editor</a></h3><p>Docked panels, a tree and an inspector, in immediate mode.</p></div></li>
+    <li><video data-clip src="home/media/voxels.mp4" poster="home/media/voxels.webp" muted loop playsinline preload="none" aria-hidden="true" width="800" height="450"></video>
+      <div><h3><a href="playground/#voxels.html">Voxel island</a></h3><p>Dig into it, build on it, or ask for a new one.</p></div></li>
+    <li><video data-clip src="home/media/loot.mp4" poster="home/media/loot.webp" muted loop playsinline preload="none" aria-hidden="true" width="800" height="450"></video>
+      <div><h3><a href="playground/#loot.html">Loot labels</a></h3><p>A floor full of drops, and names that make room for each other.</p></div></li>
+    <li><video data-clip src="home/media/library.mp4" poster="home/media/library.webp" muted loop playsinline preload="none" aria-hidden="true" width="800" height="450"></video>
+      <div><h3><a href="playground/#library.html">Game library</a></h3><p>Covers to flick through in 3D.</p></div></li>
+    <li><video data-clip src="home/media/radar.mp4" poster="home/media/radar.webp" muted loop playsinline preload="none" aria-hidden="true" width="800" height="450"></video>
+      <div><h3><a href="playground/#radar.html">Radar</a></h3><p>A scope to tilt and turn, with contacts to click.</p></div></li>
+  </ul>
+  <p class="after"><a href="playground/">See the rest in the playground</a></p>
+</section>
+
+<section>
+  <h2>What’s new<i>.</i></h2>
+  <ul class="cards three">
+{{NEWEST}}  </ul>
+  <p class="after"><a href="notes/">All the release notes</a></p>
+</section>
+
+<section>
+  <h2>Write it your way<i>.</i></h2>
+  <p>Three ways, and one page can mix them. There’s a C API too, with C#, Lua, Python and Swift over it.</p>
+  <div class="ways">
+    <div><div><h3>HTML and CSS</h3><p>For screens and menus. It’s drawn again each time you save.</p></div>
+<pre tabindex="0"><code><i class="k">&lt;div</i> class=<i class="s">"menu"</i><i class="k">&gt;</i>
+  <i class="k">&lt;h1&gt;</i>Paused<i class="k">&lt;/h1&gt;</i>
+  <i class="k">&lt;button&gt;</i>Resume<i class="k">&lt;/button&gt;</i>
+  <i class="k">&lt;button&gt;</i>Settings<i class="k">&lt;/button&gt;</i>
+<i class="k">&lt;/div&gt;</i>
+<i class="k">&lt;style&gt;</i>
+  .menu { display: grid; gap: 12px; }
+  .menu button:hover { background: tomato; }
+<i class="k">&lt;/style&gt;</i></code></pre></div>
+    <div><div><h3>Immediate mode</h3><p>For debug panels and tools, written the way you’d write Dear ImGui.</p></div>
+<pre tabindex="0"><code>im.frame(&amp;<i class="k">mut</i> doc, |ui| {
+    ui.window(<i class="s">"Settings"</i>, |ui| {
+        <i class="k">if</i> ui.button(<i class="s">"Reset"</i>).clicked() {
+            zoom = 1.0;
+        }
+        ui.checkbox(<i class="s">"Vsync"</i>, &amp;<i class="k">mut</i> vsync);
+        ui.slider(<i class="s">"Zoom"</i>, &amp;<i class="k">mut</i> zoom, 1.0..=8.0);
+    });
+});</code></pre></div>
+    <div><div><h3>Widgets</h3><p>For apps. They follow your data, and mistakes are caught when it compiles.</p></div>
+<pre tabindex="0"><code>ui! { &amp;<i class="k">mut</i> ui, &amp;<i class="k">mut</i> doc, app; [volume]
+    window(<i class="s">"Settings"</i>) {
+        slider(<i class="s">"Volume"</i>, volume, 0.0..=1.0)
+        text(<i class="s">"Volume is {:.1}"</i>, volume.get())
+        button(<i class="s">"Reset"</i>) =&gt; volume.set(0.5)
+    }
+}</code></pre></div>
+  </div>
+  <p class="after"><a href="{{START}}">Getting started</a> has a whole program to copy for each.</p>
+</section>
+
+<section>
+  <h2>Put it in your engine<i>.</i></h2>
+  <p>Over the game, or standing in its world. The first four games are their makers’ own demos, and Ruin draws the UI.</p>
+  <ul class="cards six">
+    <li><video data-clip src="home/media/unreal.mp4" poster="home/media/unreal.webp" muted loop playsinline preload="none" aria-hidden="true" width="640" height="360"></video>
+      <div><h3><a href="{{CODE}}/examples/unreal/README.md">Unreal Engine 5</a></h3><p>Over the Third Person template.</p></div></li>
+    <li><video data-clip src="home/media/unity.mp4" poster="home/media/unity.webp" muted loop playsinline preload="none" aria-hidden="true" width="640" height="360"></video>
+      <div><h3><a href="{{CODE}}/examples/unity/README.md">Unity 6</a></h3><p>Over Boat Attack.</p></div></li>
+    <li><video data-clip src="home/media/godot.mp4" poster="home/media/godot.webp" muted loop playsinline preload="none" aria-hidden="true" width="640" height="360"></video>
+      <div><h3><a href="{{CODE}}/examples/godot/README.md">Godot 4</a></h3><p>Over the Third Person Shooter demo.</p></div></li>
+    <li><video data-clip src="home/media/bevy.mp4" poster="home/media/bevy.webp" muted loop playsinline preload="none" aria-hidden="true" width="640" height="360"></video>
+      <div><h3><a href="{{CODE}}/examples/bevy/README.md">Bevy</a></h3><p>Over Alien Cake Addict.</p></div></li>
+    <li><video data-clip src="home/media/lumina.mp4" poster="home/media/lumina.webp" muted loop playsinline preload="none" aria-hidden="true" width="640" height="360"></video>
+      <div><h3><a href="{{CODE}}/examples/lumina/README.md">Lumina</a></h3><p>Behind an orrery’s planets.</p></div></li>
+    <li><div class="yours" aria-hidden="true"><code>#include "ruin.h"</code></div>
+      <div><h3><a href="{{CODE}}/docs/engines.md">Your own engine</a></h3><p>From Rust or C.</p></div></li>
+  </ul>
+  <p class="after">Also in <a href="{{CODE}}/examples/macroquad/README.md">macroquad</a>.</p>
+</section>
+
+<section>
+  <h2>And on nearly everything else<i>.</i></h2>
+  <p>From a desktop with a big graphics card down to a graphing calculator.</p>
+  <ul class="places">
+    <li><a href="{{CODE}}/docs/start.md">Windows, macOS and Linux</a></li>
+    <li><a href="{{CODE}}/examples/android/README.md">Android</a></li>
+    <li><a href="{{CODE}}/examples/ios/README.md">iPhone and iPad</a></li>
+    <li><a href="playground/">The web</a></li>
+    <li><a href="{{CODE}}/examples/tv/README.md">TVs</a></li>
+    <li><a href="{{CODE}}/examples/car/README.md">Cars</a></li>
+    <li><a href="{{CODE}}/examples/wear/README.md">Watches</a></li>
+    <li><a href="{{CODE}}/docs/guide.md#in-a-headset">Headsets</a></li>
+    <li><a href="{{CODE}}/examples/glasses/README.md">Smart glasses</a></li>
+    <li><a href="{{CODE}}/examples/ereader/README.md">E-readers</a></li>
+    <li><a href="{{CODE}}/examples/audio-plugin/README.md">Audio plugins</a></li>
+    <li><a href="{{CODE}}/examples/terminal/README.md">Terminals</a></li>
+    <li><a href="{{CODE}}/examples/streamdeck/README.md">Stream Deck</a></li>
+    <li><a href="{{CODE}}/examples/3ds/README.md">Nintendo 3DS</a></li>
+    <li><a href="{{CODE}}/examples/vita/README.md">PS Vita</a></li>
+    <li><a href="{{CODE}}/examples/playdate/README.md">Playdate</a></li>
+    <li><a href="{{CODE}}/examples/gba/README.md">Game Boy Advance</a></li>
+    <li><a href="{{CODE}}/examples/esp32/README.md">ESP32</a></li>
+    <li><a href="{{CODE}}/examples/calculator/README.md">TI-89</a></li>
+  </ul>
+  <p class="small">Tests run on Windows, macOS, Linux and the web all the time. Most of the others have only run in emulators and simulators so far. Got one? <a href="{{README}}#tried-by-humans">Tell us how it went</a>.</p>
+</section>
+
+<section class="two">
+  <div>
+    <h2>Fast<i>.</i></h2>
+    <p>How long does it take to finish drawing a frame? In <strong>CPU mode</strong>, Ruin draws directly on the CPU. Dear ImGui, egui and RmlUi use software graphics drivers on the same machine.</p>
+    <a class="frames" href="history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><img src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg" loading="lazy" alt="CPU mode. Median time to finish a frame in Ruin, Dear ImGui, egui and RmlUi by release on Linux x64. Lower is better."></a>
+    <p class="small">The runner’s CPU can change between releases. <a href="history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us#detail-title">Look up a version</a> or compare releases on one machine.</p>
+    <p><strong>GPU mode is coming soon.</strong> We’ll measure offscreen frames and on-screen responses separately.</p>
+    <a class="frames" href="{{CODE}}/bench/README.md#gpu-mode"><img src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg" loading="lazy" alt="Planned GPU tests on a Linux PC with a Core i5-14400F and GeForce GTX 1650, plus on-screen comparisons with browsers and desktop apps."></a>
+  </div>
+  <div>
+    <h2>CSS you already know<i>.</i></h2>
+    <p>Flexbox, grid, transitions, 3D transforms, blur, and layout by the web’s own rules. Browser makers share one set of tests for those rules, so Ruin runs them too.</p>
+    <p class="count">{{PASSES}}<span>of {{TESTS}} CSS tests pass</span></p>
+    <p>That’s out of every CSS test that needs no JavaScript, including those for parts of CSS that Ruin doesn’t have. When it can’t use something you wrote, it tells you the line and what to write instead.</p>
+    <p class="after"><a href="conform/">What’s supported</a></p>
+  </div>
+</section>
+
+<section>
+  <div class="film">
+    <video data-clip src="home/media/film.mp4" poster="home/media/film.webp" width="960" height="540" muted loop playsinline preload="none" aria-hidden="true"></video>
+    <div>
+      <h2>The secret life of a button<i>.</i></h2>
+      <p>A film about how a button gets from markup to pixels, and a click back to the page. It isn’t a video: Ruin draws every frame as you watch.</p>
+      <a class="button" href="film/">Watch the film</a>
+    </div>
+  </div>
+</section>
+
+<section class="me">
+  <h2>Who’s making this<i>?</i></h2>
+  <p>Hi, I’m <a href="https://www.nickdarnell.com/">Nick</a>. I’ve been in the game industry for around 20 years writing software (with hands), and most of that time has been spent writing lots and lots of UI. At least a decade of it was at Epic Games, a chunk of that working on Slate and creating UMG.</p>
+  <p>Most games end up with one UI system for the game and another for debugging and the editor. I’m going to try and build the last one you need. <a href="{{README}}#who-and-why">Here’s the longer version</a>.</p>
+</section>
+</main>
+
+<footer>
+  <div>
+    <p class="links" style="margin: 0; font-size: 17px; color: inherit">
+      <a href="playground/">Playground</a>
+      <a href="{{GITHUB}}">GitHub</a>
+      <a href="https://discord.gg/utUp8xXV9e">Discord</a>
+      <a href="https://crates.io/crates/ruin">crates.io</a>
+      <a href="https://docs.rs/ruin">API docs</a>
+      <a href="press/">Press kit</a>
+      <a href="credits/">Credits</a>
+      <a href="llms.txt">For coding agents</a>
+    </p>
+    <p>Ruin is free to use for anything, under <a href="{{CODE}}/LICENSE">MIT-0</a>. Credit is welcome, never required.</p>
+  </div>
+</footer>
+<script>
+// A clip plays while it's in sight, and is only fetched then. Someone who has asked for less motion gets its picture.
+const clips = document.querySelectorAll("video[data-clip]"), still = document.getElementById("still");
+let paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const seen = new Set();
+const play = (clip) => (seen.has(clip) && !paused ? clip.play().catch(() => {}) : clip.pause());
+const watch = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) {
+    seen[isIntersecting ? "add" : "delete"](target);
+    play(target);
+  }
+}, { threshold: 0.35 });
+for (const clip of clips) watch.observe(clip);
+const label = () => (still.textContent = paused ? "Play the clips" : "Pause the clips");
+still.hidden = false;
+still.onclick = () => {
+  paused = !paused;
+  label();
+  clips.forEach(play);
+};
+label();
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Boxes in a raised or lowered span move with it</title>
+<style>
+body { margin: 0; width: 800px; font: 20px/1 Ahem; }
+.p { display: inline-block; width: 10px; height: 10px; background: teal; }
+button, input, textarea, select { font: 20px/1 Ahem; }
+</style>
+</head>
+<body>
+<div id="a" style="line-height:60px">X<span style="vertical-align:10px">X<i class="p" id="a1"></i></span><i class="p" id="a2"></i></div>
+<div id="d" style="line-height:60px">X<span style="font-size:40px">X<i class="p" id="d1" style="vertical-align:middle"></i><i class="p" id="d2" style="vertical-align:text-top"></i></span></div>
+</body>
+</html>

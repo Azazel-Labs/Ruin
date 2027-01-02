@@ -1,0 +1,1 @@
+Rust applications can register one command for toolbar buttons, menus, keyboard shortcuts, gamepads and palettes. Bound buttons share its label, enabled state, checkmark and accessible shortcut. Focused controls and their ancestors can handle or disable an action before it reaches the document, window or application.

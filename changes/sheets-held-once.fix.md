@@ -1,0 +1,1 @@
+**A page's styles take less memory.** The text of a style sheet is held once, where it was held twice, and that of Ruin's own sheets isn't copied out of the program at all. Each declaration takes 56 bytes, where it took 88.
