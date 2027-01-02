@@ -334,8 +334,7 @@ impl Document {
     }
 
     /// How far scroll container `node` can scroll in the live frame, `(x, y)`: how far its content reaches past
-    /// its padding box, on each axis that scrolls. Its end padding comes after the margins of what's in its flow, but
-    /// not after what's positioned or overflows that. `None` when it isn't a scroll container
+    /// its padding box, with its end padding, on each axis that scrolls. `None` when it isn't a scroll container
     /// in the live frame: one has `overflow: scroll` or `auto`, or `hidden` with `scroll-snap-type`,
     /// `scroll-marker-group`, `container-type: scroll-state` or a `::scroll-button()`.
     pub fn scroll_range(&self, node: NodeId) -> Option<(f32, f32)> {

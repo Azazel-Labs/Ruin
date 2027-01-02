@@ -3484,9 +3484,6 @@ differences, not a claim of complete browser compatibility. The
   element's own, not the animations below it (only the last with an effect plays), and discrete values,
   filters, shadows and box-relative radii replace rather than add. A paused scroll-driven animation holds where it
   was; one paused before its timeline was first followed starts where the timeline is.
-- **How far a box scrolls:** a scroll container with columns has its end padding after whatever reaches furthest, not
-  after what's in its flow alone. A transform doesn't change how far anything reaches, where in CSS an element moved past
-  the end can be scrolled to.
 - **Scroll buttons and markers:** a scroll button scrolls 87.5% of the scroll container's view, as Page Down does.
   Focus stays on a marker that's pressed (browsers move where Tab goes next to its element), so a gamepad can go on to
   the next one, and a button that becomes `:disabled` keeps it. The page's own scrolling is the host's, so the root

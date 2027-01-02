@@ -93,8 +93,8 @@ struct FlexItem {
     resolved_minimum_main_size: f32,
 
     /// The `position: relative` offset of this item, resolved to (width, height) in the
-    /// container's coordinate space
-    relative_inset: Option<Size<f32>>,
+    /// container's coordinate space (zero for non-relative items)
+    relative_inset: Size<f32>,
     /// The margin of this item
     margin: Rect<f32>,
     /// Whether each margin is an auto margin or not

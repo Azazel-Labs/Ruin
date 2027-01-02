@@ -757,9 +757,6 @@ pub struct LayoutResult {
     /// Out-of-flow boxes, each with a box that it's in and may fade with, though it isn't drawn in it: in order (see
     /// [`LayoutResult::faded_with`]).
     faded: Vec<(NodeId, NodeId)>,
-    /// How far what's in the flow of each scroll container goes past its content box, in order (see
-    /// [`LayoutResult::past_content`]).
-    overs: Vec<(NodeId, [f32; 2])>,
     /// The lines and signs of formulas' boxes, by box index (see [`LayoutResult::math_marks`]).
     #[cfg(feature = "math")]
     math: Vec<(u32, Marks)>,
@@ -796,14 +793,6 @@ impl LayoutResult {
     pub fn box_index(&self, node: NodeId) -> Option<usize> {
         let i = *self.by_node.get(node.index())? as usize;
         (self.boxes.get(i)?.node == node).then_some(i)
-    }
-
-    /// How far what's in the flow of scroll container `node` goes past its content box, across and down, its end padding
-    /// being after that; `None` when it isn't known, as of one in columns. What overflows what's in it isn't in this.
-    #[doc(hidden)]
-    pub fn past_content(&self, node: NodeId) -> Option<[f32; 2]> {
-        let at = self.overs.binary_search_by_key(&node, |&(n, _)| n).ok()?;
-        Some(self.overs[at].1)
     }
 
     /// The boxes whose opacity box `node` takes on though it isn't drawn in them: those it's in that may fade, but

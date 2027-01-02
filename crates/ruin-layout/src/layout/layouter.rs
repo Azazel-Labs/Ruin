@@ -737,7 +737,6 @@ impl Layouter {
             if b.viewport.auto_height {
                 walk.out.size.1 = page.max(walk.bottom.ceil());
             }
-            b.boxes.read_overs(&mut last.overs);
         }
         self.rereads = roots;
         self.reread_tops = tops;

@@ -1,1 +1,0 @@
-A box with `overflow: auto` or `scroll` scrolls exactly as far as CSS says. The last margin of what's in it now has its room, with the box's end `padding` after that, and something placed with `position: absolute` or `relative`, or sticking out of a smaller box, is scrolled to its edge with no padding added after it.
