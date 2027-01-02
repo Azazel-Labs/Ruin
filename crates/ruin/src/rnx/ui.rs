@@ -46,10 +46,14 @@ pub struct Ui {
     page: Watched,
     looked: Instant,
     reconciler: Reconciler,
+    /// One more for each `<Portal>`, by its id.
+    portals: HashMap<u32, Reconciler>,
     components: ComponentLibrary,
     tree: Tree,
     /// The elements that have handlers.
     nodes: HashMap<NodeId, Rc<Node>>,
+    /// What's around the elements at the top of a `<Portal>` as it's written, which is where their events go on.
+    around: HashMap<NodeId, NodeId>,
     autofocused: HashSet<NodeId>,
     /// The elements that have a `ref`.
     attached: HashMap<NodeId, Attached>,
@@ -90,7 +94,8 @@ impl Ui {
     }
 
     /// All but the effects, and what they lead to.
-    fn start(app: App, doc: &mut Document, root: NodeId, tree: Tree) -> Ui {
+    fn start(app: App, doc: &mut Document, root: NodeId, mut tree: Tree) -> Ui {
+        tree.root = root.index();
         doc.set_event_log(true);
         // What happened before isn't this page's.
         let mut heard = EventCursor::default();
@@ -115,9 +120,11 @@ impl Ui {
             watched: vec![],
             looked: Instant::now(),
             reconciler: Reconciler::new(root),
+            portals: HashMap::new(),
             components,
             tree,
             nodes: HashMap::new(),
+            around: HashMap::new(),
             autofocused: HashSet::new(),
             attached: HashMap::new(),
             heard,
@@ -372,10 +379,12 @@ impl Ui {
         let known = std::mem::take(&mut self.autofocused);
         let mut told = Told::default();
         self.reconciler.begin(doc)?;
-        let result = told.tell_all(doc, &mut self.reconciler, &mut self.components, page);
+        let result = told.tell_all(doc, &mut self.reconciler, &mut self.components, self.root, page);
         self.reconciler.end(doc);
+        told.tell_portals(doc, &mut self.portals, &mut self.components);
         self.components.finish(doc);
         self.nodes = told.nodes;
+        self.around = told.around;
         self.hearing.measures(told.measured);
         self.warnings = Problems::default();
         let mut errors = Problems::default();
@@ -451,7 +460,8 @@ impl Ui {
 
     /// Brings [`Ui::problems`] up to date, and what shows them.
     fn report(&mut self, doc: &mut Document) {
-        let ruins = self.reconciler.diagnostics().to_vec();
+        let reconcilers = [&self.reconciler].into_iter().chain(self.portals.values());
+        let ruins: Vec<_> = reconcilers.flat_map(Reconciler::diagnostics).cloned().collect();
         let mut pages = doc.diagnostics();
         if self.app.page.is_none() {
             // Another page's own are for who made that, but for what's in the `<style>` of our files.
@@ -462,6 +472,7 @@ impl Ui {
         let mut all = Problems::default();
         let parts = [&self.rejected, &self.broken, &self.failed];
         parts.into_iter().flatten().for_each(|p| all.append(p));
+        all.append(&self.tree.caught());
         all.append(&self.warnings);
         all.add(&pages, doc.sources());
         all.add(&ruins, doc.sources());
@@ -502,6 +513,7 @@ impl Ui {
                 }
             }
         }
+        self.portals.values_mut().for_each(|ui| ui.clear(doc));
         self.reconciler.clear(doc);
         if let Some(overlay) = self.overlay {
             let _ = doc.remove(overlay);

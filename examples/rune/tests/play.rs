@@ -136,6 +136,49 @@ fn a_boat_is_bought_and_another_gets_a_new_name() {
 }
 
 #[test]
+fn a_tip_is_there_while_the_pointer_is() {
+    let mut p = ada();
+    p.click("Boatyard");
+    let tips = |p: &Player| -> Vec<_> {
+        let tree = p.page.document().tree();
+        let all = tree.descendants(tree.root());
+        all.filter(|&n| p.page.document().attr(n, "role") == Some("tooltip"))
+            .collect()
+    };
+    assert!(tips(&p).is_empty());
+    let item = p.page.get_by_text("14 knots");
+    let speed = p.page.document().tree().node(item).first_child().unwrap();
+    p.page.hover(speed);
+    p.follow();
+    let doc = p.page.document();
+    let [tip] = tips(&p)[..] else {
+        panic!("{}", p.page.snapshot())
+    };
+    assert_eq!(doc.attr(speed, "aria-describedby"), doc.attr(tip, "id"));
+    assert!(p.has("How soon she's at a wreck"), "{}", p.page.snapshot());
+    let (at, below) = (doc.element_rect(tip).unwrap(), doc.element_rect(speed).unwrap());
+    // Its own style then moves it up by its height.
+    assert_eq!((at.x, at.y), (below.x, below.y - 6.0));
+    let heading = p.page.get(Role::Heading, "Low Tide");
+    p.page.hover(heading);
+    p.follow();
+    assert!(tips(&p).is_empty());
+}
+
+#[test]
+fn what_is_said_goes_by_itself() {
+    let mut p = ada();
+    p.click("Send out");
+    for _ in 0..2 {
+        p.click("Halcyon 22 m, 12 left, 2 h");
+    }
+    let said = |p: &Player| p.page.snapshot().matches("Halcyon is 22 m down").count();
+    assert_eq!(said(&p), 2, "{}", p.page.snapshot());
+    p.wait(4.2);
+    assert_eq!(said(&p), 0, "{}", p.page.snapshot());
+}
+
+#[test]
 fn time_stops_and_goes_as_fast_as_the_settings_say() {
     let mut p = ada();
     p.click("Pause");

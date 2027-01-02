@@ -134,11 +134,13 @@ impl Compiled {
 /// Elements that have nothing in them, and no closing tag.
 const VOID: [&str; 5] = ["br", "hr", "img", "input", "wbr"];
 /// The functions that are told which one they are.
-const HOOKS: [&str; 10] = [
+const HOOKS: [&str; 12] = [
     "use_state",
     "use_ref",
     "use_memo",
     "use_effect",
+    "use_reducer",
+    "use_id",
     "use_event",
     "use_context",
     "use_timeout",
@@ -650,6 +652,26 @@ impl<'a> Compiler<'a> {
                 "Rune has no `console`",
                 "write `println!(\"{}\", it)`, or `dbg(it)` for what's in it".into(),
             ),
+            "createPortal" if after.starts_with('(') => (
+                "Rune has no `createPortal`",
+                "write `<Portal to=\"the-id\">…</Portal>`, or without `to` for the end of the page".into(),
+            ),
+            "useCallback" if after.starts_with('(') => (
+                "there's no `useCallback`",
+                "write the function as it is: a new one each time has nothing run again".into(),
+            ),
+            _ if word.starts_with("use")
+                && word[3..].starts_with(|c: char| c.is_ascii_uppercase())
+                && after.starts_with('(') =>
+            {
+                let hook = match word {
+                    "useLayoutEffect" | "useInsertionEffect" => "use_effect".into(),
+                    _ => snake_case(word),
+                };
+                HOOKS
+                    .contains(&&*hook)
+                    .then(|| ("hooks are named as functions of Rune are", format!("write `{hook}(…)`")))?
+            }
             "async" if after.starts_with('(') => (
                 "Rune has no `async (a) => b`",
                 "write `async |a| b`, or `async || b` when it's given nothing".into(),
@@ -816,6 +838,18 @@ fn bound(rest: &str) -> Option<String> {
     let word = word_of(rest)?;
     let after = rest[word.len()..].trim_start();
     (after.starts_with('=') && word != "mut").then(|| word.to_owned())
+}
+
+/// `use_state` of `useState`.
+fn snake_case(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        if c.is_ascii_uppercase() {
+            out.push('_');
+        }
+        out.push(c.to_ascii_lowercase());
+    }
+    out
 }
 
 /// The word that `text` starts with, after spaces.

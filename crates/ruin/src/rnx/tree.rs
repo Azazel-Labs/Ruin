@@ -3,7 +3,7 @@
 //! and is of the same kind.
 
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -17,6 +17,11 @@ use super::program::{PATIENCE, Program};
 use super::report::Problems;
 use super::tasks::{Tasks, Timer, Whose, checked};
 use super::value::{text_of, type_name, value};
+
+mod builtin;
+mod keys;
+
+pub(super) use builtin::{Caught, Portal, Target, install};
 
 /// How many components may be in each other. More is most likely one that shows itself without an end.
 const DEEPEST: usize = 100;
@@ -32,6 +37,7 @@ pub(super) enum Shown {
         /// of, the one that uses it, and so on.
         styled_by: Vec<Arc<str>>,
     },
+    Portal(Portal),
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -60,6 +66,8 @@ enum Sort {
 struct Instance {
     site: Arc<Site>,
     hooks: Hooks,
+    /// The `<ErrorBoundary>` it's in.
+    boundary: Option<u32>,
 }
 
 /// A `use_event`.
@@ -83,6 +91,16 @@ pub(super) struct Tree {
     listeners: Vec<Listener>,
     /// The components that go by the clock, as with a `use_interval`.
     timed: Vec<u32>,
+    /// What went wrong in each `<ErrorBoundary>` that shows its fallback.
+    caught: HashMap<u32, Caught>,
+    /// The `<ErrorBoundary>`s in which nothing went wrong, as they're in the page.
+    well: HashSet<u32>,
+    /// The lists without keys, as they were last.
+    lists: HashMap<u32, Rc<[Child]>>,
+    /// What moved in one of those and lost something by it, since the files were read.
+    keyless: Vec<Arc<Site>>,
+    /// The number of the node that the app is in.
+    pub root: usize,
     /// Whether the files changed since the last build, which may have moved what's in the page.
     moved: bool,
     /// Set when one's state changes.
@@ -96,6 +114,9 @@ pub(super) struct Built {
     pub page: Vec<Shown>,
     /// Those that ran, each after the ones in it.
     ran: Vec<(u32, Instance)>,
+    caught: Vec<(u32, Caught)>,
+    well: Vec<u32>,
+    lists: Vec<(u32, Rc<[Child]>)>,
     pub warnings: Problems,
 }
 
@@ -103,8 +124,14 @@ struct Build<'a> {
     tree: &'a mut Tree,
     program: &'a Program,
     ran: Vec<(u32, Instance)>,
+    caught: Vec<(u32, Caught)>,
+    well: Vec<u32>,
+    lists: Vec<(u32, Rc<[Child]>)>,
     warnings: Problems,
     depth: usize,
+    /// The `<ErrorBoundary>` we're in, and all that was placed in one in this build.
+    boundary: Option<u32>,
+    touched: Vec<u32>,
     /// The components with styles of their own that use the ones we're in, the outermost first, while what's built is
     /// what these are made of and not in an element of theirs.
     users: Vec<Arc<str>>,
@@ -129,15 +156,25 @@ impl Tree {
             tree: self,
             program,
             ran: vec![],
+            caught: vec![],
+            well: vec![],
+            lists: vec![],
             warnings: Problems::default(),
             depth: 0,
+            boundary: None,
+            touched: vec![],
             users: vec![],
         };
         let mut page = vec![];
         build.expand(&app, 0, 0, None, &mut page)?;
+        let keyless = build.keyless();
+        build.warnings.append(&keyless);
         Ok(Built {
             page,
             ran: build.ran,
+            caught: build.caught,
+            well: build.well,
+            lists: build.lists,
             warnings: build.warnings,
         })
     }
@@ -166,7 +203,11 @@ impl Tree {
         self.moved = false;
         let build = self.build;
         self.places.retain(|_, (_, seen)| *seen == build);
-        let here: std::collections::HashSet<u32> = self.places.values().map(|(id, _)| *id).collect();
+        let here: HashSet<u32> = self.places.values().map(|(id, _)| *id).collect();
+        self.caught.retain(|id, caught| here.contains(id) && !caught.is_over());
+        self.caught.extend(built.caught);
+        self.well = built.well.into_iter().collect();
+        self.lists = built.lists.into_iter().collect();
         let mut gone: Vec<u32> = self.instances.keys().filter(|id| !here.contains(id)).copied().collect();
         gone.sort_unstable();
         let mut ends = vec![];
@@ -211,7 +252,26 @@ impl Tree {
                 Err(e) => result = result.and(Err(e)),
             }
         }
-        result
+        let boundary = self.instances.get(&id).and_then(|i| i.boundary);
+        match (result, boundary) {
+            (Err(e), Some(boundary)) => {
+                let changed = self.changed.clone();
+                changed.set(true);
+                self.caught.entry(boundary).or_insert_with(|| Caught::new(e, changed));
+                Ok(())
+            }
+            (result, _) => result,
+        }
+    }
+
+    /// The mistakes that an `<ErrorBoundary>` shows its fallback for. An `Err` that a component returns isn't one.
+    pub fn caught(&self) -> Problems {
+        let mut all: Vec<_> = self.caught.iter().collect();
+        all.sort_by_key(|(id, _)| **id);
+        let mut told = Problems::default();
+        let problems = all.iter().filter_map(|(_, c)| c.problems.as_ref());
+        problems.for_each(|p| told.append(p));
+        told
     }
 
     /// Ends every component, as the page goes away.
@@ -279,6 +339,9 @@ impl Tree {
             ..Takes::default()
         });
         self.moved = true;
+        self.caught.clear();
+        self.lists.clear();
+        self.keyless.clear();
         for instance in self.instances.values_mut() {
             instance.hooks.reloaded();
         }
@@ -296,11 +359,7 @@ impl Build<'_> {
     ) -> Result<(), Problems> {
         match child {
             Child::Nothing => {}
-            Child::Text(text) => match out.last_mut() {
-                // Side by side, they're one text in the page.
-                Some(Shown::Text(before)) => *before = format!("{before}{text}").into(),
-                _ => out.push(Shown::Text(text.clone())),
-            },
+            Child::Text(text) => builtin::add(out, Shown::Text(text.clone())),
             Child::Element(node) => {
                 let id = self.id(
                     parent,
@@ -331,6 +390,12 @@ impl Build<'_> {
                 let id = self.place(parent, Step::Index(index as u32), Sort::List).0;
                 self.expand_all(list, id, context, out)?;
             }
+            Child::Each(list) => {
+                let id = self.place(parent, Step::Index(index as u32), Sort::List).0;
+                self.look_at_keys(id, list);
+                self.expand_all(list, id, context, out)?;
+            }
+            Child::Component(call) if call.function.is_none() => self.built_in(call, parent, index, context, out)?,
             Child::Component(call) => self.component(call, parent, index, context, out)?,
         }
         Ok(())
@@ -358,22 +423,7 @@ impl Build<'_> {
         out: &mut Vec<Shown>,
     ) -> Result<(), Problems> {
         let site = &call.site;
-        let Some(function) = &call.function else {
-            let id = self.id(parent, index, call.key.as_ref(), Sort::BuiltIn(site.tag.clone()), site);
-            let inside = match call.props.borrow_ref::<Object>() {
-                Ok(props) => props.get("children").cloned(),
-                Err(_) => None,
-            };
-            let inside = inside.map_or(Ok(Child::Nothing), |v| shown(v, &format!("`<{}>`", site.tag)));
-            let inside = inside.map_err(|e| self.program.explain(&e, site))?;
-            let provided = (&*site.tag == "Provide").then(|| {
-                Rc::new(Provided {
-                    values: call.props.clone(),
-                    outer: context.cloned(),
-                })
-            });
-            return self.expand(&inside, id, 0, provided.as_ref().or(context), out);
-        };
+        let function = call.function.as_ref().expect("the built-in ones are told apart before");
         if self.depth == DEEPEST {
             let message = format!(
                 "`<{}>` is in {DEEPEST} others: does it show itself, without an end?",
@@ -389,7 +439,8 @@ impl Build<'_> {
             .get(&id)
             .map(|i| i.hooks.clone())
             .unwrap_or_default();
-        let scope = Scope::new(&site.tag, hooks, context.cloned(), self.tree.changed.clone());
+        let name = (self.tree.root, id);
+        let scope = Scope::new(&site.tag, name, hooks, context.cloned(), self.tree.changed.clone());
         let (scope, result) = scope.during(|| self.tree.takes.call(function, Some(&call.props)));
         let made = match (result, &scope.blame) {
             (Ok(made), _) => made,
@@ -410,8 +461,9 @@ impl Build<'_> {
             }
             Ok(made) => shown(made, &format!("`<{}>`", site.tag)).map_err(|e| self.program.explain(&e, site))?,
             Err(why) => {
-                let message = format!("`<{}>` returned an error: {why}", site.tag);
-                return Err(self.program.at("unhandled-error", site, message));
+                let message = format!("`<{}>` returned an error: {}", site.tag, reason(&why));
+                let problems = self.program.at("unhandled-error", site, message);
+                return Err(problems.of_returned(why));
             }
         };
         self.depth += 1;
@@ -424,7 +476,8 @@ impl Build<'_> {
         // After those in it, so that their effects are first.
         let hooks = scope.finish();
         let site = site.clone();
-        self.ran.push((id, Instance { site, hooks }));
+        let boundary = self.boundary;
+        self.ran.push((id, Instance { site, hooks, boundary }));
         Ok(())
     }
 
@@ -459,19 +512,24 @@ impl Build<'_> {
             tree.next += 1;
             (tree.next, 0)
         });
+        if self.boundary.is_some() {
+            self.touched.push(*id);
+        }
         (*id, std::mem::replace(seen, tree.build) != tree.build)
     }
 }
 
-/// What was returned by something that may say `Err`, or what that is as text.
-pub(super) fn returned(v: &Value) -> Result<Value, String> {
+/// What was returned by something that may say `Err`, or what's in that.
+pub(super) fn returned(v: &Value) -> Result<Value, Value> {
     match v.borrow_ref::<Result<Value, Value>>() {
-        Ok(result) => match &*result {
-            Ok(v) => Ok(v.clone()),
-            Err(why) => Err(text_of(why).unwrap_or_else(|| type_name(why))),
-        },
+        Ok(result) => result.clone(),
         Err(_) => Ok(v.clone()),
     }
+}
+
+/// What's in an `Err`, as text.
+pub(super) fn reason(why: &Value) -> String {
+    text_of(why).unwrap_or_else(|| type_name(why))
 }
 
 fn is_future(v: &Value) -> bool {

@@ -21,7 +21,7 @@ use super::markup::Site;
 use super::page;
 use super::program::{PATIENCE, Program};
 use super::report::Problems;
-use super::tree::{Takes, returned};
+use super::tree::{Takes, reason, returned};
 use super::value::{type_name, value};
 
 /// How often code that waits for something outside the page is asked whether it has it, by a host that gave nothing to wake
@@ -380,8 +380,13 @@ pub(super) fn next_of(at: f64, every: f64, now: f64) -> f64 {
 /// What `whose` code returned, when it isn't an `Err`.
 pub(super) fn checked(program: &Program, whose: &Whose, v: &Value) -> Result<Value, Problems> {
     returned(v).map_err(|why| {
-        let message = format!("{} of this `<{}>` returned an error: {why}", whose.what, whose.site.tag);
-        program.at("unhandled-error", &whose.site, message)
+        let message = format!(
+            "{} of this `<{}>` returned an error: {}",
+            whose.what,
+            whose.site.tag,
+            reason(&why)
+        );
+        program.at("unhandled-error", &whose.site, message).of_returned(why)
     })
 }
 

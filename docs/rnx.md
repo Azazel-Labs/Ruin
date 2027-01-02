@@ -154,6 +154,10 @@ They're the language's own. An `if` needs no `else`, and a `for` is the list of 
 ```
 
 `key` tells an item from the others, so that it keeps its state, its focus and its scroll offset when the list changes.
+Without keys, an item is known by its place in the list. That's fine for most lists. When items move and one of them has
+something that stays behind, such as a state or a text field, you're told, with the tag that the `key` goes on.
+
+A new `key` also starts something over: `<Chart key={boat.id} boat={boat} />` forgets what it had for the last boat.
 
 ### Attributes
 
@@ -281,6 +285,7 @@ then changes only what came out different. Hooks are how it remembers from one r
 | | |
 |---|---|
 | `let n = use_state(0);` | `n.value` reads it and `n.value = 1`, `n.value += 1`, `n.set(1)`, `n.update(\|n\| n * 2)` and `n.toggle()` change it. `use_state(\|\| …)` makes the first one only once. |
+| `let cart = use_reducer(change, []);` | A state that changes by [what happened](#a-state-with-rules): `cart.value`, and `cart.dispatch("empty")`. |
 | `let times = use_ref(0);` | `times.current`, for what the page doesn't show, or for [an element](#elements). |
 | `let sorted = use_memo(\|\| sort(list), [list]);` | Works something out again only when what's in the list changes. |
 | `use_effect(\|\| …, [id]);` | Runs once the page is there, and again when what's in the list changes. A function that it returns ends what it began. |
@@ -289,6 +294,7 @@ then changes only what came out different. Hooks are how it remembers from one r
 | `use_timeout(\|\| …, 1.5);` | Runs once, so many seconds after the component is there. `()` instead of the seconds pauses it. |
 | `use_interval(\|\| …, 1);` | The same, again and again. |
 | `use_frame(\|dt\| …);` | Runs for every frame that's drawn, with the seconds since the last. |
+| `let id = use_id();` | An `id` that nothing else in the page has, for a label and its field. |
 | `let theme = use_context("theme");` | What the nearest `<Provide theme={…}>` around it gives. A second argument is for when there's none. |
 
 A hook may be in an `if`, and a component may return before one: each is known by the name of its variable and not by its
@@ -302,6 +308,29 @@ fn use_open() {
     #{ open: open.value, toggle: || open.toggle() }
 }
 ```
+
+### A state with rules
+
+When a state changes in many ways, `use_reducer` has them in one function. It's given the state and what happened, and returns
+the next state. It can change the one it was given and return that:
+
+```text
+fn change(cart, action) {
+    match action {
+        "empty" => [],
+        #{ add } => {
+            cart.push(add);
+            cart
+        }
+        #{ remove } => cart.iter().filter(|item| item.id != remove).collect::<Vec>(),
+    }
+}
+
+let cart = use_reducer(change, []);
+<button onclick={|| cart.dispatch(#{ add: boat })}>Add {boat.name}</button>
+```
+
+An action is anything you like. Hand `cart` on as a prop or with `<Provide>`, and what's deep in the page can dispatch too.
 
 ## Time, and things to wait for
 
@@ -506,6 +535,50 @@ let sure = use_ref();
 A program that runs the page with `Ui::frame` and no window of Ruin's tells the page its size first, with
 `Document::set_viewport`, for what's measured on the very first frame.
 
+## Somewhere else in the page
+
+A tooltip or a menu belongs to a component that's deep in the page, where a panel that scrolls would cut it off. `<Portal>` puts
+what's in it at the end of the page, over the rest:
+
+```text
+fn Menu({ label, children }) {
+    let open = use_state(false);
+    <button onclick={|| open.toggle()}>{label}</button>
+    {if open.value {
+        <Portal><div class="menu">{children}</div></Portal>
+    }}
+}
+```
+
+- `<Portal to="sidebar">` puts it in the element with that `id`, and `to={side}` in the one that a `use_ref()` has, after what's
+  there already. With `()`, it isn't in the page.
+- For your code it's still where you wrote it. It has the same context and the same component's style, and its events go on to
+  the elements around the `<Portal>`.
+- CSS goes by where it is in the page: that's where it inherits its color and font from.
+- A modal `<dialog>` and a `popover` are over everything without one.
+
+## When one part fails
+
+`<ErrorBoundary>` keeps a mistake in one part of the page from being everyone's. It shows its `fallback` instead of what's in
+it, and the rest goes on:
+
+```text
+<ErrorBoundary fallback={|e| <p>No chart today: {e.message} <button onclick={|| e.reset()}>Try again</button></p>}>
+    <Chart of={game.tides()} />
+</ErrorBoundary>
+```
+
+- It catches what the components in it do wrong as they're shown, and in their effects: a mistake that Rune finds, or an `Err` that
+  a component returns. So a component may use `?`: `let tides = game.tides()?;`.
+- `e.message` says what's wrong, and `e.value` is what the `Err` had. A `fallback` that says the same for all of them can be
+  markup, `fallback={<p>No chart today</p>}`, or text.
+- It tries again after `e.reset()`, with another `key`, and when you save a file.
+- The nearest one has it. What a `fallback` does wrong goes to the next one out.
+- Handlers, timers and `async` code aren't part of what's shown, so what goes wrong in them is told as always, and the page stays.
+- You still hear of a mistake that Rune finds, in the panel and in `ui.problems()`. An `Err` is something your app meant to
+  happen, so the `fallback` is all that's said of it. And a mistake that you save while the page runs leaves the page as it was,
+  with its state, until you've put it right.
+
 ## HTML components
 
 Components made in HTML, as in [Values in markup](binding.md), work in an `.rnx` file by their tags. Link them from the
@@ -522,7 +595,7 @@ Attributes become its inputs, `on:name` hears what it emits, and `bind:name` tie
 
 ## When something's wrong
 
-The page stays as it last was. In a debug build a panel over it says what's wrong and where, in the file you wrote, and
+The page stays as it last was, unless [an `<ErrorBoundary>`](#when-one-part-fails) has something to show instead. In a debug build a panel over it says what's wrong and where, in the file you wrote, and
 `ui.problems()` has the same text in any build:
 
 ```text
@@ -545,6 +618,12 @@ know, a handler that returns an `Err`, and a loop that never ends, which is stop
 | `{...rest}` | `{..rest}` |
 | `type Props = { size?: "s" \| "m", of: string[] }` | `type Props = { size?: "s" \| "m", of: Vec<String> }`, checked as the page runs too |
 | `(e) => …`, `===`, `null`, `export` | `\|e\| …`, `==`, `()` or `None`, `pub`. Write the other, and the mistake says so. |
+| `useReducer(change, [])` | `use_reducer(change, [])`, with `cart.value` and `cart.dispatch(…)`. It may change the state it's given. |
+| `{...state, count: 1}` | `let next = state.clone(); next.count = 1; next` |
+| `useId()` | `use_id()` |
+| `createPortal(<Menu/>, document.body)` | `<Portal><Menu /></Portal>` |
+| A class with `componentDidCatch`, or `react-error-boundary` | `<ErrorBoundary fallback={\|e\| …}>` |
+| `useCallback`, `memo` | Nothing: write the function as it is, and only what came out different is changed |
 | `<Theme.Provider value={x}>` | `<Provide theme={x}>` |
 | `onChange` for each key typed | `oninput`. `onchange` is the web's own: once they're done. |
 | `onMouseEnter`, `onMouseDown`, `onTouchStart` | `onpointerenter`, `onpointerdown`, for all of them |

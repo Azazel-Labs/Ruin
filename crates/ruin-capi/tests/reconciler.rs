@@ -265,3 +265,20 @@ fn a_component_has_styles_of_its_own() {
         ruin_document_free(doc);
     }
 }
+
+#[test]
+fn one_can_build_after_what_others_made() {
+    // SAFETY: the handles live until they're freed below.
+    unsafe {
+        let (doc, app) = page("<body></body>");
+        let over = ruin_reconciler_at_end(doc, RUIN_NO_NODE);
+        assert!(!over.is_null());
+        let menu = list(over, doc, &["menu"]).1[0];
+        let sword = list(app, doc, &["sword"]).1[0];
+        let (menu, app_list) = (ruin_document_parent(doc, menu), ruin_document_parent(doc, sword));
+        assert_eq!(ruin_document_next_sibling(doc, app_list), menu);
+        ruin_reconciler_free(over);
+        ruin_reconciler_free(app);
+        ruin_document_free(doc);
+    }
+}

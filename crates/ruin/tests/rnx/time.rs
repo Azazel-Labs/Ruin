@@ -379,6 +379,11 @@ fn what_is_written_wrong_is_told() {
         ("requestAnimationFrame(|| 1)", "use_frame"),
         ("console.log(1)", "println!"),
         ("async () => 1", "async || b"),
+        ("useState(1)", "`use_state(…)`"),
+        ("useReducer(f, 1)", "`use_reducer(…)`"),
+        ("useLayoutEffect(f, [])", "`use_effect(…)`"),
+        ("useCallback(f, [])", "as it is"),
+        ("createPortal(f, 1)", "<Portal to="),
     ] {
         let said = problems_of(&format!("pub fn App() {{\n    let a = {js};\n    <p/>\n}}"));
         assert_said(&said, "ui/main.rnx:2:13", rune);

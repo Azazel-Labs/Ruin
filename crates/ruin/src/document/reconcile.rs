@@ -201,6 +201,8 @@ pub struct Reconciler {
     spare: Vec<Open>,
     /// The attributes that an element had, while they're compared.
     old_attrs: Vec<(Atom, u64)>,
+    /// Whether it builds after what's in the root, and not before.
+    at_end: bool,
     /// Counts builds, from 1.
     build: u32,
     changed: bool,
@@ -275,11 +277,21 @@ impl Reconciler {
             stack: Vec::new(),
             spare: Vec::new(),
             old_attrs: Vec::new(),
+            at_end: false,
             build: 0,
             changed: false,
             names: vec!["".into()],
             name_ids: SlimMap::default(),
             problems: Vec::new(),
+        }
+    }
+
+    /// The same, after what's in `root` already: for what goes over a page that something else makes, such as the dialogs
+    /// and menus of a component that's deep in it. Several can share a root, and each leaves what the others built alone.
+    pub fn at_end(root: NodeId) -> Reconciler {
+        Reconciler {
+            at_end: true,
+            ..Reconciler::new(root)
         }
     }
 
@@ -300,6 +312,17 @@ impl Reconciler {
         self.changed = false;
         self.problems.clear();
         self.enter(ROOT);
+        if self.at_end {
+            let (tree, root) = (doc.tree(), self.root());
+            let ours = self.slots[ROOT as usize].children.iter();
+            let first = ours
+                .map(|&s| self.slots[s as usize].node)
+                .find(|&n| is_in(doc, n, root));
+            self.stack[0].last = match first {
+                Some(first) => tree.node(first).prev_sibling(),
+                None => tree.node(root).last_child(),
+            };
+        }
         Ok(())
     }
 
