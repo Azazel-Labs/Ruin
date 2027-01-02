@@ -11,7 +11,7 @@ use super::program::MakeModule;
 use super::ui::Ui;
 use super::value::value;
 
-/// What a page in `.rnx` files is made of, before it's [mounted](App::mount): see the [module](self).
+/// What a page in `.rnx` files is made of, before it's [mounted](App::mount): see the [module](super).
 #[derive(Clone)]
 #[must_use = "it's in a page once it's mounted"]
 pub struct App {
@@ -23,7 +23,7 @@ pub struct App {
 }
 
 impl App {
-    /// The app whose main file is `files`: a path to it, [`files!`](super::files) in the program, or [`Files`]. The page is
+    /// The app whose main file is `files`: a path to it, [`files!`](super::files!) in the program, or [`Files`]. The page is
     /// what its component `App` shows.
     pub fn new(files: impl Into<Files>) -> App {
         App {

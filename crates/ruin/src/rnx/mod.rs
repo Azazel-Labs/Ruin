@@ -31,7 +31,7 @@
 //! and is shown over it in a debug build: see [`Ui::problems`].
 //!
 //! `docs/rnx.md` in the repository has the language, and `examples/rune` a game made with it. It's made of what any front
-//! end has, [`reconcile`](crate::document::reconcile) and [`bind`](crate::bind), and nothing of Ruin's knows it's there.
+//! end has, [`reconcile`](crate::document::reconcile) and [`bind`](mod@crate::bind), and nothing of Ruin's knows it's there.
 
 mod app;
 mod background;
