@@ -106,8 +106,36 @@ fn collapsed_children_are_lazy_and_deep_or_cyclic_data_is_safe() {
     assert_eq!(rows(&tree).len(), 6);
     assert_eq!(tree.rows([1], |_| [1]), Err(1));
     let mut deep = Tree::default();
-    for key in 0..52_341 {
+    for key in 0..100_000 {
         deep.toggle(key);
     }
-    assert_eq!(deep.rows([0], |&k| [k + 1]).unwrap().last().unwrap().depth, 52_341);
+    assert_eq!(deep.rows([0], |&k| [k + 1]).unwrap().last().unwrap().depth, 100_000);
+    let index = deep.index([0], |&k| [k + 1]).unwrap();
+    for i in (0..=100_000).rev().step_by(333) {
+        let row = index.window(i..i + 512).first().unwrap();
+        assert_eq!(row.depth, i);
+        assert_eq!(index.position(&row.key), Some(i));
+    }
+    assert_eq!(index.window(99_999..usize::MAX).len(), 2);
+    assert!(index.window(100_010..100_500).is_empty());
+}
+
+#[test]
+fn a_tree_window_stops_before_the_next_child_or_sibling() {
+    let mut tree = Tree::default();
+    tree.toggle(0);
+    tree.toggle(12);
+    let mut visits = 0;
+    let rows = tree
+        .window([0], 10..13, |&k| {
+            assert_eq!(k, 0, "no loading below the window");
+            (1..).inspect(|&n| assert!(n <= 12))
+        })
+        .unwrap();
+    assert_eq!(rows.iter().map(|r| r.key).collect::<Vec<_>>(), [10, 11, 12]);
+    let rows = tree.window((5..).inspect(|_| visits += 1), 100..132, |_| None).unwrap();
+    assert_eq!(rows.len(), 32);
+    assert_eq!(visits, 132);
+    let empty = tree.window((0..).inspect(|_| panic!()), 90..90, |_| None).unwrap();
+    assert!(empty.is_empty());
 }
