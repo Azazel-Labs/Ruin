@@ -22,13 +22,13 @@
 //!     all[0].flags = RUIN_SUGGESTION_IS_SNIPPET;
 //!     all[1].label = RUIN_STR("len");
 //!     all[1].kind = RUIN_SUGGESTION_METHOD;
-//!     ruin_document_suggest(doc, wanted.editor, wanted.id, all, 2, false);
+//!     ruin_document_suggest(doc, wanted.editor, wanted.id, all, 2, RUIN_SUGGESTED_ALL);
 //! }
 //! ```
-#![cfg_attr(abi, values(RuinSuggestReason = RUIN_SUGGEST_REASON_*, RuinSuggestionKind = RUIN_SUGGESTION_*))]
+#![cfg_attr(abi, values(RuinSuggestReason = RUIN_SUGGEST_REASON_*, RuinSuggested = RUIN_SUGGESTED_*, RuinSuggestionKind = RUIN_SUGGESTION_*))]
 #![cfg_attr(abi, flags(RuinSuggestFlags = RUIN_SUGGEST_*, RuinSuggestionFlags = RUIN_SUGGESTION_IS_SNIPPET RUIN_SUGGESTION_KEEPS_INDENTATION RUIN_SUGGESTION_PRESELECT RUIN_SUGGESTION_DEPRECATED))]
 
-use ruin::code::{Command, Edit, Place, SuggestReason, Suggesting, Suggestion, SuggestionKind};
+use ruin::code::{Command, Edit, Place, SuggestReason, Suggested, Suggesting, Suggestion, SuggestionKind};
 use ruin::{Change, NodeId};
 
 use crate::document::{RuinDocument, RuinNode};
@@ -56,6 +56,11 @@ pub const RUIN_SUGGEST_REASON_CHARACTER: u32 = 1;
 pub const RUIN_SUGGEST_REASON_COMMAND: u32 = 2;
 /// More was typed, and what the host gave before wasn't all there is.
 pub const RUIN_SUGGEST_REASON_INCOMPLETE: u32 = 3;
+
+/// Every suggestion that could go there, so the editor narrows them down by itself as more is typed.
+pub const RUIN_SUGGESTED_ALL: u32 = 0;
+/// Some of them. It's asked again when more is typed, as others may fit then.
+pub const RUIN_SUGGESTED_PART: u32 = 1;
 
 /// A property, and what a suggestion is that says nothing else.
 pub const RUIN_SUGGESTION_PROPERTY: u32 = 0;
@@ -359,7 +364,7 @@ pub unsafe extern "C" fn ruin_document_take_suggestions_wanted(
 }
 
 /// Answers a question that [`ruin_document_take_suggestions_wanted`] gave, by its editor and `id`, with `count`
-/// suggestions. An `incomplete` answer is asked for again when more is typed, as it may lack what then fits.
+/// suggestions. `given` says whether they're all there are: `RUIN_SUGGESTED_*`.
 ///
 /// The editor sorts them, and keeps those that fit what's typed as more is. An answer to a question that's no longer asked,
 /// as someone has gone elsewhere since, is unchanged, and not a failure.
@@ -375,18 +380,23 @@ pub unsafe extern "C" fn ruin_document_suggest(
     id: u64,
     all: *const RuinSuggestion,
     count: usize,
-    incomplete: bool,
+    #[cfg_attr(abi, values(RuinSuggested))] given: u32,
 ) -> RuinChange {
     // SAFETY: the caller promises a live handle and readable suggestions.
     unsafe {
         with_change(doc, |d| {
             let editor = editor(d, node)?;
+            let given = match given {
+                RUIN_SUGGESTED_ALL => Suggested::All,
+                RUIN_SUGGESTED_PART => Suggested::Part,
+                _ => return Err(Fail::range(format!("{given} isn't a RUIN_SUGGESTED_* value"))),
+            };
             let all = slice(all, count)?.iter().map(|s| suggestion(s));
             let all: Vec<Suggestion> = all.collect::<Result<_, Fail>>()?;
             if editor.suggestions_wanted().is_none_or(|wanted| wanted.id != id) {
                 return Ok(Change::Unchanged);
             }
-            Ok(editor.suggest(id, all, incomplete))
+            Ok(editor.suggest(id, all, given))
         })
     }
 }

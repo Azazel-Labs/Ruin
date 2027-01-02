@@ -120,7 +120,7 @@ fn says_which_letters_are_typed() {
         filter: Some("gt".into()),
         ..Suggestion::new("the 🦀gt", SuggestionKind::Text)
     };
-    assert_eq!(list(vec![made(other, 2)], "gt").found(0), [8..10]);
+    assert_eq!(list(vec![made(other, 2)], "gt").found(0), vec![8..10]);
     assert!(list(vec![item("word", 0)], "").found(0).is_empty());
 }
 

@@ -119,7 +119,7 @@ impl Document {
     /// with [`Editor::suggest`], now or later: an answer to a question that's no longer asked does nothing.
     ///
     /// ```
-    /// # use ruin::code::{Suggesting, Suggestion, SuggestionKind};
+    /// # use ruin::code::{Suggested, Suggesting, Suggestion, SuggestionKind};
     /// # let mut doc = ruin::Document::from_html("page", "<code-editor id=code></code-editor>");
     /// # let node = doc.element_by_id("code").unwrap();
     /// # let editor = doc.code_editor_mut(node).unwrap();
@@ -130,7 +130,7 @@ impl Document {
     ///     let editor = doc.code_editor_mut(editor).unwrap();
     ///     // `editor.text()` and `wanted.place` say what fits there.
     ///     let all = ["pop", "push"].map(|name| Suggestion::new(name, SuggestionKind::Method));
-    ///     editor.suggest(wanted.id, all, false);
+    ///     editor.suggest(wanted.id, all, Suggested::All);
     /// }
     /// # assert_eq!(doc.code_editor(node).unwrap().suggestion_count(), 2);
     /// ```

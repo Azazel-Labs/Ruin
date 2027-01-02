@@ -11315,7 +11315,7 @@
   },
   {
    "name": "code_suggestions",
-   "docs": "What a code editor suggests as someone types: the words in its text, its language's snippets, and what the host knows,\nsuch as a language server's answers.\n\nExperimental, as `code_editor` is, and declared with it.\n\nAn editor asks the host when its `RuinCodeSuggesting` has `RUIN_SUGGEST_APP`. The host takes the questions, and\nanswers each at once or later:\n\n```c\nRuinCodeSuggesting suggesting = {0};\nsuggesting.flags = RUIN_SUGGEST_APP;\nsuggesting.characters = RUIN_STR(\".\");\noptions.suggesting = &suggesting; // of ruin_ui_code_editor; or ruin_document_set_code_suggesting\n\n// After each frame's input, for all of the page's editors:\nRuinSuggestionsWanted wanted;\nwhile (ruin_document_take_suggestions_wanted(doc, &wanted)) {\n    RuinSuggestion all[2] = {0};\n    all[0].label = RUIN_STR(\"push\");\n    all[0].kind = RUIN_SUGGESTION_METHOD;\n    all[0].text = RUIN_STR(\"push(${1:value})$0\");\n    all[0].flags = RUIN_SUGGESTION_IS_SNIPPET;\n    all[1].label = RUIN_STR(\"len\");\n    all[1].kind = RUIN_SUGGESTION_METHOD;\n    ruin_document_suggest(doc, wanted.editor, wanted.id, all, 2, false);\n}\n```",
+   "docs": "What a code editor suggests as someone types: the words in its text, its language's snippets, and what the host knows,\nsuch as a language server's answers.\n\nExperimental, as `code_editor` is, and declared with it.\n\nAn editor asks the host when its `RuinCodeSuggesting` has `RUIN_SUGGEST_APP`. The host takes the questions, and\nanswers each at once or later:\n\n```c\nRuinCodeSuggesting suggesting = {0};\nsuggesting.flags = RUIN_SUGGEST_APP;\nsuggesting.characters = RUIN_STR(\".\");\noptions.suggesting = &suggesting; // of ruin_ui_code_editor; or ruin_document_set_code_suggesting\n\n// After each frame's input, for all of the page's editors:\nRuinSuggestionsWanted wanted;\nwhile (ruin_document_take_suggestions_wanted(doc, &wanted)) {\n    RuinSuggestion all[2] = {0};\n    all[0].label = RUIN_STR(\"push\");\n    all[0].kind = RUIN_SUGGESTION_METHOD;\n    all[0].text = RUIN_STR(\"push(${1:value})$0\");\n    all[0].flags = RUIN_SUGGESTION_IS_SNIPPET;\n    all[1].label = RUIN_STR(\"len\");\n    all[1].kind = RUIN_SUGGESTION_METHOD;\n    ruin_document_suggest(doc, wanted.editor, wanted.id, all, 2, RUIN_SUGGESTED_ALL);\n}\n```",
    "feature": "code-editor",
    "items": [
     {
@@ -11367,6 +11367,20 @@
      "type": "u32",
      "value": 3,
      "docs": "More was typed, and what the host gave before wasn't all there is."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SUGGESTED_ALL",
+     "type": "u32",
+     "value": 0,
+     "docs": "Every suggestion that could go there, so the editor narrows them down by itself as more is typed."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SUGGESTED_PART",
+     "type": "u32",
+     "value": 1,
+     "docs": "Some of them. It's asked again when more is typed, as others may fit then."
     },
     {
      "kind": "constant",
@@ -11687,7 +11701,7 @@
     {
      "kind": "function",
      "name": "ruin_document_suggest",
-     "docs": "Answers a question that `ruin_document_take_suggestions_wanted` gave, by its editor and `id`, with `count`\nsuggestions. An `incomplete` answer is asked for again when more is typed, as it may lack what then fits.\n\nThe editor sorts them, and keeps those that fit what's typed as more is. An answer to a question that's no longer asked,\nas someone has gone elsewhere since, is unchanged, and not a failure.\n\n# Safety\n\n`doc` is null or live. `all` is readable for `count`, and so is what each points to. No pointers are retained.",
+     "docs": "Answers a question that `ruin_document_take_suggestions_wanted` gave, by its editor and `id`, with `count`\nsuggestions. `given` says whether they're all there are: `RUIN_SUGGESTED_*`.\n\nThe editor sorts them, and keeps those that fit what's typed as more is. An answer to a question that's no longer asked,\nas someone has gone elsewhere since, is unchanged, and not a failure.\n\n# Safety\n\n`doc` is null or live. `all` is readable for `count`, and so is what each points to. No pointers are retained.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
@@ -11701,7 +11715,7 @@
        "null": "empty"
       },
       {"name": "count", "type": "usize", "is": "count", "of": ["all"]},
-      {"name": "incomplete", "type": "bool"}
+      {"name": "given", "type": "u32"}
      ],
      "returns": {"type": "RuinChange", "failure": 0}
     },
@@ -11716,6 +11730,13 @@
       "RUIN_SUGGEST_REASON_COMMAND",
       "RUIN_SUGGEST_REASON_INCOMPLETE"
      ]
+    },
+    {
+     "kind": "enum",
+     "name": "RuinSuggested",
+     "type": "u32",
+     "in_c": false,
+     "constants": ["RUIN_SUGGESTED_ALL", "RUIN_SUGGESTED_PART"]
     },
     {
      "kind": "enum",

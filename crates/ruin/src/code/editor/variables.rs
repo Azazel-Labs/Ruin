@@ -346,7 +346,7 @@ mod tests {
             "2026 26 12 31 23 59 59 999 Thu December 1798761599"
         );
         assert_eq!(said(&[]).of_app("CURRENT_TIMEZONE_OFFSET").unwrap(), "+00:00");
-        assert!(said(&[]).of_app("CURRENT_YEAR").unwrap() >= "2026".to_owned());
+        assert!(said(&[]).of_app("CURRENT_YEAR").unwrap().as_str() >= "2026");
     }
 
     #[test]

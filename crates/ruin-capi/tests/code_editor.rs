@@ -266,7 +266,9 @@ fn the_host_suggests_what_it_knows() {
                 ..named("push")
             },
         ];
-        let suggest = |id, all: &[RuinSuggestion]| ruin_document_suggest(doc, node, id, all.as_ptr(), all.len(), false);
+        let suggest = |id, all: &[RuinSuggestion]| {
+            ruin_document_suggest(doc, node, id, all.as_ptr(), all.len(), RUIN_SUGGESTED_ALL)
+        };
         assert_eq!(suggest(id + 1, &all), RUIN_UNCHANGED, "nobody asks that");
         for wrong in [
             RuinSuggestion { kind: 25, ..all[0] },

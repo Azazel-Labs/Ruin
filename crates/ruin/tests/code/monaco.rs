@@ -7,8 +7,8 @@ use std::ops::Range;
 
 use ruin::code::json::Json;
 use ruin::code::{
-    Command, Copied, Edit, Editor, Extensions, Find, Fold, Place, Press, SelectBy, Selection, SnippetPlace, Suggesting,
-    Suggestion, SuggestionKind, Tabs, Text,
+    Command, Copied, Edit, Editor, Extensions, Find, Fold, Place, Press, SelectBy, Selection, SnippetPlace, Suggested,
+    Suggesting, Suggestion, SuggestionKind, Tabs, Text,
 };
 
 /// Where VS Code leaves a cursor where it was, or puts it a line off, when the command did something above it for another
@@ -281,7 +281,12 @@ fn answer(editor: &mut Editor, suggests: &Json) {
         let text = editor.text();
         let items = suggests.get("items").unwrap().list();
         let all: Vec<_> = items.iter().map(|item| suggestion(text, wanted.place, item)).collect();
-        assert!(editor.suggest(wanted.id, all, is(suggests, "incomplete")).changed());
+        let given = if is(suggests, "incomplete") {
+            Suggested::Part
+        } else {
+            Suggested::All
+        };
+        assert!(editor.suggest(wanted.id, all, given).changed());
     }
 }
 

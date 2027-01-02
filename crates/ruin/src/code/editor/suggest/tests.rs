@@ -33,10 +33,10 @@ fn over(label: &str, before: usize, e: &Editor) -> Suggestion {
 }
 
 /// The app answers, and says what it was asked for.
-fn answer(e: &mut Editor, all: impl IntoIterator<Item = Suggestion>, incomplete: bool) -> SuggestReason {
+fn answer(e: &mut Editor, all: impl IntoIterator<Item = Suggestion>, given: Suggested) -> SuggestReason {
     let wanted = e.suggestions_wanted().expect("it asks");
     assert_eq!(wanted.place, e.cursors[0].caret);
-    assert!(e.suggest(wanted.id, all, incomplete).changed());
+    assert!(e.suggest(wanted.id, all, given).changed());
     wanted.reason
 }
 
@@ -58,12 +58,12 @@ fn text(e: &Editor) -> String {
 fn says_when_theres_nothing_if_it_was_asked_for() {
     let mut e = open("foo", 1);
     e.ask(Ask::new(true, SuggestReason::Typing));
-    answer(&mut e, [], false);
+    answer(&mut e, [], Suggested::All);
     assert!(is_closed(&e));
 
     e.run(Command::TriggerSuggest);
     assert_eq!(e.suggestions_message(), Some(Message::Loading));
-    assert_eq!(answer(&mut e, [], false), SuggestReason::Command);
+    assert_eq!(answer(&mut e, [], Suggested::All), SuggestReason::Command);
     assert_eq!(e.suggestions_message(), Some(Message::Nothing));
     assert!(!e.suggestions_are_frozen());
     e.run(Command::AcceptSelectedSuggestion);
@@ -74,15 +74,15 @@ fn says_when_theres_nothing_if_it_was_asked_for() {
 fn comes_as_a_word_is_typed() {
     let mut e = open("abc def", 4);
     e.type_text("d");
-    assert_eq!(answer(&mut e, [item("abcd")], false), SuggestReason::Typing);
+    assert_eq!(answer(&mut e, [item("abcd")], Suggested::All), SuggestReason::Typing);
     assert_eq!(labels(&e), ["abcd"]);
     // An answer to what isn't asked any more is for nothing.
-    assert!(!e.suggest(1, [item("abcde")], false).changed());
+    assert!(!e.suggest(1, [item("abcde")], Suggested::All).changed());
 
     // What was there stays till there's an answer.
     e.run(Command::DeleteLeft);
     assert_eq!(labels(&e), ["abcd"]);
-    assert_eq!(answer(&mut e, [item("abcd")], false), SuggestReason::Typing);
+    assert_eq!(answer(&mut e, [item("abcd")], Suggested::All), SuggestReason::Typing);
     assert_eq!(labels(&e), ["abcd"]);
 
     // Not in a word, for a number, or when it isn't to.
@@ -104,7 +104,7 @@ fn comes_as_a_word_is_typed() {
     e.set_suggesting(open("", 1).suggesting().clone());
     e.set_selections([Selection::new(Place::new(0, 0), Place::new(0, 1))]);
     e.type_text("e");
-    assert_eq!(answer(&mut e, [item("ee")], false), SuggestReason::Typing);
+    assert_eq!(answer(&mut e, [item("ee")], Suggested::All), SuggestReason::Typing);
 }
 
 #[test]
@@ -123,7 +123,7 @@ fn not_in_comments_and_strings() {
 fn goes_on_after_a_space() {
     let mut e = open("", 1);
     e.ask(Ask::new(true, SuggestReason::Typing));
-    answer(&mut e, [item("My Table")], false);
+    answer(&mut e, [item("My Table")], Suggested::All);
     for typed in ["My", " "] {
         e.type_text(typed);
         assert_eq!(labels(&e), ["My Table"]);
@@ -135,18 +135,18 @@ fn asks_again_at_a_character() {
     let mut e = open("", 1);
     e.type_text("foo");
     let foo = over("foo.bar", 3, &e);
-    answer(&mut e, [foo], false);
+    answer(&mut e, [foo], Suggested::All);
     assert_eq!(labels(&e), ["foo.bar"]);
     e.type_text(".");
     // The old list is there till the new one is.
     assert_eq!(labels(&e), ["foo.bar"]);
     let all = [over("foo.bar", 4, &e), item("boom")];
-    assert_eq!(answer(&mut e, all, false), SuggestReason::Character('.'));
+    assert_eq!(answer(&mut e, all, Suggested::All), SuggestReason::Character('.'));
     assert_eq!(labels(&e), ["foo.bar", "boom"]);
 
     let mut e = open("", 1);
     e.type_text("foo.");
-    assert_eq!(answer(&mut e, [], false), SuggestReason::Character('.'));
+    assert_eq!(answer(&mut e, [], Suggested::All), SuggestReason::Character('.'));
 }
 
 #[test]
@@ -154,7 +154,7 @@ fn closes_when_nothing_fits_and_theres_no_word() {
     for typed in ["+", " "] {
         let mut e = open("fo", 3);
         e.run(Command::TriggerSuggest);
-        answer(&mut e, [item("foo")], false);
+        answer(&mut e, [item("foo")], Suggested::All);
         assert_eq!(labels(&e), ["foo"]);
         e.type_text(typed);
         assert!(is_closed(&e), "{typed}");
@@ -164,7 +164,7 @@ fn closes_when_nothing_fits_and_theres_no_word() {
         let mut e = open("foo", 4);
         e.run(Command::TriggerSuggest);
         let foo = over(label, 3, &e);
-        answer(&mut e, [foo], true);
+        answer(&mut e, [foo], Suggested::Part);
         e.type_text(";");
         assert_eq!(!is_closed(&e), stays, "{label}");
         assert!(e.suggestions_wanted().is_none());
@@ -175,7 +175,7 @@ fn closes_when_nothing_fits_and_theres_no_word() {
 fn stays_as_it_was_when_a_word_no_longer_fits() {
     let mut e = open("fo", 3);
     e.run(Command::TriggerSuggest);
-    answer(&mut e, [item("foo")], false);
+    answer(&mut e, [item("foo")], Suggested::All);
     e.type_text("x");
     assert_eq!(labels(&e), ["foo"]);
     assert!(e.suggestions_are_frozen());
@@ -185,7 +185,7 @@ fn stays_as_it_was_when_a_word_no_longer_fits() {
     // One that came by itself goes.
     let mut e = open("", 1);
     e.type_text("f");
-    answer(&mut e, [item("foo")], false);
+    answer(&mut e, [item("foo")], Suggested::All);
     e.type_text("x");
     assert!(e.suggestion_count() == 0 && e.suggestions_wanted().is_some());
 }
@@ -194,10 +194,13 @@ fn stays_as_it_was_when_a_word_no_longer_fits() {
 fn asks_again_for_what_was_left_out() {
     let mut e = open("", 1);
     e.type_text("c");
-    answer(&mut e, [item("CompleteNot")], true);
+    answer(&mut e, [item("CompleteNot")], Suggested::Part);
     e.type_text("o");
     assert_eq!(labels(&e), ["CompleteNot"]);
-    assert_eq!(answer(&mut e, [item("Complete")], false), SuggestReason::Incomplete);
+    assert_eq!(
+        answer(&mut e, [item("Complete")], Suggested::All),
+        SuggestReason::Incomplete
+    );
     assert_eq!(labels(&e), ["Complete"]);
     e.type_text("m");
     assert!(e.suggestions_wanted().is_none());
@@ -214,7 +217,7 @@ fn a_new_word_asks_those_who_had_nothing() {
     e.set_text("\naaa");
     e.type_text("Z");
     let z = over("Z aaa", 1, &e);
-    answer(&mut e, [z], false);
+    answer(&mut e, [z], Suggested::All);
     assert_eq!(labels(&e), ["Z aaa"]);
     e.type_text(" a");
     // The app's are kept, so it isn't asked.
@@ -227,7 +230,7 @@ fn what_it_doesnt_follow_closes_it() {
     let list = || {
         let mut e = open("fo bar", 3);
         e.run(Command::TriggerSuggest);
-        answer(&mut e, [item("foo")], false);
+        answer(&mut e, [item("foo")], Suggested::All);
         assert_eq!(e.suggestion_count(), 1);
         e
     };
@@ -266,7 +269,7 @@ fn goes_through_the_list() {
     let mut e = open("", 1);
     e.run(Command::TriggerSuggest);
     let all = (0..30).map(|i| item(&format!("a{i:02}")));
-    answer(&mut e, all, false);
+    answer(&mut e, all, Suggested::All);
     let mut go = |command| {
         e.run(command);
         e.chosen_row().unwrap()
@@ -292,14 +295,14 @@ fn takes_the_chosen_one() {
     // What fits all of it is before what was chosen.
     let mut e = open("filte", 6);
     e.run(Command::TriggerSuggest);
-    answer(&mut e, ["filter", "filterBankSize"].map(item), false);
+    answer(&mut e, ["filter", "filterBankSize"].map(item), Suggested::All);
     e.type_text("r");
     e.run(Command::AcceptSelectedSuggestion);
     assert_eq!(text(&e), "filter");
 
     let mut e = open("f", 2);
     e.run(Command::TriggerSuggest);
-    answer(&mut e, ["false", "float", "for", "foreach"].map(item), false);
+    answer(&mut e, ["false", "float", "for", "foreach"].map(item), Suggested::All);
     assert_eq!(labels(&e), ["false", "float", "for", "foreach"]);
     e.type_text("o");
     e.run(Command::AcceptSelectedSuggestion);
@@ -314,7 +317,7 @@ fn takes_the_chosen_one() {
     ] {
         let mut e = open("fbar x", 2);
         e.run(Command::TriggerSuggest);
-        answer(&mut e, [item("foo")], false);
+        answer(&mut e, [item("foo")], Suggested::All);
         e.run(command);
         assert_eq!(text(&e), expected);
     }
@@ -329,12 +332,12 @@ fn is_put_in_as_it_is_or_as_a_snippet() {
         ..item("f")
     };
     e.run(Command::TriggerSuggest);
-    answer(&mut e, [call(false)], false);
+    answer(&mut e, [call(false)], Suggested::All);
     e.run(Command::AcceptSelectedSuggestion);
     assert_eq!(text(&e), "  f($1)\n  \\$0}");
     e.run(Command::Undo);
     e.run(Command::TriggerSuggest);
-    answer(&mut e, [call(true)], false);
+    answer(&mut e, [call(true)], Suggested::All);
     e.run(Command::AcceptSelectedSuggestion);
     assert_eq!(text(&e), "  f()\n  $0}");
     assert_eq!(e.cursors[0].caret, Place::new(0, 4));
@@ -349,7 +352,7 @@ fn has_edits_elsewhere() {
         edits: vec![Edit::new(at..at, ", bar")],
         ..over("bar", 2, &e)
     };
-    answer(&mut e, [bar], true);
+    answer(&mut e, [bar], Suggested::Part);
     e.run(Command::AcceptSelectedSuggestion);
     assert_eq!(text(&e), "bar; import { foo, bar } from \"./b\"");
     e.run(Command::Undo);
@@ -365,7 +368,7 @@ fn has_edits_elsewhere() {
             edits: vec![Edit::new(there..there, "aaa")],
             ..item("aaa")
         };
-        answer(&mut e, [aaa], false);
+        answer(&mut e, [aaa], Suggested::All);
         e.type_text(typed);
         e.run(Command::AcceptSelectedSuggestion);
         assert_eq!(text(&e), "aaa1234567891aaa23456789", "{typed}");
@@ -380,7 +383,7 @@ fn a_character_takes_it_and_is_typed() {
         commit_characters: "(;".into(),
         ..item("foo")
     };
-    answer(&mut e, [foo.clone()], false);
+    answer(&mut e, [foo.clone()], Suggested::All);
     e.type_text("(");
     assert_eq!(text(&e), "foo(");
     assert!(is_closed(&e));
@@ -388,7 +391,7 @@ fn a_character_takes_it_and_is_typed() {
     // Not when it's only still there.
     let mut e = open("fo", 3);
     e.run(Command::TriggerSuggest);
-    answer(&mut e, [foo], false);
+    answer(&mut e, [foo], Suggested::All);
     e.type_text("x");
     e.type_text("(");
     assert_eq!(text(&e), "fox(");
@@ -402,11 +405,11 @@ fn does_something_after_it() {
         then: Some(Command::TriggerSuggest),
         ..item("foo")
     };
-    answer(&mut e, [foo.clone()], false);
+    answer(&mut e, [foo.clone()], Suggested::All);
     e.run(Command::AcceptSelectedSuggestion);
     assert!(e.suggestions_wanted().is_some());
     foo.then = Some(Command::CursorHome);
-    answer(&mut e, [foo], false);
+    answer(&mut e, [foo], Suggested::All);
     e.run(Command::AcceptSelectedSuggestion);
     assert_eq!(e.cursors[0].caret, Place::new(0, 0));
 }
@@ -416,7 +419,7 @@ fn goes_in_at_every_cursor() {
     let mut e = open("f\nf\ng", 2);
     e.set_selections([(0, 1), (1, 1), (2, 1)].map(|(line, at)| Selection::at(Place::new(line, at))));
     e.run(Command::TriggerSuggest);
-    answer(&mut e, [item("foo")], false);
+    answer(&mut e, [item("foo")], Suggested::All);
     e.type_text("o");
     e.run(Command::AcceptSelectedSuggestion);
     assert_eq!(text(&e), "foo\nfoo\ngofoo");
@@ -448,7 +451,7 @@ fn suggests_the_words_there_are() {
     e.close_suggestions();
     for (all, expected) in [(vec![item("fa")], vec!["fa"]), (Vec::new(), vec!["fo", "foo", "food"])] {
         e.run(Command::TriggerSuggest);
-        answer(&mut e, all, false);
+        answer(&mut e, all, Suggested::All);
         assert_eq!(labels(&e), expected);
         // Asked for while it's there, it stays as it is.
         e.run(Command::TriggerSuggest);

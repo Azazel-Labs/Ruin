@@ -3091,7 +3091,7 @@ Ctrl+Space again shows what's known about it. Tab goes through a snippet's place
 server's, say so in the editor's settings, and answer what it asks at once or some frames later:
 
 ```rust
-use ruin::code::{Suggesting, Suggestion, SuggestionKind};
+use ruin::code::{Suggested, Suggesting, Suggestion, SuggestionKind};
 
 // Typing a `.` asks at once. `words: false` and `snippets: false` leave the editor's own out.
 let suggesting = Suggesting { app: true, characters: ".".into(), ..Suggesting::default() };
@@ -3107,7 +3107,8 @@ while let Some((node, wanted)) = doc.take_suggestions_wanted() {
         is_snippet: true,
         ..Suggestion::new("push", SuggestionKind::Method)
     };
-    editor.suggest(wanted.id, [push], false);
+    // `Suggested::Part` is for when there are more: it asks again as more is typed.
+    editor.suggest(wanted.id, [push], Suggested::All);
 }
 ```
 

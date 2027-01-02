@@ -69,7 +69,7 @@ impl Item {
         }
         let in_line = |range: &Range<super::Place>| {
             let fits = range.start.line == asked.line && range.end.line == asked.line;
-            (fits && range.start.at <= asked.at && asked.at <= range.end.at).then(|| range.start.at..range.end.at)
+            (fits && range.start.at <= asked.at && asked.at <= range.end.at).then_some(range.start.at..range.end.at)
         };
         let (range, wide) = match (&suggestion.range, &suggestion.wide_range) {
             (None, None) => (asked.word.start..asked.at, asked.word.clone()),

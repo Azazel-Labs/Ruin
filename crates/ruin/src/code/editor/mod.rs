@@ -57,7 +57,7 @@ use snippets::Session;
 pub use snippets::SnippetPlace;
 use suggest::Suggestions;
 pub(crate) use suggest::{Message, PAGE};
-pub use suggest::{SuggestReason, Suggesting, SuggestionsWanted};
+pub use suggest::{SuggestReason, Suggested, Suggesting, SuggestionsWanted};
 use text::plain;
 pub use text::{Edit, LineEnd, Place, Selection, Text};
 use variables::Variables;

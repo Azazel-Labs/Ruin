@@ -60,6 +60,15 @@ pub enum SuggestReason {
     Incomplete,
 }
 
+/// Whether an app's [suggestions](Editor::suggest) are all there are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Suggested {
+    /// Every one that could go there, so the editor narrows them down by itself as more is typed.
+    All,
+    /// Some of them. It's asked again when more is typed, as others may fit then.
+    Part,
+}
+
 /// What an app is asked: what can go at a place in the text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SuggestionsWanted {
@@ -217,14 +226,14 @@ impl Editor {
     /// What the app is asked, until it has answered with [`suggest`](Self::suggest) or it's no longer wanted.
     ///
     /// ```
-    /// use ruin::code::{Command, Editor, Suggesting, Suggestion, SuggestionKind};
+    /// use ruin::code::{Command, Editor, Suggested, Suggesting, Suggestion, SuggestionKind};
     ///
     /// let mut editor = Editor::new("");
     /// editor.set_suggesting(Suggesting { app: true, ..Suggesting::default() });
     /// editor.type_text("p");
     /// if let Some(wanted) = editor.suggestions_wanted() {
     ///     let all = ["pop", "push", "sort"].map(|name| Suggestion::new(name, SuggestionKind::Method));
-    ///     editor.suggest(wanted.id, all, false);
+    ///     editor.suggest(wanted.id, all, Suggested::All);
     /// }
     /// editor.type_text("u");
     /// assert_eq!(editor.chosen_suggestion().unwrap().label, "push");
@@ -235,13 +244,13 @@ impl Editor {
         self.offer()?.wanted
     }
 
-    /// Answers what the app was [asked](Self::suggestions_wanted), by its id. An `incomplete` answer is asked for again when
-    /// more is typed, as it may lack what then fits. It fails when that's no longer what's asked.
-    pub fn suggest(&mut self, id: u64, all: impl IntoIterator<Item = Suggestion>, incomplete: bool) -> Change {
+    /// Answers what the app was [asked](Self::suggestions_wanted), by its id. It fails when that's no longer what's
+    /// asked.
+    pub fn suggest(&mut self, id: u64, all: impl IntoIterator<Item = Suggestion>, given: Suggested) -> Change {
         if self.suggestions_wanted().is_none_or(|wanted| wanted.id != id) {
             return Change::Failed(SetError::Invalid);
         }
-        self.offer_all(all.into_iter().collect(), incomplete);
+        self.offer_all(all.into_iter().collect(), given);
         Change::Changed
     }
 
@@ -397,12 +406,12 @@ impl Editor {
             at: self.selections(),
         });
         if !asks {
-            self.offer_all(Vec::new(), false);
+            self.offer_all(Vec::new(), Suggested::All);
         }
     }
 
     /// Offers what the app gave, with what there is besides.
-    fn offer_all(&mut self, all: Vec<Suggestion>, incomplete: bool) {
+    fn offer_all(&mut self, all: Vec<Suggestion>, given: Suggested) {
         let Some(mut offer) = self.suggest.offer.take() else {
             return;
         };
@@ -432,7 +441,7 @@ impl Editor {
             choice.clear();
             has_more = if app.is_empty() {
                 app.append(&mut all);
-                incomplete && !app.is_empty()
+                given == Suggested::Part && !app.is_empty()
             } else {
                 kept.incomplete
             };

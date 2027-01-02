@@ -510,14 +510,13 @@ impl Document {
         let (i, shown) = self.list_box_of(node)?;
         let part = if node == shown.close {
             Part::Details
-        } else if let Some(row) = shown.rows.iter().find(|r| r.node == node || r.button == node) {
+        } else {
+            let row = shown.rows.iter().find(|r| r.node == node || r.button == node)?;
             if row.button == node {
                 Part::Details
             } else {
                 Part::Row(row.row)
             }
-        } else {
-            return None;
         };
         let command = match part {
             Part::Details => Command::ToggleSuggestionDetails,

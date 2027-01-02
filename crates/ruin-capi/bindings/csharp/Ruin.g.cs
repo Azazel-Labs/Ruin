@@ -12528,7 +12528,7 @@ namespace Ruin
         //         all[0].flags = RUIN_SUGGESTION_IS_SNIPPET;
         //         all[1].label = RUIN_STR("len");
         //         all[1].kind = RUIN_SUGGESTION_METHOD;
-        //         ruin_document_suggest(doc, wanted.editor, wanted.id, all, 2, false);
+        //         ruin_document_suggest(doc, wanted.editor, wanted.id, all, 2, RUIN_SUGGESTED_ALL);
         //     }
 
 #if RUIN_FEATURE_CODE_EDITOR
@@ -12574,6 +12574,16 @@ namespace Ruin
         /// More was typed, and what the host gave before wasn't all there is.
         /// </summary>
         public const uint RUIN_SUGGEST_REASON_INCOMPLETE = 3;
+
+        /// <summary>
+        /// Every suggestion that could go there, so the editor narrows them down by itself as more is typed.
+        /// </summary>
+        public const uint RUIN_SUGGESTED_ALL = 0;
+
+        /// <summary>
+        /// Some of them. It's asked again when more is typed, as others may fit then.
+        /// </summary>
+        public const uint RUIN_SUGGESTED_PART = 1;
 
         /// <summary>
         /// A property, and what a suggestion is that says nothing else.
@@ -12670,7 +12680,7 @@ namespace Ruin
 
         /// <summary>
         /// Answers a question that `ruin_document_take_suggestions_wanted` gave, by its editor and `id`, with `count`
-        /// suggestions. An `incomplete` answer is asked for again when more is typed, as it may lack what then fits.
+        /// suggestions. `given` says whether they're all there are: `RUIN_SUGGESTED_*`.
         ///
         /// The editor sorts them, and keeps those that fit what's typed as more is. An answer to a question that's no longer asked,
         /// as someone has gone elsewhere since, is unchanged, and not a failure.
@@ -12679,7 +12689,7 @@ namespace Ruin
         /// `doc` is null or live. `all` is readable for `count`, and so is what each points to. No pointers are retained.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_document_suggest(RuinDocument* doc, ulong node, ulong id, RuinSuggestion* all, nuint count, [MarshalAs(UnmanagedType.U1)] bool incomplete);
+        public static extern RuinChange ruin_document_suggest(RuinDocument* doc, ulong node, ulong id, RuinSuggestion* all, nuint count, uint given);
 
 #endif // RUIN_FEATURE_CODE_EDITOR
 

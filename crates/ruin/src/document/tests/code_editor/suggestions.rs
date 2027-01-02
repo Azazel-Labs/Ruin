@@ -1,7 +1,7 @@
 //! The list of suggestions on a page: where it is, what's in it, its keys and the pointer, and what a reader hears.
 
 use super::*;
-use crate::code::{Suggesting, Suggestion, SuggestionKind};
+use crate::code::{Suggested, Suggesting, Suggestion, SuggestionKind};
 use crate::document::access::Role;
 use crate::layout::Rect;
 
@@ -75,7 +75,7 @@ fn answer(d: &mut Document, n: NodeId) {
     }
     let e = d.code_editor_mut(n).unwrap();
     let id = e.suggestions_wanted().expect("it asks").id;
-    e.suggest(id, all, false);
+    e.suggest(id, all, Suggested::All);
 }
 
 fn open(text: &str) -> (Document, NodeId) {
@@ -301,7 +301,7 @@ fn a_list_that_was_asked_for_says_that_it_is_loading() {
     assert_eq!(d.text_content(message), "Loading...");
     let e = d.code_editor_mut(n).unwrap();
     let id = e.suggestions_wanted().unwrap().id;
-    e.suggest(id, Vec::new(), false);
+    e.suggest(id, Vec::new(), Suggested::All);
     checked(&mut d);
     assert_eq!(d.text_content(message), "No suggestions.");
     key(&mut d, "", "Escape");

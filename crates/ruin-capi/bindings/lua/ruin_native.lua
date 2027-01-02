@@ -2175,7 +2175,7 @@ struct RuinSuggestion {
 };
 RuinChange ruin_document_set_code_suggesting(RuinDocument *doc, RuinNode node, const RuinCodeSuggesting *suggesting);
 bool ruin_document_take_suggestions_wanted(RuinDocument *doc, RuinSuggestionsWanted *out);
-RuinChange ruin_document_suggest(RuinDocument *doc, RuinNode node, uint64_t id, const RuinSuggestion *all, size_t count, bool incomplete);
+RuinChange ruin_document_suggest(RuinDocument *doc, RuinNode node, uint64_t id, const RuinSuggestion *all, size_t count, uint32_t given);
 
 // Only in a library built with the feature `code-editor`:
 typedef bool (*RuinCodeRead)(RuinStr path, RuinString *text, void *data);
@@ -2915,6 +2915,8 @@ local K = {
     RUIN_SUGGEST_REASON_CHARACTER = 1,
     RUIN_SUGGEST_REASON_COMMAND = 2,
     RUIN_SUGGEST_REASON_INCOMPLETE = 3,
+    RUIN_SUGGESTED_ALL = 0,
+    RUIN_SUGGESTED_PART = 1,
     RUIN_SUGGESTION_PROPERTY = 0,
     RUIN_SUGGESTION_METHOD = 1,
     RUIN_SUGGESTION_FUNCTION = 2,

@@ -6575,7 +6575,7 @@ RuinStatus ruin_browser_add_font(
 //         all[0].flags = RUIN_SUGGESTION_IS_SNIPPET;
 //         all[1].label = RUIN_STR("len");
 //         all[1].kind = RUIN_SUGGESTION_METHOD;
-//         ruin_document_suggest(doc, wanted.editor, wanted.id, all, 2, false);
+//         ruin_document_suggest(doc, wanted.editor, wanted.id, all, 2, RUIN_SUGGESTED_ALL);
 //     }
 
 #ifdef RUIN_FEATURE_CODE_EDITOR
@@ -6605,6 +6605,12 @@ RuinStatus ruin_browser_add_font(
 
 // More was typed, and what the host gave before wasn't all there is.
 #define RUIN_SUGGEST_REASON_INCOMPLETE 3u
+
+// Every suggestion that could go there, so the editor narrows them down by itself as more is typed.
+#define RUIN_SUGGESTED_ALL 0u
+
+// Some of them. It's asked again when more is typed, as others may fit then.
+#define RUIN_SUGGESTED_PART 1u
 
 // A property, and what a suggestion is that says nothing else.
 #define RUIN_SUGGESTION_PROPERTY 0u
@@ -6758,7 +6764,7 @@ RuinChange ruin_document_set_code_suggesting(RuinDocument *doc, RuinNode node, c
 bool ruin_document_take_suggestions_wanted(RuinDocument *doc, RuinSuggestionsWanted *out);
 
 // Answers a question that `ruin_document_take_suggestions_wanted` gave, by its editor and `id`, with `count`
-// suggestions. An `incomplete` answer is asked for again when more is typed, as it may lack what then fits.
+// suggestions. `given` says whether they're all there are: `RUIN_SUGGESTED_*`.
 //
 // The editor sorts them, and keeps those that fit what's typed as more is. An answer to a question that's no longer asked,
 // as someone has gone elsewhere since, is unchanged, and not a failure.
@@ -6771,7 +6777,7 @@ RuinChange ruin_document_suggest(
     uint64_t id,
     const RuinSuggestion *all,
     size_t count,
-    bool incomplete);
+    uint32_t given);
 
 #endif // RUIN_FEATURE_CODE_EDITOR
 
