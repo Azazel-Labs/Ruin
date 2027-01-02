@@ -5,6 +5,15 @@ use crate::parts::{crowns, use_game, use_say, Empty, Panel};
 type Order = "price" | "demand" | "name";
 
 pub fn Store() {
+    <style>
+        .note { color: var(--mist); }
+        .tools { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+        input { flex: 1; min-width: 200px; }
+        .kinds { display: flex; gap: 4px; }
+        .kinds button { background: transparent; color: var(--mist); }
+        .kinds button[aria-pressed="true"] { background: var(--panel); color: var(--foam); border-color: var(--lamp); }
+        ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 10px; }
+    </style>
     let game = use_game();
     let say = use_say();
     let typed = use_state("");
@@ -41,7 +50,7 @@ pub fn Store() {
             />
             <div class="kinds" role="group" aria-label="Kind">
                 {for k in ["All"].iter().chain(game.kinds()) {
-                    <button key={k} class="chip" aria-pressed={`${kind.value == k}`} onclick={|| kind.value = k}>
+                    <button key={k} aria-pressed={`${kind.value == k}`} onclick={|| kind.value = k}>
                         {k}
                     </button>
                 }}
@@ -59,7 +68,7 @@ pub fn Store() {
                 kind.value = "All";
             }}>show everything</button></Empty>
         } else {
-            <ul class="finds">
+            <ul>
                 {for f in finds { <Find key={f.id} find={f} /> }}
             </ul>
         }}
@@ -75,6 +84,17 @@ fn OrderBy({ order: Order, pick: Fn }) {
 }
 
 fn Find({ find: Find }) {
+    <style>
+        li {
+            display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 10px;
+            border: 1px solid var(--line); background: var(--water);
+        }
+        div { flex: 1; }
+        h3 { font-size: 15px; }
+        p { color: var(--mist); font-size: 13px; }
+        span { color: var(--moss); font-variant-numeric: tabular-nums; }
+        .down { color: var(--rust); }
+    </style>
     let f = find;
     let game = use_game();
     let say = use_say();
@@ -85,31 +105,12 @@ fn Find({ find: Find }) {
             Err(why) => say(why, true),
         }
     };
-    <li class="find">
+    <li>
         <div>
             <h3>{f.name}</h3>
             <p>{f.kind}, from {f.from}</p>
         </div>
-        <span class={["change", #{ down: change < 0 }]}>Demand {if change >= 0 { "+" }}{change}%</span>
+        <span class={#{ down: change < 0 }}>Demand {if change >= 0 { "+" }}{change}%</span>
         <button onclick={sell}>Sell for {f.price}</button>
     </li>
 }
-
-<style>
-    .note { color: var(--mist); }
-    .tools { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
-    .tools input { flex: 1; min-width: 200px; }
-    .kinds { display: flex; gap: 4px; }
-    .chip { background: transparent; color: var(--mist); }
-    .chip[aria-pressed="true"] { background: var(--panel); color: var(--foam); border-color: var(--lamp); }
-    .finds { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 10px; }
-    .find {
-        display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 10px;
-        border: 1px solid var(--line); background: var(--water);
-    }
-    .find div { flex: 1; }
-    .find h3 { font-size: 15px; }
-    .find p { color: var(--mist); font-size: 13px; }
-    .change { color: var(--moss); font-variant-numeric: tabular-nums; }
-    .change.down { color: var(--rust); }
-</style>

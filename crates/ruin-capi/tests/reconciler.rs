@@ -216,3 +216,52 @@ fn what_cant_be_built_says_why() {
         ruin_document_free(other);
     }
 }
+
+#[test]
+fn a_component_has_styles_of_its_own() {
+    // SAFETY: the handles live until they're freed below, and all that's named is readable.
+    unsafe {
+        let (doc, r) = page("<body style='margin: 8px'></body>");
+        let css = "\n  p { width: 50px; colr: red }";
+        let boat = |css: &str| ruin_document_set_component_stylesheet(doc, s("Boat"), s("boat.luax"), s(css));
+        assert_eq!(boat(css), RUIN_CHANGED);
+        assert_eq!(boat(css), RUIN_UNCHANGED);
+        let nameless = ruin_document_set_component_stylesheet(doc, RuinStr::EMPTY, s("boat.luax"), s(css));
+        assert_eq!(nameless, RUIN_CHANGE_FAILED);
+
+        assert_eq!(ruin_reconciler_begin(r, doc), RUIN_OK);
+        let mut made = [RUIN_NO_NODE; 2];
+        for n in &mut made {
+            *n = ruin_reconciler_open(r, doc, &element("p"));
+            assert_eq!(ruin_reconciler_close(r, doc), RUIN_OK);
+        }
+        assert_eq!(ruin_reconciler_end(r, doc), RUIN_CHANGED);
+        let by = [s("Boat")];
+        assert_eq!(ruin_document_set_styled_by(doc, made[0], by.as_ptr(), 1), RUIN_CHANGED);
+        assert_eq!(
+            ruin_document_set_styled_by(doc, made[0], by.as_ptr(), 1),
+            RUIN_UNCHANGED
+        );
+        assert_eq!(ruin_document_set_styled_by(doc, made[1], null(), 1), RUIN_CHANGE_FAILED);
+        assert_eq!(
+            ruin_document_set_styled_by(doc, RUIN_NO_NODE, null(), 0),
+            RUIN_CHANGE_FAILED
+        );
+
+        let widths = || {
+            ruin_document_update(doc, 316, 200, 1.0);
+            made.map(|n| {
+                let mut rect = RuinRect::default();
+                assert_eq!(ruin_document_element_rect(doc, n, &mut rect), RUIN_OK);
+                rect.width
+            })
+        };
+        assert_eq!(widths(), [50.0, 300.0]);
+        let told = read(ruin_document_diagnostics(doc));
+        assert!(told.contains("boat.luax:2:20: error[unknown-property]"), "{told}");
+        assert_eq!(ruin_document_set_styled_by(doc, made[0], null(), 0), RUIN_CHANGED);
+        assert_eq!(widths(), [300.0, 300.0]);
+        ruin_reconciler_free(r);
+        ruin_document_free(doc);
+    }
+}

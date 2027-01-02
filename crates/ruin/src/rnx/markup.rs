@@ -77,6 +77,8 @@ pub(super) struct Site {
     pub column: u32,
     /// The function it's in.
     pub function: Arc<str>,
+    /// That function as a component with styles of its own, when it has some.
+    pub styled_by: Option<Arc<str>>,
 }
 
 /// Something wrong in the markup, at `span` of the file.
@@ -99,8 +101,10 @@ pub(super) struct Found {
 #[derive(Debug, Default)]
 pub(super) struct Compiled {
     pub code: String,
-    /// What the file's `<style>`s say, each rule on the line and in the column it's written at.
+    /// What the file's `<style>`s say for the page, each rule on the line and in the column it's written at.
     pub css: String,
+    /// The same for those in a component, which are for what's written in it: by the component's name.
+    pub styles: Vec<(Arc<str>, String)>,
     /// Where each piece of `code` came from: where it starts, where that is in the file, and whether it was copied.
     map: Vec<(usize, usize, bool)>,
     /// What something is called where it's from, and here: `use parts::Boat as Ship`.
@@ -143,21 +147,45 @@ pub(super) fn compile(file: &str, text: &str, found: &mut Found) -> Result<Compi
         text,
         at: 0,
         out: Compiled::default(),
-        css: vec![],
+        styles: vec![],
         found,
         function: String::new(),
+        inside: false,
         binding: None,
         hooks: HashMap::new(),
         stops_at_comma: false,
         stops_at: None,
         gap: 0..0,
     };
+    let first = c.found.sites.len();
     c.code(None)?;
-    let mut from = 0;
-    for style in std::mem::take(&mut c.css) {
-        blank(&text[from..style.start], &mut c.out.css);
-        c.out.css.push_str(&text[style.clone()]);
-        from = style.end;
+    // By the function it's in, and none for the page's.
+    let mut styles: Vec<(Option<String>, Vec<Range<usize>>)> = vec![(None, vec![])];
+    for (function, css) in std::mem::take(&mut c.styles) {
+        match styles.iter_mut().find(|(f, _)| *f == function) {
+            Some((_, all)) => all.push(css),
+            None => styles.push((function, vec![css])),
+        }
+    }
+    for (function, places) in styles {
+        let mut css = String::new();
+        let mut from = 0;
+        for place in places {
+            blank(&text[from..place.start], &mut css);
+            css.push_str(&text[place.clone()]);
+            from = place.end;
+        }
+        let Some(function) = function else {
+            c.out.css = css;
+            continue;
+        };
+        let name: Arc<str> = format!("{file}:{function}").into();
+        for site in &mut c.found.sites[first..] {
+            if *site.function == *function {
+                site.styled_by = Some(name.clone());
+            }
+        }
+        c.out.styles.push((name, css));
     }
     Ok(c.out)
 }
@@ -172,9 +200,12 @@ struct Compiler<'a> {
     text: &'a str,
     at: usize,
     out: Compiled,
-    css: Vec<Range<usize>>,
+    /// Where the CSS of each `<style>` is, and the function that it's in, if it's in one.
+    styles: Vec<(Option<String>, Range<usize>)>,
     found: &'a mut Found,
     function: String,
+    /// The element here is in that function, and not at the top of the file.
+    inside: bool,
     /// The name in the `let` that the code is in, when it's one name.
     binding: Option<String>,
     /// How many hooks without one each function has had.
@@ -365,11 +396,15 @@ impl<'a> Compiler<'a> {
                         before = Before::Value;
                     }
                 }
+                '<' if is_style(rest) && (before == Before::Element || self.is_element(before)) => {
+                    self.inside = open.is_some() || !brackets.is_empty();
+                    self.style()?;
+                }
                 '<' if before == Before::Element && self.is_tag() => return self.second_element(),
                 '<' if self.is_element(before) => {
-                    let style = rest.starts_with("<style");
+                    self.inside = true;
                     self.element()?;
-                    before = if style { Before::Operator } else { Before::Element };
+                    before = Before::Element;
                 }
                 c if c.is_alphanumeric() || c == '_' => {
                     let len = rest
@@ -383,14 +418,11 @@ impl<'a> Compiler<'a> {
                         before = Before::Operator;
                         continue;
                     }
-                    before = match word {
-                        "return" | "else" | "in" | "if" | "while" | "match" | "break" | "yield" => Before::Operator,
-                        _ => Before::Value,
-                    };
                     if word == "if" {
                         condition = Some(brackets.len());
                         if self.value_first()? {
                             closing = Some(closing.unwrap_or_default() + 1);
+                            before = Before::Operator;
                             continue;
                         }
                     }
@@ -401,35 +433,14 @@ impl<'a> Compiler<'a> {
                             .unwrap_or(name.len());
                         self.function = name[..end].to_owned();
                         self.copy(len);
+                        before = Before::Value;
                         if let Some((at, start)) = self.signature()? {
                             brackets.push(('{', at, start));
                             before = Before::Operator;
                         }
                         continue;
                     }
-                    if let Some((message, help)) = self.habit(before, word, open.is_none() && brackets.is_empty()) {
-                        return Err(Mistake {
-                            span: self.at..self.at + len,
-                            message: message.into(),
-                            help: Some(help),
-                        });
-                    }
-                    if word == "type" && open.is_none() && brackets.is_empty() && self.type_alias()? {
-                        before = Before::Operator;
-                        continue;
-                    }
-                    if word == "let" {
-                        self.binding = bound(&rest[len..]);
-                    }
-                    if word == "as" {
-                        let from = self.written();
-                        let start = from
-                            .rfind(|c: char| !c.is_alphanumeric() && c != '_')
-                            .map_or(0, |i| i + 1);
-                        let names = word_of(&rest[len..]).map(|to| (from[start..].to_owned(), to.to_owned()));
-                        self.out.renamed.extend(names);
-                    }
-                    self.copy(len);
+                    before = self.word(before, word, open.is_none() && brackets.is_empty())?;
                 }
                 ':' if rest.starts_with("::") => {
                     self.copy(2);
@@ -471,6 +482,37 @@ impl<'a> Compiler<'a> {
             Some(at) => self.mistake(at..at + 1, "this `{` is never closed"),
             None => Ok(None),
         }
+    }
+
+    /// Copies `word`, which is next, and says what it is to what comes after.
+    fn word(&mut self, before: Before, word: &str, at_top: bool) -> Result<Before, Mistake> {
+        let after = &self.rest()[word.len()..];
+        if let Some((message, help)) = self.habit(before, word, at_top) {
+            return Err(Mistake {
+                span: self.at..self.at + word.len(),
+                message: message.into(),
+                help: Some(help),
+            });
+        }
+        if word == "type" && at_top && self.type_alias()? {
+            return Ok(Before::Operator);
+        }
+        if word == "let" {
+            self.binding = bound(after);
+        }
+        if word == "as" {
+            let from = self.written();
+            let start = from
+                .rfind(|c: char| !c.is_alphanumeric() && c != '_')
+                .map_or(0, |i| i + 1);
+            let names = word_of(after).map(|to| (from[start..].to_owned(), to.to_owned()));
+            self.out.renamed.extend(names);
+        }
+        self.copy(word.len());
+        Ok(match word {
+            "return" | "else" | "in" | "if" | "while" | "match" | "break" | "yield" => Before::Operator,
+            _ => Before::Value,
+        })
     }
 
     /// What to write instead of the operator of JavaScript that's next and starts with `c`.
@@ -681,6 +723,12 @@ impl<'a> Compiler<'a> {
         }
         self.out.map.insert(i, (at, source, false));
     }
+}
+
+/// Whether `text` starts with a `<style>`.
+fn is_style(text: &str) -> bool {
+    let after = text.strip_prefix("<style");
+    after.is_some_and(|a| a.starts_with(|c: char| c == '>' || c == '/' || c.is_whitespace()))
 }
 
 /// The name that `let` binds, with `rest` after it: none for a pattern of several.
