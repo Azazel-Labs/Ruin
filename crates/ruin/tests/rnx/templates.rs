@@ -67,7 +67,7 @@ pub fn App() {
     );
     files.save(
         "components.html",
-        r#"<template name="x-name"><input id="edit" value="{value}" on:edited="{emit('change')}"></template>"#,
+        r#"<template name="x-name"><input id="edit" value="{{value}}" on:edited="{{emit('change')}}"></template>"#,
     );
     let mut p = files.open();
     assert_eq!(p.ui.problems(), "");
@@ -99,9 +99,9 @@ pub fn App() {
     files.save(
         "components.html",
         r#"
-        <template name="x-pick">{for item in rows key item.name}
-            <button on:activated="{emit('choose', item)}">{item.name}</button>
-        {/for}</template>
+        <template name="x-pick">{{for item in rows key item.name}}
+            <button on:activated="{{emit('choose', item)}}">{{item.name}}</button>
+        {{/for}}</template>
     "#,
     );
     let mut p = files.open();
@@ -128,8 +128,8 @@ pub fn App() {
         INVENTORY,
     );
     files.save("components.html", r#"
-        <template name="x-item"><button on:activated="{emit('pick', player)}">{player.name}</button></template>
-        <template name="x-chooser"><x-item player="{selected ?? guest}" on:pick="{emit('choose', $event.name)}"/></template>
+        <template name="x-item"><button on:activated="{{emit('pick', player)}}">{{player.name}}</button></template>
+        <template name="x-chooser"><x-item player="{{selected ?? guest}}" on:pick="{{emit('choose', $event.name)}}"/></template>
     "#);
     let mut p = files.open();
     assert_eq!(p.ui.problems(), "");
@@ -163,11 +163,11 @@ pub fn App() {
         "components.html",
         r#"
         <template name="x-pick">
-          <button on:activated="{emit('choose')}">{label}</button>
-          {if active}<b>Picked {label}</b>{/if}
+          <button on:activated="{{emit('choose')}}">{{label}}</button>
+          {{if active}}<b>Picked {{label}}</b>{{/if}}
           <slot></slot>
         </template>
-        <template name="x-parts">{for row in rows}<span>{row.name} {row.quantity + 1}</span>{/for}</template>
+        <template name="x-parts">{{for row in rows}}<span>{{row.name}} {{row.quantity + 1}}</span>{{/for}}</template>
     "#,
     );
     let mut p = files.open();
@@ -198,7 +198,7 @@ pub fn App() {
 "#,
         INVENTORY,
     );
-    files.save("components.html",r#"<template name="x-card"><b>[{title ?? 'Hero'}] level {level ?? 1}</b>{if showHealth ?? true}<p>Visible</p>{/if}</template>"#);
+    files.save("components.html",r#"<template name="x-card"><b>[{{title ?? 'Hero'}}] level {{level ?? 1}}</b>{{if showHealth ?? true}}<p>Visible</p>{{/if}}</template>"#);
     let p = files.open();
     assert_eq!(p.ui.problems(), "");
     assert!(
@@ -218,14 +218,14 @@ pub fn App() {
 }
 "#;
     let mut files = Disk::with_page("required-warning", main, INVENTORY);
-    let template = r#"<template name="x-card">{title ?? 'Hero'}<button on:activated="{emit('add')}">Add {count}</button></template>"#;
+    let template = r#"<template name="x-card">{{title ?? 'Hero'}}<button on:activated="{{emit('add')}}">Add {{count}}</button></template>"#;
     files.save("components.html", template);
     let mut p = files.open();
     assert_eq!(p.ui.problems(), "");
     files.save(
         "components.html",
         &template
-            .replace("{title ?? 'Hero'}", "{title}{title}")
+            .replace("{{title ?? 'Hero'}}", "{{title}}{{title}}")
             .replace("Add", "More"),
     );
     p.reload();
@@ -258,7 +258,7 @@ pub fn App() {
 }
 "#;
     let mut files = Disk::with_page("missing-player-name", main, INVENTORY);
-    files.save("components.html", r#"<template name="x-card">{player.name}{player.name ?? 'Guest'}{player.name}<button on:activated="{emit('load')}">Load</button></template>"#);
+    files.save("components.html", r#"<template name="x-card">{{player.name}}{{player.name ?? 'Guest'}}{{player.name}}<button on:activated="{{emit('load')}}">Load</button></template>"#);
     let mut p = files.open();
     let warning = "ui/main.rnx:5:5: warning[missing-component-field]";
     let problems = p.ui.problems();
