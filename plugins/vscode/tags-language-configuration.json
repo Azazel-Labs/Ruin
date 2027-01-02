@@ -1,0 +1,25 @@
+{
+  "comments": { "blockComment": ["<!--", "-->"] },
+  "brackets": [["{", "}"], ["<!--", "-->"]],
+  "colorizedBracketPairs": [["{", "}"]],
+  "autoClosingPairs": [
+    { "open": "{", "close": "}" },
+    { "open": "\"", "close": "\"" },
+    { "open": "<!--", "close": " -->", "notIn": ["comment"] },
+    { "open": "{/*", "close": " */", "notIn": ["comment"] }
+  ],
+  "surroundingPairs": [["{", "}"], ["<", ">"], ["\"", "\""], ["(", ")"]],
+  "autoCloseBefore": "}<> \n\t",
+  "wordPattern": "[A-Za-z_][\\w-]*|-?\\d+(?:\\.\\d+)?",
+  "onEnterRules": [
+    {
+      "beforeText": "<(?!/|(?:br|hr|img|input|wbr)\\b)(?:[A-Za-z][\\w:.-]*(?:[^<>]|=>)*)?(?<![/=])>$",
+      "afterText": "^</",
+      "action": { "indent": "indentOutdent" }
+    },
+    {
+      "beforeText": "<(?!/|(?:br|hr|img|input|wbr)\\b)(?:[A-Za-z][\\w:.-]*(?:[^<>]|=>)*)?(?<![/=])>$",
+      "action": { "indent": "indent" }
+    }
+  ]
+}

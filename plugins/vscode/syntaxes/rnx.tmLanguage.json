@@ -1,0 +1,1041 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Rune with HTML and CSS",
+  "scopeName": "source.rnx",
+  "patterns": [
+    {
+      "include": "#code"
+    }
+  ],
+  "repository": {
+    "code": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#markup"
+        },
+        {
+          "include": "#type-arguments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#function"
+        },
+        {
+          "include": "#type-alias"
+        },
+        {
+          "include": "#types-after"
+        },
+        {
+          "include": "#braces"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#calls"
+        },
+        {
+          "include": "#names"
+        },
+        {
+          "include": "#operators"
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.documentation.rnx",
+          "begin": "/\\*\\*(?!/)",
+          "end": "\\*/"
+        },
+        {
+          "name": "comment.block.rnx",
+          "begin": "/\\*",
+          "end": "\\*/"
+        },
+        {
+          "name": "comment.line.documentation.rnx",
+          "match": "//[/!].*$"
+        },
+        {
+          "name": "comment.line.double-slash.rnx",
+          "match": "//.*$"
+        },
+        {
+          "include": "#html-comment"
+        }
+      ]
+    },
+    "html-comment": {
+      "name": "comment.block.html.rnx",
+      "begin": "<!--",
+      "end": "-->"
+    },
+    "markup": {
+      "patterns": [
+        {
+          "include": "#style"
+        },
+        {
+          "name": "meta.tag.rnx",
+          "begin": "(?<![\\w)\\]:])(<)(br|hr|img|input|wbr)(?![\\w.:-])",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.tag.begin.rnx"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "name": "entity.name.namespace.rnx",
+                  "match": "[a-z_]\\w*(?=::)"
+                },
+                {
+                  "name": "punctuation.separator.namespace.rnx",
+                  "match": "::"
+                },
+                {
+                  "name": "support.class.component.rnx",
+                  "match": "[A-Z]\\w*"
+                },
+                {
+                  "name": "entity.name.tag.rnx",
+                  "match": "[\\w.:-]+"
+                }
+              ]
+            }
+          },
+          "end": "/?>",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.tag.end.rnx"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "include": "#fragment-in-code"
+        },
+        {
+          "name": "meta.tag.rnx",
+          "begin": "(?<![\\w)\\]:])(<)([A-Za-z_][\\w-]*(?:(?:::?|\\.)[A-Za-z_][\\w-]*)*)",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.tag.begin.rnx"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "name": "entity.name.namespace.rnx",
+                  "match": "[a-z_]\\w*(?=::)"
+                },
+                {
+                  "name": "punctuation.separator.namespace.rnx",
+                  "match": "::"
+                },
+                {
+                  "name": "support.class.component.rnx",
+                  "match": "[A-Z]\\w*"
+                },
+                {
+                  "name": "entity.name.tag.rnx",
+                  "match": "[\\w.:-]+"
+                }
+              ]
+            }
+          },
+          "end": "(/>)|(</)\\s*([A-Za-z_][\\w-]*(?:(?:::?|\\.)[A-Za-z_][\\w-]*)*)?\\s*(>)",
+          "endCaptures": {
+            "1": {
+              "name": "punctuation.definition.tag.end.rnx"
+            },
+            "2": {
+              "name": "punctuation.definition.tag.begin.rnx"
+            },
+            "3": {
+              "patterns": [
+                {
+                  "name": "entity.name.namespace.rnx",
+                  "match": "[a-z_]\\w*(?=::)"
+                },
+                {
+                  "name": "punctuation.separator.namespace.rnx",
+                  "match": "::"
+                },
+                {
+                  "name": "support.class.component.rnx",
+                  "match": "[A-Z]\\w*"
+                },
+                {
+                  "name": "entity.name.tag.rnx",
+                  "match": "[\\w.:-]+"
+                }
+              ]
+            },
+            "4": {
+              "name": "punctuation.definition.tag.end.rnx"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#children"
+            },
+            {
+              "include": "#attributes"
+            }
+          ]
+        }
+      ]
+    },
+    "markup-in-text": {
+      "patterns": [
+        {
+          "include": "#style"
+        },
+        {
+          "name": "meta.tag.rnx",
+          "begin": "(<)(br|hr|img|input|wbr)(?![\\w.:-])",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.tag.begin.rnx"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "name": "entity.name.namespace.rnx",
+                  "match": "[a-z_]\\w*(?=::)"
+                },
+                {
+                  "name": "punctuation.separator.namespace.rnx",
+                  "match": "::"
+                },
+                {
+                  "name": "support.class.component.rnx",
+                  "match": "[A-Z]\\w*"
+                },
+                {
+                  "name": "entity.name.tag.rnx",
+                  "match": "[\\w.:-]+"
+                }
+              ]
+            }
+          },
+          "end": "/?>",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.tag.end.rnx"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "name": "meta.tag.rnx",
+          "begin": "(<)(>)",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.tag.begin.rnx"
+            },
+            "2": {
+              "name": "punctuation.definition.tag.end.rnx"
+            }
+          },
+          "end": "(</)\\s*(>)",
+          "endCaptures": {
+            "1": {
+              "name": "punctuation.definition.tag.begin.rnx"
+            },
+            "2": {
+              "name": "punctuation.definition.tag.end.rnx"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#content"
+            }
+          ]
+        },
+        {
+          "name": "meta.tag.rnx",
+          "begin": "(<)([A-Za-z_][\\w-]*(?:(?:::?|\\.)[A-Za-z_][\\w-]*)*)",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.tag.begin.rnx"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "name": "entity.name.namespace.rnx",
+                  "match": "[a-z_]\\w*(?=::)"
+                },
+                {
+                  "name": "punctuation.separator.namespace.rnx",
+                  "match": "::"
+                },
+                {
+                  "name": "support.class.component.rnx",
+                  "match": "[A-Z]\\w*"
+                },
+                {
+                  "name": "entity.name.tag.rnx",
+                  "match": "[\\w.:-]+"
+                }
+              ]
+            }
+          },
+          "end": "(/>)|(</)\\s*([A-Za-z_][\\w-]*(?:(?:::?|\\.)[A-Za-z_][\\w-]*)*)?\\s*(>)",
+          "endCaptures": {
+            "1": {
+              "name": "punctuation.definition.tag.end.rnx"
+            },
+            "2": {
+              "name": "punctuation.definition.tag.begin.rnx"
+            },
+            "3": {
+              "patterns": [
+                {
+                  "name": "entity.name.namespace.rnx",
+                  "match": "[a-z_]\\w*(?=::)"
+                },
+                {
+                  "name": "punctuation.separator.namespace.rnx",
+                  "match": "::"
+                },
+                {
+                  "name": "support.class.component.rnx",
+                  "match": "[A-Z]\\w*"
+                },
+                {
+                  "name": "entity.name.tag.rnx",
+                  "match": "[\\w.:-]+"
+                }
+              ]
+            },
+            "4": {
+              "name": "punctuation.definition.tag.end.rnx"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#children"
+            },
+            {
+              "include": "#attributes"
+            }
+          ]
+        }
+      ]
+    },
+    "fragment-in-code": {
+      "name": "meta.tag.rnx",
+      "begin": "(?<![\\w)\\]:])(<)(>)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.rnx"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.end.rnx"
+        }
+      },
+      "end": "(</)\\s*(>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.rnx"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.end.rnx"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#content"
+        }
+      ]
+    },
+    "style": {
+      "name": "meta.tag.style.rnx",
+      "begin": "(<)(style)(?![\\w.:-])",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.rnx"
+        },
+        "2": {
+          "name": "entity.name.tag.rnx"
+        }
+      },
+      "end": "(/>)|(</)(style)\\s*(>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.end.rnx"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.begin.rnx"
+        },
+        "3": {
+          "name": "entity.name.tag.rnx"
+        },
+        "4": {
+          "name": "punctuation.definition.tag.end.rnx"
+        }
+      },
+      "patterns": [
+        {
+          "begin": "(?<!/)>",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.tag.end.rnx"
+            }
+          },
+          "end": "(?=</style)",
+          "contentName": "source.css.embedded.rnx",
+          "patterns": [
+            {
+              "include": "source.css"
+            }
+          ]
+        },
+        {
+          "include": "#attributes"
+        }
+      ]
+    },
+    "children": {
+      "begin": "(?<![/])>",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.tag.end.rnx"
+        }
+      },
+      "end": "(?=</)",
+      "contentName": "meta.children.rnx",
+      "patterns": [
+        {
+          "include": "#content"
+        }
+      ]
+    },
+    "content": {
+      "patterns": [
+        {
+          "include": "#html-comment"
+        },
+        {
+          "include": "#markup-in-text"
+        },
+        {
+          "include": "#expression"
+        },
+        {
+          "include": "#entity"
+        }
+      ]
+    },
+    "entity": {
+      "name": "constant.character.entity.rnx",
+      "match": "(&)(?:[A-Za-z][A-Za-z0-9]*|#\\d+|#[xX][0-9a-fA-F]+)(;)"
+    },
+    "expression": {
+      "name": "meta.embedded.expression.rnx",
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.begin.rnx"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.end.rnx"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#code"
+        }
+      ]
+    },
+    "attributes": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#expression"
+        },
+        {
+          "match": "(?<![\\w:@.-])(style)\\s*(=)\\s*(\")([^\"]*)(\")",
+          "captures": {
+            "1": {
+              "name": "entity.other.attribute-name.rnx"
+            },
+            "2": {
+              "name": "keyword.operator.assignment.rnx"
+            },
+            "3": {
+              "name": "string.quoted.rnx punctuation.definition.string.begin.rnx"
+            },
+            "4": {
+              "name": "source.css.embedded.attribute.rnx",
+              "patterns": [
+                {
+                  "include": "source.css#rule-list-innards"
+                }
+              ]
+            },
+            "5": {
+              "name": "string.quoted.rnx punctuation.definition.string.end.rnx"
+            }
+          }
+        },
+        {
+          "match": "(?<![\\w:@.-])(style)\\s*(=)\\s*(')([^']*)(')",
+          "captures": {
+            "1": {
+              "name": "entity.other.attribute-name.rnx"
+            },
+            "2": {
+              "name": "keyword.operator.assignment.rnx"
+            },
+            "3": {
+              "name": "string.quoted.rnx punctuation.definition.string.begin.rnx"
+            },
+            "4": {
+              "name": "source.css.embedded.attribute.rnx",
+              "patterns": [
+                {
+                  "include": "source.css#rule-list-innards"
+                }
+              ]
+            },
+            "5": {
+              "name": "string.quoted.rnx punctuation.definition.string.end.rnx"
+            }
+          }
+        },
+        {
+          "name": "entity.other.attribute-name.event.rnx",
+          "match": "(?<![\\w:@.-])on[a-z]+(?=\\s*=)"
+        },
+        {
+          "name": "entity.other.attribute-name.rnx",
+          "match": "[A-Za-z_@:][\\w:@.-]*"
+        },
+        {
+          "name": "keyword.operator.assignment.rnx",
+          "match": "="
+        },
+        {
+          "name": "string.quoted.double.rnx",
+          "begin": "\"",
+          "end": "\"",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.rnx"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.rnx"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#entity"
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.rnx",
+          "begin": "'",
+          "end": "'",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.rnx"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.rnx"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#entity"
+            }
+          ]
+        },
+        {
+          "include": "#template"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.rnx",
+          "begin": "b?\"",
+          "end": "\"",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.rnx"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.rnx"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#escape"
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.rnx",
+          "match": "b?'(?:\\\\(?:u\\{[0-9a-fA-F]+\\}|x[0-9a-fA-F]{2}|.)|[^'\\\\])'"
+        },
+        {
+          "name": "entity.name.label.rnx",
+          "match": "'[A-Za-z_]\\w*"
+        },
+        {
+          "include": "#template"
+        }
+      ]
+    },
+    "escape": {
+      "name": "constant.character.escape.rnx",
+      "match": "\\\\(?:u\\{[0-9a-fA-F]+\\}|x[0-9a-fA-F]{2}|.|$)"
+    },
+    "template": {
+      "name": "string.template.rnx",
+      "begin": "`",
+      "end": "`",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.template.begin.rnx"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.template.end.rnx"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#escape"
+        },
+        {
+          "name": "meta.template.expression.rnx",
+          "begin": "\\$\\{",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.template-expression.begin.rnx"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.template-expression.end.rnx"
+            }
+          },
+          "contentName": "meta.embedded.expression.rnx",
+          "patterns": [
+            {
+              "include": "#code"
+            }
+          ]
+        }
+      ]
+    },
+    "function": {
+      "name": "meta.function.rnx",
+      "begin": "\\b(fn)\\s+([A-Za-z_]\\w*)\\s*(\\()",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.fn.rnx storage.type.function.rnx"
+        },
+        "2": {
+          "name": "entity.name.function.rnx"
+        },
+        "3": {
+          "name": "punctuation.definition.parameters.begin.rnx"
+        }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.parameters.end.rnx"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#parameters"
+        }
+      ]
+    },
+    "parameters": {
+      "patterns": [
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.block.rnx"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.block.rnx"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "include": "#parameters"
+            }
+          ]
+        },
+        {
+          "begin": "(\\?)?(:)",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.operator.optional.rnx"
+            },
+            "2": {
+              "name": "punctuation.separator.type.rnx"
+            }
+          },
+          "end": "(?=[,=)}]|$)",
+          "patterns": [
+            {
+              "include": "#type"
+            }
+          ]
+        },
+        {
+          "begin": "=",
+          "beginCaptures": {
+            "0": {
+              "name": "keyword.operator.assignment.rnx"
+            }
+          },
+          "end": "(?=[,)}])",
+          "patterns": [
+            {
+              "include": "#code"
+            }
+          ]
+        },
+        {
+          "name": "keyword.operator.spread.rnx",
+          "match": "\\.\\."
+        },
+        {
+          "name": "keyword.operator.optional.rnx",
+          "match": "\\?"
+        },
+        {
+          "name": "variable.parameter.rnx",
+          "match": "[a-z_]\\w*"
+        }
+      ]
+    },
+    "type-alias": {
+      "name": "meta.type.rnx",
+      "begin": "\\b(type)\\s+([A-Za-z_]\\w*)\\s*(=)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.declaration.type.rnx storage.type.rnx"
+        },
+        "2": {
+          "name": "entity.name.type.rnx"
+        },
+        "3": {
+          "name": "keyword.operator.assignment.rnx"
+        }
+      },
+      "end": ";",
+      "patterns": [
+        {
+          "include": "#type"
+        }
+      ]
+    },
+    "type": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.block.rnx"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.block.rnx"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "begin": "(\\?)?(:)",
+              "beginCaptures": {
+                "1": {
+                  "name": "keyword.operator.optional.rnx"
+                },
+                "2": {
+                  "name": "punctuation.separator.type.rnx"
+                }
+              },
+              "end": "(?=[,}])",
+              "patterns": [
+                {
+                  "include": "#type"
+                }
+              ]
+            },
+            {
+              "name": "variable.other.property.rnx",
+              "match": "[A-Za-z_]\\w*"
+            }
+          ]
+        },
+        {
+          "name": "support.type.rnx",
+          "match": "\\b(?:String|i64|u64|f64|bool|char|Fn|Element|Object|Vec|Option)\\b"
+        },
+        {
+          "name": "constant.language.boolean.rnx",
+          "match": "\\b(?:true|false)\\b"
+        },
+        {
+          "name": "variable.language.rnx",
+          "match": "\\b(?:crate|super|self)\\b"
+        },
+        {
+          "name": "entity.name.namespace.rnx",
+          "match": "\\b[a-z_]\\w*(?=::)"
+        },
+        {
+          "name": "entity.name.type.rnx",
+          "match": "\\b[A-Za-z_]\\w*\\b"
+        },
+        {
+          "name": "keyword.operator.type.rnx",
+          "match": "\\|"
+        }
+      ]
+    },
+    "types-after": {
+      "match": "\\b(impl|struct|enum)\\s+([A-Za-z_]\\w*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.rnx"
+        },
+        "2": {
+          "name": "entity.name.type.rnx"
+        }
+      }
+    },
+    "braces": {
+      "patterns": [
+        {
+          "begin": "#?\\{",
+          "end": "\\}",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.block.rnx"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.block.rnx"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#code"
+            }
+          ]
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.rnx",
+          "match": "\\b(?:if|else|match|for|in|while|loop|break|continue|return|yield|await|select)\\b"
+        },
+        {
+          "name": "keyword.control.import.rnx",
+          "match": "\\b(?:use|mod|as)\\b"
+        },
+        {
+          "name": "storage.type.rnx",
+          "match": "\\b(?:let|const|fn|struct|enum|impl|type)\\b"
+        },
+        {
+          "name": "storage.modifier.rnx",
+          "match": "\\b(?:pub|async|move|mut)\\b"
+        },
+        {
+          "name": "keyword.operator.expression.rnx",
+          "match": "\\b(?:is|not)\\b"
+        },
+        {
+          "name": "constant.language.boolean.rnx",
+          "match": "\\b(?:true|false)\\b"
+        },
+        {
+          "name": "variable.language.rnx",
+          "match": "\\b(?:crate|super|self|Self)\\b"
+        }
+      ]
+    },
+    "numbers": {
+      "name": "constant.numeric.rnx",
+      "match": "\\b(?:0x[0-9a-fA-F_]+|0b[01_]+|0o[0-7_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)(?:[iu](?:8|64)|f64)?\\b"
+    },
+    "calls": {
+      "patterns": [
+        {
+          "name": "entity.name.function.macro.rnx",
+          "match": "\\b[a-z_]\\w*!"
+        },
+        {
+          "name": "entity.name.function.rnx",
+          "match": "\\b[a-z_]\\w*(?=\\s*(?:::<[^()]*>)?\\()"
+        }
+      ]
+    },
+    "names": {
+      "patterns": [
+        {
+          "name": "entity.name.namespace.rnx",
+          "match": "\\b[a-z_]\\w*(?=::)"
+        },
+        {
+          "name": "variable.other.constant.rnx",
+          "match": "\\b[A-Z][A-Z0-9_]+\\b"
+        },
+        {
+          "name": "entity.name.type.rnx",
+          "match": "\\b[A-Z]\\w*\\b"
+        },
+        {
+          "name": "punctuation.accessor.rnx",
+          "match": "(?<!\\.)\\.(?=[a-z_])"
+        },
+        {
+          "name": "variable.other.property.rnx",
+          "match": "(?<=[^.]\\.)[a-z_]\\w*"
+        },
+        {
+          "name": "variable.other.readwrite.rnx",
+          "match": "\\b[a-z_]\\w*\\b"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.arrow.rnx",
+          "match": "=>"
+        },
+        {
+          "name": "keyword.operator.range.rnx",
+          "match": "\\.\\.=?"
+        },
+        {
+          "name": "keyword.operator.comparison.rnx",
+          "match": "[=!<>]=|<|>"
+        },
+        {
+          "name": "keyword.operator.logical.rnx",
+          "match": "&&|\\|\\||!"
+        },
+        {
+          "name": "keyword.operator.assignment.rnx",
+          "match": "(?:<<|>>|[-+*/%&|^])?="
+        },
+        {
+          "name": "keyword.operator.rnx",
+          "match": "[-+*/%&|^?]"
+        }
+      ]
+    },
+    "type-arguments": {
+      "begin": "(::)(<)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.separator.namespace.rnx"
+        },
+        "2": {
+          "name": "punctuation.definition.typeparameters.begin.rnx"
+        }
+      },
+      "end": ">",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.typeparameters.end.rnx"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#type-arguments-inside"
+        }
+      ]
+    },
+    "type-arguments-inside": {
+      "patterns": [
+        {
+          "begin": "<",
+          "end": ">",
+          "patterns": [
+            {
+              "include": "#type-arguments-inside"
+            }
+          ]
+        },
+        {
+          "include": "#type"
+        }
+      ]
+    }
+  }
+}
