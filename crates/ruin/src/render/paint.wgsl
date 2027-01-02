@@ -1100,15 +1100,11 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
                 let dy = vec4(lo.y, lo.y, hi.y, hi.y);
                 let own = track_extra(binding_index).radii;
                 out.radii = max(max(own, radii - dx - dy - sqrt(2.0 * dx * dy)), vec4(0.0));
-                // A child may be shorter than the parent's corners are long.
-                let half = min(inst.rect.z, inst.rect.w) * 0.5;
-                if elliptical(own) || elliptical(radii) || any(out.radii > vec4(half)) {
+                if elliptical(own) || elliptical(radii) {
                     // Those with an ellipse about its bound's center (seam.rs `SeamUnderlay::shape`).
-                    let round = step(vec4(0.0), min(own, radii)) * out.radii;
-                    let pair = vec4(1.0) - step(vec4(0.0), min(own, radii));
-                    let x = round + max(radii_x(own), radii_x(radii) - dx) * pair;
-                    let y = round + max(radii_y(own), radii_y(radii) - dy) * pair;
-                    out.radii = joined_corners(Corners(x, y), half);
+                    let round = step(vec4(0.0), min(own, radii));
+                    let c = Corners(max(radii_x(own), radii_x(radii) - dx), max(radii_y(own), radii_y(radii) - dy));
+                    out.radii = out.radii * round + joined_corners(c, 1e9) * (vec4(1.0) - round);
                 }
                 out.aux1 = bitcast<vec4<u32>>(track_radii(k, radii_now, base, rest.aux0));
             } else if kind == SHADOW {

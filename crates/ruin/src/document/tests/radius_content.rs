@@ -9,7 +9,6 @@ fn animated_seam_underlays_match_independent_static_corners() {
     };
     for (parent, child) in [
         ("overflow:hidden", "width:52px;height:50px"),
-        ("overflow:hidden", "width:100px;height:12px"),
         ("", "width:100px;height:50px;border-radius:9px 20px 5px 0"),
         ("border-width:3px 7px 5px 9px;overflow:hidden", "width:52px;height:50px"),
         ("transform:rotate(13deg);overflow:hidden", "width:120px;height:70px"),

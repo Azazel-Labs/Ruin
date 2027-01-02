@@ -35,19 +35,18 @@ impl SeamUnderlay {
             (b.right() - c.right(), b.bottom() - c.bottom()),
             (c.x - b.x, b.bottom() - c.bottom()),
         ];
-        // A child may be shorter than the parent's corners are long.
-        let half = c.w.min(c.h) * 0.5;
         let radii = std::array::from_fn(|k| {
             let (dx, dy) = (inward[k].0.max(0.0), inward[k].1.max(0.0));
             let (own, bound) = (self.child.radii[k], self.bound.radii[k]);
             if own < 0.0 || bound < 0.0 {
                 // An ellipse's corner lies inside a longer one's about the same center.
                 let (own, bound) = (corner::radii(own), corner::radii(bound));
-                return corner::within([own[0].max(bound[0] - dx), own[1].max(bound[1] - dy)], half);
+                return corner::corner([own[0].max(bound[0] - dx), own[1].max(bound[1] - dy)]);
             }
             // A corner r at (dx, dy) lies inside R when R-r <= dx+dy+sqrt(2dxdy).
-            let r = own.max(bound - (dx + dy + (2.0 * dx * dy).sqrt())).max(0.0);
-            corner::within([r; 2], half)
+            self.child.radii[k]
+                .max(self.bound.radii[k] - (dx + dy + (2.0 * dx * dy).sqrt()))
+                .max(0.0)
         });
         RRect::new(c, radii)
     }
