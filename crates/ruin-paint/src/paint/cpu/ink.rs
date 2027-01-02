@@ -133,8 +133,8 @@ impl Raster {
             let colors = &mut colors[..cov.len()];
             ramp.row(&xf, (x0, y), self.space, colors);
             if inside.0 <= x0 && x0 + cov.len() <= inside.1 {
-                let (at, alpha) = (self.at(x0, y), self.alpha);
-                let row = &mut self.layers.last_mut().expect("layer").px[at..][..cov.len()];
+                let alpha = self.alpha;
+                let row = self.row_mut(y, (x0, x0 + cov.len()));
                 for ((d, c), v) in row.iter_mut().zip(&*colors).zip(cov) {
                     // `put`'s coverage, the clips' being 1.
                     let v = v * alpha;

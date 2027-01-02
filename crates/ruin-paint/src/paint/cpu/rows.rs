@@ -15,12 +15,6 @@ impl Raster {
         xf.moves_only() && self.reach.get().is_none() && !self.per_pixel
     }
 
-    /// Pixels `a..b` of row `y`, to blend over.
-    fn row_mut(&mut self, y: usize, (a, b): (usize, usize)) -> &mut [[f32; 4]] {
-        let i = self.at(a, y);
-        &mut self.layers.last_mut().expect("layer").px[i..i + b - a]
-    }
-
     /// Draws `color` over pixels `run` of row `y` as strong as `cover` makes it of how much of a shadow each has
     /// ([`shadow_value`], of `shadow` blurred by `sigma`) and how much of it `edge` covers. False when it has to be done a
     /// pixel at a time.

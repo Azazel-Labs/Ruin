@@ -230,7 +230,7 @@ impl Whole {
 
 /// [`blend`]s `c`, covering `cov`, into each of `row`: what's alike for all of them worked out once, and four of them at a
 /// time, which the compiler does side by side.
-fn blend_all(row: &mut [[f32; 4]], c: [f32; 4], cov: f32) {
+pub(super) fn blend_all(row: &mut [[f32; 4]], c: [f32; 4], cov: f32) {
     let (c, k) = (c.map(|v| v * cov), 1.0 - c[3] * cov);
     let (row4, rest) = row.as_chunks_mut::<4>();
     for d in row4 {
@@ -301,8 +301,7 @@ impl Raster {
     pub(crate) fn put_inside(&mut self, x: usize, y: usize, c: [f32; 4], cov: f32) {
         let cov = cov * self.alpha;
         if cov > 0.0 {
-            let i = self.at(x, y);
-            blend(&mut self.layers.last_mut().expect("layer").px[i], c, cov);
+            blend(self.pixel_mut(x, y), c, cov);
         }
     }
 
@@ -320,14 +319,7 @@ impl Raster {
         if cov <= 0.0 {
             return;
         }
-        let i = self.at(a, y);
-        let row = &mut self.layers.last_mut().expect("layer").px[i..i + b - a];
-        if cov == 1.0 && c[3] == 1.0 {
-            // What `blend` leaves: `c * 1 + d * 0`.
-            row.fill(c);
-        } else {
-            blend_all(row, c, cov);
-        }
+        self.blend_run(y, (a, b), c, cov);
     }
 
     /// Blends `c` over row `y` of `reg`, each pixel covered as `row` has it, as [`Raster::put`] would each: its run
@@ -395,8 +387,7 @@ impl Raster {
                 self.put(x, y, c, v);
             }
         }
-        let i = self.at(a, y);
-        let row = &mut self.layers.last_mut().expect("layer").px[i..i + b - a];
+        let row = self.row_mut(y, (a, b));
         let put = |d: &mut [f32; 4], v: f32| {
             if v > 0.0 {
                 // `put`'s coverage, the clips' being 1.

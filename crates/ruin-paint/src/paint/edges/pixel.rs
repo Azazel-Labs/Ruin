@@ -158,14 +158,14 @@ impl<'a> FillRows<'a> {
         let per_step = 1.0 / step;
         // For rounding, of the pixels' centers.
         let most = p[0].abs().max((p[0] + count as f32 * step).abs()) * 1e-6;
-        let pixel = |x: f32| ((x - p[0]) * per_step).clamp(0.0, count as f32) as usize;
+        // The first pixel at or past `x`.
+        let pixel = |x: f32| ((x - p[0]) * per_step).ceil().clamp(0.0, count as f32) as usize;
         for edge in &self.edges {
             let Some([left, right]) = edge.beside(p[1], step) else {
                 continue;
             };
-            let reach = edge.reach + most;
-            let (from, to) = (pixel(left - reach), (pixel(right + reach) + 1).min(count));
-            if from < to && (right + reach) >= p[0] {
+            let (from, to) = (pixel(left - most), pixel(right + most));
+            if from < to {
                 self.near.push(from..to);
             }
         }
@@ -230,36 +230,60 @@ impl Edge {
             top: a[1].min(b[1]),
             bottom: a[1].max(b[1]),
             slope: (b[0] - a[0]) / (b[1] - a[1]),
-            reach: (CULL + 0.1) * smax + most * 1e-6,
+            reach: (CULL + 0.01) * smax + most * 1e-6,
         }
     }
 
-    /// The leftmost and rightmost it is where it's as near height `y` as it reaches: `None` when it isn't. A curve that goes
-    /// no further across than `step`, a pixel, is taken whole.
+    /// How far left and right the points at height `y` are that it may be near enough to reach: `None` when it reaches none.
+    /// A curve that goes no further across than `step`, a pixel, is taken whole.
     fn beside(&self, y: f32, step: f32) -> Option<[f32; 2]> {
-        let Edge { a, c, b, .. } = *self;
-        let (y0, y1) = ((y - self.reach).max(self.top), (y + self.reach).min(self.bottom));
+        let Edge { a, c, b, reach, .. } = *self;
+        let (y0, y1) = ((y - reach).max(self.top), (y + reach).min(self.bottom));
         if y0 > y1 {
             return None;
         }
-        // Between those heights it stays between its ends there, and for a curve the control of that piece of it.
-        let x = match self.quad {
-            true if (a[0] - b[0]).abs() <= step => [a[0], c[0], b[0]],
+        // Where it is at `y`, or at its end nearest there.
+        let level = y.clamp(self.top, self.bottom);
+        // Between those heights it stays between its ends there, and for a curve the control of that piece of it. It goes no
+        // further across for each unit down than `lean`.
+        let (x, at, lean) = match self.quad {
+            true if (a[0] - b[0]).abs() <= step => return Some(between([a[0], c[0], b[0]], reach)),
             true => {
-                let [s, t] = [y0, y1].map(|y| mono_root(a[1], c[1], b[1], y));
+                let root = |y: f32| match y {
+                    _ if y == a[1] => 0.0,
+                    _ if y == b[1] => 1.0,
+                    _ => mono_root(a[1], c[1], b[1], y),
+                };
                 let on = |s: f32, t: f32| {
                     a[0] * ((1.0 - s) * (1.0 - t)) + c[0] * (s * (1.0 - t) + t * (1.0 - s)) + b[0] * (s * t)
                 };
-                [on(s, s), on(s, t), on(t, t)]
+                let (s, t, m) = (root(y0), root(y1), root(level));
+                // It turns one way all along, so it leans most at one of the two.
+                let lean = [s, t].map(|t| {
+                    let [x, y] = quad_deriv(a, c, b, t);
+                    (x / y).abs()
+                });
+                ([on(s, s), on(s, t), on(t, t)], on(m, m), lean[0].max(lean[1]))
             }
-            false if a[1] == b[1] => [a[0], b[0], b[0]],
+            false if a[1] == b[1] => return Some(between([a[0], b[0], b[0]], reach)),
             false => {
                 let on = |y: f32| a[0] + (y - a[1]) * self.slope;
-                [on(y0), on(y1), on(y1)]
+                ([on(y0), on(y1), on(y1)], on(level), self.slope.abs())
             }
         };
-        Some([x[0].min(x[1]).min(x[2]), x[0].max(x[1]).max(x[2])])
+        let [left, right] = between(x, reach);
+        // A point that far to the side of it at `y` is as far from a line that leans as much, so at least that far from it.
+        let aside = reach * (1.0 + lean * lean).sqrt();
+        match aside.is_finite() {
+            true => Some([left.max(at - aside), right.min(at + aside)]),
+            false => Some([left, right]),
+        }
     }
+}
+
+/// From `reach` left of the leftmost of `x` to as far right of the rightmost.
+fn between(x: [f32; 3], reach: f32) -> [f32; 2] {
+    [x[0].min(x[1]).min(x[2]) - reach, x[0].max(x[1]).max(x[2]) + reach]
 }
 
 /// The transform from the command's coordinates to the program's path's.

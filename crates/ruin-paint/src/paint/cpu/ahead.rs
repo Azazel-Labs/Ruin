@@ -31,7 +31,7 @@ enum Made {
 
 impl Ahead {
     /// Makes the paths of `list` ready that `r`, its page's transform `page`, has nothing kept for: those in the ranges
-    /// `changed`, or all. Before that, what's kept starts over when it's a lot.
+    /// `changed`, or all. Before that, what's kept and wasn't used lately goes when it's a lot.
     pub(super) fn make(
         &mut self,
         jobs: &dyn crate::jobs::Jobs,
@@ -113,8 +113,8 @@ impl Ahead {
         });
         for todo in todo {
             match todo.made.into_inner().unwrap_or_else(PoisonError::into_inner) {
-                Some(Made::Mask(key, mask)) => drop(Arc::make_mut(&mut r.paths).insert(key, mask)),
-                Some(Made::Program(key, program)) => Arc::make_mut(&mut r.programs).keep(key, program),
+                Some(Made::Mask(key, mask)) => Arc::make_mut(&mut r.paths).insert(key, mask),
+                Some(Made::Program(key, program)) => Arc::make_mut(&mut r.programs).insert(key, program),
                 None => {}
             }
         }

@@ -75,8 +75,7 @@ impl Raster {
         for (&(x, color, cov), clip) in pixels.iter().zip(clip) {
             let cov = cov * self.alpha * clip;
             if cov > 0.0 {
-                let i = self.at(x, y);
-                blend(&mut self.layers.last_mut().expect("layer").px[i], color, cov);
+                blend(self.pixel_mut(x, y), color, cov);
             }
         }
         run.len = 0;

@@ -5,7 +5,7 @@
 use super::*;
 
 /// How many texels are summed together, or passed over together where no edge is.
-const BLOCK: usize = 16;
+const BLOCK: usize = 8;
 
 /// How many blocks the sums keep room for from mask to mask, 1 MB of them: a mask of more lets go of its own.
 const MOST_KEPT: usize = 1 << 14;
@@ -75,6 +75,11 @@ impl MaskRuns {
                 }
             }
         }
+    }
+
+    /// How many bytes its rows take.
+    pub(crate) fn holds(&self) -> usize {
+        size_of_val(&self.rows[..]) + size_of_val(&self.runs[..]) + size_of_val(&self.cov[..])
     }
 
     fn clear(&mut self) {

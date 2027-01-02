@@ -13,12 +13,14 @@ mod carried;
 mod coverage;
 mod edge_path;
 mod emoji;
+mod even;
 mod exact;
 mod filter;
 pub(crate) mod flat;
 mod glyph_stroke;
 pub(crate) mod gradient;
 mod ink;
+mod kept;
 mod kinds;
 mod mask_runs;
 mod masks;
@@ -56,7 +58,7 @@ pub(crate) use span::interior;
 
 use crate::hash::SlimMap;
 use edge_path::Programs;
-use path::PathMask;
+use path::{PathMask, PathMasks};
 
 use crate::style::computed::BlendMode;
 use crate::style::corner;
@@ -284,7 +286,7 @@ fn disjoint(rects: &mut Vec<Region>) {
     }
 }
 
-/// How many glyph and path masks a [`Renderer`] keeps from drawing to drawing before starting over.
+/// How many glyph masks a [`Renderer`] keeps from drawing to drawing before starting over.
 const KEPT_MASKS: usize = 8192;
 
 /// How much memory a [`Renderer`]'s glyph masks and fields may take, in bytes: a page's own letters take a few

@@ -4,11 +4,12 @@
 //! passed over.
 
 use super::ink::{CHUNK, Ink};
+use super::kept::{Holds, Kept};
 use super::*;
 use crate::paint::edges::{self, FillRows, Flat, TileCover};
 
 /// What a path's program is kept by: the path, its style, its transform and the scale it's made for.
-pub(super) type ProgramKey = (vector::MaskKey, [u32; 3]);
+pub(crate) type ProgramKey = (vector::MaskKey, [u32; 3]);
 
 /// The key of the program that `path`, drawn through `t` inside `xf`, is covered from: none when a mask is as sharp and not
 /// too big nor nearly empty, and the path isn't live ([`edges::covers`], [`edges::sparse`]).
@@ -22,48 +23,36 @@ pub(super) fn key(path: &Path, t: &Transform, style: &PathStyle, xf: &Xf) -> Opt
     Some((vector::mask_key(path, t, [0; 2], style), place))
 }
 
-/// Paths made into programs, kept while a page is drawn and for the next time. `None` for one that makes none.
-#[derive(Clone, Default)]
-pub(crate) struct Programs {
-    made: SlimMap<ProgramKey, Option<Program>>,
-    /// The stops they all have.
-    stops: usize,
-}
-
-/// How many stops are kept from drawing to drawing, 8 MB of them.
-const MOST_STOPS: usize = 1 << 20;
-
-impl Programs {
-    /// Starts over when there are many, before a drawing.
-    pub(super) fn trim(&mut self) {
-        if self.stops > MOST_STOPS {
-            *self = Programs::default();
-        }
-    }
-
-    pub(super) fn has(&self, key: &ProgramKey) -> bool {
-        self.made.contains_key(key)
-    }
-
-    pub(super) fn keep(&mut self, key: ProgramKey, program: Option<Program>) {
-        self.stops += program.as_ref().map_or(0, |p| p.prog.stops.len());
-        self.made.insert(key, program);
-    }
-}
+/// Paths made into programs. `None` for one that makes none.
+pub(crate) type Programs = Kept<ProgramKey, Option<Program>>;
 
 /// A path's program and its tiles ([`edges::PathProgram::tiles`]).
 #[derive(Clone)]
-pub(super) struct Program {
+pub(crate) struct Program {
     prog: edges::PathProgram,
     tiles: Option<edges::TileGrid>,
+}
+
+impl Holds for Option<Program> {
+    fn holds(&self) -> usize {
+        let Some(Program { prog, tiles }) = self else {
+            return 0;
+        };
+        let tiles = tiles.as_ref().map_or(0, |g| {
+            size_of_val(&g.xs[..]) + size_of_val(&g.ys[..]) + size_of_val(&g.covers[..]) + size_of_val(&g.entries[..])
+        });
+        size_of_val(&prog.stops[..]) + tiles
+    }
 }
 
 impl Program {
     /// The program of `path`, drawn through `t`, that `key` keeps.
     pub(super) fn new(path: &Path, t: &Transform, style: &PathStyle, key: &ProgramKey) -> Option<Program> {
         let prog = edges::program(path, t, style, f32::from_bits(key.1[2]))?;
+        // An upright fill is drawn by its edges ([`FillRows`]), not its tiles.
+        let by_edges = matches!(style, PathStyle::Fill(_)) && t[1] == 0.0 && t[0] > 0.0;
         Some(Program {
-            tiles: prog.tiles(),
+            tiles: if by_edges { None } else { prog.tiles() },
             prog,
         })
     }
@@ -81,7 +70,7 @@ impl Raster {
         ink: &Ink<'_>,
     ) -> bool {
         let programs = Arc::clone(&self.programs);
-        let kept = programs.made.get(&key);
+        let kept = programs.get(&key);
         let fresh = match kept {
             Some(_) => None,
             None => Some(Program::new(path, t, style, &key)),
@@ -95,7 +84,7 @@ impl Raster {
             && !self.shared
         {
             drop(programs);
-            Arc::make_mut(&mut self.programs).keep(key, fresh);
+            Arc::make_mut(&mut self.programs).insert(key, fresh);
         }
         makes
     }

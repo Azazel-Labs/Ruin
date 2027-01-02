@@ -238,7 +238,7 @@ impl Near {
 /// A raster's glyph masks, path masks, paths' programs, distance fields and color glyphs.
 type Masks = (
     Arc<SlimMap<GlyphMaskKey, GlyphMask>>,
-    Arc<SlimMap<vector::MaskKey, PathMask>>,
+    Arc<PathMasks>,
     Arc<Programs>,
     Arc<Fields>,
     Arc<Emojis>,
@@ -413,39 +413,38 @@ fn draw_band(
     }
     hiding.find(&near.cmds, covers, area);
     for &piece in pieces {
-        let covered = first.is_some_and(|f| f.holds(piece));
         bares.find(list, (bounds, covers, holes), &near.cmds, piece, (first, r.space));
         draw_piece(
             r,
             list,
             (bounds, groups, near, hiding),
             (wholes, drawing),
-            (piece, covered, bares),
+            (piece, bares),
             (canvas, origin),
             &mut engine,
         );
-        store((&r.layers[0].px, r.space), piece, bares, (band, iw));
+        store(r, piece, bares, (band, iw));
     }
 }
 
-/// Stores `px`, `piece`'s pixels, which blend as `space` says, into `band`'s rows of an image `iw` wide: those `bares` has as the color of the
-/// box that shows there, the rest as [`store_row`] does.
-fn store((px, space): (&[[f32; 4]], Blend), piece: Region, bares: &mut Bares, (band, iw): (&mut Band<'_>, usize)) {
+/// Stores `r`'s pixels, `piece`'s, into `band`'s rows of an image `iw` wide: those `bares` has as the color of the
+/// box that shows there, the rest as [`Even::store`](super::even::Even::store) does.
+fn store(r: &Raster, piece: Region, bares: &mut Bares, (band, iw): (&mut Band<'_>, usize)) {
     let pw = piece.x1 - piece.x0;
+    let px = (&r.layers[0].px[..], r.space);
     for y in piece.y0..piece.y1 {
-        let src = &px[(y - piece.y0) * pw..(y - piece.y0 + 1) * pw];
         let at = ((y - band.y0) * iw + piece.x0) * 4;
         let dst = &mut band.rows[at..at + pw * 4];
         let mut x = 0;
         for &(a, b, made) in bares.row(y) {
             let (a, b) = (a - piece.x0, b - piece.x0);
-            store_row(space, &src[x..a], &mut dst[x * 4..a * 4]);
+            r.even.store(px, (y - piece.y0, pw), (x, a), &mut dst[x * 4..a * 4]);
             for d in dst[a * 4..b * 4].as_chunks_mut::<4>().0 {
                 *d = made;
             }
             x = b;
         }
-        store_row(space, &src[x..], &mut dst[x * 4..]);
+        r.even.store(px, (y - piece.y0, pw), (x, pw), &mut dst[x * 4..]);
     }
 }
 
@@ -509,29 +508,27 @@ fn origin_xf(origin: (f32, f32)) -> Xf {
 /// `groups` what [`group`] worked out, `near` the commands that may draw in the piece's band and `hiding` the boxes
 /// that paint over what's under them there: what's all under them isn't drawn, and a box's or border's runs leave
 /// out what's under them. `wholes` are what clips cover whole kept from other pieces of drawing `drawing`, and
-/// `covered` is whether the first command paints over the piece whole ([`first_cover`]), and `bares` where boxes
-/// show that nothing draws over, which they don't draw in: their color is stored there.
+/// `bares` where boxes show that nothing draws over, which they don't draw in: their color is stored there.
 #[allow(clippy::too_many_arguments)]
 fn draw_piece(
     r: &mut Raster,
     list: &DisplayList,
     (bounds, groups, near, hiding): (&[Option<Region>], &[Group], &Near, &Hiding),
     (wholes, drawing): (&mut Wholes, u32),
-    (piece, covered, bares): (Region, bool, &Bares),
+    (piece, bares): (Region, &Bares),
     (canvas, origin): ([f32; 4], (f32, f32)),
     engine: &mut dyn GlyphSource,
 ) {
     (r.left, r.top, r.stride, r.limit) = (piece.x0, piece.y0, piece.x1 - piece.x0, piece);
     r.reset();
     viewport::set_origin(r, 0, origin);
-    let px = &mut r.layers[0].px;
-    if covered {
-        // Painted over whole by the first command: what's there is left.
-        px.resize(piece.area(), canvas);
-    } else {
-        px.clear();
-        px.resize(piece.area(), canvas);
-    }
+    let worth = even::worth(list, &near.cmds, bounds, piece);
+    r.even.start(
+        &mut r.layers[0].px,
+        (piece.x1 - piece.x0, piece.y1 - piece.y0),
+        canvas,
+        worth,
+    );
     let mut tied = list.animated.as_slice();
     let mut k = 0;
     while let Some(&i) = near.cmds.get(k) {

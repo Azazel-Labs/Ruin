@@ -2,6 +2,7 @@
 
 use super::edge_path::ProgramKey;
 use super::ink::Ink;
+use super::kept::{Holds, Kept};
 use super::mask_runs::{MaskRuns, Stretch, path_runs_with};
 use super::*;
 
@@ -13,12 +14,24 @@ pub(crate) enum PathMask {
     Texels(GlyphMask),
 }
 
+/// Paths' masks, and clip paths'.
+pub(crate) type PathMasks = Kept<vector::MaskKey, PathMask>;
+
+impl Holds for PathMask {
+    fn holds(&self) -> usize {
+        match self {
+            PathMask::Runs(m) => m.holds(),
+            PathMask::Texels(m) => size_of_val(&m.cov[..]),
+        }
+    }
+}
+
 impl PathMask {
     /// The mask of `path`, drawn through `t`, to draw on `whole` pixels or to filter, made in `room`.
     pub(super) fn new(path: &Path, t: &Transform, style: &PathStyle, whole: bool, room: &mut MaskScratch) -> PathMask {
         let sub = snap_path(t).2;
         match whole {
-            true => PathMask::Runs(std::mem::take(path_runs_with(path, t, style, sub, room))),
+            true => PathMask::Runs(path_runs_with(path, t, style, sub, room).clone()),
             false => PathMask::Texels(path_mask(path, t, style, sub)),
         }
     }
@@ -56,16 +69,14 @@ impl Raster {
     /// Whether what a path is drawn from is kept.
     pub(super) fn has(&self, way: &Way) -> bool {
         match way {
-            Way::Edges(key) => self.programs.has(key),
+            Way::Edges(key) => self.programs.get(key).is_some(),
             Way::Mask(key, whole) => self.paths.get(key).is_some_and(|m| m.draws(*whole)),
         }
     }
 
-    /// Starts over what's kept for paths when it's a lot, before a drawing.
+    /// Lets go of what's kept for paths and wasn't used lately when it's a lot, before a drawing.
     pub(super) fn trim_paths(&mut self) {
-        if self.paths.len() > KEPT_MASKS {
-            self.paths = Arc::default();
-        }
+        Arc::make_mut(&mut self.paths).trim();
         Arc::make_mut(&mut self.programs).trim();
     }
 

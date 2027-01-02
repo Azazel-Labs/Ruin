@@ -310,7 +310,7 @@ pub(crate) struct Raster {
     pub(crate) xfs: Vec<Xf>,
     /// Glyph and path masks drawn before, shared with the rasters drawing bands of the page ([`band`]).
     pub(crate) glyphs: Arc<SlimMap<GlyphMaskKey, GlyphMask>>,
-    pub(crate) paths: Arc<SlimMap<vector::MaskKey, PathMask>>,
+    pub(crate) paths: Arc<PathMasks>,
     /// The paths of this drawing that are covered from their edges, made into programs ([`edge_path`]).
     pub(crate) programs: Arc<Programs>,
     /// Room to make a path's mask in.
@@ -339,6 +339,8 @@ pub(crate) struct Raster {
     pub(crate) drawn: std::cell::Cell<Option<Region>>,
     /// Layers' memory, to open more in ([`spare`]).
     pub(crate) spare: Vec<spare::Memory>,
+    /// The base layer's pixels that are kept as blocks of one color: a band's.
+    pub(crate) even: even::Even,
     /// What the alpha of what's drawn is multiplied by: the `PushOpacity`s open (a mask's source starts again
     /// from 1).
     pub(crate) alpha: f32,
@@ -1088,8 +1090,7 @@ impl Raster {
         }
         let cov = cov * self.alpha * self.clip_coverage(x, y);
         if cov > 0.0 {
-            let i = self.at(x, y);
-            blend(&mut self.layers.last_mut().expect("layer").px[i], color, cov);
+            blend(self.pixel_mut(x, y), color, cov);
         }
     }
 
