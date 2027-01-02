@@ -306,6 +306,21 @@ impl Pseudo {
         )
     }
 
+    /// Which states it reads, if any ([`Pseudo::is_state`]): one that users have, or for all others, which change less
+    /// often, every one that they don't.
+    pub(crate) fn states(self) -> Option<ElementState> {
+        Some(match self {
+            Pseudo::Hover => ElementState::HOVER,
+            Pseudo::Active => ElementState::ACTIVE,
+            Pseudo::Focus => ElementState::FOCUS,
+            Pseudo::FocusVisible => ElementState::FOCUS_VISIBLE,
+            Pseudo::FocusWithin => ElementState::FOCUS_WITHIN,
+            Pseudo::By(state, _) => state,
+            p if p.is_state() => ElementState::NOT_OF_USERS,
+            _ => return None,
+        })
+    }
+
     /// Whether it reads what's in a form, beyond the element itself: `:default` (a form's first submit button)
     /// and `:valid` or `:invalid` (a form's controls). Adding, removing or changing a form's controls restyles
     /// the form then.

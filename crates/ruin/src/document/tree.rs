@@ -102,7 +102,7 @@ impl Document {
             return Change::Unchanged;
         }
         n.state.set(state, on);
-        self.restyle_from(node, &[Feature::State]);
+        self.restyle_state(node, state);
         Change::Changed
     }
 

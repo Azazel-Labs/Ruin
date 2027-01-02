@@ -1,6 +1,8 @@
 //! What the next update restyles: the elements a change can have given another style.
 
 use super::*;
+use crate::dom::ElementState;
+use crate::style::cascade::SiblingRestyle;
 
 impl Document {
     /// Records that `node` must be restyled at the next update, with its whole subtree when selectors test any
@@ -14,24 +16,41 @@ impl Document {
         if let Some(&f) = features.first() {
             self.history.cause(node, f.into());
         }
-        let deep = self
-            .index
-            .as_ref()
-            .is_some_and(|i| features.iter().any(|&f| i.affects_descendants(f)));
-        let mut siblings = crate::style::cascade::SiblingRestyle::default();
+        let mut siblings = SiblingRestyle::default();
+        let (mut deep, mut anchors) = (false, Vec::new());
         if let Some(index) = &self.index {
             for &feature in features {
+                deep |= index.affects_descendants(feature);
                 siblings.include(index.affects_siblings(feature));
             }
-        }
-        self.queue_restyle(node, deep);
-        // What a `:has()` above (or before) it finds can change too.
-        if let Some(index) = &self.index {
-            let mut anchors = Vec::new();
+            // What a `:has()` above (or before) it finds can change too.
             index.restyle_has(&self.tree, node, features, |n, deep| anchors.push((n, deep)));
-            for (n, deep) in anchors {
-                self.queue_restyle(n, deep);
-            }
+        }
+        self.queue_reached(node, deep, siblings, anchors);
+    }
+
+    /// [`Document::restyle_from`] after `state` changed on `node`, and nothing else of it: only what's styled by that state
+    /// of an element such as this one is restyled with it.
+    pub(crate) fn restyle_state(&mut self, node: NodeId, state: ElementState) {
+        if let Some(owner) = self.tree.scroll_part_of(node) {
+            self.queue_restyle(owner, false);
+            return;
+        }
+        self.history.cause(node, Feature::State.into());
+        let (mut siblings, mut deep, mut anchors) = (SiblingRestyle::default(), false, Vec::new());
+        if let Some(index) = &self.index {
+            (siblings, deep) = index.state_reach(&self.tree, node, state);
+            index.restyle_has_state(&self.tree, node, state, |n, deep| anchors.push((n, deep)));
+        }
+        self.queue_reached(node, deep, siblings, anchors);
+    }
+
+    /// Has `node` restyled, with all it holds when `deep`, those of its siblings that `siblings` says, and `anchors`, each
+    /// with whether all that it holds is too.
+    fn queue_reached(&mut self, node: NodeId, deep: bool, siblings: SiblingRestyle, anchors: Vec<(NodeId, bool)>) {
+        self.queue_restyle(node, deep);
+        for (n, deep) in anchors {
+            self.queue_restyle(n, deep);
         }
         for (forward, mut left) in [(true, siblings.following), (false, siblings.preceding)] {
             let next = |tree: &Tree, node| {

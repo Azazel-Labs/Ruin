@@ -13,6 +13,7 @@ mod kinds;
 mod matching;
 mod principal;
 mod siblings;
+mod states;
 mod unboxed;
 mod web_bars;
 pub use siblings::SiblingRestyle;
@@ -120,6 +121,8 @@ pub struct RuleIndex {
     ancestor_ids: FastSet<Atom>,
     ancestor_attrs: FastSet<Atom>,
     ancestor_states: bool,
+    /// The same of states, told apart, and by which elements they're tested on.
+    states: states::StateIndex,
     sibling_features: SlimMap<Feature, SiblingRestyle>,
     /// Whether any selector tests where an element is among its siblings (`:first-child` and the like), and
     /// whether one tests it of an element's ancestor (`li:nth-child(odd) span`) rather than of the element.
@@ -190,6 +193,7 @@ impl Default for RuleIndex {
             ancestor_ids: FastSet::default(),
             ancestor_attrs: FastSet::default(),
             ancestor_states: false,
+            states: states::StateIndex::default(),
             sibling_features: SlimMap::default(),
             positional: false,
             positional_ancestors: false,
@@ -212,7 +216,7 @@ pub enum Feature {
     Class(Atom),
     Id(Atom),
     Attr(Atom),
-    /// Hover, active or focus.
+    /// Any state. [`RuleIndex::state_reach`] tells them apart.
     State,
 }
 

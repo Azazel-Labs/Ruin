@@ -14,7 +14,7 @@ pub enum Logical {
     Where(Vec<Selector>),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum SubjectKey {
     Id(Atom),
     Class(Atom),
