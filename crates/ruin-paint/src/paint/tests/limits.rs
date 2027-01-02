@@ -66,6 +66,15 @@ fn a_shadow_is_drawn_from_however_far() {
         ),
         ("turned", "rotate: 20deg;", "", "", "scale: 1.3; transform-origin: 0 0;"),
         ("clipped", "", "", "", "overflow: hidden; border-radius: 9px;"),
+        ("tilted", "", "", "", "transform: perspective(200px) rotateY(25deg);"),
+        (
+            "tilted twice",
+            "",
+            "",
+            "drop-shadow(2px 3px 1px #00f8)",
+            "transform: perspective(200px) rotateY(25deg); filter: blur(1px);",
+        ),
+        ("glass", "backdrop-filter: blur(2px);", "", "", ""),
     ] {
         let at = |scale: f32, far: f32, only: bool| {
             let shadow = match only {
@@ -97,6 +106,52 @@ fn a_shadow_is_drawn_from_however_far() {
             }
         }
     }
+}
+
+/// Two far shadows in one filter: what shows is the second one's of the first one's, or of the icon itself.
+#[test]
+fn one_filter_has_two_far_shadows() {
+    let at = |left: f32, filter: &str| {
+        let css = format!(
+            "{BASE} #a {{ position: absolute; left: {left}px; top: 5px; width: 20px; height: 20px; background: #00f; filter: {filter} }}"
+        );
+        let (list, _) = draw("<div id='a'></div>", &css, 60.0, 40.0);
+        cpu::render(&list.scaled(2.0), &mut TextEngine::new()).pixels
+    };
+    let red = at(20.0, "drop-shadow(0 0 0 red)");
+    assert!(red.chunks(4).any(|p| p != &red[..4]));
+    let red = at(-60.0, "drop-shadow(80px 0 0 red)");
+    for (left, filter) in [
+        (-10_000.0, "drop-shadow(5000px 0 0 lime) drop-shadow(5020px 0 0 red)"),
+        (
+            -20_000.0,
+            "drop-shadow(5000px 0 0 lime) drop-shadow(6000px 0 0 #000) drop-shadow(9020px 0 0 red)",
+        ),
+        (
+            -9000.0,
+            "drop-shadow(9000px 9000px 0 lime) drop-shadow(20px -9000px 0 red)",
+        ),
+    ] {
+        assert!(at(left, filter) == red, "{filter}");
+    }
+    // The first shows too, so it stays where it is.
+    let both = at(-5000.0, "drop-shadow(5020px 0 0 lime) drop-shadow(5020px 0 0 red)");
+    assert!(both != red);
+}
+
+/// What a tilted box shows of what's in it isn't where it's drawn in there, before it's tilted.
+#[test]
+fn what_shows_only_when_tilted_stays() {
+    let of = |filter: &str| {
+        let css = format!(
+            "{BASE} #b {{ position: absolute; left: 10px; top: 5px; width: 30px; height: 30px; transform: perspective(60px) \
+             translateZ(-240px) }} #a {{ position: absolute; left: -60px; top: 0; width: 30px; height: 30px; background: #0f0; filter: {filter} }}"
+        );
+        draw("<div id='b'><div id='a'></div></div>", &css, 40.0, 40.0).1.pixels
+    };
+    let green = of("brightness(1)");
+    assert!(green.chunks(4).any(|p| p[1] == 255 && p[0] == 0), "it shows");
+    assert!(of("drop-shadow(30000px 0 0 red)") == green);
 }
 
 /// Drawn again as it changes, by a renderer that keeps its pixels: the icon, its color, and its filter to one that isn't far.

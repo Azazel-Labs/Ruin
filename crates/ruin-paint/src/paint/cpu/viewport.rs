@@ -41,8 +41,8 @@ pub(crate) fn reach_past(list: &DisplayList, carried: &[carried::Carried]) -> f3
         }
         Cmd::PushFilter(steps) => {
             let scale = Xf::new(*xfs.last().expect("root transform")).scale;
-            let reach = match carried.iter().find(|c| c.0 == i) {
-                Some(&(_, k)) => crate::paint::scaled_filter_reach(&carried::in_place(steps, k), scale),
+            let reach = match carried::steps_of(carried, i) {
+                Some(far) => crate::paint::scaled_filter_reach(&carried::in_place(steps, far), scale),
                 None => crate::paint::scaled_filter_reach(steps, scale),
             };
             filters.push(reach);

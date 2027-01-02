@@ -643,9 +643,13 @@ impl Raster {
             Cmd::PushTransform(_) => Motion::of(list, i).map(|m| (self.xf(), m)),
             _ => None,
         };
-        match (cmd, self.carried.iter().find(|c| c.0 == i)) {
-            (Cmd::PushFilter(steps), Some(&(_, k))) => self.push_carried(steps, k),
-            _ => self.cmd(cmd, &list.glyphs, engine),
+        let far = match cmd {
+            Cmd::PushFilter(steps) => carried::steps_of(&self.carried, i).map(|far| (steps, far.to_vec())),
+            _ => None,
+        };
+        match far {
+            Some((steps, far)) => self.push_carried(steps, &far),
+            None => self.cmd(cmd, &list.glyphs, engine),
         }
         if let (Some((outer, motion)), Some(xf)) = (outer, self.xfs.last_mut()) {
             *xf = xf.moving(&outer, motion);

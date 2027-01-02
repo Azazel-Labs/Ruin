@@ -3247,7 +3247,8 @@ differences, not a claim of complete browser compatibility. The
   text to read; past that it's invalid. An image file has 32,768 pixels a side and 134 million in all at most (33
   million where pointers are 32 bits). A `filter` draws 16 drop shadows, each moved up to 65,536 px, and has what's
   within 16 million pixels around the page to draw them from; something further off that shows only by its shadow is drawn
-  where that lands. Filters, masks, blend modes and isolated groups go 32
+  where that lands. On the CPU, a shadow from further off is left out when what casts it shows as well, or shows by another
+  of its filters' shadows, or has a host's canvas in it. Filters, masks, blend modes and isolated groups go 32
   deep in each other; an element further in is drawn without its own. An `<svg>` has a shared limit of 100,000
   expanded elements and pattern tiles. Before repeating a tile Ruin checks that its descendants and
   drawing commands fit that limit across the whole grid. Grids that exceed the limit paint nothing.

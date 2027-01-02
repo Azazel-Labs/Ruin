@@ -26,12 +26,12 @@ pub(crate) struct FilterLayer {
 }
 
 impl Raster {
-    /// Opens a filter whose step `k` is a shadow far from what casts it: that's drawn where the shadow lands, which is
+    /// Opens a filter whose steps `far` are shadows far from what casts them: that's drawn where they land, which are
     /// drawn in its place ([`carried`]).
-    pub(crate) fn push_carried(&mut self, steps: &[FilterStep], k: usize) {
+    pub(crate) fn push_carried(&mut self, steps: &[FilterStep], far: &[usize]) {
         let xf = self.xf();
-        self.push_filter(&carried::in_place(steps, k));
-        let by = carried::moved_by(steps, k, filter_scale(xf.scale));
+        self.push_filter(&carried::in_place(steps, far));
+        let by = carried::moved_by(steps, far.iter().copied(), filter_scale(xf.scale));
         *self.xfs.last_mut().expect("page transform") = xf.shifted(by);
         if let Some(Layer { filter: Some(f), .. }) = self.layers.last_mut() {
             f.outer = Some(xf);
