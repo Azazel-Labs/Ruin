@@ -2094,8 +2094,8 @@ point; or an image's rows of opaque pixels, grown by the margin. It's in the mar
 that box, and made again only when the float's boxes change size; floats alike in style and size share one. A block's lines are given bands of narrowed room, as
 beside any float: one for a plain float, and for a shape strips of a pixel or less, a whole number of them to a line
 from the content's top. So a line as tall as `line-height` says goes around just what the shape has beside it, and one
-that doesn't fit moves down by a strip. If a taller run wraps to the next line, the break stays in place and
-the shorter line aligns to the shape at its own height. Other floats and boxes with a formatting context keep clear of the whole margin
+that doesn't fit moves down by a strip. When a taller inline box wraps and still cannot fit beside the
+shorter line, that line aligns to the shape at its own height. Other floats and boxes with a formatting context keep clear of the whole margin
 box. Layout can't read an image, so what paints one says which of its pixels are opaque (`OpaqueRows`: the document's
 loaded images, drawn once by the CPU renderer at the size of the content box). What a shape takes has a limit, whatever
 the style: an outline of more than 32 points (4 with a margin) is kept as rows of whole pixels, or taller ones where

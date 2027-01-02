@@ -154,3 +154,21 @@ fn a_taller_box_wrapped_off_the_line_does_not_push_it_away_from_a_round_float() 
         assert_eq!(p.by_id("tall").rect.y, origin.y + 24.0);
     }
 }
+
+#[test]
+fn a_taller_box_that_would_fit_again_keeps_the_narrower_line() {
+    // 40 + 120 fits beside the first float alone, but a 60px line reaches the
+    // second float and has just 120px available. Returning to 220px would undo the break.
+    let p = page(
+        "<main id='m'><i></i><i id='wide'></i><b id='a'></b><b id='b'></b></main>",
+        "main { width:300px; line-height:20px }
+         i { float:left; width:80px; height:20px }
+         #wide { clear:left; width:180px; height:60px }
+         b { display:inline-block; vertical-align:top; width:40px; height:20px }
+         #b { width:120px; height:60px }",
+        fixed(400.0, 200.0),
+    );
+    let origin = p.by_id("m").rect;
+    assert_eq!(p.by_id("a").rect.x - origin.x, 180.0);
+    assert_eq!(p.by_id("b").rect.y - origin.y, 20.0);
+}

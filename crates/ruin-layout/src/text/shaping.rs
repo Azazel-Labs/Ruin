@@ -610,8 +610,11 @@ impl TextEngine {
         if joined {
             joined::restyle(runs, &mut out.glyphs);
         }
-        if !self.bands.is_empty() && spans.len() > 1 {
-            refine_insets(out, &self.bands, params.align);
+        if !self.bands.is_empty()
+            && spans.len() > 1
+            && let Some(width) = params.width
+        {
+            refine_insets(out, &self.bands, params.align, width);
         }
         // Glyphux aligns relative to each bidi paragraph. Ruin layout has already resolved CSS alignment
         // to a physical side; apply it once, independently of the paragraph's embedding level.
@@ -981,10 +984,19 @@ impl GlyphSource for TextEngine {
     }
 }
 
-/// A line broken again beside a float can lose its tallest run. Keep the chosen break (trying
-/// the taller run again could oscillate), but align in the space beside the line's final height.
-fn refine_insets(out: &mut Paragraph, bands: &[Band], align: TextAlign) {
-    for line in &mut out.lines {
+/// A line broken again beside a float can lose its tallest inline box. Only give it the extra
+/// space at its final height if the box still cannot fit. Otherwise the narrower line is what
+/// keeps the box on the next line, as when the taller line would overlap a second, wider float.
+fn refine_insets(out: &mut Paragraph, bands: &[Band], align: TextAlign, width: f32) {
+    for i in 1..out.lines.len() {
+        let next = &out.lines[i];
+        let glyphs = &out.glyphs[next.glyphs.clone()];
+        let first = if next.rtl { glyphs.last() } else { glyphs.first() };
+        let Some(item) = first.filter(|g| g.glyph == INLINE_BOX && g.cluster as usize == next.range.start) else {
+            continue;
+        };
+        let required = item.advance;
+        let line = &mut out.lines[i - 1];
         if line.inset == [0.0; 2] || line.height <= 0.0 {
             continue;
         }
@@ -997,6 +1009,9 @@ fn refine_insets(out: &mut Paragraph, bands: &[Band], align: TextAlign) {
                     break;
                 }
             }
+        }
+        if line.width + required <= width - inset[0] - inset[1] {
+            continue;
         }
         // Distribution expects the glyphs to start at the left edge before it shares out space.
         // Whole-line alignment below already moves them from line.x to their final positions.
