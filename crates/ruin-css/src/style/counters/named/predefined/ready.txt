@@ -1,0 +1,134 @@
+adlam	numeric	1			. 	𞥐 𞥑 𞥒 𞥓 𞥔 𞥕 𞥖 𞥗 𞥘 𞥙
+afar	alphabetic	1			፦	ሀ ለ ሐ መ ረ ሰ በ ተ ነ አ ከ ወ ዐ የ ደ ዸ ገ ጸ ፈ
+agaw	alphabetic	1			፦	ሀ ለ ሐ መ ረ ሰ ሸ ቀ ቐ በ ቨ ተ ቸ ነ ኘ ጀ ገ ጘ ጠ ጨ ጰ ጸ ፈ ፐ
+ancient-tamil	additive		1 9999		. 	9000 ௯௲ 8000 ௮௲ 7000 ௭௲ 6000 ௬௲ 5000 ௫௲ 4000 ௪௲ 3000 ௩௲ 2000 ௨௲ 1000 ௲ 900 ௯௱ 800 ௮௱ 700 ௭௱ 600 ௬௱ 500 ௫௱ 400 ௪௱ 300 ௩௱ 200 ௨௱ 100 ௱ 90 ௯௰ 80 ௮௰ 70 ௭௰ 60 ௬௰ 50 ௫௰ 40 ௪௰ 30 ௩௰ 20 ௨௰ 10 ௰ 9 ௯ 8 ௮ 7 ௭ 6 ௬ 5 ௫ 4 ௪ 3 ௩ 2 ௨ 1 ௧
+arabic-abjad	fixed	1			. 	ا ب ج د ه‍ و ز ح ط ي ك ل م ن س ع ف ص ق ر ش ت ث خ ذ ض ظ غ
+ari	alphabetic	1			፦	ሀ ለ መ ረ ሰ ሸ በ ቨ ተ ቸ ነ ጀ ገ ጨ ፀ ፐ
+balinese	numeric	1			. 	᭐ ᭑ ᭒ ᭓ ᭔ ᭕ ᭖ ᭗ ᭘ ᭙
+bamum	numeric	1			. 	ꛯ ꛦ ꛧ ꛨ ꛩ ꛪ ꛫ ꛬ ꛭ ꛮ
+bangla	alphabetic	1			) 	ক খ গ ঘ ঙ চ ছ জ ঝ ঞ ট ঠ ড ড় ঢ ঢ় ণ ত ৎ থ দ ধ ন প ফ ব ভ ম য য় র ল শ ষ স হ
+binary	numeric	1			. 	0 1
+blin	alphabetic	1			፦	ሀ ለ ሐ መ ሰ ሸ ረ ቀ ቐ በ ተ ነ ጀ ገ ጘ ጠ ጨ ፈ ቸ ኘ ጸ ጰ ፐ
+bodo	alphabetic	1			) 	क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह
+circled-decimal	fixed	0			 	⓪ ① ② ③ ④ ⑤ ⑥ ⑦ ⑧ ⑨ ⑩ ⑪ ⑫ ⑬ ⑭ ⑮ ⑯ ⑰ ⑱ ⑲ ⑳ ㉑ ㉒ ㉓ ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ ㉚ ㉛ ㉜ ㉝ ㉞ ㉟ ㊱ ㊲ ㊳ ㊴ ㊵ ㊶ ㊷ ㊸ ㊹ ㊺ ㊻ ㊼ ㊽ ㊾ ㊿
+circled-ideograph	fixed	1			 	㊀ ㊁ ㊂ ㊃ ㊄ ㊅ ㊆ ㊇ ㊈ ㊉
+circled-katakana	fixed	1			 	㋐ ㋑ ㋒ ㋓ ㋔ ㋕ ㋖ ㋗ ㋘ ㋙ ㋚ ㋛ ㋜ ㋝ ㋞ ㋟ ㋠ ㋡ ㋢ ㋣ ㋤ ㋥ ㋦ ㋧ ㋨ ㋩ ㋪ ㋫ ㋬ ㋭ ㋮ ㋯ ㋰ ㋱ ㋲ ㋳ ㋴ ㋵ ㋶ ㋷ ㋸ ㋹ ㋺ ㋻ ㋼ ㋽ ㋾
+circled-korean-consonant	fixed	1			 	㉠ ㉡ ㉢ ㉣ ㉤ ㉥ ㉦ ㉧ ㉨ ㉩ ㉪ ㉫ ㉬ ㉭
+circled-korean-syllable	fixed	1			 	㉮ ㉯ ㉰ ㉱ ㉲ ㉳ ㉴ ㉵ ㉶ ㉷ ㉸ ㉹ ㉺ ㉻
+circled-lower-latin	fixed	1			 	ⓐ ⓑ ⓒ ⓓ ⓔ ⓕ ⓖ ⓗ ⓘ ⓙ ⓚ ⓛ ⓜ ⓝ ⓞ ⓟ ⓠ ⓡ ⓢ ⓣ ⓤ ⓥ ⓦ ⓧ ⓨ ⓩ
+circled-upper-latin	fixed	1			 	Ⓐ Ⓑ Ⓒ Ⓓ Ⓔ Ⓕ Ⓖ Ⓗ Ⓘ Ⓙ Ⓚ Ⓛ Ⓜ Ⓝ Ⓞ Ⓟ Ⓠ Ⓡ Ⓢ Ⓣ Ⓤ Ⓥ Ⓦ Ⓧ Ⓨ Ⓩ
+cjk-stem-branch	cyclic	1			、	甲子 乙丑 丙寅 丁卯 戊辰 己巳 庚午 辛未 壬申 癸酉 甲戌 乙亥 丙子 丁丑 戊寅 己卯 庚辰 辛巳 壬午 癸未 甲申 乙酉 丙戌 丁亥 戊子 己丑 庚寅 辛卯 壬辰 癸巳 甲午 乙未 丙申 丁酉 戊戌 己亥 庚子 辛丑 壬寅 癸卯 甲辰 乙巳 丙午 丁未 戊申 己酉 庚戌 辛亥 壬子 癸丑 甲寅 乙卯 丙辰 丁巳 戊午 己未 庚申 辛酉 壬戌 癸亥
+cjk-tally-mark	additive				 	5 𝍶 4 𝍵 3 𝍴 2 𝍳 1 𝍲
+dizi	alphabetic	1			፦	ሀ ለ መ ረ ሰ ሸ ቀ በ ተ ቸ ነ ኘ ጀ ገ ጠ ጨ ጸ ፀ ፈ
+dogri	alphabetic	1			) 	क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह
+dotted-decimal	fixed	1			 	⒈ ⒉ ⒊ ⒋ ⒌ ⒍ ⒎ ⒏ ⒐ ⒑ ⒒ ⒓ ⒔ ⒕ ⒖ ⒗ ⒘ ⒙ ⒚ ⒛
+double-circled-decimal	fixed	1			 	⓵ ⓶ ⓷ ⓸ ⓹ ⓺ ⓻ ⓼ ⓽ ⓾
+ethiopic-halehame	alphabetic	1			፦	ሀ ለ ሐ መ ሠ ረ ሰ ቀ በ ተ ኀ ነ አ ከ ወ ዐ ዘ የ ደ ገ ጠ ጰ ጸ ፀ ፈ ፐ
+ethiopic-halehame-am	alphabetic	1			፦	ሀ ለ ሐ መ ሠ ረ ሰ ሸ ቀ በ ተ ቸ ኀ ነ ኘ አ ከ ኸ ወ ዐ ዘ ዠ የ ደ ጀ ገ ጠ ጨ ጰ ጸ ፀ ፈ ፐ
+ethiopic-halehame-ti-er	alphabetic	1			፦	ሀ ለ ሐ መ ረ ሰ ሸ ቀ ቐ በ ተ ቸ ነ ኘ አ ከ ኸ ወ ዐ ዘ ዠ የ ደ ጀ ገ ጠ ጨ ጰ ጸ ፈ ፐ
+ethiopic-halehame-ti-et	alphabetic	1			፦	ሀ ለ ሐ መ ሠ ረ ሰ ሸ ቀ ቐ በ ተ ቸ ኀ ነ ኘ አ ከ ኸ ወ ዐ ዘ ዠ የ ደ ጀ ገ ጠ ጨ ጰ ጸ ፀ ፈ ፐ
+filled-circled-decimal	fixed	1			 	❶ ❷ ❸ ❹ ❺ ❻ ❼ ❽ ❾ ❿ ⓫ ⓬ ⓭ ⓮ ⓯ ⓰ ⓱ ⓲ ⓳ ⓴
+fullwidth-decimal	numeric	1			．	０ １ ２ ３ ４ ５ ６ ７ ８ ９
+fullwidth-lower-alpha	alphabetic	1			．	ａ ｂ ｃ ｄ ｅ ｆ ｇ ｈ ｉ ｊ ｋ ｌ ｍ ｎ ｏ ｐ ｑ ｒ ｓ ｔ ｕ ｖ ｗ ｘ ｙ ｚ
+fullwidth-lower-roman	fixed	1			 	ⅰ ⅱ ⅲ ⅳ ⅴ ⅵ ⅶ ⅷ ⅸ ⅹ ⅺ ⅻ
+fullwidth-upper-alpha	alphabetic	1			．	Ａ Ｂ Ｃ Ｄ Ｅ Ｆ Ｇ Ｈ Ｉ Ｊ Ｋ Ｌ Ｍ Ｎ Ｏ Ｐ Ｑ Ｒ Ｓ Ｔ Ｕ Ｖ Ｗ Ｘ Ｙ Ｚ
+fullwidth-upper-roman	fixed	1			 	Ⅰ Ⅱ Ⅲ Ⅳ Ⅴ Ⅵ Ⅶ Ⅷ Ⅸ Ⅹ Ⅺ Ⅻ
+gedeo	alphabetic	1			፦	ሀ ለ መ ረ ሰ ሸ ቀ በ ተ ቸ ነ ጀ ገ ጠ ጨ ጰ ጸ ፈ ፐ
+greek-lower-ancient	additive		1 999		. 	900 ϡ 800 ω 700 ψ 600 χ 500 φ 400 υ 300 τ 200 σ 100 ρ 90 ϟ 80 π 70 ο 60 ξ 50 ν 40 μ 30 λ 20 κ 10 ι 9 θ 8 η 7 ζ 6 ϛ 5 ε 4 δ 3 γ 2 β 1 α
+greek-lower-modern	additive		1 999		. 	900 ϡ 800 ω 700 ψ 600 χ 500 φ 400 υ 300 τ 200 σ 100 ρ 90 ϟ 80 π 70 ο 60 ξ 50 ν 40 μ 30 λ 20 κ 10 ι 9 θ 8 η 7 ζ 6 στ 5 ε 4 δ 3 γ 2 β 1 α
+greek-upper-ancient	additive		1 999		. 	900 Ϡ 800 Ω 700 Ψ 600 Χ 500 Φ 400 Υ 300 Τ 200 Σ 100 Ρ 90 Ϟ 80 Π 70 Ο 60 Ξ 50 Ν 40 Μ 30 Λ 20 Κ 10 Ι 9 Θ 8 Η 7 Ζ 6 Ϛ 5 Ε 4 Δ 3 Γ 2 Β 1 Α
+greek-upper-modern	additive		1 999		. 	900 Ϡ 800 Ω 700 Ψ 600 Χ 500 Φ 400 Υ 300 Τ 200 Σ 100 Ρ 90 Ϟ 80 Π 70 Ο 60 Ξ 50 Ν 40 Μ 30 Λ 20 Κ 10 Ι 9 Θ 8 Η 7 Ζ 6 ΣΤ 5 Ε 4 Δ 3 Γ 2 Β 1 Α
+gujarati-alpha	alphabetic	1		( 	 ) 	ક ખ ગ ઘ ઙ ચ છ જ ઝ ઞ ટ ઠ ડ ઢ ણ ત થ દ ધ ન પ ફ બ ભ મ ય ર લ વ શ ષ સ હ ળ
+gumuz	alphabetic	1			፦	ሀ ሐ ለ ሐ መ ረ ሰ ሸ ቀ በ ቨ ተ ቸ ነ ኘ ገ ጨ ጰ ፀ ፐ
+hadiyya	alphabetic	1			፦	ሀ ለ መ ረ ሰ ሸ ቀ በ ተ ቸ ነ ጀ ገ ጠ ጨ ጰ ፈ ፐ
+hangul	alphabetic	1			. 	가 나 다 라 마 바 사 아 자 차 카 타 파 하
+hangul-consonant	alphabetic	1			. 	ㄱ ㄴ ㄷ ㄹ ㅁ ㅂ ㅅ ㅇ ㅈ ㅊ ㅋ ㅌ ㅍ ㅎ
+hanifi-rohingya	numeric	1			. 	𐴰 𐴱 𐴲 𐴳 𐴴 𐴵 𐴶 𐴷 𐴸 𐴹
+harari	alphabetic	1			፦	ሐ ለ መ ረ ሰ ሸ ቀ በ ተ ቸ ነ ኘ ጀ ገ ጠ ጨ ፈ
+hindi	alphabetic	1			. 	क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह
+javanese	numeric	1			. 	꧐ ꧑ ꧒ ꧓ ꧔ ꧕ ꧖ ꧗ ꧘ ꧙
+kaffa	alphabetic	1			፦	ሀ ለ ሐ መ ሠ ረ ሰ ሸ ቀ በ ተ ቸ ኀ ነ ጀ ገ ጠ ጨ ጰ ፈ ፐ
+kannada-alpha	alphabetic	1			) 	ಅ ಆ ಇ ಈ ಉ ಊ ಋ ಎ ಏ ಐ ಒ ಓ ಔ ಕ ಖ ಗ ಘ ಙ
+kashmiri	alphabetic	1			) 	ا آ ب پ ت ٹ ث ج چ ح خ د ڈ ذ ر ڑ ز ژ س ش ص ض ط ظ ع غ ف ق ک گ ل م ن ں و ہ ھ ء ی ے ۄ ؠ
+kayah-li	numeric	1			. 	꤁ ꤂ ꤃ ꤄ ꤅ ꤆ ꤇ ꤈ ꤉ ꤀
+kebena	alphabetic	1			፦	ሀ ለ መ ረ ሰ ሸ ቀ በ ተ ቸ ነ ጀ ገ ጠ ጨ ጰ ፈ ፐ
+kembata	alphabetic	1			፦	ሀ ለ መ ረ ሰ ሸ ቀ በ ቨ ተ ቸ ነ ጀ ገ ጠ ጨ ጰ ፈ
+khmer-consonant	alphabetic	1			. 	ក ខ គ ឃ ង ច ឆ ជ ឈ ញ ដ ឋ ឌ ឍ ណ ត ថ ទ ធ ន ប ផ ព ភ ម យ រ ល វ ស ហ ឡ អ
+konkani	alphabetic	1			) 	क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह ळ
+konso	alphabetic	1			፦	ሀ ለ መ ረ ሰ ሸ ቀ በ ተ ቸ ነ ኘ ጀ ፈ ፐ
+korean-consonant	alphabetic	1			. 	ㄱ ㄴ ㄷ ㄹ ㅁ ㅂ ㅅ ㅇ ㅈ ㅊ ㅋ ㅌ ㅍ ㅎ
+korean-syllable	alphabetic	1			. 	가 나 다 라 마 바 사 아 자 차 카 타 파 하
+kunama	alphabetic	1			፦	ሀ ለ መ ረ ሰ ሸ በ ተ ቸ ነ ኘ ጀ ገ
+lanna-hora	numeric	1			. 	᪀ ᪁ ᪂ ᪃ ᪄ ᪅ ᪆ ᪇ ᪈ ᪉
+lanna-tham	numeric	1			. 	᪐ ᪑ ᪒ ᪓ ᪔ ᪕ ᪖ ᪗ ᪘ ᪙
+lepcha	numeric	1			. 	᱀ ᱁ ᱂ ᱃ ᱄ ᱅ ᱆ ᱇ ᱈ ᱉
+limbu	numeric	1			. 	᥆ ᥇ ᥈ ᥉ ᥊ ᥋ ᥌ ᥍ ᥎ ᥏
+lower-alpha-symbolic	symbolic	1			. 	a b c d e f g h i j k l m n o p q r s t u v w x y z
+lower-belorussian	alphabetic	1			) 	а б в г д е ё ж з і й к л м н о п р с т у ў ф х ц ч ш ы ь э ю я
+lower-bulgarian	alphabetic	1			) 	а б в г д е ж з и й к л м н о п р с т у ф х ц ч ш щ ъ ь ю я
+lower-hexadecimal	numeric	1			. 	0 1 2 3 4 5 6 7 8 9 a b c d e f
+lower-macedonian	alphabetic	1			) 	а б в г д ѓ е ж з ѕ и ј к л љ м н њ о п р с т ќ у ф х ц ч џ ш
+lower-oromo-qubee	alphabetic	1			. 	a aa b c d e ee f g h i ii j k l m n o oo p q r s t u uu v w x y z ch dh kh ny ph sh
+lower-russian	alphabetic	1			) 	а б в г д е ж з и к л м н о п р с т у ф х ц ч ш щ э ю я
+lower-russian-full	alphabetic	1			) 	а б в г д е ё ж з и й к л м н о п р с т у ф х ц ч ш щ ъ ы ь э ю я
+lower-serbian	alphabetic	1			) 	а б в г д ђ е ж з и ј к л љ м н њ о п р с т ћ у ф х ц ч џ ш
+lower-ukrainian	alphabetic	1			) 	а б в г д е є ж з и і к л м н о п р с т у ф х ц ч ш ю я
+lower-ukrainian-full	alphabetic	1			) 	а б в г ґ д е є ж з и і ї й к л м н о п р с т у ф х ц ч ш щ ь ю я
+maghrebi-abjad	fixed	1			. 	ا ب ج د ه‍ و ز ح ط ي ك ل م ن ض ع ف ص ق ر س ت ث خ ذ ظ غ ش
+maithili	alphabetic	1			) 	क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह
+malayalam-alpha	alphabetic	1		(	) 	ക ൿ ഖ ഗ ഘ ങ ച ഛ ജ ഝ ഞ ട ഠ ഡ ഢ ണ ൺ ത ഥ ദ ധ ന ൻ പ ഫ ബ ഭ മ യ ര ർ ല ൽ വ ശ ഷ സ ഹ ള ൾ ഴ റ
+manipuri	alphabetic	1			. 	ꯀ ꯁ ꯂ ꯃ ꯄ ꯅ ꯆ ꯇ ꯈ ꯉ ꯊ ꯋ ꯌ ꯍ ꯎ ꯏ ꯐ ꯑ ꯒ ꯓ ꯔ ꯕ ꯖ ꯗ ꯘ ꯙ ꯚ
+marathi	alphabetic	1			) 	क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह ळ
+meen	alphabetic	1			፦	ሀ ለ መ ረ ሰ ሸ ቀ በ ተ ቸ ኀ ነ ኘ ጀ ገ ጠ ጨ ጰ ፐ ፀ
+meetei	numeric	1			) 	꯰ ꯱ ꯲ ꯳ ꯴ ꯵ ꯶ ꯷ ꯸ ꯹
+mro	numeric	1			. 	𖩠 𖩡 𖩢 𖩣 𖩤 𖩥 𖩦 𖩧 𖩨 𖩩
+nag-mundari	numeric	1			. 	𞓰 𞓱 𞓲 𞓳 𞓴 𞓵 𞓶 𞓷 𞓸 𞓹
+new-base-60	numeric	1			. 	0 1 2 3 4 5 6 7 8 9 A B C D E F G H J K L M N P Q R S T U V W X Y Z _ a b c d e f g h i j k m n o p q r s t u v w x y z
+newa	numeric	1			. 	𑑐 𑑑 𑑒 𑑓 𑑔 𑑕 𑑖 𑑗 𑑘 𑑙
+nko-cardinal	numeric	1			 - 	߁ ߂ ߃ ߄ ߅ ߆ ߇ ߈ ߉ ߀
+octal	numeric	1			. 	0 1 2 3 4 5 6 7
+odia	alphabetic	1		(	) 	କ ଖ ଗ ଘ ଙ ଚ ଛ ଜ ଝ ଞ ଟ ଠ ଡ ଡ଼ ଢ ଢ଼ ଣ ତ ଥ ଦ ଧ ନ ପ ଫ ବ ଭ ମ ଯ ୟ ର ଲ ଳ ୱ ଶ ଷ ସ ହ
+ol-chiki	numeric	1			. 	᱐ ᱑ ᱒ ᱓ ᱔ ᱕ ᱖ ᱗ ᱘ ᱙
+oromo	alphabetic	1			፦	ሀ ለ መ ረ ሰ ሸ ቀ በ ተ ቸ ነ ኘ አ ከ ወ የ ደ ዸ ጀ ገ ጠ ጨ ጰ ጸ ፈ
+parenthesized-decimal	fixed	1			 	⑴ ⑵ ⑶ ⑷ ⑸ ⑹ ⑺ ⑻ ⑼ ⑽ ⑾ ⑿ ⒀ ⒁ ⒂ ⒃ ⒄ ⒅ ⒆ ⒇
+parenthesized-hangul-consonant	fixed	1			 	㈀ ㈁ ㈂ ㈃ ㈄ ㈅ ㈆ ㈇ ㈈ ㈉ ㈊ ㈋ ㈌ ㈍
+parenthesized-hangul-syllable	fixed	1			 	㈎ ㈏ ㈐ ㈑ ㈒ ㈓ ㈔ ㈕ ㈖ ㈗ ㈘ ㈙ ㈚
+parenthesized-ideograph	fixed	1			 	㈠ ㈡ ㈢ ㈣ ㈤ ㈥ ㈦ ㈧ ㈨ ㈩
+parenthesized-lower-latin	fixed	1			 	⒜ ⒝ ⒞ ⒟ ⒠ ⒡ ⒢ ⒣ ⒤ ⒥ ⒦ ⒧ ⒨ ⒩ ⒪ ⒫ ⒬ ⒭ ⒮ ⒯ ⒰ ⒱ ⒲ ⒳ ⒴ ⒵
+persian-abjad	fixed	1			. 	ا ب ج د ه‍ و ز ح ط ی ک ل م ن س ع ف ص ق ر ش ت ث خ ذ ض ظ غ
+persian-alphabetic	fixed	1			. 	ا ب پ ت ث ج چ ح خ د ذ ر ز ژ س ش ص ض ط ظ ع غ ف ق ک گ ل م ن و ه‍ ی
+punjabi	alphabetic	1			) 	ੳ ਅ ੲ ਸ ਹ ਕ ਖ ਗ ਘ ਙ ਚ ਛ ਜ ਝ ਞ ਟ ਠ ਡ ਢ ਣ ਤ ਥ ਦ ਧ ਨ ਪ ਫ ਬ ਭ ਮ ਯ ਰ ਲ ਵ ੜ
+saho	alphabetic	1			፦	ሀ ለ ሐ መ ረ ሰ ቀ በ ተ ነ ገ ጠ ጨ ጰ ጸ ፈ
+sanskrit	alphabetic	1			) 	क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह
+santali	alphabetic	1		(	) 	ᱚ ᱛ ᱜ ᱝ ᱞ ᱟ ᱠ ᱡ ᱢ ᱣ ᱤ ᱥ ᱦ ᱧ ᱨ ᱩ ᱪ ᱫ ᱬ ᱭ ᱮ ᱯ ᱰ ᱱ ᱲ ᱳ ᱴ ᱵ ᱶ ᱷ
+shan	numeric	1		(	) 	႐ ႑ ႒ ႓ ႔ ႕ ႖ ႗ ႘ ႙
+sidama	alphabetic	1			፦	ሀ ለ መ ረ ሰ ሸ ቀ በ ተ ቸ ነ ኘ አ ከ ወ የ ደ ዸ ጀ ገ ጠ ጨ ጰ ጸ ፈ
+silti	alphabetic	1			፦	ሀ ለ መ ረ ሰ ሸ ቀ በ ተ ቸ ነ ኘ ጀ ገ ጠ ጨ ጰ ፈ
+simple-lower-roman	additive		1 4999		. 	1000 m 500 d 100 c 50 l 10 x 5 v 1 i
+simple-upper-roman	additive		1 4999		. 	1000 M 500 D 100 C 50 L 10 X 5 V 1 I
+sindhi	alphabetic	1			) 	क ख ख़ ग ॻ ग़ घ ङ च छ ज ॼ ज़ झ ञ ट ठ ड ॾ ड़ ढ ढ़ ण त थ द ध न प फ फ़ ब ॿ भ म य र ल व श ष स ह
+sundanese	numeric	1			. 	᮰ ᮱ ᮲ ᮳ ᮴ ᮵ ᮶ ᮷ ᮸ ᮹
+super-decimal	numeric	1			. 	⁰ ¹ ² ³ ⁴ ⁵ ⁶ ⁷ ⁸ ⁹
+tai-lue	numeric	1			. 	᧐ ᧑ ᧒ ᧓ ᧔ ᧕ ᧖ ᧗ ᧘ ᧙
+tally-mark	additive				 	5 𝍸 1 𝍷
+telugu-alpha	alphabetic	1			) 	క ఖ గ ఘ ఙ చ ౘ ఛ జ ఝ ఞ ట ఠ డ ఢ ణ త థ ద ధ న ప ఫ బ భ మ య ర ఱ ల ళ ఴ వ శ ష స హ
+thai-alpha	alphabetic	1			. 	ก ข ค ง จ ฉ ช ซ ฌ ญ ฎ ฏ ฐ ฑ ฒ ณ ด ต ถ ท ธ น บ ป ผ ฝ พ ฟ ภ ม ย ร ล ว ศ ษ ส ห ฬ อ ฮ
+tigre	alphabetic	1			፦	ሀ ለ ሐ መ ረ ሰ ሸ ቀ በ ተ ቸ ነ አ ከ ወ ዐ ዘ የ ደ ጀ ገ ጠ ጨ ጰ ጸ ፈ ፐ
+upper-alpha-symbolic	symbolic	1			. 	A B C D E F G H I J K L M N O P Q R S T U V W X Y Z
+upper-belorussian	alphabetic	1			. 	А Б В Г Д Е Ё Ж З І Й К Л М Н О П Р С Т У Ў Ф Х Ц Ч Ш Ы Ь Э Ю Я
+upper-bulgarian	alphabetic	1			. 	А Б В Г Д Е Ж З И Й К Л М Н О П Р С Т У Ф Х Ц Ч Ш Щ Ъ Ь Ю Я
+upper-hexadecimal	numeric	1			. 	0 1 2 3 4 5 6 7 8 9 A B C D E F
+upper-macedonian	alphabetic	1			. 	А Б В Г Д Ѓ Е Ж З Ѕ И Ј К Л Љ М Н Њ О П Р С Т Ќ У Ф Х Ц Ч Џ Ш
+upper-oromo-qubee	alphabetic	1			. 	A AA B C D E EE F G H I II J K L M N O OO P Q R S T U UU V W X Y Z CH DH KH NY PH SH
+upper-russian	alphabetic	1			. 	А Б В Г Д Е Ж З И К Л М Н О П Р С Т У Ф Х Ц Ч Ш Щ Э Ю Я
+upper-russian-full	alphabetic	1			. 	А Б В Г Д Е Ё Ж З И Й К Л М Н О П Р С Т У Ф Х Ц Ч Ш Щ Ъ Ы Ь Э Ю Я
+upper-serbian	alphabetic	1			. 	А Б В Г Д Ђ Е Ж З И Ј К Л Љ М Н Њ О П Р С Т Ћ У Ф Х Ц Ч Џ Ш
+upper-ukrainian	alphabetic	1			. 	А Б В Г Д Е Є Ж З И І К Л М Н О П Р С Т У Ф Х Ц Ч Ш Ю Я
+upper-ukrainian-full	alphabetic	1			. 	А Б В Г Ґ Д Е Є Ж З И І Ї Й К Л М Н О П Р С Т У Ф Х Ц Ч Ш Щ Ь Ю Я
+urdu	numeric	1			۔ 	۰ ۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹
+urdu-abjad	fixed	1			. 	ا ب ج د ہ و ز ح ط ی ک ل م ن س ع ف ص ق ر ش ت ث خ ذ ض ظ غ
+urdu-alphabetic	fixed	1			. 	ا ب پ ت ٹ ث ج چ ح خ د ڈ ذ ر ڑ ز ژ س ش ص ض ط ظ ع غ ف ق ک گ ل م ن ں و ہ ھ ء ی
+warang-citi	numeric	1			. 	𑣠 𑣡 𑣢 𑣣 𑣤 𑣥 𑣦 𑣧 𑣨 𑣩
+wolaita	alphabetic	1			፦	ሀ ለ መ ረ ሰ ሸ ቀ በ ተ ቸ ነ ኘ ሰ ገ ጠ ጨ ጰ ጸ ፀ ፈ ፐ
+yemsa	alphabetic	1			፦	ሀ ለ መ ረ ሰ ሸ ቀ በ ቨ ተ ቸ ነ ኘ ጀ ገ ጘ ጠ ጨ ጰ ፈ ፐ
+zhuyin	alphabetic	1			、	ㄅ ㄆ ㄇ ㄈ ㄉ ㄊ ㄋ ㄌ ㄍ ㄎ ㄏ ㄐ ㄑ ㄒ ㄓ ㄔ ㄕ ㄖ ㄗ ㄘ ㄙ ㄚ ㄛ ㄜ ㄝ ㄞ ㄟ ㄠ ㄡ ㄢ ㄣ ㄤ ㄥ ㄦ ㄧ ㄨ ㄩ

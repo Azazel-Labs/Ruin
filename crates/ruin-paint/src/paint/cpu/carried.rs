@@ -5,6 +5,7 @@
 use super::viewport::{Size, reach_past};
 use super::*;
 use crate::paint::filter::{FilterStep, filter_room, filter_scale, scaled_filter_reach};
+use ruin_css::sort::Sort as _;
 
 /// A filter drawn this way: its command, and which of its steps are the shadows that are far off.
 pub(crate) type Carried = (usize, Vec<usize>);
@@ -52,7 +53,7 @@ fn furthest(steps: &[FilterStep], scale: f32) -> Vec<(usize, f32)> {
         })
         .filter(|f| f.1 >= 1.0)
         .collect();
-    far.sort_by(|a, b| b.1.total_cmp(&a.1));
+    far.order_by(|a, b| b.1.total_cmp(&a.1));
     far
 }
 
