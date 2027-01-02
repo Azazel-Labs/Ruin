@@ -404,3 +404,32 @@ fn any_change_meanwhile_is_drawn_as_afresh() {
     assert!(doc.leaving.is_empty() && doc.media.leaving.is_empty());
     assert!(std::env::var_os("SEED").is_some() || most > 1, "{most}");
 }
+
+/// A component's own element says nothing, and the one that it draws does, however many components that's in.
+#[test]
+fn a_component_leaves_as_the_one_element_in_it_does() {
+    let t = "<div class='t' id='a'>one</div>";
+    for (body, goes) in [
+        (format!("<item-card id='x'>\n{t} </item-card>"), 1),
+        (format!("<item-card id='x'><a-card>{t}</a-card></item-card>"), 1),
+        (format!("<item-card id='x'>{t}<b>more</b></item-card>"), 0),
+        (format!("<item-card id='x'>more {t}</item-card>"), 0),
+        (format!("<div id='x'>{t}</div>"), 0),
+    ] {
+        let mut doc = page(FADE, &format!("<div style='height:200px'><p>above</p>{body}</div>"));
+        step(&mut doc, |_| {});
+        let was = doc.drawn_rect(doc.element_by_id("a").unwrap()).unwrap();
+        let before = image(&mut doc);
+        remove(&mut doc, "x");
+        let all = leaving(&doc);
+        assert_eq!(all.len(), goes, "{body}");
+        if let [(at, shown)] = all[..] {
+            assert_eq!((at, shown), (was, 1.0), "{body}");
+            assert!(image(&mut doc) == before, "{body}");
+            step(&mut doc, |d| d.set_time(0.5));
+            assert_eq!(leaving(&doc)[0].1, 0.5, "{body}");
+            step(&mut doc, |d| d.set_time(1.0));
+            assert!(leaving(&doc).is_empty() && !doc.is_animating(), "{body}");
+        }
+    }
+}

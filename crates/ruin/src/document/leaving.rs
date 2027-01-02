@@ -36,6 +36,8 @@ pub(crate) struct Leaving {
 
 /// What an element about to be taken out leaves behind.
 pub(crate) struct Leaves {
+    /// The element that's drawn: the one that's taken out, or a component's only one.
+    of: NodeId,
     holder: NodeId,
     picture: Snapshot,
     style: ComputedStyle,
@@ -47,7 +49,41 @@ pub(crate) struct Leaves {
 impl Document {
     /// What `node`, still in the page, leaves behind as it's taken out: `None` when it goes at once, as it does without
     /// a rule in `@-ruin-exit-style` for it, a transition or animation to go by, or a box that's drawn.
+    ///
+    /// A component's own element, `<item-card>`, mostly says nothing about how it leaves, and the one element that the
+    /// component draws does: then it's that one that leaves.
     pub(crate) fn leaves(&mut self, node: NodeId) -> Option<Leaves> {
+        if !self.index.as_ref().is_some_and(|index| index.exits()) {
+            return None;
+        }
+        let mut of = node;
+        loop {
+            if let Some(leaves) = self.leaves_as(of, node) {
+                return Some(leaves);
+            }
+            of = self.drawn_by_component(of)?;
+        }
+    }
+
+    /// The only thing in a component's own element, when that's an element.
+    fn drawn_by_component(&self, node: NodeId) -> Option<NodeId> {
+        if !self.tag_name(node)?.contains('-') {
+            return None;
+        }
+        let mut only = None;
+        for child in self.tree.children(node) {
+            match &self.tree.node(child).kind {
+                NodeKind::Element(_) if only.is_none() => only = Some(child),
+                NodeKind::Element(_) => return None,
+                NodeKind::Text(text) if !text.trim().is_empty() => return None,
+                _ => {}
+            }
+        }
+        only
+    }
+
+    /// What's left of `node` when `removed`, it or something around it, is taken out.
+    fn leaves_as(&mut self, node: NodeId, removed: NodeId) -> Option<Leaves> {
         let element = self.tree.element(node)?;
         if !self.index.as_ref().is_some_and(|index| index.may_exit(element)) {
             return None;
@@ -60,7 +96,7 @@ impl Document {
         let was = frame.styles.get(node)?.clone();
         let holder = self
             .tree
-            .ancestors(node)
+            .ancestors(removed)
             .find_map(|a| Some((a, frame.layout.box_of(a)?.clone())));
         let exit = crate::style::exit_style(
             CascadeInput {
@@ -176,6 +212,7 @@ impl Document {
         from.filter = was.filter;
         from.clip_path = was.clip_path;
         Some(Leaves {
+            of: node,
             holder,
             picture,
             style,
@@ -192,9 +229,10 @@ impl Document {
             .any(|a| frame.styles.get(a).is_some_and(crate::style::computed::holds_fixed))
     }
 
-    /// Shows what `node`, just taken out, left behind.
-    pub(crate) fn send_off(&mut self, node: NodeId, leaves: Leaves) {
+    /// Shows what an element, just taken out, left behind.
+    pub(crate) fn send_off(&mut self, leaves: Leaves) {
         let Leaves {
+            of,
             holder,
             picture,
             style,
@@ -212,7 +250,7 @@ impl Document {
         self.splices.parent(holder);
         if goes_on {
             for t in &mut self.media.tracks {
-                if t.node == node && (OWN.contains(&t.property) || t.property == Animatable::Place) {
+                if t.node == of && (OWN.contains(&t.property) || t.property == Animatable::Place) {
                     t.node = shows;
                 }
             }

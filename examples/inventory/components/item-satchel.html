@@ -12,6 +12,14 @@
     }
     input:hover, input:focus { border-color: var(--line); background: var(--well) }
     ul { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none }
+    /* What's added pops in, what's sold or filtered out shrinks away, and the others slide to their new places. */
+    @media (prefers-reduced-motion: no-preference) {
+      li {
+        transition: opacity 0.2s, transform 0.2s, -ruin-move 0.25s ease;
+        @starting-style { opacity: 0; transform: scale(0.8) }
+        @-ruin-exit-style { opacity: 0; transform: scale(0.8) }
+      }
+    }
   </style>
   <div>
     <input value="{{called}}" aria-label="The bag's name">

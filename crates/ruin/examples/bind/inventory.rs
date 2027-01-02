@@ -229,6 +229,10 @@ mod tests {
                 .document_mut()
                 .load_images(Path::new(PAGE).parent().expect("a folder"));
             self.page.settle();
+            // What moves is where it goes to by the next press.
+            let doc = self.page.document_mut();
+            doc.set_time(doc.time() + 1.0);
+            self.page.settle();
         }
 
         fn press(&mut self, button: &str) {
@@ -246,6 +250,21 @@ mod tests {
         fn shows(&self, text: &str) -> bool {
             self.page.snapshot().contains(text)
         }
+    }
+
+    /// What's sold shrinks away while the others slide into its place.
+    #[test]
+    fn the_satchel_moves_when_something_is_sold() {
+        let mut open = Open::new();
+        assert!(!open.page.document().is_animating());
+        open.hero.items.remove(2);
+        open.binds.flush(open.page.document_mut(), &open.hero);
+        open.page.settle();
+        assert!(open.page.document().is_animating());
+        let t = open.page.document().time();
+        open.page.document_mut().set_time(t + 1.0);
+        open.page.settle();
+        assert!(!open.page.document().is_animating());
     }
 
     #[test]

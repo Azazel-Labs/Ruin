@@ -675,6 +675,34 @@ middle of:
   [`ElementRef::row("shop", "potion")`](guide.md#an-element-by-its-name) is the row of that item, wherever it is now.
 - Leave it out for a list that only grows at its end or has nothing to keep. A key costs a little for each record when the list changes.
 
+### Animating what comes, goes and moves
+
+What `{{if}}` and `{{for}}` add, take away and move is animated with plain CSS, as anything else on a page:
+
+```html
+<style>
+  li {
+    transition: opacity 0.2s, transform 0.2s, -ruin-move 0.25s ease;
+    @starting-style { opacity: 0; transform: scale(0.8) }
+    @-ruin-exit-style { opacity: 0; transform: scale(0.8) }
+  }
+</style>
+<ul>{{for item in bag key item.id}}<li>{{item.name}}</li>{{/for}}</ul>
+```
+
+- **`@starting-style` is what a new one comes in from,** also when the page opens.
+- **`@-ruin-exit-style` is what one that's gone goes to.** It's out of the page at once, and what fades is a picture of it that takes no
+  room or input.
+- **`-ruin-move` slides the others** to their new places, and a row to its own when the list is sorted. Give the list a key: without one,
+  the rows stay where they are, so only the last ones come and go.
+- **A component does it too,** by rules for its own element (`item-card { … }`) or, where it's made of one element, for that.
+- **What holds it goes as one:** when the whole list goes, its rows don't each leave. Give the list an `@-ruin-exit-style` for that.
+
+The satchel of the [inventory](../examples/inventory/components/item-satchel.html) does all three, and leaves them out for someone who asked for less
+motion (`@media (prefers-reduced-motion: no-preference)`). [More on each of them](view-transitions.md).
+
+### What a handler is given
+
 **`item` is always the item itself, in its own type.** `pick(item)` in a list of numbers gives the number, and in a list of your
 structs the struct: your own object in C# and Python, a clone in Rust, and in C the list's name and the row. For its row, name
 that, `{{for item, row in items}}`: `buy(row)` gives the number.

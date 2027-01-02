@@ -461,7 +461,7 @@ impl Document {
             }
         }
         if let Some(leaves) = leaves {
-            self.send_off(node, leaves);
+            self.send_off(leaves);
         }
         self.prune_stylesheets();
         self.media_changed(svgs, lotties);

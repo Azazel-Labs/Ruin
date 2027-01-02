@@ -598,6 +598,7 @@ fn a_select_takes_its_options_from_a_list() {
     assert_eq!(doc.value(select), Some("blue"));
 }
 
+mod animate;
 mod blocks;
 mod braces;
 mod calls;

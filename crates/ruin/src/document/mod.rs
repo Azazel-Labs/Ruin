@@ -441,7 +441,7 @@ pub struct Document {
     /// The view transition that's starting or running: see [`Document::start_view_transition`].
     view_transition: Option<view_transition::View>,
     /// What was taken out of the page and is on its way out, as `@-ruin-exit-style` has it.
-    leaving: Vec<leaving::Leaving>,
+    pub(crate) leaving: Vec<leaving::Leaving>,
     /// When something outside the page's styles changes next, on the clock's time ([`Document::wake_at`]).
     wake: f64,
     /// The keyframe animations' state between updates.

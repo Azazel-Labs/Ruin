@@ -298,6 +298,11 @@ impl RuleIndex {
         self.scroll_queries
     }
 
+    /// Whether any rule in effect is in `@-ruin-exit-style`.
+    pub fn exits(&self) -> bool {
+        self.exits_any || !self.exit_keys.is_empty()
+    }
+
     /// Whether a rule in effect in `@-ruin-exit-style` may be for `element`, by its tag, id, classes and attributes:
     /// told for each element that's taken out, which mostly have none.
     pub fn may_exit(&self, element: &crate::dom::Element) -> bool {

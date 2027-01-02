@@ -111,7 +111,8 @@ It starts from the opacity, transform, filter and clip path the element was seen
 
 Choices made:
 
-- **Only what's removed leaves,** not each thing in it that has an `@-ruin-exit-style`: a dialog goes as one.
+- **Only what's removed leaves,** not each thing in it that has an `@-ruin-exit-style`: a dialog goes as one. A component's own
+  element, `<item-card>`, is the exception: when it has no way to go itself and holds one element and no text, it goes as that does.
 - **It needs a way to go:** a transition of one of the four properties, or an `animation` in the `@-ruin-exit-style` itself. Without, it's gone at
   once. An animation without an end is no reason to stay, so nothing stays forever.
 - **It takes no input,** and has no events: whoever had listened to it is told it's removed, as before.

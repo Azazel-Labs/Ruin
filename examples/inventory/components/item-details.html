@@ -1,7 +1,10 @@
 <!-- What an item is, and what can be done with it. -->
 <template name="item-details">
   <style>
-    item-details { display: block }
+    item-details { display: block; transition: opacity 0.2s, transform 0.2s }
+    @media (prefers-reduced-motion: no-preference) {
+      @starting-style { item-details { opacity: 0; transform: translateY(8px) } }
+    }
     img { display: block; width: 104px; height: 104px; margin: 4px auto 14px }
     h2 { margin: 0 0 6px; font-size: 19px; color: var(--gold) }
     p { margin: 0 }
