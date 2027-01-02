@@ -38,6 +38,8 @@ mod children_splice;
 mod classes;
 mod clip_boxes;
 mod clip_path_animation;
+#[cfg(feature = "code-editor")]
+mod code_editor;
 mod code_made;
 mod containers;
 mod containment;

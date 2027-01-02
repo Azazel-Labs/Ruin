@@ -33,7 +33,7 @@ pub(super) fn empty_left(frame: &Frame, inner: NodeId) -> f32 {
 /// One line of a text box: where its bytes start, and its top, height and left (where a caret at its start
 /// goes), in pixels from the box's padding edge.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Row {
+pub(crate) struct Row {
     pub start: usize,
     pub top: f32,
     pub height: f32,
@@ -41,7 +41,7 @@ pub(super) struct Row {
 }
 
 /// A text box's lines, with the empty one after a final line break.
-pub(super) struct Rows<'a> {
+pub(crate) struct Rows<'a> {
     /// The paragraph, when the box has text.
     text: Option<&'a TextLayout>,
     /// The text laid out (empty without a paragraph).
@@ -282,14 +282,14 @@ fn extent(letters: &[Letter], empty: f32) -> [f32; 2] {
 /// Part of a selection, or an underline: pieces of a line, from the left (one, but in text of both directions), and
 /// its top and height.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Stretch {
+pub(crate) struct Stretch {
     pub pieces: Vec<[f32; 2]>,
     pub top: f32,
     pub height: f32,
 }
 
 /// How wide a box over `pieces` is, as CSS, showing only them: it's clipped to them when there are several.
-pub(super) fn over(pieces: &[[f32; 2]]) -> (f32, String) {
+pub(crate) fn over(pieces: &[[f32; 2]]) -> (f32, String) {
     use std::fmt::Write;
     let (Some(first), Some(last)) = (pieces.first(), pieces.last()) else {
         return (0.0, "width: 0px".into());

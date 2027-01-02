@@ -62,6 +62,8 @@ impl Document {
         self.next_frame_drops();
         self.sync_selects();
         self.sync_areas();
+        #[cfg(feature = "code-editor")]
+        self.sync_code(viewport);
         self.sync_touch_tools();
         self.sync_scene_hover();
         self.sync_scenes();
@@ -90,6 +92,10 @@ impl Document {
         let pointed = self.point_kept_pointers() | self.point_resting_pointers(&damage);
         if self.sync_deferred_focus() | self.sync_navigation_focus() | pointed {
             damage = self.joined(damage, Self::update_pass, viewport);
+        }
+        #[cfg(feature = "code-editor")]
+        if self.has_code_editors() {
+            damage = self.settle_code(damage, viewport);
         }
         // Carets and on-screen keyboards go where the text and fields were laid out, an open select's list
         // under it, and labels pinned in 3D views where their points are seen: translates, painted by a second pass with nothing to restyle or lay out but a selection's

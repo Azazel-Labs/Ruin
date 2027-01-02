@@ -292,6 +292,11 @@ path = "examples/document/commands.rs"
 required-features = ["widgets"]
 
 [[example]]
+name = "code_editor"
+path = "examples/document/code_editor.rs"
+required-features = ["window", "code-editor"]
+
+[[example]]
 name = "document_long_page"
 path = "examples/document/long_page.rs"
 

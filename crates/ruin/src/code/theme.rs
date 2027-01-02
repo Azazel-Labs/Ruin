@@ -145,6 +145,11 @@ impl Base {
         let all = match name {
             "editor.foreground" => ["#bbbbbb", "#333333", "#ffffff", "#292929"],
             "editor.background" => ["#1e1e1e", "#ffffff", "#000000", "#ffffff"],
+            "editor.lineHighlightBorder" => ["#282828", "#eeeeee", "#f38518", "#0f4a85"],
+            "editor.selectionBackground" => ["#264f78", "#add6ff", "#f3f518", "#0f4a85"],
+            "editorCursor.foreground" => ["#aeafad", "#000000", "#ffffff", "#0f4a85"],
+            "editorLineNumber.foreground" => ["#858585", "#237893", "#ffffff", "#292929"],
+            "editorLineNumber.activeForeground" => ["#c6c6c6", "#0b216f", "#f38518", "#0f4a85"],
             _ => return None,
         };
         read_color(all[self as usize])
@@ -234,7 +239,33 @@ impl Theme {
     /// One of the editor's own colors by VS Code's name for it, such as `editor.background`: the theme's, or else what
     /// VS Code has for its base.
     pub fn color(&self, name: &str) -> Option<[u8; 4]> {
-        self.colors.get(name).copied().or_else(|| self.base.color(name))
+        let own = || self.colors.get(name).copied();
+        match name {
+            // Where these aren't given they're others that may be.
+            "editorGutter.background" => own().or_else(|| self.color("editor.background")),
+            "editor.inactiveSelectionBackground" => own().or_else(|| {
+                let [r, g, b, a] = self.color("editor.selectionBackground")?;
+                let part = if self.base == Base::DarkContrast { 0.7 } else { 0.5 };
+                Some([r, g, b, (f32::from(a) * part).round() as u8])
+            }),
+            _ => own().or_else(|| self.base.color(name)),
+        }
+    }
+
+    /// Every color it has for a piece of code, each once.
+    pub(crate) fn token_colors(&self) -> Vec<[u8; 4]> {
+        fn of(rules: &Rules, all: &mut Vec<[u8; 4]>) {
+            all.extend(rules.any.color);
+            all.extend(rules.within.iter().filter_map(|w| w.sets.color));
+            for kind in rules.kinds.values() {
+                of(kind, all);
+            }
+        }
+        let mut all = Vec::from_iter(self.plain.color);
+        of(&self.rules, &mut all);
+        all.sort_unstable();
+        all.dedup();
+        all
     }
 
     /// How a piece that `highlighter` found looks.

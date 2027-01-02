@@ -120,6 +120,8 @@ pub use capture::{CapturedDeclaration, CapturedDetail, CapturedElement, NO_ELEME
 pub(crate) mod characters;
 mod classes;
 mod clock;
+#[cfg(feature = "code-editor")]
+mod code_editor;
 mod code_made;
 pub mod commands;
 mod component_files;
@@ -418,6 +420,8 @@ pub struct Document {
     fields: field::Fields,
     /// The checkboxes, radio buttons and sliders.
     controls: controls::Controls,
+    #[cfg(feature = "code-editor")]
+    code: code_editor::CodeEditors,
     /// The elements the app defined ([`Document::define_element`]).
     definitions: define::Definitions,
     selects: dropdown::Selects,

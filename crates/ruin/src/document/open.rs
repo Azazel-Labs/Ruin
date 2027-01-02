@@ -76,9 +76,15 @@ impl Document {
         let read_svg = atoms.svg().is_some_and(|tag| markup.read_tag(tag));
         let read_img = atoms.get("img").is_some_and(|tag| markup.read_tag(tag));
         // The style sheet names these, so their atoms are always there: a page searches for them only with one.
-        let read_fields = ["input", "select", "textarea"]
-            .iter()
-            .any(|name| atoms.get(name).is_some_and(|tag| markup.read_tag(tag)));
+        let read_fields = [
+            "input",
+            "select",
+            "textarea",
+            #[cfg(feature = "code-editor")]
+            "code-editor",
+        ]
+        .iter()
+        .any(|name| atoms.get(name).is_some_and(|tag| markup.read_tag(tag)));
         let has = |name: &str| atoms.get(name).is_some_and(|name| markup.read_attribute(name));
         let read_drops = has("drop-action");
         let read_keys = has(input::ACCESS_KEY);
@@ -173,6 +179,8 @@ impl Document {
             domain: None,
             fields: Default::default(),
             controls: Default::default(),
+            #[cfg(feature = "code-editor")]
+            code: Default::default(),
             definitions: Default::default(),
             selects: Default::default(),
             overlays: Default::default(),

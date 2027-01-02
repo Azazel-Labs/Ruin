@@ -1,0 +1,331 @@
+//! `<code-editor id="code">`: the lines, numbers, cursors and selections that show a [`code::Editor`](crate::code::Editor) on the page.
+//!
+//! Only the lines in view have boxes, and they're used again for others as the editor scrolls. What an update does is in
+//! [`Document::sync_code`]: it changes those boxes to show the editor as it is now, and puts cursors and selections where
+//! the last layout has the text they're in.
+
+use std::sync::Arc;
+
+use super::*;
+use crate::Change;
+use crate::code::{Editor, Extensions, Place};
+
+mod marks;
+mod rows;
+mod theme;
+
+/// The element's name.
+const TAG: &str = "code-editor";
+
+/// How many times an update lays out again for what it found in the layout: once for the lines, once for the cursors in
+/// them, and twice when a cursor out of view is brought in.
+const PASSES: usize = 4;
+
+/// The code editors on a page.
+#[derive(Default)]
+pub(crate) struct CodeEditors {
+    list: Vec<View>,
+    extensions: Arc<Extensions>,
+    /// Goes up when `extensions` is another.
+    read: u64,
+    /// Whether the element is Ruin's: an app that defined one of that name first has its own.
+    ours: bool,
+    /// The themes that have a style sheet, by name, and it.
+    themes: Vec<(String, String)>,
+}
+
+/// One of them.
+struct View {
+    node: NodeId,
+    boxes: Boxes,
+    editor: Editor,
+    language: Option<String>,
+    theme: Option<String>,
+    /// Which of [`CodeEditors::read`] they were looked up in.
+    read: u64,
+    looks: theme::Looks,
+    rows: Vec<rows::Row>,
+    shown: rows::Shown,
+    marks: marks::Marks,
+    /// How tall a line is.
+    height: f32,
+    /// The widest line that was shown so far.
+    widest: f32,
+    /// The main cursor is to be in view.
+    reveal: bool,
+}
+
+/// What an editor is made of.
+#[derive(Clone, Copy)]
+struct Boxes {
+    /// Where its starting text is.
+    default: NodeId,
+    /// What scrolls, and all that there is to scroll to.
+    scroll: NodeId,
+    space: NodeId,
+    /// What's behind the text, the lines, and what's over them.
+    under: NodeId,
+    text: NodeId,
+    over: NodeId,
+    gutter: NodeId,
+}
+
+impl Document {
+    /// The code editor that element `node` is, when it's a `code-editor`.
+    pub fn code_editor(&self, node: NodeId) -> Option<&Editor> {
+        self.code.list.iter().find(|v| v.node == node).map(|v| &v.editor)
+    }
+
+    /// The code editor that element `node` is, to change: the next update shows it as it is then.
+    ///
+    /// ```
+    /// # use ruin::document::Document;
+    /// let mut doc = Document::from_html("page", r#"<code-editor id="code">let a = 1;</code-editor>"#);
+    /// let node = doc.element_by_id("code").unwrap();
+    /// let editor = doc.code_editor_mut(node).unwrap();
+    /// editor.type_text("// ");
+    /// assert_eq!(editor.text().to_string(), "// let a = 1;");
+    /// ```
+    pub fn code_editor_mut(&mut self, node: NodeId) -> Option<&mut Editor> {
+        (self.code.list.iter_mut())
+            .find(|v| v.node == node)
+            .map(|v| &mut v.editor)
+    }
+
+    /// Scrolls code editor `node` to its main cursor, with the next update. It fails when it isn't a code editor.
+    pub fn reveal_code(&mut self, node: NodeId) -> Change {
+        match self.code.list.iter_mut().find(|v| v.node == node) {
+            Some(view) => Change::set(&mut view.reveal, true),
+            None => Change::Failed(self.why_not(node)),
+        }
+    }
+
+    /// The languages and themes that the page's code editors have, read from VS Code's extensions: an editor's `language`
+    /// and `theme` attributes name them.
+    pub fn set_code_extensions(&mut self, extensions: impl Into<Arc<Extensions>>) -> Change {
+        let extensions = extensions.into();
+        if Arc::ptr_eq(&extensions, &self.code.extensions) {
+            return Change::Unchanged;
+        }
+        self.code.extensions = extensions;
+        self.code.read += 1;
+        Change::Changed
+    }
+
+    /// Gives each `code-editor` in `root`'s subtree what shows it, when the page is read or nodes are added.
+    pub(super) fn find_code_editors(&mut self, root: NodeId) {
+        let Some(tag) = self.atoms.get(TAG) else { return };
+        let found: Vec<NodeId> = self
+            .tree
+            .descendants(root)
+            .filter(|&n| self.tree.element(n).is_some_and(|e| e.tag == tag))
+            .collect();
+        if found.is_empty() {
+            return;
+        }
+        if !self.code.ours {
+            let def = ElementDef::new().css(include_str!("editor.css")).focusable();
+            // That's before the elements are filled in, as defining it looks for them too.
+            self.code.ours = true;
+            if self.define_element(TAG, def).is_err() {
+                self.code.ours = false;
+                return;
+            }
+        }
+        for node in found {
+            if !self.code.list.iter().any(|v| v.node == node) {
+                self.make_code_editor(node);
+            }
+        }
+    }
+
+    fn make_code_editor(&mut self, node: NodeId) {
+        let children: Vec<NodeId> = self.tree.children(node).collect();
+        let kept = children
+            .first()
+            .copied()
+            .filter(|&c| self.tag_name(c) == Some("ruin-default"));
+        let default = match kept {
+            // A copy of one has copies of its boxes: they're made afresh.
+            Some(default) => {
+                for &c in &children[1..] {
+                    self.tree.remove(c);
+                }
+                default
+            }
+            None => {
+                let default = self.new_element(node, "ruin-default", &[]);
+                for c in children {
+                    self.tree.append(default, c);
+                }
+                default
+            }
+        };
+        let scroll = self.new_element(node, "ruin-code-scroll", &[]);
+        let space = self.new_element(scroll, "ruin-code-space", &[]);
+        let [under, text, over] =
+            ["ruin-code-under", "ruin-code-text", "ruin-code-over"].map(|tag| self.new_element(space, tag, &[]));
+        let gutter = self.new_element(space, "ruin-code-gutter", &[]);
+        let starts = self.text_inside(default);
+        // A line break right after the tag is for the markup to look well, as in a `pre`.
+        let starts = starts
+            .strip_prefix("\r\n")
+            .or(starts.strip_prefix('\n'))
+            .unwrap_or(&starts);
+        self.code.list.push(View {
+            node,
+            boxes: Boxes {
+                default,
+                scroll,
+                space,
+                under,
+                text,
+                over,
+                gutter,
+            },
+            editor: Editor::new(starts),
+            language: None,
+            theme: None,
+            read: 0,
+            looks: theme::Looks::default(),
+            rows: Vec::new(),
+            shown: rows::Shown::default(),
+            marks: marks::Marks::default(),
+            height: 0.0,
+            widest: 0.0,
+            reveal: false,
+        });
+    }
+
+    /// Lets go of the editors that were removed.
+    pub(super) fn forget_code_editors(&mut self) {
+        let tree = &self.tree;
+        self.code
+            .list
+            .retain(|v| tree.get(v.node).is_some() && tree.get(v.boxes.default).is_some());
+    }
+
+    pub(super) fn has_code_editors(&self) -> bool {
+        !self.code.list.is_empty()
+    }
+
+    /// Has the page's code editors show what they have now, as far as the live frame says where that is: says whether that
+    /// changed anything, after which a layout may have it do more.
+    pub(super) fn sync_code(&mut self, viewport: Viewport) -> bool {
+        if self.code.list.is_empty() {
+            return false;
+        }
+        profiling::scope!("ruin code editors");
+        let mut list = std::mem::take(&mut self.code.list);
+        let mut changed = false;
+        for view in &mut list {
+            changed |= self.sync_code_settings(view);
+            let rows = self.sync_code_rows(view, viewport);
+            changed |= rows;
+            // Where the text in a line is, only its layout says.
+            if !rows && self.current.is_some() {
+                changed |= self.sync_code_marks(view);
+            }
+        }
+        // None came while they were out: what's made is in an editor.
+        self.code.list = list;
+        changed
+    }
+
+    /// [`Document::sync_code`] after a layout, until that has nothing more to do.
+    pub(super) fn settle_code(&mut self, mut damage: Damage, viewport: Viewport) -> Damage {
+        for _ in 0..PASSES {
+            if damage == Damage::None || !self.sync_code(viewport) {
+                break;
+            }
+            damage = self.joined(damage, Self::update_pass, viewport);
+        }
+        damage
+    }
+
+    /// [`Document::settle_code`] for the first frame of a page that's never updated.
+    pub(super) fn settle_fresh_code(&mut self, mut frame: Frame, viewport: Viewport) -> Frame {
+        for _ in 0..PASSES {
+            self.current = Some((frame, PaintIndex::default()));
+            let changed = self.sync_code(viewport);
+            // A style sheet it added takes the frame away.
+            let live = self.current.take().map(|c| c.0);
+            frame = match live {
+                Some(frame) if !changed => return frame,
+                _ => self.run(viewport, false, &mut Stopwatch::start(false)).0,
+            };
+        }
+        frame
+    }
+
+    /// Takes in an editor's `language` and `theme` when they're others than before.
+    fn sync_code_settings(&mut self, view: &mut View) -> bool {
+        let again = view.read != self.code.read;
+        let (language, theme) = (self.attr(view.node, "language"), self.attr(view.node, "theme"));
+        let other_language = again || language != view.language.as_deref();
+        let other_theme = again || theme != view.theme.as_deref();
+        if !other_language && !other_theme {
+            return false;
+        }
+        view.language = language.map(str::to_owned);
+        view.theme = theme.map(str::to_owned);
+        view.read = self.code.read;
+        let extensions = self.code.extensions.clone();
+        if other_language {
+            let id = view.language.as_deref().unwrap_or("").trim();
+            if again && view.editor.language() == Some(id) {
+                // The same language may be read from other files now.
+                view.editor.set_language(&extensions, "");
+            }
+            if let Change::Failed(_) = view.editor.set_language(&extensions, id) {
+                view.editor.set_language(&extensions, "");
+                self.warn_of_code(
+                    view.node,
+                    "unknown-code-language",
+                    format!("no extension has the language `{id}`"),
+                    {
+                        let mut all: Vec<&str> = extensions.languages().iter().map(|l| l.id.as_str()).collect();
+                        all.sort_unstable();
+                        all
+                    },
+                );
+            }
+        }
+        if other_theme && let Some(name) = view.theme.as_deref() {
+            match extensions.theme(name) {
+                Some(theme) => self.style_code_theme(theme),
+                None => {
+                    let all = extensions.themes().iter().map(|t| t.name()).collect();
+                    self.warn_of_code(
+                        view.node,
+                        "unknown-code-theme",
+                        format!("no extension has the theme `{name}`"),
+                        all,
+                    );
+                }
+            }
+        }
+        view.looks = theme::Looks::default();
+        view.shown = rows::Shown::default();
+        true
+    }
+
+    fn warn_of_code(&mut self, node: NodeId, code: &'static str, problem: String, all: Vec<&str>) {
+        let help = match all.is_empty() {
+            true => "`Document::set_code_extensions` gives the page VS Code's languages and themes".to_owned(),
+            false => format!("there's {}", all.join(", ")),
+        };
+        let span = self.tree.node(node).span;
+        let found = Diagnostic::warning(code, self.page, span, problem).with_help(help);
+        if !self.parse_diagnostics.contains(&found) {
+            self.parse_diagnostics.push(found);
+        }
+    }
+}
+
+impl View {
+    /// Where the main cursor is.
+    fn caret(&self) -> Place {
+        self.editor.selections()[0].caret
+    }
+}

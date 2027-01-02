@@ -348,6 +348,8 @@ impl Document {
     /// before it joins the page, where its spans still point into it), and a text field until that type is
     /// built.
     pub(crate) fn find_fields(&mut self, root: NodeId, report: bool) {
+        #[cfg(feature = "code-editor")]
+        self.find_code_editors(root);
         self.upgrade_defined(root);
         self.find_selects(root);
         self.find_areas(root);
@@ -427,6 +429,8 @@ impl Document {
         }
         self.forget_controls();
         self.forget_selects();
+        #[cfg(feature = "code-editor")]
+        self.forget_code_editors();
     }
 
     fn field_index(&self, node: NodeId) -> Option<usize> {
@@ -1181,7 +1185,7 @@ mod keys;
 mod layouts;
 #[cfg(test)]
 mod layouts_tests;
-mod lines;
+pub(crate) mod lines;
 #[cfg(test)]
 mod rtl_tests;
 mod spoken;

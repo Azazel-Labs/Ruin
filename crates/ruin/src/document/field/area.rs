@@ -98,7 +98,7 @@ impl Document {
     }
 
     /// The text of the text nodes in `node`'s subtree, in order.
-    fn text_inside(&self, node: NodeId) -> String {
+    pub(crate) fn text_inside(&self, node: NodeId) -> String {
         let mut out = String::new();
         for n in self.tree.descendants(node) {
             if let NodeKind::Text(t) = &self.tree.node(n).kind {

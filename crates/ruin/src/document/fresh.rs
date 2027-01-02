@@ -15,6 +15,8 @@ impl Document {
         profiling::scope!("ruin frame");
         self.sync_selects();
         self.sync_areas();
+        #[cfg(feature = "code-editor")]
+        self.sync_code(viewport);
         self.sync_scenes();
         self.sync_fits();
         let live = self.catch_up_animations();
@@ -32,6 +34,10 @@ impl Document {
                 }
                 frame = self.run(viewport, false, &mut Stopwatch::start(false)).0;
             }
+        }
+        #[cfg(feature = "code-editor")]
+        if self.current.is_none() && self.has_code_editors() {
+            frame = self.settle_fresh_code(frame, viewport);
         }
         // Cameras that keep something in view are placed for the size this layout gave their boxes.
         if self.fit_views(&frame.layout) {
