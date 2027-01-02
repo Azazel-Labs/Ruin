@@ -180,12 +180,18 @@ fn too_much(kinds: &[(String, &str)], what: &str) -> Option<String> {
 /// All that `one` says of `0..count`, asked on a few threads with room on their stacks for a debug build's boxes.
 fn each(range: Range<usize>, one: impl Fn(usize) -> Option<String> + Sync) -> String {
     const THREADS: usize = 4;
+    // A 32-bit program has 4 GB of addresses for the stacks of all the tests that run at once, and smaller boxes.
+    const STACK: usize = if cfg!(target_pointer_width = "32") {
+        96 << 20
+    } else {
+        256 << 20
+    };
     let (one, range) = (&one, &range);
     std::thread::scope(|s| {
         let threads: Vec<_> = (0..THREADS)
             .map(|t| {
                 std::thread::Builder::new()
-                    .stack_size(256 << 20)
+                    .stack_size(STACK)
                     .spawn_scoped(s, move || {
                         range
                             .clone()
