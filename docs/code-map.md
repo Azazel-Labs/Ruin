@@ -32,6 +32,8 @@ For SVG export, [`ruin::svg`](../crates/ruin/src/svg/mod.rs) reads the display l
   show a page. `reflector` is the inspector, `remote` is the inspector from another machine, and `src/bin/ruin` is the
   command.
 - **`ruin/src/history.rs`** keeps an application’s undo and redo steps. Each step holds one edit or a committed group.
+- **`ruin/src/pages.rs`** keeps requested chunks until they leave the view. `pages/children.rs` keeps a cache per
+  open branch and indexes group headings by their file counts.
 - In **`ruin/src/collections`**, an `Axis` maps stable keys to display positions and pixel offsets.
   `Tree` walks open branches, `Selection` keeps the range anchor and `Edits` keeps drafts by key.
   `widgets/grid.rs` mounts only the cells in view and any focused editors. A draft outlives its cell.

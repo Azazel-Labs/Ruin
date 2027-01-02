@@ -22,6 +22,9 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::Arc;
 
+mod children;
+pub use children::{ChildRequest, Children, GroupError, GroupSlice, Groups};
+
 /// A particular fetch. Two requests for the same rows can belong to different sorts,
 /// retries or even different collections. Only the original cache can accept a reply.
 #[derive(Clone, Debug)]

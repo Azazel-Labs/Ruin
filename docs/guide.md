@@ -1297,6 +1297,18 @@ then read rows with `get`. A failed page has an `error` and can be fetched again
 before changing the query or order, even when the count is unchanged. Late replies are discarded. Keep drafts
 and selection by record ID outside the cache so scrolling cannot evict them.
 
+For a file browser, `ruin::pages::Children` fetches each open folder separately. On expansion, call
+`request(folder_id, 0..visible_rows)`. Pass the child count and the requested chunk to `finish`, then request
+again as the visible range changes. The first successful reply distinguishes an empty folder from one
+still loading. Call `collapse` on close and `retain` to release hidden descendants. A late reply is harmless
+even after reopening. When a directory changes size, refresh it by closing and opening it again.
+
+If you already have group counts, `Groups::new([(folder_id, file_count), …])` indexes one heading per
+group. `window(first..end)` yields each visible slice, including whether to draw its heading and which local
+items to draw. Pass the same rows to `Children::request_groups` to fetch only the intersecting chunks.
+That cache belongs to one view. Clear it with `retain(|_| false)` before changing the sort or query.
+Labels may repeat. Use stable IDs for folders and files.
+
 Its default feature `threads` splits big batches of work in an update (thousands of texts changing at once)
 across rayon's global pool. An engine with a job system of its own implements `ruin::Jobs` over it (one method:
 run a batch and return when it's done) and gives it to the document with `doc.set_jobs(Pool::new(jobs))`;
