@@ -3476,11 +3476,15 @@ differences, not a claim of complete browser compatibility. The
 - **Defaults:** fragments do not acquire a body or its margin, nor a body with no `html` tag an `html` element: its
   background fills the page as a browser's does, but `:root` is the body, and `rem` its font size. Buttons, fields and
   selects take the page's font family, weight, style, spacing, `text-transform` and `text-shadow`, and buttons its
-  `line-height`, which a browser's reset; their text is black and 13.333px, as a browser's is. Buttons, fields, textareas, selects and sliders are inline boxes, as in
+  `line-height`, which a browser's reset; their text is black and 13.333px, as a browser's is. A button centers what's in
+  it with `align-items` and `justify-content` in Ruin's own sheet, so one given `display: flex` or `grid` still does,
+  where a browser's stretches its items from the start: set both to have them so. Buttons, fields, textareas, selects and sliders are inline boxes, as in
   browsers.
 - **Scrolling:** content is culled in 32-pixel CPU chunks. Most scrolls update transforms and thumbs; changed
   visibility can splice rows, while complex clips/layers/canvases can rebuild. Shrinking content clamps offsets
-  at layout. `overflow: auto` uses the scroll-container path.
+  at layout, and so does `scroll_to` after other changes: until then its offset can be past the last layout's range
+  (`Anchoring::beyond`), as what was added isn't measured yet. `scroll_by`, and a container that snaps, go by the last
+  layout. `overflow: auto` uses the scroll-container path.
 - **Scroll snap:** a scroll container snaps; the page's own scroll is the host's, so `scroll-snap-type` on the
   root does nothing yet, nor does `scroll-behavior`. Keys, a scrollbar's page, `scroll_by` and `scroll_to` jump to
   their snap position unless `scroll-behavior` is `smooth` (browsers glide for keys either way), and a wheel snaps

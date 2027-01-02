@@ -1,0 +1,1 @@
+`Document::scroll_to` counts what you changed just before it. A list made longer and scrolled to its new end in the same frame stopped where it used to end: now it goes all the way, so a log can add a line and show it with `scroll_to(list, (0.0, f32::MAX))`.

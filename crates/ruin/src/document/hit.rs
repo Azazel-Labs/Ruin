@@ -362,10 +362,14 @@ impl Document {
         (x || y).then_some((if x { w } else { 0.0 }, if y { h } else { 0.0 }))
     }
 
-    /// Scrolls scroll container `node` to `offset`, kept within its range in the live frame, or, when it snaps
+    /// Scrolls scroll container `node` to `offset`, kept within its range, or, when it snaps
     /// (`scroll-snap-type`), to the snap position nearest it: at once, or gliding there as the clock runs when it
     /// has `scroll-behavior: smooth`. It's changed when it moved, or will, and fails when `node` isn't a scroll container.
     /// The next update moves its content by rewriting one transform.
+    ///
+    /// What was changed before this (rows added at its end, say) counts, though it isn't laid out yet: until the next update
+    /// its offset can be past its range in the live frame, and then it's kept within the new one. So an offset of
+    /// `f32::MAX` goes to the end of what was just added. One that snaps goes by the live frame alone.
     ///
     /// Before the page's first update nothing is laid out: the offset is where the first frame has it, kept
     /// within its range then, for a list opened where it was left.
@@ -382,12 +386,42 @@ impl Document {
         if self.kept_scroll_range(node).is_none() {
             return Change::Failed(self.why_not(node));
         }
-        let moved = self.scroll_snapped(node, offset, SnapIntent::Nearest);
+        self.anchoring.beyond.retain(|&n| n != node);
         // What was changed before is counted in where it's to be.
-        if moved && !(self.splices.is_empty() && self.restyle.is_empty() && self.texts_changed.is_empty()) {
+        let pending = !(self.splices.is_empty() && self.restyle.is_empty() && self.texts_changed.is_empty());
+        if pending && self.scroll_beyond(node, offset) {
+            return Change::Changed;
+        }
+        let moved = self.scroll_snapped(node, offset, SnapIntent::Nearest);
+        if moved && pending {
             self.anchoring.told.push((Some(node), false));
         }
         Change::when(moved)
+    }
+
+    /// Scrolls `node` past how far it goes in the live frame, if `offset` is, for the next layout to say how far it goes.
+    fn scroll_beyond(&mut self, node: NodeId, offset: (f32, f32)) -> bool {
+        let (w, h) = self.kept_scroll_range(node).unwrap_or_default();
+        if !(offset.0 > w || offset.1 > h) || self.snaps(node) {
+            return false;
+        }
+        let to = (offset.0.max(0.0), offset.1.max(0.0));
+        self.anchoring.beyond.push(node);
+        self.anchoring.told.push((Some(node), true));
+        self.send_scroll(node, to);
+        true
+    }
+
+    /// Keeps what was scrolled past its range within what it is now that the changes before that are taken in.
+    pub(crate) fn keep_beyond(&mut self) {
+        for node in std::mem::take(&mut self.anchoring.beyond) {
+            let (x, y) = self.media.scroll_offset(node);
+            if let Some((w, h)) = self.kept_scroll_range(node)
+                && (x > w || y > h)
+            {
+                self.media.scroll.insert(node, (x.min(w), y.min(h)));
+            }
+        }
     }
 
     /// Scrolls scroll container `node` to `offset`, kept within its range, whether or not it snaps there.
@@ -395,7 +429,11 @@ impl Document {
         let Some((w, h)) = self.kept_scroll_range(node) else {
             return false;
         };
-        let to = (offset.0.clamp(0.0, w), offset.1.clamp(0.0, h));
+        let to = if self.anchoring.beyond.contains(&node) {
+            (offset.0.max(0.0), offset.1.max(0.0))
+        } else {
+            (offset.0.clamp(0.0, w), offset.1.clamp(0.0, h))
+        };
         if to == self.media.scroll_offset(node) {
             return false;
         }

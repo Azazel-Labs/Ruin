@@ -422,6 +422,11 @@ impl Document {
                 self.input.snapping.glides.remove(k);
                 continue;
             };
+            // How far that is, the next layout says: it sets off then.
+            if self.anchoring.beyond.contains(&g.node) {
+                k += 1;
+                continue;
+            }
             g.to = [g.to[0].clamp(0.0, w), g.to[1].clamp(0.0, h)];
             let (x, y) = self.media.scroll_offset(g.node);
             let mut next = [x, y];

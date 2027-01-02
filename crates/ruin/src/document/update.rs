@@ -149,6 +149,7 @@ impl Document {
             }
             self.history.path(PaintPath::Full, Some(why));
             self.current = Some(self.run(viewport, true, watch));
+            self.anchoring.beyond.clear();
             return Damage::Full;
         }
         let (frame, _) = self.current.as_ref().expect("a live frame");
@@ -185,11 +186,15 @@ impl Document {
         so_far.transitioned = self.animate_restyled(&so_far, work);
         watch.lap(Stage::Animate);
         let turned = self.find_unlaid(&mut so_far, work);
+        if !so_far.relayout {
+            self.keep_beyond();
+        }
         let places = self.find_unpainted(&mut so_far, work);
         let followed = self.follow_scrolls(&so_far, work);
         self.input.page_moved |= so_far.relayout || !work.scrolled.is_empty();
         if so_far.relayout {
             self.lay_out(&mut so_far, &turned, places, work, watch);
+            self.keep_beyond();
         } else if !so_far.restyled
             && !followed
             && !self.selections.stale

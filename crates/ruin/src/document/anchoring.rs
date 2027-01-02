@@ -42,6 +42,9 @@ pub(crate) struct Anchoring {
     /// makes, and whether that's a place in it already: one told to be at the end of the page as it was is at the end
     /// of what it turns out.
     pub(crate) told: Vec<(Option<NodeId>, bool)>,
+    /// The scroll containers sent further than the last layout has them go, once what they hold had changed: the next
+    /// layout says how far that is.
+    pub(crate) beyond: Vec<NodeId>,
     /// Whether the host scrolls its view as it's told to: it asked how far once.
     taken: bool,
     /// How much further it's to scroll its view.

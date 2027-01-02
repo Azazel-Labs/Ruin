@@ -866,3 +866,90 @@ fn containers_scroll_what_they_hold_into_view_beside_floats_that_scroll() {
         });
     }
 }
+
+/// A list of rows 20 pixels tall, 100 pixels of them in view.
+fn growing(style: &str, rows: usize) -> (Document, NodeId, NodeId) {
+    let rows = "<p>Row</p>".repeat(rows);
+    let html = format!(
+        "<style>body {{ margin: 0 }} p {{ margin: 0; height: 20px }} #list {{ height: 100px; overflow-y: auto; {style} }}</style>
+        <div id=list><div id=sheet>{rows}</div></div>"
+    );
+    let mut doc = Document::from_html("growing.html", &html);
+    doc.update(viewport());
+    let (list, sheet) = (doc.element_by_id("list").unwrap(), doc.element_by_id("sheet").unwrap());
+    (doc, list, sheet)
+}
+
+#[test]
+fn scrolls_to_what_was_added_since_the_last_update() {
+    let (mut doc, list, sheet) = growing("", 10);
+    let add = |doc: &mut Document| {
+        doc.create_element(sheet, None, "p", &[]).unwrap();
+    };
+    // A new line at the end of a log, and the log scrolled to its end.
+    for rows in 11..14 {
+        step(&mut doc, |d| {
+            add(d);
+            assert!(d.scroll_to(list, (0.0, f32::MAX)).changed());
+        });
+        assert_eq!(doc.scroll_offset(list).1, rows as f32 * 20.0 - 100.0);
+        // It's there, and nothing is left to do.
+        assert_eq!(doc.update(viewport()), Damage::None);
+    }
+    // A sheet made taller, and scrolled past where it ended, to no more than what it has.
+    step(&mut doc, |d| {
+        d.set_attr(sheet, "style", Some("height: 5000px"));
+        d.scroll_to(list, (0.0, 3000.0)).unwrap();
+        // Where it's sent is known at once, for a list that makes the rows there.
+        assert_eq!(d.scroll_offset(list).1, 3000.0);
+    });
+    assert_eq!(doc.scroll_offset(list).1, 3000.0);
+    // Made shorter in the same frame, it goes as far as is left.
+    step(&mut doc, |d| {
+        d.set_attr(sheet, "style", Some("height: 500px"));
+        d.scroll_to(list, (0.0, 9000.0)).unwrap();
+    });
+    assert_eq!(doc.scroll_offset(list).1, 400.0);
+    // A change that lays nothing out leaves the range as it is.
+    step(&mut doc, |d| {
+        d.scroll_to(list, (0.0, 0.0)).unwrap();
+        d.set_attr(sheet, "style", Some("height: 500px; color: red"));
+        d.scroll_to(list, (0.0, 9000.0)).unwrap();
+    });
+    assert_eq!(doc.scroll_offset(list).1, 400.0);
+    // Scrolled back before the update, it's where it was sent last, and what's added above moves nothing.
+    step(&mut doc, |d| {
+        d.set_attr(sheet, "style", Some("height: 900px"));
+        d.scroll_to(list, (0.0, 700.0)).unwrap();
+        d.scroll_to(list, (0.0, 40.0)).unwrap();
+    });
+    assert_eq!(doc.scroll_offset(list).1, 40.0);
+    // And with nothing changed, it's kept within its range at once.
+    doc.scroll_to(list, (0.0, 9000.0)).unwrap();
+    assert_eq!(doc.scroll_offset(list).1, 800.0);
+}
+
+#[test]
+fn glides_to_what_was_added_since_the_last_update() {
+    let (mut doc, list, sheet) = growing("scroll-behavior: smooth", 10);
+    let mut time = 0.0;
+    for (height, to, end) in [(2000, 1500.0, 1500.0), (3000, f32::MAX, 2900.0)] {
+        let from = doc.scroll_offset(list).1;
+        step(&mut doc, |d| {
+            d.set_attr(sheet, "style", Some(&format!("height: {height}px")));
+            d.scroll_to(list, (0.0, to)).unwrap();
+            // The clock goes on before how far it is has been laid out.
+            time += 1.0 / 60.0;
+            d.set_time(time);
+        });
+        for i in 0..200 {
+            step(&mut doc, |d| {
+                time += 1.0 / 60.0;
+                d.set_time(time);
+            });
+            let at = doc.scroll_offset(list).1;
+            assert!(i > 3 || (from < at && at < end), "{at} on its way from {from} to {end}");
+        }
+        assert_eq!(doc.scroll_offset(list).1, end);
+    }
+}
