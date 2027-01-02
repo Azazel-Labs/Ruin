@@ -35,21 +35,33 @@ fn names(src: &str, out: &mut FastSet<String>) {
 fn singles(text: &str) -> Vec<(usize, &str)> {
     let mut out = Vec::new();
     let mut at = 0;
+    // Where the next `}` is, and whether a `{{/raw}}` is left: each is looked for once, however many open before it.
+    let (mut close, mut raws) = (0, true);
     while let Some(i) = text[at..].find('{') {
         at += i;
         let rest = &text[at..];
         if rest.starts_with("{{") {
-            at = match rest.strip_prefix("{{raw}}").and_then(|t| t.find("{{/raw}}")) {
-                Some(len) => at + "{{raw}}{{/raw}}".len() + len,
-                None => braces_end(text, at).unwrap_or(at + 2),
-            };
+            if let Some(raw) = rest.strip_prefix("{{raw}}").filter(|_| raws) {
+                if let Some(len) = raw.find("{{/raw}}") {
+                    at += "{{raw}}{{/raw}}".len() + len;
+                    continue;
+                }
+                raws = false;
+            }
+            // One that nothing closes is an error of its own.
+            let Some(end) = braces_end(text, at) else { break };
+            at = end;
             continue;
         }
-        let Some(end) = rest.find('}') else { break };
+        if close <= at {
+            let Some(end) = rest.find('}') else { break };
+            close = at + end;
+        }
         // `{a {b} c}` is no expression, and `b` may be one.
-        if !rest[1..end].contains('{') {
-            out.push((at, &rest[1..end]));
-            at += end + 1;
+        let body = &text[at + 1..close];
+        if !body.contains('{') {
+            out.push((at, body));
+            at = close + 1;
         } else {
             at += 1;
         }

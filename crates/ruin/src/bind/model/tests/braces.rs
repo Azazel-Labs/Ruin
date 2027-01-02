@@ -43,6 +43,15 @@ fn a_check_leaves_a_pages_own_braces_alone() {
     assert_eq!(leftovers(page), Vec::<String>::new());
 }
 
+/// Each is looked at once, however many there are: this took the square of their number.
+#[test]
+fn a_check_of_many_lone_braces_takes_no_longer_than_of_other_text() {
+    for many in ["{ ", "{{raw}}"] {
+        let page = format!("<p>{{{{gold}}}} {{gold}} {} {{gold}}</p>", many.repeat(200_000));
+        assert_eq!(leftovers(&page), ["{gold}", "{gold}"], "{many}");
+    }
+}
+
 #[test]
 fn objects_and_lists_are_written_as_json() {
     for (src, json) in [

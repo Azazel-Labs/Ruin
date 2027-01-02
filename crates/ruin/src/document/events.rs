@@ -67,7 +67,8 @@ pub enum EventKind {
     Edited,
     /// Enter in a text field: [`KeyOutcome::Submitted`].
     Submitted,
-    /// The user's focus moved to the element: [`KeyOutcome::Focused`].
+    /// The user's focus moved to the element: [`KeyOutcome::Focused`]. A press or a tap that does more than that is
+    /// told of by what it did, [`EventKind::Edited`] for a slider or [`EventKind::Activated`] for a button.
     Focused,
     /// The user's primary button (or a touch) went down on the element, at this point on the page, in the page
     /// pixels input comes in. [`Document::point_in`] and [`Document::fraction_in`] say where it is in an
