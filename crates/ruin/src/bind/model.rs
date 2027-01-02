@@ -319,6 +319,7 @@ impl Record for bool {
 ///   [`EVENTS`](crate::document::EVENTS)) calls a handler of the app's own: see [`Model::handler`].
 /// - `{{t('key')}}` inserts the translation of `key` (see [`Model::translate`]).
 /// - `{{for item, i in items}}...{{/for}}` repeats the body for each item. The zero-based index `i` is optional.
+/// - `{{let name = expr}}` names the expression for the rest of the element, branch or loop.
 /// - `<template name="shop-row">` defines a component. Use `<shop-row entry="{{item}}"/>` to pass a whole record.
 /// - `{{for item in items key item.id}}` keeps rows with their records. A record's copy stays its
 ///   own when the list is sorted or something is put in or taken out before it: it moves, with its focus, its scrolling

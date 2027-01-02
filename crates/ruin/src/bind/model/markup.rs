@@ -110,6 +110,9 @@ impl Model {
                     if matches!(field.body, "raw" | "/raw") {
                         return format!("`{whole}`: write `{{{{raw}}}}` and `{{{{/raw}}}}` in the same text, around what has double braces");
                     }
+                    if field.body.trim_start().strip_prefix("let").is_some_and(|b| b.starts_with(char::is_whitespace)) {
+                        return format!("`{whole}`: it goes between elements, before what reads the name");
+                    }
                     format!("`{whole}`: {m}")
                 })?;
                 segs.push(Seg::Expr(expr));

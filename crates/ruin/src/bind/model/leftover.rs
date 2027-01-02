@@ -24,7 +24,11 @@ fn names(src: &str, out: &mut FastSet<String>) {
         let name = &src[at..at + len];
         at += len;
         let called = src[at..].trim_start().starts_with('(');
-        if !field && !called && Model::is_name(name) && !matches!(name, "if" | "else" | "for" | "in" | "key" | "raw") {
+        if !field
+            && !called
+            && Model::is_name(name)
+            && !matches!(name, "if" | "else" | "for" | "in" | "key" | "let" | "raw")
+        {
             out.insert(name.into());
         }
         field = false;
@@ -79,7 +83,10 @@ fn is_meant(body: &str, known: &FastSet<String>) -> bool {
             None => return false,
         },
         (None, Some(condition)) => condition,
-        _ => body,
+        _ => match after("let").and_then(|named| named.split_once('=')) {
+            Some((_, value)) => value,
+            None => body,
+        },
     };
     let mut read = FastSet::default();
     names(src, &mut read);

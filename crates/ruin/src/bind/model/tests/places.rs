@@ -4,11 +4,11 @@ use crate::bind::Var;
 use crate::document::{Event, EventKind};
 use std::cell::RefCell;
 
-fn stack(name: &str, count: f64) -> Data {
+pub(super) fn stack(name: &str, count: f64) -> Data {
     Data::map([("name", Data::from(name)), ("count", Data::Num(count))])
 }
 
-fn live(markup: &str, items: Data) -> (Document, Bindings, Model, Var<Data>) {
+pub(super) fn live(markup: &str, items: Data) -> (Document, Bindings, Model, Var<Data>) {
     let mut doc = open(markup);
     doc.set_event_log(true);
     let mut binds = Bindings::new();

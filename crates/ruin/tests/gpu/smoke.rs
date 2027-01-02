@@ -252,7 +252,7 @@ fn values_in_markup() {
          <div class=t id=list>{{for step, at in steps}}<check-mark good='{{step == at * 2}}'/>{{/for}}</div>
          <div class=t id=handler><step-button bind:amount='{{initial}}' on:increment='{{add($event)}}'><span slot='label'>+</span></step-button><i class:ok='{{count == 2 && initial == 5}}'></i><em></em></div>
          <div class=t id=style><i style:background='{{count == 2 && \"#0a0\"}}' style:width='{{count * 10 + \"px\"}}'></i></div>
-         <div class=t id=bag>{{for item, i in bag}}<input id='c{{i}}' style='width: 60px' value='{{item.count}}'><i class:ok='{{item.count == 7}}'></i>{{/for}}{{for a in sold}}<i></i>{{else}}<i class=ok></i>{{/for}}<i class:ok='{{bag[0].count == 7 && bag.length == 2}}'></i></div>
+         <div class=t id=bag>{{for item, i in bag}}<input id='c{{i}}' style='width: 60px' value='{{item.count}}'><i class:ok='{{item.count == 7}}'></i>{{/for}}{{for a in sold}}<i></i>{{else}}<i class=ok></i>{{/for}}{{let first = bag[0].count}}<i class:ok='{{first == 7 && bag.length == 2}}'></i></div>
          </main><div class=t id=frontend></div>",
     );
     let viewport = Viewport {
