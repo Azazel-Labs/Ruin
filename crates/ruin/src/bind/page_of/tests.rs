@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 
 use super::*;
-use crate::document::{Button, FocusFrom, Input, NodeId, Pointer, User, Viewport};
+use crate::document::{Button, FocusFrom, Input, KeyEvent, NodeId, Pointer, User, Viewport};
 
 /// A type that no page can read.
 struct Engine;
@@ -565,6 +565,54 @@ fn a_component_only_writes_the_edited_nested_field() {
     game.gear.name = "Sword".into();
     page.flush(&mut doc, &game);
     assert_eq!(doc.value(input), Some("Sword"));
+}
+
+#[test]
+fn whats_typed_in_a_loop_goes_to_its_field() {
+    #[derive(Bind)]
+    struct Options {
+        name: String,
+        muted: bool,
+        rows: Vec<i32>,
+    }
+    for key in ["", " key row"] {
+        let mut game = Options {
+            name: "Ada".into(),
+            muted: false,
+            rows: vec![1, 2],
+        };
+        let html = format!(
+            "<div>{{for row in rows{key}}}<p>{{row}}<input id='name{{row}}' value='{{name}}' aria-label='Name'>\
+             <input type='checkbox' id='muted{{row}}' checked='{{muted}}' aria-label='Muted'></p>{{/for}}</div>"
+        );
+        let mut doc = Document::from_html("test.html", &html);
+        let mut page = PageOf::new(&mut doc, &game);
+        doc.update(VIEW);
+        let name = doc.element_by_id("name2").unwrap();
+        doc.focus(User::FIRST, Some(name), FocusFrom::Script);
+        for c in ["B", "o", "b"] {
+            doc.input(User::FIRST, Input::Text(c));
+            assert!(page.take_events(&doc, &mut game), "{key}");
+            page.flush(&mut doc, &game);
+            doc.update(VIEW);
+        }
+        assert_eq!(game.name, "AdaBob", "{key}");
+        for id in ["name1", "name2"] {
+            assert_eq!(doc.value(doc.element_by_id(id).unwrap()), Some("AdaBob"), "{key} {id}");
+        }
+        let muted = doc.element_by_id("muted1").unwrap();
+        doc.focus(User::FIRST, Some(muted), FocusFrom::Script);
+        doc.input(User::FIRST, Input::Key(KeyEvent::down(" ", "Space")));
+        doc.input(User::FIRST, Input::Key(KeyEvent::up(" ", "Space")));
+        page.take_events(&doc, &mut game);
+        page.flush(&mut doc, &game);
+        doc.update(VIEW);
+        assert!(game.muted, "{key}");
+        for id in ["muted1", "muted2"] {
+            assert_eq!(doc.checked(doc.element_by_id(id).unwrap()), Some(true), "{key} {id}");
+        }
+        assert_eq!(page.take_problems(), Vec::<String>::new());
+    }
 }
 
 #[test]

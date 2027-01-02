@@ -122,7 +122,9 @@ impl Model {
                         if let Some(binding) = &name.binding {
                             binding.set(true);
                         }
-                        if field.is_none() && (scope.is_none() || name.binding.is_some()) {
+                        // In a loop too: what isn't an item of it is the model's.
+                        let own = matches!(name.place.get(), Place::Model(_) | Place::Optional(_));
+                        if field.is_none() && (own || name.binding.is_some()) {
                             self.used(doc, node, name, Used::Edited);
                         }
                     }
