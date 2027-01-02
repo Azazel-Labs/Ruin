@@ -546,6 +546,14 @@ pub struct Bound {
     pub errors: Vec<BindError>,
 }
 
+/// Warns at a component's call of an input that its template needs, and gives back what it says.
+fn warn_missing(doc: &mut Document, call: NodeId, name: &str) -> String {
+    let tag = doc.tag_name(call).unwrap_or_default();
+    let message = format!("missing required input `{name}` on `<{tag}>`");
+    doc.warn_missing_input(call, name, &message);
+    message
+}
+
 impl Model {
     /// A model with no names, for values of `binds`.
     pub fn new(binds: &Bindings) -> Model {
@@ -753,9 +761,7 @@ impl Model {
         let mut found = Found::default();
         self.scan(doc, root, &mut found);
         for (host, name) in self.take_missing() {
-            let tag = doc.tag_name(host).unwrap_or_default();
-            let message = format!("missing required input `{name}` on `<{tag}>`");
-            doc.warn_missing_input(host, &name, &message);
+            let message = warn_missing(doc, host, &name);
             self.shared.found.borrow_mut().push(BindError {
                 node: host,
                 message: format!("warning[missing-component-input]: {message}"),
@@ -975,6 +981,14 @@ impl Model {
             let optional = self.reflecting || default.is_some();
             if self.component.is_some() && field.is_some() {
                 name.required_field.set(required_field && !self.reflecting);
+            }
+            // A template reads what its call gives it, whatever the page has.
+            if let Some(call) = name.not_given {
+                name.place.set(Place::Nowhere);
+                if !optional {
+                    self.shared.missing.borrow_mut().insert((call, name.to_string()));
+                }
+                continue;
             }
             let mut here = scope;
             let mut depth = 0;
@@ -1221,6 +1235,7 @@ impl expr::Names for Env<'_> {
             Place::Index(depth) => {
                 return Some(Value::Num(self.row(depth)?.index as f64));
             }
+            Place::Nowhere => return None,
         };
         let value = match source? {
             Source::Value { get, .. } => Some(get()),

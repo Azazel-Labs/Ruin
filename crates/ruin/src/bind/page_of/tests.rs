@@ -533,7 +533,9 @@ fn a_map_is_a_list_of_its_entries() {
 
 #[test]
 fn a_default_does_not_require_a_field_on_the_game() {
-    let mut page = Page::new("<template name='x-label'>{prefix ?? 'Player'} {name}</template><x-label id='label'/>");
+    let mut page = Page::new(
+        "<template name='x-label'>{prefix ?? 'Player'} {name}</template><x-label id='label' prefix='{prefix}' name='{name}'/>",
+    );
     assert_eq!(page.text("label"), "Player Ada");
     assert!(page.bound.take_problems().is_empty());
 }

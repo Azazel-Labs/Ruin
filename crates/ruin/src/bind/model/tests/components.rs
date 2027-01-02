@@ -4,7 +4,7 @@ use super::*;
 fn inputs_and_projected_handlers_keep_their_callers_loop() {
     let mut doc = open(
         r#"<template name="pet-list">{for item, i in pets}<b>{owner}:{row}/{item}:{i}</b><slot></slot>{/for}</template>
-           <div id="list">{for item, i in players key item}<pet-list owner="{item}" row="{i}"><button on:activated="{heal(item,i)}">{item}</button></pet-list>{/for}</div>"#,
+           <div id="list">{for item, i in players key item}<pet-list pets="{pets}" owner="{item}" row="{i}"><button on:activated="{heal(item,i)}">{item}</button></pet-list>{/for}</div>"#,
     );
     let mut binds = Bindings::new();
     let players = binds.var(vec!["Mira", "Orin"]);
@@ -98,7 +98,7 @@ fn events_forward_through_components_and_follow_keyed_items() {
     let mut doc = open(
         r#"<template name="x-button"><button id="act-{who}" on:activated="{emit('press-item', who)}">Act</button></template>
            <template name="x-item">{for item in labels}<x-button who="{owner}" on:press-item="{emit('equip', $event + item)}"></x-button>{/for}</template>
-           {for item, i in players key item}<x-item owner="{item}" on:equip="{pick($event, i)}"></x-item>{/for}"#,
+           {for item, i in players key item}<x-item owner="{item}" labels="{labels}" on:equip="{pick($event, i)}"></x-item>{/for}"#,
     );
     let mut binds = Bindings::new();
     let players = binds.var(vec!["Ada", "Ben"]);
@@ -246,8 +246,42 @@ fn required_inputs_warn_once_at_the_call_and_the_rest_still_works() {
         )
         .list("rows", &binds.var(vec![4]));
     binds.flush(&mut doc);
-    assert_eq!(doc.text_content(first), "HeroBen34Open");
+    // The page's own names were never what the call left out.
+    assert_eq!(doc.text_content(first), "HeroOpen");
     assert!(model.take_problems().is_empty());
+}
+
+#[test]
+fn a_template_reads_what_its_call_gives_it_and_nothing_of_the_page() {
+    let mut doc = open(
+        "<template name='x-price'><b>{gold}</b></template>
+<template name='x-shop'><i>{title ?? 'Shop'}</i>{for item in items}<u>{item}</u>{/for}<x-price/><slot></slot><button on:activated='{buy(gold)}'>Buy</button></template>
+<x-shop id='bare'><s>{gold}</s></x-shop><x-shop id='full' title='{title}' items='{items}' gold='{gold}'/>",
+    );
+    let mut binds = Bindings::new();
+    let model = Model::new(&binds);
+    let bought = Rc::new(Cell::new(0));
+    let seen = bought.clone();
+    model
+        .value("gold", &binds.var(7))
+        .value("title", &binds.var("Smith".to_owned()))
+        .list("items", &binds.var(vec!["Axe"]))
+        .handler("buy", move |gold: i32| seen.set(gold));
+    bind(&model, &mut binds, &mut doc);
+    let text = |id| doc.text_content(doc.element_by_id(id).unwrap());
+    assert_eq!(text("bare"), "Shop7Buy");
+    assert_eq!(text("full"), "SmithAxeBuy");
+    let mut told: Vec<_> = model.take_problems().into_iter().map(|p| p.message).collect();
+    told.sort();
+    assert_eq!(told.len(), 3, "{told:?}");
+    for (message, said) in told.iter().zip([
+        "`gold` on `<x-price>`: model.html:2",
+        "`gold` on `<x-shop>`: model.html:3",
+        "`items` on `<x-shop>`: model.html:3",
+    ]) {
+        let (what, at) = said.split_once(": ").unwrap();
+        assert!(message.contains(what) && message.contains(at), "{message}");
+    }
 }
 
 #[test]

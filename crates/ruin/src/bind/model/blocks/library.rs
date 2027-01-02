@@ -74,6 +74,8 @@ struct Shape {
 
 struct Plan {
     missing: Vec<String>,
+    /// What components inside the template aren't given, each at its call there.
+    missing_inside: Vec<(NodeId, String)>,
     program: Rc<Vec<Part>>,
     events: Vec<Rc<str>>,
     emits: HashSet<String>,
@@ -433,6 +435,9 @@ impl ComponentLibrary {
             plan.clone()
         } else {
             let plan = Rc::new(Self::compile(doc, host, &model, &shape, slots)?);
+            for (call, name) in &plan.missing_inside {
+                _ = warn_missing(doc, *call, name);
+            }
             self.plans.insert(shape, plan.clone());
             plan
         };
@@ -509,7 +514,7 @@ impl ComponentLibrary {
                     .and_then(|p| p.get(name))
                     .is_some_and(|p| !p.was_read())
             {
-                errors.push(model.unknown_input(doc, host, name));
+                errors.push(inner.unknown_input(doc, host, name));
             }
         }
         instance.check_slots(doc, &mut errors);
@@ -521,8 +526,11 @@ impl ComponentLibrary {
             }
             _ => return Err(errors),
         };
+        let (missing, missing_inside) = model.take_missing().into_iter().partition(|&(call, _)| call == host);
+        let missing: Vec<(NodeId, String)> = missing;
         Ok(Plan {
-            missing: model.take_missing().into_iter().map(|(_, name)| name).collect(),
+            missing: missing.into_iter().map(|(_, name)| name).collect(),
+            missing_inside,
             program: Rc::new(program),
             events,
             emits: instance.emitted(),

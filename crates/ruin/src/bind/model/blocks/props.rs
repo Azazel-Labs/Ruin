@@ -27,7 +27,7 @@ impl Model {
         if let Some(props) = &self.props {
             // A chain of components passing `x + x` must not double its
             // expression tree at every level without a bound.
-            substitute(&mut e, props, &mut 4096)?;
+            substitute(&mut e, props, self.component.as_deref(), &mut 4096)?;
         }
         if src.contains('$') {
             let mut missing = false;
@@ -171,9 +171,8 @@ impl Model {
     }
 
     pub(super) fn unknown_input(&self, doc: &Document, host: NodeId, name: &str) -> BindError {
-        let reads = self.shared.read.borrow();
-        let mut candidates: Vec<_> = reads.keys().map(String::as_str).collect();
-        candidates.sort_unstable();
+        let wanted = self.component.as_ref().map(|c| c.wanted.borrow());
+        let candidates = wanted.iter().flat_map(|names| names.iter().map(String::as_str));
         let help = crate::dom::diag::suggest(name, candidates).map_or_else(
             || format!("check its spelling or use `data-{name}` for application data"),
             |candidate| format!("did you mean `{candidate}`?"),
@@ -228,7 +227,9 @@ impl Model {
         }
         let expr = self.parse_local(list.trim())?;
         let (slot, field, list) = match &expr {
-            Expr::Name(name, None) if name.level == 0 => (self.list_slot(doc, n, name)?, None, name.to_string().into()),
+            Expr::Name(name, None) if name.level == 0 && name.not_given.is_none() => {
+                (self.list_slot(doc, n, name)?, None, name.to_string().into())
+            }
             Expr::Name(..) | Expr::Choice(_) => {
                 self.check(doc, n, &expr, outer)?;
                 (Slot::MAX, Some(expr), list.trim().into())
@@ -255,8 +256,14 @@ impl Model {
     }
 }
 
-fn substitute(e: &mut Expr, props: &HashMap<String, Input>, remaining: &mut usize) -> Result<(), String> {
-    let mut sub = |e: &mut Expr| substitute(e, props, remaining);
+/// Puts what each input is where the template reads it. In `component`, a name that isn't one is marked as not given.
+fn substitute(
+    e: &mut Expr,
+    props: &HashMap<String, Input>,
+    component: Option<&Instance>,
+    remaining: &mut usize,
+) -> Result<(), String> {
+    let mut sub = |e: &mut Expr| substitute(e, props, component, remaining);
     match e {
         Expr::Name(name, field) => {
             if let Some(input) = props.get(&**name) {
@@ -271,6 +278,8 @@ fn substitute(e: &mut Expr, props: &HashMap<String, Input>, remaining: &mut usiz
                     Some(f) => project_field(input.clone(), name, f)?,
                     None => input.clone(),
                 };
+            } else if let Some(component) = component.filter(|c| c.inspecting.is_none()) {
+                name.not_given = Some(component.not_given(name));
             }
         }
         // Choices already contain the caller's resolved names.

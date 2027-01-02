@@ -412,7 +412,14 @@ Here the card reads the whole player and the caller supplies the button.
 
 A single expression passes its value through, so `player="{person}"` keeps the record and its fields.
 A literal or a mix of text and expressions passes text. The caller's inputs and children keep their names
-even inside a loop that uses the same name. The component can still read values from the page.
+even inside a loop that uses the same name.
+
+A template reads what its call gives it, and no other value of the page. If the page has `gold` and the
+template reads `{gold}`, pass it with `gold="{gold}"`: otherwise Ruin gives a `missing-component-input`
+warning at the call. So a component works the same on every page, and its tag shows all that it needs.
+The app's functions and handlers can be called from any template. Content that the caller puts in a slot
+is the caller's, and reads the caller's values.
+
 An unrecognized attribute that the component doesn't read is an error. Check its spelling, or use
 `data-*` for your own data. Ordinary HTML attributes such as `id` and `class` stay on the component.
 

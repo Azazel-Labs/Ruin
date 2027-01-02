@@ -109,6 +109,14 @@ fn an_editor_can_inspect_a_linked_template_before_mounting_it() {
 }
 
 #[test]
+fn inspection_finds_an_input_that_only_a_row_reads() {
+    let doc = open(r#"<template name="x-prices">{for item in items}<b>{item.name} {currency}</b>{/for}</template>"#);
+    let library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    let info = library.describe(&doc, "x-prices").unwrap();
+    assert_eq!(info.inputs, ["currency", "items"]);
+}
+
+#[test]
 fn inspection_reports_bad_definitions_at_their_source() {
     let mut doc = open("<link rel=components href='menu.html'>");
     doc.load_components(
@@ -479,4 +487,23 @@ fn misspellings_and_invalid_mounts_leave_existing_content_alone() {
     assert!(library.show(&mut doc, host, &[]).is_err());
     let doc = open("<template name='x-a'></template><template name='x-a'></template>");
     assert!(ComponentLibrary::new(&doc, doc.tree().root()).is_err());
+}
+
+#[test]
+fn what_a_component_inside_a_template_lacks_is_told_once_at_its_call_there() {
+    let mut doc = open(
+        "<template name='x-price'>{gold}</template>\n<template name='x-shop'>{title}<x-price/></template><main id='root'></main>",
+    );
+    let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    let root = doc.element_by_id("root").unwrap();
+    for _ in 0..2 {
+        let host = doc.create_element(root, None, "x-shop", &[]).unwrap();
+        library.show(&mut doc, host, &[("gold", 7.into())]).unwrap_err();
+        library.show(&mut doc, host, &[]).unwrap();
+        assert_eq!(library.missing_inputs(host), ["title"]);
+        assert_eq!(doc.text_content(host), "");
+    }
+    let warnings = doc.diagnostics();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].message.contains("`gold` on `<x-price>`"), "{warnings:?}");
 }

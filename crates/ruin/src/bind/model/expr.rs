@@ -7,6 +7,8 @@ use std::cell::Cell;
 use std::fmt;
 use std::ops::Deref;
 
+use crate::document::NodeId;
+
 use super::{Data, Translation, TranslationArg, Value};
 
 /// A parsed expression.
@@ -51,6 +53,8 @@ pub(crate) struct Name {
     text: String,
     /// The loop that declared this name, counted from the outside. Zero means the page.
     pub level: usize,
+    /// The component call that gives its template no such input. The name isn't looked for anywhere else.
+    pub not_given: Option<NodeId>,
     /// Set when the expression is bound, so that running it looks nothing up.
     pub place: Cell<Place>,
     /// Shared by copies of an explicit component binding until a control consumes it.
@@ -65,6 +69,7 @@ impl Name {
         Self {
             text: text.into(),
             level,
+            not_given: None,
             place: Cell::new(Place::Model(u32::MAX)),
             binding: None,
             input_path: None,
@@ -83,6 +88,8 @@ pub(crate) enum Place {
     Item(usize),
     /// That record's index.
     Index(usize),
+    /// An input the component wasn't given.
+    Nowhere,
 }
 
 impl Deref for Name {

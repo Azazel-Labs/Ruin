@@ -1,5 +1,7 @@
 //! The caller owns the expressions projected into slots and event handlers.
 //! This chain exists only while an instance is being compiled.
+use std::collections::BTreeSet;
+
 use super::*;
 
 #[derive(Default)]
@@ -14,6 +16,8 @@ pub(in crate::bind::model) struct Instance {
     definition: NodeId,
     slots: HashMap<String, Content>,
     events: RefCell<HashSet<String>>,
+    /// The inputs that the template reads and the call doesn't give, for the spelling of those it gives.
+    pub(super) wanted: RefCell<BTreeSet<String>>,
     frontend: bool,
     pub(super) inspecting: Option<Box<RefCell<ComponentInfo>>>,
 }
@@ -35,9 +39,18 @@ impl Instance {
             definition,
             slots: slots.iter().map(|&name| (name.into(), Content::default())).collect(),
             events: RefCell::default(),
+            wanted: RefCell::default(),
             frontend: true,
             inspecting: None,
         }
+    }
+
+    /// Notes that the template reads `name`, which its call doesn't give. Gives back the call.
+    pub(super) fn not_given(&self, name: &str) -> NodeId {
+        if !self.wanted.borrow().contains(name) {
+            self.wanted.borrow_mut().insert(name.to_owned());
+        }
+        self.host
     }
 
     pub(super) fn emitted(&self) -> HashSet<String> {
@@ -75,6 +88,7 @@ impl Instance {
             definition,
             slots,
             events: RefCell::default(),
+            wanted: RefCell::default(),
             frontend: false,
             inspecting: None,
         })
