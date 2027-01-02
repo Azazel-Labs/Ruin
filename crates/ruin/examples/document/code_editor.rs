@@ -8,12 +8,13 @@ use std::sync::Arc;
 
 use ruin::Document;
 use ruin::code::Extensions;
+use ruin::document::{FocusFrom, User};
 use ruin::window::{Options, run_app};
 
 const PAGE: &str = r#"<html><head><style>
     body { margin: 0 }
     code-editor { height: 100vh }
-</style></head><body><code-editor id="code" autofocus></code-editor></body></html>"#;
+</style></head><body><code-editor id="code"></code-editor></body></html>"#;
 
 /// Every extension in `folder`, each of which is a folder with a `package.json` in it.
 fn read_extensions(folder: &Path) -> Result<Extensions, String> {
@@ -48,6 +49,7 @@ fn main() -> Result<(), String> {
     if let Some(editor) = doc.code_editor_mut(node) {
         editor.set_text(&text);
     }
+    doc.focus(User::FIRST, Some(node), FocusFrom::Script);
     let options = Options {
         size: (1000.0, 700.0),
         system_fonts: true,
