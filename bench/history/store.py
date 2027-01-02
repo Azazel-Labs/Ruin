@@ -21,6 +21,10 @@ every setup with how many versions it has.
 A record that the bench got wrong (`mismeasured`) goes to `replaced/<version>/` when its version is measured again on that
 platform, whichever setup the new one is on: kept, but in no chart.
 
+`--main RECORD` stores a commit of main instead, as the one point that says where main is between releases: it
+replaces `main/<platform>.json`, apart from every release, unless what's there is of a later commit. The index lists it
+as `main` until a release is later than it.
+
 It keeps one video, `video/scenes.mp4`, of what every scene draws in the newest release stored, and
 `video/scenes.json`, where each scene starts in it. The video explains the numbers; it isn't for comparing releases,
 so storing an earlier release (back-filling) leaves it as it is. The Bench workflow commits the branch as a single
@@ -46,23 +50,25 @@ SCHEMA = 1
 README = """# Ruin performance history
 
 Data for the [performance history page](https://azazel-labs.github.io/Ruin/history/), written by the Bench
-workflow (`.github/workflows/bench.yml`) when a release is tagged. Nothing here is edited by hand.
+workflow (`.github/workflows/bench.yml`) when a release is tagged, and once a day for main. Nothing here is edited by
+hand.
 
 - `index.json`: every version measured, oldest first, with its records; every hardware setup measured, with how
-  many versions each has; and which version the video shows.
+  many versions each has; where main is, once it's past the newest release; and which version the video shows.
 - `completed.svg` compares five libraries in CPU mode. `gpu.svg` shows the profiling PC plan until its
   hardware results arrive. `frames.svg` shows frame preparation in the bench guide. All three have dark
   versions and use Linux x64 releases from 0.219.0 onward. Choose
   **All releases** in the performance history to include the earlier records.
 - `runs/<version>/<platform>@<hardware>.json`: one runner's numbers for that version, on one hardware setup: its
   CPU model and graphics device, such as `amd-epyc-9v74+llvmpipe` (see `bench/history/README.md` on `main`).
+- `main/<platform>.json`: main as last measured, in the same form. Each day's run replaces it.
 - `batches/<id>/<platform>.json`: commits measured back to back on one machine with the release they're compared
   with, for the commit points between releases.
 - `video/scenes.mp4`: what every scene draws, in the newest release stored; `video/scenes.json` says where each
   scene starts in it.
 - `replaced/<version>/`: records the bench got wrong, kept as they were; the page charts the ones measured since.
 
-The branch is a single commit, replaced each time a release is stored, so it stays small to clone.
+The branch is a single commit, replaced each time something is stored, so it stays small to clone.
 """
 
 
@@ -161,6 +167,46 @@ def migrate_names(data: Path) -> None:
             print(f"renamed Sprig's libraries in {path.relative_to(data).as_posix()}")
 
 
+def moment(date: str) -> datetime:
+    """A commit's date, to compare with others'."""
+    parsed = datetime.fromisoformat(date)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def store_main(data: Path, record: dict) -> bool:
+    """Moves main's point on `record`'s platform to it, unless it's at a later commit; returns whether it did."""
+    path = data / "main" / f"{record['platform']}.json"
+    if path.exists():
+        stored = json.loads(path.read_text(encoding="utf-8"))
+        if moment(stored["date"]) > moment(record["date"]):
+            return False
+    record.setdefault("hardware", hardware(record))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+    return True
+
+
+def main_point(data: Path, released: str | None) -> dict | None:
+    """Where main is, by platform, as the index lists it: what's later than the commit of the newest release, whose date is
+    `released`. An earlier one says nothing about main any more, so it waits there for the next day's run."""
+    platforms = {}
+    for path in sorted((data / "main").glob("*.json")):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if released and moment(record["date"]) <= moment(released):
+            continue
+        setup = hardware(record)
+        platforms[record["platform"]] = {
+            "file": f"main/{path.name}",
+            "harness": record["harness"]["tree"],
+            "cpu": record["machine"].get("cpu"),
+            "hardware": setup["key"],
+            "measured": record.get("measured"),
+            "date": record["date"],
+            "commit": record["commit"],
+        }
+    return {"platforms": platforms} if platforms else None
+
+
 def index(data: Path) -> dict:
     versions = []
     setups: dict = {}
@@ -231,6 +277,7 @@ def index(data: Path) -> dict:
         "schema": SCHEMA,
         "updated": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
         "versions": versions,
+        "main": main_point(data, versions[-1]["date"] if versions else None),
         "video": video,
         "setups": ordered,
         "batches": stored_batches,
@@ -270,6 +317,8 @@ def main() -> None:
     p.add_argument("--data", required=True, type=Path, help="the bench-data checkout")
     p.add_argument("--charts", type=Path, help="prebuilt ruin-charts executable (otherwise run it with Cargo)")
     p.add_argument("--record", type=Path, action="append", default=[], help="a record.py record; repeat for each")
+    p.add_argument("--main", type=Path, action="append", default=[],
+                   help="a record.py record of a commit of main, which replaces main's point; repeat for each platform")
     p.add_argument("--batch", type=Path, action="append", default=[], help="a batch.py batch; repeat for each")
     p.add_argument("--video", type=Path, help="the --video output directory: scenes.mp4 and scenes.json")
     p.add_argument("--video-version", help="the version the video shows; needed when the records are of several")
@@ -281,7 +330,8 @@ def main() -> None:
         migrate(args.data)
         migrate_names(args.data)
     records = [json.loads(p.read_text(encoding="utf-8")) for p in args.record]
-    if any(r.get("schema") != SCHEMA for r in records):
+    of_main = [json.loads(p.read_text(encoding="utf-8")) for p in args.main]
+    if any(r.get("schema") != SCHEMA for r in records + of_main):
         raise SystemExit(f"records must be of schema {SCHEMA}")
     by_version: dict = {}
     for record in records:
@@ -299,6 +349,9 @@ def main() -> None:
             path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
             print(f"stored {version} {record['platform']} on {record['hardware']['key']}"
                   + (" (replacing that setup's earlier record)" if replaced else ""))
+    for record in of_main:
+        moved = store_main(args.data, record)
+        print(f"main on {record['platform']} " + (f"is now at {record['commit']}" if moved else "stays at its later commit"))
     for path in args.batch:
         batch = json.loads(path.read_text(encoding="utf-8"))
         if batch.get("schema") != SCHEMA or not re.fullmatch(r"[0-9A-Za-z._-]+", batch["id"]):
@@ -307,8 +360,8 @@ def main() -> None:
         directory.mkdir(parents=True, exist_ok=True)
         (directory / f"{batch['platform']}.json").write_text(json.dumps(batch, indent=1) + "\n", encoding="utf-8")
         print(f"stored batch {batch['id']}: {', '.join(r['ref'] + ('' if r['status'] == 'measured' else ' (' + r['status'] + ')') for r in batch['refs'])}")
-    if not records and not args.batch and not args.migrate:
-        raise SystemExit("nothing to store: give --record or --batch (or --migrate)")
+    if not records and not of_main and not args.batch and not args.migrate:
+        raise SystemExit("nothing to store: give --record, --main or --batch (or --migrate)")
     if args.video and (args.video / "scenes.mp4").exists():
         version = args.video_version or (next(iter(by_version)) if len(by_version) == 1 else None)
         if not version:

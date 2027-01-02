@@ -124,6 +124,10 @@
   <h2>What's comparable</h2>
   <p><b>Charts start at 0.219.0.</b> Some early versions could only run a simpler scene or had to skip it.
     Choose <b>All releases</b> to include those measurements.</p>
+  <p><b>The ring at the end is main,</b> Ruin's newest code, which isn't released yet. It's measured once a day, and each
+    day's run moves that one point. Pick <b>main</b> under <b>Version</b> for its commit and all its numbers. GitHub picks the
+    machine, so it's always on <b>Every machine</b>, and on another setup only when that day's run was on it. After a release
+    it's gone until the next day's run.</p>
   <p><b>Ratios are the numbers to follow over time.</b> Each ratio divides Ruin's time by another library's, both measured
     in the same job on the same machine, so most of a runner's speed cancels out. Below 1 means Ruin is faster.</p>
   <p><b>Raw times move with the runner.</b> GitHub's hosted runners are shared virtual machines whose CPU model changes from
@@ -308,12 +312,13 @@ function value(rec, suite, scene, library, measure) {
   return find(library)?.[measure] ?? null;
 }
 
-function legend(series, commits) {
+function legend(series, commits, main) {
   $("legend").innerHTML = series.map(lib =>
     `<span><i class="swatch" style="background:var(${LIBRARIES[lib].color})"></i>${esc(LIBRARIES[lib].name)}</span>`).join("")
     + (state.measure.startsWith("ratio") ? `<span><i class="swatch" style="background:var(--ink-2)"></i>Parity (1×)</span>` : "")
     + `<span><svg width="14" height="12" aria-hidden="true"><line x1="7" x2="7" y1="0" y2="12" stroke="var(--ink-2)" stroke-dasharray="3 2"/></svg>Harness or compared libraries changed</span>`
-    + (commits ? `<span><svg width="12" height="12" aria-hidden="true"><path d="M6,1.5L10.5,6L6,10.5L1.5,6Z" fill="var(--ink-2)"/></svg>A commit between releases, measured on one machine with the release before it</span>` : "");
+    + (commits ? `<span><svg width="12" height="12" aria-hidden="true"><path d="M6,1.5L10.5,6L6,10.5L1.5,6Z" fill="var(--ink-2)"/></svg>A commit between releases, measured on one machine with the release before it</span>` : "")
+    + (main ? `<span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4" fill="none" stroke="var(--ink-2)" stroke-width="2"/></svg>main, not released yet: measured daily</span>` : "");
   const timing = state.measure.endsWith("_us");
   $("axis-control").hidden = !timing || state.tables;
   $("measure-note").textContent = (NOTES[state.measure.split(":")[0]] || "")
@@ -338,7 +343,7 @@ function niceTicks(lo, hi, count, log) {
 // Commits measured between releases (bench/history/commits.py), on this runner: each the newest batch's
 // measurement of it, with the release it was measured against. Releases themselves stay their own records.
 async function commitPoints(index) {
-  const versions = index.versions, releases = new Set(versions.map(v => v.commit));
+  const versions = index.versions.filter(v => !v.main), releases = new Set(versions.map(v => v.commit));
   const setup = setupOf(), out = new Map();
   const batches = (index.batches || []).filter(b => b.platform === state.platform
     && (state.hardware === "*" || (setup && b.hardware?.cpu_key === setup.cpu_key)));
@@ -393,6 +398,7 @@ async function render() {
     return;
   }
   const versions = index.versions.filter(v => entryFor(v));
+  const unseen = index.versions.find(v => v.main && v.platforms[state.platform] && !entryFor(v));
   const records = await Promise.all(versions.map(v => record(v.version)));
   if (index !== state.index) return;
   let items = versions.map((v, i) => ({ kind: "version", v, rec: records[i], time: Date.parse(v.date) }));
@@ -417,10 +423,17 @@ async function render() {
   for (const rec of records) for (const row of (rec && suite.rows(rec)) || []) if (!scenes.includes(row.scene)) scenes.push(row.scene);
   const present = new Set(records.flatMap(rec => ((rec && suite.rows(rec)) || []).map(r => r[suite.key])));
   const series = seriesFor(suite, measure).filter(lib => present.has(lib));
-  legend(series, commits);
+  legend(series, commits, items.some(it => it.v?.main));
   charts.innerHTML = "";
   if (!scenes.length) { $("status").textContent = "No results for this hardware setup and suite yet."; return; }
   $("status").textContent = "";
+  if (unseen) {
+    $("status").innerHTML = `Main was last measured on another machine (${esc(unseen.platforms[state.platform].cpu)}). <button>Show every machine</button>`;
+    $("status").querySelector("button").addEventListener("click", () => {
+      $("setup").value = state.platform + "@*";
+      $("setup").dispatchEvent(new Event("change"));
+    });
+  }
   const log = measure.startsWith("ratio") || (measure.endsWith("_us") && $("axis").value === "log");
   // The scenes of pictures compare Ruin's own ways of drawing them: a ratio to another library has nothing to show there.
   const other = measure.startsWith("ratio:") && measure.slice(6);
@@ -469,8 +482,11 @@ function chart(items, series, values, measure, log, scene) {
   if (!log) hi = Math.max(hi, ticks[ticks.length - 1]);
   const y = v => log ? m.t + (H - m.t - m.b) * (1 - (Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)))
     : m.t + (H - m.t - m.b) * (1 - (v - lo) / (hi - lo));
-  const n = items.length;
-  const x = i => n === 1 ? (m.l + W - m.r) / 2 : m.l + (W - m.l - m.r) * i / (n - 1);
+  const n = items.length, wide = W - m.l - m.r;
+  // Main stands apart from the releases, with room for both their labels.
+  const last = items[n - 1], main = n > 1 && last.kind === "version" && last.v.main ? n - 1 : -1;
+  const end = main < 0 ? wide : wide - Math.max(44, wide / (n - 1)), steps = main < 0 ? n - 1 : n - 2;
+  const x = i => n === 1 ? m.l + wide / 2 : i === main ? W - m.r : m.l + (steps ? end * i / steps : 0);
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -482,14 +498,14 @@ function chart(items, series, values, measure, log, scene) {
   }
   if (ratio) body += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(1)}" y2="${y(1)}" stroke="var(--ink-2)" stroke-width="1"/>`;
   if (!log) body += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)" stroke-width="1"/>`;
-  // Version labels: as many as fit, always the first and last. Commits go unlabeled between them.
+  // Version labels: as many as fit, always the first and last, and main. Commits go unlabeled between them.
   const releases = items.map((it, i) => it.kind === "version" ? i : -1).filter(i => i >= 0);
   const every = Math.max(1, Math.ceil(releases.length / 6));
   // The other libraries' versions changing resets the comparison as much as the harness changing.
   const libs = r => JSON.stringify(Object.entries(r?.libraries || {}).filter(([k]) => !k.startsWith("glyphux")).sort());
   releases.forEach((i, k) => {
-    const end = releases.length - 1;
-    if ((k % every === 0 && end - k >= every) || k === end) {
+    const end = releases.length - (main < 0 ? 1 : 2);
+    if ((k % every === 0 && end - k >= every) || k === end || i === main) {
       body += `<text x="${x(i)}" y="${H - m.b + 16}" text-anchor="middle">${esc(items[i].v.version)}</text>`;
     }
     if (k === 0) return;
@@ -507,6 +523,7 @@ function chart(items, series, values, measure, log, scene) {
     let d = "", open = false;
     for (const i of releases) {
       const v = values[s][i];
+      if (i === main) break;
       if (!shown(v)) { open = false; continue; }
       d += `${open ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
       open = true;
@@ -515,7 +532,16 @@ function chart(items, series, values, measure, log, scene) {
     releases.forEach((i, k) => {
       const v = values[s][i];
       if (!shown(v)) return;
-      const lone = !shown(values[s][releases[k - 1]]) && !shown(values[s][releases[k + 1]]);
+      if (items[i].v.main) {
+        const r = 4, cx = x(i), cy = y(v), from = releases[k - 1], before = values[s][from];
+        if (shown(before)) {
+          const dx = cx - x(from), dy = cy - y(before), part = r / Math.hypot(dx, dy);
+          body += `<line x1="${x(from)}" y1="${y(before)}" x2="${cx - dx * part}" y2="${cy - dy * part}" stroke="${color}" stroke-width="2" stroke-dasharray="4 3"/>`;
+        }
+        body += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="2"/>`;
+        return;
+      }
+      const lone = !shown(values[s][releases[k - 1]]) && (releases[k + 1] === main || !shown(values[s][releases[k + 1]]));
       if (lone || releases.length <= 12) body += `<circle cx="${x(i)}" cy="${y(v)}" r="${lone ? 4 : 3}" fill="${color}" stroke="var(--surface)" stroke-width="2"/>`;
     });
     items.forEach((it, i) => {
@@ -531,14 +557,14 @@ function chart(items, series, values, measure, log, scene) {
   const cross = svg.querySelector(".cross"), hit = svg.querySelector("rect"), tip = $("tip");
   const nearest = event => {
     const box = svg.getBoundingClientRect(), px = (event.clientX - box.left) * W / box.width;
-    return n === 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round((px - m.l) / ((W - m.l - m.r) / (n - 1)))));
+    return items.reduce((best, _, i) => Math.abs(x(i) - px) < Math.abs(x(best) - px) ? i : best, 0);
   };
   const key = lib => `<i class="key" style="background:var(${LIBRARIES[lib].color})"></i>${esc(LIBRARIES[lib].name)}`;
   hit.addEventListener("pointermove", event => {
     const i = nearest(event), it = items[i];
     cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
     if (it.kind === "version") {
-      tip.innerHTML = `<b>${esc(it.v.version)}</b> <span class="sub">${esc((it.v.date || "").slice(0, 10))}</span>`
+      tip.innerHTML = `<b>${esc(it.v.version)}</b> <span class="sub">${it.v.main ? `<code>${esc(short(it.v.commit))}</code> ` : ""}${esc((it.v.date || "").slice(0, 10))}</span>`
         + `<table>${series.map((lib, s) => `<tr><td>${key(lib)}</td><td class="n">${fmt(values[s][i], measure)}</td></tr>`).join("")}</table>`
         + `<div class="sub">${esc(it.rec?.machine?.cpu || "")}${deviceName(it.rec) ? " · " + esc(deviceName(it.rec)) : ""}</div><div class="sub">Click for this version's details</div>`;
     } else {
@@ -572,7 +598,7 @@ function chart(items, series, values, measure, log, scene) {
     $("detail-title").scrollIntoView({ behavior: "smooth" });
   });
   const commits = items.length - releases.length;
-  svg.setAttribute("aria-label", `${series.map(l => LIBRARIES[l].name).join(", ")} over ${releases.length} versions`
+  svg.setAttribute("aria-label", `${series.map(l => LIBRARIES[l].name).join(", ")} over ${releases.length - (main < 0 ? 0 : 1)} versions${main < 0 ? "" : " and main"}`
     + (commits ? ` and ${commits} commits between them` : ""));
   return svg;
 }
@@ -822,6 +848,8 @@ async function detail() {
   const own = await record(v.version);
   const rec = own || await record(v.version, state.platform, "*") || await load(Object.values(v.platforms)[0]);
   if (v.version !== state.version) return;
+  // Main's platforms can be at different commits, when a day's run failed on one.
+  const { commit, date } = v.main && rec ? rec : v;
   const suite = SUITES[state.suite];
   $("detail-title").textContent = `Ruin ${v.version}`;
   const machine = rec?.machine || {}, env = rec?.software?.["1x"]?.environment || {};
@@ -829,7 +857,7 @@ async function detail() {
   const devices = (state.suite.startsWith("rendered") ? rec?.rendered : rec?.software)?.[scaleOf]?.devices;
   const repo = "https://github.com/Azazel-Labs/Ruin";
   const rows = [
-    ["Commit", `<a href="${repo}/commit/${esc(v.commit)}">${esc(v.commit.slice(0, 10))}</a>${v.tag ? ` · <a href="${repo}/releases/tag/${esc(v.tag)}">${esc(v.tag)}</a>` : ""}, ${esc((v.date || "").slice(0, 10))}`],
+    ["Commit", `<a href="${repo}/commit/${esc(commit)}">${esc(commit.slice(0, 10))}</a>${v.tag ? ` · <a href="${repo}/releases/tag/${esc(v.tag)}">${esc(v.tag)}</a>` : ""}, ${esc((date || "").slice(0, 10))}`],
     ["Runner", `${esc(rec?.platform)} · ${esc(machine.cpu)} · ${esc(machine.cores)} cores · ${esc(machine.os)} ${machine.image ? "· image " + esc(machine.image) : ""}`],
     ["Hardware setup", `${esc(rec?.hardware?.cpu || machine.cpu)} · ${esc(rec?.hardware?.gpu?.label || deviceName(rec) || "no graphics device")}${rec?.hardware?.gpu?.device_type ? ` (${esc(rec.hardware.gpu.device_type)})` : ""}`
       + (own || state.hardware === "*" ? "" : ` <span class="sub">· not measured on the setup picked; this is where it was</span>`)],
@@ -944,6 +972,7 @@ function sync(fragment = "") {
 // give the preceding release as a tag, while the index has bare versions.
 function inRange(version) {
   if (!version) return false;
+  if (version === "main") return true;
   const [core, pre] = version.replace(/^v/, "").split("-", 2);
   const order = compareVersion.compare(core, "0.219.0");
   return order > 0 || (order === 0 && !pre);
@@ -963,8 +992,17 @@ function recentHistory(index) {
   return { ...index, versions, setups, batches };
 }
 
+// The index has main apart from the releases, while it's past them: here it's the last version, marked as `main`.
+function withMain(index) {
+  const platforms = index.main?.platforms;
+  if (!platforms) return index;
+  const records = Object.entries(platforms).map(([platform, entry]) => ({ platform, ...entry }));
+  const { commit, date } = platforms["linux-x64"] || records[0];
+  return { ...index, versions: [...index.versions, { version: "main", main: true, commit, date, platforms, records }] };
+}
+
 function newest() {
-  const versions = state.index.versions;
+  const versions = state.index.versions.filter(v => !v.main);
   return (versions.findLast(v => entryFor(v)) || versions.at(-1))?.version;
 }
 
@@ -987,7 +1025,7 @@ function fillReleases(index, setup, version) {
   const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
   const platformName = p => ({ "linux-x64": "Linux x64", "windows-x64": "Windows x64", "macos-arm64": "macOS arm64" })[p] || p;
   $("setup").innerHTML = platforms.map(p => {
-    const all = state.index.versions.filter(v => v.platforms[p]).length;
+    const all = state.index.versions.filter(v => !v.main && v.platforms[p]).length;
     const option = (hw, text) => `<option value="${esc(p + "@" + hw)}"${p === state.platform && hw === state.hardware ? " selected" : ""}>${esc(text)}</option>`;
     return `<optgroup label="${esc(platformName(p))}">`
       + setups.filter(x => x.platform === p).map(x => option(x.hardware,
@@ -1001,7 +1039,7 @@ function fillReleases(index, setup, version) {
 async function main() {
   let archive;
   try {
-    archive = await json("index.json");
+    archive = withMain(await json("index.json"));
   } catch (error) {
     $("status").textContent = `The history couldn't be loaded (${error.message}). It's on the bench-data branch.`;
     return;

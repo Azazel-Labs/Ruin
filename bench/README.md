@@ -127,7 +127,8 @@ The **CPU mode** chart shows median time through completion at 1× on Linux x64.
 Dear ImGui and egui use wgpu on lavapipe, and RmlUi uses GL3 on llvmpipe. The CPU runs those graphics
 drivers too. These times describe the whole rendering path on that runner. Each multiplier divides the latest
 median by the fastest median in the same row. **1× is fastest.** The line below each time shows how that
-library’s frame time changed from its first result. A dash means the runner has no result for that scene.
+library’s frame time changed from its first result. The ring at its end is
+[main](history/README.md#where-main-is), which isn’t released yet. A dash means the runner has no result for that scene.
 
 <a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median completed frame times by Ruin release for Ruin, Dear ImGui, egui, RmlUi and ThorVG at 1× on Linux. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
 
