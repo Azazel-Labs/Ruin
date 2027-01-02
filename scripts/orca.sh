@@ -121,13 +121,23 @@ print("\n".join(" ".join(s.split()) for s in re.findall(r"SPEECH OUTPUT: .(.*?).
   tail -n "+$((heard + 1))" <<< "$all" | sed 's/^/    /'
   heard=$(wc -l <<< "$all")
 }
+# Waits until Orca has done with what it was told: it writes all it does down, and a busy machine can keep it seconds behind.
+until_done() {
+  local i size last=-1 quiet=0
+  sleep 1
+  for ((i = 0; i < 80 && quiet < 8; i++)); do
+    size=$(stat -c %s "$WORK/orca.txt")
+    if [ "$size" = "$last" ]; then quiet=$((quiet + 1)); else quiet=0; fi
+    last=$size
+    sleep 0.25
+  done
+}
 echo "opened"; said
 for key in "$@"; do
   xdotool key "$key"
-  sleep 2
+  until_done
   echo "$key"; said
 done
-# Orca can be a few seconds behind.
 sleep 4
 echo "end"; said
 if [ -n "$RUN" ]; then cat "$WORK/$(basename "${RUN%% *}").log"; fi
