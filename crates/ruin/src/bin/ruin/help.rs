@@ -23,6 +23,7 @@ usage:
   ruin check  <page.html | main.rnx> [--json] [--access] [--deck] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin dump   <page.html> [--json] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin cook   <page.html | folder> [-o DIR]
+  ruin fmt    [files or folders] [--check] [--width N]
   ruin upgrade [folder] [--from VERSION] [--write]
   ruin playground [--port N] [--no-open] [--export DIR]
   ruin spec
@@ -71,6 +72,10 @@ cook     parses each page now, for a game to open it without doing so: writes pa
          folder, where Document::open and Ruin's plugins find it. Ship it with the page and its style sheets, which
          are parsed as ever when they or Ruin changed since: cook again with each build of the game. Prints what's
          wrong with the pages, and exits 1 if any of it is an error
+fmt      lays out .rnx files the one way: how far in each line is, the spaces in it, and where the tags that don't fit on
+         one go on. It keeps the lines that code is on, and never changes what a file does. Without a name it's all of
+         them in this folder (less what git ignores), and `-` reads one from the input and writes it to the output, as
+         an editor does. A statement or a tag below the comment `fmt: skip` stays as it is
 upgrade  changes a project's files where a newer Ruin has another name for something: its pages, style sheets, the CSS
          and markup in its code, calls of the C API, and the version in Cargo.toml. Without --write it only shows
          what it would change, line by line. It changes nothing but the names, and lists what it can't be sure of,
@@ -136,6 +141,8 @@ spec     prints the supported HTML and CSS subset as JSON
 --from   the device to capture a frame from: an address, and its port when that isn't 7878. For upgrade, the Ruin
          that the project is for, such as 0.220 (default: what its Cargo.toml or its engine plugin says)
 --write  upgrade writes the changes to the files
+--check  fmt changes nothing: it lists the files that it would change, and exits 1 if there are any
+--width  how many characters fmt has on a line, where that can be (default 120)
 --code   the code the device shows, when it shows one
 --page   which of the device's pages, by its name (default: the first)
 --prop   gives the component App of a page in .rnx files one of its props, such as --prop name=Ada: a number, true or
@@ -156,6 +163,7 @@ const COMMANDS: &[&str] = &[
     "check",
     "dump",
     "cook",
+    "fmt",
     "upgrade",
     "playground",
     "spec",
@@ -189,7 +197,7 @@ pub(crate) fn command(name: &str) -> Result<String, String> {
     if usage.is_empty() {
         return Ok(USAGE.into());
     }
-    let look: &[&str] = if matches!(name, "playground" | "spec" | "inspect") {
+    let look: &[&str] = if matches!(name, "playground" | "spec" | "inspect" | "fmt" | "upgrade") {
         &[]
     } else {
         LOOK

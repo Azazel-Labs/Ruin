@@ -83,6 +83,24 @@ What only your app can give, such as the game below, isn't there: `check` then c
 couldn't run. A test of your app can do the rest, where `ui.problems()` is empty and `ui.diagnostics()` has each mistake with
 its file, its place and its code.
 
+### One layout for every file
+
+```sh
+ruin fmt                                    # every .rnx file in this folder and those in it
+ruin fmt ui/main.rnx                        # one
+ruin fmt --check                            # changes nothing, and exits with 1 when a file would change
+ruin fmt - < ui/main.rnx                    # from an editor: the file comes in, and goes out laid out
+```
+
+`ruin fmt` is to these files what Prettier is to `.tsx`. It lays out the code, the markup in it and the CSS in that, with four
+spaces a level and lines of up to 120 characters (`--width 100` for another). Where you start a new line in code stays yours, as
+does an empty line, so a short `if` can be one line or three. Markup that fits on a line is on one, and words wrap.
+
+It never changes what a file does: a space that's on the page stays there, none is added, and a file is only written when it
+compiles to what it did before. One with a mistake in it is left alone, and the mistake is told as `ruin check` tells it. A comment
+`// fmt: skip` leaves what comes after it as it is, and so does `<!-- fmt: skip -->` before an element. In Rust it's
+`ruin::rnx::format`.
+
 ### Your own types
 
 The page's code can call your Rust. Give it a type, and say which methods it may use:

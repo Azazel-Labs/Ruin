@@ -13,7 +13,7 @@ mod cargo;
 mod code;
 mod controls;
 mod css;
-mod files;
+pub(crate) mod files;
 mod markup;
 mod old_names;
 mod rules;

@@ -36,7 +36,9 @@ pub fn Title({ enter }) {
         <div class="moon"></div>
         <div class="card">
             <h1>Low Tide</h1>
-            <p>The old harbour master has retired to somewhere dry. There's a boat, a chart, and six wrecks in the bay.</p>
+            <p>
+                The old harbour master has retired to somewhere dry. There's a boat, a chart, and six wrecks in the bay.
+            </p>
             <label for="name">Who's taking over?</label>
             <form class="row" onsubmit={begin}>
                 <input id="name" name="name" placeholder="Your name" autofocus />

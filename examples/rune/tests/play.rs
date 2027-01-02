@@ -227,3 +227,20 @@ fn the_log_is_kept_in_a_file_while_the_boats_sail() {
     p.wait(0.1);
     assert!(p.has("The log couldn't be kept"), "{}", p.page.snapshot());
 }
+
+/// As `ruin fmt ui` does it.
+#[test]
+fn the_files_are_laid_out() {
+    for file in std::fs::read_dir("ui").unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_some_and(|e| e == "rnx") {
+            let text = std::fs::read_to_string(&path).unwrap();
+            let new = ruin::rnx::format(&path.display().to_string(), &text, ruin::rnx::WIDTH);
+            assert!(
+                new == Ok(text),
+                "run `ruin fmt ui`: {} isn't as it lays it out",
+                path.display()
+            );
+        }
+    }
+}
