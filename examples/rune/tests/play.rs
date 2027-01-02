@@ -60,6 +60,9 @@ fn a_boat_goes_out_and_what_it_brings_is_sold() {
     assert!(!p.has("Halcyon is"), "what was said is gone: {}", p.page.snapshot());
     p.click("Store 2");
     p.click("Sell for 35");
+    // The money counts up to it.
+    assert!(!p.has("275 crowns"), "{}", p.page.snapshot());
+    p.wait(1.0);
     assert!(
         p.has("Sold for 35 crowns") && p.has("275 crowns"),
         "{}",
@@ -149,4 +152,35 @@ fn time_stops_and_goes_as_fast_as_the_settings_say() {
     p.follow();
     p.wait(10.1);
     assert!(p.has("Day 1, 15:0"), "{}", p.page.snapshot());
+}
+
+#[test]
+fn the_log_is_kept_in_a_file_while_the_boats_sail() {
+    let mut p = ada();
+    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("log");
+    std::fs::create_dir_all(&folder).unwrap();
+    p.game.borrow_mut::<Game>().unwrap().folder = folder.clone();
+    p.click("Send out");
+    p.click("Marguerite 8 m, 14 left, 1 h");
+    p.click("Logbook");
+    p.click("Keep a copy");
+    for _ in 0..100 {
+        if p.has("It's all in logbook.txt") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        p.wait(0.1);
+    }
+    assert!(p.has("It's all in logbook.txt"), "{}", p.page.snapshot());
+    let kept = std::fs::read_to_string(folder.join("logbook.txt")).unwrap();
+    assert!(
+        kept.starts_with("Day 1, 07:00  Ada took over the harbour") && kept.ends_with("Tern left for Marguerite.\n"),
+        "{kept}"
+    );
+    // A folder that isn't there.
+    p.game.borrow_mut::<Game>().unwrap().folder = folder.join("none");
+    p.click("Keep a copy");
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    p.wait(0.1);
+    assert!(p.has("The log couldn't be kept"), "{}", p.page.snapshot());
 }

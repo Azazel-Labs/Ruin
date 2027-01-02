@@ -1346,6 +1346,13 @@ bool ruin_document_is_animating(RuinDocument *doc);
 // `doc` is null or a live document.
 double ruin_document_next_frame_at(RuinDocument *doc);
 
+// Has the host draw a frame when the document's clock comes to `seconds`, though nothing on the page moves before it: for
+// a timer of a front end's own. The soonest one asked for counts, and `ruin_document_next_frame_at` says it.
+//
+// Safety:
+// `doc` is null or a live document.
+void ruin_document_wake_at(RuinDocument *doc, double seconds);
+
 // Brings the document's frame up to date for a target `width` by `height` pixels at `scale` pixels per CSS pixel
 // (the page lays out `width / scale` CSS pixels wide), doing only the work what changed since the last update
 // needs, and returns what changed. Input sent since is part of it. Call it once a frame, then

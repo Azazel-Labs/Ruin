@@ -285,6 +285,10 @@ then changes only what came out different. Hooks are how it remembers from one r
 | `let sorted = use_memo(\|\| sort(list), [list]);` | Works something out again only when what's in the list changes. |
 | `use_effect(\|\| …, [id]);` | Runs once the page is there, and again when what's in the list changes. A function that it returns ends what it began. |
 | `use_event("onkeydown", \|e\| …);` | Hears an event wherever on the page it is, while the component is there: a shortcut, say. |
+| `let boat = use_resource(\|\| load(id), [id]);` | [Something that's loaded](#what-has-to-be-loaded): `boat.value`, `boat.loading` and `boat.error`. |
+| `use_timeout(\|\| …, 1.5);` | Runs once, so many seconds after the component is there. `()` instead of the seconds pauses it. |
+| `use_interval(\|\| …, 1);` | The same, again and again. |
+| `use_frame(\|dt\| …);` | Runs for every frame that's drawn, with the seconds since the last. |
 | `let theme = use_context("theme");` | What the nearest `<Provide theme={…}>` around it gives. A second argument is for when there's none. |
 
 A hook may be in an `if`, and a component may return before one: each is known by the name of its variable and not by its
@@ -298,6 +302,110 @@ fn use_open() {
     #{ open: open.value, toggle: || open.toggle() }
 }
 ```
+
+## Time, and things to wait for
+
+A component that does something later says so with a hook, `use_timeout`, `use_interval` or `use_frame`. Its function always
+sees what the component last had, and it's over when the component leaves:
+
+```text
+fn Saved({ gone }) {
+    use_timeout(gone, 3);
+    <p role="status">Saved</p>
+}
+
+fn Clock({ running }) {
+    let seconds = use_state(0);
+    use_interval(|| seconds.value += 1, if running { 1 } else { () });
+    <time>{seconds.value}</time>
+}
+```
+
+`use_frame` is for what moves by your own rules, as most things move better with a CSS transition or animation. A state that
+changes each frame builds the page each frame, so keep the number in a `use_ref` and put it on the element:
+
+```text
+let angle = use_ref(0.0);
+let needle = use_ref();
+use_frame(|dt| {
+    angle.current += dt * wind.turning;
+    needle.current.set_style("rotate", `${angle.current}deg`);
+});
+<div class="needle" ref={needle} />
+```
+
+A handler or an effect may be `async`, and then it can wait. The page goes on meanwhile:
+
+```text
+<button onclick={async || {
+    saving.value = true;
+    game.save().await?;
+    saving.value = false;
+    saved.value = true;
+    sleep(2).await;
+    saved.value = false;
+}}>Save</button>
+```
+
+| | |
+|---|---|
+| `sleep(2).await;` | Waits for two seconds. |
+| `let timer = after(2, \|\| …);` | Runs it in two seconds. `timer.stop()` calls it off, and `timer.is_running` says whether it's still to come. |
+| `let timer = every(0.5, \|\| …);` | The same, each half second. |
+| `spawn(save(game));` | Starts an `async` function and doesn't wait for it. |
+| `std::future::join((a(), b())).await` | Waits for both, and gives a tuple of what they returned. |
+| `select { it = load() => it, _ = sleep(5) => () }` | Goes on with whichever is there first, and leaves the other. |
+
+- All of it is by the page's own clock, so it stops when a game stops the page's time, and a test can go through a minute at
+  once.
+- What a handler began goes on when its component leaves. What an `async` effect was doing is over when it runs again, or when
+  its component leaves.
+- An `async` function does nothing until it's waited for, returned or given to `spawn`, as in Rust.
+- The seconds are seconds: `after(1.5, …)`, and not 1500.
+
+### What has to be loaded
+
+`use_resource` loads something for a component, and loads it again when what's in its list changes:
+
+```text
+fn Save({ slot }) {
+    let save = use_resource(|| game::load(slot), [slot]);
+    if let Some(why) = save.error {
+        return <p role="alert">{why} <button onclick={|| save.reload()}>Try again</button></p>;
+    }
+    match save.value {
+        Some(it) => <h2>{it.name}</h2>,
+        None => <p>Reading the save…</p>,
+    }
+}
+```
+
+- `value` is what was loaded, as `Some`, and stays while it's loaded again, when `loading` is `true`. `error` is the `Err` that the
+  function gave, if it did.
+- Only the last one counts: an answer for the slot before this one comes to nothing.
+- `save.reload()` loads it again, and `save.set(it)` puts something else there, such as what the user just changed.
+
+What it waits for is your app's. A module's function can return any Rust future, from the runtime your app has. Without one,
+`ruin::rnx::background` does the work on a thread of its own:
+
+```rust
+use ruin::rnx::background;
+use ruin::rune::{ContextError, Module};
+
+fn types() -> Result<Module, ContextError> {
+    let mut m = Module::with_crate("game")?;
+    m.function("load", |slot: i64| {
+        background(move || std::fs::read_to_string(format!("save-{slot}.txt")).map_err(|e| e.to_string()))
+    })
+    .build()?;
+    Ok(m)
+}
+# ruin::rnx::App::new("main.rnx").module(types);
+```
+
+`App::run` draws the page again once there's something. In a loop of your own, `ui.frame(&mut doc)` goes on with it, and
+`doc.next_frame_at()` says when it's next to be called, so that an app can rest. Give `ui.wake_with(waker)` what wakes your loop.
+Without that, the page asks 20 times a second while something's being loaded.
 
 ## Events
 
@@ -385,7 +493,7 @@ let sure = use_ref();
 | Scrolling | `scroll_into_view()`, `scroll_to(x, y)`, `scroll_by(dx, dy)`, and `scroll_left` and `scroll_top`, which can be set |
 | Dialogs and popovers | `show_modal()`, `show()`, `close("answer")`, `return_value`, `show_popover()`, `hide_popover()`, `toggle_popover()`, `is_open` |
 | Controls | `value` and `checked`, which can be set, `is_valid`, `click()`, `select_all()`, `select_range(from, to)`, `selection_start`, `selection_end` |
-| The rest | `id`, `tag`, `text`, `attr("href")`, `contains(other)`, `is_in_page()`, `emit("app-saved", "draft")`, `restart_animations()` |
+| The rest | `id`, `tag`, `text`, `attr("href")`, `contains(other)`, `is_in_page()`, `emit("app-saved", "draft")`, `restart_animations()`, `set_style("left", "4px")`, with `()` to take it back |
 
 - It all happens at once. What an effect measures is as the change before it has it, so a tooltip can be put beside its button
   before anyone sees it somewhere else.
@@ -446,6 +554,12 @@ know, a handler that returns an `Err`, and a loop that never ends, which is stop
 | `window.addEventListener("keydown", …)` in an effect | `use_event("onkeydown", \|e\| …)` |
 | `const el = useRef(null)`, `forwardRef` | `let el = use_ref()`, and a prop like any other |
 | `el.current?.focus()` | `el.current.focus()`, as it's there in handlers and effects while the element is |
+| `setTimeout`, `setInterval` | `after(1.5, \|\| …)`, `every(1.5, \|\| …)`, in seconds. For as long as the component's there, `use_timeout` and `use_interval`, with nothing to clear |
+| `requestAnimationFrame` | `use_frame(\|dt\| …)` |
+| `async () => { await save(); }` | `async \|\| { save().await; }` |
+| `useQuery`, or `fetch` in an effect | `use_resource(\|\| load(id), [id])` |
+| `Promise.all`, `Promise.race` | `std::future::join((a, b)).await`, `select { … }` |
+| `console.log(x)` | `println!("{x}")`, or `dbg(x)` |
 | `useLayoutEffect` | `use_effect`, which runs before the page is drawn |
 
 Its compile step is small and in memory: markup becomes calls, and the rest of the file is handed to Rune as it is. There's
