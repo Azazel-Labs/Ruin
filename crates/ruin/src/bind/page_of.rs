@@ -188,6 +188,14 @@ impl Bind for char {
     fn is(&self, data: &Data) -> bool {
         matches!(data, Data::Str(s) if s.chars().eq([*self]))
     }
+    fn take(&mut self, value: &Value) -> bool {
+        char::made_of(value).map(|c| *self = c).is_some()
+    }
+    fn made_of(value: &Value) -> Option<char> {
+        let text = value.to_string();
+        let mut chars = text.chars();
+        chars.next().filter(|_| chars.next().is_none())
+    }
 }
 
 macro_rules! texts {

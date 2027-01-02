@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
@@ -543,9 +544,33 @@ namespace Ruin
                 }
 
                 /// <summary>What a dictionary has for a key, or for <c>length</c>, unless it has that key, how many it has.</summary>
-                static object Held(IDictionary d, string key) => Counts(d, key) ? d.Count : d[key];
+                static object Held(IDictionary d, string key) => Has(d, key) ? d[key] : key == "length" ? d.Count : (object)null;
 
-                static bool Counts(IDictionary d, string key) => key == "length" && !d.Contains(key);
+                static bool Counts(IDictionary d, string key) => key == "length" && !Has(d, key);
+
+                /// <summary>
+                /// Whether it has an entry of that name. One whose keys are numbers, say, isn't asked: an ImmutableDictionary throws.
+                /// </summary>
+                static bool Has(IDictionary d, string key) => named.GetOrAdd(d.GetType(), KeyedByText) && d.Contains(key);
+
+                static readonly ConcurrentDictionary<Type, bool> named = new ConcurrentDictionary<Type, bool>();
+
+                static bool KeyedByText(Type type)
+                {
+                    bool any = false;
+                    foreach (var i in type.GetInterfaces())
+                    {
+                        if (i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IDictionary<,>))
+                        {
+                            if (i.GetGenericArguments()[0].IsAssignableFrom(typeof(string)))
+                            {
+                                return true;
+                            }
+                            any = true;
+                        }
+                    }
+                    return !any;
+                }
 
                 public static object At(object own, string field)
                 {
@@ -832,6 +857,16 @@ namespace Ruin
                             wrong = "how many a dictionary has can't be set, so what's typed there is lost";
                             return false;
                         }
+                        if (d.IsReadOnly)
+                        {
+                            wrong = ReadOnly;
+                            return false;
+                        }
+                        if (!named.GetOrAdd(d.GetType(), KeyedByText))
+                        {
+                            wrong = "the dictionary's keys aren't text, so what's typed there is lost";
+                            return false;
+                        }
                         if (!Scalar.Read(typed, HeldIn(d, fields[f]), out value))
                         {
                             return false;
@@ -856,6 +891,8 @@ namespace Ruin
                     return Scalar.Read(typed, member.Type, out value) && member.Put(record, value);
                 }
 
+                const string ReadOnly = "the dictionary is read-only, so what's typed there is lost";
+
                 /// <summary>Sets what a dictionary has for a key, or a field of it: the entries it gives out are copies.</summary>
                 bool PutEntry(IDictionary entries, object entry, int f, ModelValue typed, out object value, ref string wrong)
                 {
@@ -871,6 +908,11 @@ namespace Ruin
                     object key = Member.Find(entry.GetType(), "key").Get(entry);
                     if (dot < 0)
                     {
+                        if (entries.IsReadOnly)
+                        {
+                            wrong = ReadOnly;
+                            return false;
+                        }
                         if (!Scalar.Read(typed, HeldIn(entries, key), out value))
                         {
                             return false;

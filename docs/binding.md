@@ -731,7 +731,9 @@ An `{{else}}` before the `{{/for}}` is for a list with nothing in it, and for a 
 - **The number is written in the page.** For a place that changes, such as `items[selected]`, give the page the item itself, or
   mark it in the loop: `{{for item, i in items}}<li class:on="{{i == selected}}">`.
 - **A record with a `length` of its own** has that one: `{{rope.length}}` is the rope's. A text has none.
-- **A map has one too,** whether the page goes through its entries or not: `{{prices.length}}`, unless it has an entry of that name.
+- **A map has one too,** in every language where a map is a list of its entries (see below): `{{prices.length}}`. In C# and
+  GDScript, a dictionary with an entry called `length` shows that entry, and how many it has once the page also goes through it
+  with `{{for}}`. A Python `dict` and a Lua table with names are records, which have only the fields you give them: `len(prices)` is a value of its own.
 - In C# and C++, and for `Record` and `ruin_model_set_…`, this is for a list that the page knows by name. A list inside a record needs
   `Data`, `PageOf` or a script.
 

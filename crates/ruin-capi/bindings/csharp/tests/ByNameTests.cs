@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using Ruin;
 
 static class ByNameTests
@@ -250,6 +251,8 @@ static class ByNameTests
         public Dictionary<string, int> Prices = new Dictionary<string, int> { ["Oil"] = 4, ["Ink"] = 9 };
         public Dictionary<int, string> Names = new Dictionary<int, string> { [7] = "a" };
         public Dictionary<string, int> Rope = new Dictionary<string, int> { ["length"] = 12 };
+        public ImmutableDictionary<int, string> Fixed = ImmutableDictionary<int, string>.Empty.Add(7, "a");
+        public ImmutableDictionary<string, int> Few = ImmutableDictionary<string, int>.Empty.Add("Oil", 4);
         public object Words = new List<string> { "a", "b", "c" };
         public int Got;
         public void Take(int n) => Got = n;
@@ -267,6 +270,12 @@ static class ByNameTests
             ("{{prices.length}} {{prices.Ink}}", "2 9", "3 9"),
             ("{{prices.Ink}} {{prices.length}}", "9 2", "9 3"),
             ("{{names.length}} {{rope.length}}", "1 12", "1 12"),
+            // An entry called "length" is only the dictionary's own where the page doesn't go through it.
+            ("{{rope.length}} {{for e in rope}}{{e.value}}{{/for}}", "1 12", "1 12"),
+            // These throw for a key that they can't have, or haven't.
+            ("{{fixed.length}}", "1", "1"),
+            ("{{fixed.length}} {{for e in fixed}}{{e.value}}{{/for}}", "1 a", "1 a"),
+            ("{{few.length}} {{few.Oil}}{{few.Ink}}{{fixed.Oil}}", "1 4", "1 4"),
             ("{{words.length}}: {{for w in words}}{{w}}{{/for}}", "3: abc", "3: abc"),
         })
         {
@@ -296,6 +305,23 @@ static class ByNameTests
         Frame(typed, of);
         Check(own.Prices.Count == 2, "a count was set as an entry");
         Check(wrong.Count == 1 && wrong[0].Contains("how many a dictionary has can't be set"), string.Join("\n", wrong));
+
+        foreach (var (html, says) in new[]
+        {
+            ("<input id=i value='{{few.Oil}}'>", "the dictionary is read-only"),
+            ("{{for e in few}}<input id=i value='{{e.value}}'>{{/for}}", "the dictionary is read-only"),
+            ("<input id=i value='{{names.Ink}}'>", "the dictionary's keys aren't text"),
+        })
+        {
+            using var page = Document.FromHtml(html);
+            var problems = new List<string>();
+            using var bound = Model.Of(page, new Ledger(), problems.Add);
+            Frame(page, bound);
+            page.Element("i").Focus();
+            page.Text("5");
+            Frame(page, bound);
+            Check(problems.Count == 1 && problems[0].Contains(says), $"{html}: {string.Join("\n", problems)}");
+        }
     }
 
     sealed class Mixed

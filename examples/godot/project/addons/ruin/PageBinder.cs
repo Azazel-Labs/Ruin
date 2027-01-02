@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -435,7 +436,7 @@ internal sealed class PageBinder
         private static object? ReadField(object record, string name, Member? member) => record switch
         {
             Godot.Collections.Dictionary d => d.TryGetValue(name, out var v) ? v.Obj : name == "length" ? d.Count : null,
-            IDictionary d => Counts(d, name) ? d.Count : d[name],
+            IDictionary d => Slots.Has(d, name) ? d[name] : name == "length" ? d.Count : null,
             _ => member?.Get(record),
         };
 
@@ -443,7 +444,7 @@ internal sealed class PageBinder
         private static bool Counts(object record, string name) => name == "length" && record switch
         {
             Godot.Collections.Dictionary d => !d.ContainsKey(name),
-            IDictionary d => !d.Contains(name),
+            IDictionary d => !Slots.Has(d, name),
             _ => false,
         };
 
@@ -595,6 +596,11 @@ internal sealed class PageBinder
                 if (!Slots.Keeps(record))
                 {
                     wrong = "the dictionary is read-only, so what's typed there is lost";
+                    return false;
+                }
+                if (record is IDictionary own && !Slots.KeyedByText(own))
+                {
+                    wrong = "the dictionary's keys aren't text, so what's typed there is lost";
                     return false;
                 }
                 object? was = ReadField(record, path, null);
@@ -826,6 +832,20 @@ internal sealed class PageBinder
         /// <summary>Whether it goes by keys, and not by the number of a row.</summary>
         public static bool Keyed(object of) => of is IDictionary or Godot.Collections.Dictionary
             || of.GetType().GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IDictionary<,>));
+
+        /// <summary>
+        /// Whether a dictionary has an entry of that name. One whose keys are numbers, say, isn't asked: an ImmutableDictionary throws.
+        /// </summary>
+        public static bool Has(IDictionary of, string name) => KeyedByText(of) && of.Contains(name);
+
+        public static bool KeyedByText(IDictionary of) => Texts.GetOrAdd(of.GetType(), type =>
+        {
+            var keys = type.GetInterfaces().Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IDictionary<,>))
+                .Select(i => i.GetGenericArguments()[0]).ToList();
+            return keys.Count == 0 || keys.Any(key => key.IsAssignableFrom(typeof(string)));
+        });
+
+        private static readonly ConcurrentDictionary<Type, bool> Texts = new();
 
         /// <summary>The type of what it holds, where <paramref name="now"/> is.</summary>
         public static Type Holds(object of, object? now)

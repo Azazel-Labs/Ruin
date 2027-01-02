@@ -12,6 +12,7 @@ struct Thing {
     count: i32,
     note: Option<String>,
     worth: Option<f32>,
+    grade: Option<char>,
 }
 
 #[derive(Bind, Clone)]
@@ -42,6 +43,7 @@ fn thing(name: &str, count: i32) -> Thing {
         count,
         note: None,
         worth: None,
+        grade: None,
     }
 }
 
@@ -199,7 +201,7 @@ fn whats_nothing_yet_can_be_typed_in() {
     let mut party = party();
     let mut doc = Document::from_html(
         "party.html",
-        r#"{{for i in heroes[0].bag}}<input id="o{{i.name}}" value="{{i.note}}"><input id="w{{i.name}}" type="number" value="{{i.worth}}">{{/for}}"#,
+        r#"{{for i in heroes[0].bag}}<input id="o{{i.name}}" value="{{i.note}}"><input id="w{{i.name}}" type="number" value="{{i.worth}}"><input id="g{{i.name}}" value="{{i.grade}}">{{/for}}"#,
     );
     doc.set_event_log(true);
     let mut page = PageOf::new(&mut doc, &party);
@@ -212,8 +214,16 @@ fn whats_nothing_yet_can_be_typed_in() {
     };
     enter(&mut party, "oAxe", "sharp");
     enter(&mut party, "wAxe", "2.5");
+    enter(&mut party, "gAxe", "B");
     let axe = &party.heroes[0].bag[0];
-    assert_eq!((axe.note.as_deref(), axe.worth), (Some("sharp"), Some(2.5)));
+    assert_eq!((axe.note.as_deref(), axe.worth, axe.grade), (Some("sharp"), Some(2.5), Some('B')));
+    // Two letters aren't one, so it keeps what it had.
+    doc.update(VIEW);
+    retype(&mut doc, "gAxe", "BC");
+    page.take_events(&doc, &mut party);
+    page.flush(&mut doc, &party);
+    assert_eq!(page.take_problems(), ["cannot write `heroes[0].bag[0].grade`"]);
+    assert_eq!(party.heroes[0].bag[0].grade, Some('B'));
 }
 
 #[derive(Bind)]

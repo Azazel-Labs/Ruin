@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Ruin;
 
@@ -38,6 +39,7 @@ public partial class SelftestBound : RuinPage
     public Dictionary<string, int> Prices { get; } = new() { ["Oil"] = 4, ["Ink"] = 9 };
     public Dictionary<string, int> Ages { get; } = new() { ["Ada"] = 36 };
     public Dictionary<string, int> Rope { get; } = new() { ["length"] = 12 };
+    public ImmutableDictionary<int, string> Fixed { get; } = ImmutableDictionary<int, string>.Empty.Add(7, "a");
     public Godot.Collections.Dictionary Drawer { get; } = new() { ["a"] = 1, ["b"] = 2 };
 
     public struct Gem
