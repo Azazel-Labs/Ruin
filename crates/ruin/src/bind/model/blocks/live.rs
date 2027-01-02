@@ -155,7 +155,9 @@ impl Live {
 
 #[derive(Default)]
 pub(super) struct Rows {
-    pub(super) rows: Vec<Row>,
+    rows: Vec<Row>,
+    /// What's shown while there are none.
+    empty: Fragment,
     /// The list's, as it was drawn.
     stamp: Option<(u32, u64)>,
     /// What all of it was made of.
@@ -163,9 +165,9 @@ pub(super) struct Rows {
 }
 
 #[derive(Default)]
-pub(super) struct Row {
+struct Row {
     key: Option<Rc<str>>,
-    pub(super) content: Fragment,
+    content: Fragment,
 }
 
 fn next_sibling(doc: &Document, parent: NodeId, after: Option<NodeId>) -> Option<NodeId> {
@@ -202,9 +204,9 @@ impl Fragment {
                 Live::Project(_, mut slot) => slot.clear(doc),
                 Live::Arm(_, mut body) => body.remove(doc),
                 Live::Rows(rows) => {
-                    for mut row in rows.rows {
-                        row.content.remove(doc);
-                    }
+                    let Rows { rows, mut empty, .. } = rows;
+                    rows.into_iter().for_each(|mut row| row.content.remove(doc));
+                    empty.remove(doc);
                 }
                 Live::Empty => {}
             }
@@ -306,7 +308,7 @@ impl Fragment {
                     let Live::Rows(rows) = state else { unreachable!() };
                     let [all, _] = repeat.watches();
                     if all.is_as(rows.seen.as_deref(), doc, env) {
-                        rows.rows.iter().for_each(|row| row.content.place(doc, env.node, after));
+                        rows.contents().for_each(|c| c.place(doc, env.node, after));
                     } else {
                         rows.seen = all.see(doc, env, |doc| rows.update(repeat, doc, buf, env, after));
                     }
@@ -334,9 +336,7 @@ impl Fragment {
                 }
                 Live::Arm(_, body) => body.project(after, fill),
                 Live::Rows(rows) => {
-                    for row in &mut rows.rows {
-                        row.content.project(after, fill);
-                    }
+                    rows.contents_mut().for_each(|c| c.project(after, fill));
                 }
                 Live::Empty => {}
             }
@@ -352,9 +352,7 @@ impl Fragment {
                 Live::Project(_, slot) => out.extend(slot.built().map(|n| (n, old_row))),
                 Live::Arm(_, body) => body.roots(old_row, out),
                 Live::Rows(rows) => {
-                    for row in &rows.rows {
-                        row.content.roots(old_row, out);
-                    }
+                    rows.contents().for_each(|c| c.roots(old_row, out));
                 }
                 Live::Empty => {}
             }
@@ -368,6 +366,8 @@ impl Fragment {
                     doc.set_attr(*n, KEY, Some(key));
                 }
                 Live::Arm(_, body) => body.mark(doc, key),
+                // Its rows have keys of their own.
+                Live::Rows(rows) => rows.empty.mark(doc, key),
                 _ => {}
             }
         }
@@ -412,7 +412,10 @@ impl Fragment {
                         return true;
                     }
                 }
-                (Part::For(repeat), Live::Rows(Rows { rows, stamp, .. })) => {
+                (Part::For(repeat), Live::Rows(Rows { rows, empty, stamp, .. })) => {
+                    if empty.dispatch(&repeat.empty, hit, env, origin) {
+                        return true;
+                    }
                     let Some(list) = repeat.list(env) else { continue };
                     for (drawn, row) in rows.iter().enumerate() {
                         if !row.content.contains(hit.doc, env.node) {
@@ -458,13 +461,21 @@ impl Fragment {
             Live::Node(n, ..) => *n == node || doc.tree().is_inside(node, *n),
             Live::Project(_, slot) => slot.built().any(|n| n == node || doc.tree().is_inside(node, n)),
             Live::Arm(_, body) => body.contains(doc, node),
-            Live::Rows(rows) => rows.rows.iter().any(|r| r.content.contains(doc, node)),
+            Live::Rows(rows) => rows.contents().any(|c| c.contains(doc, node)),
             Live::Empty => false,
         })
     }
 }
 
 impl Rows {
+    pub(super) fn contents(&self) -> impl Iterator<Item = &Fragment> {
+        self.rows.iter().map(|r| &r.content).chain([&self.empty])
+    }
+
+    pub(super) fn contents_mut(&mut self) -> impl Iterator<Item = &mut Fragment> {
+        self.rows.iter_mut().map(|r| &mut r.content).chain([&mut self.empty])
+    }
+
     fn update(
         &mut self,
         repeat: &Repeat,
@@ -480,12 +491,13 @@ impl Rows {
             Some(list)
         });
         self.stamp = list.as_ref().map(|l| l.stamp());
-        let Some(list) = list else {
-            for mut row in self.rows.drain(..) {
-                row.content.remove(doc);
-            }
+        // A record without such a list has nothing in it either.
+        let Some(list) = list.filter(|l| l.len() > 0) else {
+            self.rows.drain(..).for_each(|mut row| row.content.remove(doc));
+            self.empty.update(&repeat.empty, doc, buf, env, after);
             return;
         };
+        self.empty.remove(doc);
         let around = env.item.as_ref().map_or(0, |i| i.written);
         let written = read.iter().fold(around, |at, &(_, stamp)| at.max(stamp));
         repeat.resize(doc, env, &*list, &mut self.rows, *after);

@@ -267,3 +267,128 @@ fn passing_inputs_on_cannot_expand_without_limit() {
             .any(|e| e.message.contains("expression is too large"))
     );
 }
+
+#[test]
+fn a_list_with_nothing_in_it_shows_its_else() {
+    for key in ["", " key item.id"] {
+        let mut doc = open(&format!(
+            "<div id='p'><b id='first'>Bag</b>{{{{for item in bag{key}}}}}<p>{{{{item.name}}}}</p>{{{{else}}}}<i>{{{{name}}}} has </i>nothing{{{{/for}}}}<i id='last'>End</i></div>"
+        ));
+        let mut binds = Bindings::new();
+        let item = |n: &str| Data::map([("id", Data::from(n)), ("name", Data::from(n))]);
+        let bag = binds.var(Data::List(vec![]));
+        let name = binds.var("Ada".to_owned());
+        let model = Model::new(&binds);
+        model.data("bag", &bag).value("name", &name);
+        let (first, last) = (doc.element_by_id("first"), doc.element_by_id("last"));
+        bind(&model, &mut binds, &mut doc);
+        for (items, who) in [
+            ("", "Ada"),
+            ("a b", "Ada"),
+            ("b", "Bo"),
+            ("", "Bo"),
+            ("", "Cy"),
+            ("c", "Cy"),
+            ("", "Cy"),
+        ] {
+            bag.set(Data::List(items.split_whitespace().map(item).collect()));
+            name.set(who.to_owned());
+            binds.flush(&mut doc);
+            assert_eq!((doc.element_by_id("first"), doc.element_by_id("last")), (first, last));
+            let rows: String = (items.split_whitespace())
+                .map(|n| match key {
+                    "" => format!("<p>{n}</p>"),
+                    _ => format!("<p data-key='{n}'>{n}</p>"),
+                })
+                .collect();
+            let shown = match rows.as_str() {
+                "" => format!("<i>{who} has </i>nothing"),
+                _ => rows,
+            };
+            let html = format!("<div id='p'><b id='first'>Bag</b>{shown}<i id='last'>End</i></div>");
+            assert_fresh(&mut doc, &html);
+        }
+        // A bag that isn't there has nothing in it.
+        bag.set(Data::Null);
+        binds.flush(&mut doc);
+        let html = "<div id='p'><b id='first'>Bag</b><i>Cy has </i>nothing<i id='last'>End</i></div>";
+        assert_fresh(&mut doc, html);
+    }
+}
+
+/// It reads the record around the list, goes where that goes, and what's pressed in it is about that record.
+#[test]
+fn an_else_in_a_list_in_a_list_is_the_outer_items() {
+    use crate::document::{Event, EventKind, User};
+    use std::cell::RefCell;
+    let mut doc = open(
+        "<div id='p'>{{for hero in heroes key hero.name}}{{for item in hero.bag}}<p>{{item}}</p>{{else}}<button on:activated='{{give(hero.name)}}'>{{hero.name}}</button>{{/for}}{{/for}}</div>",
+    );
+    let mut binds = Bindings::new();
+    let hero = |name: &str, bag: &[&str]| {
+        let bag = Data::List(bag.iter().map(|&i| i.into()).collect());
+        Data::map([("name", name.into()), ("bag", bag)])
+    };
+    let heroes = binds.var(Data::List(vec![
+        hero("Ada", &[]),
+        hero("Bo", &["axe"]),
+        hero("Cy", &[]),
+    ]));
+    let model = Model::new(&binds);
+    model.data("heroes", &heroes);
+    let given = Rc::new(RefCell::new(vec![]));
+    let log = given.clone();
+    model.handler("give", move |name: String| log.borrow_mut().push(name));
+    bind(&model, &mut binds, &mut doc);
+    let button = |n: &str| format!("<button data-key='{n}' on:activated='{{{{give(hero.name)}}}}'>{n}</button>");
+    assert_fresh(
+        &mut doc,
+        &format!("<div id='p'>{}<p>axe</p>{}</div>", button("Ada"), button("Cy")),
+    );
+    let last = doc.tree().node(doc.element_by_id("p").unwrap()).last_child().unwrap();
+
+    heroes.set(Data::List(vec![
+        hero("Cy", &[]),
+        hero("Bo", &[]),
+        hero("Ada", &["bow"]),
+    ]));
+    binds.flush(&mut doc);
+    assert_fresh(
+        &mut doc,
+        &format!("<div id='p'>{}{}<p>bow</p></div>", button("Cy"), button("Bo")),
+    );
+    assert!(doc.tree().node(last).prev_sibling().is_none(), "Cy's own button moved");
+    let pressed = Event::new(User::FIRST, last, EventKind::Activated);
+    binds.take_events(&doc, &[pressed]);
+    assert_eq!(*given.borrow(), ["Cy"]);
+}
+
+#[test]
+fn a_lists_else_is_the_last_thing_in_it() {
+    for (markup, why) in [
+        (
+            "{{for i in l}}{{else if on}}b{{/for}}",
+            "one `{{else}}` can come before its `{{/for}}`",
+        ),
+        (
+            "{{for i in l}}{{else}}b{{else}}c{{/for}}",
+            "one `{{else}}` can come before its `{{/for}}`",
+        ),
+        ("{{for i in l}}{{else}}b", "missing `{{/for}}`"),
+        // It's outside the loop, so there's no item.
+        ("{{for i in l}}{{else}}{{i.name}}{{/for}}", "no value named `i`"),
+    ] {
+        let mut doc = open(&format!("<div>{markup}</div>"));
+        let mut binds = Bindings::new();
+        let model = Model::new(&binds);
+        model
+            .data("l", &binds.var(Data::List(vec![])))
+            .value("on", &binds.var(true));
+        let root = doc.tree().root();
+        let errors = model.bind(&mut binds, &mut doc, root).errors;
+        assert!(
+            errors.len() == 1 && errors[0].message.contains(why),
+            "{markup}: {errors:?}"
+        );
+    }
+}

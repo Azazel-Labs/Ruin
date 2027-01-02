@@ -252,7 +252,7 @@ fn values_in_markup() {
          <div class=t id=list>{{for step, at in steps}}<check-mark good='{{step == at * 2}}'/>{{/for}}</div>
          <div class=t id=handler><step-button bind:amount='{{initial}}' on:increment='{{add($event)}}'><span slot='label'>+</span></step-button><i class:ok='{{count == 2 && initial == 5}}'></i><em></em></div>
          <div class=t id=style><i style:background='{{count == 2 && \"#0a0\"}}' style:width='{{count * 10 + \"px\"}}'></i></div>
-         <div class=t id=bag>{{for item, i in bag}}<input id='c{{i}}' style='width: 60px' value='{{item.count}}'><i class:ok='{{item.count == 7}}'></i>{{/for}}</div>
+         <div class=t id=bag>{{for item, i in bag}}<input id='c{{i}}' style='width: 60px' value='{{item.count}}'><i class:ok='{{item.count == 7}}'></i>{{/for}}{{for a in sold}}<i></i>{{else}}<i class=ok></i>{{/for}}</div>
          </main><div class=t id=frontend></div>",
     );
     let viewport = Viewport {
@@ -270,6 +270,7 @@ fn values_in_markup() {
         .value("initial", &binds.var(0u32));
     let stack = |count: f64| Data::map([("count", count.into())]);
     model.data("bag", &binds.var(Data::List(vec![stack(7.0), stack(1.0)])));
+    model.data("sold", &binds.var(Data::List(vec![])));
     model.function("word", |n: usize| ["none", "one", "two"][n]);
     let counter = count.clone();
     model.handler("add", move |n: u32| counter.update(|c| *c += n));

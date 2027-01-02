@@ -64,6 +64,8 @@ struct Repeat {
     field: Option<Expr>,
     key: Option<Expr>,
     body: Vec<Part>,
+    /// What's after its `{{else}}`, shown while the list has nothing in it.
+    empty: Vec<Part>,
     watch: std::cell::OnceCell<[Watch; 2]>,
 }
 
@@ -404,10 +406,19 @@ impl<'a> Compiler<'a> {
                     let mut repeat = model.repeat(doc, n, header, scope).map_err(|m| error(&m))?;
                     let inner = model.shadow(&repeat.scope);
                     repeat.body = self.sequence(&inner, tokens, Some(&repeat.scope), depth + 1)?;
-                    let Some((&Token::Control(_, "/for"), rest)) = tokens.split_first() else {
-                        return Err(error("missing `{{{{/for}}}}` in the same parent"));
-                    };
-                    *tokens = rest;
+                    if let Some((&Token::Control(_, "else"), rest)) = tokens.split_first() {
+                        *tokens = rest;
+                        repeat.empty = self.sequence(model, tokens, scope, depth + 1)?;
+                    }
+                    match tokens.split_first() {
+                        Some((&Token::Control(_, "/for"), rest)) => *tokens = rest,
+                        Some((&Token::Control(_, next), _)) if next.starts_with("else") => {
+                            return Err(error(
+                                "one `{{else}}` can come before its `{{/for}}`, for when the list is empty",
+                            ));
+                        }
+                        _ => return Err(error("missing `{{/for}}` in the same parent")),
+                    }
                     parts.push(Part::For(Box::new(repeat)));
                 } else if body == "/raw" {
                     return Err(error(

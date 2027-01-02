@@ -136,6 +136,7 @@ impl Search {
         repeat.field.iter().for_each(|e| self.expr(e, within, true));
         repeat.key.iter().for_each(|e| self.expr(e, within + 1, false));
         self.parts(&repeat.body, within + 1);
+        self.parts(&repeat.empty, within);
     }
 
     fn node(&mut self, spec: &Blueprint, within: usize) {
@@ -276,7 +277,7 @@ impl Fragment {
                 Live::Node(_, body, _) | Live::Arm(_, body) => body.forget(),
                 Live::Rows(rows) => {
                     rows.seen = None;
-                    rows.rows.iter_mut().for_each(|r| r.content.forget());
+                    rows.contents_mut().for_each(Fragment::forget);
                 }
                 Live::Project(..) | Live::Empty => {}
             }
@@ -289,7 +290,7 @@ impl Fragment {
             match part {
                 Live::Node(n, ..) => place(doc, *n, parent, after),
                 Live::Arm(_, body) => body.place(doc, parent, after),
-                Live::Rows(rows) => rows.rows.iter().for_each(|r| r.content.place(doc, parent, after)),
+                Live::Rows(rows) => rows.contents().for_each(|c| c.place(doc, parent, after)),
                 Live::Project(..) | Live::Empty => {}
             }
         }

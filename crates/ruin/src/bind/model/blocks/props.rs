@@ -295,6 +295,7 @@ impl Model {
             key,
             field,
             body: vec![],
+            empty: vec![],
             watch: Default::default(),
         })
     }

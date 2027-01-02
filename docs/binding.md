@@ -282,6 +282,7 @@ Use double braces wherever the page reads from the program.
 | `src="{{player.avatar}}"` | Sets the attribute to the value. A boolean removes the attribute when false and sets it empty when true, as in `disabled="{{busy}}"`. |
 | `{{if ready}}…{{else if busy}}…{{else}}…{{/if}}` | Puts only the first matching branch in the page. Both alternatives are optional. |
 | `{{for item, i in items key item.id}}…{{/for}}` | Repeats the block for each item. The zero-based index and the [key](#lists-and-records) are optional. |
+| `{{for item in items}}…{{else}}…{{/for}}` | The part after `{{else}}` is in the page while the list is empty. |
 | `class:low="{{health < 10}}"` | Adds the class `low` while the condition is true. |
 | `style:width="{{health + '%'}}"` | Sets one CSS property. False or nothing leaves it to the page's CSS. |
 | `value="{{name}}"`, `checked="{{ready}}"` | Connects a control to a value. |
@@ -680,6 +681,12 @@ the model API can bind one component by passing its node to `Model::bind` or `ru
 Each `{{for item in items}}…{{/for}}` repeats the whole block in list order. Inside it, `item` is the record
 and `item.price` a field of it. Blocks nest. With a list of records in `Data`, for example, a
 `{{for tool in player.inventory}}` inside a player loop can read both `{{player.name}}` and `{{tool.name}}`.
+
+An `{{else}}` before the `{{/for}}` is for a list with nothing in it, and for a record that has no such list:
+
+```html
+<ul>{{for item in bag key item.id}}<li>{{item.name}}</li>{{else}}<li>Your bag is empty.</li>{{/for}}</ul>
+```
 
 - In Rust, a list is a field `Vec<T>`, `T` with `#[derive(Bind)]`. With a `Model`, it's a `Var<Vec<T>>`, `T` a `Record`,
   and `Model::list` names it. A list of plain values, `Vec<String>` say, needs neither: markup reads `{{item}}`.
