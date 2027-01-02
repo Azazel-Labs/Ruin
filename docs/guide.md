@@ -50,7 +50,9 @@ ruin inspect ADDRESS[:PORT] [--code CODE]                             a page ano
                                                                        inspector
 ruin check  page.html [--json]                                        report every problem; exit 1 on errors
                                                                        (--access: what a screen reader or a finger can't
-                                                                       use; --deck: small text on a Steam Deck;
+                                                                       use, and what flashes; --text-size 2: what goes
+                                                                       wrong with the text twice as big;
+                                                                       --deck: small text on a Steam Deck;
                                                                        --browser on render, check and dump, experimental: read a
                                                                        page written for browsers, as the Browser component does)
 ruin dump   page.html [--json]                                        the laid-out boxes and text
@@ -66,7 +68,10 @@ ruin playground [--port N] [--no-open]                                edit a pag
 ruin spec                                                             the supported subset, as JSON
                                                                        (--platform ios and --color-scheme dark, on
                                                                        any command that draws a page, preview the
-                                                                       native style as another system has it)
+                                                                       native style as another system has it, and
+                                                                       --text-size 2 the page with the text twice as big;
+                                                                       --color-vision deuteranopia, on render and view,
+                                                                       as someone who is color blind sees it)
 ```
 
 `ruin --help` lists every option, and `ruin check --help` those of one command.
@@ -1224,7 +1229,18 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   text for [a voice of the game's own](engines.md#a-voice-of-the-games-own) to say. `Document::access_revision` differs once the tree may, so that a host builds it only
   then. `ruin check --access` adds what a screen reader or a finger can't use: a
   control, image or heading with no name (`access-unnamed`), text under WCAG's contrast against what's behind it
-  (`access-contrast`), and buttons smaller than 24px a side (`access-target-size`).
+  (`access-contrast`), and buttons smaller than 24px a side (`access-target-size`). It also plays the page's first 5 seconds
+  and names what flashes more than three times in one of them over enough of the screen to bring on a seizure
+  (`access-flashes`), by the thresholds of WCAG 2.2 for light and for red. An app asks about the page as it stands, and for
+  as long as it says, with `Document::flash_lints`.
+- **Big text:** `ruin check --text-size 2` lays the page out with the user's text size at twice the usual, which WCAG asks a
+  page to stand, and names text that stays small (`text-size-ignored`), text that a box or the edge of the screen cuts off
+  only then (`text-cut-off`), and text drawn over other text (`text-overlaps`). `Document::text_size_lints` is the
+  same in an app, for each state of its page.
+- **Color blindness:** `ruin view --color-vision deuteranopia` shows the page as someone who can't tell red from green sees it,
+  and `protanopia`, `tritanopia` and `achromatopsia` the other kinds; `ruin render` has it for a picture. What tells two
+  things apart by color alone looks the same there: give them a shape or a word too. In an app it's `Options::color_vision`,
+  or `ColorVision` in `ruin::paint::vision` for pixels of its own.
 - **Names that lead nowhere:** `ruin check` warns about an `animation` with no `@keyframes` of its name
   (`unknown-animation`), a call in `@keyframes` with no `@function` of its name (`undefined-function`), a `grid-area`, `grid-row` or `grid-column` naming what no grid on the page has
   (`unknown-grid-line`), a `label` whose `for` is no element's `id` (`unknown-label-target`), and a `font-family`

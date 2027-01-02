@@ -275,6 +275,9 @@ impl Page {
             now.contrast = None;
             now.color_scheme = None;
         }
+        if self.options.text_scale.is_some() {
+            now.text_scale = None;
+        }
         self.doc.set_user_settings(now);
         self.redraw = true;
     }

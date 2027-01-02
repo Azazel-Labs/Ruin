@@ -102,7 +102,7 @@ pub(crate) fn run(page: Box<Page>) -> Result<(), String> {
     };
     let drawing = Drawing {
         mirror: Mirror::new(),
-        layers: Layers::new(page.options.canvases.clone()),
+        layers: Layers::new(&page.options),
         view: None,
         scale,
         flat: Vec::new(),
