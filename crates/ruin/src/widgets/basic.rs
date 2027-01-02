@@ -275,32 +275,32 @@ impl Ui {
     /// ```
     #[track_caller]
     pub fn field(&mut self, doc: &mut Document, parent: NodeId, label: &str, value: &Var<String>) -> NodeId {
-        self.text_field(doc, parent, label, value, &c::FIELD)
+        self.text_field(doc, parent, label, value, &c::FIELD).0
     }
 
     /// A labeled multiline text field bound both ways. Enter inserts a line break.
     /// Resize it with CSS on `.ru-textarea` (four control rows tall by default).
     #[track_caller]
     pub fn textarea(&mut self, doc: &mut Document, parent: NodeId, label: &str, value: &Var<String>) -> NodeId {
-        self.text_field(doc, parent, label, value, &c::TEXTAREA)
+        self.text_field(doc, parent, label, value, &c::TEXTAREA).0
     }
 
     #[track_caller]
-    fn text_field(
+    pub(super) fn text_field(
         &mut self,
         doc: &mut Document,
         parent: NodeId,
         label: &str,
         value: &Var<String>,
         component: &Component,
-    ) -> NodeId {
+    ) -> (NodeId, NodeId) {
         let made = self.component(doc, parent, component);
         set_label(doc, &made, label);
         let input = made.body.expect("a field has an input");
         self.take_hints(doc, input);
         let b = self.binds.input(doc, input, value);
         self.keep(b);
-        made.node
+        (made.node, input)
     }
 
     /// Gives the next text field ([`Ui::field`], [`Ui::textarea`], [`Ui::search`]) the keyboard `hints` say: the

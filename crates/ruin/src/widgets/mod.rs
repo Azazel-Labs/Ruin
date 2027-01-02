@@ -359,6 +359,7 @@ mod dock;
 mod dock_side;
 mod events;
 mod frame;
+mod grid;
 mod lists;
 mod log;
 mod menus;
@@ -377,6 +378,8 @@ mod tests;
 mod tests_dock;
 #[cfg(test)]
 mod tests_dock_hide;
+#[cfg(test)]
+mod tests_grid;
 #[cfg(test)]
 mod tests_keys;
 #[cfg(test)]
@@ -412,6 +415,7 @@ pub use crate::components::{
 };
 pub use dock::DockHooks;
 pub use events::{Length, On, deg, em, percent, px, rem, vh, vw};
+pub use grid::{Grid, GridWindow, draft_field};
 pub use lists::TableVars;
 pub use props::Prop;
 pub use tree::TreeView;
