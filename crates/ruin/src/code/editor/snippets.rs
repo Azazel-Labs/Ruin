@@ -7,7 +7,7 @@ use std::sync::Arc;
 use super::Editor;
 use super::cursor::Cursor;
 use super::motion::{first_text, indentation};
-use super::operation::Closed;
+use super::operation::{After, Closed};
 use super::text::{Edit, Place, Selection, Side, follow, plain};
 use super::variables::At;
 use crate::code::snippet::{Snippet, Transform, Written};
@@ -512,7 +512,7 @@ impl Editor {
             loop {
                 let Some(session) = &self.snippet else { return };
                 let edits = session.all[i].transforms(self);
-                self.replace_all(edits, None);
+                self.replace_all(edits, After::Grown);
                 let Some(session) = &mut self.snippet else { return };
                 let filling = &mut session.all[i];
                 let stepped = forward.is_some_and(|forward| filling.step(forward));

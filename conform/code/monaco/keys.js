@@ -43,6 +43,14 @@ const CHANGES = ["tab", "outdent", "deleteLeft", "deleteLeft", "deleteRight", "d
   "editor.action.duplicateSelection", "editor.action.moveLinesUpAction", "editor.action.moveLinesDownAction", "editor.action.deleteLines",
   "editor.action.joinLines", "editor.action.commentLine", "editor.action.addCommentLine", "editor.action.removeCommentLine",
   "editor.action.blockComment", "editor.action.removeBrackets"];
+// What puts lines or letters in another order or writes them another way, and what selects more around the cursor.
+const ARRANGES = [...["sortLinesAscending", "sortLinesDescending", "removeDuplicateLines", "reverseLines", "trimTrailingWhitespace", "reindentlines",
+  "reindentselectedlines", "transformToUppercase", "transformToLowercase", "transformToTitlecase", "transformToSnakecase", "transformToCamelcase",
+  "transformToPascalcase", "transformToKebabcase", "transpose", "transpose", "transposeLetters", "transposeLetters", "moveCarretLeftAction",
+  "moveCarretRightAction", ...Array(4).fill(["smartSelect.expand", "smartSelect.expand", "smartSelect.shrink"]).flat()].map((id) => `editor.action.${id}`),
+  ...Array(4).fill(["cursorUndo", "cursorUndo", "cursorRedo"]).flat()];
+// Those that lose some of several cursors.
+const ALONE = /transpose|moveCarret|trimTrailing/;
 const FINDS = ["actions.find", "actions.findWithSelection", "editor.action.startFindReplaceAction", "closeFindWidget",
   ...Array(3).fill(["editor.action.nextMatchFindAction", "editor.action.previousMatchFindAction", "editor.action.replaceOne"]).flat(),
   "editor.action.nextSelectionMatchFindAction", "editor.action.previousSelectionMatchFindAction", "toggleFindCaseSensitive",
@@ -134,6 +142,8 @@ require(["vs/editor/editor.main"], async () => {
     parameterHints: { enabled: false }, scrollbar: { horizontal: "hidden", vertical: "hidden" }, minimap: { enabled: false },
     autoIndent: "full", detectIndentation: false, occurrencesHighlight: "off", codeLens: false, folding: false, links: false,
   });
+  // VS Code's own setting, which Monaco has no value for.
+  editor._configurationService.updateValues([["files.trimTrailingWhitespaceInRegexAndStrings", true]]);
   editor.layout({ width: 900, height: 440 });
   const place = (line, column) => [line - 1, column - 1];
   const selections = () => editor.getSelections().map((s) =>
@@ -344,11 +354,23 @@ require(["vs/editor/editor.main"], async () => {
   };
 
   const missing = new Set();
+  let undone = -1;
   const trigger = (source, id, payload) => {
     if (["undo", "redo", "editor.action.selectAll"].includes(id) || editor.getAction(id)) editor.trigger(source, id, payload);
     else if (!editor._triggerEditorCommand(source, id, payload)) missing.add(id);
+    if (/^(un|re)do$/.test(id)) undone = editor.getModel().getAlternativeVersionId();
   };
   const step = async (model) => {
+    if (arranges && chance(0.5)) {
+      let id = pick(ARRANGES);
+      if (ALONE.test(id) && editor.getSelections().length > 1) id = "removeSecondaryCursors";
+      // After undoing, Monaco still goes back to where the cursor was before that, which was another text.
+      if (/^cursor.*do$/.test(id) && model.getAlternativeVersionId() === undone) id = "cursorRight";
+      // What's around the cursor is asked for, and comes later.
+      if (/smartSelect/.test(id)) await editor.getAction(id).run();
+      else trigger("keyboard", id, null);
+      return ["run", id];
+    }
     if (finds && chance(0.5)) return finding(model);
     if (folds && chance(0.4)) {
       let id = pick(FOLDS);
@@ -422,6 +444,7 @@ require(["vs/editor/editor.main"], async () => {
   let finds = false;
   let folds = false;
   let fills = false;
+  let arranges = false;
   let suggests = null;
   for (let i = 0; i < Number(options.get("cases")); i++) {
     const language = pick(["plain", "rich", "rich"]);
@@ -466,9 +489,13 @@ require(["vs/editor/editor.main"], async () => {
       return given;
     };
     const steps = [];
+    undone = -1;
+    // It keeps what it had for the text before.
+    editor.getContribution("editor.contrib.smartSelectController")._state = undefined;
     find.change(IDLE, false);
     finds = !suggests && chance(0.4);
     fills = !finds && chance(0.4);
+    arranges = !finds && !fills && !suggests && chance(0.5);
     if (!editor.hasTextFocus()) await focus();
     let before = text;
     for (let n = 0; n < Number(options.get("steps")); n++) {

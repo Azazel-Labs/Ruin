@@ -1,6 +1,7 @@
 //! What keys do: every command by VS Code's name for it, so that its keybindings can be used as they are.
 
 use super::Editor;
+use super::cases::Case;
 use super::comments::Commenting;
 use super::cursor::{Cursor, SelectBy};
 use super::folds::Seen;
@@ -150,6 +151,13 @@ commands! {
     CancelRename "cancelRenameInput",
     /// Takes away the message at the cursor, such as that there's no definition.
     LeaveMessage "leaveEditorMessage",
+    /// Puts the cursors back where they were before they last moved, and the text stays as it is.
+    CursorUndo "cursorUndo",
+    CursorRedo "cursorRedo",
+    /// Selects what's next around each cursor: a part of a word, the word, what's in brackets, lines, and then all.
+    ExpandSelection "editor.action.smartSelect.expand",
+    /// Goes back to what was selected before that.
+    ShrinkSelection "editor.action.smartSelect.shrink",
     Undo "undo",
     Redo "redo",
     /// Indents what's selected or, with nothing selected, goes to the next tab stop.
@@ -185,6 +193,32 @@ commands! {
     MoveLinesDown "editor.action.moveLinesDownAction",
     DeleteLines "editor.action.deleteLines",
     JoinLines "editor.action.joinLines",
+    /// Puts the lines that are selected in a dictionary's order, or all of them.
+    SortLinesAscending "editor.action.sortLinesAscending",
+    SortLinesDescending "editor.action.sortLinesDescending",
+    /// Keeps the first of the lines that read the same, among those that are selected or all.
+    RemoveDuplicateLines "editor.action.removeDuplicateLines",
+    ReverseLines "editor.action.reverseLines",
+    /// Takes away the spaces and tabs at the ends of all lines.
+    TrimTrailingWhitespace "editor.action.trimTrailingWhitespace",
+    /// Gives all lines the indentation that the language's rules say, or those that are selected.
+    ReindentLines "editor.action.reindentlines",
+    ReindentSelectedLines "editor.action.reindentselectedlines",
+    /// Writes what's selected in capitals, or the word that the cursor is at.
+    TransformToUppercase "editor.action.transformToUppercase",
+    TransformToLowercase "editor.action.transformToLowercase",
+    TransformToTitlecase "editor.action.transformToTitlecase",
+    TransformToSnakecase "editor.action.transformToSnakecase",
+    TransformToCamelcase "editor.action.transformToCamelcase",
+    TransformToPascalcase "editor.action.transformToPascalcase",
+    TransformToKebabcase "editor.action.transformToKebabcase",
+    /// Puts the characters on both sides of the cursor in each other's place.
+    Transpose "editor.action.transpose",
+    /// The same as a Mac does it: at a line's end, the last two.
+    TransposeLetters "editor.action.transposeLetters",
+    /// Moves what's selected in a line past the character before it, or the one after.
+    MoveCaretLeft "editor.action.moveCarretLeftAction",
+    MoveCaretRight "editor.action.moveCarretRightAction",
     /// Makes comments of the lines or, when they all are, takes that away.
     CommentLine "editor.action.commentLine",
     AddCommentLine "editor.action.addCommentLine",
@@ -257,6 +291,7 @@ impl Command {
             "lineInsertBefore" => "editor.action.insertLineBefore",
             "lineInsertAfter" => "editor.action.insertLineAfter",
             "editor.action.goToDeclaration" => "editor.action.revealDefinition",
+            "editor.action.smartSelect.grow" => "editor.action.smartSelect.expand",
             "editor.action.changeAll" => "editor.action.selectHighlights",
             name => name,
         };
@@ -297,6 +332,24 @@ impl Command {
                 | C::MoveLinesDown
                 | C::DeleteLines
                 | C::JoinLines
+                | C::SortLinesAscending
+                | C::SortLinesDescending
+                | C::RemoveDuplicateLines
+                | C::ReverseLines
+                | C::TrimTrailingWhitespace
+                | C::ReindentLines
+                | C::ReindentSelectedLines
+                | C::TransformToUppercase
+                | C::TransformToLowercase
+                | C::TransformToTitlecase
+                | C::TransformToSnakecase
+                | C::TransformToCamelcase
+                | C::TransformToPascalcase
+                | C::TransformToKebabcase
+                | C::Transpose
+                | C::TransposeLetters
+                | C::MoveCaretLeft
+                | C::MoveCaretRight
                 | C::CommentLine
                 | C::AddCommentLine
                 | C::RemoveCommentLine
@@ -460,6 +513,8 @@ impl Editor {
             C::AcceptRename => self.accept_rename(),
             C::CancelRename => self.stop_renaming(),
             C::LeaveMessage => self.close_notice(),
+            C::CursorUndo | C::CursorRedo => self.go_back_or_on(command == C::CursorUndo),
+            C::ExpandSelection | C::ShrinkSelection => self.grow_selection(command == C::ShrinkSelection),
             C::ToggleFindCaseSensitive => self.toggle_find(|find| find.match_case = !find.match_case),
             C::ToggleFindWholeWord => self.toggle_find(|find| find.whole_words = !find.whole_words),
             C::ToggleFindRegex => self.toggle_find(|find| find.regex = !find.regex),
@@ -545,6 +600,31 @@ impl Editor {
             C::PreviousSnippetPlaceholder if self.snippet_goes().1 => self.go_in_snippet(false),
             C::NextSnippetPlaceholder | C::PreviousSnippetPlaceholder => {}
             C::AcceptSnippet => self.finish_snippet(),
+            _ => self.change_lines_or_case(command),
+        }
+    }
+
+    fn change_lines_or_case(&mut self, command: Command) {
+        use Command as C;
+        match command {
+            C::SortLinesAscending => self.sort_lines(false),
+            C::SortLinesDescending => self.sort_lines(true),
+            C::RemoveDuplicateLines => self.remove_duplicate_lines(),
+            C::ReverseLines => self.reverse_lines(),
+            C::TrimTrailingWhitespace => self.trim_trailing_whitespace(),
+            C::ReindentLines => self.reindent(false),
+            C::ReindentSelectedLines => self.reindent(true),
+            C::TransformToUppercase => self.change_case(Case::Upper),
+            C::TransformToLowercase => self.change_case(Case::Lower),
+            C::TransformToTitlecase => self.change_case(Case::Title),
+            C::TransformToSnakecase => self.change_case(Case::Snake),
+            C::TransformToCamelcase => self.change_case(Case::Camel),
+            C::TransformToPascalcase => self.change_case(Case::Pascal),
+            C::TransformToKebabcase => self.change_case(Case::Kebab),
+            C::Transpose => self.transpose(),
+            C::TransposeLetters => self.transpose_letters(),
+            C::MoveCaretLeft => self.move_caret(true),
+            C::MoveCaretRight => self.move_caret(false),
             moves => debug_assert!(false, "{moves:?} is done by `select`"),
         }
     }

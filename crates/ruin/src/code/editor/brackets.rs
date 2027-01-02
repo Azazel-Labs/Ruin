@@ -106,6 +106,11 @@ impl Brackets {
         self.all[which as usize].closes.is_empty()
     }
 
+    /// The bracket itself when it opens, or else the first of those it closes.
+    pub(super) fn opening_of(&self, which: u16) -> u16 {
+        self.all[which as usize].closes.first().copied().unwrap_or(which)
+    }
+
     pub(super) fn is_closed_by(&self, opening: u16, closing: u16) -> bool {
         self.all[closing as usize].closes.contains(&opening)
     }

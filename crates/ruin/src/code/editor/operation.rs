@@ -202,6 +202,15 @@ struct Kept {
     end: Side,
 }
 
+/// Where the cursors go when the text is changed as a whole.
+pub(super) enum After {
+    /// With their text. What's put in at a selection's edge is selected with it.
+    Grown,
+    /// With their text, and after what's put in where they are.
+    Pushed,
+    At(Vec<Selection>),
+}
+
 impl Kept {
     /// One that what's put in at its edges isn't in. An empty one goes to `side`.
     fn new(selection: Selection, side: Side) -> Kept {
@@ -211,6 +220,15 @@ impl Kept {
             (Side::After, Side::Before)
         };
         Kept { selection, start, end }
+    }
+
+    /// One that goes to the end of what's put in at its edges.
+    fn pushed(selection: Selection) -> Kept {
+        Kept {
+            selection,
+            start: Side::After,
+            end: Side::After,
+        }
     }
 
     fn growing(selection: Selection) -> Kept {
@@ -401,7 +419,7 @@ impl Editor {
     }
 
     /// Makes edits that belong to no cursor. The cursors then are where they're said to be, or go with the text.
-    pub(super) fn replace_all(&mut self, edits: Vec<Edit>, after: Option<Vec<Selection>>) -> bool {
+    pub(super) fn replace_all(&mut self, edits: Vec<Edit>, after: After) -> bool {
         let before = self.selections();
         let mut edits: Vec<Owned> = edits
             .into_iter()
@@ -418,14 +436,25 @@ impl Editor {
         }
         edits.sort_by_key(|o| (o.edit.range.end, o.edit.range.start));
         // What's put in at a selection's edge is selected with it.
+        let keep = |keeping: fn(Selection) -> Kept| before.iter().map(|&selection| keeping(selection)).collect();
         let mut kept: Vec<Kept> = match after {
-            Some(_) => Vec::new(),
-            None => before.iter().map(|&selection| Kept::growing(selection)).collect(),
+            After::Grown => keep(Kept::growing),
+            After::Pushed => keep(Kept::pushed),
+            After::At(_) => Vec::new(),
         };
         let was = self.state;
         let change = self.make(edits, &mut kept, &mut []);
-        let after = after.unwrap_or_else(|| kept.into_iter().map(|kept| kept.selection).collect());
+        let near = |place| self.text.nearest(place);
+        let from = before.iter().map(|s| Selection::new(near(s.anchor), near(s.caret)));
+        let from: Vec<Selection> = from.collect();
+        let after = match after {
+            After::At(places) => places,
+            _ => kept.into_iter().map(|kept| kept.selection).collect(),
+        };
         self.land(change, [before, after], was, Doing::Other);
+        // Where the cursors were can be gone back to, as they didn't do this themselves.
+        let moved = self.selections() != from;
+        self.been.put(from, self.version, moved);
         self.doing = Doing::Other;
         true
     }
@@ -473,7 +502,7 @@ impl Editor {
     /// Makes edits that are undone by themselves, and puts the cursors somewhere.
     pub(super) fn replace_apart(&mut self, edits: Vec<Edit>, after: Vec<Selection>) {
         self.stop();
-        self.replace_all(edits, Some(after));
+        self.replace_all(edits, After::At(after));
         self.stop();
         self.settle();
     }
@@ -687,6 +716,7 @@ impl Editor {
         if cursors.is_empty() {
             return;
         }
+        let before = self.selections();
         self.last = if cursors.len() > self.cursors.len() {
             cursors.len() - 1
         } else {
@@ -695,6 +725,8 @@ impl Editor {
         self.cursors = cursors;
         join(&mut self.cursors, &mut self.last);
         self.columns = None;
+        let moved = self.selections() != before;
+        self.been.put(before, self.version, moved);
     }
 
     /// Forgets the brackets that were put in by themselves once a cursor isn't inside them any more.

@@ -10,6 +10,7 @@ use ruin_css::{Change, SetError};
 
 use super::Editor;
 use super::command::Command;
+use super::operation::After;
 use super::snippets::Putting;
 use super::text::{Edit, Place, Selection};
 use crate::code::NamedSnippet;
@@ -766,7 +767,7 @@ impl Editor {
             .ordered(edits.collect::<Vec<_>>())
             .filter(|edits| !edits.is_empty())
         {
-            self.replace_all(edits, None);
+            self.replace_all(edits, After::Grown);
         }
     }
 }

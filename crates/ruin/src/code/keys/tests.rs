@@ -74,7 +74,7 @@ fn a_key_after_another_does_something_else() {
     let then = |key, code| keys.find(Some(first), &KeyEvent::down(key, code).with_mods(ctrl), &FOCUSED);
     assert_eq!(then("c", "KeyC"), run(Command::AddCommentLine));
     assert_eq!(then("d", "KeyD"), run(Command::MoveSelectionToNextFindMatch));
-    assert_eq!(then("x", "KeyX"), None);
+    assert_eq!(then("e", "KeyE"), None);
 }
 
 #[test]

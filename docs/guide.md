@@ -3054,6 +3054,19 @@ read, and `value="{source}"` to bind it. Without a `theme` its colors go with th
 text. The widgets' editor is 20 lines tall until CSS on `.ru-code` says otherwise. Text that your app sets is a newly opened
 file: its undo starts over.
 
+Commands that VS Code has no key for, such as sorting lines, are for your app to put on a menu or a key: get the editor with
+`doc.code_editor_mut(node)` and give it a command by VS Code's own name.
+
+```rust
+use ruin::code::Command;
+
+if let Some(editor) = doc.code_editor_mut(node)
+    && let Some(command) = Command::named("editor.action.sortLinesAscending")
+{
+    editor.run(command);
+}
+```
+
 From C, build ruin-capi with `--features code-editor` and define `RUIN_FEATURE_CODE_EDITOR` before including ruin.h:
 `ruin_code_extensions_add` reads an extension through your callback, `ruin_document_set_code_extensions` gives them to a
 document, and `ruin_ui_code_editor` is the editor in immediate mode.
@@ -4139,10 +4152,11 @@ cargo run -p ruin-conform --release -- --code ../vscode --fails   # the first di
 ```
 
 What the editor's commands do is compared with the editor in VS Code itself, Monaco. `record.mjs` opens it in Chrome,
-presses keys at random (typing, moving, deleting, pasting, comments, several cursors, undo) and writes down the text and the
-cursors after each. [`conform/code/monaco/keys.json`](../conform/code/monaco/keys.json) is 80 such recordings, which a test
+presses keys at random (typing, moving, deleting, pasting, comments, sorting lines, several cursors, undo) and writes down
+the text and the cursors after each. [`conform/code/monaco/keys.json`](../conform/code/monaco/keys.json) is 120 such recordings, which a test
 of `ruin`'s presses in Ruin's editor; this makes more, from the `monaco-editor` package on npm, unpacked. The test says
-where Ruin differs on purpose: mostly where VS Code leaves one cursor behind as another changes the text above it.
+where Ruin differs on purpose: mostly where VS Code leaves one cursor behind as another changes the text above it. In a few of a thousand new
+recordings the list of suggestions is open in one of the two and not in the other.
 
 ```sh
 node conform/code/monaco/record.mjs ../monaco-editor target/keys.json --seed 7 --cases 400

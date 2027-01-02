@@ -3,8 +3,11 @@
 //! What it does follows VS Code's own editor closely, whose license is in this folder's LICENSE.
 
 mod ask;
+mod been;
 mod brackets;
+mod cases;
 mod change;
+mod collate;
 mod colors;
 mod command;
 mod comments;
@@ -26,9 +29,11 @@ mod pairs;
 mod paste;
 mod problems;
 mod rename;
+mod reorder;
 mod replacement;
 mod rules;
 mod search;
+mod smart;
 mod snippets;
 mod suggest;
 mod text;
@@ -44,6 +49,7 @@ use super::{Extensions, Highlighter, Token};
 use crate::history::History;
 use ask::Asking;
 pub use ask::{Answers, Ask, Hover, HoverPart, Question, Target};
+use been::Been;
 use colors::Colors;
 pub use command::{Command, Press};
 use compose::Composing;
@@ -58,7 +64,7 @@ pub(crate) use headings::Headings;
 use matches::Finding;
 use motion::Columns;
 pub use motion::Tabs;
-use operation::{Closed, Doing, Step};
+use operation::{After, Closed, Doing, Step};
 pub use pairs::{BracketPair, NotYet};
 pub use paste::Copied;
 use problems::Problems;
@@ -66,6 +72,7 @@ pub use problems::{Problem, Severity};
 pub use rename::RenamePlace;
 pub(crate) use rename::Renaming;
 pub(super) use rules::Rules;
+use smart::Grown;
 use snippets::Session;
 pub use snippets::SnippetPlace;
 use suggest::Suggestions;
@@ -133,6 +140,8 @@ pub struct Editor {
     asking: Asking,
     going: Going,
     renaming: Option<Renaming>,
+    been: Been,
+    grown: Option<Grown>,
     suggest: Suggestions,
     variables: Variables,
     /// The text as one string, once something asked for it. An edit takes it away.
@@ -180,6 +189,8 @@ impl Editor {
             asking: Asking::default(),
             going: Going::default(),
             renaming: None,
+            been: Been::default(),
+            grown: None,
             suggest: Suggestions::default(),
             variables: Variables::default(),
             whole: OnceLock::new(),
@@ -215,6 +226,8 @@ impl Editor {
         self.finder.start_over();
         self.folds.start_over(&self.text, self.tabs.width, &self.rules.folding);
         self.text_changed();
+        self.been.start_over(self.version);
+        self.grown = None;
         Change::Changed
     }
 
@@ -350,7 +363,7 @@ impl Editor {
             return Change::Failed(SetError::Invalid);
         };
         self.stop();
-        let done = self.replace_all(edits, None);
+        let done = self.replace_all(edits, After::Grown);
         self.stop();
         self.settle();
         Change::when(done)
