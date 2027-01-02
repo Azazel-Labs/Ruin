@@ -346,6 +346,25 @@ fn a_press_goes_by_the_key_of_a_list_that_has_one() {
         page.bound.take_problems(),
         ["two records of `items` have the same key `Rope`"]
     );
+    // In a list that's as it was drawn, each of them is the one in its row.
+    let mut page = Page::new(
+        r#"{for item, row in items key item.name}<button id="b{row}" on:activated="{buy(row)}">{item.name}</button>{/for}"#,
+    );
+    page.game.items = twins();
+    page.frame();
+    page.press("b1");
+    let left: Vec<_> = page.game.items.iter().map(|i| i.price).collect();
+    assert_eq!(left, [2]);
+    // They changed places, so nothing says which it was, but one that changed where it is can only be itself.
+    let data = |price: f64| Data::map([("name", "Rope".into()), ("price", price.into())]);
+    let (drawn, name) = ([data(1.0), data(2.0)], ["name"]);
+    for row in [0, 1] {
+        assert_eq!(find_row(&drawn, &drawn, row, &name), Some(row));
+        assert_eq!(find_row(&drawn, &[data(2.0), data(1.0)], row, &name), None);
+        assert_eq!(find_row(&drawn, &[data(1.0), data(2.0), data(3.0)], row, &name), None);
+        assert_eq!(find_row(&drawn, &drawn[1..], row, &name), None);
+    }
+    assert_eq!(find_row(&drawn, &[data(3.0), data(2.0)], 0, &name), Some(0));
     // A key of more than one field can still pick the right one.
     let both = " key item.name + item.price";
     assert_eq!(bought(both, twins()), (true, "Rope".into()));

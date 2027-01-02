@@ -277,9 +277,14 @@ pub fn find_row<K: AsRef<str>>(drawn: &[Data], now: &[Data], row: usize, key: &[
         })
     };
     if !key.is_empty() {
-        // A delayed action needs one owner on both sides of the refresh.
-        if drawn.iter().enumerate().any(|(i, record)| i != row && is_it(record)) {
-            return None;
+        // Of several with that key, it's the one in its row in a list that's as it was drawn. When they have moved, or
+        // another of them is there now, nothing says which it is.
+        let places = |list: &[Data]| (0..list.len()).filter(|&i| is_it(&list[i])).collect::<Vec<_>>();
+        let twins = places(drawn);
+        if twins.len() > 1 {
+            let there = now.get(row)?;
+            let another = !same(there, was) && twins.iter().any(|&i| i != row && same(&drawn[i], there));
+            return (places(now) == twins && !another).then_some(row);
         }
         let mut matches = now.iter().enumerate().filter(|(_, record)| is_it(record));
         let (index, _) = matches.next()?;

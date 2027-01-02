@@ -1,1 +1,2 @@
-In Rust, if a list changes before a button press is handled and the pressed item's key is ambiguous, Ruin skips the action instead of giving it to another record.
+In Rust and Python, a press on one of several rows with the same key is skipped when the rows have moved since they were
+drawn, instead of reaching another of them.

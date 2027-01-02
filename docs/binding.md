@@ -693,8 +693,8 @@ which item it is:
   press, or else the one in the same row when at least half of its fields are as they were drawn. So a new item that's like the
   one that was pressed can get its press. Use a unique, stable key for any list that can change under an action, especially a destructive one.
 
-In Rust, when an action needs to find a keyed row again after a change, the key must identify one row in each
-list. A duplicate makes that action ambiguous, so Ruin skips it. Other rows with unique keys still work.
+Give each record a key of its own. Rows that share one are a problem of the page's, and in Rust and Python a press on one of
+them reaches it only when they're all still where they were drawn: after that nothing says which it was, so nothing is called.
 
 It's best to hear what was pressed first in each frame, before the program changes its items, and then to show them:
 `take_events`, your own changes, `flush`.
