@@ -15,14 +15,14 @@
     }
     button:hover { background: oklch(88% 0.12 88) }
   </style>
-  <img src="{item.icon}" alt="{item.name}">
-  <h2>{item.name}</h2>
-  <p class="about">{item.about}</p>
-  {if item.kind == 'gear'}<stat-bar label="Condition" amount="{item.condition}"/>{/if}
-  <p class="fact"><span>Weight</span> {item.weight} kg</p>
-  <p class="fact"><span>Value</span> {item.price} gold</p>
+  <img src="{{item.icon}}" alt="{{item.name}}">
+  <h2>{{item.name}}</h2>
+  <p class="about">{{item.about}}</p>
+  {{if item.kind == 'gear'}}<stat-bar label="Condition" amount="{{item.condition}}"/>{{/if}}
+  <p class="fact"><span>Weight</span> {{item.weight}} kg</p>
+  <p class="fact"><span>Value</span> {{item.price}} gold</p>
   <div class="acts">
-    <button on:activated="{emit('used')}">{item.verb}</button>
-    <confirm-button label="Sell" on:confirmed="{emit('sold')}"/>
+    <button on:activated="{{emit('used')}}">{{item.verb}}</button>
+    <confirm-button label="Sell" on:confirmed="{{emit('sold')}}"/>
   </div>
 </template>

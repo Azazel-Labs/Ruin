@@ -34,19 +34,19 @@
 </head>
 <body>
   <header>
-    <h1>{name}</h1>
-    <stat-bar class="health" label="Health" amount="{health}"/>
-    <span class="purse">{gold} gold</span>
+    <h1>{{name}}</h1>
+    <stat-bar class="health" label="Health" amount="{{health}}"/>
+    <span class="purse">{{gold}} gold</span>
   </header>
   <main>
-    <item-satchel items="{items}" chosen="{chosen}" bind:called="{satchel}" on:picked="{look_at($event)}"/>
+    <item-satchel items="{{items}}" chosen="{{chosen}}" bind:called="{{satchel}}" on:picked="{{look_at($event)}}"/>
     <aside>
-      {for item in items key item.id}
-        {if item.id == chosen}
-          <item-details item="{item}" on:used="{use_item(item.id)}" on:sold="{sell(item.id)}"/>
-        {/if}
-      {/for}
-      {if chosen == 0}<p class="none">Pick something to look at.</p>{/if}
+      {{for item in items key item.id}}
+        {{if item.id == chosen}}
+          <item-details item="{{item}}" on:used="{{use_item(item.id)}}" on:sold="{{sell(item.id)}}"/>
+        {{/if}}
+      {{/for}}
+      {{if chosen == 0}}<p class="none">Pick something to look at.</p>{{/if}}
     </aside>
   </main>
 </body>

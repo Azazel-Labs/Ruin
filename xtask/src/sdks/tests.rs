@@ -133,6 +133,7 @@ fn every_sample_with_a_folder_is_in_the_list() {
         "c",
         "film",
         "fonts",
+        "inventory",
         "lua",
         "luax",
         "lumina",

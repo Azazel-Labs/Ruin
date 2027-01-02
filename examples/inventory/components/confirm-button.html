@@ -9,9 +9,9 @@
     button:hover { border-color: var(--dim) }
     .sure { border-color: oklch(62% 0.2 28); color: oklch(75% 0.15 28) }
   </style>
-  {if asked}
-    <button class="sure" on:activated="{asked = false; emit('confirmed')}">Sure?</button>
-  {else}
-    <button on:activated="{asked = true}">{label}</button>
-  {/if}
+  {{if asked}}
+    <button class="sure" on:activated="{{asked = false; emit('confirmed')}}">Sure?</button>
+  {{else}}
+    <button on:activated="{{asked = true}}">{{label}}</button>
+  {{/if}}
 </template>
