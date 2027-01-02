@@ -1290,6 +1290,13 @@ With no features it compiles no GPU or windowing code, for an engine that draws 
 the display list (a short list of drawing commands, patched in place, with the ranges each change touched), or each
 frame's `FrameDelta` on its render thread.
 
+For a long list backed by a database, `ruin::pages::Pages::new(row_count, 64)` keeps 64 rows per page.
+Pass the visible range and any extra rows to prefetch to `request` each time the window moves. Have a worker
+read each returned request's `range()` and return the request with its result. Call `finish` on the UI thread,
+then read rows with `get`. A failed page has an `error` and can be fetched again with `retry`. Call `reset`
+before changing the query or order, even when the count is unchanged. Late replies are discarded. Keep drafts
+and selection by record ID outside the cache so scrolling cannot evict them.
+
 Its default feature `threads` splits big batches of work in an update (thousands of texts changing at once)
 across rayon's global pool. An engine with a job system of its own implements `ruin::Jobs` over it (one method:
 run a batch and return when it's done) and gives it to the document with `doc.set_jobs(Pool::new(jobs))`;

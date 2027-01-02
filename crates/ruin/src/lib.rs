@@ -183,6 +183,7 @@ pub use ruin_layout::jobs;
 pub use ruin_layout::layout;
 #[doc(hidden)]
 pub mod packed;
+pub mod pages;
 pub mod render;
 pub mod shapes;
 pub mod svg;
