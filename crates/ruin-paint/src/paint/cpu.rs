@@ -889,7 +889,8 @@ pub(crate) fn paint_color(paint: &Paint, p: [f32; 2]) -> [f32; 4] {
 }
 
 /// The premultiplied color gradient `stops` have at `t`.
-pub(crate) fn stops_color(stops: &[Stop], t: f32) -> [f32; 4] {
+#[doc(hidden)]
+pub fn stops_color(stops: &[Stop], t: f32) -> [f32; 4] {
     sample(stops, t)
 }
 

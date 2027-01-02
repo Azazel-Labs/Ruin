@@ -23,7 +23,11 @@ impl Writer {
         } else {
             let png = sprite(source, region, tint)?;
             let id = self.id();
-            writeln!(self.defs,r#"<image id="r{id}" width="{width}" height="{height}" preserveAspectRatio="none" href="data:image/png;base64,{png}"/>"#).unwrap();
+            writeln!(
+                self.defs,
+                r#"<image id="r{id}" width="{width}" height="{height}" preserveAspectRatio="none" href="{png}"/>"#
+            )
+            .unwrap();
             self.images.insert(key, id);
             id
         };
@@ -70,15 +74,20 @@ fn sprite(source: &Image, [x, y, w, h]: [u32; 4], tint: [u8; 4]) -> Result<Strin
             rgba.push(((a * u32::from(tint[3]) + 127) / 255) as u8);
         }
     }
+    embedded(w, h, &rgba)
+}
+
+/// Pixels of straight alpha, as the PNG in a `data:` URL.
+pub(super) fn embedded(w: u32, h: u32, rgba: &[u8]) -> Result<String, String> {
     let mut bytes = Vec::new();
     let mut encoder = png::Encoder::new(&mut bytes, w, h);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     encoder
         .write_header()
-        .and_then(|mut writer| writer.write_image_data(&rgba))
+        .and_then(|mut writer| writer.write_image_data(rgba))
         .map_err(|e| e.to_string())?;
     let mut out = Vec::with_capacity(bytes.len().div_ceil(3) * 4);
     crate::base64::base64(&bytes, &mut out);
-    Ok(String::from_utf8(out).unwrap())
+    Ok(format!("data:image/png;base64,{}", String::from_utf8(out).unwrap()))
 }

@@ -1386,11 +1386,20 @@ doc.set_stylesheet("theme.css", "body { background: #fff }");
 and `--paper` are incompatible with SVG output.
 
 In Rust, `Document::render_svg` returns a `Result<String, ruin::svg::Error>`. The SVG contains shapes,
-paths and reusable glyph outlines, so the viewer needs no fonts and the text cannot be selected. Bitmap
-images are embedded as PNGs. A drawing the exporter cannot represent, such as a host canvas, a conic
-gradient, a color emoji, a backdrop filter or a perspective transform, returns the command number and
-the reason. See [the exporter](../crates/ruin/src/svg/mod.rs) for the limits. SVG viewers can differ in
-how they smooth edges, sample images and apply filters.
+paths and reusable glyph outlines, so the viewer needs no fonts and the text cannot be selected. Color
+emoji, conic gradients, masks, filters, and plain shapes and text in perspective are vectors too. Bitmap
+images are embedded as PNGs.
+
+SVG has no way to say a few things, so Ruin draws those itself and embeds each as a picture of just that
+part, at twice the page's size: what's behind a `backdrop-filter`, a custom `effect`, and the gradients,
+images, shadows, emoji and blurs of a box in perspective. They look right at the page's size and soften
+when zoomed far in. A conic gradient is many thin wedges, which makes a file tens of kilobytes bigger for
+a large one.
+
+What a `<canvas>` shows is its host's, so `render_svg` leaves it as `render` does, with what's under it showing. Use
+`ruin::svg::render_with` to put it in the SVG, and hand over each canvas's pixels when it asks. An image that
+exists only as a texture on the GPU can't be exported. That's an error, which has the command's number and the reason. See [the exporter](../crates/ruin/src/svg/mod.rs) for the
+details. SVG viewers can differ in how they smooth edges, sample images and apply filters.
 
 A game that keeps its files in an archive, or reads them through its engine, opens a page with `PageFiles` instead: it
 asks for each file the page links to by its path, beside the page. While you make the game, it says when one of them

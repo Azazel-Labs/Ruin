@@ -1,6 +1,8 @@
 use super::*;
 use crate::{Document, Viewport};
 
+mod harder;
+
 const PAGE: Viewport = Viewport {
     width: 200.,
     height: 100.,
@@ -154,9 +156,11 @@ fn svg_gradients_keep_their_spread_and_hard_stops() {
 }
 
 #[test]
-fn host_content_returns_an_error_instead_of_a_partial_page() {
-    let mut doc = Document::from_html("canvas", "<canvas style='width:50px;height:50px'></canvas>");
+fn a_canvas_that_nothing_draws_shows_what_is_under_it() {
+    let html =
+        "<div style='background:teal;width:50px;height:50px'><canvas style='width:50px;height:50px'></canvas></div>";
+    let mut doc = Document::from_html("canvas", html);
     let frame = doc.frame(PAGE);
-    let error = doc.render_svg(&frame).unwrap_err();
-    assert!(matches!(error, Error::Command { .. }) && error.to_string().contains("canvas"));
+    let svg = doc.render_svg(&frame).unwrap();
+    assert!(svg.contains("#008080") && !svg.contains("<image"), "{svg}");
 }

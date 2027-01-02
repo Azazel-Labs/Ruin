@@ -1,8 +1,11 @@
 //! Path geometry, clip chains and the two contours of a CSS border.
 
 use super::*;
-use paint::{ClipPath, Dash, ExactShape, RRect};
+use paint::{ClipPart, ClipPath, Dash, ExactShape, RRect};
 use vector::{FillRule, Seg, Transform};
+
+/// How far a cubic's controls are along a quarter turn's tangents, in radii.
+const ROUND: f32 = 0.552_284_8;
 
 pub(super) fn matrix(t: &Transform) -> String {
     if *t == vector::IDENTITY {
@@ -27,7 +30,7 @@ pub(super) fn path(p: &vector::Path) -> String {
     s
 }
 
-fn contour(s: RRect) -> String {
+pub(super) fn contour(s: RRect) -> String {
     if s.rect.w <= 0. || s.rect.h <= 0. {
         return String::new();
     }
@@ -67,23 +70,78 @@ fn ring(outer: RRect, inner: RRect) -> String {
     )
 }
 
+/// A corner's turn from side to side, clockwise from the top left one, as a cubic.
+fn corner(s: RRect, i: usize) -> [[f32; 2]; 4] {
+    let r = s.rect;
+    let [rx, ry] = crate::style::corner::radii(s.radii[i]);
+    let k = 1. - ROUND;
+    let (left, top) = (i.is_multiple_of(3), i < 2);
+    let x = |t: f32| if left { r.x + rx * t } else { r.right() - rx * t };
+    let y = |t: f32| if top { r.y + ry * t } else { r.bottom() - ry * t };
+    let mut turn = [[x(0.), y(1.)], [x(0.), y(k)], [x(k), y(0.)], [x(1.), y(0.)]];
+    if left != top {
+        turn.reverse();
+    }
+    turn
+}
+
+/// The ring of `outer` that's `widths` wide. Where a side has no width it's open: two edges in the same place would
+/// leave a faint line there.
+fn frame(outer: RRect, widths: [f32; 4]) -> String {
+    let inner = outer.inset(widths);
+    let wide = |i: usize| widths[i % 4] > 0.;
+    let Some(first) = (0..4).find(|&i| wide(i) && !wide(i + 3)) else {
+        return ring(outer, inner);
+    };
+    if inner.rect.w <= 0. || inner.rect.h <= 0. {
+        return shape(outer);
+    }
+    let mut d = String::new();
+    let mut i = first;
+    while i < first + 4 {
+        if !wide(i) {
+            i += 1;
+            continue;
+        }
+        let end = (i + 1..).find(|&j| !wide(j)).unwrap_or(i + 1);
+        let out = (i..=end).map(|i| corner(outer, i % 4));
+        let back = (i..=end).rev().map(|i| {
+            let mut turn = corner(inner, i % 4);
+            turn.reverse();
+            turn
+        });
+        let mut op = 'M';
+        for [[x, y], [a, b], [c, e], [u, v]] in out.chain(back) {
+            write!(d, "{op}{x} {y}").unwrap();
+            if [x, y] != [u, v] {
+                write!(d, "C{a} {b} {c} {e} {u} {v}").unwrap();
+            }
+            op = 'L';
+        }
+        d.push('Z');
+        i = end;
+    }
+    format!(r#"<path d="{d}""#)
+}
+
 impl Writer {
     pub(super) fn clip(&mut self, parts: &str) {
-        let id = self.id();
-        writeln!(
-            self.defs,
-            r#"<clipPath id="r{id}" clipPathUnits="userSpaceOnUse">{parts}</clipPath>"#
-        )
-        .unwrap();
-        self.group(&format!(r#"clip-path="url(#r{id})""#));
+        let id = self.clip_of(parts);
+        self.group(&format!(r#"clip-path="url(#r{id})""#), Kind::Clip);
     }
 
-    pub(super) fn clip_path(&mut self, clip: &ClipPath) -> Result<(), String> {
+    pub(super) fn clip_of(&mut self, parts: &str) -> usize {
+        self.shared_as(parts.into(), |id, parts| {
+            format!(r#"<clipPath id="r{id}" clipPathUnits="userSpaceOnUse">{parts}</clipPath>"#)
+        })
+    }
+
+    pub(super) fn clip_path(&mut self, clip: &ClipPath) {
+        if !clip.parts.iter().all(ClipPart::is_plain) {
+            return self.combined_clip(clip);
+        }
         let mut parts = String::new();
         for part in clip.parts.iter() {
-            if !part.is_plain() {
-                return Err("compound clip operation".into());
-            }
             write!(
                 parts,
                 r#"<path d="{}" clip-rule="{}"{}/>"#,
@@ -94,7 +152,6 @@ impl Writer {
             .unwrap();
         }
         self.clip(&parts);
-        Ok(())
     }
 
     pub(super) fn clip_out(&mut self, r: Rect, hole: RRect) {
@@ -126,8 +183,7 @@ impl Writer {
         colors: [Rgba8; 4],
         dash: [Dash; 4],
     ) -> Result<(), String> {
-        let inner = outer.inset(widths);
-        let band = ring(outer, inner);
+        let band = frame(outer, widths);
         if colors == [colors[0]; 4] && dash == [Dash::Solid; 4] {
             writeln!(self.body, "{band} {}/>", ink("fill", colors[0].color(), self.alpha)).unwrap();
             return Ok(());
@@ -165,26 +221,37 @@ impl Writer {
             }
             self.clip(&format!(r#"<path d="{d}Z"/>"#));
             let (len, corner) = if i % 2 == 0 { (r.w, l) } else { (r.h, t) };
-            let (x, y) = match i {
-                0 => (r.x, r.y + w / 2.),
-                1 => (r.right() - w / 2., r.y),
-                2 => (r.x, r.bottom() - w / 2.),
-                _ => (r.x + w / 2., r.y),
-            };
             let turn = if i % 2 == 0 { 0 } else { 90 };
             let stroke = ink("stroke", color, self.alpha);
-            let pattern = if dash[i] == Dash::Dashed {
+            // A dot is as wide as its side and a dash as deep as the box: that's what it has of a side's round ends.
+            let deep = if dash[i] == Dash::Dashed { r.w.max(r.h) } else { w };
+            let (x, y) = match i {
+                0 => (r.x, r.y + deep / 2.),
+                1 => (r.right() - deep / 2., r.y),
+                2 => (r.x, r.bottom() - deep / 2.),
+                _ => (r.x + deep / 2., r.y),
+            };
+            let (line, pattern) = if dash[i] == Dash::Dashed {
+                // A side starts with its corner and a dash.
                 let unit = 3. * w.max(1.);
-                format!(r#"stroke-dasharray="{unit} {unit}" stroke-dashoffset="{}""#, -corner)
+                let mut line = String::new();
+                let n = (corner / unit).ceil();
+                for k in 0..n as usize {
+                    let at = |k: f32| corner * k / n;
+                    write!(line, "M{} 0H{}", at(k as f32), at(k as f32 + 1.)).unwrap();
+                }
+                write!(line, "M{corner} 0H{}", len.max(corner)).unwrap();
+                (line, format!(r#"stroke-dasharray="{unit}""#))
             } else {
                 let n = ((len - w) / (2. * w)).round().max(1.);
                 let step = ((len - w) / n).max(w);
-                format!(
+                let pattern = format!(
                     r#"stroke-linecap="round" stroke-dasharray="0 {step}" stroke-dashoffset="{}""#,
                     -0.5 * w.min(len)
-                )
+                );
+                (format!("M0 0H{len}"), pattern)
             };
-            writeln!(self.body,r#"<path transform="translate({x} {y}) rotate({turn})" d="M0 0H{len}" fill="none" {stroke} stroke-width="{w}" {pattern}/>"#).unwrap();
+            writeln!(self.body,r#"<path transform="translate({x} {y}) rotate({turn})" d="{line}" fill="none" {stroke} stroke-width="{deep}" {pattern}/>"#).unwrap();
             self.end()?;
         }
         self.end()

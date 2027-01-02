@@ -790,11 +790,10 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
                 if args.gpu || args.overdraw || args.look.paper.is_some() {
                     return Err("SVG output cannot be combined with --gpu, --overdraw or --paper".into());
                 }
-                let svg = if args.scale == 1.0 {
-                    doc.render_svg(&frame)
-                } else {
-                    ruin::svg::render(&frame.display_list.scaled(args.scale), doc.engine_mut())
-                }
+                let list = frame.display_list.scaled(args.scale);
+                let svg = ruin::svg::render_with(&list, doc.engine_mut(), &mut |slot| {
+                    canvases.as_deref()?.paint(slot, list.time, args.scale)
+                })
                 .map_err(|e| e.to_string())?;
                 std::fs::write(&out, svg).map_err(|e| format!("can't write {}: {e}", out.display()))?;
                 eprintln!("wrote {}", out.display());

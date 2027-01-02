@@ -36,7 +36,8 @@ pub enum FilterStep {
 
 impl FilterStep {
     /// The same step at `s` device pixels per CSS pixel.
-    pub(crate) fn scaled(&self, s: f32) -> FilterStep {
+    #[doc(hidden)]
+    pub fn scaled(&self, s: f32) -> FilterStep {
         match *self {
             FilterStep::Blur(sigma) => FilterStep::Blur(sigma * s),
             FilterStep::Matrix(m) => FilterStep::Matrix(m),

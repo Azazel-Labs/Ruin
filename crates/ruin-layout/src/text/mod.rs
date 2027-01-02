@@ -62,6 +62,14 @@ pub use field::{
     sized_field, stroke_field, stroke_from,
 };
 pub use glyphs::{ColorArt, ColorPicture, GlyphFont, GlyphSource, Glyphs};
+
+/// What a glyph's own artwork is made of, for a drawing that keeps it as shapes.
+#[doc(hidden)]
+pub mod art {
+    pub use glyphux_gpu::glyphux::color::{Affine, ArtPaint, ArtStep, ColorLine, ColorShapes, Extend};
+    pub use glyphux_gpu::glyphux::io::font::ttf_parser::colr::CompositeMode;
+    pub use glyphux_gpu::glyphux::{Segment, Shape, Vec2};
+}
 pub use glyphux_gpu::paragraph::{
     BreakWords, INLINE_BOX, InlineBox, LineBreaking, SpaceHandling, Strictness, VerticalAlign, WordBreaking,
     line_breaks,

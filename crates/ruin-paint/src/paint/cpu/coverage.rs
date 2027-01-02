@@ -755,7 +755,8 @@ fn paint_point(paint: &Paint, x: f32, y: f32, width: f32) -> [f32; 4] {
 }
 
 /// A repeating gradient's `t` brought into its first repeat, from its first stop to its last (paint.wgsl `wrap`).
-pub(crate) fn wrap(stops: &[Stop], t: f32) -> f32 {
+#[doc(hidden)]
+pub fn wrap(stops: &[Stop], t: f32) -> f32 {
     let (Some(first), Some(last)) = (stops.first(), stops.last()) else {
         return t;
     };

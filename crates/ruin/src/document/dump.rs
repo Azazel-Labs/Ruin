@@ -5,7 +5,8 @@ use super::*;
 impl Document {
     /// Exports this document's laid-out frame as a standalone, scalable SVG.
     /// Text uses the shaped glyph outlines, so viewing the result needs no fonts.
-    /// See [`crate::svg`] for supported drawing commands and limitations.
+    /// What SVG has no way to say, such as a backdrop blur, is embedded as a picture of that part: [`crate::svg`] says
+    /// what. Canvases show what's under them, as in [`Self::render`]; [`crate::svg::render_with`] asks for what they show.
     ///
     /// ```
     /// use ruin::{Document, Viewport};
