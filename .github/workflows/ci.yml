@@ -660,7 +660,7 @@ jobs:
         if: ${{ !matrix.homebrew }}
         run: |
           crates=(-p ruin -p ruin-css -p ruin-layout -p ruin-paint -p ruin-capi)
-          ui=ruin/threads,ruin/im,ruin/widgets,ruin/script,ruin/screen,ruin-capi/settings,ruin-capi/api
+          ui=ruin/threads,ruin/im,ruin/widgets,ruin/script,ruin/screen,ruin/code-editor,ruin-capi/settings,ruin-capi/api
           for target in $TARGETS; do
             case "$target" in
               # DEBT(until winit 0.31 is out): this checks no window for HarmonyOS. The sample has its own (examples/harmony),
@@ -1626,7 +1626,8 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - name: Install the screen and input libraries
         run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
-      - run: cargo +${{ steps.msrv.outputs.rust }} check --workspace --all-targets --all-features --locked
+      # DEBT(until Ruin's own rust-version is 1.94): the feature code-editor's ferroni asks for 1.94, and compiles on 1.93.
+      - run: cargo +${{ steps.msrv.outputs.rust }} check --workspace --all-targets --all-features --locked --ignore-rust-version
 
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py), for the branches that it looks after.

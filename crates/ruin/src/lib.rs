@@ -262,6 +262,9 @@ pub mod script;
 #[cfg(feature = "components")]
 pub mod components;
 
+#[cfg(feature = "code-editor")]
+pub mod code;
+
 // The programs in docs/start.md compile (`cargo test --doc`).
 #[cfg(all(doctest, feature = "window", feature = "im", feature = "widgets", feature = "derive"))]
 #[doc = include_str!("../../../docs/start.md")]

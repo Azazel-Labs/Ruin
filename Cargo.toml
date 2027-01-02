@@ -47,6 +47,10 @@ rayon-core = "1.13"
 unicode-segmentation = "1.13"
 # Which way a letter reads, for `unicode-bidi: plaintext`; glyphux-gpu orders text with it.
 unicode-bidi = "0.3.18"
+# The regular expressions that VS Code's grammars are written in (ruin::code, feature `code-editor`): Oniguruma, in Rust.
+# Without its default feature, which looks with regex-automata first: that's slower on the files it's slowest on, and half
+# a megabyte larger.
+ferroni = { version = "2.9.2", default-features = false }
 # The app API for other languages (ruin-app), and nothing else: it's under the MPL-2.0 (see deny.toml).
 uniffi = "0.33"
 glyphux-gpu = { version = "0.26.1", default-features = false, features = ["shaping"] }

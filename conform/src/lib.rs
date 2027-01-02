@@ -12,6 +12,7 @@
 #![warn(missing_docs)]
 
 mod ahem;
+pub mod code;
 mod compatibility;
 mod encoding;
 pub mod lottie;

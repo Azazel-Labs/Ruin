@@ -1,0 +1,398 @@
+//! VS Code's color themes: what color, weight and slant each scope has, and the editor's own colors.
+
+use std::collections::HashMap;
+
+use super::grammar::selector::is_in;
+use super::grammar::{Highlighter, Scopes};
+use super::json::Json;
+
+/// How a piece of code looks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Look {
+    /// Its color, as red, green, blue and how solid it is.
+    pub color: [u8; 4],
+    /// Bold.
+    pub bold: bool,
+    /// Slanted.
+    pub italic: bool,
+    /// A line under it.
+    pub underline: bool,
+    /// A line through it.
+    pub strikethrough: bool,
+}
+
+/// What a theme's rule sets: what it leaves out is as it was around it.
+#[derive(Clone, Copy, Debug, Default)]
+struct Sets {
+    color: Option<[u8; 4]>,
+    /// Bold, italic, underline and strikethrough, a bit each.
+    font: Option<u8>,
+}
+
+const BOLD: u8 = 1;
+const ITALIC: u8 = 2;
+const UNDERLINE: u8 = 4;
+const STRIKETHROUGH: u8 = 8;
+
+impl Sets {
+    /// These, with `other`'s where it has some.
+    fn with(self, other: Sets) -> Sets {
+        Sets {
+            color: other.color.or(self.color),
+            font: other.font.or(self.font),
+        }
+    }
+}
+
+/// A rule for a scope that's in others.
+#[derive(Clone, Debug)]
+struct Within {
+    /// The scopes around it, the nearest first, with `>` before one that must be right around.
+    parents: Vec<String>,
+    /// How many names the scope it's written for has: more is more exact.
+    depth: usize,
+    sets: Sets,
+}
+
+/// The rules for a scope, and for the kinds of it.
+#[derive(Clone, Debug, Default)]
+struct Rules {
+    any: Sets,
+    /// How many names the scope that `any` was last written for has.
+    depth: usize,
+    within: Vec<Within>,
+    kinds: HashMap<String, Rules>,
+}
+
+impl Rules {
+    fn add(&mut self, scope: &str, parents: &[String], depth: usize, sets: Sets) {
+        if !scope.is_empty() {
+            let (first, rest) = scope.split_once('.').unwrap_or((scope, ""));
+            if !self.kinds.contains_key(first) {
+                // A kind has what's been said of all of them.
+                let new = Rules {
+                    any: self.any,
+                    depth: self.depth,
+                    within: self.within.clone(),
+                    kinds: HashMap::new(),
+                };
+                self.kinds.insert(first.to_owned(), new);
+            }
+            if let Some(kind) = self.kinds.get_mut(first) {
+                kind.add(rest, parents, depth + 1, sets);
+            }
+            return;
+        }
+        if parents.is_empty() {
+            self.any = self.any.with(sets);
+            self.depth = depth;
+            return;
+        }
+        match self.within.iter_mut().find(|w| w.parents == parents) {
+            Some(known) => {
+                known.depth = depth;
+                known.sets = known.sets.with(sets);
+            }
+            None => self.within.push(Within {
+                parents: parents.to_vec(),
+                depth,
+                sets: self.any.with(sets),
+            }),
+        }
+    }
+
+    /// The rules for a scope's own kind, or the nearest that has some.
+    fn of(&self, scope: &str) -> &Rules {
+        let mut rules = self;
+        for name in scope.split('.') {
+            match rules.kinds.get(name) {
+                Some(kind) => rules = kind,
+                None => break,
+            }
+        }
+        rules
+    }
+}
+
+/// Which of VS Code's four sets of colors a theme starts from: what it doesn't say is as in that one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Base {
+    /// `vs-dark`.
+    #[default]
+    Dark,
+    /// `vs`.
+    Light,
+    /// `hc-black`, for people who need more contrast.
+    DarkContrast,
+    /// `hc-light`.
+    LightContrast,
+}
+
+impl Base {
+    /// By the name an extension's `uiTheme` has for it.
+    pub(super) fn named(name: &str) -> Base {
+        match name {
+            "vs" => Base::Light,
+            "hc-black" => Base::DarkContrast,
+            "hc-light" => Base::LightContrast,
+            _ => Base::Dark,
+        }
+    }
+
+    /// VS Code's own color where a theme has none.
+    fn color(self, name: &str) -> Option<[u8; 4]> {
+        // Dark, light, and the two with more contrast.
+        let all = match name {
+            "editor.foreground" => ["#bbbbbb", "#333333", "#ffffff", "#292929"],
+            "editor.background" => ["#1e1e1e", "#ffffff", "#000000", "#ffffff"],
+            _ => return None,
+        };
+        read_color(all[self as usize])
+    }
+}
+
+/// A color theme, read from VS Code's file.
+#[derive(Clone, Debug)]
+pub struct Theme {
+    name: String,
+    base: Base,
+    /// What text that no rule is for has.
+    plain: Sets,
+    rules: Rules,
+    /// The editor's own colors: `editor.background`, `editorLineNumber.foreground` and so on.
+    colors: HashMap<String, [u8; 4]>,
+}
+
+/// How many files a theme may include, one from another.
+const MOST_FILES: usize = 16;
+
+impl Theme {
+    /// Reads a theme's file, which starts from `base`. One that's built on another asks `read` for it, by the path it has in the file, which is
+    /// relative to it: `./dark_vs.json`. When that's `None`, the theme is what it says itself.
+    pub fn new(text: &str, base: Base, mut read: impl FnMut(&str) -> Option<String>) -> Result<Theme, String> {
+        let mut files = vec![Json::read(text)?];
+        while let Some(path) = files.last().and_then(|f| f.text_of("include"))
+            && files.len() < MOST_FILES
+            && let Some(text) = read(path)
+        {
+            let path = path.to_owned();
+            files.push(Json::read(&text).map_err(|e| format!("{path}: {e}"))?);
+        }
+        let name = files[0].text_of("name").unwrap_or_default().to_owned();
+        let mut colors = HashMap::new();
+        let mut all: Vec<(String, Vec<String>, Sets)> = Vec::new();
+        for file in files.iter().rev() {
+            for (name, value) in file.get("colors").map_or(&[][..], Json::map) {
+                match value.text().and_then(read_color) {
+                    Some(color) => _ = colors.insert(name.clone(), color),
+                    // `null` and `"default"` take a color away.
+                    None => _ = colors.remove(name),
+                }
+            }
+            for rule in file
+                .get("tokenColors")
+                .or_else(|| file.get("settings"))
+                .map_or(&[][..], Json::list)
+            {
+                read_rule(rule, &mut all);
+            }
+        }
+        // Each scope before its kinds, so that they have what it sets; those written later win.
+        all.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        let mut rules = Rules::default();
+        let mut plain = Sets::default();
+        for (scope, parents, sets) in &all {
+            if scope.is_empty() {
+                plain = plain.with(*sets);
+                continue;
+            }
+            rules.add(scope, parents, 0, *sets);
+        }
+        Ok(Theme {
+            name,
+            base,
+            plain,
+            rules,
+            colors,
+        })
+    }
+
+    /// The name it has in its file.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub(super) fn rename(&mut self, name: &str) {
+        name.clone_into(&mut self.name);
+    }
+
+    /// The colors it starts from.
+    pub fn base(&self) -> Base {
+        self.base
+    }
+
+    /// One of the editor's own colors by VS Code's name for it, such as `editor.background`: the theme's, or else what
+    /// VS Code has for its base.
+    pub fn color(&self, name: &str) -> Option<[u8; 4]> {
+        self.colors.get(name).copied().or_else(|| self.base.color(name))
+    }
+
+    /// How a piece that `highlighter` found looks.
+    pub fn look(&self, highlighter: &Highlighter, scopes: Scopes) -> Look {
+        let mut chain = Vec::new();
+        let mut at = scopes;
+        while let Some((outer, name)) = highlighter.innermost(at) {
+            chain.push(name);
+            at = outer;
+        }
+        self.look_of(&chain)
+    }
+
+    /// How text in these scopes looks, the most exact first.
+    fn look_of(&self, scopes: &[&str]) -> Look {
+        let mut sets = self.plain;
+        for i in (0..scopes.len()).rev() {
+            let rules = self.rules.of(scopes[i]);
+            // A rule for more of the scope's own names goes before one that says what's around it.
+            let within = rules
+                .within
+                .iter()
+                .filter(|w| w.depth >= rules.depth && is_within(&scopes[i + 1..], &w.parents))
+                .max_by(|a, b| more_exact(a, b));
+            sets = sets.with(within.map_or(rules.any, |w| w.sets));
+        }
+        let font = sets.font.unwrap_or(0);
+        Look {
+            color: sets
+                .color
+                .or_else(|| self.color("editor.foreground"))
+                .unwrap_or([128, 128, 128, 255]),
+            bold: font & BOLD != 0,
+            italic: font & ITALIC != 0,
+            underline: font & UNDERLINE != 0,
+            strikethrough: font & STRIKETHROUGH != 0,
+        }
+    }
+}
+
+/// Which of two rules for a scope says more of where it is.
+fn more_exact(a: &Within, b: &Within) -> std::cmp::Ordering {
+    let names = |w: &Within| {
+        let all = w.parents.iter().filter(|p| *p != ">");
+        all.map(String::len).collect::<Vec<_>>()
+    };
+    let (an, bn) = (names(a), names(b));
+    let nearest = an.iter().zip(&bn).map(|(a, b)| a.cmp(b)).find(|o| o.is_ne());
+    a.depth
+        .cmp(&b.depth)
+        .then(nearest.unwrap_or_else(|| a.parents.len().cmp(&b.parents.len())))
+}
+
+/// Whether `parents` are around a scope, in order, whose outer scopes are `around`, the nearest first.
+fn is_within(mut around: &[&str], parents: &[String]) -> bool {
+    let mut parents = parents.iter();
+    while let Some(mut parent) = parents.next() {
+        let right_around = parent == ">";
+        if right_around {
+            match parents.next() {
+                Some(next) => parent = next,
+                None => return false,
+            }
+        }
+        let Some(at) = around.iter().position(|scope| is_in(scope, parent)) else {
+            return false;
+        };
+        if right_around && at > 0 {
+            return false;
+        }
+        around = &around[at + 1..];
+    }
+    true
+}
+
+/// Adds a rule of a theme's file: one for each scope it's for.
+fn read_rule(rule: &Json, all: &mut Vec<(String, Vec<String>, Sets)>) {
+    let Some(settings) = rule.get("settings") else { return };
+    let sets = Sets {
+        color: settings.text_of("foreground").and_then(read_color),
+        font: settings.text_of("fontStyle").map(|style| {
+            style.split(' ').fold(0, |font, word| {
+                font | match word {
+                    "bold" => BOLD,
+                    "italic" => ITALIC,
+                    "underline" => UNDERLINE,
+                    "strikethrough" => STRIKETHROUGH,
+                    _ => 0,
+                }
+            })
+        }),
+    };
+    let scopes: Vec<&str> = match rule.get("scope") {
+        Some(Json::Text(text)) => text.trim_matches(',').split(',').collect(),
+        Some(Json::List(list)) => list.iter().filter_map(Json::text).collect(),
+        _ => vec![""],
+    };
+    for scope in scopes {
+        let mut names: Vec<String> = scope.split_whitespace().map(str::to_owned).collect();
+        let scope = names.pop().unwrap_or_default();
+        names.reverse();
+        all.push((scope, names, sets));
+    }
+}
+
+/// `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`.
+fn read_color(text: &str) -> Option<[u8; 4]> {
+    let hex = text.trim().strip_prefix('#')?;
+    let digits: Option<Vec<u8>> = hex.chars().map(|c| c.to_digit(16).map(|d| d as u8)).collect();
+    match *digits? {
+        [r, g, b] => Some([r * 17, g * 17, b * 17, 255]),
+        [r, g, b, a] => Some([r * 17, g * 17, b * 17, a * 17]),
+        [r, s, g, h, b, c] => Some([r * 16 + s, g * 16 + h, b * 16 + c, 255]),
+        [r, s, g, h, b, c, a, d] => Some([r * 16 + s, g * 16 + h, b * 16 + c, a * 16 + d]),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Base, Theme};
+
+    const BASE: &str = r##"{"name": "base", "colors": {"editor.background": "#102030", "a": "#fff"}, "tokenColors": [
+        {"settings": {"foreground": "#111111"}},
+        {"scope": "string, comment", "settings": {"foreground": "#222222"}},
+        {"scope": ["string.quoted", "text.html string"], "settings": {"fontStyle": "italic"}},
+        {"scope": "a > b", "settings": {"foreground": "#444"}}]}"##;
+
+    #[test]
+    fn the_most_exact_rule_wins() {
+        let t = Theme::new(BASE, Base::Dark, |_| None).unwrap();
+        let color = |scopes: &[&str]| t.look_of(scopes).color[0];
+        assert_eq!(color(&["source.a"]), 0x11);
+        assert_eq!(color(&["string.other", "source.a"]), 0x22);
+        // What a kind leaves out is what it's a kind of has.
+        let quoted = t.look_of(&["string.quoted.double", "source.a"]);
+        assert!(quoted.italic && quoted.color == [0x22, 0x22, 0x22, 255]);
+        assert!(t.look_of(&["string", "x", "text.html"]).italic);
+        assert!(!t.look_of(&["string", "x"]).italic);
+        assert_eq!(color(&["b", "a"]), 0x44);
+        assert_eq!(color(&["b", "x", "a"]), 0x11);
+        // A piece has what's around it where nothing is said of it.
+        assert_eq!(color(&["x", "comment.line"]), 0x22);
+    }
+
+    #[test]
+    fn a_theme_is_built_on_another() {
+        let text = r##"{"name": "t", "include": "./base.json", // on that
+            "colors": {"a": null}, "tokenColors": [{"scope": "comment", "settings": {"foreground": "#33333380"}}]}"##;
+        let t = Theme::new(text, Base::Light, |path| {
+            (path == "./base.json").then(|| BASE.to_owned())
+        })
+        .unwrap();
+        assert_eq!(t.name(), "t");
+        assert_eq!(t.color("editor.background"), Some([0x10, 0x20, 0x30, 255]));
+        assert_eq!(t.color("a"), None);
+        assert_eq!(t.color("editor.foreground"), Some([0x33, 0x33, 0x33, 255]));
+        assert_eq!(t.look_of(&["comment"]).color, [0x33, 0x33, 0x33, 0x80]);
+        assert_eq!(t.look_of(&["string"]).color, [0x22, 0x22, 0x22, 255]);
+    }
+}

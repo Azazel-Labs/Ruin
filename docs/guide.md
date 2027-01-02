@@ -3983,6 +3983,16 @@ letters' ink to whole pixels of the screen.
 [`conform/passing.txt`](../conform/passing.txt) lists the cases that pass, and `cargo test` fails when one stops
 passing; `--bless` lists the ones that pass now.
 
+**Code.** The code editor colors code with VS Code's own grammars and themes, so VS Code's own tests check it: samples of
+its languages, and the scopes and colors each character should have in ten themes. None of them is in this repository. With
+a checkout of VS Code at [`conform/code/revision.txt`](../conform/code/revision.txt), this compares them, and the nightly
+fails when one differs:
+
+```sh
+cargo run -p ruin-conform --release -- --code ../vscode           # how many are the same
+cargo run -p ruin-conform --release -- --code ../vscode --fails   # the first difference in each that isn't
+```
+
 **Lottie.** [`conform/lottie/`](../conform/lottie) holds small Lottie files written for the suite, each about one
 feature ([`cases.txt`](../conform/lottie/cases.txt) lists them with the frames compared and what they cover).
 [ThorVG 1.1.4](https://github.com/thorvg/thorvg/releases/tag/v1.1.4) drew each at those frames, at twice its size,

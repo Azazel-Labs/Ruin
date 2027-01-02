@@ -1191,6 +1191,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferroni"
+version = "2.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "052c4bfb36aac0fe1f4bdbab276e14c9eca89067e598ecd0331a8684cbc21df6"
+dependencies = [
+ "aho-corasick",
+ "bitflags 2.13.2",
+ "memchr",
+ "smallvec",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3024,6 +3036,7 @@ dependencies = [
  "bytemuck",
  "clipboard-rs",
  "drm",
+ "ferroni",
  "gilrs",
  "image-webp",
  "input",

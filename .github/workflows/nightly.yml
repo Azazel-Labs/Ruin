@@ -1500,6 +1500,31 @@ jobs:
           path: ${{ runner.temp }}/results
           if-no-files-found: ignore
 
+  # VS Code's samples of code, colored with its own grammars and themes: every character is as VS Code has it. Nothing of
+  # VS Code's is in this repository, so its extensions are fetched for it.
+  code:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Get VS Code's extensions
+        run: |
+          git init --quiet "$RUNNER_TEMP/vscode"
+          cd "$RUNNER_TEMP/vscode"
+          git remote add origin https://github.com/microsoft/vscode
+          git sparse-checkout set extensions
+          git fetch --quiet --depth 1 --filter=blob:none origin "$(cat "$GITHUB_WORKSPACE/conform/code/revision.txt")"
+          git checkout --quiet FETCH_HEAD
+      - name: Color them
+        run: >-
+          cargo run --release --locked -p ruin-conform -- --code "$RUNNER_TEMP/vscode" --fails
+          --summary "$GITHUB_STEP_SUMMARY"
+
   # The crates pack and build as crates.io will (scripts/publish.py --dry-run), so a release can't stop
   # partway through: crates.io keeps every version it takes. A crate without a readme fails it.
   package:
@@ -1902,7 +1927,7 @@ jobs:
   gauntlet:
     needs: [changed, test, mac, intel, unoptimized, software, playdate, arm32, musl, library, swift, kit, installer, handheld,
       linux-phone, ereader, terminal, orca, gba, nds, n3ds, vita, psp, esp32, epaper, papers3, pebble, pocket, calculator, numworks,
-      flipper, standard, package, ios, wear, car, harmony, tv, godot, engines, stand-ins]
+      flipper, standard, code, package, ios, wear, car, harmony, tv, godot, engines, stand-ins]
     if: >-
       always() && github.actor == 'github-actions[bot]' &&
       (contains(fromJSON('["hopper", "stabilize", "dev/rehearsal/hopper", "dev/rehearsal/stabilize"]'), github.ref_name) ||

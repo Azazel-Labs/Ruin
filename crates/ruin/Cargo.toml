@@ -110,6 +110,9 @@ script = ["bind"]
 # (`ruin::components`), and `ruin::css!`, a style sheet written in Rust and checked as it compiles. Immediate mode
 # builds its widgets from them.
 components = ["dep:ruin-macros"]
+# The code editor: text colored by VS Code's own grammars and themes, which it reads as they are (`ruin::code`).
+# It needs Rust 1.94.
+code-editor = ["dep:ferroni"]
 # Experimental: the browser component, which shows web pages written for browsers (`ruin::components::browser`).
 # Its API may change in any release.
 browser = ["components", "ruin-css/web"]
@@ -151,6 +154,7 @@ ruin-css.workspace = true
 ruin-layout.workspace = true
 ruin-paint.workspace = true
 ruin-macros = { workspace = true, optional = true }
+ferroni = { workspace = true, optional = true }
 profiling.workspace = true
 tracy-client = { workspace = true, optional = true }
 png.workspace = true
@@ -230,7 +234,7 @@ rustix = { workspace = true, optional = true }
 features = ["math", "word-breaks", "jpeg", "lottie", "threads", "wgpu", "webgl", "wgpu-30", "precompiled", "precompiled-linear",
     "window", "winit", "gamepads", "window-software", "system-clipboard", "terminal", "android-native-activity",
     "android-game-activity", "surface", "screen", "settings", "access", "im", "bind", "derive", "script", "components",
-    "browser", "web", "widgets", "event-trace", "inspect", "reflector", "inspector", "remote", "cast", "tracy",
+    "code-editor", "browser", "web", "widgets", "event-trace", "inspect", "reflector", "inspector", "remote", "cast", "tracy",
     "tracy-lan", "cli"]
 
 # The workspace's lints, but unsafe code is denied rather than forbidden: `screen` asks Windows for the screen's

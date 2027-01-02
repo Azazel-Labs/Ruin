@@ -10,7 +10,8 @@
 //! `passing.txt` doesn't pass.
 //!
 //! `--lottie` (first) runs the Lottie suite in `lottie/` instead: see [`ruin_conform::lottie::main`]; and `--wpt` the
-//! web-platform-tests: see [`ruin_conform::wpt::main`].
+//! web-platform-tests: see [`ruin_conform::wpt::main`]; and `--code` VS Code's samples of code: see
+//! [`ruin_conform::code::main`].
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -35,6 +36,10 @@ fn main() -> ExitCode {
         args.next();
         return ruin_conform::wpt::main(args);
     }
+    if args.peek().is_some_and(|a| a == "--code") {
+        args.next();
+        return ruin_conform::code::main(args);
+    }
     while let Some(a) = args.next() {
         match a.as_str() {
             "--filter" => filter = args.next(),
@@ -56,6 +61,7 @@ fn main() -> ExitCode {
                     "ruin-conform --wpt <checkout> [--filter <text>] [--list <file>] [--report <dir>] [--images] \
                      [--summary <file>] [--bless]"
                 );
+                println!("ruin-conform --code <checkout> [--filter <text>] [--fails] [--summary <file>]");
                 return ExitCode::SUCCESS;
             }
             other => {

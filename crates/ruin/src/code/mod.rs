@@ -1,0 +1,36 @@
+//! What the code editor is made of: VS Code's own language and theme files, read and used as they are.
+//!
+//! [`Extensions`] reads VS Code's extensions, a [`Highlighter`] says what each piece of a line is, and a [`Theme`] how it
+//! looks.
+//!
+//! ```
+//! use ruin::code::{Base, Extensions, Theme};
+//!
+//! let mut extensions = Extensions::new();
+//! extensions.add_grammar(
+//!     "ini",
+//!     r#"{"scopeName": "source.ini", "patterns": [{"match": "^\\s*\\w+(?=\\s*=)", "name": "keyword.other"}]}"#,
+//! )?;
+//! let theme = Theme::new(
+//!     r##"{"tokenColors": [{"scope": "keyword", "settings": {"foreground": "#569cd6"}}]}"##,
+//!     Base::Dark,
+//!     |_| None,
+//! )?;
+//! let mut highlighter = extensions.highlighter("ini").ok_or("no such language")?;
+//! let (pieces, _next) = highlighter.line("name = ruin", None);
+//! assert_eq!(pieces[0].end, 4);
+//! assert_eq!(theme.look(&highlighter, pieces[0].scopes).color, [0x56, 0x9c, 0xd6, 255]);
+//! # Ok::<(), String>(())
+//! ```
+
+mod extensions;
+mod grammar;
+#[doc(hidden)]
+pub mod json;
+mod pattern;
+mod plist;
+mod theme;
+
+pub use extensions::{Extensions, Language};
+pub use grammar::{Highlighter, Scopes, State, Token};
+pub use theme::{Base, Look, Theme};
