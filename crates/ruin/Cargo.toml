@@ -100,7 +100,7 @@ access = ["dep:accesskit", "dep:accesskit_winit", "dep:winit"]
 im = ["components"]
 # Data binding: a page's text, classes and attributes kept in step with values in Rust (`ruin::bind`).
 bind = []
-# Pages written in `.rnx` files, which are Rune with HTML and CSS in them as TSX is TypeScript with them (`ruin::rnx`).
+# Pages in RNX (Rune + HTML), which mixes HTML and Rune in `.rnx` files as TSX mixes HTML and TypeScript (`ruin::rnx`).
 rnx = ["bind", "dep:rune"]
 # A struct of your own as its page's values and handlers, by name: `#[derive(Bind)]`, `#[calls]` and
 # `ruin::bind::PageOf`.

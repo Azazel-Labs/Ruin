@@ -1287,7 +1287,7 @@ cargo add ruin --features derive      # and a struct of yours as what its page s
 cargo add ruin --features bind        # or just its values, set one by one
 cargo add ruin --features components  # and the default components and theme
 cargo add ruin --features widgets     # and retained widgets, with the ui! macro
-cargo add ruin --features rnx         # and pages in .rnx files: Rune with HTML and CSS in it
+cargo add ruin --features rnx         # and pages in RNX (Rune + HTML)
 cargo add ruin --features reflector   # and the inspector
 ```
 
