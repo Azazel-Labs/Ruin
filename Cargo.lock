@@ -3097,6 +3097,7 @@ dependencies = [
  "encoding_rs",
  "png",
  "ruin",
+ "tracy-client",
 ]
 
 [[package]]

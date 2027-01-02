@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use crate::components::{self as c, Made};
-use crate::document::{Button, DisplayList, Input, Key, Pointer, User, Viewport};
+use crate::document::{Button, DisplayList, FocusFrom, Input, Key, Pointer, User, Viewport};
 
 use super::*;
 
@@ -696,6 +696,9 @@ fn tree_items_select_open_and_follow_the_keys() {
     key(&mut doc, Key::Left);
     run(&mut ui, &mut doc);
     assert!(!m.world.peek());
+    // The keys show where the focus is, which a fresh page has nowhere.
+    doc.focus(User::FIRST, None, FocusFrom::Script);
+    run(&mut ui, &mut doc);
     same(&doc.current().unwrap().display_list, &fresh(&m.get()));
 }
 

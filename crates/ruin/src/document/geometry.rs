@@ -103,13 +103,13 @@ impl Document {
 
     /// Element `node`'s border box as big as it's drawn, before scrolling and transforms. `None` for an element with no
     /// box of its own.
-    #[cfg(feature = "inspect")]
+    #[cfg(any(feature = "reflector", feature = "remote"))]
     pub(crate) fn drawn_box(&self, node: NodeId) -> Option<Rect> {
         Some(self.media.drawn_size(self.current()?.layout.box_of(node)?))
     }
 
     /// The margins element `node`'s box was laid out with: top, right, bottom, left.
-    #[cfg(feature = "inspect")]
+    #[cfg(any(feature = "reflector", feature = "remote"))]
     pub(crate) fn used_margin(&self, node: NodeId) -> Option<[f32; 4]> {
         self.layouter.used_margin(node)
     }

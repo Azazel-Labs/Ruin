@@ -11,6 +11,9 @@
 //! Chrome lay them out. They come in the first variant only.
 #![warn(missing_docs)]
 
+#[cfg(feature = "tracy")]
+use tracy_client as _;
+
 mod ahem;
 mod compatibility;
 mod encoding;
