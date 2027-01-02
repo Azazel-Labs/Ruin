@@ -31,6 +31,7 @@ pub mod json;
 mod keys;
 mod pattern;
 mod plist;
+mod snippet;
 mod theme;
 
 pub use editor::{
