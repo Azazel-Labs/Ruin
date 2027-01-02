@@ -27,7 +27,7 @@ ruin render page.html [-o page.png] [--size WxH|Wxauto] [--scale N]   draw the p
                                                                        --paper bw: as electronic paper shows it)
 ruin view   page.html [--size WxH] [--renderer auto|gpu|software]                                    a live window that reloads as you edit
 ruin view   im.rs | widgets.rs | both.rs | editor.rs | gallery.rs |  the samples built from Rust, in a window as an
-             table.rs | hud.rs | servers.rs | asset-tree.rs | grouped-files.rs | asset-library.rs | commands.rs
+             table.rs | hud.rs | servers.rs | asset-tree.rs | grouped-files.rs | asset-library.rs | asset-tiles.rs | commands.rs
                                                                        app runs them (--fps: rate in the title,
                                                                        --gpu-passes: GPU time per pass, printed,
                                                                        --no-vsync: uncapped)
@@ -1327,6 +1327,9 @@ The samples run in memory. Switching samples starts a new session.
   Select a file, jump into a folder with 150,000 entries and use **Find selection** to return.
 - [Asset library](https://azazel-labs.github.io/Ruin/playground/#asset-library.rs) combines a paged column,
   draft edits, sorting and undo. The playground delivers chunks on the next frame. The native sample uses a worker.
+- [Asset tiles](https://azazel-labs.github.io/Ruin/playground/#asset-tiles.rs) shows 58,210 assets as tiles that wrap,
+  in groups inside groups, each kind in a size of its own. Close a group, regroup, filter or make the window narrow:
+  what you were looking at stays where it is.
 - [Track commands](https://azazel-labs.github.io/Ruin/playground/#commands.rs) lets you pin the same track
   through its toolbar, context menu, shortcut or command palette.
 
@@ -1336,6 +1339,13 @@ then choose **Find selection**. Shift-click a second row and choose **Tag select
 all drafts as one undo step. While typing, Ctrl+Z (Command+Z on a Mac) undoes just the text edit. **Undo**
 in the toolbar reverses the whole committed batch. The example keeps names in memory for this session and
 loads the usage column in chunks on a worker.
+
+Ruin has no list of tiles that wraps, so [asset tiles](../crates/ruin/examples/playground/asset_tiles.rs) makes one
+from the parts: a `Tree` of groups, an `Axis` with a
+line for each heading and each row of tiles, a `Selection`, and `Ui::each` for what's in view. Its
+[layout](../crates/ruin/examples/playground/tile_lines.rs) doesn't know what a tile is, so you can take it as it is: it
+says what's in view, where the arrows and Page Down go, and which heading is stuck to the top. To keep the reader's place,
+it lays the tiles out again, sets the new height, and calls `Document::scroll_to` with the new offset, all in one frame.
 
 For a long list backed by a database, `ruin::pages::Pages::new(row_count, 64)` keeps 64 rows per page.
 Pass the visible range and any extra rows to prefetch to `request` each time the window moves. Have a worker

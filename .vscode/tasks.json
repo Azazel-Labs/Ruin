@@ -91,6 +91,7 @@
         "asset-tree.rs",
         "grouped-files.rs",
         "asset-library.rs",
+        "asset-tiles.rs",
         "commands.rs",
         "examples/title-screen.html",
         "examples/carousel-3d.html",

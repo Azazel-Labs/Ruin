@@ -552,7 +552,10 @@ impl Rendered {
 // The web build instead keeps the app alive between frames.
 fn build_preview(doc: &mut ruin::Document, name: &str, viewport: Viewport, time: f64) {
     if let Some(mut app) = samples::app(name, doc) {
-        if matches!(name, "asset-tree.rs" | "grouped-files.rs" | "asset-library.rs") {
+        if matches!(
+            name,
+            "asset-tree.rs" | "grouped-files.rs" | "asset-library.rs" | "asset-tiles.rs"
+        ) {
             for _ in 0..3 {
                 app.frame(doc, time);
                 let damage = doc.update(viewport);
@@ -787,6 +790,7 @@ mod tests {
             ("asset-tree.rs", "Asset 0"),
             ("grouped-files.rs", "frame-000000.png"),
             ("asset-library.rs", "1 scene"),
+            ("asset-tiles.rs", "Barrel 001"),
         ] {
             let mut doc = samples::document(name, "");
             build_preview(&mut doc, name, viewport, 0.);

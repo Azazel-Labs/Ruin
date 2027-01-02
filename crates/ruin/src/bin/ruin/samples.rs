@@ -15,6 +15,8 @@ pub use host::*;
 // the window and worker threads. The browser drives each view frame by frame.
 #[path = "../../../examples/playground/asset_library.rs"]
 mod asset_library;
+#[path = "../../../examples/playground/asset_tiles.rs"]
+mod asset_tiles;
 #[path = "../../../examples/playground/asset_tree.rs"]
 mod asset_tree;
 #[path = "../../../examples/playground/commands.rs"]
@@ -89,6 +91,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("asset-tree.rs", ""),
     ("grouped-files.rs", ""),
     ("asset-library.rs", ""),
+    ("asset-tiles.rs", ""),
     ("commands.rs", ""),
     ("hud.rs", ""),
     ("servers.rs", ""),
@@ -257,6 +260,20 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
                 include_str!("../../../examples/playground/asset_library.rs"),
             ),
             ("library.css", include_str!("../../../examples/widgets/library.css")),
+        ],
+        "asset-tiles.rs" => &[
+            (
+                "asset_tiles.rs",
+                include_str!("../../../examples/playground/asset_tiles.rs"),
+            ),
+            (
+                "tile_lines.rs",
+                include_str!("../../../examples/playground/tile_lines.rs"),
+            ),
+            (
+                "asset_tiles.css",
+                include_str!("../../../examples/playground/asset_tiles.css"),
+            ),
         ],
         "commands.rs" => &[("commands.rs", include_str!("../../../examples/playground/commands.rs"))],
         "servers.rs" => &[(
@@ -481,7 +498,9 @@ doc.set_layouts(layouts);
 pub fn group(name: &str) -> &'static str {
     match name {
         "im.rs" | "widgets.rs" | "both.rs" | "editor.rs" | "gallery.rs" | "table.rs" | "hud.rs" | "servers.rs"
-        | "asset-tree.rs" | "grouped-files.rs" | "asset-library.rs" | "commands.rs" => "Built from Rust",
+        | "asset-tree.rs" | "grouped-files.rs" | "asset-library.rs" | "asset-tiles.rs" | "commands.rs" => {
+            "Built from Rust"
+        }
         "title-screen.html"
         | "hero.html"
         | "carousel-3d.html"
@@ -559,6 +578,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
             });
             Some(Box::new(asset_library::Library::new(doc, fetch)))
         }
+        "asset-tiles.rs" => Some(Box::new(asset_tiles::Tiles::new(doc))),
         "commands.rs" => Some(Box::new(commands::Mixer::open(doc))),
         "servers.rs" => Some(Box::new(servers_demo::ServersDemo::new(doc))),
         "carousel-3d.html" => Some(Box::new(carousel_demo::CarouselDemo::new(doc))),
@@ -583,6 +603,12 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
 }
 
 impl App for asset_tree::AssetTree {
+    fn frame(&mut self, doc: &mut Document, _: f64) {
+        self.update(doc);
+    }
+}
+
+impl App for asset_tiles::Tiles {
     fn frame(&mut self, doc: &mut Document, _: f64) {
         self.update(doc);
     }
@@ -628,6 +654,7 @@ pub fn has_app(name: &str) -> bool {
             | "asset-tree.rs"
             | "grouped-files.rs"
             | "asset-library.rs"
+            | "asset-tiles.rs"
             | "commands.rs"
             | "carousel-3d.html"
             | "library.html"

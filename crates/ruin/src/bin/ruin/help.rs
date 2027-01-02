@@ -10,7 +10,7 @@ ruin: render, check and inspect Ruin pages
 usage:
   ruin render <page.html | editor.rs | ...> [-o out.png|out.svg] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--paper COLORS]
                [--color-vision KIND] [--system-fonts] [--browser]
-  ruin view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs | servers.rs | asset-tree.rs | grouped-files.rs | asset-library.rs | commands.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
+  ruin view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs | servers.rs | asset-tree.rs | grouped-files.rs | asset-library.rs | asset-tiles.rs | commands.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
                [--keyboard-layout NAME] [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--perf-overlay] [--no-vsync] [--inspector-in-page]
                [--color-vision KIND]
                [--cast | --cast-network CODE] [--remote | --remote-network] [--port N]
@@ -39,7 +39,7 @@ render   writes a PNG next to the page by default. Use -o out.svg for a scalable
 view     opens the page in a window, drawn on the GPU, and reloads it when its files change, or those of a page written
          in .rnx files, whose main one it's given (ui/main.rnx), which keeps its state as it does; im.rs,
          widgets.rs, both.rs, editor.rs, gallery.rs, table.rs, hud.rs, servers.rs, asset-tree.rs, grouped-files.rs,
-         asset-library.rs and commands.rs run the samples built from Rust
+         asset-library.rs, asset-tiles.rs and commands.rs run the samples built from Rust
 record   plays the page over time, doing what a script says (glide the pointer to an element or a point,
          click, drag, type, press keys, scroll), and writes an animated WebP of it with the pointer drawn, or
          numbered PNGs when -o names a folder. A script is a step a line, or steps separated by `;` in --do:

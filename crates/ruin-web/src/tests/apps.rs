@@ -130,3 +130,16 @@ fn library_commits_and_undoes_tagged_rows() {
     assert!(name(&page, "name-0").unwrap().starts_with("[Review]"));
     settled(&mut page);
 }
+
+#[test]
+fn tiles_close_under_their_heading_and_are_grouped_another_way() {
+    let mut page = sample("asset-tiles.rs");
+    assert!(settled(&mut page).contains("Harbor, "));
+    // With Harbor closed, the next pack's tiles are in view.
+    click(&mut page, "group-0", 0.2);
+    assert!(!settled(&mut page).contains("Harbor, "));
+    click(&mut page, "group-0", 0.3);
+    assert!(settled(&mut page).contains("Harbor, "));
+    click(&mut page, "group", 0.4);
+    assert!(settled(&mut page).contains("By kind, then pack"));
+}
