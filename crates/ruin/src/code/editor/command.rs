@@ -130,6 +130,10 @@ commands! {
     /// Replaces the match that's selected and goes to the next one. When none is, it only goes there.
     ReplaceOne "editor.action.replaceOne",
     ReplaceAll "editor.action.replaceAll",
+    /// Goes to the other bracket of the pair at the cursor, to the end of the pair it's in or, outside of any, to the next.
+    JumpToBracket "editor.action.jumpToBracket",
+    /// Selects that pair and what's in it.
+    SelectToBracket "editor.action.selectToBracket",
     Undo "undo",
     Redo "redo",
     /// Indents what's selected or, with nothing selected, goes to the next tab stop.
@@ -171,6 +175,8 @@ commands! {
     RemoveCommentLine "editor.action.removeCommentLine",
     /// Puts what's selected in a comment that has an end, or takes it out of one.
     BlockComment "editor.action.blockComment",
+    /// Takes away the pair of brackets that the cursor is at or in, and leaves what's between them.
+    RemoveBrackets "editor.action.removeBrackets",
 }
 
 impl Command {
@@ -224,6 +230,7 @@ impl Command {
                 | C::AddCommentLine
                 | C::RemoveCommentLine
                 | C::BlockComment
+                | C::RemoveBrackets
                 | C::ReplaceOne
                 | C::ReplaceAll
         )
@@ -344,6 +351,9 @@ impl Editor {
             C::MoveSelectionToNextFindMatch => self.select_match(Way::Next, false),
             C::MoveSelectionToPreviousFindMatch => self.select_match(Way::Previous, false),
             C::SelectHighlights => self.select_matches(),
+            C::JumpToBracket => self.jump_to_bracket(),
+            C::SelectToBracket => self.select_to_bracket(),
+            C::RemoveBrackets => self.remove_brackets(),
             C::StartFind => self.start_find(true),
             C::StartFindWithSelection => self.find_with_selection(),
             C::StartFindReplace => self.start_replace(true),

@@ -30,14 +30,15 @@ const SELECTS = [...["Left", "Right", "Up", "Down", "PageUp", "PageDown"].map((w
   "editor.action.insertCursorBelow", "editor.action.insertCursorAtEndOfEachLineSelected", "editor.action.addCursorsToBottom",
   "editor.action.addCursorsToTop", "editor.action.addSelectionToNextFindMatch", "editor.action.addSelectionToNextFindMatch",
   "editor.action.addSelectionToPreviousFindMatch", "editor.action.moveSelectionToNextFindMatch",
-  "editor.action.moveSelectionToPreviousFindMatch", "editor.action.selectHighlights"];
+  "editor.action.moveSelectionToPreviousFindMatch", "editor.action.selectHighlights", "editor.action.jumpToBracket",
+  "editor.action.jumpToBracket", "editor.action.selectToBracket"];
 const CHANGES = ["tab", "outdent", "deleteLeft", "deleteLeft", "deleteRight", "deleteWordLeft", "deleteWordStartLeft", "deleteWordEndLeft",
   "deleteWordRight", "deleteWordStartRight", "deleteWordEndRight", "deleteInsideWord", "deleteWordPartLeft", "deleteWordPartRight",
   "deleteAllLeft", "deleteAllRight", "lineBreakInsert", "editor.action.insertLineBefore", "editor.action.insertLineAfter",
   "editor.action.indentLines", "editor.action.outdentLines", "editor.action.copyLinesUpAction", "editor.action.copyLinesDownAction",
   "editor.action.duplicateSelection", "editor.action.moveLinesUpAction", "editor.action.moveLinesDownAction", "editor.action.deleteLines",
   "editor.action.joinLines", "editor.action.commentLine", "editor.action.addCommentLine", "editor.action.removeCommentLine",
-  "editor.action.blockComment"];
+  "editor.action.blockComment", "editor.action.removeBrackets"];
 const FINDS = ["actions.find", "actions.findWithSelection", "editor.action.startFindReplaceAction", "closeFindWidget",
   ...Array(3).fill(["editor.action.nextMatchFindAction", "editor.action.previousMatchFindAction", "editor.action.replaceOne"]).flat(),
   "editor.action.nextSelectionMatchFindAction", "editor.action.previousSelectionMatchFindAction", "toggleFindCaseSensitive",
@@ -148,6 +149,14 @@ require(["vs/editor/editor.main"], async () => {
       first: ranges(finder._model._findMatches(within, false, 9).slice(0, 8).map(({ range }) => range)), within: ranges(within ?? []),
     };
   };
+  // The brackets that are marked for the main cursor.
+  const brackets = (model) => {
+    // It colors what was typed a moment later, and doesn't know until then whether a bracket there is in a string.
+    model.tokenization.forceTokenization(model.getLineCount());
+    const at = editor.getPosition();
+    const pair = model.bracketPairs.matchBracket(at) ?? model.bracketPairs.findEnclosingBrackets(at);
+    return (pair ?? []).map((r) => [...place(r.startLineNumber, r.startColumn), ...place(r.endLineNumber, r.endColumn)]);
+  };
   const finding = async (model) => {
     if (chance(0.35)) {
       const regex = chance(0.5);
@@ -238,7 +247,9 @@ require(["vs/editor/editor.main"], async () => {
       editor.trigger("keyboard", "paste", clipboard);
       return ["paste", clipboard];
     }
-    const id = kind < 0.64 && !emptied ? pick(["undo", "undo", "undo", "redo"]) : kind < 0.76 ? pick(MOVES) : kind < 0.85 ? pick(SELECTS) : pick(CHANGES);
+    let id = kind < 0.64 && !emptied ? pick(["undo", "undo", "undo", "redo"]) : kind < 0.76 ? pick(MOVES) : kind < 0.85 ? pick(SELECTS) : pick(CHANGES);
+    // With several cursors, it looks for the others' brackets where they were before it took the first one's away.
+    if (id === "editor.action.removeBrackets" && editor.getSelections().length > 1) id = "removeSecondaryCursors";
     if (NO_STOP.test(id)) editor.pushUndoStop();
     trigger("keyboard", id, null);
     return ["run", id];
@@ -298,7 +309,7 @@ require(["vs/editor/editor.main"], async () => {
       }
       if (broken) break;
       const now = model.getValue();
-      steps.push([op, what, selections(), now === before ? null : now, ...(finds ? [found()] : [])]);
+      steps.push([op, what, selections(), now === before ? null : now, finds ? found() : null, brackets(model)]);
       before = now;
       if (now.length > 4000) break;
     }

@@ -9,7 +9,7 @@ use super::*;
 const MOST_SHOWN: usize = 10_000;
 
 /// How many lines an update colors at most. What's after them is colored by the next ones.
-const MOST_COLORED: usize = 2_000;
+pub(super) const MOST_COLORED: usize = 2_000;
 
 /// How tall a line is before there's a layout to say so, in pixels.
 const GUESS: f32 = 19.0;

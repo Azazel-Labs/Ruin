@@ -191,6 +191,15 @@ fn recorded_find(json: &Json) -> String {
     )
 }
 
+/// The brackets that are marked for the main cursor, as columns.
+fn brackets(editor: &mut Editor) -> Vec<[usize; 4]> {
+    let at = editor.selections()[0].caret;
+    let pair = editor.brackets_at(at, usize::MAX).unwrap();
+    let text = editor.text();
+    let of = |r: std::ops::Range<Place>| [r.start.line, column(text, r.start), r.end.line, column(text, r.end)];
+    pair.into_iter().flat_map(|p| [of(p.open), of(p.close)]).collect()
+}
+
 fn open(extensions: &Extensions, case: &Json) -> Editor {
     let mut editor = Editor::new(case.text_of("text").unwrap());
     let tabs = case.get("tabs").unwrap();
@@ -240,7 +249,13 @@ fn does_what_monaco_does() {
             let wanted = listed(&recorded[2]);
             done_before.push(done.as_ref().cloned().unwrap_or_default());
             let finds = find.as_ref().map(|_| found(&mut editor));
-            let same = done.is_ok() && whole(&editor) == expected && selections(&editor) == wanted && finds == find;
+            let marked = recorded.get(5).map(listed);
+            let marks = marked.as_ref().map(|_| brackets(&mut editor));
+            let same = done.is_ok()
+                && whole(&editor) == expected
+                && selections(&editor) == wanted
+                && finds == find
+                && marks == marked;
             let left_behind = from.len() > 1
                 && LEFT_BEHIND.contains(&if op == "run" { recorded[1].text().unwrap() } else { op })
                 && done.is_ok()
@@ -273,6 +288,9 @@ fn does_what_monaco_does() {
                 _ = writeln!(all, "  ruin   {:?} {:?}", whole(&editor), selections(&editor));
                 if finds != find {
                     _ = writeln!(all, "  monaco finds {find:?}\n  ruin   finds {finds:?}");
+                }
+                if marks != marked {
+                    _ = writeln!(all, "  monaco marks {marked:?}\n  ruin   marks {marks:?}");
                 }
                 let kind = if op == "run" { name } else { op.to_owned() };
                 problems.entry(kind).or_default().push(all);

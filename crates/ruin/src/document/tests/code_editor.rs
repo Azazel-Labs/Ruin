@@ -483,3 +483,50 @@ fn a_host_hears_where_its_typed_in() {
     }
     assert_eq!((text(&d, n).as_str(), caret(&d, n)), ("wone\n", (0, 2)));
 }
+
+/// Where the brackets are marked: the left and top of each, in pixels.
+fn bracketed(d: &Document, n: NodeId) -> Vec<(f32, f32)> {
+    let on = |&c: &NodeId| d.tag_name(c) == Some("ruin-code-bracket") && d.attr(c, "class") == Some("on");
+    let of = |c: NodeId| d.drawn_rect(c).map(|r| (r.x, r.y));
+    d.tree.descendants(n).filter(on).filter_map(of).collect()
+}
+
+#[test]
+fn the_brackets_at_a_cursor_are_marked() {
+    let (mut d, n) = page("", "f(a, b) {\n  g(1); // )\n}\n");
+    let brackets = [(0, 1), (0, 6), (0, 8), (1, 3), (1, 5), (1, 11), (2, 0)];
+    let places = brackets.map(|(line, at)| (point(&mut d, n, line, at), (line, at)));
+    let mut at = |cursors: &[(usize, usize)]| {
+        let to = cursors.iter().map(|&(line, at)| Selection::at(Place::new(line, at)));
+        step(&mut d, |d| d.code_editor_mut(n).unwrap().set_selections(to));
+        let on = |(x, y): (f32, f32)| {
+            places
+                .iter()
+                .find(|(at, _)| (at.0 - x).abs() < 2.0 && (y..y + 19.0).contains(&at.1))
+        };
+        let marks = bracketed(&d, n).into_iter();
+        marks
+            .map(|mark| on(mark).expect("it's on a bracket").1)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(at(&[(0, 0)]), []);
+    assert_eq!(at(&[(0, 1)]), [(0, 1), (0, 6)]);
+    assert_eq!(at(&[(0, 3)]), [(0, 1), (0, 6)]);
+    assert_eq!(
+        at(&[(1, 12)]),
+        [(0, 8), (2, 0)],
+        "the one in the comment isn't a bracket"
+    );
+    assert_eq!(at(&[(1, 1)]), [(0, 8), (2, 0)]);
+    assert_eq!(at(&[(1, 4), (1, 5), (2, 1)]), [(0, 8), (1, 3), (1, 5), (2, 0)]);
+    let mods = Modifiers {
+        ctrl: true,
+        shift: true,
+        ..Modifiers::NONE
+    };
+    let down = KeyEvent::down("|", "Backslash").with_mods(mods);
+    d.input(User::FIRST, Input::Key(down));
+    d.update(viewport());
+    assert_eq!(caret(&d, n), (1, 5));
+    step(&mut d, |d| d.focus(User::FIRST, None, FocusFrom::Script));
+}

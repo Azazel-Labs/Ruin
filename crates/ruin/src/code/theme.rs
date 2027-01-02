@@ -162,6 +162,8 @@ impl Base {
             "editor.findMatchHighlightBackground" => ["#ea5c0055", "#ea5c0055", "", ""],
             "editor.findRangeHighlightBackground" => ["#3a3d4166", "#b4b4b44d", "", ""],
             "editor.findMatchBorder" | "editor.findMatchHighlightBorder" => ["", "", "#f38518", "#0f4a85"],
+            "editorBracketMatch.background" => ["#0064001a", "#0064001a", "#0064001a", "#0000"],
+            "editorBracketMatch.border" => ["#888888", "#b9b9b9", "#6fc3df", "#0f4a85"],
             "editorWidget.background" => ["#252526", "#f3f3f3", "#0c141f", "#ffffff"],
             "editorWidget.foreground" | "input.foreground" => ["#cccccc", "#616161", "#ffffff", "#292929"],
             "widget.border" | "input.border" => ["", "", "#6fc3df", "#0f4a85"],

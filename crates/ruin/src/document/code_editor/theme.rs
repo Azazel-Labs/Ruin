@@ -22,6 +22,8 @@ const COLORS: &[&str] = &[
     "editor.findMatchHighlightBackground",
     "editor.findMatchHighlightBorder",
     "editor.findRangeHighlightBackground",
+    "editorBracketMatch.background",
+    "editorBracketMatch.border",
     "editorWidget.background",
     "editorWidget.foreground",
     "widget.border",

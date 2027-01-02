@@ -1,5 +1,6 @@
-//! The cursors, what they have selected, the line they're on, and what was found.
+//! The cursors, what they have selected, the line and the brackets they're at, and what was found.
 
+use super::rows::MOST_COLORED;
 use super::*;
 use crate::code::{Place, Selection};
 use crate::document::field::lines::{Rows, over};
@@ -21,6 +22,48 @@ pub(super) struct Marks {
     within: Vec<NodeId>,
     found: Vec<NodeId>,
     at: Vec<NodeId>,
+    brackets: Vec<NodeId>,
+    pairs: Pairs,
+}
+
+/// With more cursors than this, no brackets are marked, as in VS Code.
+const MOST_PAIRS: usize = 100;
+
+/// The brackets to mark, and the text and cursors that they're for.
+#[derive(Default)]
+struct Pairs {
+    of: Option<(u64, Vec<Place>)>,
+    brackets: Vec<Range<Place>>,
+}
+
+impl Pairs {
+    /// Finds them again when the text or a cursor is another. False when that takes more than a frame's work, and the next
+    /// one goes on.
+    fn sync(&mut self, editor: &mut Editor, selections: &[Selection]) -> bool {
+        let mut at = Vec::new();
+        if selections.len() <= MOST_PAIRS {
+            at.extend(selections.iter().filter(|s| s.is_empty()).map(|s| s.caret));
+        }
+        let of = Some((editor.version(), at));
+        if self.of == of {
+            return true;
+        }
+        self.of = None;
+        self.brackets.clear();
+        for &place in of.iter().flat_map(|(_, at)| at) {
+            match editor.brackets_at(place, MOST_COLORED) {
+                Ok(pair) => self
+                    .brackets
+                    .extend(pair.into_iter().flat_map(|pair| [pair.open, pair.close])),
+                Err(_) => return false,
+            }
+        }
+        // Two cursors in one pair mark it once.
+        self.brackets.sort_by_key(|range| range.start);
+        self.brackets.dedup();
+        self.of = of;
+        true
+    }
 }
 
 /// Where one goes, and the style it has.
@@ -108,6 +151,9 @@ impl Document {
                 style: None,
             }));
         }
+        if !view.marks.pairs.sync(&mut view.editor, &selections) {
+            self.wake_at(self.media.time);
+        }
         let Some((frame, _)) = &self.current else { return false };
         let (mut selected, mut carets, mut composing) = (Vec::new(), Vec::new(), Vec::new());
         let (mut matches, mut at) = (Vec::new(), Vec::new());
@@ -165,6 +211,17 @@ impl Document {
                 }
             }
         }
+        let mut brackets = Vec::new();
+        for range in &view.marks.pairs.brackets {
+            let line = range.start.line;
+            if let Some(row) = view.rows.iter().find(|row| row.line == line)
+                && let Some((x, style)) = Rows::of(frame, row.node).and_then(|text| mark_on(&text, line, range, half))
+            {
+                let style = Some(style);
+                let y = line as f32 * view.height;
+                brackets.push(Mark { x, y, style });
+            }
+        }
         let within = (found.within.iter().map(|&line| line as f32 * view.height))
             .map(|y| Mark { x: 0.0, y, style: None })
             .collect::<Vec<_>>();
@@ -181,6 +238,7 @@ impl Document {
         changed |= self.place_code_marks(&mut view.marks.within, under, "ruin-code-within", &within);
         changed |= self.place_code_marks(&mut view.marks.found, under, "ruin-code-found", &matches);
         changed |= self.place_code_marks(&mut view.marks.at, under, "ruin-code-at", &at);
+        changed |= self.place_code_marks(&mut view.marks.brackets, under, "ruin-code-bracket", &brackets);
         changed |= self.place_code_marks(&mut view.marks.composing, over, "ruin-code-composing", &composing);
         if self.place_code_marks(&mut view.marks.carets, over, "ruin-code-caret", &carets) {
             changed = true;

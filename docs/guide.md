@@ -3077,6 +3077,9 @@ editor.run(Command::named("editor.action.nextMatchFindAction").unwrap());
 doc.reveal_code(node);
 ```
 
+The brackets that the cursor is at are marked, by the pairs that the language's file lists and not those in its strings and
+comments. Ctrl+Shift+\ jumps between the two, and Ctrl+Alt+Backspace takes them away and leaves what's between them.
+
 For large editable collections, give `ruin::widgets::Grid` a `ruin::collections::Axis` of
 `(key, height)` pairs for rows and another of `(key, width)` for columns. Give `.ru-grid` a height in CSS.
 `Grid::mount` calls your builder with a row key and column key for each visible cell. It keeps focused

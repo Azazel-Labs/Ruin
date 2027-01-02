@@ -100,6 +100,11 @@ impl Colors {
         self.good >= end
     }
 
+    /// Whether a line is colored.
+    pub(super) fn is_known(&self, line: usize) -> bool {
+        line < self.good || self.unknown == 0
+    }
+
     /// Goes on to the first line that isn't known.
     fn find_unknown(&mut self) {
         if self.unknown == 0 {
