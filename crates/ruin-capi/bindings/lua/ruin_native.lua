@@ -341,6 +341,7 @@ RuinStatus ruin_document_remove_image(RuinDocument *doc, RuinStr src);
 RuinChange ruin_document_set_time(RuinDocument *doc, double seconds);
 bool ruin_document_is_animating(RuinDocument *doc);
 double ruin_document_next_frame_at(RuinDocument *doc);
+void ruin_document_wake_at(RuinDocument *doc, double seconds);
 RuinDamage ruin_document_update(RuinDocument *doc, uint32_t width, uint32_t height, float scale);
 RuinStatus ruin_document_page_size(RuinDocument *doc, float *width, float *height);
 RuinNode ruin_document_element(RuinDocument *doc, RuinStr id);

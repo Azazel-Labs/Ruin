@@ -11,6 +11,7 @@ mod refs;
 mod reload;
 mod styles;
 mod templates;
+mod time;
 mod types;
 
 use std::path::PathBuf;

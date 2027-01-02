@@ -3,6 +3,9 @@
 //! It's plain Rust, and knows nothing of how it's shown. [`types`] is what the UI's Rune sees of it: fields to read, and
 //! the few things a player can do, each of which says why when it can't be done.
 
+use std::path::PathBuf;
+
+use ruin::rnx::background;
 use ruin::rune::{self, Any, ContextError, Module};
 
 /// Minutes on the harbour's clock in a second of the player's.
@@ -28,6 +31,8 @@ pub struct Game {
     wrecks: Vec<Wreck>,
     finds: Vec<Find>,
     log: Vec<Entry>,
+    /// Where a copy of the log goes.
+    pub folder: PathBuf,
     next_id: i64,
     seed: u32,
 }
@@ -274,6 +279,7 @@ impl Game {
             wrecks: wrecks.collect(),
             finds: vec![],
             log: vec![],
+            folder: PathBuf::from("."),
             next_id: 1,
             seed: seed.max(1),
         }
@@ -394,6 +400,22 @@ impl Game {
         self.log.clone()
     }
 
+    /// Writes the log to a file, oldest first, and gives the file's name once it's there.
+    fn write_log(&self) -> impl Future<Output = Result<String, String>> + use<> {
+        let lines: String = self
+            .log
+            .iter()
+            .rev()
+            .map(|e| format!("{}  {}\n", e.when, e.text))
+            .collect();
+        let file = "logbook.txt";
+        let path = self.folder.join(file);
+        background(move || match std::fs::write(path, lines) {
+            Ok(()) => Ok(file.to_owned()),
+            Err(e) => Err(format!("The log couldn't be kept: {e}")),
+        })
+    }
+
     /// The names of the kinds of thing there are.
     #[rune::function(keep)]
     pub fn kinds(&self) -> Vec<String> {
@@ -437,7 +459,10 @@ impl Game {
     #[rune::function(keep)]
     pub fn begin(&mut self, name: &str) -> Result<(), String> {
         let name = checked(name)?;
-        *self = Game::new(self.seed);
+        *self = Game {
+            folder: std::mem::take(&mut self.folder),
+            ..Game::new(self.seed)
+        };
         self.player = name;
         self.boats.push(Game::boat(1, "Tern", MODELS[0]));
         self.next_id = 2;
@@ -573,6 +598,7 @@ pub fn types() -> Result<Module, ContextError> {
     m.function_meta(Game::boats__meta)?;
     m.function_meta(Game::wrecks__meta)?;
     m.function_meta(Game::log__meta)?;
+    m.associated_function("write_log", Game::write_log)?;
     m.function_meta(Game::kinds__meta)?;
     m.function_meta(Game::finds__meta)?;
     m.function_meta(Game::models__meta)?;

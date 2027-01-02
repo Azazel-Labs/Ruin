@@ -8,6 +8,11 @@ Its events are the web's: `onclick` on anything, `ondblclick`, `onchange`, `onbl
 `onresize` and more, with `use_event` for a shortcut that works wherever the focus is. A form gives its `onsubmit` all that's in
 it as `e.data`, once it's filled in as it asks.
 
+`use_timeout`, `use_interval` and `use_frame` run on the page's clock for as long as their component is there. Handlers and
+effects can be `async`, and wait for a `sleep` or for your own Rust: `game.save().await?`. `use_resource` loads what a
+component needs, says whether it's there yet, and leaves an answer that comes too late. `ruin::rnx::background` makes any
+slow function one that the page can wait for.
+
 A `<style>` in a component styles what's written in it and nothing else, so its rules can be as short as `b { color: gold }`, and
 whoever uses the component can still style the element it's made of.
 

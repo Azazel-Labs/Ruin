@@ -39,6 +39,7 @@ typed text and transitions.
 | The author's file, to show in errors | `Document::set_source_text` | `ruin_document_set_source_text` |
 | What's wrong | `Reconciler::diagnostics`, `Document::diagnostics` | `ruin_reconciler_diagnostics`, `ruin_document_diagnostics` |
 | What the user did | `Document::events` | `ruin_document_event` |
+| Draw at this time, for a timer of yours | `Document::wake_at` | `ruin_document_wake_at` |
 
 They're calls one after another, with no callbacks, as many languages can't give C a function of theirs, or only a few.
 

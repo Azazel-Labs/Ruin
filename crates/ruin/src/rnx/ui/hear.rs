@@ -10,7 +10,9 @@ use ruin::{Document, Event, EventKind, Modifiers, NodeId, User};
 use super::Ui;
 use crate::rnx::events::{self, Fields, Happening, Sent, at, key_name, number, text};
 use crate::rnx::form;
+use crate::rnx::markup::Site;
 use crate::rnx::page::InPage;
+use crate::rnx::tasks::Whose;
 use crate::rnx::value::{component_value, value};
 
 /// What was heard so far.
@@ -396,14 +398,14 @@ impl Ui {
         doc: &mut Document,
         user: User,
         name: &str,
-        site: &crate::rnx::markup::Site,
+        site: &Arc<Site>,
         handler: &rune::Value,
         given: &rune::Value,
     ) {
         let Some(program) = &self.program else { return };
-        let takes = &mut self.tree.takes;
-        let run = || takes.run(program, site, handler, Some(given));
-        match self.lender.lend(doc, user, run) {
+        let takes = &self.tree.takes;
+        let run = || takes.run(program, &Whose::handler(site), handler, Some(given));
+        match self.lender.lend(doc, user, takes.tasks.clone(), run) {
             Err(e) => {
                 self.failed = Some(e);
                 self.hearing.failed = self.hearing.turn;

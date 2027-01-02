@@ -1,6 +1,6 @@
 //! What happened, newest first.
 
-use crate::parts::{use_game, Empty, Panel};
+use crate::parts::{use_game, use_say, Empty, Panel};
 
 pub fn Logbook() {
     <style>
@@ -11,8 +11,21 @@ pub fn Logbook() {
         .empty { border-color: var(--rust); }
     </style>
     let game = use_game();
+    let say = use_say();
     let entries = game.log();
-    <Panel title={`The log of ${game.player}`}>
+    let writing = use_state(false);
+    // The file is written on a thread of its own, and the boats sail on meanwhile.
+    let keep = async || {
+        writing.value = true;
+        let kept = game.write_log().await;
+        writing.value = false;
+        match kept {
+            Ok(file) => say(`It's all in ${file}`, false),
+            Err(why) => say(why, true),
+        }
+    };
+    let button = <button class="quiet" disabled={writing.value} onclick={keep}>Keep a copy</button>;
+    <Panel title={`The log of ${game.player}`} note={button}>
         {if entries.is_empty() {
             <Empty>Nothing's happened yet.</Empty>
         } else {

@@ -68,7 +68,6 @@ fn Header({ screen }) {
         nav button { background: transparent; border-color: transparent; color: var(--mist); }
         nav button[aria-current] { background: var(--panel); color: var(--foam); }
         .clock { color: var(--mist); font-variant-numeric: tabular-nums; }
-        .purse { color: var(--lamp); font-weight: 600; min-width: 100px; text-align: right; }
     </style>
     let game = use_game();
     let runs = game.speed > 0.0;
@@ -95,12 +94,27 @@ fn Header({ screen }) {
             }}
         </nav>
         <p class="clock">{game.clock()}</p>
-        <p class="purse" aria-label="Money">{crowns(game.crowns)}</p>
+        <Purse of={game.crowns} />
         <button class="quiet" onclick={|| game.speed = if runs { 0.0 } else { 1.0 }}>
             {if runs { "Pause" } else { "Resume" }}
         </button>
         <button class="quiet" commandfor="settings" command="show-modal">Settings</button>
     </header>
+}
+
+/// The money. When there's more or less of it, it counts there.
+fn Purse({ of: i64 }) {
+    <style>
+        p { color: var(--lamp); font-weight: 600; min-width: 100px; text-align: right; font-variant-numeric: tabular-nums; }
+    </style>
+    let shown = use_state(of as f64);
+    if shown.value != of as f64 {
+        use_frame(|dt| {
+            let left = of as f64 - shown.value;
+            shown.value = if left.abs() < 1.0 { of as f64 } else { shown.value + left * (dt * 8.0).min(1.0) };
+        });
+    }
+    <p aria-label="Money">{crowns(shown.value as i64)}</p>
 }
 
 fn Said({ message: Message, gone: Fn }) {

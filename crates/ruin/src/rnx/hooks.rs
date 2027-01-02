@@ -1,5 +1,5 @@
 //! What a component keeps from one build of the page to the next, and the functions that ask for it: `use_state`,
-//! `use_ref`, `use_memo`, `use_effect`, `use_event` and `use_context`. The compile step gives each call a name as its first argument
+//! `use_ref`, `use_memo`, `use_effect`, `use_event` and `use_context`, and in `hooks/` those that take time. The compile step gives each call a name as its first argument
 //! (`markup.rs`).
 
 use std::cell::{Cell, RefCell};
@@ -16,7 +16,14 @@ use super::events;
 use super::markup::Needed;
 use super::node::{Made, Table};
 use super::page;
+use super::tasks::is_end;
 use super::value::{text_of, type_name, value};
+
+mod resource;
+mod timed;
+
+pub(super) use resource::Resource;
+pub(super) use timed::DueNow;
 
 // Rune's functions are Send and can't hold what's being built, so it's here while a component runs.
 thread_local! {
@@ -67,9 +74,19 @@ enum Hook {
         run: Value,
         /// What it returned: how to end it.
         end: Option<Value>,
+        /// What it loads something for, in a `use_resource`.
+        into: Option<Resource>,
     },
     /// An event, and what hears each one in the page.
     Event(Rc<str>, Value),
+    Timed(timed::Timed),
+}
+
+/// An effect to run.
+pub(super) struct Due {
+    pub id: HookId,
+    pub run: Value,
+    pub into: Option<Resource>,
 }
 
 /// What a `<Provide>` gives to the components in it, and the one it's in.
@@ -136,13 +153,14 @@ impl Hooks {
     }
 
     /// The effects to run now, as functions: first what ends the last ones, then each with its place in here.
-    pub fn take_due(&mut self) -> (Vec<Value>, Vec<(HookId, Value)>) {
+    pub fn take_due(&mut self) -> (Vec<Value>, Vec<Due>) {
         let mut ends = std::mem::take(&mut self.endings);
         let mut runs = vec![];
         for id in std::mem::take(&mut self.due) {
-            if let Some(Hook::Effect { run, end, .. }) = self.kept.get_mut(&id) {
+            if let Some(Hook::Effect { run, end, into, .. }) = self.kept.get_mut(&id) {
                 ends.extend(end.take());
-                runs.push((id, run.clone()));
+                let (run, into) = (run.clone(), into.clone());
+                runs.push(Due { id, run, into });
             }
         }
         (ends, runs)
@@ -162,7 +180,7 @@ impl Hooks {
     /// Keeps what effect `id` returned.
     pub fn ran(&mut self, id: &HookId, returned: Value) {
         if let Some(Hook::Effect { end, .. }) = self.kept.get_mut(id)
-            && returned.borrow_ref::<Function>().is_ok()
+            && is_end(&returned)
         {
             *end = Some(returned);
         }
@@ -180,7 +198,7 @@ impl Hooks {
                 state.reloaded.set(true);
                 true
             }
-            Hook::Ref(_) | Hook::Event(..) => true,
+            Hook::Ref(_) | Hook::Event(..) | Hook::Timed(_) => true,
         });
     }
 
@@ -498,7 +516,16 @@ fn use_effect(name: &str, args: &[Value]) -> Result<Value, VmError> {
             s.hooks.due.push(id.clone());
         }
         let run = f.clone();
-        s.hooks.kept.insert(id, Hook::Effect { depends, run, end });
+        let into = None;
+        s.hooks.kept.insert(
+            id,
+            Hook::Effect {
+                depends,
+                run,
+                end,
+                into,
+            },
+        );
         Ok(value(()))
     })
 }
@@ -643,13 +670,17 @@ fn is_empty(children: &Value) -> bool {
 type Hooked = fn(&str, &[Value]) -> Result<Value, VmError>;
 
 pub(super) fn install(m: &mut Module, table: Arc<OnceLock<Table>>) -> Result<(), ContextError> {
-    let hooks: [(&str, Hooked); 6] = [
+    let hooks: [(&str, Hooked); 10] = [
         ("use_state", use_state),
         ("use_ref", use_ref),
         ("use_memo", use_memo),
         ("use_effect", use_effect),
         ("use_event", use_event),
         ("use_context", use_context),
+        ("use_timeout", timed::use_timeout),
+        ("use_interval", timed::use_interval),
+        ("use_frame", timed::use_frame),
+        ("use_resource", resource::use_resource),
     ];
     for (name, hook) in hooks {
         let call = move |memory: &mut dyn Memory, at: InstAddress, count: usize, out: Output| -> VmResult<()> {
@@ -673,6 +704,7 @@ pub(super) fn install(m: &mut Module, table: Arc<OnceLock<Table>>) -> Result<(),
     })
     .build()?;
 
+    resource::install(m)?;
     m.ty::<State>()?;
     m.field_function(&Protocol::GET, "value", |s: &State| s.get())?;
     m.field_function(&Protocol::SET, "value", |s: &State, to: Value| result(s.set(to)))?;
@@ -707,9 +739,9 @@ pub(super) fn install(m: &mut Module, table: Arc<OnceLock<Table>>) -> Result<(),
     Ok(())
 }
 
-fn result(of: Result<(), VmError>) -> VmResult<()> {
+pub(super) fn result<T>(of: Result<T, VmError>) -> VmResult<T> {
     match of {
-        Ok(()) => VmResult::Ok(()),
+        Ok(v) => VmResult::Ok(v),
         Err(e) => VmResult::Err(e),
     }
 }

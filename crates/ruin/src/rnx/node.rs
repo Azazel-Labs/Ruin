@@ -11,6 +11,7 @@ use super::events;
 use super::hooks::{self, Ref};
 use super::markup::{Found, Given, Kind, Site};
 use super::page::{self, Refers};
+use super::tasks;
 use super::value::{attr_of, component_data, text_of, type_name, value};
 
 /// Something that's shown. A list and what shows nothing stay, as what comes after them is told apart by its place.
@@ -82,6 +83,7 @@ pub(super) fn module(found: Arc<OnceLock<Table>>) -> Result<Module, ContextError
     hooks::install(&mut m, found)?;
     events::install(&mut m)?;
     page::install(&mut m)?;
+    tasks::install(&mut m)?;
     Ok(m)
 }
 
