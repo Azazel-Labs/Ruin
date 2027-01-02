@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use crate::bind::{Game, PageOf};
+use crate::document::Later;
 use crate::window::{AppFrame, Options, open_page, run_page};
 
 /// Opens the page in the file `page` in a window, with `game` as what it shows and calls, by name (see
@@ -33,6 +34,8 @@ use crate::window::{AppFrame, Options, open_page, run_page};
 /// }
 /// ```
 ///
+/// A picture or Lottie file that the page names by a value, as in `src="{item.icon}"`, is read once it has one.
+///
 /// What's wrong between the two, such as a name in the page that `game` doesn't have, is printed. For a page that isn't a
 /// file, or a page to change by hand too, use [`run_app`](crate::window::run_app) with a [`PageOf`] of your own.
 pub fn run_game<T: Game + Send>(
@@ -43,9 +46,11 @@ pub fn run_game<T: Game + Send>(
 ) -> Result<(), String> {
     let mut page = open_page(page, options)?;
     page.set_make(Some(Box::new(move |doc, _| {
+        let mut files = Later::new(doc);
         let mut bound = PageOf::new(doc, &game);
         Box::new(move |doc, now| {
             if now.page_reloaded() {
+                files = Later::new(doc);
                 bound = PageOf::new(doc, &game);
             }
             bound.take_events(doc, &mut game);
@@ -53,6 +58,10 @@ pub fn run_game<T: Game + Send>(
             bound.flush(doc, &game);
             for problem in bound.take_problems() {
                 eprintln!("{problem}");
+            }
+            let wrong = files.load(doc);
+            if !wrong.is_empty() {
+                eprint!("{}", doc.render_diagnostics(&wrong));
             }
         })
     })));

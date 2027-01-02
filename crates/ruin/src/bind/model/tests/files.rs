@@ -32,6 +32,43 @@ fn use_inventory(mut doc: Document) {
     );
 }
 
+/// A picture whose address comes from the model isn't asked for by its binding's text.
+#[test]
+fn a_bound_picture_is_asked_for_once_it_has_an_address() {
+    let mut doc = Document::from_html(
+        "page.html",
+        r#"<head><link rel="components" href="x.html"></head><img src="{logo}"><img src="still.png"><lottie src="{spin}"></lottie><x-icon of="{logo}"/>"#,
+    );
+    let asked = |doc: &mut Document| {
+        let mut asked = Vec::new();
+        doc.load_links_with(|_| {
+            Ok((
+                "x.html".into(),
+                r#"<template name="x-icon"><img src="{of}"><img src="gone.png"></template>"#.into(),
+            ))
+        });
+        doc.load_images_with(|src| {
+            asked.push(src.to_owned());
+            Err("no such file".into())
+        });
+        asked
+    };
+    assert_eq!(asked(&mut doc), ["still.png", "gone.png"]);
+    assert_eq!(doc.wanted_images(), ["still.png", "gone.png"]);
+    assert_eq!(doc.wanted_animations(), Vec::<String>::new());
+    // Where it's missing is the component's file.
+    let said = doc.render_diagnostics(&doc.diagnostics());
+    assert!(said.contains("x.html:1:") && !said.contains("`{of}`"), "{said}");
+    let mut binds = Bindings::new();
+    let model = Model::new(&binds);
+    model.value("logo", &binds.var("logo.png"));
+    model.value("spin", &binds.var("spin.json"));
+    bind(&model, &mut binds, &mut doc);
+    binds.flush(&mut doc);
+    assert!(asked(&mut doc).contains(&"logo.png".to_owned()));
+    assert_eq!(doc.wanted_animations(), ["spin.json"]);
+}
+
 #[test]
 fn definitions_load_beside_the_page_on_disk_and_from_an_archive() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/binding/inventory.html");

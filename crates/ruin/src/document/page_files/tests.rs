@@ -260,3 +260,33 @@ fn files_are_beside_the_page() {
         assert_eq!(beside(page, address), path, "{address} from {page}");
     }
 }
+
+/// A page opened from disk gets the pictures that its values name, and each that's missing is said once.
+#[cfg(all(feature = "window", feature = "derive"))]
+#[test]
+fn a_picture_that_a_value_names_is_read_from_disk_once_it_has_one() {
+    use crate::bind::{Bindings, Data, Model};
+    let page = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/bag.html");
+    let mut doc = Document::from_html(page, r#"{for item in items key item.id}<img src="{item.icon}">{/for}"#);
+    let mut files = Later::new(&mut doc);
+    assert_eq!(files.load(&mut doc), []);
+    let item = |id: i32, icon: &str| Data::map([("id", id.into()), ("icon", icon.into())]);
+    let mut binds = Bindings::new();
+    let items = binds.var(Data::List(vec![item(1, "badge.svg")]));
+    let model = Model::new(&binds);
+    model.data("items", &items);
+    let root = doc.tree().root();
+    assert!(model.bind(&mut binds, &mut doc, root).errors.is_empty());
+    binds.flush(&mut doc);
+    assert_eq!(doc.wanted_images(), ["badge.svg"]);
+    assert_eq!(files.load(&mut doc), []);
+    assert!(!doc.wanted_images().contains(&"badge.svg".to_owned()));
+    items.set(Data::List(vec![item(1, "badge.svg"), item(2, "none.svg")]));
+    binds.flush(&mut doc);
+    let wrong = files.load(&mut doc);
+    assert_eq!(wrong.iter().map(|d| d.code).collect::<Vec<_>>(), ["missing-image"]);
+    items.set(Data::List(vec![item(3, "none.svg"), item(4, "leaf.svg")]));
+    binds.flush(&mut doc);
+    assert_eq!(files.load(&mut doc), []);
+    assert!(!doc.wanted_images().contains(&"leaf.svg".to_owned()));
+}

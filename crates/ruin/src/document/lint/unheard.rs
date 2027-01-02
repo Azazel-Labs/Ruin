@@ -29,7 +29,7 @@ fn unnumbered(name: &str) -> String {
 }
 
 /// A bound attribute is a pattern until the model supplies its value.
-fn bound(text: &str) -> bool {
+pub(in crate::document) fn bound(text: &str) -> bool {
     text.contains('{') && text.contains('}')
 }
 

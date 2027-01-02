@@ -4,6 +4,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use crate::cook::Cooked;
+#[cfg(all(feature = "window", feature = "derive"))]
+use crate::document::Diagnostic;
 use crate::document::Document;
 use crate::document::data_address::{self, data_address};
 use crate::paint::image::Image;
@@ -351,6 +353,32 @@ impl Was {
         let mut hasher = DefaultHasher::new();
         bytes.hash(&mut hasher);
         Was::Bytes(hasher.finish())
+    }
+}
+
+/// Reads the files that a page opened from disk names after it was opened, such as the picture of a bound
+/// `src="{item.icon}"`.
+#[cfg(all(feature = "window", feature = "derive"))]
+pub(crate) struct Later(PageFiles);
+
+#[cfg(all(feature = "window", feature = "derive"))]
+impl Later {
+    /// For `doc`, which [`Document::open`] has just opened.
+    pub(crate) fn new(doc: &mut Document) -> Later {
+        let mut files = PageFiles::new(&doc.sources.get(doc.page).name.clone(), doc);
+        // What `open` couldn't read, it said.
+        files.wanted(doc);
+        Later(files)
+    }
+
+    /// Reads those that edits named since the last time, and returns what's wrong with them.
+    pub(crate) fn load(&mut self, doc: &mut Document) -> Vec<Diagnostic> {
+        if !std::mem::take(&mut doc.named_file) {
+            return Vec::new();
+        }
+        let known = doc.parse_diagnostics.len();
+        self.0.load(doc, |path| std::fs::read(path).map_err(|e| e.to_string()));
+        doc.parse_diagnostics[known..].to_vec()
     }
 }
 

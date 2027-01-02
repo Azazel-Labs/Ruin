@@ -157,6 +157,7 @@ impl Document {
             pictures: 0,
             #[cfg(feature = "bind")]
             bound: false,
+            named_file: false,
             restyle: Vec::new(),
             restyle_at: SlimMap::default(),
             texts_changed: Vec::new(),
@@ -223,13 +224,7 @@ impl Document {
             history: Default::default(),
         };
         doc.set_event_log(true);
-        // Ruin's own sheets need no host to read them.
-        let links = std::mem::take(&mut doc.pending_links).into_iter();
-        let (own, files): (Vec<_>, Vec<_>) = links.partition(|l| native::is_builtin(&l.href));
-        doc.pending_links = files;
-        for link in own {
-            doc.link_builtin(&link);
-        }
+        doc.link_own_sheets();
         for id in importers {
             doc.follow_imports(id, &SlimMap::default());
         }
@@ -255,6 +250,16 @@ impl Document {
             doc.show_images(0);
         }
         doc
+    }
+
+    /// Links Ruin's own sheets, which need no host to read them.
+    fn link_own_sheets(&mut self) {
+        let links = std::mem::take(&mut self.pending_links).into_iter();
+        let (own, files): (Vec<_>, Vec<_>) = links.partition(|l| native::is_builtin(&l.href));
+        self.pending_links = files;
+        for link in own {
+            self.link_builtin(&link);
+        }
     }
 
     /// Reads a page from disk, with the style sheets it links to (relative to the page), and what [`crate::cook::folder`] put
@@ -327,6 +332,7 @@ impl Document {
         let mut srcs: Vec<(String, Span)> = Vec::new();
         for n in self.lotties() {
             if let Some(src) = self.attr(n, "src")
+                && !self.waits_for_value(n, src)
                 && !self.media.animations.contains_key(src)
                 && !srcs.iter().any(|(s, _)| s == src)
             {
@@ -497,6 +503,20 @@ impl Document {
         srcs
     }
 
+    /// Whether `node`'s `src` is no address yet but a binding, `{item.icon}`, whose value names the file once a model
+    /// gives it one. In a component's `<template>` it stays a binding.
+    #[cfg(feature = "bind")]
+    fn waits_for_value(&self, node: NodeId, src: &str) -> bool {
+        let template = |n| self.tag_name(n) == Some("template");
+        let mut around = std::iter::successors(Some(node), |&n| self.tree.node(n).parent());
+        lint::unheard::bound(src) && (!self.was_bound() || around.any(template))
+    }
+
+    #[cfg(not(feature = "bind"))]
+    fn waits_for_value(&self, _node: NodeId, _src: &str) -> bool {
+        false
+    }
+
     /// Calls `f` with every image file the page names (without its `#` fragment), where, and whether a border image
     /// names it. The image files of the animations `lottie` elements play are named beside the animation's own.
     fn image_uses(&self, f: &mut dyn FnMut(&str, SourceId, Span, bool)) {
@@ -514,8 +534,11 @@ impl Document {
         }
         for &n in &self.imgs {
             // A button's picture is no file: Ruin has it.
-            if let Some(src) = self.attr(n, "src").filter(|s| !pads::pictures::is_address(s)) {
-                want(src, self.page, self.tree.node(n).span, false);
+            let file = |s: &&str| !pads::pictures::is_address(s) && !self.waits_for_value(n, s);
+            if let Some(src) = self.attr(n, "src").filter(file) {
+                // A component's is in its own file.
+                let node = self.tree.node(n);
+                want(src, node.source.unwrap_or(self.page), node.span, false);
             }
         }
         // Background, mask, border, list marker, content and shape images, in the sheets (whether a rule matches yet or not) and

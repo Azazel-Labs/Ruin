@@ -556,6 +556,7 @@ impl Document {
             }
         }
         self.show_images(known);
+        self.named_file |= lotties || self.imgs.len() > known;
         if moved {
             // It may have moved into another player's UI.
             self.pads_changed();

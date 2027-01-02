@@ -88,6 +88,8 @@ pub use input::{
 };
 pub use orbit3d::Orbited;
 pub use pads::{PadKind, PlayingWith};
+#[cfg(all(feature = "window", feature = "derive"))]
+pub(crate) use page_files::Later;
 pub use page_files::PageFiles;
 pub use players::PlayerInput;
 pub use property::{Inherits, PropertyError};
@@ -330,6 +332,8 @@ pub struct Document {
     /// Whether a model was ever bound to it ([`Document::note_bound`]).
     #[cfg(feature = "bind")]
     bound: bool,
+    /// Whether an edit may have named a picture or animation that isn't loaded (see [`page_files::Later`]).
+    named_file: bool,
     /// Where to restyle from at the next update.
     restyle: Vec<RestyleRoot>,
     /// Where each of `restyle`'s nodes is in it, so marking a node again is a lookup, not a search.

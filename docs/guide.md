@@ -923,7 +923,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   names beside it, and a host gives its own with
   `Document::load_image(src, bytes)` or `set_image(src, image)`; one that fetches them in its own time asks
   `wanted_images` what the page names, and says which it couldn't have with `image_failed` (`wanted_animations` and
-  `animation_failed` do the same for Lottie files). A file can be written into the page itself, as in
+  `animation_failed` do the same for Lottie files). One that's named by a value, as in `src="{item.icon}"`, is asked for once a
+  model gives it one: `run_game` reads it then, and your own host asks again after binding. A file can be written into the page itself, as in
   `url("data:image/svg+xml,%3Csvg ...%3E")` or `data:image/png;base64,...`: style sheets, animations and fonts too. Ruin reads
   it without asking for a file; a host that goes by `wanted_images` reads it with `ruin::document::data_address`. A `#`
   ends such an address, so a color in it is written `%23f00`. On the GPU, icons

@@ -222,6 +222,7 @@ impl Document {
         if value.is_some() {
             self.check_attr(node, name_atom, new);
         }
+        self.named_file |= name == "src" || name == "style" && value.is_some_and(|v| v.contains("url("));
         if name == "media" {
             self.stylesheet_media_changed(node);
         }
