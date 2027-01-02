@@ -25,7 +25,7 @@ pub(super) struct Row {
     pub(super) fold: Option<bool>,
     pub(super) node: NodeId,
     /// Its number, the text that's in there, and the arrow beside it, which comes with the first line here that folds.
-    number: NodeId,
+    pub(super) number: NodeId,
     digits: NodeId,
     pub(super) arrow: Option<NodeId>,
     text: String,
@@ -36,7 +36,7 @@ pub(super) struct Row {
 }
 
 /// A line to show: which it is, the row that it's on, and whether it's folded when it can be.
-type Place = (usize, usize, Option<bool>);
+pub(super) type Place = (usize, usize, Option<bool>);
 
 /// What the lines' boxes were last made for.
 #[derive(Default, PartialEq)]
@@ -65,9 +65,8 @@ impl Document {
         let rows = view.editor.rows();
         let at = view.caret().line;
         let mut y = top;
-        if view.reveal.is_some() {
-            let line = view.editor.row(at) as f32 * view.height;
-            y = y.min(line).max(line + view.height - tall).max(0.0);
+        if let Some(how) = view.reveal {
+            y = view.revealed(at, how, y, tall);
             // When there's no such place to scroll to before the next layout, `sync_code_marks` scrolls there after it.
             let x = self.media.scroll_offset(view.boxes.scroll).0;
             changed |= self.current.is_some() && self.scroll_set(view.boxes.scroll, (x, y));
@@ -105,25 +104,25 @@ impl Document {
         }
         view.shown = shown;
         changed |= self.size_code(view, count, rows);
-        changed |= self.take_rows(view, &lines);
-        for row in &mut view.rows {
-            let (line, height) = (row.line, view.height);
-            let digits = (line + 1).to_string();
-            changed |= self.set_text(row.digits, &digits).changed();
-            changed |= self.set_class(row.number, "on", line == at).changed();
-            changed |= self.show_arrow(row);
-            let down = Some((0.0, row.down(height)));
+        let mut all = std::mem::take(&mut view.rows);
+        changed |= self.take_rows(&mut all, (view.boxes.text, view.boxes.gutter), &lines);
+        for row in &mut all {
+            changed |= self.set_class(row.number, "on", row.line == at).changed();
+            let down = Some((0.0, row.down(view.height)));
             changed |= self.set_translate(row.node, down).changed();
             changed |= self.set_translate(row.number, down).changed();
-            changed |= self.show_line(
-                row,
-                &view.editor,
-                &mut view.looks,
-                self.code.extensions.clone(),
-                view.theme.as_deref(),
-            );
+            changed |= self.show_row(row, view);
         }
+        view.rows = all;
         changed
+    }
+
+    /// Has a row show its line, the number of that, and the arrow when it folds.
+    pub(super) fn show_row(&mut self, row: &mut Row, view: &mut View) -> bool {
+        let digits = (row.line + 1).to_string();
+        let mut changed = self.set_text(row.digits, &digits).changed();
+        changed |= self.show_arrow(row);
+        changed | self.show_line(row, view)
     }
 
     /// How far down an editor is scrolled and how tall what shows it is, in pixels. It also finds how tall a line is, and the
@@ -183,10 +182,11 @@ impl Document {
     }
 
     /// Has a box for each of these lines, and no others: one whose line went out of view is for one that came into it.
-    fn take_rows(&mut self, view: &mut View, lines: &[Place]) -> bool {
+    /// Lines are in `text`, and their numbers in `gutter`.
+    pub(super) fn take_rows(&mut self, rows: &mut Vec<Row>, (text, gutter): (NodeId, NodeId), lines: &[Place]) -> bool {
         let mut free: Vec<Row> = Vec::new();
         let mut taken: Vec<Option<Row>> = lines.iter().map(|_| None).collect();
-        for row in view.rows.drain(..) {
+        for row in rows.drain(..) {
             let at = lines.binary_search_by_key(&row.line, |place| place.0);
             match at.map(|i| &mut taken[i]) {
                 Ok(place) if place.is_none() => *place = Some(row),
@@ -197,8 +197,8 @@ impl Document {
         for (&(line, at, fold), place) in lines.iter().zip(taken) {
             let row = place.or_else(|| free.pop()).unwrap_or_else(|| {
                 changed = true;
-                let node = self.append_element(view.boxes.text, "ruin-code-line");
-                let number = self.append_element(view.boxes.gutter, "ruin-code-number");
+                let node = self.append_element(text, "ruin-code-line");
+                let number = self.append_element(gutter, "ruin-code-number");
                 let digits = self.append_text(number);
                 Row {
                     line,
@@ -213,7 +213,7 @@ impl Document {
                     parts: Vec::new(),
                 }
             });
-            view.rows.push(Row {
+            rows.push(Row {
                 line,
                 row: at,
                 fold,
@@ -249,14 +249,11 @@ impl Document {
     }
 
     /// Has a row show its line.
-    fn show_line(
-        &mut self,
-        row: &mut Row,
-        editor: &Editor,
-        looks: &mut theme::Looks,
-        extensions: Arc<Extensions>,
-        theme: Option<&str>,
-    ) -> bool {
+    fn show_line(&mut self, row: &mut Row, view: &mut View) -> bool {
+        let View {
+            editor, looks, theme, ..
+        } = view;
+        let (editor, extensions, theme) = (&*editor, self.code.extensions.clone(), theme.as_deref());
         let whole = editor.text().line(row.line);
         let end = whole.char_indices().nth(MOST_SHOWN).map_or(whole.len(), |(i, _)| i);
         let text = &whole[..end];
@@ -291,10 +288,22 @@ impl Document {
     }
 }
 
+impl View {
+    /// Whether every line in view has its colors.
+    pub(super) fn is_colored(&self) -> bool {
+        self.shown.colored
+    }
+}
+
 impl Row {
     /// How far down the text it is, in pixels, when each line is `height` tall.
     pub(super) fn down(&self, height: f32) -> f32 {
         self.row as f32 * height
+    }
+
+    /// What its text looks like is to be found again: the numbers that it's kept by are for other looks now.
+    pub(super) fn forget(&mut self) {
+        self.pieces.clear();
     }
 }
 

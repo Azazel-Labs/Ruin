@@ -12,6 +12,7 @@ fn numbers(d: &Document, n: NodeId) -> String {
         .tree
         .descendants(n)
         .filter(|&c| d.tag_name(c) == Some("ruin-code-number"))
+        .filter(|&c| d.tag_name(d.tree.node(c).parent().unwrap()) == Some("ruin-code-gutter"))
     {
         let arrow = d.tree.children(c).find(|&a| d.tag_name(a) == Some("ruin-code-arrow"));
         let sign = match arrow.and_then(|a| d.attr(a, "class")) {

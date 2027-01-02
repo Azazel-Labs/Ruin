@@ -69,6 +69,32 @@ ruin-code-arrow::before {
     transform: rotate(45deg);
 }
 ruin-code-arrow.closed::before { top: calc(50% - 3px); left: 2px; transform: rotate(-45deg) }
+/* The lines that stay at the top. The last is behind the others, as the end of what it's for pushes it up. */
+ruin-code-headings {
+    display: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    overflow: hidden;
+    cursor: default;
+    box-shadow: 0 1px 0 var(--vscode-editorStickyScroll-border, transparent), 0 4px 2px -2px var(--vscode-editorStickyScroll-shadow, light-dark(#dddddd, #000000));
+}
+ruin-code-headings.on { display: block }
+ruin-code-headings-text { display: block; position: absolute; top: 0; left: var(--ruin-code-gutter); min-width: 100%; height: 100% }
+ruin-code-headings-gutter { display: block; position: absolute; top: 0; left: 0; z-index: 1; width: var(--ruin-code-gutter); height: 100% }
+:is(ruin-code-headings-text, ruin-code-headings-gutter) > * { z-index: 1 }
+:is(ruin-code-headings-text, ruin-code-headings-gutter) > .last { z-index: 0 }
+ruin-code-headings-text > ruin-code-line {
+    width: 100%;
+    cursor: pointer;
+    background-color: var(--vscode-editorStickyScroll-background, var(--vscode-editor-background, light-dark(#ffffff, #1e1e1e)));
+}
+ruin-code-headings-text > ruin-code-line:hover { background-color: var(--vscode-editorStickyScrollHover-background, light-dark(#f0f0f0, #2a2d2e)) }
+ruin-code-headings-gutter > ruin-code-number {
+    background-color: var(--vscode-editorStickyScrollGutter-background, var(--vscode-editorGutter-background, var(--vscode-editor-background, light-dark(#ffffff, #1e1e1e))));
+}
+ruin-code-headings-gutter:hover ruin-code-arrow { opacity: 1 }
 ruin-code-number.on { color: var(--vscode-editorLineNumber-activeForeground, light-dark(#0b216f, #c6c6c6)) }
 ruin-code-piece.b { font-weight: bold }
 ruin-code-piece.i { font-style: italic }

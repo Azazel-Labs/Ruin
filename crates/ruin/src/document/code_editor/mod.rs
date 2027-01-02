@@ -12,6 +12,7 @@ use crate::Change;
 use crate::code::{Editor, Extensions, Keymap, Place, Selection, SuggestionsWanted};
 
 mod finder;
+mod headings;
 mod input;
 mod marks;
 mod rows;
@@ -54,6 +55,7 @@ struct View {
     rows: Vec<rows::Row>,
     shown: rows::Shown,
     marks: marks::Marks,
+    headings: headings::Shown,
     /// How tall a line is.
     height: f32,
     /// The widest line that was shown so far.
@@ -73,6 +75,8 @@ struct View {
 enum Reveal {
     /// At the edge that it's past.
     Near,
+    /// The same, for a place that someone pressed on: it stays where it is when it's in view at all.
+    Pressed,
     /// In the middle, when it isn't in view, so that what's around a match is too.
     Middle,
 }
@@ -261,6 +265,7 @@ impl Document {
             rows: Vec::new(),
             shown: rows::Shown::default(),
             marks: marks::Marks::default(),
+            headings: headings::Shown::default(),
             height: 0.0,
             widest: 0.0,
             reveal: None,
@@ -294,10 +299,12 @@ impl Document {
         let mut changed = false;
         for view in &mut list {
             changed |= self.sync_code_settings(view);
+            self.sync_code_headings_wanted(view);
             changed |= self.sync_find_box(view);
             changed |= self.sync_list_box(view);
             let rows = self.sync_code_rows(view, viewport);
             changed |= rows;
+            changed |= self.sync_code_headings(view);
             // Where the text in a line is, only its layout says.
             if !rows && self.current.is_some() {
                 changed |= self.sync_code_marks(view);
@@ -363,7 +370,7 @@ impl Document {
                     {
                         let mut all: Vec<&str> = extensions.languages().iter().map(|l| l.id.as_str()).collect();
                         all.sort_unstable();
-                        all
+                        there_is(&all)
                     },
                 );
             }
@@ -372,31 +379,46 @@ impl Document {
             match extensions.theme(name) {
                 Some(theme) => self.style_code_theme(theme),
                 None => {
-                    let all = extensions.themes().iter().map(|t| t.name()).collect();
+                    let all: Vec<&str> = extensions.themes().iter().map(|t| t.name()).collect();
                     self.warn_of_code(
                         view.node,
                         "unknown-code-theme",
                         format!("no extension has the theme `{name}`"),
-                        all,
+                        there_is(&all),
                     );
                 }
             }
         }
         view.looks = theme::Looks::default();
+        for row in view.rows.iter_mut().chain(view.headings.forget()) {
+            row.forget();
+        }
         view.shown = rows::Shown::default();
         true
     }
 
-    fn warn_of_code(&mut self, node: NodeId, code: &'static str, problem: String, all: Vec<&str>) {
-        let help = match all.is_empty() {
-            true => "`Document::set_code_extensions` gives the page VS Code's languages and themes".to_owned(),
-            false => format!("there's {}", all.join(", ")),
-        };
+    /// Puts Ruin's own markup in an editor, without what's said of names like those when a page has them.
+    fn insert_own(&mut self, parent: NodeId, html: &str) -> Option<NodeId> {
+        let said = self.parse_diagnostics.len();
+        let made = self.insert_html(parent, None, html).ok()?.first().copied();
+        self.parse_diagnostics.truncate(said);
+        made
+    }
+
+    fn warn_of_code(&mut self, node: NodeId, code: &'static str, problem: String, help: String) {
         let span = self.tree.node(node).span;
         let found = Diagnostic::warning(code, self.page, span, problem).with_help(help);
         if !self.parse_diagnostics.contains(&found) {
             self.parse_diagnostics.push(found);
         }
+    }
+}
+
+/// What can be named, for who named something else.
+fn there_is(all: &[&str]) -> String {
+    match all {
+        [] => "`Document::set_code_extensions` gives the page VS Code's languages and themes".to_owned(),
+        _ => format!("there's {}", all.join(", ")),
     }
 }
 

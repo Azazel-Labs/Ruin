@@ -116,8 +116,8 @@ enum Part {
 
 impl Document {
     fn make_list_box(&mut self, editor: NodeId) -> Option<ListBox> {
-        let root = *self.insert_html(editor, None, MARKUP).ok()?.first()?;
-        let details = *self.insert_html(editor, None, DETAILS).ok()?.first()?;
+        let root = self.insert_own(editor, MARKUP)?;
+        let details = self.insert_own(editor, DETAILS)?;
         Some(ListBox {
             root,
             list: self.part(root, "ruin-code-suggested")?,
@@ -141,7 +141,7 @@ impl Document {
     }
 
     fn make_suggestion(&mut self, space: NodeId) -> Option<Row> {
-        let node = *self.insert_html(space, None, ROW).ok()?.first()?;
+        let node = self.insert_own(space, ROW)?;
         Some(Row {
             row: 0,
             node,

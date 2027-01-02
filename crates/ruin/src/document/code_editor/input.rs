@@ -123,6 +123,13 @@ struct Pointed {
     outside: f32,
 }
 
+impl Doing {
+    /// What was being done with keys is over, as someone pressed on something.
+    pub(super) fn leave_key(&mut self) {
+        self.first = None;
+    }
+}
+
 impl Document {
     /// The keys of the page's code editors, which are VS Code's own for this system otherwise.
     ///
@@ -498,6 +505,9 @@ impl Document {
         count: u8,
     ) -> Option<(NodeId, KeyOutcome)> {
         let i = self.code_at(target)?;
+        if let Some(out) = self.press_heading(user, i, target?, at) {
+            return Some((self.code.list[i].node, out));
+        }
         let pointed = self.point_in_code(&self.code.list[i], at)?;
         if let Some(out) = self.press_fold(user, i, target, pointed.place.line) {
             return Some((self.code.list[i].node, out));
@@ -521,6 +531,7 @@ impl Document {
         };
         let out = self.in_code(i, |editor| editor.press(press));
         let view = &mut self.code.list[i];
+        view.reveal = Some(Reveal::Pressed);
         view.doing.first = None;
         view.doing.drag = Some(Drag {
             user,
@@ -573,7 +584,9 @@ impl Document {
             adds: drag.adds,
             columns: drag.columns,
         };
-        self.in_code(i, |editor| editor.press(press))
+        let out = self.in_code(i, |editor| editor.press(press));
+        self.code.list[i].reveal = Some(Reveal::Pressed);
+        out
     }
 
     /// The press on code editor `node` ends. It does nothing when it isn't one.
@@ -591,6 +604,9 @@ impl Document {
         if target.is_some_and(|n| self.is_in_find_box(n) || self.is_in_list_box(n)) {
             return None;
         }
+        if let Some(out) = target.and_then(|target| self.press_heading(user, i, target, at)) {
+            return Some(out);
+        }
         let pointed = self.point_in_code(&self.code.list[i], at)?;
         if let Some(out) = self.press_fold(user, i, target, pointed.place.line) {
             return Some(out);
@@ -600,7 +616,9 @@ impl Document {
             column: pointed.column,
             ..Press::default()
         };
-        Some(self.in_code(i, |editor| editor.press(press)))
+        let out = self.in_code(i, |editor| editor.press(press));
+        self.code.list[i].reveal = Some(Reveal::Pressed);
+        Some(out)
     }
 
     /// Whether a code editor's text is being selected, which may scroll it.

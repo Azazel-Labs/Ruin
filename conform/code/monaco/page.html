@@ -2,4 +2,6 @@
 <meta charset="utf-8">
 <div id="editor" style="width: 900px; height: 440px"></div>
 <script src="/vs/loader.js"></script>
-<script src="/keys.js"></script>
+<script>
+  document.write(`<script src="/${new URLSearchParams(location.search).get("what") === "view" ? "view" : "keys"}.js"><\/script>`);
+</script>

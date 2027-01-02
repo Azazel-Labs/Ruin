@@ -9,9 +9,6 @@ use crate::document::letters;
 /// How far from the editor's side a cursor that's brought into view is, in pixels, as in VS Code.
 const BESIDE: f32 = 30.0;
 
-/// How much of the bottom a scroll bar lies over, when there's one.
-const BAR: f32 = 14.0;
-
 /// The boxes for them, which are used again as they come and go.
 #[derive(Default)]
 pub(super) struct Marks {
@@ -167,6 +164,28 @@ fn places(view: &View, frame: &Frame, half: f32) -> [Vec<Mark>; 2] {
     all
 }
 
+impl View {
+    /// How far down the editor is to be scrolled for `line` to be in view, when it's scrolled by `y` now and `tall` of it is
+    /// shown. There are as many lines on either side of it as may stay at the top, so that it isn't behind those.
+    pub(super) fn revealed(&self, line: usize, how: Reveal, y: f32, tall: f32) -> f32 {
+        let begins = self.editor.row(line) as f32 * self.height;
+        // All of that fits in what's shown.
+        let around = (((tall / self.height - 2.0) / 2.0).floor()).clamp(0.0, self.headings.most as f32);
+        let (above, below) = match how {
+            Reveal::Pressed => (0.0, 0.0),
+            // The one after it is for the scroll bar, which lies over the last one.
+            _ => (around * self.height, around.max(1.0) * self.height),
+        };
+        let (top, bottom) = (begins - above, begins + self.height + below);
+        let to = match how {
+            Reveal::Middle if top < y || bottom > y + tall => ((top + bottom - tall) / 2.0).round(),
+            Reveal::Middle => y,
+            _ => y.min(top).max(bottom - tall),
+        };
+        to.max(0.0)
+    }
+}
+
 impl Document {
     /// Puts an editor's cursors and selections where the live frame has the text they're in, and brings in the main cursor when
     /// that was asked for. Says whether that changed anything.
@@ -304,24 +323,12 @@ impl Document {
     /// Scrolls to an editor's main cursor, where the live frame has it.
     fn reveal_code_caret(&mut self, view: &View, how: Reveal) -> bool {
         let caret = view.caret();
-        let Some((wide, mut tall)) = self.code_view(view) else {
+        let Some((wide, tall)) = self.code_view(view) else {
             return false;
         };
-        if self
-            .scroll_range(view.boxes.scroll)
-            .is_some_and(|(right, _)| right > 0.0)
-        {
-            tall = (tall - BAR).max(view.height);
-        }
         let Some((frame, _)) = &self.current else { return false };
         let (mut x, mut y) = self.media.scroll_offset(view.boxes.scroll);
-        let line = view.editor.row(caret.line) as f32 * view.height;
-        y = match how {
-            Reveal::Middle if line < y || line + view.height > y + tall => {
-                (line - ((tall - view.height) / 2.0).round()).max(0.0)
-            }
-            _ => y.min(line).max(line + view.height - tall),
-        };
+        y = view.revealed(caret.line, how, y, tall);
         let gutter = frame.layout.box_of(view.boxes.gutter).map_or(0.0, |b| b.rect.w);
         if let Some(row) = view.rows.iter().find(|r| r.line == caret.line)
             && let Some(text) = Rows::of(frame, row.node)

@@ -154,7 +154,7 @@ fn markup() -> String {
 
 impl Document {
     fn make_find_box(&mut self, editor: NodeId) -> Option<FindBox> {
-        let root = *self.insert_html(editor, None, &markup()).ok()?.first()?;
+        let root = self.insert_own(editor, &markup())?;
         let parts: Vec<NodeId> = self.tree.descendants(root).collect();
         let all = |tag: &str| -> Vec<NodeId> {
             let has = |&n: &NodeId| self.tag_name(n) == Some(tag);

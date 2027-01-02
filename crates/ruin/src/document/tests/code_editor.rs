@@ -2,6 +2,7 @@
 
 mod finder;
 mod folding;
+mod headings;
 mod reader;
 mod suggestions;
 mod ways;
@@ -11,7 +12,8 @@ use crate::document::focus::{FocusFrom, User};
 
 /// A look at it, for a person: `RUIN_CODE_PICTURE=<folder of extensions>;<file>;<theme>;<png>`, and with
 /// `RUIN_CODE_FIND=<text>` what's found and the find box. `RUIN_CODE_STYLE` is the editor's `style`, and `RUIN_CODE_FOLD` has the
-/// numbers of lines to fold, with commas between them. `RUIN_CODE_SUGGEST` is what's typed for a list of suggestions.
+/// numbers of lines to fold, with commas between them. `RUIN_CODE_SUGGEST` is what's typed for a list of suggestions,
+/// and `RUIN_CODE_SCROLL` how far down it's scrolled.
 #[test]
 fn draws_a_picture_when_asked() {
     let Ok(wanted) = std::env::var("RUIN_CODE_PICTURE") else {
@@ -77,6 +79,12 @@ fn draws_a_picture_when_asked() {
         key(&mut d, "c", " ");
         d.update(viewport());
     }
+    if let Ok(y) = std::env::var("RUIN_CODE_SCROLL") {
+        let all: Vec<NodeId> = d.tree.descendants(n).collect();
+        let scroll = all.into_iter().find(|&c| d.tag_name(c) == Some("ruin-code-scroll"));
+        d.scroll_set(scroll.unwrap(), (0.0, y.parse().unwrap()));
+        d.update(viewport());
+    }
     // The pointer is on the numbers, which shows the arrows.
     moved(&mut d, (20.0, 100.0));
     d.update(viewport());
@@ -98,6 +106,14 @@ const THEME: &str = r##"{"name": "Night", "type": "dark", "colors": {"editor.bac
     "tokenColors": [{"scope": "comment", "settings": {"foreground": "#00ff00", "fontStyle": "italic"}},
     {"scope": "keyword", "settings": {"foreground": "#ff0000", "fontStyle": "bold"}}]}"##;
 
+fn extensions() -> Extensions {
+    let mut extensions = Extensions::new();
+    extensions.add_grammar("c", GRAMMAR).unwrap();
+    extensions.add_rules("c", RULES).unwrap();
+    extensions.add_theme(Theme::new(THEME, Base::Dark, |_| None).unwrap());
+    extensions
+}
+
 /// A page with an editor that has `text` in it, drawn once, with the focus in it.
 fn page(attributes: &str, text: &str) -> (Document, NodeId) {
     let mut d = Document::from_html(
@@ -107,11 +123,7 @@ fn page(attributes: &str, text: &str) -> (Document, NodeId) {
              <body><code-editor id=code language=c {attributes}></code-editor><input id=next></body></html>"
         ),
     );
-    let mut extensions = Extensions::new();
-    extensions.add_grammar("c", GRAMMAR).unwrap();
-    extensions.add_rules("c", RULES).unwrap();
-    extensions.add_theme(Theme::new(THEME, Base::Dark, |_| None).unwrap());
-    d.set_code_extensions(extensions);
+    d.set_code_extensions(extensions());
     d.set_platform(Some(Platform::Windows));
     let n = d.element_by_id("code").unwrap();
     d.code_editor_mut(n).unwrap().set_text(text);

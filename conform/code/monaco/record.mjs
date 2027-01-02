@@ -2,7 +2,9 @@
 // Presses random keys in Monaco, VS Code's editor, and writes down the text and the cursors after each: what
 // `ruin::code::Editor`'s are compared with.
 //
-//   node conform/code/monaco/record.mjs <monaco-editor's package> <out.json> [--cases 400] [--steps 25] [--seed 1]
+//   node conform/code/monaco/record.mjs <monaco-editor's package> <out.json> [--cases 400] [--steps 25] [--seed 1] [--what view]
+//
+// With `--what view` it scrolls and folds instead, and writes down what's on screen: see view.js.
 //
 // The package is the one on npm, unpacked. Needs Chrome (CHROME names it, if it's not in the usual place).
 import { spawn } from "node:child_process";
@@ -18,7 +20,7 @@ const option = (name, fallback) => {
   const i = args.indexOf(name);
   return i < 0 ? fallback : args.splice(i, 2)[1];
 };
-const query = new URLSearchParams({ cases: option("--cases", "400"), steps: option("--steps", "25"), seed: option("--seed", "1") });
+const query = new URLSearchParams({ cases: option("--cases", "400"), steps: option("--steps", "25"), seed: option("--seed", "1"), what: option("--what", "keys") });
 const secs = Number(option("--secs", "60"));
 const [monaco, out] = args.map((a) => path.resolve(a));
 if (!out) throw new Error("usage: record.mjs <monaco-editor's package> <out.json>");

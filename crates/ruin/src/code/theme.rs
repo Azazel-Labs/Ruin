@@ -168,6 +168,9 @@ impl Base {
             "editor.snippetFinalTabstopHighlightBorder" => ["#525252", "#0a326480", "#525252", "#292929"],
             "editorWidget.background" => ["#252526", "#f3f3f3", "#0c141f", "#ffffff"],
             "editorWidget.foreground" | "input.foreground" => ["#cccccc", "#616161", "#ffffff", "#292929"],
+            "editorStickyScrollHover.background" => ["#2a2d2e", "#f0f0f0", "", "#0f4a851a"],
+            "editorStickyScroll.border" => ["", "", "#6fc3df", "#0f4a85"],
+            "scrollbar.shadow" => ["#000000", "#dddddd", "", ""],
             "widget.border" | "input.border" => ["", "", "#6fc3df", "#0f4a85"],
             "widget.shadow" => ["#0000005c", "#00000029", "", ""],
             "input.background" => ["#3c3c3c", "#ffffff", "#000000", "#ffffff"],
@@ -288,7 +291,10 @@ impl Theme {
         let own = || self.colors.get(name).copied();
         match name {
             // Where these aren't given they're others that may be.
-            "editorGutter.background" => own().or_else(|| self.color("editor.background")),
+            "editorGutter.background" | "editorStickyScroll.background" | "editorStickyScrollGutter.background" => {
+                own().or_else(|| self.color("editor.background"))
+            }
+            "editorStickyScroll.shadow" => own().or_else(|| self.color("scrollbar.shadow")),
             "editor.inactiveSelectionBackground" => {
                 own().or_else(|| self.selection(if self.base == Base::DarkContrast { 0.7 } else { 0.5 }))
             }
