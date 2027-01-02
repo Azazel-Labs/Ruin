@@ -46,6 +46,43 @@ fn absolute_inline_boxes_are_laid_out() {
     assert_eq!(p.by_id("b").rect, Rect::new(3.0, e.y + 2.0, 5.0, 6.0));
 }
 
+#[test]
+fn absolute_inline_boxes_follow_text_alignment_and_preceding_floats() {
+    for direction in ["ltr", "rtl"] {
+        for (float, start) in [("left", 40.0), ("right", 0.0)] {
+            for (align, offset) in [("left", 0.0), ("center", 30.0), ("right", 60.0)] {
+                let css = format!(
+                    "body {{ margin: 0 }} #container {{ position: relative; width: 100px; padding: 5px;
+                     text-align: {align}; direction: {direction} }}
+                     #lead {{ height: 20px }} #float {{ float: {float}; width: 40px; height: 30px }}
+                     #abs {{ display: inline; position: absolute; width: 10px; height: 12px; text-align: left }}"
+                );
+                let p = page(
+                    "<div id='container'><div id='lead'></div><div id='float'></div><div id='abs'></div></div>",
+                    &css,
+                    fixed(300.0, 200.0),
+                );
+                let x = start + offset + 5.0 - if direction == "rtl" { 10.0 } else { 0.0 };
+                assert_eq!(p.by_id("abs").rect, Rect::new(x, 25.0, 10.0, 12.0), "{css}");
+            }
+        }
+    }
+}
+
+#[test]
+fn absolute_inline_boxes_keep_their_line_before_later_floats() {
+    let p = page(
+        "<div id='container'><span id='before'></span><div id='float'></div><span id='after'></span><div id='block'></div></div>",
+        "body { margin: 0 } #container { position: relative; width: 100px; text-align: center }
+         #float { float: left; width: 40px; height: 50px }
+         span, #block { position: absolute; width: 10px; height: 10px }",
+        fixed(300.0, 200.0),
+    );
+    assert_eq!(p.by_id("before").rect.x, 50.0);
+    assert_eq!(p.by_id("after").rect.x, 70.0);
+    assert_eq!(p.by_id("block").rect.x, 0.0);
+}
+
 /// An absolute box is placed against its nearest positioned ancestor, not its parent, and read out under it,
 /// so a static box between them that clips doesn't clip it.
 #[test]

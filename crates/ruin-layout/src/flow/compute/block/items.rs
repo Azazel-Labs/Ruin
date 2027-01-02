@@ -109,6 +109,17 @@ pub(crate) fn generate_item_list(
                 scrollbar_size: child_style.scrollbar_gutter().sum_axes(),
                 position,
                 top_layer: contain.intersects(Contain::TOP_LAYER),
+                inline_static: contain.contains(Contain::INLINE_STATIC).then(|| {
+                    let parent = tree.get_block_container_style(node);
+                    let line = parent.contain();
+                    if line.contains(Contain::LINE_CENTER) {
+                        AxisStaticEdge::Center
+                    } else if line.contains(Contain::LINE_END) != parent.direction().is_rtl() {
+                        AxisStaticEdge::End
+                    } else {
+                        AxisStaticEdge::Start
+                    }
+                }),
                 direction: child_style.direction(),
                 align_self: child_style.align_self(),
                 justify_self: child_style.justify_self(),

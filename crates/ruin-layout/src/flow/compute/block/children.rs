@@ -102,14 +102,13 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
             break;
         }
         if item.position.is_out_of_flow() {
-            let x = match direction {
-                Direction::Ltr => resolved_content_box_inset.left,
-                Direction::Rtl => container_outer_width - resolved_content_box_inset.right,
-            };
-            item.static_position = Point {
-                x,
-                y: y_offset_for_absolute,
-            }
+            item.static_position = item.hypothetical_position(
+                block_ctx,
+                y_offset_for_absolute,
+                resolved_content_box_inset,
+                container_outer_width,
+                direction,
+            );
         } else {
             // What comes after a clamp takes no part in the layout.
             if clamps {
@@ -827,5 +826,58 @@ fn clamp_ends<Tree: LayoutBlockContainer>(tree: &Tree, item: &BlockItem, inputs:
         height,
         least: item.min_size.height,
         most: item.max_size.height,
+    }
+}
+
+impl BlockItem {
+    /// An inline out-of-flow box where there is no text has a zero-width
+    /// hypothetical insertion point in the line left by preceding floats.
+    /// Ask here, before later floats can change that line's edges.
+    fn hypothetical_position(
+        &self,
+        context: &BlockContext<'_>,
+        y: f32,
+        inset: Rect<f32>,
+        width: f32,
+        direction: Direction,
+    ) -> Point<f32> {
+        let Some(edge) = self.inline_static else {
+            return Point {
+                x: if direction.is_rtl() {
+                    width - inset.right
+                } else {
+                    inset.left
+                },
+                y,
+            };
+        };
+        let (left, right) = if context.has_active_floats(y) {
+            let line = context.find_content_slot(y, 0.0, Clear::None, None);
+            (line.x.max(inset.left), (line.x + line.width).min(width - inset.right))
+        } else {
+            (inset.left, width - inset.right)
+        };
+        let x = match edge {
+            AxisStaticEdge::Start => left,
+            AxisStaticEdge::Center => (left + right) * 0.5,
+            AxisStaticEdge::End => right,
+        };
+        Point { x, y }
+    }
+
+    /// Inline boxes start at their insertion point. Block-level boxes use
+    /// the entire content box for self-alignment.
+    pub(super) fn static_inline_area(&self, width: f32, inset: Rect<f32>) -> Line<f32> {
+        if self.inline_static.is_some() {
+            Line {
+                start: self.static_position.x,
+                end: self.static_position.x,
+            }
+        } else {
+            Line {
+                start: inset.left,
+                end: width - inset.right,
+            }
+        }
     }
 }

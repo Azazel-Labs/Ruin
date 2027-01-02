@@ -528,7 +528,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   parent's maximum and the nearest scroll container's size limits. Inline images in vertical lines with `text-orientation: mixed` or `upright`
   align the center of their margin box with the text's central baseline),
   `position: static | relative | absolute | fixed` (an absolute box against its nearest positioned ancestor, a fixed
-  one against the viewport, unless a transform holds it) with `z-index` and stacking contexts, anchor positioning
+  one against the viewport, unless a transform holds it) with `z-index` and stacking contexts. With both horizontal
+  insets automatic, an absolutely positioned inline box can start beside a float at the line's text alignment.
+  Ruin also supports anchor positioning
   (`anchor-name`, `position-anchor` and `anchor-scope`; `anchor()` and `anchor-size()` in a positioned box's
   insets, sizes and margins, also inside `calc()`; `position-area`, which makes a cell around the anchor its
   containing block; `anchor-center` in `justify-self` and `align-self`; and `position-try-fallbacks`,

@@ -345,6 +345,12 @@ impl Contain {
     pub const SHARES_THROUGH: Contain = Contain(1 << 9);
     /// Nor this: the box is a picture or a drawing of its own (a replaced element), so floats are beside it.
     pub const REPLACED: Contain = Contain(1 << 10);
+    /// An out-of-flow box whose original outside display was inline.
+    pub(crate) const INLINE_STATIC: Contain = Contain(1 << 11);
+    /// A hypothetical empty inline line centers its zero-width insertion point.
+    pub(crate) const LINE_CENTER: Contain = Contain(1 << 12);
+    /// A hypothetical empty inline line aligns its insertion point at inline-end.
+    pub(crate) const LINE_END: Contain = Contain(1 << 13);
     /// The containment implied by `contain: content` (`layout paint`, ignoring style containment)
     pub const CONTENT: Contain = Contain(Contain::LAYOUT.0 | Contain::PAINT.0);
 

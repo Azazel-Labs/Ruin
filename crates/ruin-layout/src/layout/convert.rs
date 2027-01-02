@@ -772,6 +772,23 @@ pub(crate) fn style_to_flow(
             if s.clamped_to().is_some() {
                 c |= crate::flow::Contain::FLOATS_OUT;
             }
+            if s.position.out_of_flow() && (s.display.is_inline() || s.display.is_inline_box()) {
+                c |= crate::flow::Contain::INLINE_STATIC;
+            }
+            // Text alignment also positions an inline static position where
+            // no text was built, independently of legacy block alignment.
+            use crate::style::computed::TextAlign as Align;
+            match s.text_align {
+                Align::Center | Align::LegacyCenter => c |= crate::flow::Contain::LINE_CENTER,
+                Align::End => c |= crate::flow::Contain::LINE_END,
+                Align::Left | Align::LegacyLeft if s.used_direction() == TextDirection::Rtl => {
+                    c |= crate::flow::Contain::LINE_END
+                }
+                Align::Right | Align::LegacyRight if s.used_direction() == TextDirection::Ltr => {
+                    c |= crate::flow::Contain::LINE_END
+                }
+                _ => (),
+            }
             if s.overlay.is_on() {
                 c |= crate::flow::Contain::TOP_LAYER;
             }

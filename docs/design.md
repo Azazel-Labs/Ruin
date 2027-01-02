@@ -3424,6 +3424,8 @@ differences, not a claim of complete browser compatibility. The
 - **Inline spacing:** start/end margin, border and padding consume line space, but percentage inline edges have
   no resolved basis. In an element at the top or bottom of its line, each run is put there by itself: CSS puts the
   element there with all that's in it.
+  An absolutely positioned inline box with no preceding text uses the insertion point on the hypothetical line
+  beside earlier floats, with the block's text alignment and direction. The box takes no space on that line.
   `display: inline` is not a general browser inline formatting implementation for arbitrary element kinds. An
   absolutely positioned box whose containing block is an inline element (one with `position: relative`, say) is placed
   in the box its text takes, from its first line's part to its last's, as tall as its font and out to its padding, without

@@ -12,7 +12,7 @@ use crate::flow::style::{
 };
 use crate::flow::style_helpers::TaffyMaxContent;
 use crate::flow::tree::{
-    AxisStaticPosition, LayoutPartialTree, LayoutPartialTreeExt, NodeId, OofCandidate, OofCandidates,
+    AxisStaticEdge, AxisStaticPosition, LayoutPartialTree, LayoutPartialTreeExt, NodeId, OofCandidate, OofCandidates,
     OofPositioningArea,
 };
 use crate::flow::tree::{Baselines, CollapsibleMarginSet, Layout, LayoutInput, LayoutOutput, RunMode, SizingMode};
@@ -436,6 +436,8 @@ struct BlockItem {
     /// The computed "static position" of this item. The static position is the position
     /// taking into account padding, border, margins, and scrollbar_gutters but not inset
     static_position: Point<f32>,
+    /// For inline-level out-of-flow boxes, which part of the line holds their insertion point.
+    inline_static: Option<AxisStaticEdge>,
     /// Whether margins can be collapsed through this item
     can_be_collapsed_through: bool,
 
@@ -971,10 +973,7 @@ fn compute_inner(
             // child's hypothetical position in the block axis. The child's self-alignment
             // properties determine how it is aligned within that rectangle.
             // <https://www.w3.org/TR/css-position-3/#staticpos-rect>
-            let inline_area = Line {
-                start: resolved_content_box_inset.left,
-                end: container_outer_width - resolved_content_box_inset.right,
-            };
+            let inline_area = item.static_inline_area(container_outer_width, resolved_content_box_inset);
             let block_area = Line {
                 start: item.static_position.y,
                 end: item.static_position.y,
