@@ -1484,6 +1484,13 @@ let clicked = doc.hit_test(x, y).and_then(|n| list.item_at(&doc, n));
 [`servers_demo.rs`](../examples/rust/servers_demo.rs) is a whole one: a server browser of 250,000 rows, filtered
 and sorted from a search field, region buttons and headings, with bars placed by `set_translate`.
 
+For paged data, `list.window(&doc)` gives the range to request before `sync`, including the extra row.
+After an accepted reply call `refresh_item` on the affected rows. The
+[grouped file browser](../crates/ruin/examples/document/grouped_files.rs) uses `Groups::header` for
+direct jumps and `Children::request_groups` to fetch only the chunks intersecting that range.
+Run `cargo run -p ruin --example grouped_files` to check scroll jumps and out-of-order replies, or
+add `--features window` to scroll the directory yourself.
+
 #### Long pages
 
 A long page whose sections aren't alike (a chat, a document, a feed of posts) can keep all its elements and still lay
