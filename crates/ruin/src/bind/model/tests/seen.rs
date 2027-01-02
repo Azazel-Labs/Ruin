@@ -249,3 +249,27 @@ fn what_is_written_as_json_changes_with_any_part_of_it() {
     binds.flush(&mut doc);
     assert_eq!(times(&doc, "crate"), 3, "{}", text(&doc));
 }
+
+/// Each loop looks for what's shown in it. That took the square of how many things there are.
+#[test]
+fn many_fields_in_loops_in_each_other_are_found_once() {
+    let fields: String = (0..8000).map(|i| format!("{{{{r.a{i} ?? ''}}}}")).collect();
+    let open = |i: usize| format!("{{{{for q{i} in one}}}}");
+    let html = format!(
+        "<p id='p'>{{{{for r in rows}}}}{}{fields}{}{{{{/for}}}}</p>",
+        (0..40).map(open).collect::<String>(),
+        "{{/for}}".repeat(40)
+    );
+    let mut rows = None;
+    let (mut doc, mut binds, _model) = opened(&html, |b, m| {
+        let list = b.var(Data::List(vec![Data::map([("a7999", 1.into())])]));
+        m.data("rows", &list).data("one", &b.var(Data::List(vec![1.into()])));
+        rows = Some(list);
+    });
+    let text = |doc: &Document| doc.text_content(doc.element_by_id("p").unwrap());
+    binds.flush(&mut doc);
+    assert_eq!(text(&doc), "1");
+    rows.unwrap().set(Data::List(vec![Data::map([("a7999", 2.into())])]));
+    binds.flush(&mut doc);
+    assert_eq!(text(&doc), "2");
+}

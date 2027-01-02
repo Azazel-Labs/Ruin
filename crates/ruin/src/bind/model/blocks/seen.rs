@@ -13,14 +13,22 @@ pub(super) struct Watch {
     moves: bool,
 }
 
-#[derive(PartialEq)]
+/// What looks through a part's markup for it.
+#[derive(Default)]
+struct Search {
+    /// Each with its place, as a part can show the same thing, or many things, many times.
+    items: HashMap<Watched, usize>,
+    moves: bool,
+}
+
+#[derive(PartialEq, Eq, Hash)]
 struct Watched {
     /// How many loops out from the part its record is.
     depth: usize,
     what: What,
 }
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Eq, Hash)]
 enum What {
     Index,
     Shown(Option<Box<str>>, bool),
@@ -80,29 +88,29 @@ impl Control {
 impl Watch {
     /// For a row of `repeat`.
     pub fn row(repeat: &Repeat) -> Watch {
-        let mut w = Watch::new();
-        w.parts(&repeat.body, 0);
-        w
+        Search::of(|s| s.parts(&repeat.body, 0))
     }
 
     /// For all of `repeat`.
     pub fn rows(repeat: &Repeat) -> Watch {
-        let mut w = Watch::new();
-        w.repeat(repeat, 0);
-        w
+        Search::of(|s| s.repeat(repeat, 0))
     }
 
     /// For what's in an element, and its attributes.
     pub fn inside(spec: &Blueprint) -> Watch {
-        let mut w = Watch::new();
-        w.node(spec, 0);
-        w
+        Search::of(|s| s.node(spec, 0))
     }
+}
 
-    fn new() -> Watch {
+impl Search {
+    fn of(look: impl FnOnce(&mut Search)) -> Watch {
+        let mut search = Search::default();
+        look(&mut search);
+        let mut items: Vec<_> = search.items.into_iter().collect();
+        items.sort_unstable_by_key(|i| i.1);
         Watch {
-            items: Vec::new(),
-            moves: false,
+            items: items.into_iter().map(|i| i.0).collect(),
+            moves: search.moves,
         }
     }
 
@@ -168,15 +176,15 @@ impl Watch {
                     (_, true) => What::Whole(field),
                     _ => What::Shown(field, name.required_field.get()),
                 };
-                let watched = Watched { depth, what };
-                if !self.items.contains(&watched) {
-                    self.items.push(watched);
-                }
+                let place = self.items.len();
+                self.items.entry(Watched { depth, what }).or_insert(place);
             }
             _ => {}
         });
     }
+}
 
+impl Watch {
     /// Whether what `seen` was made of is all as it was. If so, whoever is reading now reads it too.
     pub fn is_as(&self, seen: Option<&Seen>, doc: &Document, env: &Env<'_>) -> bool {
         let Some(seen) = seen else { return false };
