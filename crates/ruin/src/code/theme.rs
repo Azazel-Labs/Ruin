@@ -181,6 +181,21 @@ impl Base {
             "disabledForeground" => ["#cccccc80", "#61616180", "#a5a5a5", "#7f7f7f"],
             "errorForeground" => ["#f48771", "#a1260d", "#f48771", "#b5200d"],
             "icon.foreground" => ["#c5c5c5", "#424242", "#ffffff", "#292929"],
+            "foreground" => ["#cccccc", "#616161", "#ffffff", "#292929"],
+            "list.activeSelectionBackground" => ["#04395e", "#0060c0", "", ""],
+            "list.activeSelectionForeground" => ["#ffffff", "#ffffff", "", ""],
+            "list.highlightForeground" => ["#2aaaff", "#0066bf", "#f38518", "#006bbd"],
+            "editorSuggestWidget.focusOutline" => ["", "", "#f38518", "#006bbd"],
+            "symbolIcon.classForeground" | "symbolIcon.enumeratorForeground" | "symbolIcon.eventForeground" => {
+                ["#ee9d28", "#d67e00", "#ee9d28", "#d67e00"]
+            }
+            "symbolIcon.constructorForeground" | "symbolIcon.functionForeground" | "symbolIcon.methodForeground" => {
+                ["#b180d7", "#652d90", "#b180d7", "#652d90"]
+            }
+            "symbolIcon.enumeratorMemberForeground"
+            | "symbolIcon.fieldForeground"
+            | "symbolIcon.interfaceForeground"
+            | "symbolIcon.variableForeground" => ["#75beff", "#007acc", "#75beff", "#007acc"],
             _ => return None,
         };
         read_color(all[self as usize])
@@ -287,7 +302,54 @@ impl Theme {
                 Base::Dark | Base::Light => Some([0x80, 0x80, 0x80, 0xff]),
                 Base::DarkContrast | Base::LightContrast => self.color("editor.foreground"),
             }),
-            _ => own().or_else(|| self.base.color(name)),
+            _ => own()
+                .or_else(|| self.base.color(name))
+                .or_else(|| self.list_color(name)),
+        }
+    }
+
+    /// A color of the list of suggestions that the theme doesn't give, and VS Code takes from another.
+    fn list_color(&self, name: &str) -> Option<[u8; 4]> {
+        let contrast = matches!(self.base, Base::DarkContrast | Base::LightContrast);
+        let first = |names: &[&str]| names.iter().find_map(|name| self.color(name));
+        match name {
+            "editorWidget.border" if contrast => self.color("widget.border"),
+            "editorWidget.border" => {
+                let [r, g, b, a] = self.color("editorWidget.foreground")?;
+                Some([r, g, b, (f32::from(a) * 0.2).round() as u8])
+            }
+            "editorSuggestWidget.background" => self.color("editorWidget.background"),
+            "editorSuggestWidget.border" => self.color("editorWidget.border"),
+            "editorSuggestWidget.foreground" => self.color("editor.foreground"),
+            "editorSuggestWidget.highlightForeground" => self.color("list.highlightForeground"),
+            "editorSuggestWidget.selectedBackground" if contrast => self.color("editorSuggestWidget.foreground"),
+            "editorSuggestWidget.selectedBackground" => {
+                first(&["quickInputList.focusBackground", "list.activeSelectionBackground"])
+            }
+            "editorSuggestWidget.selectedForeground" | "editorSuggestWidget.selectedIconForeground" if contrast => {
+                self.color("editorSuggestWidget.background")
+            }
+            "editorSuggestWidget.selectedForeground" => {
+                first(&["quickInputList.focusForeground", "list.activeSelectionForeground"])
+            }
+            "editorSuggestWidget.selectedIconForeground" => first(&[
+                "quickInputList.focusIconForeground",
+                "list.activeSelectionIconForeground",
+                "editorSuggestWidget.selectedForeground",
+            ]),
+            "editorSuggestWidget.focusHighlightForeground" => match self.base {
+                _ if self.colors.contains_key("list.focusHighlightForeground") => {
+                    self.color("list.focusHighlightForeground")
+                }
+                Base::DarkContrast | Base::LightContrast => self.color("editorSuggestWidget.selectedForeground"),
+                // On VS Code's own blue the usual color couldn't be read.
+                Base::Light if !self.colors.contains_key("list.activeSelectionBackground") => {
+                    Some([0xbb, 0xe7, 0xff, 0xff])
+                }
+                Base::Dark | Base::Light => self.color("editorSuggestWidget.highlightForeground"),
+            },
+            _ if name.starts_with("symbolIcon.") => self.color("foreground"),
+            _ => None,
         }
     }
 

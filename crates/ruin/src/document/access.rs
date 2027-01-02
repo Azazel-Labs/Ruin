@@ -694,10 +694,16 @@ impl Document {
             self.access_children(walk, node, at, tree, &mut children);
             tree.nodes[at].children = children;
         }
-        // What's in a code editor is its text, so its find box comes after it.
+        // What's in a code editor is its text, so its find box comes after it, and what it suggests.
         #[cfg(feature = "code-editor")]
         if let Some(find_box) = self.open_find_box(node) {
             self.access_node(walk, find_box, parent, tree, out);
+        }
+        #[cfg(feature = "code-editor")]
+        if let Some((list, details)) = self.open_list_box(node) {
+            for part in [list].into_iter().chain(details) {
+                self.access_node(walk, part, parent, tree, out);
+            }
         }
     }
 
@@ -949,6 +955,10 @@ impl Document {
             .first()
             .copied()
             .or_else(|| self.active_option(node));
+        #[cfg(feature = "code-editor")]
+        if n.active_descendant.is_none() {
+            n.active_descendant = self.chosen_suggestion_row(node);
+        }
 
         let drawn = self.option_drawn(node).unwrap_or(node);
         n.bounds = self.seen_rect(drawn, || self.around(drawn));

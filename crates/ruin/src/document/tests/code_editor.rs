@@ -3,6 +3,7 @@
 mod finder;
 mod folding;
 mod reader;
+mod suggestions;
 mod ways;
 
 use super::*;
@@ -10,7 +11,7 @@ use crate::document::focus::{FocusFrom, User};
 
 /// A look at it, for a person: `RUIN_CODE_PICTURE=<folder of extensions>;<file>;<theme>;<png>`, and with
 /// `RUIN_CODE_FIND=<text>` what's found and the find box. `RUIN_CODE_STYLE` is the editor's `style`, and `RUIN_CODE_FOLD` has the
-/// numbers of lines to fold, with commas between them.
+/// numbers of lines to fold, with commas between them. `RUIN_CODE_SUGGEST` is what's typed for a list of suggestions.
 #[test]
 fn draws_a_picture_when_asked() {
     let Ok(wanted) = std::env::var("RUIN_CODE_PICTURE") else {
@@ -66,6 +67,14 @@ fn draws_a_picture_when_asked() {
         d.input(User::FIRST, Input::Text(&find));
         d.update(viewport());
         key(&mut d, "", "Enter");
+        d.update(viewport());
+    }
+    if let Ok(typed) = std::env::var("RUIN_CODE_SUGGEST") {
+        suggestions::offer(&mut d, n, &typed);
+        for _ in 0..3 {
+            key(&mut d, "", "ArrowDown");
+        }
+        key(&mut d, "c", " ");
         d.update(viewport());
     }
     // The pointer is on the numbers, which shows the arrows.

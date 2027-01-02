@@ -401,7 +401,16 @@ impl Document {
             | C::ToggleFindRegex
             | C::ToggleFindInSelection
             | C::TogglePreserveCase
-            | C::SelectAllMatches => was,
+            | C::SelectAllMatches
+            | C::TriggerSuggest
+            | C::HideSuggestions
+            | C::ToggleSuggestionDetails
+            | C::SelectNextSuggestion
+            | C::SelectPreviousSuggestion
+            | C::SelectNextPageSuggestion
+            | C::SelectPreviousPageSuggestion
+            | C::SelectFirstSuggestion
+            | C::SelectLastSuggestion => was,
             C::NextMatchFind
             | C::PreviousMatchFind
             | C::NextSelectionMatchFind

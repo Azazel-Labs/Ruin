@@ -1068,7 +1068,10 @@ impl Document {
                 return self.press_key(user, action);
             }
             #[cfg(feature = "code-editor")]
-            if let Some(out) = self.press_find_button(user, n) {
+            if let Some(out) = self
+                .press_find_button(user, n)
+                .or_else(|| self.press_suggestion(user, n))
+            {
                 return out;
             }
             if let Some(out) = self.activate_touch_tool(user, n) {

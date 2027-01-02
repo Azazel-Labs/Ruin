@@ -370,6 +370,11 @@ impl Editor {
         self.snippet.as_ref().map_or((false, false), of)
     }
 
+    /// Whether the place that's gone to is one of a few words, which are listed.
+    pub(crate) fn is_in_snippet_choice(&self) -> bool {
+        self.snippet_choice().is_some()
+    }
+
     /// What can be picked from in the place that's gone to.
     pub(super) fn snippet_choice(&self) -> Option<Choice<'_>> {
         let session = self.snippet.as_ref()?;

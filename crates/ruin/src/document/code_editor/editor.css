@@ -219,3 +219,83 @@ ruin-code-button[aria-disabled] { cursor: default; background-color: transparent
 @container (max-width: 240px) {
     ruin-code-find-buttons > :last-child, ruin-code-find-buttons > :first-child { display: none }
 }
+
+/* The list of suggestions, and what's known about the chosen one. They may go past the editor's edges. */
+ruin-code-suggestions, ruin-code-details {
+    display: none;
+    position: fixed;
+    left: 0;
+    top: 0;
+    overlay: auto;
+    z-index: 2;
+    box-sizing: border-box;
+    cursor: default;
+    color: var(--vscode-editorSuggestWidget-foreground, light-dark(#333333, #bbbbbb));
+    background-color: var(--vscode-editorSuggestWidget-background, light-dark(#f3f3f3, #252526));
+    border: 1px solid var(--vscode-editorSuggestWidget-border, light-dark(#61616133, #cccccc33));
+    border-radius: 6px;
+    box-shadow: 0 2px 8px var(--vscode-widget-shadow, light-dark(#00000029, #0000005c));
+}
+ruin-code-suggestions { width: 430px; overflow: hidden }
+ruin-code-suggestions.on { display: block }
+:is(ruin-code-suggestions, ruin-code-details).away { visibility: hidden }
+ruin-code-suggested { display: block; height: 100%; overflow-y: auto; overscroll-behavior: contain }
+ruin-code-suggested-space { display: block; position: relative }
+ruin-code-suggest-message { display: none; padding-left: 22px; white-space: pre }
+ruin-code-suggestions.says ruin-code-suggested { display: none }
+ruin-code-suggestions.says ruin-code-suggest-message { display: block }
+ruin-code-suggestion {
+    display: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1lh;
+    box-sizing: border-box;
+    align-items: center;
+    padding: 0 10px 0 2px;
+    white-space: pre;
+    cursor: pointer;
+}
+ruin-code-suggestion.used { display: flex }
+ruin-code-suggestion.on {
+    color: var(--vscode-editorSuggestWidget-selectedForeground, #ffffff);
+    background-color: var(--vscode-editorSuggestWidget-selectedBackground, light-dark(#0060c0, #04395e));
+    outline: 1px solid var(--vscode-editorSuggestWidget-focusOutline, transparent);
+    outline-offset: -1px;
+}
+ruin-code-suggestion-icon { display: block; flex: none; width: 16px; height: 16px; margin-right: 4px; color: var(--ruin-code-kind) }
+ruin-code-suggestion-icon svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.2 }
+ruin-code-suggestion.on ruin-code-suggestion-icon { color: var(--vscode-editorSuggestWidget-selectedIconForeground, #ffffff) }
+ruin-code-suggestion-icon.swatch { width: 10px; height: 10px; margin: 0 7px 0 3px; box-sizing: border-box; border: 1px solid currentColor }
+ruin-code-suggestion-icon.swatch svg { display: none }
+ruin-code-suggestion-label { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+ruin-code-typed { font-weight: bold; color: var(--vscode-editorSuggestWidget-highlightForeground, light-dark(#0066bf, #2aaaff)) }
+ruin-code-suggestion.on ruin-code-typed { color: var(--vscode-editorSuggestWidget-focusHighlightForeground, light-dark(#bbe7ff, #2aaaff)) }
+ruin-code-suggestion.old ruin-code-suggestion-label { opacity: 0.66; text-decoration: line-through }
+ruin-code-suggestion-more { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 85%; opacity: 0.6 }
+ruin-code-suggestion-side {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 70%;
+    margin-left: auto;
+    padding-left: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 85%;
+    opacity: 0.7;
+}
+ruin-code-suggestion-side.quiet { display: none }
+ruin-code-suggestions:not(.open) ruin-code-suggestion.on ruin-code-suggestion-side.quiet { display: block }
+ruin-code-suggestion ruin-code-button { display: none; flex: none; width: 18px; height: 18px; margin-right: -8px; color: inherit }
+ruin-code-suggestion.on:hover ruin-code-button.on { display: flex }
+ruin-code-details { width: 330px; overflow-y: auto; overscroll-behavior: contain }
+ruin-code-details.on { display: block }
+ruin-code-details > ruin-code-button { position: absolute; top: 1px; right: 1px }
+ruin-code-details-type, ruin-code-details-text { display: none; overflow-wrap: anywhere; white-space: pre-wrap }
+ruin-code-details-type { padding: 4px 26px 4px 5px; opacity: 0.7 }
+ruin-code-details-type.keeps { overflow-wrap: normal; white-space: pre }
+ruin-code-details-text { padding: 4px 26px 4px 5px; font: 13px/19px system-ui, sans-serif }
+ruin-code-details-type.on + ruin-code-details-text { padding-right: 5px }
+:is(ruin-code-details-type, ruin-code-details-text).on { display: block }

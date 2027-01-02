@@ -135,7 +135,8 @@ pub(super) fn bindings(system: usize) -> Vec<Binding> {
         let when = WHEN.iter().find(|w| w.0 == command).map_or("", |w| w.1);
         (command, when, every, own)
     });
-    for (command, when, every, own) in usual.chain(SNIPPET.iter().copied()).chain(FIND.iter().copied()) {
+    let over = SNIPPET.iter().chain(FIND).chain(SUGGEST).copied();
+    for (command, when, every, own) in usual.chain(over) {
         for keys in [every, own[system]].into_iter().flat_map(|keys| keys.split(" or ")) {
             // A test has read each of them on each system, so none is left out.
             if let (Some(act), Ok(keys)) = (act(command), read_keys(&keys.replace("mod", held))) {
@@ -191,12 +192,34 @@ const FIND: &[FindKeys] = &[
     ("editor.action.selectAllMatches", SHOWN, "alt+enter", NONE),
 ];
 
+const LISTED: &str = "editorTextFocus && suggestWidgetVisible && suggestWidgetHasFocusedSuggestion";
+const SEVERAL: &str = "editorTextFocus && suggestWidgetVisible && suggestWidgetMultipleSuggestions";
+
+/// The keys of the list of suggestions, which come before all the others while it's open.
+#[rustfmt::skip]
+const SUGGEST: &[FindKeys] = &[
+    ("editor.action.triggerSuggest", IN_TEXT, "mod+i", ["ctrl+space", "ctrl+space", "ctrl+space or alt+escape"]),
+    ("toggleSuggestionDetails", LISTED, "mod+i", ["ctrl+space", "ctrl+space", "ctrl+space"]),
+    ("acceptSelectedSuggestion", LISTED, "tab", NONE),
+    ("acceptSelectedSuggestion", "editorTextFocus && suggestWidgetVisible && suggestWidgetHasFocusedSuggestion && \
+        acceptSuggestionOnEnter && suggestionMakesTextEdit", "enter", NONE),
+    ("acceptAlternativeSelectedSuggestion", LISTED, "shift+enter or shift+tab", NONE),
+    ("hideSuggestWidget", "editorTextFocus && suggestWidgetVisible", "escape or shift+escape", NONE),
+    ("selectNextSuggestion", SEVERAL, "down or mod+down", ["", "", "ctrl+n"]),
+    ("selectPrevSuggestion", SEVERAL, "up or mod+up", ["", "", "ctrl+p"]),
+    ("selectNextPageSuggestion", SEVERAL, "pagedown or mod+pagedown", NONE),
+    ("selectPrevPageSuggestion", SEVERAL, "pageup or mod+pageup", NONE),
+    // The words that a snippet's place is one of are a list too.
+    ("jumpToPrevSnippetPlaceholder", "editorTextFocus && hasPrevTabstop && inSnippetChoice", "shift+tab", NONE),
+];
+
 /// Each key as it's written, for the test that reads them all.
 #[cfg(test)]
 pub(super) fn written() -> impl Iterator<Item = (&'static str, &'static str)> {
     let find = FIND
         .iter()
         .chain(SNIPPET)
+        .chain(SUGGEST)
         .map(|&(command, _, every, own)| (command, every, own));
     KEYS.iter().copied().chain(find).flat_map(|(command, every, own)| {
         let all = [every, own[0], own[1], own[2]];

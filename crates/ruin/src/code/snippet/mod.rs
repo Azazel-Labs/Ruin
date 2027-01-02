@@ -73,13 +73,6 @@ pub(super) struct Spot {
 pub(super) type Values<'a> = dyn FnMut(&str, Option<&str>) -> Option<String> + 'a;
 
 impl Snippet {
-    /// Text that's put in as it is.
-    pub(super) fn plain(text: &str) -> Snippet {
-        Snippet {
-            nodes: vec![Node::Text(text.to_owned())],
-        }
-    }
-
     pub(super) fn read(source: &str) -> Snippet {
         parse::read(source)
     }

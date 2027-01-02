@@ -16,6 +16,7 @@ mod input;
 mod marks;
 mod rows;
 mod spoken;
+mod suggestions;
 mod theme;
 
 /// The element's name.
@@ -62,6 +63,7 @@ struct View {
     doing: input::Doing,
     /// Once it was open.
     find_box: Option<finder::FindBox>,
+    list_box: Option<suggestions::ListBox>,
 }
 
 /// How the main cursor comes into view.
@@ -234,6 +236,7 @@ impl Document {
             reveal: None,
             doing: input::Doing::default(),
             find_box: None,
+            list_box: None,
         });
     }
 
@@ -261,11 +264,13 @@ impl Document {
         for view in &mut list {
             changed |= self.sync_code_settings(view);
             changed |= self.sync_find_box(view);
+            changed |= self.sync_list_box(view);
             let rows = self.sync_code_rows(view, viewport);
             changed |= rows;
             // Where the text in a line is, only its layout says.
             if !rows && self.current.is_some() {
                 changed |= self.sync_code_marks(view);
+                changed |= self.place_list_box(view);
             }
         }
         // None came while they were out: what's made is in an editor.

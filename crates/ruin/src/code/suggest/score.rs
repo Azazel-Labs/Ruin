@@ -44,10 +44,6 @@ impl Letters {
         self.units.len()
     }
 
-    pub(super) fn units(&self) -> &[u16] {
-        &self.units
-    }
-
     pub(super) fn same_letters(&self, other: &Letters) -> bool {
         self.small == other.small
     }

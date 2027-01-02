@@ -55,6 +55,7 @@ pub(super) use rules::Rules;
 use snippets::Session;
 pub use snippets::SnippetPlace;
 use suggest::Suggestions;
+pub(crate) use suggest::{Message, PAGE};
 pub use suggest::{SuggestReason, Suggesting, SuggestionsWanted};
 use text::plain;
 pub use text::{Edit, LineEnd, Place, Selection, Text};

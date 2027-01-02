@@ -24,6 +24,8 @@ pub(super) struct Doing {
     /// What was last copied here: several cursors' texts go to as many again.
     copied: Option<Copied>,
     drag: Option<Drag>,
+    /// Someone is in its text.
+    pub(super) here: bool,
 }
 
 /// A press that the pointer goes on with.
@@ -48,6 +50,12 @@ struct Now<'a> {
     /// Whether a snippet is being filled in, and whether it has a place after this one and before it.
     snippet: bool,
     goes: (bool, bool),
+    /// Whether what's gone to there is one of a few words.
+    picks: bool,
+    /// How many suggestions are listed. `None` with no list.
+    suggested: Option<usize>,
+    /// Whether what's said about the chosen one is open.
+    detailed: bool,
     language: &'a str,
     platform: Platform,
 }
@@ -68,6 +76,13 @@ impl Context for Now<'_> {
             "inSnippetMode" => self.snippet,
             "hasNextTabstop" => self.goes.0,
             "hasPrevTabstop" => self.goes.1,
+            "inSnippetChoice" => self.picks,
+            "suggestWidgetVisible" => self.suggested.is_some(),
+            "suggestWidgetHasFocusedSuggestion" => self.suggested > Some(0),
+            "suggestWidgetMultipleSuggestions" => self.suggested > Some(1),
+            "suggestWidgetDetailsVisible" => self.suggested > Some(0) && self.detailed,
+            // As they are until someone changes VS Code's settings.
+            "acceptSuggestionOnEnter" | "suggestionMakesTextEdit" => true,
             "isWindows" => self.platform == Platform::Windows,
             "isLinux" => matches!(self.platform, Platform::Linux | Platform::Kde),
             "isMac" => matches!(self.platform, Platform::MacOs | Platform::Ios),
@@ -75,6 +90,26 @@ impl Context for Now<'_> {
             _ => false,
         };
         if so { "true" } else { "" }
+    }
+}
+
+/// What a key does to the editor's suggestions while they're listed, for a host that says what keys do.
+fn for_list(editor: &Editor, key: Key, shift: bool) -> Option<Command> {
+    use Command as C;
+    if !editor.is_suggesting() {
+        return None;
+    }
+    let count = editor.suggestion_count();
+    match key {
+        Key::Escape => Some(C::HideSuggestions),
+        Key::Tab if shift && editor.is_in_snippet_choice() && editor.snippet_goes().1 => None,
+        Key::Tab | Key::Enter if count > 0 && shift => Some(C::AcceptAlternativeSelectedSuggestion),
+        Key::Tab | Key::Enter if count > 0 => Some(C::AcceptSelectedSuggestion),
+        Key::Down if count > 1 && !shift => Some(C::SelectNextSuggestion),
+        Key::Up if count > 1 && !shift => Some(C::SelectPreviousSuggestion),
+        Key::PageDown if count > 1 && !shift => Some(C::SelectNextPageSuggestion),
+        Key::PageUp if count > 1 && !shift => Some(C::SelectPreviousPageSuggestion),
+        _ => None,
     }
 }
 
@@ -170,6 +205,9 @@ impl Document {
             several: selections.len() > 1,
             snippet: view.editor.is_in_snippet(),
             goes: view.editor.snippet_goes(),
+            picks: view.editor.is_in_snippet_choice(),
+            suggested: view.editor.is_suggesting().then(|| view.editor.suggestion_count()),
+            detailed: view.editor.has_suggestion_details(),
             language: view.editor.language().unwrap_or(""),
             platform,
         };
@@ -219,6 +257,9 @@ impl Document {
         let Some(i) = self.focused_code(user) else {
             return self.find_box_action(user, key);
         };
+        if let Some(command) = for_list(&self.code.list[i].editor, key, shift) {
+            return Some(self.run_in_code(user, i, command));
+        }
         let changes = match key {
             Key::Copy => return Some(self.act_in_code(user, i, Act::Copy)),
             Key::Cut => return Some(self.act_in_code(user, i, Act::Cut)),
@@ -406,7 +447,7 @@ impl Document {
 
     /// The code editor at `target`, or the one that it's in the text of.
     fn code_at(&self, target: Option<NodeId>) -> Option<usize> {
-        let target = target.filter(|&t| !self.is_in_find_box(t))?;
+        let target = target.filter(|&t| !self.is_in_find_box(t) && !self.is_in_list_box(t))?;
         self.code.list.iter().position(|v| self.tree.is_inside(target, v.node))
     }
 
@@ -542,11 +583,12 @@ impl Document {
         }
     }
 
-    /// A finger tapped `user`'s code editor: its cursor goes there, unless that's in the find box.
+    /// A finger tapped `user`'s code editor: its cursor goes there, unless that's in the find box or the
+    /// list of suggestions.
     pub(in crate::document) fn tap_code(&mut self, user: User, at: (f32, f32)) -> Option<KeyOutcome> {
         let i = self.focused_code(user)?;
         let target = self.hit_test(at.0, at.1);
-        if target.is_some_and(|n| self.is_in_find_box(n)) {
+        if target.is_some_and(|n| self.is_in_find_box(n) || self.is_in_list_box(n)) {
             return None;
         }
         let pointed = self.point_in_code(&self.code.list[i], at)?;

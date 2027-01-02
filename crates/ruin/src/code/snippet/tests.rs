@@ -171,7 +171,7 @@ fn it_ends_after_its_text_unless_it_says_where() {
     assert_eq!(ended("a$0b$1", true), [(0, 1..1), (1, 2..2)]);
     assert_eq!(ended("text", false), []);
     assert_eq!(ended("text", true), [(0, 4..4)]);
-    assert!(Snippet::read("text$0").is_plain() && Snippet::read("text").is_plain() && Snippet::plain("$1").is_plain());
+    assert!(Snippet::read("text$0").is_plain() && Snippet::read("text").is_plain());
     assert!(!Snippet::read("$0text").is_plain() && !Snippet::read("${0:a}").is_plain());
 }
 

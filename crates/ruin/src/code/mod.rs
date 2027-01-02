@@ -40,6 +40,7 @@ pub use editor::{
     BracketPair, Command, Copied, Edit, Editor, Find, Fold, FoldWith, LineEnd, NotYet, Place, Press, SelectBy,
     Selection, SnippetPlace, SuggestReason, Suggesting, SuggestionsWanted, Tabs, Text,
 };
+pub(crate) use editor::{Message, PAGE};
 pub use extensions::{Extensions, Language};
 pub use grammar::{Highlighter, Scopes, State, Token};
 pub use keys::Keymap;
