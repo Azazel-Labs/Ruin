@@ -620,9 +620,7 @@ There can be several `<style>` elements, each right inside the `<template>` rath
 
 Move the `<template>` into a file and link it from the page that uses it. The
 [inventory page](../examples/binding/inventory.html) gets its
-[item component](../examples/binding/components/inventory.html) this way. For a fuller one, the
-[RPG inventory](../examples/inventory/inventory.html) is five components in four files, with filters, a button that asks
-first, and a bag to rename: `cargo run -p ruin --features window,derive --example inventory`.
+[item component](../examples/binding/components/inventory.html) this way.
 
 ```html
 <head>

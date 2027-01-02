@@ -454,7 +454,7 @@ jobs:
       - name: Install lavapipe
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
       # And the Rust of docs/binding.md, whose C is the c-api job's.
-      - run: cargo test -p ruin --features wgpu,im,derive --test gpu_smoke --example bind_shop --example inventory --locked -- --test-threads=1
+      - run: cargo test -p ruin --features wgpu,im,derive --test gpu_smoke --example bind_shop --locked -- --test-threads=1
       - name: Draw and check the README charts with Ruin
         run: |
           cargo test -p ruin-charts --locked
