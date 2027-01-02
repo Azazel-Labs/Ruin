@@ -135,6 +135,13 @@ commands! {
     JumpToBracket "editor.action.jumpToBracket",
     /// Selects that pair and what's in it.
     SelectToBracket "editor.action.selectToBracket",
+    /// Goes to the next problem, the worst ones first, and shows what it says under its line.
+    NextProblem "editor.action.marker.next",
+    PreviousProblem "editor.action.marker.prev",
+    /// An editor has one file, so that this is the same.
+    NextProblemInFiles "editor.action.marker.nextInFiles",
+    PreviousProblemInFiles "editor.action.marker.prevInFiles",
+    CloseProblem "closeMarkersNavigation",
     Undo "undo",
     Redo "redo",
     /// Indents what's selected or, with nothing selected, goes to the next tab stop.
@@ -434,6 +441,9 @@ impl Editor {
                 self.find_next_selected(command == C::PreviousSelectionMatchFind);
             }
             C::CloseFind => self.close_find(),
+            C::NextProblem | C::NextProblemInFiles => self.go_to_problem(false),
+            C::PreviousProblem | C::PreviousProblemInFiles => self.go_to_problem(true),
+            C::CloseProblem => self.close_problem(),
             C::ToggleFindCaseSensitive => self.toggle_find(|find| find.match_case = !find.match_case),
             C::ToggleFindWholeWord => self.toggle_find(|find| find.whole_words = !find.whole_words),
             C::ToggleFindRegex => self.toggle_find(|find| find.regex = !find.regex),

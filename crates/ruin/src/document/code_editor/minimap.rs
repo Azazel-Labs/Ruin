@@ -1,6 +1,7 @@
 //! The minimap: the whole text drawn small at the editor's right edge, with the part of it that's on screen marked.
 
 use super::*;
+use crate::code::Severity;
 use crate::code::minimap::{BAR, Ink, Layout, Picture, Scrolled, Size};
 use crate::document::{KeyOutcome, User};
 use crate::style::values::Color;
@@ -44,6 +45,8 @@ struct Boxes {
     all: NodeId,
     picture: NodeId,
     mark: NodeId,
+    /// What has the color of each kind of problem.
+    wrong: [NodeId; 3],
     /// The address its picture has.
     source: String,
 }
@@ -60,7 +63,17 @@ struct Of {
     colored: bool,
     inks: Option<Inks>,
     selected: Vec<Range<Place>>,
-    found: Vec<Range<Place>>,
+    /// What was found and what's wrong, each after what it's over.
+    marks: Vec<(Kind, Range<Place>)>,
+}
+
+/// What's marked, each of which is over those before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    Info,
+    Found,
+    Warning,
+    Error,
 }
 
 /// The colors that the page's style sheets give it.
@@ -68,7 +81,8 @@ struct Of {
 struct Inks {
     text: [u8; 4],
     selected: [u8; 4],
-    found: [u8; 4],
+    /// Of each [`Kind`].
+    marks: [[u8; 4]; 4],
     ink: Ink,
 }
 
@@ -131,7 +145,7 @@ fn within(all: &[Range<Place>], first: usize, last: usize) -> &[Range<Place>] {
     &all[from..to]
 }
 
-/// Marks what's selected and what was found, as VS Code does: first the whole of each line that has some, once, and then the
+/// Marks what's selected, what was found and what's wrong, as VS Code does: first the whole of each line that has some, once, and then the
 /// letters. The line that a selection ends on has those alone.
 fn mark(picture: &mut Picture, editor: &Editor, of: &Of, inks: Inks) {
     let rows_of = |range: &Range<Place>| {
@@ -147,26 +161,26 @@ fn mark(picture: &mut Picture, editor: &Editor, of: &Of, inks: Inks) {
             marked[row] = true;
         }
     }
-    for range in &of.found {
+    for (kind, range) in of.marks.iter().rev() {
         for row in rows_of(range) {
             if !std::mem::replace(&mut marked[row], true) {
-                picture.mark_line(row, inks.found);
+                picture.mark_line(row, inks.marks[*kind as usize]);
             }
         }
     }
-    for (ranges, color) in [(&of.selected, inks.selected), (&of.found, inks.found)] {
-        for range in ranges {
-            for row in rows_of(range) {
-                let line = of.lines[row];
-                let text = editor.text().line(line);
-                let start = if line == range.start.line { range.start.at } else { 0 };
-                let end = if line == range.end.line {
-                    range.end.at
-                } else {
-                    text.len()
-                };
-                picture.mark(row, text, (start, end), color);
-            }
+    let selected = of.selected.iter().map(|range| (range, inks.selected));
+    let others = (of.marks.iter()).map(|(kind, range)| (range, inks.marks[*kind as usize]));
+    for (range, color) in selected.chain(others) {
+        for row in rows_of(range) {
+            let line = of.lines[row];
+            let text = editor.text().line(line);
+            let start = if line == range.start.line { range.start.at } else { 0 };
+            let end = if line == range.end.line {
+                range.end.at
+            } else {
+                text.len()
+            };
+            picture.mark(row, text, (start, end), color);
         }
     }
 }
@@ -278,12 +292,15 @@ impl Document {
         self.set_attr(all, "aria-hidden", Some("true"));
         let picture = self.append_element(all, "ruin-code-minimap-picture");
         let mark = self.append_element(all, "ruin-code-minimap-mark");
+        let wrong =
+            ["info", "warning", "error"].map(|kind| self.append_element(all, &format!("ruin-code-minimap-{kind}")));
         self.code.pictures += 1;
         let source = format!("ruin-code-minimap:{}", self.code.pictures);
         let boxes = Boxes {
             all,
             picture,
             mark,
+            wrong,
             source,
         };
         view.minimap.boxes.insert(boxes).clone()
@@ -328,7 +345,15 @@ impl Document {
         Some(Inks {
             text: bytes(editor.color),
             selected: bytes(color(boxes.all)?),
-            found: bytes(color(boxes.mark)?),
+            marks: {
+                let [info, warning, error] = boxes.wrong;
+                [
+                    bytes(color(info)?),
+                    bytes(color(boxes.mark)?),
+                    bytes(color(warning)?),
+                    bytes(color(error)?),
+                ]
+            },
             ink: Ink {
                 light: is_light,
                 opacity: color(boxes.picture)?.a,
@@ -356,11 +381,23 @@ impl Document {
             .map(Selection::range)
             .collect();
         selected.sort_by_key(|range| range.start);
-        let found = if view.editor.is_finding() {
-            within(view.editor.matches(), first, last).to_vec()
-        } else {
-            Vec::new()
-        };
+        let mut marks: Vec<(Kind, Range<Place>)> = (view.editor.drawn_problems())
+            .filter(|(_, range)| range.start.line <= last && first <= range.end.line)
+            .filter_map(|(problem, range)| {
+                let kind = match problem.severity {
+                    Severity::Error => Kind::Error,
+                    Severity::Warning => Kind::Warning,
+                    Severity::Info => Kind::Info,
+                    Severity::Hint => return None,
+                };
+                Some((kind, range.clone()))
+            })
+            .collect();
+        if view.editor.is_finding() {
+            let found = within(view.editor.matches(), first, last);
+            marks.extend(found.iter().map(|range| (Kind::Found, range.clone())));
+        }
+        marks.sort_by_key(|(kind, _)| *kind);
         let of = Of {
             version: view.editor.version(),
             lines,
@@ -369,7 +406,7 @@ impl Document {
             colored,
             inks: Some(inks),
             selected: within(&selected, first, last).to_vec(),
-            found,
+            marks,
         };
         if of == view.minimap.of {
             return false;

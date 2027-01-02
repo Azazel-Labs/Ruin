@@ -52,6 +52,8 @@ struct Now<'a> {
     goes: (bool, bool),
     /// Whether what's gone to there is one of a few words.
     picks: bool,
+    /// Whether the box that says what's wrong is open.
+    telling: bool,
     /// How many suggestions are listed. `None` with no list.
     suggested: Option<usize>,
     /// Whether what's said about the chosen one is open.
@@ -77,6 +79,7 @@ impl Context for Now<'_> {
             "hasNextTabstop" => self.goes.0,
             "hasPrevTabstop" => self.goes.1,
             "inSnippetChoice" => self.picks,
+            "markersNavigationVisible" => self.telling,
             "suggestWidgetVisible" => self.suggested.is_some(),
             "suggestWidgetHasFocusedSuggestion" => self.suggested > Some(0),
             "suggestWidgetMultipleSuggestions" => self.suggested > Some(1),
@@ -93,11 +96,12 @@ impl Context for Now<'_> {
     }
 }
 
-/// What a key does to the editor's suggestions while they're listed, for a host that says what keys do.
+/// What a key does to the editor's suggestions while they're listed, or to what's said of a problem, for a host that says what
+/// keys do.
 fn for_list(editor: &Editor, key: Key, shift: bool) -> Option<Command> {
     use Command as C;
     if !editor.is_suggesting() {
-        return None;
+        return (key == Key::Escape && editor.told().is_some()).then_some(C::CloseProblem);
     }
     let count = editor.suggestion_count();
     match key {
@@ -213,6 +217,7 @@ impl Document {
             snippet: view.editor.is_in_snippet(),
             goes: view.editor.snippet_goes(),
             picks: view.editor.is_in_snippet_choice(),
+            telling: view.editor.told().is_some(),
             suggested: view.editor.is_suggesting().then(|| view.editor.suggestion_count()),
             detailed: view.editor.has_suggestion_details(),
             language: view.editor.language().unwrap_or(""),
@@ -454,8 +459,13 @@ impl Document {
 
     /// The code editor at `target`, or the one that it's in the text of.
     pub(super) fn code_at(&self, target: Option<NodeId>) -> Option<usize> {
-        let target = target.filter(|&t| !self.is_in_find_box(t) && !self.is_in_list_box(t))?;
+        let target = target.filter(|&t| !self.is_in_code_box(t))?;
         self.code.list.iter().position(|v| self.tree.is_inside(target, v.node))
+    }
+
+    /// Whether `node` is in one of the boxes that an editor shows over its text.
+    fn is_in_code_box(&self, node: NodeId) -> bool {
+        self.is_in_find_box(node) || self.is_in_list_box(node) || self.is_in_problem_box(node)
     }
 
     fn point_in_code(&self, view: &View, (x, y): (f32, f32)) -> Option<Pointed> {
@@ -605,7 +615,7 @@ impl Document {
     pub(in crate::document) fn tap_code(&mut self, user: User, at: (f32, f32)) -> Option<KeyOutcome> {
         let i = self.focused_code(user)?;
         let target = self.hit_test(at.0, at.1);
-        if target.is_some_and(|n| self.is_in_find_box(n) || self.is_in_list_box(n)) {
+        if target.is_some_and(|n| self.is_in_code_box(n)) {
             return None;
         }
         if let Some(out) = target.and_then(|target| self.press_heading(user, i, target, at)) {

@@ -204,6 +204,31 @@ impl Base {
             | "symbolIcon.fieldForeground"
             | "symbolIcon.interfaceForeground"
             | "symbolIcon.variableForeground" => ["#75beff", "#007acc", "#75beff", "#007acc"],
+            _ => return self.problem_color(name),
+        };
+        read_color(all[self as usize])
+    }
+
+    /// The same for what's wrong with the text.
+    fn problem_color(self, name: &str) -> Option<[u8; 4]> {
+        let all = match name {
+            "editorError.foreground" => ["#f14c4c", "#e51400", "#f48771", "#b5200d"],
+            "editorError.border" => ["", "", "#e47777cc", "#b5200d"],
+            "editorWarning.foreground" => ["#cca700", "#bf8803", "#ffd370", "#895503"],
+            "editorWarning.border" => ["", "", "#ffcc00cc", "#ffcc00cc"],
+            "editorInfo.foreground" => ["#59a4f9", "#0063d3", "#59a4f9", "#0063d3"],
+            "editorInfo.border" => ["", "", "#59a4f9cc", "#292929"],
+            "editorHint.foreground" => ["#eeeeeeb3", "#6c6c6c", "", ""],
+            "editorHint.border" => ["", "", "#eeeeeecc", "#292929"],
+            "editorUnnecessaryCode.border" => ["", "", "#ffffffcc", "#0f4a85"],
+            "editorUnnecessaryCode.opacity" => ["#000a", "#0007", "", ""],
+            "minimap.errorHighlight" | "editorOverviewRuler.errorForeground" => {
+                ["#ff1212b3", "#ff1212b3", "#ff3232", "#b5200d"]
+            }
+            "editorOverviewRuler.border" => ["#7f7f7f4d", "#7f7f7f4d", "#7f7f7f4d", "#666666"],
+            "editorMarkerNavigationWarning.headerBackground" => ["", "", "#0c141f", "#0f4a8533"],
+            "peekViewTitleLabel.foreground" => ["#ffffff", "#000000", "#ffffff", "#292929"],
+            "peekViewTitleDescription.foreground" => ["#ccccccb3", "#616161", "#ffffff99", "#292929"],
             _ => return None,
         };
         read_color(all[self as usize])
@@ -329,7 +354,8 @@ impl Theme {
                 }),
             _ => own()
                 .or_else(|| self.base.color(name))
-                .or_else(|| self.list_color(name)),
+                .or_else(|| self.list_color(name))
+                .or_else(|| self.derived_problem_color(name)),
         }
     }
 
@@ -375,6 +401,35 @@ impl Theme {
             },
             _ if name.starts_with("symbolIcon.") => self.color("foreground"),
             _ => None,
+        }
+    }
+
+    /// A color of what's wrong with the text that the theme doesn't give, and VS Code takes from another.
+    fn derived_problem_color(&self, name: &str) -> Option<[u8; 4]> {
+        let contrast = matches!(self.base, Base::DarkContrast | Base::LightContrast);
+        let of = |kind: &str| {
+            let part = if contrast { "border" } else { "foreground" };
+            self.color(&format!("editor{kind}.{part}"))
+        };
+        match name {
+            "minimap.warningHighlight" | "editorOverviewRuler.warningForeground" => of("Warning"),
+            "minimap.infoHighlight" | "editorOverviewRuler.infoForeground" => of("Info"),
+            "editorMarkerNavigation.background" => self.color("editor.background"),
+            "problemsErrorIcon.foreground" => self.color("editorError.foreground"),
+            "problemsWarningIcon.foreground" => self.color("editorWarning.foreground"),
+            "problemsInfoIcon.foreground" => self.color("editorInfo.foreground"),
+            _ => {
+                let (kind, part) = name.strip_prefix("editorMarkerNavigation")?.split_once('.')?;
+                match (kind, part) {
+                    ("Error" | "Warning" | "Info", "background") if contrast => self.color("widget.border"),
+                    ("Error" | "Warning" | "Info", "background") => of(kind),
+                    ("Error" | "Warning" | "Info", "headerBackground") if !contrast => {
+                        let [r, g, b, a] = self.color(&format!("editorMarkerNavigation{kind}.background"))?;
+                        Some([r, g, b, (f32::from(a) * 0.1).round() as u8])
+                    }
+                    _ => None,
+                }
+            }
         }
     }
 

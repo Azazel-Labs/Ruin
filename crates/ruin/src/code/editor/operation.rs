@@ -532,6 +532,7 @@ impl Editor {
         if let Some(snippet) = &mut self.snippet {
             snippet.edited(&done, &undo);
         }
+        self.problems.edited(&done, &undo);
         self.folds
             .edited(&self.text, self.tabs.width, &self.rules.folding, &done, &undo);
         self.text_changed();
@@ -636,6 +637,7 @@ impl Editor {
             version,
             whole,
             snippet,
+            problems,
             ..
         } = self;
         let mut apply = |edits: &[Edit]| {
@@ -649,6 +651,7 @@ impl Editor {
             if let Some(snippet) = snippet {
                 snippet.edited(edits, &back);
             }
+            problems.edited(edits, &back);
             folds.edited(text, tabs.width, &rules.folding, edits, &back);
             *version += 1;
             whole.take();

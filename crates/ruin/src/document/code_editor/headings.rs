@@ -40,6 +40,7 @@ struct Boxes {
 #[derive(Default, PartialEq)]
 struct Of {
     version: u64,
+    problems: u64,
     places: Vec<rows::Place>,
     height: u32,
     width: u32,
@@ -105,6 +106,7 @@ impl Document {
             .collect();
         let of = Of {
             version: view.editor.version(),
+            problems: view.editor.problems_version(),
             places,
             height: view.height.to_bits(),
             width: wide.to_bits(),
@@ -139,6 +141,7 @@ impl Document {
         let mut shown = std::mem::take(&mut view.headings.rows);
         changed |= self.take_rows(&mut shown, (boxes.text, boxes.gutter), &of.places);
         let last = shown.len().saturating_sub(1);
+        view.find_tagged(of.places.iter().map(|place| place.0).min().unwrap_or(0), end);
         for (i, row) in shown.iter_mut().enumerate() {
             let up = if i == last { lines.up } else { 0.0 };
             let down = Some((0.0, row.down(view.height) - up));

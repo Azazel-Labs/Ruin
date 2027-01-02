@@ -22,6 +22,7 @@ mod operation;
 mod own_words;
 mod pairs;
 mod paste;
+mod problems;
 mod replacement;
 mod rules;
 mod search;
@@ -54,6 +55,8 @@ pub use motion::Tabs;
 use operation::{Closed, Doing, Step};
 pub use pairs::{BracketPair, NotYet};
 pub use paste::Copied;
+use problems::Problems;
+pub use problems::{Problem, Severity};
 pub(super) use rules::Rules;
 use snippets::Session;
 pub use snippets::SnippetPlace;
@@ -118,6 +121,7 @@ pub struct Editor {
     /// Which text this is of those that were: undoing goes back to an earlier one.
     state: u64,
     snippet: Option<Session>,
+    problems: Problems,
     suggest: Suggestions,
     variables: Variables,
     /// The text as one string, once something asked for it. An edit takes it away.
@@ -161,6 +165,7 @@ impl Editor {
             opened: 0,
             state: 0,
             snippet: None,
+            problems: Problems::default(),
             suggest: Suggestions::default(),
             variables: Variables::default(),
             whole: OnceLock::new(),
@@ -186,6 +191,7 @@ impl Editor {
         self.history.clear();
         self.closed.clear();
         self.snippet = None;
+        self.problems.start_over();
         self.suggest.choice = None;
         self.close_suggestions();
         self.doing = Doing::Other;

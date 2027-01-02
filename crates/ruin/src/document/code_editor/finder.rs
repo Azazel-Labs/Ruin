@@ -412,12 +412,17 @@ impl Document {
             | C::SelectNextPageSuggestion
             | C::SelectPreviousPageSuggestion
             | C::SelectFirstSuggestion
-            | C::SelectLastSuggestion => was,
+            | C::SelectLastSuggestion
+            | C::CloseProblem => was,
             C::NextMatchFind
             | C::PreviousMatchFind
             | C::NextSelectionMatchFind
             | C::PreviousSelectionMatchFind
             | C::ReplaceOne
+            | C::NextProblem
+            | C::PreviousProblem
+            | C::NextProblemInFiles
+            | C::PreviousProblemInFiles
             | C::AddSelectionToNextFindMatch
             | C::AddSelectionToPreviousFindMatch
             | C::MoveSelectionToNextFindMatch
@@ -483,5 +488,10 @@ pub(super) fn is_for_finding(command: Command) -> bool {
             | C::MoveSelectionToNextFindMatch
             | C::MoveSelectionToPreviousFindMatch
             | C::SelectHighlights
+            | C::NextProblem
+            | C::PreviousProblem
+            | C::NextProblemInFiles
+            | C::PreviousProblemInFiles
+            | C::CloseProblem
     )
 }

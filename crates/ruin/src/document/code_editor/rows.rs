@@ -29,8 +29,8 @@ pub(super) struct Row {
     digits: NodeId,
     pub(super) arrow: Option<NodeId>,
     text: String,
-    /// Where each piece of it ends, and how it looks.
-    pieces: Vec<(usize, u16)>,
+    /// Where each piece of it ends, how it looks, and what's wrong with it that's seen: see [`problems::split`].
+    pieces: Vec<(usize, u16, u8)>,
     /// The pieces' elements, and the text in each. Those past the line's last piece are empty.
     parts: Vec<(NodeId, NodeId)>,
 }
@@ -56,6 +56,7 @@ pub(super) struct Shown {
     /// What the minimap takes of their room, as bits.
     beside: u32,
     tab: usize,
+    problems: u64,
 }
 
 impl Document {
@@ -101,10 +102,12 @@ impl Document {
             widest: view.widest.to_bits(),
             beside: view.minimap.takes().to_bits(),
             tab: view.editor.tabs().width,
+            problems: view.editor.problems_version(),
         };
         if shown == view.shown && colored {
             return changed;
         }
+        view.find_tagged(lines.first().map_or(0, |first| first.0), end);
         view.shown = shown;
         changed |= self.size_code(view, count, rows);
         let mut all = std::mem::take(&mut view.rows);
@@ -164,11 +167,13 @@ impl Document {
     pub(super) fn code_view(&self, view: &View) -> Option<(f32, f32)> {
         let (frame, _) = self.current.as_ref()?;
         let space = frame.layout.box_of(view.boxes.space)?.rect;
+        // What's said of a problem on the last line goes past the end.
+        let down_to = self.problem_box_end(view).map_or(space.h, |end| space.h.max(end));
         let scroll = frame.layout.box_of(view.boxes.scroll)?.padding_box();
         let (right, down) = self.scroll_range(view.boxes.scroll)?;
         // What can't be scrolled to is what's in view.
         let of = |whole: f32, range: f32, all: f32| if range > 0.0 { whole - range } else { all };
-        Some((of(space.w, right, scroll.w), of(space.h, down, scroll.h)))
+        Some((of(space.w, right, scroll.w), of(down_to, down, scroll.h)))
     }
 
     /// Makes room for all of an editor's lines, and for their numbers.
@@ -260,8 +265,13 @@ impl Document {
     /// Has a row show its line.
     fn show_line(&mut self, row: &mut Row, view: &mut View) -> bool {
         let View {
-            editor, looks, theme, ..
+            editor,
+            looks,
+            theme,
+            problems,
+            ..
         } = view;
+        let tagged = problems.tagged();
         let (editor, extensions, theme) = (&*editor, self.code.extensions.clone(), theme.as_deref());
         let whole = editor.text().line(row.line);
         let end = whole.char_indices().nth(MOST_SHOWN).map_or(whole.len(), |(i, _)| i);
@@ -271,12 +281,13 @@ impl Document {
             (Some(theme), Some(highlighter)) => looks.of(theme, highlighter, scopes),
             _ => 0,
         });
+        let pieces = problems::split(pieces, tagged, row.line);
         if text == row.text && pieces == row.pieces {
             return false;
         }
         let mut changed = false;
         let mut start = 0;
-        for (i, &(end, look)) in pieces.iter().enumerate() {
+        for (i, &(end, look, flags)) in pieces.iter().enumerate() {
             if i == row.parts.len() {
                 let part = self.append_element(row.node, "ruin-code-piece");
                 let inside = self.append_text(part);
@@ -284,7 +295,8 @@ impl Document {
             }
             let (part, inside) = row.parts[i];
             changed |= self.set_text(inside, &text[start..end]).changed();
-            let class = Some(looks.class(look)).filter(|c| !c.is_empty());
+            let class = problems::tagged_class(looks.class(look), flags);
+            let class = Some(class.as_str()).filter(|c| !c.is_empty());
             changed |= self.set_attr(part, "class", class).changed();
             start = end;
         }

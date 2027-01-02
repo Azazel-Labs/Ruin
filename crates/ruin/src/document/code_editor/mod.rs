@@ -16,6 +16,7 @@ mod headings;
 mod input;
 mod marks;
 mod minimap;
+mod problems;
 mod rows;
 mod spoken;
 mod suggestions;
@@ -39,6 +40,8 @@ pub(crate) struct CodeEditors {
     ours: bool,
     /// The themes that have a style sheet, by name, and it.
     themes: Vec<(String, String)>,
+    /// Whether the page has the sheet for problems in an editor without a theme.
+    styled: bool,
     /// How many minimaps had a picture so far, each of which has an address of its own.
     pictures: u64,
     /// The keys, when they aren't VS Code's for this system.
@@ -60,6 +63,7 @@ struct View {
     marks: marks::Marks,
     headings: headings::Shown,
     minimap: minimap::Shown,
+    problems: problems::Shown,
     /// How tall a line is.
     height: f32,
     /// The widest line that was shown so far, of this text: which that is of those that were opened.
@@ -219,6 +223,7 @@ impl Document {
     }
 
     fn make_code_editor(&mut self, node: NodeId) {
+        self.style_code_problems();
         let children: Vec<NodeId> = self.tree.children(node).collect();
         let kept = children
             .first()
@@ -272,6 +277,7 @@ impl Document {
             marks: marks::Marks::default(),
             headings: headings::Shown::default(),
             minimap: minimap::Shown::default(),
+            problems: problems::Shown::default(),
             height: 0.0,
             widest: 0.0,
             opened: 0,
@@ -318,12 +324,15 @@ impl Document {
             self.sync_code_minimap_place(view);
             changed |= self.sync_find_box(view);
             changed |= self.sync_list_box(view);
+            changed |= self.sync_problem_box(view);
             let rows = self.sync_code_rows(view, viewport);
             changed |= rows;
             changed |= self.sync_code_headings(view);
             changed |= self.sync_code_minimap(view);
+            changed |= self.sync_code_ruler(view);
             // Where the text in a line is, only its layout says.
             if !rows && self.current.is_some() {
+                changed |= self.sync_problem_lines(view);
                 changed |= self.sync_code_marks(view);
                 changed |= self.place_list_box(view);
             }

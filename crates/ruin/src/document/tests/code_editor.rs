@@ -4,6 +4,7 @@ mod finder;
 mod folding;
 mod headings;
 mod minimap;
+mod problems;
 mod reader;
 mod suggestions;
 mod ways;
@@ -71,6 +72,30 @@ fn draws_a_picture_when_asked() {
         d.input(User::FIRST, Input::Text(&find));
         d.update(viewport());
         key(&mut d, "", "Enter");
+        d.update(viewport());
+    }
+    if std::env::var("RUIN_CODE_PROBLEMS").is_ok() {
+        let at = |line, from, to| Place::new(line, from)..Place::new(line, to);
+        let e = d.code_editor_mut(n).unwrap();
+        let mut unused = crate::code::Problem::new(at(99, 4, 12), crate::code::Severity::Hint, "never used");
+        unused.unnecessary = true;
+        let mut old = crate::code::Problem::new(at(93, 4, 20), crate::code::Severity::Hint, "going away");
+        old.deprecated = true;
+        let error = crate::code::Problem::new(
+            at(95, 8, 20),
+            crate::code::Severity::Error,
+            "mismatched types\nexpected `f32`, found `&str`",
+        );
+        e.set_problems([
+            unused,
+            old,
+            error.from("rustc", "E0308"),
+            crate::code::Problem::new(at(94, 8, 20), crate::code::Severity::Warning, "hm"),
+            crate::code::Problem::new(at(92, 4, 20), crate::code::Severity::Info, "hm"),
+            crate::code::Problem::new(at(91, 4, 20), crate::code::Severity::Hint, "hm"),
+        ]);
+        e.set_selections([Selection::at(Place::new(95, 2))]);
+        key(&mut d, "", "F8");
         d.update(viewport());
     }
     if let Ok(typed) = std::env::var("RUIN_CODE_SUGGEST") {

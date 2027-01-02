@@ -135,7 +135,7 @@ pub(super) fn bindings(system: usize) -> Vec<Binding> {
         let when = WHEN.iter().find(|w| w.0 == command).map_or("", |w| w.1);
         (command, when, every, own)
     });
-    let over = SNIPPET.iter().chain(FIND).chain(SUGGEST).copied();
+    let over = SNIPPET.iter().chain(FIND).chain(PROBLEMS).chain(SUGGEST).copied();
     for (command, when, every, own) in usual.chain(over) {
         for keys in [every, own[system]].into_iter().flat_map(|keys| keys.split(" or ")) {
             // A test has read each of them on each system, so none is left out.
@@ -192,6 +192,16 @@ const FIND: &[FindKeys] = &[
     ("editor.action.selectAllMatches", SHOWN, "alt+enter", NONE),
 ];
 
+/// The keys that go through what's wrong with the text. Escape closes the box that says it before it closes the find box.
+#[rustfmt::skip]
+const PROBLEMS: &[FindKeys] = &[
+    ("editor.action.marker.next", "editorFocus", "alt+f8", NONE),
+    ("editor.action.marker.prev", "editorFocus", "shift+alt+f8", NONE),
+    ("editor.action.marker.nextInFiles", "editorFocus", "f8", NONE),
+    ("editor.action.marker.prevInFiles", "editorFocus", "shift+f8", NONE),
+    ("closeMarkersNavigation", "editorFocus && markersNavigationVisible", "escape or shift+escape", NONE),
+];
+
 const LISTED: &str = "editorTextFocus && suggestWidgetVisible && suggestWidgetHasFocusedSuggestion";
 const SEVERAL: &str = "editorTextFocus && suggestWidgetVisible && suggestWidgetMultipleSuggestions";
 
@@ -219,6 +229,7 @@ pub(super) fn written() -> impl Iterator<Item = (&'static str, &'static str)> {
     let find = FIND
         .iter()
         .chain(SNIPPET)
+        .chain(PROBLEMS)
         .chain(SUGGEST)
         .map(|&(command, _, every, own)| (command, every, own));
     KEYS.iter().copied().chain(find).flat_map(|(command, every, own)| {

@@ -1071,6 +1071,7 @@ impl Document {
             if let Some(out) = self
                 .press_find_button(user, n)
                 .or_else(|| self.press_suggestion(user, n))
+                .or_else(|| self.press_problem_button(user, n))
             {
                 return out;
             }

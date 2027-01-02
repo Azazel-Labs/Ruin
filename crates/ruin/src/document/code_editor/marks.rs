@@ -69,10 +69,10 @@ impl Pairs {
 }
 
 /// Where one goes, and the style it has.
-struct Mark {
-    x: f32,
-    y: f32,
-    style: Option<String>,
+pub(super) struct Mark {
+    pub(super) x: f32,
+    pub(super) y: f32,
+    pub(super) style: Option<String>,
 }
 
 /// What was found in the lines in view.
@@ -119,7 +119,7 @@ impl Found {
 
 /// The part of `range` that's on `line`, as a mark over the letters there. One that goes on to the next line has `half` a
 /// letter more.
-fn mark_on(text: &Rows<'_>, line: usize, range: &Range<Place>, half: f32) -> Option<(f32, String)> {
+pub(super) fn mark_on(text: &Rows<'_>, line: usize, range: &Range<Place>, half: f32) -> Option<(f32, String)> {
     let from = if range.start.line == line { range.start.at } else { 0 };
     let to = if range.end.line == line {
         range.end.at
@@ -329,6 +329,12 @@ impl Document {
         let Some((frame, _)) = &self.current else { return false };
         let (mut x, mut y) = self.media.scroll_offset(view.boxes.scroll);
         y = view.revealed(caret.line, how, y, tall);
+        if how == Reveal::Middle
+            && let Some(end) = self.problem_box_end(view)
+        {
+            // What's said of the problem there is in view too, when that leaves its line in view.
+            y = y.max((end - tall).min(view.editor.row(caret.line) as f32 * view.height));
+        }
         let gutter = frame.layout.box_of(view.boxes.gutter).map_or(0.0, |b| b.rect.w);
         if let Some(row) = view.rows.iter().find(|r| r.line == caret.line)
             && let Some(text) = Rows::of(frame, row.node)
@@ -345,7 +351,13 @@ impl Document {
     }
 
     /// Has one of `boxes` at each of `marks`, and the rest hidden.
-    fn place_code_marks(&mut self, boxes: &mut Vec<NodeId>, parent: NodeId, tag: &str, marks: &[Mark]) -> bool {
+    pub(super) fn place_code_marks(
+        &mut self,
+        boxes: &mut Vec<NodeId>,
+        parent: NodeId,
+        tag: &str,
+        marks: &[Mark],
+    ) -> bool {
         let mut changed = false;
         while boxes.len() < marks.len() {
             changed = true;

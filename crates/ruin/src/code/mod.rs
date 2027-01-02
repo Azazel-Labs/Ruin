@@ -40,8 +40,8 @@ mod suggest;
 mod theme;
 
 pub use editor::{
-    BracketPair, Command, Copied, Edit, Editor, Find, Fold, FoldWith, LineEnd, NotYet, Place, Press, SelectBy,
-    Selection, SnippetPlace, SuggestReason, Suggested, Suggesting, SuggestionsWanted, Tabs, Text,
+    BracketPair, Command, Copied, Edit, Editor, Find, Fold, FoldWith, LineEnd, NotYet, Place, Press, Problem, SelectBy,
+    Selection, Severity, SnippetPlace, SuggestReason, Suggested, Suggesting, SuggestionsWanted, Tabs, Text,
 };
 pub(crate) use editor::{Headings, Message, PAGE};
 pub use extensions::{Extensions, Language};

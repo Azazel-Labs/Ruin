@@ -136,7 +136,7 @@ impl Document {
         })
     }
 
-    fn part(&self, root: NodeId, tag: &str) -> Option<NodeId> {
+    pub(super) fn part(&self, root: NodeId, tag: &str) -> Option<NodeId> {
         self.tree.descendants(root).find(|&n| self.tag_name(n) == Some(tag))
     }
 
