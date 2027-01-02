@@ -481,7 +481,9 @@ mod enabled {
                 let overlay = ruin_document_inspector(doc);
                 let content = ruin_document_text_content(overlay, ruin_document_body(overlay));
                 let text = String::from_utf8_lossy(std::slice::from_raw_parts(content.ptr.cast::<u8>(), content.len));
-                assert_eq!(text.matches("user 2 Key").count(), 1, "{text}");
+                // The key itself, and what it does as a navigation key.
+                assert_eq!(text.matches("user 2 Keyboard {").count(), 1, "{text}");
+                assert_eq!(text.matches("user 2 Key {").count(), 1, "{text}");
                 assert!(text.contains("button#target"));
                 assert_eq!(ruin_document_event_count(doc), 0);
             }
