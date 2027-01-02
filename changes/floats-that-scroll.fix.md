@@ -1,0 +1,1 @@
+What scrolls into view in a box with `overflow: auto` or `scroll` is always drawn. On a page where a floated or positioned box that scrolls comes before others that do, a line of text or a link could stay missing until something else changed.

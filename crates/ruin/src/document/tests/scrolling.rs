@@ -828,3 +828,41 @@ fn classic_scrollbars_keep_room_for_their_bars() {
         assert_eq!((r.w, r.h), (50.0, 50.0), "{style}");
     }
 }
+
+/// A float is drawn after the blocks that follow it, so the containers that scroll aren't drawn in the order of the page:
+/// each still draws what scrolls into view.
+#[test]
+fn containers_scroll_what_they_hold_into_view_beside_floats_that_scroll() {
+    let list = |id: &str, style: &str| {
+        let rows: String = (0..40).map(|i| format!("<p>{id} {i}</p>")).collect();
+        format!("<div class='list' id='{id}' style='{style}'>{rows}</div>")
+    };
+    let html = format!(
+        "<style>.list {{ height: 60px; overflow: auto }} p {{ margin: 0; height: 20px }}</style><div>{}{}</div>{}{}",
+        list("a", "float: left; width: 100px"),
+        list("b", "position: relative"),
+        list("c", ""),
+        list("d", "")
+    );
+    let mut doc = Document::from_html("floats.html", &html);
+    step(&mut doc, |_| {});
+    for y in [10.0, 45.0, 100.0, 420.0, 400.0, 30.0] {
+        for id in ["a", "b", "c", "d"] {
+            let n = doc.element_by_id(id).unwrap();
+            step(&mut doc, |d| _ = d.scroll_to(n, (0.0, y)));
+        }
+    }
+    // With rows taken out of one, and then all of them scrolled at once.
+    let lists = ["a", "b", "c", "d"].map(|id| doc.element_by_id(id).unwrap());
+    for y in [90.0, 300.0, 0.0] {
+        step(&mut doc, |d| {
+            let row = d.tree().children(lists[2]).next().unwrap();
+            d.remove(row).unwrap();
+        });
+        step(&mut doc, |d| {
+            for n in lists {
+                d.scroll_to(n, (0.0, y));
+            }
+        });
+    }
+}

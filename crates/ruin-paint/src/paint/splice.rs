@@ -1433,6 +1433,7 @@ fn apply(work: &mut Work, b: &mut Builder<'_>, list: &mut DisplayList, index: &m
     }
     std::mem::swap(&mut index.units, units);
     std::mem::swap(&mut index.windows, windows);
+    by_box(&index.windows, &mut index.windows_by_box);
     for &k in culled.iter() {
         let item = index.units[k as usize].item;
         mark_culled(layout, index, item, k);

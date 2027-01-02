@@ -98,6 +98,29 @@ pub(crate) struct Window {
     pub(crate) span: (u32, u32),
 }
 
+/// Where the window of the scroll container at box `i` is in `windows`, if it has one: `by_box` is what [`by_box`]
+/// made of them.
+pub(crate) fn window_of(windows: &[Window], by_box: &[u32], i: usize) -> Option<usize> {
+    let i = i as u32;
+    if by_box.is_empty() {
+        return windows.binary_search_by_key(&i, |w| w.scroller).ok();
+    }
+    let k = by_box
+        .binary_search_by_key(&i, |&w| windows[w as usize].scroller)
+        .ok()?;
+    Some(by_box[k] as usize)
+}
+
+/// Writes where each of `windows` is to `order`, by box, or nothing when they're in that order already, as on most
+/// pages. They're in the order they're drawn in, and a float or a positioned box is drawn after what follows it.
+pub(crate) fn by_box(windows: &[Window], order: &mut Vec<u32>) {
+    order.clear();
+    if !windows.is_sorted_by_key(|w| w.scroller) {
+        order.extend(0..windows.len() as u32);
+        order.sort_unstable_by_key(|&w| windows[w as usize].scroller);
+    }
+}
+
 /// The units of a sorted window's children that reach into `rect` from top to bottom: the only ones that may be
 /// drawn in it (see [`Window::sorted`]).
 pub(crate) fn span_of(units: &[Unit], rect: [f32; 4]) -> (u32, u32) {

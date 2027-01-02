@@ -7,8 +7,10 @@ use ruin_css::sort::Sort as _;
 /// doesn't affect layout can repaint just its commands ([`patch`]).
 #[derive(Clone, Debug, Default)]
 pub struct PaintIndex {
-    /// The scroll containers that clip, in box order, with what of their content is drawn.
+    /// The scroll containers that clip, in the order they're drawn in, with what of their content is drawn.
     pub(crate) windows: Vec<Window>,
+    /// Where each is, by box, unless that's the order they're in: see [`window_of`].
+    pub(crate) windows_by_box: Vec<u32>,
     /// The scroll containers' children, each in its container's window.
     pub(crate) units: Vec<Unit>,
     /// Parallel to the layout's boxes, and to its texts: the unit each is in, or [`NO_CMD`] outside any.
@@ -313,7 +315,7 @@ impl PaintIndex {
     /// Where the window of the scroll container at box `i` is in `windows`, if it's one that clips.
     #[inline]
     pub(crate) fn window(&self, i: usize) -> Option<usize> {
-        self.windows.binary_search_by_key(&(i as u32), |w| w.scroller).ok()
+        window_of(&self.windows, &self.windows_by_box, i)
     }
 
     /// Whether window `w`, moved to `rect`, draws the same children as it does.
@@ -749,6 +751,7 @@ fn text_keys_distinguish_all_alignments() {
 pub(crate) struct Prev {
     /// The scroll containers' windows and units, and whether their reaches hold for this build.
     pub(crate) windows: Vec<Window>,
+    pub(crate) windows_by_box: Vec<u32>,
     pub(crate) units: Vec<Unit>,
     pub(crate) reaches_hold: bool,
     pub(crate) cmds: Vec<Cmd>,
@@ -759,6 +762,15 @@ pub(crate) struct Prev {
     pub(crate) keys: Vec<TextKey>,
     /// The texts the build that wrote `texts`, `run_ranges` and `keys` wrote: those not at their defaults.
     pub(crate) drawn_texts: Vec<u32>,
+}
+
+impl Prev {
+    /// Takes the windows and units of `index`, which is built again, and leaves it these to fill.
+    pub(crate) fn swap_windows(&mut self, index: &mut PaintIndex) {
+        std::mem::swap(&mut self.windows, &mut index.windows);
+        std::mem::swap(&mut self.windows_by_box, &mut index.windows_by_box);
+        std::mem::swap(&mut self.units, &mut index.units);
+    }
 }
 
 /// A text's place in `PaintIndex::run_ranges` once a patch changed how many runs it has: recolored from its layout.

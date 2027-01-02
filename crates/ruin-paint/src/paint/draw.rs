@@ -902,7 +902,7 @@ impl<'a> Builder<'a> {
         }
         let layout = self.layout;
         let held = self.prev.as_ref().filter(|p| p.reaches_hold).and_then(|p| {
-            let at = p.windows.binary_search_by_key(&(i as u32), |w| w.scroller).ok()?;
+            let at = window_of(&p.windows, &p.windows_by_box, i)?;
             let old = &p.windows[at];
             p.units.get(old.first as usize..(old.first + old.count) as usize)
         });
@@ -961,7 +961,7 @@ impl<'a> Builder<'a> {
         if !prev.reaches_hold {
             return false;
         }
-        let Ok(at) = prev.windows.binary_search_by_key(&(i as u32), |w| w.scroller) else {
+        let Some(at) = window_of(&prev.windows, &prev.windows_by_box, i) else {
             return false;
         };
         let old = prev.windows[at];

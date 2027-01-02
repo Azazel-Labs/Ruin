@@ -277,8 +277,7 @@ fn rebuild_here(
     index_now.seamed.clear();
     index_now.scroll_bgs.clear();
     index_now.text_bgs.clear();
-    std::mem::swap(&mut prev.windows, &mut index_now.windows);
-    std::mem::swap(&mut prev.units, &mut index_now.units);
+    prev.swap_windows(&mut index_now);
     // Built again only because a scroll container scrolled into another chunk: the layout is the one the units
     // were marked from, so every box and text keeps its unit, and only the children that may not are marked again
     // (see [`Builder::units`]).
@@ -355,6 +354,7 @@ fn rebuild_here(
     page_bar_cmds(&mut b.cmds, root_element(tree), styles, media);
     *index = b.index.take().unwrap_or_default();
     index.canvas_ahead = ahead;
+    by_box(&index.windows, &mut index.windows_by_box);
     // What wasn't moved from the old list is emptied to fill again, and its buffers kept for the next build.
     let mut prev = b.prev.take().unwrap_or_default();
     recycle_paths(&mut b.lottie, &mut prev.cmds);
