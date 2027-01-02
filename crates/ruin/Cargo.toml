@@ -12,7 +12,7 @@ documentation = "https://docs.rs/ruin"
 readme = "../../README.md"
 # Tests aren't built from crates.io, so they aren't published, nor are the fonts only ruin-layout and the tests read.
 exclude = ["tests/", "src/**/tests/", "src/**/tests.rs", "src/**/*_tests.rs", "src/**/tests_*.rs", "src/**/*_test.rs",
-           "fonts/InterVariable*.ttf", "fonts/InterSubset*", "fonts/features/", "fonts/vertical/"]
+           "fonts/InterVariable*.ttf", "fonts/STIXTwoMath.woff2", "fonts/InterSubset*", "fonts/features/", "fonts/vertical/"]
 keywords = ["ui", "gui", "gamedev", "css", "wgpu"]
 categories = ["gui", "game-development", "rendering"]
 autotests = false

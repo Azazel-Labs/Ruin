@@ -8,7 +8,7 @@ use super::tables::{i16_at, table_at, u16_at};
 use super::*;
 
 /// The built-in math font: STIX Two Math, under the SIL Open Font License (`crates/ruin/fonts/STIXTwoMath-OFL.txt`).
-const STIX: &[u8] = include_bytes!("../../../ruin/fonts/STIXTwoMath.woff2");
+pub const STIX: &[u8] = include_bytes!("../../../ruin/fonts/STIXTwoMath.woff2");
 
 /// The family name CSS gives a math font, which the built-in one answers to unless the host adds its own.
 pub(crate) const MATH_FAMILY: &str = "math";

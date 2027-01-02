@@ -37,10 +37,7 @@ const FONTS: &[(&str, &[u8])] = &[
     ("fonts/InterVariable.ttf", ruin::text::INTER),
     ("fonts/InterVariable-Italic.ttf", ruin::text::INTER_ITALIC),
     ("fonts/Inter-OFL.txt", include_bytes!("../../../fonts/Inter-OFL.txt")),
-    (
-        "fonts/STIXTwoMath.woff2",
-        include_bytes!("../../../fonts/STIXTwoMath.woff2"),
-    ),
+    ("fonts/STIXTwoMath.woff2", ruin::text::STIX),
     (
         "fonts/STIXTwoMath-OFL.txt",
         include_bytes!("../../../fonts/STIXTwoMath-OFL.txt"),

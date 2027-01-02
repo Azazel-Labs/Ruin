@@ -77,6 +77,9 @@ pub use glyphux_gpu::paragraph::{
 pub use ink::{Crossings, crossings};
 use kept::*;
 #[cfg(feature = "math")]
+#[doc(hidden)]
+pub use math::STIX;
+#[cfg(feature = "math")]
 pub(crate) use math::{MathConstants, MathShape};
 pub use standing::Standing;
 pub(crate) use standing::{Form, takes_share};
