@@ -293,3 +293,55 @@ fn code_has_its_colors() {
     assert!(classes.iter().filter(|&&has| has).count() >= 1, "{classes:?}");
     assert_eq!(classes.last(), Some(&false));
 }
+
+#[test]
+fn markdown_is_laid_out_and_its_links_are_pressed_as_any_other() {
+    let (mut d, n) = page("theme=Night", "abc");
+    d.code_editor_mut(n).unwrap().set_answers(Answers {
+        hovers: true,
+        ..Default::default()
+    });
+    to(&mut d, n, 0, 1);
+    at(&mut d, 0.3);
+    let question = asked(&mut d, n).unwrap();
+    let text = "```c\nlet a;\n```\n\n---\n\nAn *answer*, see [there](https://a.b/c).\n\n1. one\n2. two\n   ```c\n   let b;\n   ```";
+    let hover = Hover::new([HoverPart::Markdown(text.to_owned())]);
+    let said = d.diagnostics().len();
+    step(&mut d, |d| {
+        d.code_editor_mut(n).unwrap().answer_hover(question.id, hover);
+    });
+    assert_eq!(d.diagnostics().len(), said, "{:?}", d.diagnostics());
+    let root = d.open_hover_box(n).unwrap();
+    let all = |d: &Document, tag: &str| -> Vec<NodeId> {
+        d.tree
+            .descendants(root)
+            .filter(|&c| d.tag_name(c) == Some(tag))
+            .collect()
+    };
+    let colored = all(&d, "ruin-code-piece");
+    assert!(
+        colored
+            .iter()
+            .any(|&c| d.attr(c, "class").is_some_and(|c| !c.is_empty()))
+    );
+    // Each is under the one before.
+    let mut above = 0.0;
+    for tag in [
+        "ruin-code-md-block",
+        "ruin-code-md-rule",
+        "ruin-code-md-p",
+        "ruin-code-md-item",
+    ] {
+        let at = d.drawn_rect(all(&d, tag)[0]).unwrap();
+        assert!(at.y >= above && at.h > 0.0, "{tag} is at {at:?}, under {above}");
+        above = at.y + at.h;
+    }
+    let items = all(&d, "ruin-code-md-item");
+    let tall = |i: usize| d.drawn_rect(items[i]).unwrap().h;
+    assert!(tall(1) > 1.8 * tall(0));
+
+    let link = all(&d, "a")[0];
+    let out = d.activate(User::FIRST, link);
+    assert!(matches!(out, KeyOutcome::Activated(node) if node == link), "{out:?}");
+    assert_eq!(d.attr(link, "href"), Some("https://a.b/c"));
+}

@@ -1,7 +1,7 @@
 //! Most are VS Code's own, from `suggestModel.test.ts`, `suggestController.test.ts` and `snippetsService.test.ts`.
 
 use super::*;
-use crate::code::{Extensions, SuggestionKind};
+use crate::code::{Answers, Extensions, SuggestionKind};
 
 const CSS_WORDS: &str = r"(#?-?\d*\.\d\w*%?)|(::?[\w-]*(?=[^,{;]*[,{]))|(([@#.!])?[\w\-?]+%?|[@#!.])";
 
@@ -607,4 +607,106 @@ fn takes_a_snippet() {
     assert_eq!(text(&e), "\tfor () {\n        \n    }");
     assert_eq!(e.cursors[0].caret, Place::new(0, 6));
     assert!(is_closed(&e));
+}
+
+/// An editor with a suggestion in its list, `foo` as far as the app has said, and the question that asks for its rest.
+fn asks_for_rest() -> (Editor, Question) {
+    let mut e = open("hello", 6);
+    e.set_answers(Answers {
+        suggestion_details: true,
+        ..Answers::default()
+    });
+    e.type_text(" ");
+    e.type_text("f");
+    assert_eq!(e.take_question(), None, "nothing is chosen yet");
+    let of = |id, label| Suggestion { id, ..item(label) };
+    answer(&mut e, [of(7, "foo"), of(8, "fox")], Suggested::All);
+    let question = e.take_question().unwrap();
+    assert_eq!(question.ask, AppAsk::Suggestion(7));
+    (e, question)
+}
+
+fn with_edit(at: Place, text: &str) -> Suggestion {
+    Suggestion {
+        detail: "more".into(),
+        edits: vec![Edit::new(at..at, text)],
+        ..item("another name")
+    }
+}
+
+#[test]
+fn the_app_says_more_about_the_chosen_one() {
+    let (mut e, first) = asks_for_rest();
+    assert!(e.waits_for_details());
+    assert_eq!(e.take_question(), None, "it's asked once");
+    e.run(Command::SelectNextSuggestion);
+    let second = e.take_question().unwrap();
+    assert_eq!(second.ask, AppAsk::Suggestion(8));
+    // What's typed meanwhile leaves the answer to it as it is.
+    e.type_text("o");
+    let more = with_edit(Place::new(0, 0), "x");
+    assert!(e.answer_suggestion(first.id, more.clone()).changed());
+    assert!(!e.answer_suggestion(first.id, more).changed(), "it has its answer");
+    assert_eq!(labels(&e), ["foo", "fox"]);
+    assert_eq!(e.chosen_suggestion().unwrap().detail, "more");
+    assert!(!e.waits_for_details());
+    // It's known by now, so it's all done at once.
+    e.run(Command::AcceptSelectedSuggestion);
+    assert_eq!((text(&e), e.take_question()), ("xhello foo".to_owned(), None));
+    e.run(Command::Undo);
+    assert_eq!(text(&e), "hello fo");
+}
+
+/// VS Code's `additionalTextEdits are applied after the fact` and those after it.
+#[test]
+fn what_else_changes_can_come_after_it_was_taken() {
+    let (mut e, question) = asks_for_rest();
+    e.run(Command::AcceptSelectedSuggestion);
+    assert_eq!(text(&e), "hello foo");
+    assert!(
+        e.answer_suggestion(question.id, with_edit(Place::new(0, 0), "use;\n"))
+            .changed()
+    );
+    assert_eq!(text(&e), "use;\nhello foo");
+    assert_eq!(e.selections(), [Selection::at(Place::new(1, 9))]);
+    e.run(Command::Undo);
+    assert_eq!(text(&e), "hello f", "both at once");
+
+    // Typed on meanwhile: that's undone without them.
+    let (mut e, question) = asks_for_rest();
+    e.run(Command::AcceptSelectedSuggestion);
+    e.type_text("b");
+    assert!(
+        e.answer_suggestion(question.id, with_edit(Place::new(0, 0), "use;\n"))
+            .changed()
+    );
+    assert_eq!(text(&e), "use;\nhello foob");
+    e.run(Command::Undo);
+    assert_eq!(text(&e), "hello foob");
+    e.run(Command::Undo);
+    assert_eq!(text(&e), "hello foo");
+    e.run(Command::Undo);
+    assert_eq!(text(&e), "hello f");
+
+    // Something before it changed, so it's no longer for this text.
+    let (mut e, question) = asks_for_rest();
+    e.run(Command::AcceptSelectedSuggestion);
+    e.set_selections([Selection::at(Place::new(0, 0))]);
+    e.type_text("a");
+    let late = with_edit(Place::new(0, 1), "use;\n");
+    assert!(!e.answer_suggestion(question.id, late).changed());
+    assert_eq!(text(&e), "ahello foo");
+
+    // One that's taken before the app was asked is asked about then, and not once it's undone.
+    let (mut e, _) = asks_for_rest();
+    e.run(Command::SelectNextSuggestion);
+    e.run(Command::AcceptSelectedSuggestion);
+    let question = e.take_question().unwrap();
+    assert_eq!(question.ask, AppAsk::Suggestion(8));
+    e.run(Command::Undo);
+    assert!(
+        !e.answer_suggestion(question.id, with_edit(Place::new(0, 0), "use;\n"))
+            .changed()
+    );
+    assert_eq!(text(&e), "hello f");
 }

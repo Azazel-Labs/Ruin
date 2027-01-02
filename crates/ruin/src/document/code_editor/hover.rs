@@ -288,7 +288,12 @@ fn wrong_at(editor: &Editor, anchor: &Range<Place>) -> Vec<Item> {
 }
 
 /// The pieces of some code that look the same, each with its classes.
-fn colored(text: &str, language: &str, extensions: &Extensions, theme: Option<&str>) -> Vec<(String, String)> {
+pub(super) fn colored(
+    text: &str,
+    language: &str,
+    extensions: &Extensions,
+    theme: Option<&str>,
+) -> Vec<(String, String)> {
     let plain = || vec![(text.to_owned(), String::new())];
     let theme = theme.and_then(|name| extensions.theme(name));
     let (Some(theme), Some(mut highlighter)) = (theme, extensions.highlighter(language)) else {
@@ -649,6 +654,12 @@ impl Document {
                         self.set_text(inside, &text);
                         self.set_attr(piece, "class", Some(class.as_str()).filter(|c| !c.is_empty()));
                     }
+                }
+                What::Part(HoverPart::Markdown(text)) => {
+                    let extensions = self.code.extensions.clone();
+                    let html = markdown::markup(text, |code, language| colored(code, language, &extensions, theme));
+                    let part = self.append_element(nodes.body, "ruin-code-hover-part");
+                    self.insert_own(part, &html);
                 }
                 What::Loading => self.append_hover_text(nodes.body, "Loading..."),
             }

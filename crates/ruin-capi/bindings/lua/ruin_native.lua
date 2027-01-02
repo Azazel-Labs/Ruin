@@ -2176,6 +2176,7 @@ struct RuinSuggestion {
     const RuinCodeEdit *edits;
     size_t edit_count;
     RuinStr command;
+    uint64_t id;
 };
 RuinChange ruin_document_set_code_suggesting(RuinDocument *doc, RuinNode node, const RuinCodeSuggesting *suggesting);
 bool ruin_document_take_suggestions_wanted(RuinDocument *doc, RuinSuggestionsWanted *out);
@@ -2198,6 +2199,7 @@ struct RuinCodeQuestion {
     uint32_t ask;
     RuinStr text;
     RuinCodeRange range;
+    uint64_t suggestion;
 };
 struct RuinCodeHoverPart {
     uint32_t kind;
@@ -2215,6 +2217,8 @@ RuinChange ruin_document_answer_code_hover(RuinDocument *doc, RuinNode node, uin
 RuinChange ruin_document_answer_code_definition(RuinDocument *doc, RuinNode node, uint64_t id, const RuinCodeTarget *all, size_t count);
 RuinChange ruin_document_answer_code_rename_place(RuinDocument *doc, RuinNode node, uint64_t id, const RuinCodeRange *range, RuinStr text, RuinStr refused);
 RuinChange ruin_document_answer_code_rename(RuinDocument *doc, RuinNode node, uint64_t id, const RuinCodeEdit *edits, size_t count, RuinStr refused);
+RuinChange ruin_document_answer_code_suggestion(RuinDocument *doc, RuinNode node, uint64_t id, const RuinSuggestion *all);
+RuinStatus ruin_document_run_code_command(RuinDocument *doc, RuinNode node, RuinStr command);
 RuinStatus ruin_document_show_code_place(RuinDocument *doc, RuinNode node, RuinCodeRange range);
 RuinStatus ruin_document_show_code_notice(RuinDocument *doc, RuinNode node, RuinStr text);
 
@@ -2991,6 +2995,7 @@ local K = {
     RUIN_SUGGESTION_KEEPS_INDENTATION = 2,
     RUIN_SUGGESTION_PRESELECT = 4,
     RUIN_SUGGESTION_DEPRECATED = 8,
+    RUIN_SUGGESTION_MARKDOWN = 16,
     RUIN_CODE_HINT = 0,
     RUIN_CODE_INFO = 1,
     RUIN_CODE_WARNING = 2,
@@ -3001,13 +3006,16 @@ local K = {
     RUIN_CODE_ANSWERS_DEFINITIONS = 2,
     RUIN_CODE_ANSWERS_RENAMES = 4,
     RUIN_CODE_ANSWERS_RENAME_PLACES = 8,
+    RUIN_CODE_ANSWERS_SUGGESTION_DETAILS = 16,
     RUIN_CODE_ASK_HOVER = 0,
     RUIN_CODE_ASK_DEFINITION = 1,
     RUIN_CODE_ASK_RENAME_PLACE = 2,
     RUIN_CODE_ASK_RENAME = 3,
     RUIN_CODE_ASK_OPEN = 4,
+    RUIN_CODE_ASK_SUGGESTION = 5,
     RUIN_CODE_HOVER_TEXT = 0,
     RUIN_CODE_HOVER_CODE = 1,
+    RUIN_CODE_HOVER_MARKDOWN = 2,
 
     -- Each struct's size where a pointer is 8 bytes, and where it's 4, for a test of the layouts.
     sizes = {
@@ -3159,9 +3167,9 @@ local K = {
         RuinSuggestionsWanted = { 40, 32 },
         RuinCodeRange = { 32, 16 },
         RuinCodeEdit = { 48, 24 },
-        RuinSuggestion = { 200, 104 },
+        RuinSuggestion = { 208, 112 },
         RuinCodeProblem = { 88, 48 },
-        RuinCodeQuestion = { 88, 56 },
+        RuinCodeQuestion = { 96, 64 },
         RuinCodeHoverPart = { 40, 20 },
         RuinCodeTarget = { 48, 24 },
         RuinCodeOptions = { 64, 36 },
@@ -3861,6 +3869,15 @@ function K.elements(C, h)
         h.check(answers, "answers", "number")
         local r = C.ruin_document_set_code_answers(h.raw(self), self.node, answers)
         return h.changed(r)
+    end
+
+    --- Does one of a code editor's commands, as its key does: `command` is VS Code's name for it, such as
+    --- `editor.action.commentLine`. It fails when there's none of that name. In C: `ruin_document_run_code_command`.
+    ---@param command string
+    function method:run_code_command(command)
+        command = h.string(command, "command", false)
+        local r = C.ruin_document_run_code_command(h.raw(self), self.node, h.view(command))
+        h.worked(r)
     end
 
     --- Puts the cursor of a code editor at the start of `range`, which comes into view and is marked for a moment: for

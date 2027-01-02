@@ -6714,6 +6714,9 @@ typedef struct RuinCodeEdit {
 // `RuinSuggestion::flags`: it's crossed out.
 #define RUIN_SUGGESTION_DEPRECATED 8u
 
+// `RuinSuggestion::flags`: its documentation is written in Markdown, as language servers' is.
+#define RUIN_SUGGESTION_MARKDOWN 16u
+
 // Something to put in the text for someone who's typing. All but the label can be zero.
 typedef struct RuinSuggestion {
     // What the list shows, and what's put in when `text` is empty. One without a label isn't offered.
@@ -6724,11 +6727,11 @@ typedef struct RuinSuggestion {
     RuinStr description;
     // What it is, which its icon says: `RUIN_SUGGESTION_PROPERTY` to `RUIN_SUGGESTION_SNIPPET`.
     uint32_t kind;
-    // `RUIN_SUGGESTION_IS_SNIPPET` and the three after it.
+    // `RUIN_SUGGESTION_IS_SNIPPET` and the four after it.
     uint32_t flags;
     // A line about it, such as its type.
     RuinStr detail;
-    // More about it, as plain text.
+    // More about it, as plain text, or Markdown with `RUIN_SUGGESTION_MARKDOWN`.
     RuinStr documentation;
     // What's put in, when that isn't the label.
     RuinStr text;
@@ -6748,6 +6751,9 @@ typedef struct RuinSuggestion {
     size_t edit_count;
     // What's done once it's in the text, by VS Code's name for it, such as `editor.action.triggerSuggest`.
     RuinStr command;
+    // A number of the host's own for it, which `RuinCodeQuestion` has when it
+    // asks for the rest of it. The editor doesn't look at it.
+    uint64_t id;
 } RuinSuggestion;
 
 // Says what a code editor suggests, and when: for one in markup, or one whose options leave it out.
@@ -6860,6 +6866,10 @@ typedef struct RuinCodeProblem {
 // word at the cursor.
 #define RUIN_CODE_ANSWERS_RENAME_PLACES 8u
 
+// More about the suggestion that's chosen, for a host that gives a long list at once and the rest of each when someone
+// looks at it: `ruin_document_answer_code_suggestion`.
+#define RUIN_CODE_ANSWERS_SUGGESTION_DETAILS 16u
+
 // What there's to say about what's there.
 #define RUIN_CODE_ASK_HOVER 0u
 
@@ -6875,6 +6885,9 @@ typedef struct RuinCodeProblem {
 // To show `RuinCodeQuestion::range` of the file in `RuinCodeQuestion::text`, where someone is going. There's no answer
 // to it. An editor that has the file shows it with `ruin_document_show_code_place`.
 #define RUIN_CODE_ASK_OPEN 4u
+
+// The rest of the suggestion that `RuinCodeQuestion::suggestion` says: someone has chosen it in the list, or taken it.
+#define RUIN_CODE_ASK_SUGGESTION 5u
 
 // What a code editor asks the host about its text, which `ruin_document_value` has.
 typedef struct RuinCodeQuestion {
@@ -6892,6 +6905,9 @@ typedef struct RuinCodeQuestion {
     RuinStr text;
     // What to show of the file, with `RUIN_CODE_ASK_OPEN`.
     RuinCodeRange range;
+    // The `id` of the one to say more about, with
+    // `RUIN_CODE_ASK_SUGGESTION`.
+    uint64_t suggestion;
 } RuinCodeQuestion;
 
 // Plain text.
@@ -6899,6 +6915,9 @@ typedef struct RuinCodeQuestion {
 
 // Code in `RuinCodeHoverPart::language`, colored as the editor's own text is.
 #define RUIN_CODE_HOVER_CODE 1u
+
+// Text written in Markdown, as language servers send it. HTML in it is left out, and a picture is its description.
+#define RUIN_CODE_HOVER_MARKDOWN 2u
 
 // A part of what's said about something.
 typedef struct RuinCodeHoverPart {
@@ -6991,6 +7010,25 @@ RuinChange ruin_document_answer_code_rename(
     const RuinCodeEdit *edits,
     size_t count,
     RuinText refused);
+
+// Answers `RUIN_CODE_ASK_SUGGESTION` with the same suggestion and what was left out of it, such as its documentation.
+// Its label, what it's compared with and what it replaces stay as they were in the list. When someone has taken it since,
+// its `edits` are made now, unless something before them has changed: then that's unchanged.
+//
+// Safety:
+// `doc` is null or live. `all` is readable, and so are its strings, ranges and edits. No pointers are retained.
+RuinChange ruin_document_answer_code_suggestion(
+    RuinDocument *doc,
+    RuinNode node,
+    uint64_t id,
+    const RuinSuggestion *all);
+
+// Does one of a code editor's commands, as its key does: `command` is VS Code's name for it, such as
+// `editor.action.commentLine`. It fails when there's none of that name.
+//
+// Safety:
+// `doc` is null or live, and `command` is readable for its length.
+RuinStatus ruin_document_run_code_command(RuinDocument *doc, RuinNode node, RuinText command);
 
 // Puts the cursor of a code editor at the start of `range`, which comes into view and is marked for a moment: for someone
 // who has gone there, such as by `RUIN_CODE_ASK_OPEN` from another file.

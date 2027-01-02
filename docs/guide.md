@@ -3132,8 +3132,15 @@ while let Some((node, wanted)) = doc.take_suggestions_wanted() {
 }
 ```
 
+A long list can come at once, and what you know of each when someone looks at it. Give each suggestion an `id`, and say
+`Answers { suggestion_details: true, .. }` in the editor's `answers`, which are below. `Ask::Suggestion(id)` then asks for the
+rest of the one that's chosen, and `Editor::answer_suggestion` takes the same suggestion with its `documentation`, which can be
+Markdown (`documentation_is_markdown`), and its `edits`, such as the line that imports it. Those are made even when someone has
+taken it by then.
+
 `Editor::set_suggesting` does the same for an editor in markup. C has it all too: `RuinCodeOptions::suggesting` or
-`ruin_document_set_code_suggesting`, then `ruin_document_take_suggestions_wanted` and `ruin_document_suggest`.
+`ruin_document_set_code_suggesting`, then `ruin_document_take_suggestions_wanted` and `ruin_document_suggest`, with
+`ruin_document_answer_code_suggestion` for what comes later. `ruin_document_run_code_command` runs a command by its name.
 
 What's wrong with the text, such as a compiler's errors, is your app's to say. Each problem is underlined, and marked in the
 minimap and beside the scrollbar. Resting the mouse on one says what it is, and F8 goes from one to the next. They stay with
@@ -3179,6 +3186,9 @@ while let Some((node, question)) = doc.take_code_question() {
     }
 }
 ```
+
+`HoverPart::Markdown` is what a language server says, as it says it: its code has the colors of its language, and its links are
+your page's.
 
 `node` can be the editor's element or the control around it, such as an immediate-mode `Response`'s `node()`.
 `Editor::set_answers` is for an editor in markup. In C, `ruin_document_set_code_problems` sets the problems,

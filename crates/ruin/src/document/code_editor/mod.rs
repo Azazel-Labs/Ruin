@@ -16,6 +16,7 @@ mod headings;
 mod hover;
 mod input;
 mod link;
+mod markdown;
 mod marks;
 mod message;
 mod minimap;

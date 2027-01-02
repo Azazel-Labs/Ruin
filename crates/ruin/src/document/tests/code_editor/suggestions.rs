@@ -1,7 +1,7 @@
 //! The list of suggestions on a page: where it is, what's in it, its keys and the pointer, and what a reader hears.
 
 use super::*;
-use crate::code::{Suggested, Suggesting, Suggestion, SuggestionKind};
+use crate::code::{Answers, Suggested, Suggesting, Suggestion, SuggestionKind};
 use crate::document::access::Role;
 use crate::layout::Rect;
 
@@ -246,6 +246,65 @@ fn what_is_known_of_the_chosen_one_is_beside_it() {
     assert!(!is(&d, n, "ruin-code-details", "on"));
     assert!(is(&d, n, "ruin-code-suggestions", "on"));
     assert_eq!(d.focused(User::FIRST), Some(n));
+}
+
+#[test]
+fn what_the_app_says_later_takes_the_place_of_what_was_said() {
+    let (mut d, n) = page("theme=Night", "");
+    d.set_time(1.0);
+    let e = d.code_editor_mut(n).unwrap();
+    e.set_suggesting(Suggesting {
+        app: true,
+        ..Suggesting::default()
+    });
+    e.set_answers(Answers {
+        suggestion_details: true,
+        ..Answers::default()
+    });
+    d.reveal_code(n);
+    key(&mut d, "c", " ");
+    let (_, wanted) = d.take_suggestions_wanted().unwrap();
+    let all = ["one", "two"].map(|label| Suggestion::new(label, SuggestionKind::Method));
+    let _ = (d.code_editor_mut(n).unwrap()).suggest(wanted.id, all, Suggested::All);
+    key(&mut d, "c", " ");
+    checked(&mut d);
+    let says = |d: &Document| {
+        let on = is(d, n, "ruin-code-details", "on");
+        on.then(|| d.text_content(inner(d, n, "ruin-code-details")).trim().to_owned())
+    };
+    // Nothing is known yet, which is said once it takes a while.
+    assert_eq!(says(&d), None);
+    let (_, first) = d.take_code_question().unwrap();
+    d.set_time(1.3);
+    checked(&mut d);
+    assert_eq!(says(&d).as_deref(), Some("Loading..."));
+    let more = |text: &str| Suggestion {
+        documentation: text.to_owned(),
+        documentation_is_markdown: true,
+        ..Suggestion::default()
+    };
+    let answer = |d: &mut Document, id, text| {
+        let _ = (d.code_editor_mut(n).unwrap()).answer_suggestion(id, more(text));
+        checked(d);
+    };
+    answer(
+        &mut d,
+        first.id,
+        "The *first*.\n```c\nlet a;\n```\n[more](https://a.b/c)",
+    );
+    let first_says = says(&d);
+    assert!(first_says.as_ref().unwrap().starts_with("The first."), "{first_says:?}");
+    let piece = inner(&d, inner(&d, n, "ruin-code-details"), "ruin-code-piece");
+    assert!(d.attr(piece, "class").is_some_and(|class| !class.is_empty()));
+    // The box stays as it is while the next one is asked about.
+    key(&mut d, "", "ArrowDown");
+    checked(&mut d);
+    assert_eq!((chosen(&d, n).as_str(), says(&d)), ("two", first_says));
+    let (_, second) = d.take_code_question().unwrap();
+    answer(&mut d, second.id, "The **second**.");
+    assert_eq!(says(&d).as_deref(), Some("The second."));
+    answer(&mut d, second.id, "");
+    assert_eq!(says(&d).as_deref(), Some("The second."), "it has its answer");
 }
 
 #[test]

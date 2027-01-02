@@ -4,6 +4,7 @@
 //! [`Editor`] has all of its state, as it has the find box's. A long list has elements for the rows in view alone.
 
 use super::super::field::lines::Rows;
+use super::hover::colored;
 use super::*;
 use crate::code::{Command, Message, PAGE, Suggestion, SuggestionKind};
 use crate::layout::Rect;
@@ -20,6 +21,9 @@ const LEAST_WIDE: f32 = 220.0;
 const BESIDE: f32 = 14.0;
 const AROUND: f32 = 22.0;
 const BORDER: f32 = 1.0;
+
+/// The part of the chosen one's box that says more, by how it's written.
+const SAID: [&str; 2] = ["ruin-code-details-text", "ruin-code-details-markdown"];
 
 /// How much of what's said about a suggestion is shown.
 const MOST_SAID: usize = 100_000;
@@ -65,7 +69,7 @@ const MARKUP: &str = r#"<ruin-code-suggestions>
 </ruin-code-suggestions>"#;
 const DETAILS: &str = r#"<ruin-code-details role="note" aria-label="Details">
 <ruin-code-button aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5"/></svg></ruin-code-button>
-<ruin-code-details-type></ruin-code-details-type><ruin-code-details-text></ruin-code-details-text>
+<ruin-code-details-type></ruin-code-details-type><ruin-code-details-text></ruin-code-details-text><ruin-code-details-markdown></ruin-code-details-markdown>
 </ruin-code-details>"#;
 const ROW: &str = r#"<ruin-code-suggestion role="option"><ruin-code-suggestion-icon aria-hidden="true"><svg viewBox="0 0 16 16"><path/></svg></ruin-code-suggestion-icon><ruin-code-suggestion-label></ruin-code-suggestion-label><ruin-code-suggestion-more></ruin-code-suggestion-more><ruin-code-suggestion-side></ruin-code-suggestion-side><ruin-code-button aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M6 4L10 8L6 12"/></svg></ruin-code-button></ruin-code-suggestion>"#;
 
@@ -81,10 +85,15 @@ pub(super) struct ListBox {
     close: NodeId,
     detail: NodeId,
     text: NodeId,
+    markdown: NodeId,
+    /// The Markdown that's in it, and the theme whose colors its code has.
+    written: (String, Option<String>),
     /// The row that was chosen last, and how many there were: another one comes into view.
     was: (usize, usize),
     /// Since when it's loading.
     waits: Option<f64>,
+    /// Since when the app is asked about the chosen one.
+    asks: Option<f64>,
     /// It's over the line, and not under it.
     above: bool,
     /// It's shown, and so is what's known about the chosen one.
@@ -127,9 +136,12 @@ impl Document {
             details,
             close: self.part(details, "ruin-code-button")?,
             detail: self.part(details, "ruin-code-details-type")?,
-            text: self.part(details, "ruin-code-details-text")?,
+            text: self.part(details, SAID[0])?,
+            markdown: self.part(details, SAID[1])?,
+            written: Default::default(),
             was: (0, 0),
             waits: None,
+            asks: None,
             above: false,
             on: false,
             detailed: false,
@@ -181,26 +193,27 @@ impl Document {
 
     fn show_list(&mut self, view: &mut View, shown: &mut ListBox, open: bool) -> bool {
         let message = view.editor.suggestions_message();
-        let now = self.media.time;
-        if message == Some(Message::Loading) {
-            let since = *shown.waits.get_or_insert(now);
-            if now < since + PATIENCE {
-                self.wake_at(since + PATIENCE);
-            }
-        } else {
-            shown.waits = None;
-        }
         let says = match message {
             Some(Message::Nothing) => "No suggestions.",
-            Some(Message::Loading) if shown.waits.is_some_and(|since| now >= since + PATIENCE) => "Loading...",
+            _ if self.has_waited(&mut shown.waits, message == Some(Message::Loading)) => "Loading...",
             _ => "",
         };
         let count = view.editor.suggestion_count();
         let on = open && (count > 0 || !says.is_empty());
         let mut changed = self.set_class(shown.root, "on", on).changed();
         let editor = &view.editor;
-        let chosen = editor.chosen_suggestion().filter(|s| on && has_details(s)).cloned();
-        let details = chosen.filter(|_| editor.has_suggestion_details());
+        let details = editor
+            .chosen_suggestion()
+            .filter(|_| on && editor.has_suggestion_details());
+        let mut details = details.cloned();
+        let asks = details.is_some() && editor.waits_for_details();
+        let waited = self.has_waited(&mut shown.asks, asks);
+        // What's said about the last one stays for as long as an answer takes, so that the box doesn't flicker.
+        let keeps = asks && !waited && shown.detailed;
+        if let Some(details) = details.as_mut().filter(|s| waited && !has_details(s)) {
+            details.documentation = "Loading...".to_owned();
+        }
+        let details = details.filter(|s| keeps || has_details(s));
         changed |= self.set_class(shown.details, "on", details.is_some()).changed();
         (shown.on, shown.detailed) = (on, details.is_some());
         if !on {
@@ -210,13 +223,27 @@ impl Document {
         changed |= self.set_text(shown.message, says).changed();
         changed |= self.set_class(shown.root, "says", count == 0).changed();
         changed |= self.set_class(shown.root, "open", details.is_some()).changed();
-        if let Some(details) = details {
-            changed |= self.say_details(shown, &details);
+        if let Some(details) = details.filter(|_| !keeps) {
+            changed |= self.say_details(shown, &details, view.theme.as_deref());
         }
         changed | self.show_suggestions(view, shown, count)
     }
 
-    fn say_details(&mut self, shown: &ListBox, chosen: &Suggestion) -> bool {
+    /// Whether it `waits` for long enough to say so. The page is drawn again when that's so.
+    fn has_waited(&mut self, since: &mut Option<f64>, waits: bool) -> bool {
+        if !waits {
+            *since = None;
+            return false;
+        }
+        let now = self.media.time;
+        let until = *since.get_or_insert(now) + PATIENCE;
+        if now < until {
+            self.wake_at(until);
+        }
+        now >= until
+    }
+
+    fn say_details(&mut self, shown: &mut ListBox, chosen: &Suggestion, theme: Option<&str>) -> bool {
         let end = chosen.detail.char_indices().nth(MOST_SAID);
         let detail = &chosen.detail[..end.map_or(chosen.detail.len(), |(at, _)| at)];
         // One of several lines that are indented is code, which reads best as it is.
@@ -224,9 +251,31 @@ impl Document {
         let mut changed = self.set_text(shown.detail, detail).changed();
         changed |= self.set_class(shown.detail, "keeps", keeps).changed();
         changed |= self.set_class(shown.detail, "on", !detail.is_empty()).changed();
-        changed |= self.set_text(shown.text, &chosen.documentation).changed();
-        let on = !chosen.documentation.is_empty();
-        changed | self.set_class(shown.text, "on", on).changed()
+        let (text, markdown) = match chosen.documentation_is_markdown {
+            true => ("", chosen.documentation.as_str()),
+            false => (chosen.documentation.as_str(), ""),
+        };
+        changed |= self.set_text(shown.text, text).changed();
+        changed |= self.set_class(shown.text, "on", !text.is_empty()).changed();
+        changed |= self.write_details(shown, markdown, theme);
+        changed | self.set_class(shown.markdown, "on", !markdown.is_empty()).changed()
+    }
+
+    fn write_details(&mut self, shown: &mut ListBox, text: &str, theme: Option<&str>) -> bool {
+        let theme = theme.filter(|_| !text.is_empty());
+        if shown.written.0 == text && shown.written.1.as_deref() == theme {
+            return false;
+        }
+        shown.written = (text.to_owned(), theme.map(str::to_owned));
+        for old in self.tree.children(shown.markdown).collect::<Vec<_>>() {
+            let _ = self.remove(old);
+        }
+        if !text.is_empty() {
+            let extensions = self.code.extensions.clone();
+            let html = markdown::markup(text, |code, language| colored(code, language, &extensions, theme));
+            self.insert_own(shown.markdown, &html);
+        }
+        true
     }
 
     /// Has an element for each row in view, which shows it.

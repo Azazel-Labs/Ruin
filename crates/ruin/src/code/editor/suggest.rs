@@ -9,13 +9,14 @@ use std::sync::Arc;
 use ruin_css::{Change, SetError};
 
 use super::Editor;
+use super::ask::{Ask as AppAsk, Question};
 use super::command::Command;
 use super::operation::After;
 use super::snippets::Putting;
 use super::text::{Edit, Place, Selection};
 use crate::code::NamedSnippet;
 use crate::code::grammar::Kind;
-use crate::code::suggest::{Asked, Item, List, Source, Suggestion, units};
+use crate::code::suggest::{Asked, Item, List, More, Source, Suggestion, units};
 
 /// How many rows of the list a page is, which is how many it shows at most.
 pub(crate) const PAGE: usize = 12;
@@ -197,6 +198,22 @@ pub(super) struct Suggestions {
     pub(super) choice: Option<Arc<[String]>>,
     /// What's known about the chosen one is shown beside the list.
     details: bool,
+    /// Those that are in the text, while the app has yet to say what else changes for them.
+    taken: Vec<Taken>,
+}
+
+/// A suggestion in the text that the app is asked about.
+struct Taken {
+    /// Which question asks.
+    id: u64,
+    /// That question, until the app has it.
+    question: Option<Question>,
+    /// The first place that changed since it was taken.
+    changed: Option<Place>,
+    /// Something was typed since, so that one undo takes back no more than that.
+    typed: bool,
+    /// It was taken by typing something after it.
+    types_on: bool,
 }
 
 /// Whether JavaScript would read a word as a number.
@@ -253,6 +270,65 @@ impl Editor {
         }
         self.offer_all(all.into_iter().collect(), given);
         Change::Changed
+    }
+
+    /// The app's answer to [`Ask::Suggestion`](super::Ask::Suggestion): the same suggestion with what was left out of it, such as its
+    /// documentation. Its label, what it's compared with and what it replaces stay as they were in the list. When someone has
+    /// taken it since, its [`edits`](Suggestion::edits) are made now, unless something before them has changed.
+    pub fn answer_suggestion(&mut self, id: u64, all: Suggestion) -> Change {
+        if let Some(i) = self.suggest.taken.iter().position(|taken| taken.id == id) {
+            let taken = self.suggest.taken.remove(i);
+            return self.edit_later(&taken, all.edits);
+        }
+        let list = (self.suggest.offer.as_mut()).and_then(|offer| offer.shown.as_mut());
+        let Some(item) = list.and_then(|shown| shown.list.asked(id)) else {
+            return Change::Unchanged;
+        };
+        item.more = More::Said;
+        let old = std::mem::take(&mut item.suggestion);
+        item.suggestion = Suggestion {
+            id: old.id,
+            label: old.label,
+            sort: old.sort,
+            filter: old.filter,
+            range: old.range,
+            wide_range: old.wide_range,
+            ..all
+        };
+        Change::Changed
+    }
+
+    /// What the app is asked about a suggestion: one that was taken, or else the chosen one.
+    pub(super) fn ask_about_suggestion(&mut self) -> Option<Question> {
+        if let Some(question) = self.suggest.taken.iter_mut().find_map(|taken| taken.question.take()) {
+            return Some(question);
+        }
+        if !self.waits_for_details() {
+            return None;
+        }
+        let caret = self.cursors[0].caret;
+        let chosen = self.shown()?.chosen;
+        let id = self
+            .shown()?
+            .list
+            .get(chosen)
+            .filter(|item| item.more == More::Unasked)?
+            .suggestion
+            .id;
+        let question = self.asking.question(caret, AppAsk::Suggestion(id));
+        self.shown_mut()?.list.get_mut(chosen)?.more = More::Asked(question.id);
+        Some(question)
+    }
+
+    /// The app has yet to say more about the chosen one.
+    pub(crate) fn waits_for_details(&self) -> bool {
+        let old = self.offer().is_none_or(|offer| offer.old);
+        let chosen = self.shown().and_then(|shown| shown.list.get(shown.chosen));
+        !old && chosen.is_some_and(|item| self.lacks_details(item))
+    }
+
+    fn lacks_details(&self, item: &Item) -> bool {
+        self.asking.answers.suggestion_details && item.source == Source::App && item.more != More::Said
     }
 
     /// How many suggestions the list has.
@@ -705,6 +781,7 @@ impl Editor {
     /// Takes the chosen one when what's typed next says so, before it's typed.
     pub(super) fn take_before_typing(&mut self, typed: &str) {
         let Some(c) = typed.chars().next_back() else { return };
+        self.type_after_taken();
         let takes = |chosen: &Suggestion| chosen.commit_characters.contains(c);
         if !self.suggestions_are_frozen() && self.chosen_suggestion().is_some_and(takes) {
             self.take_suggestion(false, true);
@@ -724,6 +801,10 @@ impl Editor {
         let before = (self.text.units(caret)).saturating_sub(item.start);
         let after = (item.ends[usize::from(wide)] + after).saturating_sub(item.column + offer.after);
         self.edit_besides(&item, caret);
+        let asks = self.lacks_details(&item) && item.suggestion.edits.is_empty();
+        if asks {
+            self.ask_later(&item, caret, types_on);
+        }
         let text = if item.suggestion.is_snippet {
             item.text().to_owned()
         } else {
@@ -736,7 +817,7 @@ impl Editor {
             from_file: item.source == Source::Snippets,
         };
         self.put_snippet(&text, putting);
-        if !types_on {
+        if !types_on && !asks {
             self.stop();
         }
         self.settle();
@@ -744,6 +825,72 @@ impl Editor {
             Some(Command::TriggerSuggest) => self.ask(Ask::new(true, SuggestReason::Command)),
             Some(command) => self.run(command),
             None => self.offer_choice(),
+        }
+    }
+
+    /// Has the app say what else changes for an item that's put in the text before that's known.
+    fn ask_later(&mut self, item: &Item, caret: Place, types_on: bool) {
+        let (id, question) = match item.more {
+            More::Asked(id) => (id, None),
+            _ => {
+                let question = self.asking.question(caret, AppAsk::Suggestion(item.suggestion.id));
+                (question.id, Some(question))
+            }
+        };
+        self.suggest.taken.push(Taken {
+            id,
+            question,
+            changed: None,
+            typed: false,
+            types_on,
+        });
+    }
+
+    /// Makes the edits of one that was taken before they were known. They're for the text as it was then, so they're only
+    /// made before everything that changed since.
+    fn edit_later(&mut self, taken: &Taken, edits: Vec<Edit>) -> Change {
+        let moved = |edit: &Edit| taken.changed.is_some_and(|changed| changed < edit.range.start);
+        if edits.is_empty() || edits.iter().any(moved) {
+            return Change::Unchanged;
+        }
+        let Some(edits) = self.ordered(edits) else {
+            return Change::Failed(SetError::Invalid);
+        };
+        if taken.typed {
+            self.stop();
+        }
+        let changed = self.replace_all(edits, After::Grown);
+        if taken.typed || !taken.types_on {
+            self.stop();
+        }
+        self.settle();
+        match changed {
+            true => Change::Changed,
+            false => Change::Unchanged,
+        }
+    }
+
+    /// The text changed, for those that were taken before that.
+    pub(super) fn edit_after_taken(&mut self, edits: &[Edit]) {
+        let first = edits.iter().map(|edit| edit.range.end).min();
+        for taken in &mut self.suggest.taken {
+            taken.changed = taken.changed.into_iter().chain(first).min();
+        }
+    }
+
+    /// What was taken is gone from the text, or nobody says more about it.
+    pub(super) fn forget_taken(&mut self) {
+        self.suggest.taken.clear();
+    }
+
+    /// Something is about to be typed, which one undo takes back without what was taken before it.
+    fn type_after_taken(&mut self) {
+        let mut stops = false;
+        for taken in &mut self.suggest.taken {
+            stops |= !std::mem::replace(&mut taken.typed, true) && !taken.types_on;
+        }
+        if stops {
+            self.stop();
         }
     }
 

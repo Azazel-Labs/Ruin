@@ -19,6 +19,9 @@ pub struct Answers {
     /// Which text is the name, and whether it can be another, with [`Editor::answer_rename_place`]. Without this it's the word at
     /// the cursor.
     pub rename_places: bool,
+    /// More about the suggestion that's chosen, with [`Editor::answer_suggestion`]: for an app that gives a long list at once, and
+    /// what it knows of each when someone looks at it.
+    pub suggestion_details: bool,
 }
 
 /// Something that an editor asks the app.
@@ -45,6 +48,8 @@ pub enum Ask {
     Rename { to: String },
     /// To show a place in another file, where someone is going. There's no answer to it.
     Open(Target),
+    /// The rest of a suggestion, which has this [`id`](crate::code::Suggestion::id): someone has chosen it in the list, or taken it.
+    Suggestion(u64),
 }
 
 /// A place to go to.
@@ -98,6 +103,10 @@ pub enum HoverPart {
         language: String,
         text: String,
     },
+    /// Text written in Markdown, with GitHub's tables, lists of tasks and struck out text, as language servers send it. Code in
+    /// it has its colors when it says what language it's in. HTML in it is left out, and a picture is its description. A link
+    /// is pressed as any other on the page is, for the app to open.
+    Markdown(String),
 }
 
 /// What an editor asks, and what it was told.
@@ -147,14 +156,19 @@ impl Asking {
         };
     }
 
-    pub(super) fn ask<T>(&mut self, place: Place, ask: Ask) -> Asked<T> {
+    /// A question that none was before.
+    pub(super) fn question(&mut self, place: Place, ask: Ask) -> Question {
         self.count += 1;
+        Question {
+            id: self.count,
+            place,
+            ask,
+        }
+    }
+
+    pub(super) fn ask<T>(&mut self, place: Place, ask: Ask) -> Asked<T> {
         Asked {
-            question: Question {
-                id: self.count,
-                place,
-                ask,
-            },
+            question: self.question(place, ask),
             taken: false,
             answer: None,
         }
@@ -185,11 +199,15 @@ impl Editor {
             (asking.rename_place, asking.rename) = (None, None);
             self.stop_renaming();
         }
+        if !answers.suggestion_details {
+            self.forget_taken();
+        }
         change
     }
 
     /// Takes something that the editor asks the app, each question once. It asks only what [`Editor::set_answers`] says is
-    /// answered. Answer now or later: an answer to a question that's no longer asked does nothing, and any edit ends them all.
+    /// answered. Answer now or later: an answer to a question that's no longer asked does nothing. Any edit ends them all but those
+    /// about suggestions.
     ///
     /// [`Document::take_code_question`](crate::document::Document::take_code_question) has those of a page's editors.
     pub fn take_question(&mut self) -> Option<Question> {
@@ -200,9 +218,10 @@ impl Editor {
             &mut asking.rename,
             &mut asking.going,
         ];
-        (of_keys.into_iter().flatten().find_map(Asked::take))
+        let asked = (of_keys.into_iter().flatten().find_map(Asked::take))
             .or_else(|| asking.link.as_mut()?.take())
-            .or_else(|| asking.hover.as_mut()?.take())
+            .or_else(|| asking.hover.as_mut()?.take());
+        asked.or_else(|| self.ask_about_suggestion())
     }
 
     /// Answers [`Ask::Hover`]. With no parts there's nothing to say.

@@ -11536,11 +11536,18 @@
      "docs": "`RuinSuggestion::flags`: it's crossed out."
     },
     {
+     "kind": "constant",
+     "name": "RUIN_SUGGESTION_MARKDOWN",
+     "type": "u32",
+     "value": 16,
+     "docs": "`RuinSuggestion::flags`: its documentation is written in Markdown, as language servers' is."
+    },
+    {
      "kind": "struct",
      "name": "RuinSuggestion",
      "docs": "Something to put in the text for someone who's typing. All but the label can be zero.",
-     "size": {"64": 200, "32": 104},
-     "align": {"64": 8, "32": 4},
+     "size": {"64": 208, "32": 112},
+     "align": {"64": 8, "32": 8},
      "fields": [
       {
        "name": "label",
@@ -11578,7 +11585,7 @@
        "type": "u32",
        "values": "RuinSuggestionFlags",
        "offset": {"64": 52, "32": 28},
-       "docs": "`RUIN_SUGGESTION_IS_SNIPPET` and the three after it."
+       "docs": "`RUIN_SUGGESTION_IS_SNIPPET` and the four after it."
       },
       {
        "name": "detail",
@@ -11594,7 +11601,7 @@
        "is": "string",
        "null": "empty",
        "offset": {"64": 72, "32": 40},
-       "docs": "More about it, as plain text."
+       "docs": "More about it, as plain text, or Markdown with `RUIN_SUGGESTION_MARKDOWN`."
       },
       {
        "name": "text",
@@ -11661,6 +11668,12 @@
        "null": "empty",
        "offset": {"64": 184, "32": 96},
        "docs": "What's done once it's in the text, by VS Code's name for it, such as `editor.action.triggerSuggest`."
+      },
+      {
+       "name": "id",
+       "type": "u64",
+       "offset": {"64": 200, "32": 104},
+       "docs": "A number of the host's own for it, which `RuinCodeQuestion` has when it\nasks for the rest of it. The editor doesn't look at it."
       }
      ]
     },
@@ -11787,7 +11800,8 @@
       "RUIN_SUGGESTION_IS_SNIPPET",
       "RUIN_SUGGESTION_KEEPS_INDENTATION",
       "RUIN_SUGGESTION_PRESELECT",
-      "RUIN_SUGGESTION_DEPRECATED"
+      "RUIN_SUGGESTION_DEPRECATED",
+      "RUIN_SUGGESTION_MARKDOWN"
      ]
     }
    ]
@@ -11910,6 +11924,13 @@
     },
     {
      "kind": "constant",
+     "name": "RUIN_CODE_ANSWERS_SUGGESTION_DETAILS",
+     "type": "u32",
+     "value": 16,
+     "docs": "More about the suggestion that's chosen, for a host that gives a long list at once and the rest of each when someone\nlooks at it: `ruin_document_answer_code_suggestion`."
+    },
+    {
+     "kind": "constant",
      "name": "RUIN_CODE_ASK_HOVER",
      "type": "u32",
      "value": 0,
@@ -11944,10 +11965,17 @@
      "docs": "To show `RuinCodeQuestion::range` of the file in `RuinCodeQuestion::text`, where someone is going. There's no answer\nto it. An editor that has the file shows it with `ruin_document_show_code_place`."
     },
     {
+     "kind": "constant",
+     "name": "RUIN_CODE_ASK_SUGGESTION",
+     "type": "u32",
+     "value": 5,
+     "docs": "The rest of the suggestion that `RuinCodeQuestion::suggestion` says: someone has chosen it in the list, or taken it."
+    },
+    {
      "kind": "struct",
      "name": "RuinCodeQuestion",
      "docs": "What a code editor asks the host about its text, which `ruin_document_value` has.",
-     "size": {"64": 88, "32": 56},
+     "size": {"64": 96, "32": 64},
      "align": {"64": 8, "32": 8},
      "fields": [
       {
@@ -11989,6 +12017,12 @@
        "type": "RuinCodeRange",
        "offset": {"64": 56, "32": 36},
        "docs": "What to show of the file, with `RUIN_CODE_ASK_OPEN`."
+      },
+      {
+       "name": "suggestion",
+       "type": "u64",
+       "offset": {"64": 88, "32": 56},
+       "docs": "The `id` of the one to say more about, with\n`RUIN_CODE_ASK_SUGGESTION`."
       }
      ]
     },
@@ -11999,6 +12033,13 @@
      "type": "u32",
      "value": 1,
      "docs": "Code in `RuinCodeHoverPart::language`, colored as the editor's own text is."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CODE_HOVER_MARKDOWN",
+     "type": "u32",
+     "value": 2,
+     "docs": "Text written in Markdown, as language servers send it. HTML in it is left out, and a picture is its description."
     },
     {
      "kind": "struct",
@@ -12186,6 +12227,36 @@
     },
     {
      "kind": "function",
+     "name": "ruin_document_answer_code_suggestion",
+     "docs": "Answers `RUIN_CODE_ASK_SUGGESTION` with the same suggestion and what was left out of it, such as its documentation.\nIts label, what it's compared with and what it replaces stay as they were in the list. When someone has taken it since,\nits `edits` are made now, unless something before them has changed: then that's unchanged.\n\n# Safety\n\n`doc` is null or live. `all` is readable, and so are its strings, ranges and edits. No pointers are retained.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "id", "type": "u64"},
+      {
+       "name": "all",
+       "type": {"pointer": "RuinSuggestion", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "refused"
+      }
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_run_code_command",
+     "docs": "Does one of a code editor's commands, as its key does: `command` is VS Code's name for it, such as\n`editor.action.commentLine`. It fails when there's none of that name.\n\n# Safety\n\n`doc` is null or live, and `command` is readable for its length.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "command", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "method": "run_code_command"}
+    },
+    {
+     "kind": "function",
      "name": "ruin_document_show_code_place",
      "docs": "Puts the cursor of a code editor at the start of `range`, which comes into view and is marked for a moment: for someone\nwho has gone there, such as by `RUIN_CODE_ASK_OPEN` from another file.\n\n# Safety\n\n`doc` is null or live.",
      "params": [
@@ -12225,7 +12296,8 @@
       "RUIN_CODE_ASK_DEFINITION",
       "RUIN_CODE_ASK_RENAME_PLACE",
       "RUIN_CODE_ASK_RENAME",
-      "RUIN_CODE_ASK_OPEN"
+      "RUIN_CODE_ASK_OPEN",
+      "RUIN_CODE_ASK_SUGGESTION"
      ]
     },
     {
@@ -12233,7 +12305,7 @@
      "name": "RuinCodeHoverKind",
      "type": "u32",
      "in_c": false,
-     "constants": ["RUIN_CODE_HOVER_TEXT", "RUIN_CODE_HOVER_CODE"]
+     "constants": ["RUIN_CODE_HOVER_TEXT", "RUIN_CODE_HOVER_CODE", "RUIN_CODE_HOVER_MARKDOWN"]
     },
     {
      "kind": "flags",
@@ -12251,7 +12323,8 @@
       "RUIN_CODE_ANSWERS_HOVERS",
       "RUIN_CODE_ANSWERS_DEFINITIONS",
       "RUIN_CODE_ANSWERS_RENAMES",
-      "RUIN_CODE_ANSWERS_RENAME_PLACES"
+      "RUIN_CODE_ANSWERS_RENAME_PLACES",
+      "RUIN_CODE_ANSWERS_SUGGESTION_DETAILS"
      ]
     }
    ]

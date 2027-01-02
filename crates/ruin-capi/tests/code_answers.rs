@@ -120,7 +120,7 @@ fn the_host_answers_what_is_asked() {
             | RUIN_CODE_ANSWERS_RENAME_PLACES;
         assert_eq!(ruin_document_set_code_answers(doc, node, all), RUIN_CHANGED);
         assert_eq!(ruin_document_set_code_answers(doc, node, all), RUIN_UNCHANGED);
-        assert_eq!(ruin_document_set_code_answers(doc, node, 16), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_document_set_code_answers(doc, node, 32), RUIN_CHANGE_FAILED);
 
         // Where it's defined: in this text, and then in another file, which is the host's to open.
         key(doc, "F12");
@@ -219,14 +219,74 @@ fn the_host_says_what_is_under_the_mouse() {
         let parts = [
             part(RUIN_CODE_HOVER_CODE, "counted: i32"),
             part(RUIN_CODE_HOVER_TEXT, "How many there are."),
+            part(RUIN_CODE_HOVER_MARKDOWN, "See **this**."),
         ];
         let about = range(0, 0, 5);
         let say = |parts: &[RuinCodeHoverPart]| {
             ruin_document_answer_code_hover(doc, node, question.id, parts.as_ptr(), parts.len(), &raw const about)
         };
-        assert_eq!(say(&[part(2, "")]), RUIN_CHANGE_FAILED);
+        assert_eq!(say(&[part(3, "")]), RUIN_CHANGE_FAILED);
         assert_eq!(say(&parts), RUIN_CHANGED);
-        assert!(says(doc, "counted") && says(doc, "How many there are."));
+        assert!(says(doc, "counted") && says(doc, "How many there are.") && says(doc, "See this."));
+        ruin_document_free(doc);
+    }
+}
+
+#[test]
+fn the_host_says_more_about_a_suggestion_later() {
+    // SAFETY: every handle lives until the frees below, and what the host gives until each call returns.
+    unsafe {
+        let (doc, node) = page();
+        let run = |name| ruin_document_run_code_command(doc, node, RuinStr::of(name));
+        assert_eq!(run("nothing.ruin.has"), RUIN_ERROR_RANGE);
+        ruin_document_set_code_answers(doc, node, RUIN_CODE_ANSWERS_SUGGESTION_DETAILS);
+        let settings = RuinCodeSuggesting {
+            flags: RUIN_SUGGEST_APP,
+            characters: NONE,
+        };
+        ruin_document_set_code_suggesting(doc, node, &raw const settings);
+        assert_eq!(run("cursorEnd"), RUIN_OK);
+        assert_eq!(run("editor.action.insertLineAfter"), RUIN_OK);
+        assert_eq!(run("editor.action.triggerSuggest"), RUIN_OK);
+        let mut wanted = std::mem::zeroed::<RuinSuggestionsWanted>();
+        assert!(ruin_document_take_suggestions_wanted(doc, &mut wanted));
+        let mut push = std::mem::zeroed::<RuinSuggestion>();
+        (push.label, push.id) = (RuinStr::of("push"), 7);
+        for string in [
+            &mut push.label_detail,
+            &mut push.description,
+            &mut push.detail,
+            &mut push.documentation,
+            &mut push.text,
+            &mut push.sort,
+            &mut push.filter,
+            &mut push.commit_characters,
+            &mut push.command,
+        ] {
+            *string = NONE;
+        }
+        ruin_document_suggest(doc, node, wanted.id, &raw const push, 1, RUIN_SUGGESTED_ALL);
+        let (question, _) = asked(doc).expect("the chosen one");
+        assert_eq!((question.ask, question.suggestion), (RUIN_CODE_ASK_SUGGESTION, 7));
+        assert_eq!(run("acceptSelectedSuggestion"), RUIN_OK);
+        // It's in the text by the time the host knows what else it needs.
+        let edit = RuinCodeEdit {
+            range: range(0, 0, 0),
+            text: RuinStr::of("use it;\n"),
+        };
+        let more = RuinSuggestion {
+            documentation: RuinStr::of("Puts one *in*."),
+            flags: RUIN_SUGGESTION_MARKDOWN,
+            edits: &raw const edit,
+            edit_count: 1,
+            ..push
+        };
+        let say = |id| ruin_document_answer_code_suggestion(doc, node, id, &raw const more);
+        assert_eq!(say(question.id + 1), RUIN_UNCHANGED);
+        assert_eq!(say(question.id), RUIN_CHANGED);
+        let now = text(ruin_document_value(doc, node));
+        assert!(now.starts_with("use it;\ncount") && now.contains("\npush\n"), "{now:?}");
+        assert_eq!(say(question.id), RUIN_UNCHANGED, "it has its answer");
         ruin_document_free(doc);
     }
 }

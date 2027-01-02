@@ -18,7 +18,7 @@ use crate::document::focus::{FocusFrom, User};
 /// A look at it, for a person: `RUIN_CODE_PICTURE=<folder of extensions>;<file>;<theme>;<png>`, and with
 /// `RUIN_CODE_FIND=<text>` what's found and the find box. `RUIN_CODE_STYLE` is the editor's `style`, and `RUIN_CODE_FOLD` has the
 /// numbers of lines to fold, with commas between them. `RUIN_CODE_SUGGEST` is what's typed for a list of suggestions,
-/// and `RUIN_CODE_SCROLL` how far down it's scrolled.
+/// and `RUIN_CODE_SCROLL` how far down it's scrolled. With `RUIN_CODE_PROBLEMS`, `RUIN_CODE_HOVER` is a file of Markdown to show.
 #[test]
 fn draws_a_picture_when_asked() {
     let Ok(wanted) = std::env::var("RUIN_CODE_PICTURE") else {
@@ -98,7 +98,7 @@ fn draws_a_picture_when_asked() {
             crate::code::Problem::new(at(91, 4, 20), crate::code::Severity::Hint, "hm"),
         ]);
         e.set_selections([Selection::at(Place::new(95, 2))]);
-        if std::env::var("RUIN_CODE_HOVER").is_ok() {
+        if let Ok(file) = std::env::var("RUIN_CODE_HOVER") {
             let places = [Selection::at(Place::new(95, 12))];
             e.set_selections(places);
             e.set_answers(crate::code::Answers {
@@ -109,13 +109,8 @@ fn draws_a_picture_when_asked() {
             key(&mut d, "ctrl", "i");
             d.update(viewport());
             let (_, question) = d.take_code_question().unwrap();
-            let code = crate::code::HoverPart::Code {
-                language: "rust".to_owned(),
-                text: "pub fn resolve(&self, name: &str) -> Option<Value>".to_owned(),
-            };
-            let says = "Finds what a name stands for.\n\nIt looks in the page first, then in what it was given.";
-            let says = crate::code::HoverPart::Text(says.to_owned());
-            let hover = crate::code::Hover::new([code, says]);
+            let says = std::fs::read_to_string(file).unwrap();
+            let hover = crate::code::Hover::new([crate::code::HoverPart::Markdown(says)]);
             d.code_editor_mut(n).unwrap().answer_hover(question.id, hover);
             d.update(viewport());
         } else {

@@ -26,7 +26,7 @@
 //! }
 //! ```
 #![cfg_attr(abi, values(RuinSuggestReason = RUIN_SUGGEST_REASON_*, RuinSuggested = RUIN_SUGGESTED_*, RuinSuggestionKind = RUIN_SUGGESTION_*))]
-#![cfg_attr(abi, flags(RuinSuggestFlags = RUIN_SUGGEST_*, RuinSuggestionFlags = RUIN_SUGGESTION_IS_SNIPPET RUIN_SUGGESTION_KEEPS_INDENTATION RUIN_SUGGESTION_PRESELECT RUIN_SUGGESTION_DEPRECATED))]
+#![cfg_attr(abi, flags(RuinSuggestFlags = RUIN_SUGGEST_*, RuinSuggestionFlags = RUIN_SUGGESTION_IS_SNIPPET RUIN_SUGGESTION_KEEPS_INDENTATION RUIN_SUGGESTION_PRESELECT RUIN_SUGGESTION_DEPRECATED RUIN_SUGGESTION_MARKDOWN))]
 
 use ruin::code::{Command, Edit, Place, SuggestReason, Suggested, Suggesting, Suggestion, SuggestionKind};
 use ruin::{Change, NodeId};
@@ -175,11 +175,14 @@ pub const RUIN_SUGGESTION_KEEPS_INDENTATION: u32 = 2;
 pub const RUIN_SUGGESTION_PRESELECT: u32 = 4;
 /// [`RuinSuggestion::flags`]: it's crossed out.
 pub const RUIN_SUGGESTION_DEPRECATED: u32 = 8;
+/// [`RuinSuggestion::flags`]: its documentation is written in Markdown, as language servers' is.
+pub const RUIN_SUGGESTION_MARKDOWN: u32 = 16;
 
 const SUGGESTION_FLAGS: u32 = RUIN_SUGGESTION_IS_SNIPPET
     | RUIN_SUGGESTION_KEEPS_INDENTATION
     | RUIN_SUGGESTION_PRESELECT
-    | RUIN_SUGGESTION_DEPRECATED;
+    | RUIN_SUGGESTION_DEPRECATED
+    | RUIN_SUGGESTION_MARKDOWN;
 
 /// Something to put in the text for someone who's typing. All but the label can be zero.
 #[repr(C)]
@@ -194,12 +197,12 @@ pub struct RuinSuggestion {
     /// What it is, which its icon says: `RUIN_SUGGESTION_PROPERTY` to `RUIN_SUGGESTION_SNIPPET`.
     #[cfg_attr(abi, values(RuinSuggestionKind))]
     pub kind: u32,
-    /// `RUIN_SUGGESTION_IS_SNIPPET` and the three after it.
+    /// `RUIN_SUGGESTION_IS_SNIPPET` and the four after it.
     #[cfg_attr(abi, values(RuinSuggestionFlags))]
     pub flags: u32,
     /// A line about it, such as its type.
     pub detail: RuinStr,
-    /// More about it, as plain text.
+    /// More about it, as plain text, or Markdown with `RUIN_SUGGESTION_MARKDOWN`.
     pub documentation: RuinStr,
     /// What's put in, when that isn't the label.
     pub text: RuinStr,
@@ -221,6 +224,9 @@ pub struct RuinSuggestion {
     pub edit_count: usize,
     /// What's done once it's in the text, by VS Code's name for it, such as `editor.action.triggerSuggest`.
     pub command: RuinStr,
+    /// A number of the host's own for it, which [`RuinCodeQuestion`](crate::code_answers::RuinCodeQuestion) has when it
+    /// asks for the rest of it. The editor doesn't look at it.
+    pub id: u64,
 }
 
 /// The host's settings as an editor has them.
@@ -255,7 +261,7 @@ pub(crate) fn range(r: &RuinCodeRange) -> std::ops::Range<Place> {
 /// # Safety
 ///
 /// Its strings are readable for their lengths, its ranges null or readable, and its edits readable for their count.
-unsafe fn suggestion(from: &RuinSuggestion) -> Result<Suggestion, Fail> {
+pub(crate) unsafe fn suggestion(from: &RuinSuggestion) -> Result<Suggestion, Fail> {
     let kind = (KINDS.get(from.kind as usize))
         .ok_or_else(|| Fail::range(format!("{} isn't a RUIN_SUGGESTION_* kind", from.kind)))?;
     if from.flags & !SUGGESTION_FLAGS != 0 {
@@ -274,12 +280,14 @@ unsafe fn suggestion(from: &RuinSuggestion) -> Result<Suggestion, Fail> {
             name => Some(Command::named(name).ok_or_else(|| Fail::range(format!("there's no command {name:?}")))?),
         };
         Ok(Suggestion {
+            id: from.id,
             label: own(from.label)?,
             label_detail: own(from.label_detail)?,
             description: own(from.description)?,
             kind: *kind,
             detail: own(from.detail)?,
             documentation: own(from.documentation)?,
+            documentation_is_markdown: has(RUIN_SUGGESTION_MARKDOWN),
             text: given(from.text)?,
             is_snippet: has(RUIN_SUGGESTION_IS_SNIPPET),
             keeps_indentation: has(RUIN_SUGGESTION_KEEPS_INDENTATION),

@@ -563,6 +563,7 @@ impl Editor {
         }
         self.problems.edited(&done, &undo);
         self.forget_answers();
+        self.edit_after_taken(&done);
         self.folds
             .edited(&self.text, self.tabs.width, &self.rules.folding, &done, &undo);
         self.text_changed();
@@ -655,6 +656,7 @@ impl Editor {
     }
 
     fn go_through_history(&mut self, again: bool) -> bool {
+        self.forget_taken();
         let Editor {
             history,
             text,

@@ -5,7 +5,7 @@ mod score;
 
 use std::ops::Range;
 
-pub(super) use list::{Asked, Item, List, Source, sort, units};
+pub(super) use list::{Asked, Item, List, More, Source, sort, units};
 
 use super::{Command, Edit, Place};
 
@@ -55,6 +55,8 @@ pub enum SuggestionKind {
 /// ```
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Suggestion {
+    /// A number of the app's own for it, which [`Ask::Suggestion`](super::Ask::Suggestion) has. The editor doesn't look at it.
+    pub id: u64,
     /// What the list shows, and what's put in when there's no [`text`](Self::text). One without a label isn't offered.
     pub label: String,
     /// What's right after the label in the list and isn't looked at, such as a function's parameters.
@@ -64,8 +66,10 @@ pub struct Suggestion {
     pub kind: SuggestionKind,
     /// A line about it, such as its type.
     pub detail: String,
-    /// More about it, as plain text.
+    /// More about it, as plain text or as [Markdown](Self::documentation_is_markdown).
     pub documentation: String,
+    /// The documentation is written in Markdown, as language servers' is.
+    pub documentation_is_markdown: bool,
     /// What's put in, when that isn't the label.
     pub text: Option<String>,
     /// The text is a snippet, as in VS Code's files: `$1` is a place to go to with Tab.

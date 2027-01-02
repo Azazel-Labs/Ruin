@@ -1050,6 +1050,23 @@ namespace Ruin
         }
 
         /// <summary>
+        /// Does one of a code editor's commands, as its key does: `command` is VS Code's name for it, such as
+        /// `editor.action.commentLine`. It fails when there's none of that name.
+        ///
+        /// In C: `ruin_document_run_code_command`.
+        /// </summary>
+        public void RunCodeCommand(string command)
+        {
+            var doc = Raw();
+            var commandBytes = Utf8.Bytes(command);
+            fixed (byte* commandAt = commandBytes)
+            {
+                var r = RuinNative.ruin_document_run_code_command(doc, node, Utf8.View(commandAt, commandBytes));
+                Worked(r, "ruin_document_run_code_command");
+            }
+        }
+
+        /// <summary>
         /// Puts the cursor of a code editor at the start of `range`, which comes into view and is marked for a moment: for someone
         /// who has gone there, such as by `RUIN_CODE_ASK_OPEN` from another file.
         ///

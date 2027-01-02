@@ -2788,7 +2788,7 @@ namespace Ruin
         public uint kind;
 
         /// <summary>
-        /// `RUIN_SUGGESTION_IS_SNIPPET` and the three after it.
+        /// `RUIN_SUGGESTION_IS_SNIPPET` and the four after it.
         /// </summary>
         public uint flags;
 
@@ -2798,7 +2798,7 @@ namespace Ruin
         public RuinStr detail;
 
         /// <summary>
-        /// More about it, as plain text.
+        /// More about it, as plain text, or Markdown with `RUIN_SUGGESTION_MARKDOWN`.
         /// </summary>
         public RuinStr documentation;
 
@@ -2843,6 +2843,12 @@ namespace Ruin
         /// What's done once it's in the text, by VS Code's name for it, such as `editor.action.triggerSuggest`.
         /// </summary>
         public RuinStr command;
+
+        /// <summary>
+        /// A number of the host's own for it, which `RuinCodeQuestion` has when it
+        /// asks for the rest of it. The editor doesn't look at it.
+        /// </summary>
+        public ulong id;
     }
 
 #endif // RUIN_FEATURE_CODE_EDITOR
@@ -2928,6 +2934,12 @@ namespace Ruin
         /// What to show of the file, with `RUIN_CODE_ASK_OPEN`.
         /// </summary>
         public RuinCodeRange range;
+
+        /// <summary>
+        /// The `id` of the one to say more about, with
+        /// `RUIN_CODE_ASK_SUGGESTION`.
+        /// </summary>
+        public ulong suggestion;
     }
 
     /// <summary>
@@ -12801,6 +12813,11 @@ namespace Ruin
         public const uint RUIN_SUGGESTION_DEPRECATED = 8;
 
         /// <summary>
+        /// `RuinSuggestion::flags`: its documentation is written in Markdown, as language servers' is.
+        /// </summary>
+        public const uint RUIN_SUGGESTION_MARKDOWN = 16;
+
+        /// <summary>
         /// Says what a code editor suggests, and when: for one in markup, or one whose options leave it out.
         ///
         /// Safety:
@@ -12915,6 +12932,12 @@ namespace Ruin
         public const uint RUIN_CODE_ANSWERS_RENAME_PLACES = 8;
 
         /// <summary>
+        /// More about the suggestion that's chosen, for a host that gives a long list at once and the rest of each when someone
+        /// looks at it: `ruin_document_answer_code_suggestion`.
+        /// </summary>
+        public const uint RUIN_CODE_ANSWERS_SUGGESTION_DETAILS = 16;
+
+        /// <summary>
         /// What there's to say about what's there.
         /// </summary>
         public const uint RUIN_CODE_ASK_HOVER = 0;
@@ -12941,6 +12964,11 @@ namespace Ruin
         public const uint RUIN_CODE_ASK_OPEN = 4;
 
         /// <summary>
+        /// The rest of the suggestion that `RuinCodeQuestion::suggestion` says: someone has chosen it in the list, or taken it.
+        /// </summary>
+        public const uint RUIN_CODE_ASK_SUGGESTION = 5;
+
+        /// <summary>
         /// Plain text.
         /// </summary>
         public const uint RUIN_CODE_HOVER_TEXT = 0;
@@ -12949,6 +12977,11 @@ namespace Ruin
         /// Code in `RuinCodeHoverPart::language`, colored as the editor's own text is.
         /// </summary>
         public const uint RUIN_CODE_HOVER_CODE = 1;
+
+        /// <summary>
+        /// Text written in Markdown, as language servers send it. HTML in it is left out, and a picture is its description.
+        /// </summary>
+        public const uint RUIN_CODE_HOVER_MARKDOWN = 2;
 
         /// <summary>
         /// Says what's wrong with the text of a code editor, in the place of what was said before: `count` problems, in any order.
@@ -13023,6 +13056,27 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinChange ruin_document_answer_code_rename(RuinDocument* doc, ulong node, ulong id, RuinCodeEdit* edits, nuint count, RuinStr refused);
+
+        /// <summary>
+        /// Answers `RUIN_CODE_ASK_SUGGESTION` with the same suggestion and what was left out of it, such as its documentation.
+        /// Its label, what it's compared with and what it replaces stay as they were in the list. When someone has taken it since,
+        /// its `edits` are made now, unless something before them has changed: then that's unchanged.
+        ///
+        /// Safety:
+        /// `doc` is null or live. `all` is readable, and so are its strings, ranges and edits. No pointers are retained.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_answer_code_suggestion(RuinDocument* doc, ulong node, ulong id, RuinSuggestion* all);
+
+        /// <summary>
+        /// Does one of a code editor's commands, as its key does: `command` is VS Code's name for it, such as
+        /// `editor.action.commentLine`. It fails when there's none of that name.
+        ///
+        /// Safety:
+        /// `doc` is null or live, and `command` is readable for its length.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_run_code_command(RuinDocument* doc, ulong node, RuinStr command);
 
         /// <summary>
         /// Puts the cursor of a code editor at the start of `range`, which comes into view and is marked for a moment: for someone

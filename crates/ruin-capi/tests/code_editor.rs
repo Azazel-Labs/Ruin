@@ -206,6 +206,7 @@ fn named(label: &str) -> RuinSuggestion {
         edits: ptr::null(),
         edit_count: 0,
         command: none,
+        id: 0,
     }
 }
 
@@ -284,7 +285,7 @@ fn the_host_suggests_what_it_knows() {
         assert_eq!(suggest(id + 1, &all), RUIN_UNCHANGED, "nobody asks that");
         for wrong in [
             RuinSuggestion { kind: 25, ..all[0] },
-            RuinSuggestion { flags: 16, ..all[0] },
+            RuinSuggestion { flags: 32, ..all[0] },
             RuinSuggestion {
                 command: RuinStr::of("nothing.ruin.has"),
                 ..all[0]

@@ -218,6 +218,7 @@ impl Editor {
         self.snippet = None;
         self.problems.start_over();
         self.forget_answers();
+        self.forget_taken();
         self.suggest.choice = None;
         self.close_suggestions();
         self.doing = Doing::Other;

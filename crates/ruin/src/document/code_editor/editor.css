@@ -391,6 +391,42 @@ ruin-code-hover-actions {
 ruin-code-hover-action { display: block; cursor: pointer; color: var(--vscode-textLink-foreground, light-dark(#006ab1, #3794ff)) }
 ruin-code-hover-action:hover { color: var(--vscode-textLink-activeForeground, light-dark(#006ab1, #3794ff)) }
 
+/* What an app wrote in Markdown. Code of its own lines is in the editor's font, and the rest in the system's. */
+ruin-code-md { display: block; min-width: 0; overflow-wrap: anywhere }
+ruin-code-md > * { max-width: 500px }
+ruin-code-md > :not(ruin-code-md-block) { font: 13px/1.5 system-ui, sans-serif }
+ruin-code-md-p, ruin-code-md-h, ruin-code-md-block, ruin-code-md-quote, ruin-code-md-list, ruin-code-md-table { display: block; margin: 8px 0 }
+ruin-code-md :is(ruin-code-md-p, ruin-code-md-h, ruin-code-md-block, ruin-code-md-quote, ruin-code-md-list, ruin-code-md-table):first-child { margin-top: 0 }
+ruin-code-md :is(ruin-code-md-p, ruin-code-md-h, ruin-code-md-block, ruin-code-md-quote, ruin-code-md-list, ruin-code-md-table):last-child { margin-bottom: 0 }
+ruin-code-md > ruin-code-md-h { font-weight: bold; line-height: 1.1 }
+ruin-code-md-h.h1 { font-size: 26px }
+ruin-code-md-h.h2 { font-size: 19.5px }
+ruin-code-md-h.h3 { font-size: 15.2px }
+ruin-code-md-h.h5 { font-size: 10.8px }
+ruin-code-md-h.h6 { font-size: 8.7px }
+ruin-code-md > ruin-code-md-block { max-width: none }
+ruin-code-md-block { white-space: pre-wrap; color: var(--vscode-editor-foreground, light-dark(#000000, #d4d4d4)) }
+:is(ruin-code-md-item, ruin-code-md-quote) ruin-code-md-block { font-family: monospace }
+ruin-code-md-quote { padding-left: 8px; border-left: 3px solid var(--vscode-textBlockQuote-border, #007acc80) }
+ruin-code-md-list { padding-left: 20px; list-style: disc }
+ruin-code-md-list.numbers { padding-left: 24px; list-style: decimal }
+ruin-code-md-item { display: list-item }
+ruin-code-md-item > ruin-code-md-p { margin-bottom: 0 }
+ruin-code-md-item > ruin-code-md-list { margin: 0 }
+ruin-code-md-rule { display: block; height: 1px; max-width: none; margin: 4px -8px; background-color: var(--vscode-editorHoverWidget-border, light-dark(#c8c8c8, #454545)) }
+ruin-code-md-table { display: table; border-collapse: collapse }
+ruin-code-md-row { display: table-row }
+ruin-code-md-cell { display: table-cell; padding: 1px 12px 1px 0; vertical-align: top }
+ruin-code-md-cell.head { font-weight: bold }
+ruin-code-md-cell.center { text-align: center }
+ruin-code-md-cell.right { text-align: right }
+ruin-code-md-em { font-style: italic }
+ruin-code-md-strong { font-weight: bold }
+ruin-code-md-gone { text-decoration: line-through }
+ruin-code-md-code { padding: 0 0.4em; font-family: monospace; background-color: var(--vscode-textCodeBlock-background, light-dark(#dcdcdc66, #0a0a0a66)); border-radius: 3px }
+ruin-code-md a.ruin-code-md-link { cursor: pointer; text-decoration: none; color: var(--vscode-textLink-foreground, light-dark(#006ab1, #3794ff)) }
+ruin-code-md a.ruin-code-md-link:hover { text-decoration: underline; color: var(--vscode-textLink-activeForeground, light-dark(#006ab1, #3794ff)) }
+
 /* The find box. What a page says of its own fields isn't for these. */
 /* What's said at the cursor, such as that there's no definition. */
 ruin-code-message {
@@ -634,9 +670,10 @@ ruin-code-suggestion.on:hover ruin-code-button.on { display: flex }
 ruin-code-details { width: 330px; overflow-y: auto; overscroll-behavior: contain }
 ruin-code-details.on { display: block }
 ruin-code-details > ruin-code-button { position: absolute; top: 1px; right: 1px }
-ruin-code-details-type, ruin-code-details-text { display: none; overflow-wrap: anywhere; white-space: pre-wrap }
+ruin-code-details-type, ruin-code-details-text, ruin-code-details-markdown { display: none; overflow-wrap: anywhere; white-space: pre-wrap }
 ruin-code-details-type { padding: 4px 26px 4px 5px; opacity: 0.7 }
 ruin-code-details-type.keeps { overflow-wrap: normal; white-space: pre }
-ruin-code-details-text { padding: 4px 26px 4px 5px; font: 13px/19px system-ui, sans-serif }
-ruin-code-details-type.on + ruin-code-details-text { padding-right: 5px }
-:is(ruin-code-details-type, ruin-code-details-text).on { display: block }
+ruin-code-details-text, ruin-code-details-markdown { padding: 4px 26px 4px 5px; font: 13px/19px system-ui, sans-serif }
+ruin-code-details-markdown { white-space: normal }
+ruin-code-details-type.on ~ :is(ruin-code-details-text, ruin-code-details-markdown) { padding-right: 5px }
+:is(ruin-code-details-type, ruin-code-details-text, ruin-code-details-markdown).on { display: block }

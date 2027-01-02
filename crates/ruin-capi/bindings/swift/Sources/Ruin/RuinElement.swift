@@ -854,6 +854,17 @@ public struct RuinElement: Hashable, CustomStringConvertible {
 #endif
 
 #if RUIN_FEATURE_CODE_EDITOR
+    /// Does one of a code editor's commands, as its key does: `command` is VS Code's name for it, such as
+    /// `editor.action.commentLine`. It fails when there's none of that name.
+    ///
+    /// In C: `ruin_document_run_code_command`.
+    public func runCodeCommand(_ command: String) {
+        ruin_clear_last_error()
+        worked(Self.with(command) { command in ruin_document_run_code_command(document, node, command) })
+    }
+#endif
+
+#if RUIN_FEATURE_CODE_EDITOR
     /// Puts the cursor of a code editor at the start of `range`, which comes into view and is marked for a moment: for someone
     /// who has gone there, such as by `RUIN_CODE_ASK_OPEN` from another file.
     ///

@@ -33,9 +33,9 @@
 #![cfg_attr(abi, flags(RuinCodeProblemFlags = RUIN_CODE_PROBLEM_*, RuinCodeAnswers = RUIN_CODE_ANSWERS_*))]
 
 use ruin::Change;
-use ruin::code::{Answers, Ask, Edit, Editor, Hover, HoverPart, Problem, RenamePlace, Severity, Target};
+use ruin::code::{Answers, Ask, Command, Edit, Editor, Hover, HoverPart, Problem, RenamePlace, Severity, Target};
 
-use crate::code_suggestions::{RuinCodeEdit, RuinCodeRange, editor, range};
+use crate::code_suggestions::{RuinCodeEdit, RuinCodeRange, RuinSuggestion, editor, range, suggestion};
 use crate::document::{RuinDocument, RuinNode};
 use crate::ffi::{Fail, RuinChange, RuinStatus, RuinStr, keep, slice, string, with, with_change, with_status};
 
@@ -80,11 +80,15 @@ pub const RUIN_CODE_ANSWERS_RENAMES: u32 = 4;
 /// Which text is the name, before someone types another: [`ruin_document_answer_code_rename_place`]. Without this it's the
 /// word at the cursor.
 pub const RUIN_CODE_ANSWERS_RENAME_PLACES: u32 = 8;
+/// More about the suggestion that's chosen, for a host that gives a long list at once and the rest of each when someone
+/// looks at it: [`ruin_document_answer_code_suggestion`].
+pub const RUIN_CODE_ANSWERS_SUGGESTION_DETAILS: u32 = 16;
 
 const ANSWERS: u32 = RUIN_CODE_ANSWERS_HOVERS
     | RUIN_CODE_ANSWERS_DEFINITIONS
     | RUIN_CODE_ANSWERS_RENAMES
-    | RUIN_CODE_ANSWERS_RENAME_PLACES;
+    | RUIN_CODE_ANSWERS_RENAME_PLACES
+    | RUIN_CODE_ANSWERS_SUGGESTION_DETAILS;
 
 /// What there's to say about what's there.
 pub const RUIN_CODE_ASK_HOVER: u32 = 0;
@@ -97,6 +101,8 @@ pub const RUIN_CODE_ASK_RENAME: u32 = 3;
 /// To show [`RuinCodeQuestion::range`] of the file in [`RuinCodeQuestion::text`], where someone is going. There's no answer
 /// to it. An editor that has the file shows it with [`ruin_document_show_code_place`].
 pub const RUIN_CODE_ASK_OPEN: u32 = 4;
+/// The rest of the suggestion that [`RuinCodeQuestion::suggestion`] says: someone has chosen it in the list, or taken it.
+pub const RUIN_CODE_ASK_SUGGESTION: u32 = 5;
 
 /// What a code editor asks the host about its text, which [`ruin_document_value`](crate::document::ruin_document_value) has.
 #[repr(C)]
@@ -117,12 +123,17 @@ pub struct RuinCodeQuestion {
     pub text: RuinStr,
     /// What to show of the file, with [`RUIN_CODE_ASK_OPEN`].
     pub range: RuinCodeRange,
+    /// The [`id`](crate::code_suggestions::RuinSuggestion::id) of the one to say more about, with
+    /// [`RUIN_CODE_ASK_SUGGESTION`].
+    pub suggestion: u64,
 }
 
 /// Plain text.
 pub const RUIN_CODE_HOVER_TEXT: u32 = 0;
 /// Code in [`RuinCodeHoverPart::language`], colored as the editor's own text is.
 pub const RUIN_CODE_HOVER_CODE: u32 = 1;
+/// Text written in Markdown, as language servers send it. HTML in it is left out, and a picture is its description.
+pub const RUIN_CODE_HOVER_MARKDOWN: u32 = 2;
 
 /// A part of what's said about something.
 #[repr(C)]
@@ -159,6 +170,7 @@ pub(crate) fn answers(flags: u32) -> Result<Answers, Fail> {
         definitions: has(RUIN_CODE_ANSWERS_DEFINITIONS),
         renames: has(RUIN_CODE_ANSWERS_RENAMES),
         rename_places: has(RUIN_CODE_ANSWERS_RENAME_PLACES),
+        suggestion_details: has(RUIN_CODE_ANSWERS_SUGGESTION_DETAILS),
     })
 }
 
@@ -250,6 +262,7 @@ pub unsafe extern "C" fn ruin_document_take_code_question(doc: *mut RuinDocument
                 return Ok(false);
             };
             let mut place = question.place..question.place;
+            let mut suggestion = 0;
             let (ask, text) = match question.ask {
                 Ask::Hover => (RUIN_CODE_ASK_HOVER, String::new()),
                 Ask::Definition => (RUIN_CODE_ASK_DEFINITION, String::new()),
@@ -258,6 +271,10 @@ pub unsafe extern "C" fn ruin_document_take_code_question(doc: *mut RuinDocument
                 Ask::Open(target) => {
                     place = target.range;
                     (RUIN_CODE_ASK_OPEN, target.file.unwrap_or_default())
+                }
+                Ask::Suggestion(id) => {
+                    suggestion = id;
+                    (RUIN_CODE_ASK_SUGGESTION, String::new())
                 }
                 other => return Err(Fail::range(format!("C has no number for {other:?}"))),
             };
@@ -274,6 +291,7 @@ pub unsafe extern "C" fn ruin_document_take_code_question(doc: *mut RuinDocument
                     end_line: place.end.line,
                     end_column: place.end.at,
                 },
+                suggestion,
             };
             Ok(true)
         })
@@ -326,6 +344,7 @@ pub unsafe extern "C" fn ruin_document_answer_code_hover(
                         language: string(part.language)?.to_owned(),
                         text,
                     }),
+                    RUIN_CODE_HOVER_MARKDOWN => Ok(HoverPart::Markdown(text)),
                     other => Err(Fail::range(format!("{other} isn't a RUIN_CODE_HOVER_* value"))),
                 }
             };
@@ -438,6 +457,58 @@ pub unsafe extern "C" fn ruin_document_answer_code_rename(
                     why => Err(why.to_owned()),
                 },
             ))
+        })
+    }
+}
+
+/// Answers [`RUIN_CODE_ASK_SUGGESTION`] with the same suggestion and what was left out of it, such as its documentation.
+/// Its label, what it's compared with and what it replaces stay as they were in the list. When someone has taken it since,
+/// its `edits` are made now, unless something before them has changed: then that's unchanged.
+///
+/// # Safety
+///
+/// `doc` is null or live. `all` is readable, and so are its strings, ranges and edits. No pointers are retained.
+#[unsafe(no_mangle)]
+#[cfg_attr(
+    abi,
+    required(all),
+    element(no = "it answers a question that was taken from the document")
+)]
+pub unsafe extern "C" fn ruin_document_answer_code_suggestion(
+    doc: *mut RuinDocument,
+    node: RuinNode,
+    id: u64,
+    all: *const RuinSuggestion,
+) -> RuinChange {
+    // SAFETY: the caller promises a live handle and a readable suggestion.
+    unsafe {
+        answer(doc, node, |editor| {
+            let all = all.as_ref().ok_or_else(|| Fail::null("all"))?;
+            Ok(editor.answer_suggestion(id, suggestion(all)?))
+        })
+    }
+}
+
+/// Does one of a code editor's commands, as its key does: `command` is VS Code's name for it, such as
+/// `editor.action.commentLine`. It fails when there's none of that name.
+///
+/// # Safety
+///
+/// `doc` is null or live, and `command` is readable for its length.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
+pub unsafe extern "C" fn ruin_document_run_code_command(
+    doc: *mut RuinDocument,
+    node: RuinNode,
+    command: RuinStr,
+) -> RuinStatus {
+    // SAFETY: the caller promises a live handle and readable text.
+    unsafe {
+        with_status(doc, |d| {
+            let name = string(command)?;
+            let command = Command::named(name).ok_or_else(|| Fail::range(format!("there's no command {name:?}")))?;
+            editor(d, node)?.run(command);
+            Ok(())
         })
     }
 }

@@ -23,6 +23,16 @@ pub(in crate::code) enum Source {
     Choice,
 }
 
+/// Whether the app has said more about something that it offered.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::code) enum More {
+    #[default]
+    Unasked,
+    /// The question that asks for it.
+    Asked(u64),
+    Said,
+}
+
 /// The line that was asked about.
 #[derive(Clone, Debug, Default)]
 pub(in crate::code) struct Asked {
@@ -50,6 +60,7 @@ pub(in crate::code) fn units(text: &str) -> usize {
 pub(in crate::code) struct Item {
     pub(in crate::code) suggestion: Suggestion,
     pub(in crate::code) source: Source,
+    pub(in crate::code) more: More,
     /// Where the cursor was when it was asked for.
     pub(in crate::code) column: usize,
     /// Where what it replaces begins.
@@ -85,6 +96,7 @@ impl Item {
         }
         Some(Item {
             source,
+            more: More::default(),
             column: asked.units(asked.at)?,
             start: asked.units(range.start)?,
             ends: [asked.units(range.end)?, asked.units(wide.end)?],
@@ -154,6 +166,15 @@ impl List {
     /// The one in a row.
     pub(in crate::code) fn get(&self, row: usize) -> Option<&Item> {
         self.fitting.get(row).map(|&i| &self.items[i])
+    }
+
+    pub(in crate::code) fn get_mut(&mut self, row: usize) -> Option<&mut Item> {
+        self.fitting.get(row).map(|&i| &mut self.items[i])
+    }
+
+    /// The one that a question is about.
+    pub(in crate::code) fn asked(&mut self, id: u64) -> Option<&mut Item> {
+        self.items.iter_mut().find(|item| item.more == More::Asked(id))
     }
 
     /// All that were offered, whether they fit or not.
