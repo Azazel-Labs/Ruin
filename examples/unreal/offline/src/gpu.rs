@@ -164,6 +164,7 @@ fn format(number: u32, srgb: bool) -> wgpu::TextureFormat {
         10 => Bc7RgbaUnorm,
         11 => Rgba16Float,
         12 => R32Float,
+        13 => Bc6hRgbUfloat,
         n => panic!("no format {n}"),
     }
 }

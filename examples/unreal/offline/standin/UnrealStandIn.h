@@ -369,7 +369,7 @@ private:
 	T* Held = nullptr;
 };
 
-enum EPixelFormat { PF_Unknown, PF_R8G8B8A8, PF_B8G8R8A8, PF_G8, PF_DepthStencil, PF_DXT1, PF_DXT3, PF_DXT5, PF_BC4, PF_BC5, PF_BC7, PF_FloatRGBA, PF_R32_FLOAT, PF_MAX };
+enum EPixelFormat { PF_Unknown, PF_R8G8B8A8, PF_B8G8R8A8, PF_G8, PF_DepthStencil, PF_DXT1, PF_DXT3, PF_DXT5, PF_BC4, PF_BC5, PF_BC7, PF_FloatRGBA, PF_R32_FLOAT, PF_BC6H, PF_MAX };
 struct FPixelFormatInfo
 {
 	uint32 BlockSize, BlockBytes;
@@ -378,7 +378,7 @@ struct FPixelFormatInfo
 	uint64 GetBlockCountForWidth(uint32 W) const { return (W + BlockSize - 1) / BlockSize; }
 	uint64 Get2DImageSizeInBytes(uint32 W, uint32 H) const { return GetBlockCountForWidth(W) * GetBlockCountForHeight(H) * BlockBytes; }
 };
-inline const FPixelFormatInfo GPixelFormats[PF_MAX] = { { 1, 0 }, { 1, 4 }, { 1, 4 }, { 1, 1 }, { 1, 8 }, { 4, 8 }, { 4, 16 }, { 4, 16 }, { 4, 8 }, { 4, 16 }, { 4, 16 }, { 1, 8 }, { 1, 4 } };
+inline const FPixelFormatInfo GPixelFormats[PF_MAX] = { { 1, 0 }, { 1, 4 }, { 1, 4 }, { 1, 1 }, { 1, 8 }, { 4, 8 }, { 4, 16 }, { 4, 16 }, { 4, 8 }, { 4, 16 }, { 4, 16 }, { 1, 8 }, { 1, 4 }, { 4, 16 } };
 
 enum class ERHIAccess : uint32
 {

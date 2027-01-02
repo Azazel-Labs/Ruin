@@ -98,7 +98,7 @@ namespace UnityEngine.Experimental.Rendering
     {
         // The player makes these three, and a texture of depth alone.
         R8G8B8A8_UNorm, R8_UNorm, R32_SFloat, None, D32_SFloat,
-        RGBA_DXT1_UNorm, RGBA_DXT3_UNorm, RGBA_DXT5_UNorm, R_BC4_UNorm, RG_BC5_UNorm, RGBA_BC7_UNorm,
+        RGBA_DXT1_UNorm, RGBA_DXT3_UNorm, RGBA_DXT5_UNorm, R_BC4_UNorm, RG_BC5_UNorm, RGB_BC6H_UFloat, RGBA_BC7_UNorm,
     }
 
     public static class GraphicsFormatUtility
@@ -121,7 +121,7 @@ namespace UnityEngine
     public enum HideFlags { HideAndDontSave = 61 }
     public enum FilterMode { Point }
     public enum TextureWrapMode { Clamp }
-    public enum TextureFormat { DXT1, DXT5, BC4, BC5, BC7 }
+    public enum TextureFormat { DXT1, DXT5, BC4, BC5, BC6H, BC7 }
     public enum RenderTextureFormat { R8 }
     public enum ColorSpace { Gamma, Linear }
     public enum CubemapFace { Unknown = -1 }

@@ -31,6 +31,7 @@ namespace
 		case 3: return PF_DXT5;
 		case 4: return PF_BC4;
 		case 5: return PF_BC5;
+		case 6: return PF_BC6H;
 		case 7: return PF_BC7;
 		default: return PF_R8G8B8A8;
 		}
