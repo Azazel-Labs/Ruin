@@ -949,8 +949,14 @@ impl Document {
             Drag::Handle | Drag::Tool(_) => self.let_go_of_tool(user, t.drag, p).unwrap_or(Response::over(true)),
             Drag::None if !t.stopped_fling && self.tap_touch_selection(user, p.x, p.y) => Response::over(true),
             Drag::None if !t.stopped_fling => {
-                // A tap: focus where it landed, then click.
-                let down = self.press(user, true);
+                // A tap: focus where it landed, then click. A slider goes to it, as to a mouse's press.
+                let mut down = self.press(user, true);
+                if let Some(range) = t.target.and_then(|o| self.range_at(o)) {
+                    down.taken = true;
+                    if self.range_to(user, range, p.x, p.y) {
+                        down.outcome = KeyOutcome::Edited(range);
+                    }
+                }
                 let up = self.press(user, false);
                 Response {
                     taken: down.taken || up.taken,

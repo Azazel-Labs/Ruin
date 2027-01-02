@@ -255,6 +255,11 @@ impl Modifiers {
     pub fn shortcut(self) -> bool {
         (self.ctrl || self.meta) && !self.alt && !self.alt_graph
     }
+
+    /// Whether a key held with them is a shortcut of anyone's: as [`Modifiers::shortcut`], or Alt's, for a menu.
+    pub(crate) fn chord(self) -> bool {
+        self.shortcut() || (self.alt && !self.ctrl && !self.alt_graph)
+    }
 }
 
 /// The keys held in either: `Modifiers::CTRL | Modifiers::SHIFT`.
@@ -738,6 +743,15 @@ impl Document {
             self.users[user.index()].aim = self.input.aiming.take();
         }
         self.track_modifiers(user, &input);
+        // Any key shows where the focus is, but one of a shortcut.
+        let key = match input {
+            Input::Key(k) => k.down && !self.modifiers(user).chord(),
+            Input::Nav { down, .. } => down,
+            _ => false,
+        };
+        if key {
+            self.show_focus(user);
+        }
         self.track_playing(user, &input);
         if self.input.commands.is_some() && self.command_input(user, &input) {
             return Response::taken(KeyOutcome::Pressed);

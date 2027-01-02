@@ -188,6 +188,7 @@ impl Document {
     /// `key` of `user`'s going down from a gamepad or a screen reader: what the keyboard's does, logged for the
     /// focused element as the keyboard's is.
     pub(crate) fn nav_key_down(&mut self, user: User, key: Key, shift: bool, repeat: bool) -> Response {
+        self.show_focus(user);
         if self.events.enabled()
             && let Some(node) = self.focused(user)
         {

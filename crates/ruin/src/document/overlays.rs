@@ -319,10 +319,11 @@ impl Document {
         (open.shown == Shown::Modal, open.back)
     }
 
-    /// Takes in `node` losing the attribute that let it be open (`open` or `popover`).
+    /// Takes in `node` losing the attribute that let it be open (`open` or `popover`). Of what has an `open`, only a
+    /// dialog gives the focus back: a `details` never took it, and Ruin leaves it to the page what one hides.
     pub(crate) fn overlay_attr_removed(&mut self, node: NodeId, name: &str) {
         let popover = self.is_popover_open(node);
-        if popover == (name == "popover") {
+        if popover == (name == "popover") && (popover || self.tag_name(node) == Some("dialog")) {
             let (modal, back) = self.end_overlay(node);
             self.leave_overlay(node, modal, back);
         }

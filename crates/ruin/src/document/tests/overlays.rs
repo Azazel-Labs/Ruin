@@ -356,3 +356,27 @@ fn a_command_of_the_pages_own_is_an_event() {
         .any(|e| e.node == t && matches!(&e.kind, EventKind::Custom { name, .. } if &**name == "--spin"));
     assert!(spun, "{:?}", doc.events());
 }
+
+/// Closing a `details` leaves the focus where it is, as losing an `open` that means nothing does; a dialog gives it back.
+#[test]
+fn only_a_dialog_gives_the_focus_back_for_its_open() {
+    for (html, kept) in [
+        (
+            r#"<details id="o" open><summary id="f" tabindex="0">S</summary><p>P</p></details>"#,
+            true,
+        ),
+        (r#"<div id="o" open><button id="f">B</button></div>"#, true),
+        (
+            r#"<details id="o" open><summary>S</summary><button id="f">B</button></details>"#,
+            true,
+        ),
+        (r#"<dialog id="o" open><button id="f">B</button></dialog>"#, false),
+    ] {
+        let mut doc = Document::from_html("open.html", html);
+        doc.update(VP);
+        let (o, f) = (doc.element_by_id("o").unwrap(), doc.element_by_id("f").unwrap());
+        step(&mut doc, |d| _ = d.focus(U, Some(f), FocusFrom::Keyboard));
+        step(&mut doc, |d| _ = d.set_attr(o, "open", None));
+        assert_eq!(doc.focused(U), kept.then_some(f), "{html}");
+    }
+}

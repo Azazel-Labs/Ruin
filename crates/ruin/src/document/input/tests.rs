@@ -1058,3 +1058,25 @@ fn a_key_by_a_name_no_key_has_is_a_problem_told_once() {
         "{told:?}"
     );
 }
+
+/// A tap on a slider takes it to the finger, as a mouse's press does, and focuses it; one that's disabled stays.
+#[test]
+fn a_tap_on_a_slider_moves_it() {
+    for (attrs, value) in [("", "75"), ("disabled", "0")] {
+        let html = format!(
+            r#"<style>body, input {{ margin: 0 }} input {{ width: 200px; height: 20px }}</style>
+            <input id="s" type="range" min="0" max="100" step="25" value="0" {attrs}>"#
+        );
+        let mut doc = Document::from_html("slider.html", &html);
+        doc.update(viewport());
+        let (u, s) = (User::FIRST, id(&doc, "s"));
+        let r = doc.element_rect(s).unwrap();
+        let (x, y) = (r.x + 150.0, r.y + 10.0);
+        doc.input(u, touch_down(1, x, y, 0.0));
+        assert_eq!(doc.value(s), Some("0"), "a finger that lands may scroll yet");
+        let outcome = doc.input(u, touch_up(1, x, y, 0.05)).outcome;
+        assert_eq!(doc.value(s), Some(value));
+        assert_eq!(outcome == KeyOutcome::Edited(s), attrs.is_empty());
+        assert_eq!(doc.focused(u), attrs.is_empty().then_some(s));
+    }
+}

@@ -221,3 +221,39 @@ fn len_now(doc: &Document, along: f32) -> f32 {
     let frame = doc.current().unwrap();
     along * frame.viewport.height / frame.layout.size.1
 }
+
+/// A press on what covers a scrollbar is that's: on a child the scroller doesn't draw, as it's placed against the page or
+/// a box around it. One placed in it is under its bar.
+#[test]
+fn a_press_on_what_covers_a_scrollbar_is_not_the_bars() {
+    let cover = |place: &str| {
+        format!(r#"<div style="position: {place}; left: 0; top: 0; width: 300px; height: 100px"><b>B</b></div>"#)
+    };
+    for (scroller, around, inside, scrolls) in [
+        ("", "", String::new(), true),
+        ("", "", cover("fixed"), false),
+        ("", "", cover("absolute"), false),
+        ("position: relative", "", cover("absolute"), true),
+        ("position: relative", "", cover("fixed"), false),
+        ("", "", cover("sticky"), true),
+        ("", "opacity: 0.5", cover("absolute"), false),
+        ("transform: translateX(0px)", "", cover("fixed"), true),
+    ] {
+        let html = format!(
+            r#"<style>body {{ margin: 0 }}</style><div id="a" style="width: 200px; height: 100px; overflow-y: scroll; {scroller}">
+            <div style="{around}">{inside}</div><div style="height: 900px"></div></div>"#
+        );
+        let mut doc = Document::from_html("cover.html", &html);
+        step(&mut doc, |_| {});
+        let a = doc.element_by_id("a").unwrap();
+        let pointer = Pointer::mouse(197.0, 80.0);
+        let button = Button::Primary;
+        step(&mut doc, |d| {
+            _ = d.input(User::FIRST, Input::PointerMove(pointer));
+            _ = d.input(User::FIRST, Input::PointerDown { pointer, button });
+        });
+        doc.set_time(1.0);
+        step(&mut doc, |_| {});
+        assert_eq!(doc.scroll_offset(a).1 > 0.0, scrolls, "{html}");
+    }
+}

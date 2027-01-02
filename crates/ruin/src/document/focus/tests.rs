@@ -1,5 +1,6 @@
 use super::*;
 use crate::document::{Damage, Viewport};
+use crate::{Input, KeyEvent, PadButton};
 
 const U: User = User::FIRST;
 
@@ -314,4 +315,51 @@ fn users_act_apart() {
     step(&mut doc, |d| d.set_attr(a, "disabled", Some("")));
     assert_eq!((doc.focused(p1), doc.focused(p2)), (None, None));
     assert!(!has(&doc, a, ElementState::FOCUS) && !has(&doc, p, ElementState::FOCUS_WITHIN));
+}
+
+/// Any key shows where the focus is, though the mouse put it there and the key moves nothing (WPT's focus-visible-007);
+/// a shortcut's doesn't. Pressing what has the focus leaves it shown, and moving it with the mouse doesn't show it.
+#[test]
+fn a_key_shows_the_focus_where_it_is() {
+    let html = r#"<style>button { display: block; width: 90px; height: 20px } :focus-visible { color: #00f }</style>
+        <button id="a">A</button><button id="b">B</button>"#;
+    let typed = |key, mods| Input::Key(KeyEvent::down(key, "").with_mods(mods));
+    let nav = Input::Nav {
+        key: Key::Escape,
+        down: true,
+        shift: false,
+    };
+    let pad = Input::Pad {
+        button: PadButton::East,
+        down: true,
+    };
+    for (input, shown) in [
+        (typed("y", Modifiers::NONE), true),
+        (typed("Shift", Modifiers::SHIFT), true),
+        (nav, true),
+        (pad, true),
+        (typed("Control", Modifiers::CTRL), false),
+        (typed("c", Modifiers::CTRL), false),
+        (typed("f", Modifiers::ALT), false),
+    ] {
+        let mut doc = Document::from_html("key.html", html);
+        doc.update(viewport());
+        let (a, b) = (id(&doc, "a"), id(&doc, "b"));
+        let press = |doc: &mut Document, n| {
+            let r = doc.element_rect(n).unwrap();
+            step(doc, |doc| doc.focus_at(U, r.x + 5.0, r.y + 5.0))
+        };
+        let shows = |doc: &Document, n| has(doc, n, ElementState::FOCUS_VISIBLE);
+        press(&mut doc, a);
+        assert!(!shows(&doc, a));
+        step(&mut doc, |doc| _ = doc.input(U, input));
+        assert_eq!(shows(&doc, a), shown, "{input:?}");
+        press(&mut doc, a);
+        assert_eq!(shows(&doc, a), shown, "pressed where it is, after {input:?}");
+        press(&mut doc, b);
+        assert!(
+            !shows(&doc, a) && !shows(&doc, b),
+            "moved by the mouse, after {input:?}"
+        );
+    }
 }

@@ -8,7 +8,7 @@
 use super::*;
 use crate::Change;
 use crate::paint::{PageBar, Scrollbar, ScrollbarLook, WebBarUse, page_scrollbar, root_element, web_bar_part};
-use crate::style::computed::BarBox;
+use crate::style::computed::{BarBox, Position};
 
 /// How a system's scrollbars look, and when they come and go. Times are in seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -304,7 +304,8 @@ impl Document {
     }
 
     /// The scrollbar at `at`, page coordinates: the page's own, which is over everything, or that of a scroll
-    /// container `origin` is in, innermost first (itself first).
+    /// container `origin`, the topmost element there, is in, innermost first (itself first). One that `origin` covers
+    /// isn't: see [`Document::drawn_in`].
     pub(crate) fn bar_at(&self, origin: Option<NodeId>, at: (f32, f32)) -> Option<(NodeId, Scrollbar)> {
         if let Some(bar) = self.page_bar()
             && bar.lane.contains(at.0, at.1)
@@ -315,11 +316,47 @@ impl Document {
         while let Some(n) = next {
             next = self.tree.node(n).parent();
             let mut bars = self.scrollbars_of(n).into_iter().flatten();
-            if let Some(bar) = bars.find(|b| b.lane.contains(at.0, at.1)) {
+            if let Some(bar) = bars.find(|b| b.lane.contains(at.0, at.1))
+                && origin.is_some_and(|o| self.drawn_in(o, n))
+            {
                 return Some((n, bar));
             }
         }
         None
+    }
+
+    /// Whether `node` is drawn in the box of `scroller`, which it's in, and so under its scrollbars. What's placed
+    /// against a box further out (`position: fixed`, say) or is over the page isn't: it's drawn after them.
+    fn drawn_in(&self, node: NodeId, scroller: NodeId) -> bool {
+        let Some((frame, _)) = self.current.as_ref() else {
+            return false;
+        };
+        let layout = &frame.layout;
+        let out_of_flow = |n: NodeId| {
+            let placed = |s: &ComputedStyle| matches!(s.position, Position::Absolute | Position::Fixed);
+            frame.styles.get(n).is_some_and(|s| placed(s) || s.overlay.is_on())
+        };
+        let mut at = node;
+        while at != scroller {
+            // The box that draws it is up the tree: what it's placed against, or a stacking context before that.
+            let holds = |n: &NodeId| {
+                let item = layout.box_index(at).map(Item::Box);
+                let items = layout.box_of(*n).map_or(&[][..], |b| layout.children(b));
+                item.is_some_and(|i| items.contains(&i))
+            };
+            let next = match out_of_flow(at) && layout.box_of(at).is_some() {
+                true => self
+                    .tree
+                    .ancestors(at)
+                    .take_while(|&n| n != scroller)
+                    .chain([scroller])
+                    .find(holds),
+                false => self.tree.node(at).parent(),
+            };
+            let Some(next) = next else { return false };
+            at = next;
+        }
+        true
     }
 
     /// The page's own scrollbar, where it is on the page, and there's somewhere to scroll to.

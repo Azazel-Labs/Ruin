@@ -50,8 +50,9 @@ pub enum Toward {
 }
 
 /// How the focus came to move, for `:focus-visible`: focus from the keyboard is shown, focus from the pointer
-/// isn't, and a script's focus is shown unless the user's last focus was from the pointer. A text field's is always
-/// shown.
+/// isn't, and a script's focus is shown unless the pointer moved the focus since the user last pressed a key. A text
+/// field's is always shown. Focus that isn't shown is from the user's next key on, and one that is stays so when the
+/// pointer presses what has it already.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FocusFrom {
     Keyboard,
@@ -170,8 +171,8 @@ pub(crate) struct UserInput {
     pressed: Option<NodeId>,
     /// The user's focused element.
     focused: Option<NodeId>,
-    /// Whether the user's last focus from the keyboard or the pointer was from the pointer, so a script's focus
-    /// isn't shown (`:focus-visible`).
+    /// Whether the pointer moved the user's focus since they last pressed a key, so a script's focus isn't shown
+    /// (`:focus-visible`).
     pointer_focus: bool,
     /// The focused element their last key found blocked, and which way (`:nav-blocked`).
     pub(crate) blocked: Option<(NodeId, Key)>,
@@ -470,22 +471,19 @@ impl Document {
     pub(crate) fn move_focus(&mut self, user: User, node: Option<NodeId>, from: FocusFrom) -> bool {
         // The keyboard is about to be used in a text field, however it got the focus.
         let typed = node.is_some_and(|n| self.is_text_field(n));
+        let old = self.users[user.index()].focused;
+        let was_visible = old.is_some_and(|n| self.shows_focus(user, n));
         let u = &mut self.users[user.index()];
         let visible = match from {
             _ if typed => true,
             FocusFrom::Keyboard => true,
-            FocusFrom::Pointer => false,
+            // Pressed where it is already, it isn't moved.
+            FocusFrom::Pointer => old == node && was_visible,
             FocusFrom::Script => !u.pointer_focus,
         };
         if from != FocusFrom::Script {
             u.pointer_focus = !visible;
         }
-        let old = u.focused;
-        let was_visible = old.is_some_and(|n| {
-            self.tree
-                .get(n)
-                .is_some_and(|x| x.users.get(ElementState::FOCUS_VISIBLE) & user.bit() != 0)
-        });
         // Focusing again what another document in the domain took the focus from takes it back.
         if old == node && (node.is_none() || was_visible == visible) && !self.focus_lost(user) {
             return false;
@@ -518,6 +516,22 @@ impl Document {
         self.claim_focus(user, node.is_some());
         self.focus_moved(user, node);
         true
+    }
+
+    /// Whether `user`'s focus shows on `node`: it matches `:focus-visible` for them.
+    fn shows_focus(&self, user: User, node: NodeId) -> bool {
+        let users = self.tree.get(node).map(|n| n.users.get(ElementState::FOCUS_VISIBLE));
+        users.is_some_and(|u| u & user.bit() != 0)
+    }
+
+    /// `user` pressed a key, whatever it does: where their focus is shows from now on, though the pointer put it there.
+    pub(crate) fn show_focus(&mut self, user: User) {
+        self.users[user.index()].pointer_focus = false;
+        if let Some(n) = self.focused(user)
+            && !self.shows_focus(user, n)
+        {
+            self.set_user_state(n, user, ElementState::FOCUS_VISIBLE, true);
+        }
     }
 
     /// Lets go of the button Space pressed for `user`, if any, without activating it.
@@ -813,7 +827,8 @@ impl Document {
 
     /// Focuses what a press of `user`'s pointer at a point of the live frame focuses: the nearest element that
     /// can take the focus, from the element there up; or takes the user's focus away when there's none. The
-    /// focus isn't shown (no `:focus-visible`). In a text field, it puts the user's caret by the point, and opens
+    /// focus isn't shown (no `:focus-visible`) until the user's next key, unless it was there and shown already. In a
+    /// text field, it puts the user's caret by the point, and opens
     /// their on-screen keyboard if they type on it. Returns the focused element.
     pub fn focus_at(&mut self, user: User, x: f32, y: f32) -> Option<NodeId> {
         let hit = self.hit_test(x, y);
@@ -852,8 +867,14 @@ impl Document {
     /// starts its keyframe animations again, for a shake. Inside a `navscope` element, arrows never move the
     /// focus out of it, nor scroll what's around it.
     ///
+    /// Where the focus is shows from then on (`:focus-visible`), though the pointer put it there.
+    ///
     /// Of the keys held with it, `mods`, only Shift counts here: [`Document::input`] takes shortcuts.
     pub fn key_down(&mut self, user: User, key: Key, mods: Modifiers) -> KeyOutcome {
+        // A shortcut isn't a way around the page.
+        if !mods.chord() && !matches!(key, Key::Copy | Key::Cut | Key::Paste | Key::SelectAll) {
+            self.show_focus(user);
+        }
         self.key_down_from(user, key, mods.shift, false)
     }
 
