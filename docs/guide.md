@@ -1305,9 +1305,9 @@ api,threads,screen,settings,word-breaks` for the C library) and you ship neither
 diagnostic.
 
 Its default feature `word-breaks` ends lines of Thai, Lao, Khmer and Burmese between words, which these languages write no
-spaces between. What finds the words is about 160 KB; leave it out the same way for a page that never has them. The playground and
-`ruin-web` are built without it. Text in these languages then breaks at its spaces, and says so in a diagnostic; put `<wbr>`
-between words to say where it may.
+spaces between. What finds the words is about 160 KB; leave it out the same way for an app that never shows them. Text in
+these languages then breaks at its spaces, and says so in a diagnostic; put `<wbr>` between words to say where it may. The
+playground and `ruin-web` have it, which is about 120 KB of their download.
 
 Two more defaults are for an app that ships every page and picture it shows: `jpeg` reads JPEG images, and `lottie` plays
 Lottie animations. Leave out the one your pages don't use and what you ship is smaller. An image or an animation that needs

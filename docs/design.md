@@ -3605,7 +3605,7 @@ differences, not a claim of complete browser compatibility. The
   spaces and explicit breaks. Normally they also break between words, which a small neural
   network for each finds (Glyphux's, trained by the Unicode project). A list of Thai compounds from Unicode's
   dictionary keeps pairs of words together. Both methods sometimes place a break a letter or a word off.
-  Without the feature `word-breaks`, as in the web build, they break only at spaces and where the text says, and a page
+  Without the feature `word-breaks`, they break only at spaces and where the text says, and a page
   with such text warns (`word-breaks-feature`). A double click or Ctrl and an arrow still take a whole run of them as one
   word.
 - **Text spacing and hyphens:** `hyphens: auto` breaks only at soft hyphens, as `manual` does: there are no

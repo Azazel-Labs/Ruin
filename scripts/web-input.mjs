@@ -538,6 +538,16 @@ async function userSettings(p) {
   });
 }
 
+// Two words each of Thai, Lao and Khmer, written without a space: a line apiece where lines break between them.
+const WORDS = `<style>p { width: 1px; margin: 0; line-height: 500px }</style><p>ภาษาไทย</p><p>ພາສາລາວ</p><p>សៀវភៅថ្មី</p>`;
+
+async function wordsWithoutSpaces(p) {
+  await p.check("lines of Thai, Lao and Khmer break between words", async () => {
+    await p.evaluate(`markup = ${JSON.stringify(WORDS)}; syncRuin()`);
+    await p.until("they don't", secs * 1000, "Math.abs(view.scrollHeight - 3000) < 100");
+  });
+}
+
 // A phone's browser puts a tab away: it may take the GPU device, stop the frames, or end the worker, and the network may
 // not be back when the tab is. Whatever it did, a page chosen after draws, and answers a tap.
 async function putAway(p, onGpu = false) {
@@ -662,6 +672,7 @@ try {
     ["a window, without what screen readers read", { phone: false, query: "&no-access" }, byMouse],
     ["a window", { phone: false }, farDown],
     ["a window", { phone: false }, userSettings],
+    ["a window", { phone: false }, wordsWithoutSpaces],
     ["a window, with Ruin in the page", { phone: false, query: "&main-thread" }, farDown],
     ["a phone", { phone: true }, putAway],
     ["a phone, with Ruin in the page", { phone: true, query: "&main-thread" }, putAway],

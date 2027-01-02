@@ -656,7 +656,7 @@ what doesn't yet.
   are too small.
 
 **Not there yet:** screen readers in macroquad, Lumina, audio plugins and on consoles, plurals and dates in
-translations, line breaks between the words of Thai, Lao, Khmer and Burmese, and Windows' contrast themes.
+translations, and Windows' contrast themes.
 
 **Not tried yet:** Orca is the only screen reader we've listened to. Godot's is told what's on a page as well, but no test
 reads one there. If you use NVDA, Narrator, VoiceOver, TalkBack, a switch or a braille display,
