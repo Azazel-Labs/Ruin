@@ -223,7 +223,7 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
 
                 // A relatively positioned float is placed as a float first, then offset by its
                 // inset. The offset does not affect the placement of other content (CSS 2.2 9.4.3).
-                let inset_offset = resolve_relative_offset(item, parent_size, direction, tree);
+                let inset_offset = relative_offset(item, parent_size, direction, tree);
                 location.x += inset_offset.x;
                 location.y += inset_offset.y;
 
@@ -533,7 +533,7 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
             };
 
             // Resolve item inset
-            let inset_offset = resolve_relative_offset(item, parent_size, direction, tree);
+            let inset_offset = relative_offset(item, parent_size, direction, tree);
 
             // Set y_margin_offset (same bfc child)
             if item.is_in_same_bfc
@@ -880,4 +880,18 @@ impl BlockItem {
             }
         }
     }
+}
+
+/// How far `item` is moved by its relative position, which `tree` is told of.
+fn relative_offset(
+    item: &BlockItem,
+    parent_size: Size<Option<f32>>,
+    direction: Direction,
+    tree: &mut impl LayoutPartialTree,
+) -> Point<f32> {
+    let offset = resolve_relative_offset(item, parent_size, direction, tree);
+    if item.position == Position::Relative {
+        tree.note_relative_offset(item.node_id, offset);
+    }
+    offset
 }

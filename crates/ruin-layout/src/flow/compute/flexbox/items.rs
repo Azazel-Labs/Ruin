@@ -287,9 +287,9 @@ pub(crate) fn generate_anonymous_flex_items(
                     let inset = child_style.inset().zip_size(constants.node_inner_size, |p, s| {
                         p.maybe_resolve(s, |val, basis| tree.calc(val, basis))
                     });
-                    resolve_relative_inset(inset, constants)
+                    Some(resolve_relative_inset(inset, constants))
                 } else {
-                    Size::ZERO
+                    None
                 },
                 margin: child_style
                     .margin()

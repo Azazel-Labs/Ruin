@@ -33,6 +33,28 @@ use super::float::{
 };
 use crate::flow::{Clear, Float, FloatDirection};
 
+/// Moves what's in the flow of a block, which has `free_space` left down the page, as its `align-content` says. Returns how
+/// far. The layouts are in `item.final_layout` until then.
+///
+/// All of it is one alignment subject, so `space-between`, `space-around`, `space-evenly` and `stretch` are their
+/// fallbacks for one.
+fn align_contents(items: &mut [BlockItem], align_content: AlignContent, free_space: f32) -> f32 {
+    if align_content.keyword == AlignContentKeyword::Normal {
+        return 0.0;
+    }
+    let by = compute_block_align_content_offset(align_content, free_space);
+    for item in items {
+        if let Some(layout) = item.final_layout.as_mut() {
+            layout.location.y += by;
+        }
+        // The static positions of out-of-flow children move with the in-flow content
+        if item.position.is_out_of_flow() {
+            item.static_position.y += by;
+        }
+    }
+    by
+}
+
 /// Compute the block-axis offset that `align-content` applies to the in-flow content of a block
 /// container, given the free space between the container's content box and its content.
 ///
@@ -849,6 +871,9 @@ fn compute_inner(
             block_ctx,
         );
 
+    // Where its last bottom margin ends, before its floats are taken in.
+    let in_flow_end = intrinsic_outer_height - resolved_content_box_inset.bottom;
+
     // Root BFCs contain floats: the content height extends to the bottom margin edge of any
     // floated descendant, and the container's bottom padding and border sit below that
     if (block_ctx.is_bfc_root() || establishes_new_bfc) && !holds_no_floats {
@@ -886,29 +911,20 @@ fn compute_inner(
         && !cut_by_max_height
         && proportions.is_none();
 
-    // Apply `align-content` to in-flow non-floated items if requested. The per-item layouts were
-    // held back in `item.final_layout` so that this step can shift `location.y` before tree commit.
-    //
-    // For block layout the entire stack of in-flow children is treated as a single alignment
-    // subject. That means distribution keywords (`space-between`, `space-around`,
-    // `space-evenly`, `stretch`) must invoke the single-subject fallback unconditionally —
-    // which is what passing `num_items = 1` to `apply_alignment_fallback` does. The whole
-    // group then shifts by one offset, with zero inter-item gap.
-    if align_content.keyword != AlignContentKeyword::Normal {
-        let container_inner_height = container_outer_height - resolved_content_box_inset.vertical_axis_sum();
-        let inflow_content_height = intrinsic_outer_height - resolved_content_box_inset.vertical_axis_sum();
-        let free_space = container_inner_height - inflow_content_height;
-        let group_offset = compute_block_align_content_offset(align_content, free_space);
-        baselines = baselines.shifted(group_offset);
-        for item in items.iter_mut() {
-            if let Some(layout) = item.final_layout.as_mut() {
-                layout.location.y += group_offset;
-            }
-            // The static positions of out-of-flow children move with the in-flow content
-            if item.position.is_out_of_flow() {
-                item.static_position.y += group_offset;
-            }
-        }
+    let in_flow_shift = align_contents(
+        &mut items,
+        align_content,
+        container_outer_height - intrinsic_outer_height,
+    );
+    baselines = baselines.shifted(in_flow_shift);
+    if run_mode == RunMode::PerformLayout {
+        tree.note_content_end(
+            node_id,
+            Size {
+                width: None,
+                height: Some(in_flow_end + in_flow_shift),
+            },
+        );
     }
 
     // Determine whether this node can be collapsed through

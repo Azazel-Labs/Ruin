@@ -35,8 +35,9 @@ pub(crate) fn calculate_flex_item(
 
     let is_rtl_row = direction.is_row() && constants.is_rtl();
     let is_rtl_column = direction.is_column() && constants.is_rtl();
-    let main_relative_inset = item.relative_inset.main(direction);
-    let cross_relative_inset = item.relative_inset.cross(direction);
+    let relative_inset = item.relative_inset.unwrap_or(Size::ZERO);
+    let main_relative_inset = relative_inset.main(direction);
+    let cross_relative_inset = relative_inset.cross(direction);
     let effective_line_offset_cross = if is_rtl_column { 0.0 } else { line_offset_cross };
 
     let offset_main = if is_rtl_row {
@@ -50,6 +51,26 @@ pub(crate) fn calculate_flex_item(
         + effective_line_offset_cross
         + item.margin.cross_start(direction)
         + cross_relative_inset;
+
+    let back = if is_rtl_row {
+        -main_relative_inset
+    } else {
+        main_relative_inset
+    };
+    let moved = if direction.is_row() {
+        Point {
+            x: back,
+            y: cross_relative_inset,
+        }
+    } else {
+        Point {
+            x: cross_relative_inset,
+            y: back,
+        }
+    };
+    if item.relative_inset.is_some() {
+        tree.note_relative_offset(item.node, moved);
+    }
 
     let inner = child_baselines(layout_output.baselines, size.height, item.overflow.y);
     let top = if direction.is_row() {

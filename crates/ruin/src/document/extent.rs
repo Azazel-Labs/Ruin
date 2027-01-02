@@ -3,7 +3,7 @@
 
 use crate::dom::NodeId;
 use crate::layout::{BoxLayout, Item, LayoutResult, TextLayout};
-use crate::style::computed::Overflow;
+use crate::style::computed::{Display, Overflow};
 use crate::style::{ComputedStyle, Styles};
 
 /// Past this many boxes and texts laid out again, a container's content is read afresh.
@@ -31,6 +31,8 @@ pub(crate) struct Extent {
     /// The boxes and texts it counts, by index, as bits.
     boxes: Vec<u64>,
     texts: Vec<u64>,
+    /// The end padding that comes after its own lines, across and down.
+    after: [f32; 2],
     /// Whether it was measured, as a scroll container, in the layout it's kept for.
     valid: bool,
     /// Whether a box in it clips one way alone.
@@ -50,6 +52,7 @@ impl Extent {
             bottom_by: None,
             boxes: Vec::new(),
             texts: Vec::new(),
+            after: [0.0; 2],
             valid: false,
             one_way: false,
             #[cfg(test)]
@@ -78,9 +81,20 @@ impl Extent {
                 bits.resize(len.div_ceil(64), 0);
             }
         }
+        // The lines of a flex or grid container are in items, whose boxes the layout counts.
+        self.after = match style.display {
+            _ if layout.past_content(self.node).is_none() => [0.0; 2],
+            Display::Flex
+            | Display::InlineFlex
+            | Display::Grid
+            | Display::InlineGrid
+            | Display::GridLanes
+            | Display::InlineGridLanes => [0.0; 2],
+            _ => [b.padding[1], b.padding[2]],
+        };
         self.walk(styles, layout, layout.children(b), keep);
         self.valid = keep && !self.one_way;
-        Some(range(style, b, self.right, self.bottom))
+        Some(range(style, layout, b, self.right, self.bottom))
     }
 
     /// Takes in a change to `layout` made in place, in the tree it was measured in: the boxes in `moved` and the
@@ -110,7 +124,7 @@ impl Extent {
         for &t in texts {
             let text = layout.texts.get(t)?;
             if counts(&self.texts, t)? {
-                let (right, bottom) = text_reach(text);
+                let (right, bottom) = self.text_reach(text);
                 self.retake(Item::Text(t), right, bottom)?;
             }
         }
@@ -121,7 +135,7 @@ impl Extent {
         }
         let style = styles.get(self.node)?;
         let b = layout.box_of(self.node)?;
-        Some(range(style, b, self.right, self.bottom))
+        Some(range(style, layout, b, self.right, self.bottom))
     }
 
     /// Takes in where `item`, laid out again, reaches now; `None` when it reached furthest on an axis and no
@@ -142,6 +156,22 @@ impl Extent {
         if bottom > self.bottom {
             (self.bottom, self.bottom_by) = (bottom, Some(item));
         }
+    }
+
+    /// How far a text reaches: its lines may be wider than its box, and the container's own have its end padding after
+    /// them.
+    fn text_reach(&self, t: &TextLayout) -> (f32, f32) {
+        let (mut right, mut bottom) = (t.rect.right(), t.rect.bottom());
+        if t.turn().is_some() {
+            // Vertical text's lines run down its box.
+            bottom = bottom.max(t.rect.y + t.paragraph.content_width);
+        } else {
+            right = right.max(t.rect.x + t.paragraph.content_width);
+        }
+        if t.owner == self.node {
+            (right, bottom) = (right + self.after[0], bottom + self.after[1]);
+        }
+        (right, bottom)
     }
 
     fn walk(&mut self, styles: &Styles, layout: &LayoutResult, items: &[Item], keep: bool) {
@@ -174,7 +204,7 @@ impl Extent {
                     if keep {
                         self.texts[t / 64] |= 1 << (t % 64);
                     }
-                    let (right, bottom) = text_reach(&layout.texts[t]);
+                    let (right, bottom) = self.text_reach(&layout.texts[t]);
                     self.take(item, right, bottom);
                 }
             }
@@ -187,26 +217,17 @@ fn counts(bits: &[u64], i: usize) -> Option<bool> {
     Some(bits.get(i / 64)? & (1 << (i % 64)) != 0)
 }
 
-/// How far a text reaches: its lines may be wider than its box.
-fn text_reach(t: &TextLayout) -> (f32, f32) {
-    if t.turn().is_some() {
-        // Vertical text's lines run down its box.
-        return (t.rect.right(), t.rect.y + t.rect.h.max(t.paragraph.content_width));
-    }
-    (t.rect.x + t.rect.w.max(t.paragraph.content_width), t.rect.bottom())
-}
-
-/// How far box `b`, styled `style`, scrolls with content reaching `right` and `bottom`: to its end padding past
-/// that, on each axis that scrolls. What's over by less than browsers can measure is only rounding, and doesn't
-/// scroll.
-fn range(style: &ComputedStyle, b: &BoxLayout, right: f32, bottom: f32) -> (f32, f32) {
+/// How far box `b`, styled `style`, scrolls with content reaching `right` and `bottom`: to that, and to its end padding
+/// past what's in its flow, on each axis that scrolls. What's over by less than browsers can measure is only rounding,
+/// and doesn't scroll.
+fn range(style: &ComputedStyle, layout: &LayoutResult, b: &BoxLayout, right: f32, bottom: f32) -> (f32, f32) {
     let pad = b.padding_box();
-    let axis = |o: Overflow, end: f32, edge: f32| {
-        let over = end - edge;
-        if o.scrolls() && over >= 1.0 / 64.0 { over } else { 0.0 }
+    let past = [right - pad.right(), bottom - pad.bottom()];
+    let past = match layout.past_content(b.node) {
+        Some(flow) => [past[0].max(flow[0]), past[1].max(flow[1])],
+        // Where what's in its flow ends isn't known, so the padding is after everything.
+        None => [past[0] + b.padding[1], past[1] + b.padding[2]],
     };
-    (
-        axis(style.overflow_x, right + b.padding[1], pad.right()),
-        axis(style.overflow_y, bottom + b.padding[2], pad.bottom()),
-    )
+    let axis = |o: Overflow, over: f32| if o.scrolls() && over >= 1.0 / 64.0 { over } else { 0.0 };
+    (axis(style.overflow_x, past[0]), axis(style.overflow_y, past[1]))
 }
