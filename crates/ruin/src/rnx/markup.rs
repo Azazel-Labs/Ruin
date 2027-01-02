@@ -81,6 +81,9 @@ pub(super) struct Site {
     pub styled_by: Option<Arc<str>>,
 }
 
+/// What takes time, which a file has without a `use` unless it has something of its own by that name.
+const TIMES: [&str; 4] = ["after", "every", "sleep", "spawn"];
+
 /// Something wrong in the markup, at `span` of the file.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Mistake {
@@ -131,13 +134,17 @@ impl Compiled {
 /// Elements that have nothing in them, and no closing tag.
 const VOID: [&str; 5] = ["br", "hr", "img", "input", "wbr"];
 /// The functions that are told which one they are.
-const HOOKS: [&str; 6] = [
+const HOOKS: [&str; 10] = [
     "use_state",
     "use_ref",
     "use_memo",
     "use_effect",
     "use_event",
     "use_context",
+    "use_timeout",
+    "use_interval",
+    "use_frame",
+    "use_resource",
 ];
 
 /// Compiles `text`, the file named `file`. Its elements are added to `found`, which all files of a UI share.
@@ -156,6 +163,8 @@ pub(super) fn compile(file: &str, text: &str, found: &mut Found) -> Result<Compi
         stops_at_comma: false,
         stops_at: None,
         gap: 0..0,
+        called: vec![],
+        defined: vec![],
     };
     let first = c.found.sites.len();
     c.code(None)?;
@@ -187,6 +196,11 @@ pub(super) fn compile(file: &str, text: &str, found: &mut Found) -> Result<Compi
         }
         c.out.styles.push((name, css));
     }
+    let mut times = TIMES.to_vec();
+    times.retain(|name| c.called.contains(name) && !c.defined.contains(name));
+    if !times.is_empty() {
+        c.out.code.push_str(&format!("\nuse ::ruin::{{{}}};", times.join(", ")));
+    }
     Ok(c.out)
 }
 
@@ -216,6 +230,9 @@ struct Compiler<'a> {
     stops_at: Option<usize>,
     /// The space and comments last copied.
     gap: Range<usize>,
+    /// The names of [`TIMES`] that are called, and those that the file has its own of.
+    called: Vec<&'a str>,
+    defined: Vec<&'a str>,
 }
 
 /// What came before the place the compiler is at: whether a `<` there is an element or less-than.
@@ -432,6 +449,9 @@ impl<'a> Compiler<'a> {
                             .find(|c: char| !c.is_alphanumeric() && c != '_')
                             .unwrap_or(name.len());
                         self.function = name[..end].to_owned();
+                        if open.is_none() && brackets.is_empty() {
+                            self.defined.push(&name[..end]);
+                        }
                         self.copy(len);
                         before = Before::Value;
                         if let Some((at, start)) = self.signature()? {
@@ -485,8 +505,11 @@ impl<'a> Compiler<'a> {
     }
 
     /// Copies `word`, which is next, and says what it is to what comes after.
-    fn word(&mut self, before: Before, word: &str, at_top: bool) -> Result<Before, Mistake> {
+    fn word(&mut self, before: Before, word: &'a str, at_top: bool) -> Result<Before, Mistake> {
         let after = &self.rest()[word.len()..];
+        if TIMES.contains(&word) && before != Before::Path {
+            self.time(word, after)?;
+        }
         if let Some((message, help)) = self.habit(before, word, at_top) {
             return Err(Mistake {
                 span: self.at..self.at + word.len(),
@@ -512,6 +535,42 @@ impl<'a> Compiler<'a> {
         Ok(match word {
             "return" | "else" | "in" | "if" | "while" | "match" | "break" | "yield" => Before::Operator,
             _ => Before::Value,
+        })
+    }
+
+    /// One of [`TIMES`] is next, with `after` after it.
+    fn time(&mut self, word: &'a str, after: &str) -> Result<(), Mistake> {
+        let written = self.written();
+        if !after.trim_start().starts_with('(') {
+            let statement = written.rsplit(';').next().unwrap_or_default();
+            if statement.split_whitespace().any(|w| w == "use") && !statement.contains('(') {
+                self.defined.push(word);
+            }
+            return Ok(());
+        }
+        if written.ends_with('.') && !written.ends_with("..") {
+            return Ok(());
+        }
+        self.called.push(word);
+        let is_statement = written.ends_with([';', '{', '}']);
+        if word != "sleep" || !is_statement || self.defined.contains(&word) {
+            return Ok(());
+        }
+        let mut depth = 0;
+        let end = after.find(|c: char| {
+            depth += i32::from(c == '(') - i32::from(c == ')');
+            c == ')' && depth == 0
+        });
+        let Some(end) = end.filter(|end| after[end + 1..].trim_start().starts_with(';')) else {
+            return Ok(());
+        };
+        Err(Mistake {
+            span: self.at..self.at + word.len() + end + 1,
+            message: "this doesn't wait".into(),
+            help: Some(format!(
+                "write `{word}{}.await`, in an `async` function",
+                &after[..=end]
+            )),
         })
     }
 
@@ -575,6 +634,26 @@ impl<'a> Compiler<'a> {
                     "nothing is `()`, and what may be missing is a `Some(…)` or `None`".into(),
                 )
             }
+            "setTimeout" if after.starts_with('(') => (
+                "Rune has no `setTimeout`",
+                "write `after(1.5, || …)`, with the seconds first, or `use_timeout(|| …, 1.5)` in a component".into(),
+            ),
+            "setInterval" if after.starts_with('(') => (
+                "Rune has no `setInterval`",
+                "write `every(1.5, || …)`, with the seconds first, or `use_interval(|| …, 1.5)` in a component".into(),
+            ),
+            "requestAnimationFrame" if after.starts_with('(') => (
+                "Rune has no `requestAnimationFrame`",
+                "a component has `use_frame(|dt| …)`, which runs for each frame".into(),
+            ),
+            "console" if after.starts_with('.') => (
+                "Rune has no `console`",
+                "write `println!(\"{}\", it)`, or `dbg(it)` for what's in it".into(),
+            ),
+            "async" if after.starts_with('(') => (
+                "Rune has no `async (a) => b`",
+                "write `async |a| b`, or `async || b` when it's given nothing".into(),
+            ),
             _ => return None,
         })
     }

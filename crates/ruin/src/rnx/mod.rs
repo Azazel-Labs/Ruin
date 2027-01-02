@@ -34,6 +34,7 @@
 //! end has, [`reconcile`](crate::document::reconcile) and [`bind`](crate::bind), and nothing of Ruin's knows it's there.
 
 mod app;
+mod background;
 mod check;
 mod events;
 mod files;
@@ -44,6 +45,7 @@ mod node;
 mod page;
 mod program;
 mod report;
+mod tasks;
 mod tell;
 mod tree;
 mod types;
@@ -51,6 +53,7 @@ mod ui;
 mod value;
 
 pub use app::App;
+pub use background::background;
 pub use files::Files;
 pub use ui::Ui;
 

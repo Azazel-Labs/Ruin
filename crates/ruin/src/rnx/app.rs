@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+#[cfg(feature = "window")]
+use std::sync::Arc;
 
 use ruin::{Document, NodeId};
 use rune::{ContextError, Module, ToValue, Value};
@@ -101,14 +103,16 @@ impl App {
     /// Opens the app in a window of its own, until that's closed. An app that does something itself each frame has
     /// [`window::run_app`](crate::window::run_app) and [`App::mount`] for it.
     #[cfg(feature = "window")]
-    pub fn run(make: impl FnOnce() -> App + Send + 'static, options: crate::window::Options) -> Result<(), String> {
+    pub fn run(make: impl FnOnce() -> App + Send + 'static, mut options: crate::window::Options) -> Result<(), String> {
+        let waker = Arc::new(WakesWindow(options.repaint.get_or_insert_default().clone())).into();
         let title = options.title.clone().unwrap_or_else(|| "Ruin".to_owned());
         let app = move |doc: &mut Document, _: &mut crate::window::AppFrame<'_>| -> crate::window::FrameFn {
             let ui = make().open_boxed();
             let mut said = String::new();
             let mut ui = match ui {
-                Ok((page, ui)) => {
+                Ok((page, mut ui)) => {
                     doc.replace_page(*page);
+                    ui.wake_with(waker);
                     ui
                 }
                 Err(e) => {
@@ -125,6 +129,17 @@ impl App {
             })
         };
         crate::window::run_app(&title, Document::new(), options, Box::new(app))
+    }
+}
+
+/// Has the window draw a frame, and so update the page.
+#[cfg(feature = "window")]
+struct WakesWindow(crate::window::RepaintHandle);
+
+#[cfg(feature = "window")]
+impl std::task::Wake for WakesWindow {
+    fn wake(self: Arc<Self>) {
+        self.0.request();
     }
 }
 

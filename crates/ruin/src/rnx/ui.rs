@@ -8,7 +8,6 @@ use ruin::document::EventCursor;
 use ruin::reconcile::Reconciler;
 use ruin::{Change, Diagnostic, Document, EditError, Event, FocusFrom, NodeId, Severity, Sources, User};
 use rune::ToValue;
-use rune::runtime::Function;
 
 use super::app::{App, open_page};
 use super::files::changed_at;
@@ -17,6 +16,7 @@ use super::node::Node;
 use super::page::{Attached, InPage, Lender, Refers};
 use super::program::Program;
 use super::report::Problems;
+use super::tasks::{Whose, is_end};
 use super::tell::Told;
 use super::tree::{Shown, Tree};
 use super::value::value;
@@ -227,6 +227,7 @@ impl Ui {
             Problems::of_file("page", &name, e.to_string())
         })?;
         self.page = page_files(&self.app, &page);
+        let _ = page.set_time(doc.time());
         let root = Ui::place(&page);
         let mut next = Ui::start(self.app.clone(), &mut page, root, self.tree.clone());
         if next.broken.is_some() {
@@ -236,6 +237,8 @@ impl Ui {
             return Err(next.problems);
         }
         self.detach(doc);
+        // What goes on may have elements of the page that goes. Effects begin again in the next.
+        self.tree.takes.tasks.end();
         doc.replace_page(*page);
         next.settle(doc);
         *self = next;
@@ -254,10 +257,39 @@ impl Ui {
 
     /// Builds the page again if something may have changed since it was. What handlers and effects then do to the page, such
     /// as opening a dialog, has handlers of its own, which run as well.
+    ///
+    /// Timers and `async` code go on first, by [`Document::time`]. When they next do is in [`Document::next_frame_at`].
     pub fn update(&mut self, doc: &mut Document) {
         if std::mem::take(&mut self.waits) {
             self.stale |= self.program.is_some();
+        } else {
+            self.go_on(doc);
         }
+        self.follow(doc);
+        let next = self.tree.goes_on_at(doc.time());
+        if next.is_finite() {
+            doc.wake_at(next);
+        }
+    }
+
+    /// Goes on with what the time has come for.
+    fn go_on(&mut self, doc: &mut Document) {
+        let Some(program) = &self.program else { return };
+        let (tree, now) = (&mut self.tree, doc.time());
+        if tree.goes_on_at(now) > now {
+            return;
+        }
+        let tasks = tree.takes.tasks.clone();
+        let (is_more, ran) = self.lender.lend(doc, User::FIRST, tasks, || tree.go_on(program, now));
+        self.stale |= is_more;
+        if let Err(e) = ran {
+            self.failed = Some(e);
+            self.report(doc);
+        }
+    }
+
+    /// Has the page follow what changed, until nothing does.
+    fn follow(&mut self, doc: &mut Document) {
         for _ in 0..AGAIN {
             if self.stale || self.tree.changed.get() {
                 self.stale = true;
@@ -300,15 +332,15 @@ impl Ui {
             if let Err(e) = told {
                 self.broken = Some(program.at("page", &program.main, e.to_string()));
             }
-            let (ends, due) = self.tree.accept(built);
+            let (ends, due) = self.tree.accept(built, (!self.waits).then(|| doc.time()));
             if self.waits {
                 return;
             }
             let (tree, attached) = (&mut self.tree, &mut self.attached);
-            let ran = self.lender.lend(doc, User::FIRST, || {
+            let ran = self.lender.lend(doc, User::FIRST, tree.takes.tasks.clone(), || {
                 let mut result = attach(tree, &program, attached, refs);
                 for (site, end) in ends {
-                    result = tree.takes.run(&program, &site, &end, None).and(result);
+                    result = tree.takes.end(&program, &site, &end).and(result);
                 }
                 for id in due {
                     result = tree.run_effects(&program, id).and(result);
@@ -372,9 +404,9 @@ impl Ui {
     fn detach(&mut self, doc: &mut Document) {
         let Some(program) = &self.program else { return };
         let (tree, attached) = (&mut self.tree, &mut self.attached);
-        let _ = self
-            .lender
-            .lend(doc, User::FIRST, || attach(tree, program, attached, vec![]));
+        let _ = self.lender.lend(doc, User::FIRST, tree.takes.tasks.clone(), || {
+            attach(tree, program, attached, vec![])
+        });
     }
 
     fn reload(&mut self, doc: &mut Document) {
@@ -460,7 +492,9 @@ impl Ui {
         self.detach(doc);
         if let Some(program) = &self.program {
             let tree = &mut self.tree;
-            let _ = self.lender.lend(doc, User::FIRST, || tree.end(program));
+            let _ = self
+                .lender
+                .lend(doc, User::FIRST, tree.takes.tasks.clone(), || tree.end(program));
             for file in &program.files {
                 doc.set_stylesheet(&file.name, "");
                 for (component, _) in &file.compiled.styles {
@@ -472,6 +506,14 @@ impl Ui {
         if let Some(overlay) = self.overlay {
             let _ = doc.remove(overlay);
         }
+    }
+
+    /// What's told when something can go on that isn't a matter of time: what the app's own `async` functions wait for, such
+    /// as [`background`](super::background) work, is there. It may be told from any thread, and should have the app call
+    /// [`Ui::update`] soon. [`App::run`] has one for its window. Without one, a page that waits for such a thing asks for a
+    /// frame 20 times a second.
+    pub fn wake_with(&mut self, waker: std::task::Waker) {
+        self.tree.takes.tasks.wakes(waker);
     }
 
     /// The element that the app is in.
@@ -506,15 +548,15 @@ fn attach(
     for a in gone {
         a.clear();
         if let Some(end) = &a.end {
-            result = tree.takes.run(program, &a.site, end, None).map(drop).and(result);
+            result = tree.takes.end(program, &a.site, end).and(result);
         }
     }
     for mut a in new {
         let element = value(InPage(a.node));
         match &a.refers {
             Refers::To(r) => r.set(element),
-            Refers::Calls(f) => match tree.takes.run(program, &a.site, f, Some(&element)) {
-                Ok(end) => a.end = end.borrow_ref::<Function>().is_ok().then(|| end.clone()),
+            Refers::Calls(f) => match tree.takes.run(program, &Whose::handler(&a.site), f, Some(&element)) {
+                Ok(end) => a.end = is_end(&end).then_some(end),
                 Err(e) => result = Err(e),
             },
         }
