@@ -145,6 +145,7 @@
 extern crate self as ruin;
 
 mod base64;
+pub mod collections;
 #[doc(hidden)]
 pub mod cook;
 pub mod document;
