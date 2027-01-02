@@ -9,6 +9,7 @@ pub mod json;
 mod letter;
 pub mod markup;
 pub mod site;
+mod styled;
 mod touched;
 pub mod tree;
 

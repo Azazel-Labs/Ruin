@@ -209,6 +209,30 @@ fn a_style_keeps_its_place() {
 }
 
 #[test]
+fn a_style_in_a_component_is_for_what_is_written_in_it() {
+    let text = "<style>a {}</style>\nfn a() {\n  <style>b {}</style>\n  <p>x<style>c {}</style> y</p>\n}\n\
+                fn b() { <i/> }\nfn c() { <b/> <style>\n d {} </style> }";
+    let mut found = Found::default();
+    let c = compile("a.rnx", text, &mut found).unwrap();
+    assert_eq!(c.css.trim(), "a {}");
+    let [(a, in_a), (third, in_c)] = &c.styles[..] else {
+        panic!("{:?}", c.styles)
+    };
+    assert_eq!((&**a, &**third), ("a.rnx:a", "a.rnx:c"));
+    for (css, rule) in [(in_a, "b {}"), (in_a, "c {}"), (in_c, "d {}")] {
+        assert_eq!(css.find(rule), text.find(rule));
+    }
+    assert_eq!(in_a.split_whitespace().collect::<String>(), "b{}c{}");
+    let of: Vec<_> = found.sites.iter().map(|s| (&*s.tag, s.styled_by.as_deref())).collect();
+    assert_eq!(of, [("p", Some("a.rnx:a")), ("i", None), ("b", Some("a.rnx:c"))]);
+    assert!(!c.code.contains("{}"), "{}", c.code);
+    assert!(c.code.contains(r#"["x", " y", ]"#), "{}", c.code);
+    let wrong = compile("a.rnx", "fn a() { <style media='print'>a {}</style> }", &mut found).unwrap_err();
+    assert_eq!(wrong.span, 9..15);
+    assert!(wrong.help.unwrap().contains("for this component"));
+}
+
+#[test]
 fn code_is_traced_to_the_file() {
     let text = "fn a({ x = four }) {\n  <p title={uno} {..five}>x {for t in list { <b>{two}</b> }}</p>;\n  \
                 let s = use_state(six); three\n}";

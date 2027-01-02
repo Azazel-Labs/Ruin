@@ -8,6 +8,9 @@ Its events are the web's: `onclick` on anything, `ondblclick`, `onchange`, `onbl
 `onresize` and more, with `use_event` for a shortcut that works wherever the focus is. A form gives its `onsubmit` all that's in
 it as `e.data`, once it's filled in as it asks.
 
+A `<style>` in a component styles what's written in it and nothing else, so its rules can be as short as `b { color: gold }`, and
+whoever uses the component can still style the element it's made of.
+
 Props have types as precise as TypeScript's: `size: "small" | "large"`, `crew?: Vec<Crew>`, objects with the fields they need, and
 `type BoatProps = { … }` to share them between files. `size="smal"` is told at its place before the page runs, with what it was
 meant to be. Habits from JavaScript, `===`, `null`, `(e) => …` and `export` among them, are told with what Rune has for them.

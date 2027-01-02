@@ -46,17 +46,24 @@ impl Told {
         children: impl IntoIterator<Item = &'a Shown>,
     ) -> Result<(), EditError> {
         for child in children {
-            let (id, node, children) = match child {
+            let (id, node, children, styled_by) = match child {
                 Shown::Text(text) => {
                     ui.text(doc, text)?;
                     continue;
                 }
-                Shown::Element { id, node, children } => (*id, node, children),
+                Shown::Element {
+                    id,
+                    node,
+                    children,
+                    styled_by,
+                } => (*id, node, children, styled_by),
             };
             let site = &node.site;
             let attrs: Vec<_> = node.attrs().collect();
+            let styled_by: Vec<&str> = styled_by.iter().map(|c| &**c).collect();
             let element = Element::new(&site.tag)
                 .attrs(&attrs)
+                .styled_by(&styled_by)
                 .at(&site.file, site.line, site.column)
                 .within(&site.function)
                 .key(id);

@@ -9,6 +9,7 @@ mod hooks;
 mod mistakes;
 mod refs;
 mod reload;
+mod styles;
 mod templates;
 mod types;
 

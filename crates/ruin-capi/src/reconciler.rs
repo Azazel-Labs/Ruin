@@ -355,3 +355,66 @@ pub unsafe extern "C" fn ruin_document_set_source_text(
         })
     }
 }
+
+/// Gives `component`, one of a front end's own, styles that reach its elements alone: those that
+/// [`ruin_document_set_styled_by`] names it for. So its rules can be short, `button` or `.name`, whatever the rest of the
+/// page has. What's wrong with them is reported in `file`, the author's, at the line and column it has in `css`: put spaces
+/// and newlines for what's around it in the file. Given again, they take the place of those it had, and an empty `css`
+/// takes those away.
+///
+/// A component's rule wins over one of the page's that's as specific. `@keyframes`, `@font-face` and `@property` name
+/// things for the whole page.
+///
+/// # Safety
+///
+/// `doc` is null or a live document; `component`, `file` and `css` are readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_set_component_stylesheet(
+    doc: *mut RuinDocument,
+    component: RuinStr,
+    file: RuinStr,
+    css: RuinStr,
+) -> RuinChange {
+    // SAFETY: the caller promises `doc` is null or live, and the strings readable.
+    unsafe {
+        with_change(doc, |d| {
+            let component = utf8(component, "component")?;
+            if component.is_empty() {
+                return Err(Fail::range("the component needs a name"));
+            }
+            let (file, css) = (utf8(file, "file")?, utf8(css, "css")?);
+            Ok(d.doc.set_component_stylesheet(component, file, css))
+        })
+    }
+}
+
+/// Says which of a front end's components have their own styles reach element `node`
+/// ([`ruin_document_set_component_stylesheet`]), in place of those it had: the component it's written in first, and then,
+/// for the element a component is made of, the one that uses it. Of two whose rules are as specific, the later wins, so
+/// whoever uses a component can style it. Call it after [`ruin_reconciler_open`] for the element; the same names as it has
+/// are no change. No `count` is none.
+///
+/// # Safety
+///
+/// `doc` is null or a live document; `components` is null when `count` is 0, or has `count` readable strings.
+#[cfg_attr(
+    abi,
+    element(no = "a front end says it of what it builds, and it isn't for its users")
+)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_set_styled_by(
+    doc: *mut RuinDocument,
+    node: RuinNode,
+    components: *const RuinStr,
+    count: usize,
+) -> RuinChange {
+    // SAFETY: the caller promises `doc` is null or live, and `components` readable.
+    unsafe {
+        with_change(doc, |d| {
+            let node = d.node(node)?;
+            let given = slice(components, count)?;
+            let names: Result<Vec<&str>, Fail> = given.iter().map(|&n| utf8(n, "component")).collect();
+            Ok(d.doc.set_styled_by(node, &names?))
+        })
+    }
+}

@@ -21,8 +21,12 @@ pub fn crowns(n) {
 }
 
 pub fn Panel({ title: String, note?: Element, children }) {
+    <style>
+        section { background: rgb(18 53 63 / 55%); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+        div { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
+    </style>
     <section class="panel">
-        <div class="panel-head">
+        <div>
             <h2>{title}</h2>
             {note}
         </div>
@@ -37,7 +41,10 @@ pub fn Meter({ label: String, value: f64 }) {
 
 /// What a boat can do, or one that the yard builds: these are the game's own types.
 pub fn Traits({ of: Boat | Model }) {
-    <ul class="traits">
+    <style>
+        ul { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--mist); font-size: 13px; }
+    </style>
+    <ul>
         <li>{of.speed} knots</li>
         <li>room for {of.room}</li>
         <li>dives to {of.depth} m</li>
@@ -45,16 +52,8 @@ pub fn Traits({ of: Boat | Model }) {
 }
 
 pub fn Empty({ children }) {
-    <p class="empty">{children}</p>
+    <style>
+        p { color: var(--mist); padding: 24px 0; text-align: center; }
+    </style>
+    <p>{children}</p>
 }
-
-<style>
-    .panel { background: rgb(18 53 63 / 55%); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-    .panel-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
-    h2 { font-size: 17px; }
-    tide-meter { display: block; }
-    .meter { height: 6px; border-radius: 3px; background: var(--deep); overflow: hidden; }
-    .meter i { display: block; height: 100%; background: var(--lamp); border-radius: 3px; transition: width 200ms linear; }
-    .traits { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--mist); font-size: 13px; }
-    .empty { color: var(--mist); padding: 24px 0; text-align: center; }
-</style>

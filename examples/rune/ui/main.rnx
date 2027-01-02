@@ -23,6 +23,10 @@ const SCREENS = [["harbour", "Harbour"], ["store", "Store"], ["yard", "Boatyard"
 
 /// `game` is Rust's: see `src/game.rs`. What only the page needs to know, its components remember.
 pub fn App({ game }) {
+    <style>
+        .game { height: 100%; display: flex; flex-direction: column; }
+        .screen { flex: 1; min-height: 0; padding: 24px; overflow: auto; }
+    </style>
     let screen = use_state("title");
     let said = use_state(None);
     let times = use_ref(0);
@@ -37,7 +41,7 @@ pub fn App({ game }) {
         } else {
             <div class="game">
                 <Header screen={screen} />
-                <main>
+                <main class="screen">
                     {match screen.value {
                         "store" => <Store />,
                         "yard" => <Yard />,
@@ -54,6 +58,18 @@ pub fn App({ game }) {
 }
 
 fn Header({ screen }) {
+    <style>
+        header {
+            display: flex; align-items: center; gap: 12px; padding: 12px 24px;
+            border-bottom: 1px solid var(--line); background: rgb(4 16 20 / 60%);
+        }
+        h1 { font-size: 19px; margin-right: 12px; }
+        nav { display: flex; gap: 4px; flex: 1; }
+        nav button { background: transparent; border-color: transparent; color: var(--mist); }
+        nav button[aria-current] { background: var(--panel); color: var(--foam); }
+        .clock { color: var(--mist); font-variant-numeric: tabular-nums; }
+        .purse { color: var(--lamp); font-weight: 600; min-width: 100px; text-align: right; }
+    </style>
     let game = use_game();
     let runs = game.speed > 0.0;
     // Alt+1 is the first screen, from wherever the focus is.
@@ -70,7 +86,6 @@ fn Header({ screen }) {
             {for [id, name] in SCREENS {
                 <button
                     key={id}
-                    class="tab"
                     aria-current={if screen.value == id { "page" }}
                     onclick={|| screen.value = id}
                 >
@@ -89,12 +104,31 @@ fn Header({ screen }) {
 }
 
 fn Said({ message: Message, gone: Fn }) {
-    <p role="status" class={["said", #{ bad: message.bad }]} onanimationend={gone}>{message.text}</p>
+    <style>
+        p {
+            position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); padding: 10px 18px;
+            border-radius: 20px; background: var(--foam); color: var(--deep); font-weight: 500; pointer-events: none;
+            animation: said 4s both;
+        }
+        .bad { background: var(--rust); }
+        @keyframes said {
+            0% { opacity: 0; translate: 0 12px; }
+            6%, 85% { opacity: 1; translate: 0 0; }
+            100% { opacity: 0; }
+        }
+    </style>
+    <p role="status" class={#{ bad: message.bad }} onanimationend={gone}>{message.text}</p>
 }
 
 fn Count({ of: i64 }) {
+    <style>
+        span {
+            margin-left: 8px; padding: 1px 7px; border-radius: 9px; font-size: 12px; font-weight: 600;
+            background: var(--lamp); color: #2b1a02;
+        }
+    </style>
     if of > 0 {
-        <span class="count">{of}</span>
+        <span>{of}</span>
     }
 }
 
@@ -117,6 +151,8 @@ fn Count({ of: i64 }) {
     }
     #app { height: 100%; }
     h1, h2, h3, p, ul { margin: 0; padding: 0; }
+    h1 { color: var(--lamp); }
+    h2 { font-size: 17px; }
     ul { list-style: none; }
 
     button, input, select {
@@ -131,34 +167,7 @@ fn Count({ of: i64 }) {
     .main { background: var(--lamp); border-color: var(--lamp); color: #2b1a02; font-weight: 600; }
     .main:hover { background: #ffc67c; }
     .quiet { background: transparent; color: var(--mist); }
-    .wrong { color: var(--rust); font-size: 14px; }
-
-    .game { height: 100%; display: flex; flex-direction: column; }
-    header {
-        display: flex; align-items: center; gap: 12px; padding: 12px 24px;
-        border-bottom: 1px solid var(--line); background: rgb(4 16 20 / 60%);
-    }
-    h1 { font-size: 19px; color: var(--lamp); margin-right: 12px; }
-    nav { display: flex; gap: 4px; flex: 1; }
-    .tab { background: transparent; border-color: transparent; color: var(--mist); }
-    .tab[aria-current] { background: var(--panel); color: var(--foam); }
-    .count {
-        margin-left: 8px; padding: 1px 7px; border-radius: 9px; font-size: 12px; font-weight: 600;
-        background: var(--lamp); color: #2b1a02;
-    }
-    .clock { color: var(--mist); font-variant-numeric: tabular-nums; }
-    .purse { color: var(--lamp); font-weight: 600; min-width: 100px; text-align: right; }
-    main { flex: 1; min-height: 0; padding: 24px; overflow: auto; }
-
-    .said {
-        position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); padding: 10px 18px;
-        border-radius: 20px; background: var(--foam); color: var(--deep); font-weight: 500; pointer-events: none;
-        animation: said 4s both;
-    }
-    .said.bad { background: var(--rust); }
-    @keyframes said {
-        0% { opacity: 0; translate: 0 12px; }
-        6%, 85% { opacity: 1; translate: 0 0; }
-        100% { opacity: 0; }
-    }
+    /* A box and its buttons, side by side. */
+    .row { display: flex; gap: 8px; }
+    .row input { flex: 1; min-width: 0; }
 </style>

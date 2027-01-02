@@ -106,6 +106,7 @@ pub struct Element<'a> {
     pub key: Option<ElementKey<'a>>,
     pub attrs: &'a [(&'a str, &'a str)],
     pub place: Option<Place<'a>>,
+    pub styled_by: &'a [&'a str],
 }
 
 /// Where in the author's file an element is written.
@@ -129,6 +130,7 @@ impl<'a> Element<'a> {
             key: None,
             attrs: &[],
             place: None,
+            styled_by: &[],
         }
     }
 
@@ -141,6 +143,13 @@ impl<'a> Element<'a> {
     /// Its attributes, `class`, `id` and `style` too. Of one given twice the first counts.
     pub fn attrs(mut self, attrs: &'a [(&'a str, &'a str)]) -> Element<'a> {
         self.attrs = attrs;
+        self
+    }
+
+    /// The components whose own styles reach it ([`Document::set_component_stylesheet`]): the one it's written in first,
+    /// and then, for the element a component is made of, the one that uses it. See [`Document::set_styled_by`].
+    pub fn styled_by(mut self, components: &'a [&'a str]) -> Element<'a> {
+        self.styled_by = components;
         self
     }
 
@@ -216,6 +225,8 @@ struct Slot {
     attrs: Vec<(Atom, u64)>,
     children: Kids,
     place: At,
+    /// A hash of the components that were said to style it, 0 for none.
+    styled_by: u64,
 }
 
 /// A [`Place`], its names by their index. Lines count from 1, so all zeros is none.
@@ -332,6 +343,7 @@ impl Reconciler {
         }
         let node = self.slots[s as usize].node;
         self.set_place(doc, s, element.place);
+        self.set_styled_by(doc, s, element.styled_by, new);
         if twice {
             self.report_twice(doc, element, node);
         }
@@ -635,6 +647,24 @@ impl Reconciler {
         }
     }
 
+    fn set_styled_by(&mut self, doc: &mut Document, s: u32, components: &[&str], new: bool) {
+        let mut h = FastHasher::default();
+        for name in components {
+            write_str(&mut h, name);
+        }
+        let said = if components.is_empty() { 0 } else { h.finish() };
+        let slot = &mut self.slots[s as usize];
+        if slot.styled_by == said {
+            return;
+        }
+        slot.styled_by = said;
+        if new {
+            doc.name_styled_by(slot.node, components);
+        } else {
+            self.changed |= doc.set_styled_by(slot.node, components).changed();
+        }
+    }
+
     fn set_place(&mut self, doc: &mut Document, s: u32, place: Option<Place<'_>>) {
         let was = self.slots[s as usize].place;
         let at = match place {
@@ -710,6 +740,7 @@ impl Slot {
             attrs: Vec::new(),
             children: Kids::Empty,
             place: At::default(),
+            styled_by: 0,
         }
     }
 }

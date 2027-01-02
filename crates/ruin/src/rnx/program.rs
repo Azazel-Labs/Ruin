@@ -206,6 +206,7 @@ fn main_site(file: &File) -> Site {
         // As a tag's, whose name is after its `<`.
         column: (before.chars().rev().take_while(|&c| c != '\n').count() as u32).max(1),
         function: "".into(),
+        styled_by: None,
     }
 }
 

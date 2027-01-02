@@ -64,7 +64,7 @@ pub(super) fn style_block(
 }
 
 /// Where the page's sheets start: after Ruin's own and its components', whose elements the page's then style.
-fn before_page(sheets: &[StyleSheet]) -> usize {
+pub(super) fn before_page(sheets: &[StyleSheet]) -> usize {
     let own = |s: &&StyleSheet| s.origin == Origin::UserAgent || s.component.is_some();
     sheets.iter().take_while(own).count()
 }

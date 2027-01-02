@@ -35,6 +35,7 @@ typed text and transitions.
 | The end of the page, and whether it changed | `end` | `ruin_reconciler_end` |
 | Stop halfway, when the author's code failed | `cancel` | `ruin_reconciler_cancel` |
 | Its style sheet | `Document::set_stylesheet` | `ruin_document_set_stylesheet` |
+| One component's own styles, and the elements they're for | `Document::set_component_stylesheet`, `Element::styled_by` | `ruin_document_set_component_stylesheet`, `ruin_document_set_styled_by` |
 | The author's file, to show in errors | `Document::set_source_text` | `ruin_document_set_source_text` |
 | What's wrong | `Reconciler::diagnostics`, `Document::diagnostics` | `ruin_reconciler_diagnostics`, `ruin_document_diagnostics` |
 | What the user did | `Document::events` | `ruin_document_event` |
