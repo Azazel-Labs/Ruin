@@ -655,6 +655,8 @@ impl Document {
             e.caret = end;
         }
         self.refresh(i);
+        #[cfg(feature = "code-editor")]
+        self.code_field_changed(field);
         Change::Changed
     }
 
@@ -778,6 +780,8 @@ impl Document {
                 (o.anchor, o.caret) = (moved(o.anchor), moved(o.caret));
             }
         }
+        #[cfg(feature = "code-editor")]
+        self.code_field_changed(self.fields.list[i].node);
     }
 
     /// Takes in `user`'s focus moving to `to`: into a field it starts editing there, with the caret at the end;
@@ -1062,6 +1066,10 @@ impl Document {
         while let Some(n) = at {
             if let Some(action) = self.os_key(user, n) {
                 return self.press_key(user, action);
+            }
+            #[cfg(feature = "code-editor")]
+            if let Some(out) = self.press_find_button(user, n) {
+                return out;
             }
             if let Some(out) = self.activate_touch_tool(user, n) {
                 return out;

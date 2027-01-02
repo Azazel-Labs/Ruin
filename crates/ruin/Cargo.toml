@@ -112,7 +112,7 @@ script = ["bind"]
 components = ["dep:ruin-macros"]
 # The code editor: text colored by VS Code's own grammars and themes, which it reads as they are (`ruin::code`).
 # It needs Rust 1.94.
-code-editor = ["dep:ferroni"]
+code-editor = ["dep:ferroni", "dep:regress"]
 # Experimental: the browser component, which shows web pages written for browsers (`ruin::components::browser`).
 # Its API may change in any release.
 browser = ["components", "ruin-css/web"]
@@ -155,6 +155,7 @@ ruin-layout.workspace = true
 ruin-paint.workspace = true
 ruin-macros = { workspace = true, optional = true }
 ferroni = { workspace = true, optional = true }
+regress = { workspace = true, optional = true }
 profiling.workspace = true
 tracy-client = { workspace = true, optional = true }
 png.workspace = true

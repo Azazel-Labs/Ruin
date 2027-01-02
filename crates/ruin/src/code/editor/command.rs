@@ -107,6 +107,29 @@ commands! {
     MoveSelectionToPreviousFindMatch "editor.action.moveSelectionToPreviousFindMatch",
     /// Selects every place that has the text that's selected, or the word that the cursor is in.
     SelectHighlights "editor.action.selectHighlights",
+    /// Opens the find box, which looks for what's selected or the word at the cursor.
+    StartFind "actions.find",
+    /// Opens it for what's selected, though that's several lines, and leaves the keys where they go.
+    StartFindWithSelection "actions.findWithSelection",
+    /// Opens it with a field for the replacement.
+    StartFindReplace "editor.action.startFindReplaceAction",
+    /// Goes to the next match of what the find box looks for, and opens it if it isn't.
+    NextMatchFind "editor.action.nextMatchFindAction",
+    PreviousMatchFind "editor.action.previousMatchFindAction",
+    /// Goes to the next place that has what's selected, or the word at the cursor, which the find box then looks for.
+    NextSelectionMatchFind "editor.action.nextSelectionMatchFindAction",
+    PreviousSelectionMatchFind "editor.action.previousSelectionMatchFindAction",
+    CloseFind "closeFindWidget",
+    ToggleFindCaseSensitive "toggleFindCaseSensitive",
+    ToggleFindWholeWord "toggleFindWholeWord",
+    ToggleFindRegex "toggleFindRegex",
+    /// Looks only in what's selected now or, when it does already, everywhere.
+    ToggleFindInSelection "toggleFindInSelection",
+    TogglePreserveCase "togglePreserveCase",
+    SelectAllMatches "editor.action.selectAllMatches",
+    /// Replaces the match that's selected and goes to the next one. When none is, it only goes there.
+    ReplaceOne "editor.action.replaceOne",
+    ReplaceAll "editor.action.replaceAll",
     Undo "undo",
     Redo "redo",
     /// Indents what's selected or, with nothing selected, goes to the next tab stop.
@@ -162,6 +185,49 @@ impl Command {
         };
         Command::ALL.iter().copied().find(|command| command.name() == same)
     }
+
+    /// Whether it's for changing the text: one that can only be read does nothing for it.
+    pub fn edits(self) -> bool {
+        use Command as C;
+        matches!(
+            self,
+            C::Undo
+                | C::Redo
+                | C::Tab
+                | C::Outdent
+                | C::OutdentLines
+                | C::IndentLines
+                | C::DeleteLeft
+                | C::DeleteRight
+                | C::DeleteWordLeft
+                | C::DeleteWordStartLeft
+                | C::DeleteWordEndLeft
+                | C::DeleteWordRight
+                | C::DeleteWordStartRight
+                | C::DeleteWordEndRight
+                | C::DeleteInsideWord
+                | C::DeleteWordPartLeft
+                | C::DeleteWordPartRight
+                | C::DeleteAllLeft
+                | C::DeleteAllRight
+                | C::LineBreakInsert
+                | C::InsertLineBefore
+                | C::InsertLineAfter
+                | C::CopyLinesUp
+                | C::CopyLinesDown
+                | C::DuplicateSelection
+                | C::MoveLinesUp
+                | C::MoveLinesDown
+                | C::DeleteLines
+                | C::JoinLines
+                | C::CommentLine
+                | C::AddCommentLine
+                | C::RemoveCommentLine
+                | C::BlockComment
+                | C::ReplaceOne
+                | C::ReplaceAll
+        )
+    }
 }
 
 /// Where a pointer is pressed or dragged to, and how.
@@ -183,9 +249,25 @@ pub struct Press {
 impl Editor {
     /// Does what a key does.
     pub fn run(&mut self, command: Command) {
-        if !self.select(command) {
+        let before = self.selections();
+        if self.select(command) {
+            use Command as C;
+            if !matches!(
+                command,
+                C::AddCursorsToTop | C::AddCursorsToBottom | C::InsertCursorAtEndOfEachLineSelected
+            ) {
+                self.moved_from(&before);
+            }
+        } else if !self.select_found(command) {
             self.change(command);
             self.check_closed();
+        }
+    }
+
+    /// Tells the find box that someone put the cursor elsewhere, when they did.
+    fn moved_from(&mut self, before: &[Selection]) {
+        if self.selections() != before {
+            self.finder.moved(self.cursors[0].caret);
         }
     }
 
@@ -248,12 +330,35 @@ impl Editor {
                 self.put_cursors_at_ends();
             }
             C::AddCursorsToBottom | C::AddCursorsToTop => self.add_cursors_to_edge(command == C::AddCursorsToBottom),
+            _ => return self.select_words(command),
+        }
+        true
+    }
+
+    /// Does one that looks for something and selects it, if it's that.
+    fn select_found(&mut self, command: Command) -> bool {
+        use Command as C;
+        match command {
             C::AddSelectionToNextFindMatch => self.select_match(Way::Next, true),
             C::AddSelectionToPreviousFindMatch => self.select_match(Way::Previous, true),
             C::MoveSelectionToNextFindMatch => self.select_match(Way::Next, false),
             C::MoveSelectionToPreviousFindMatch => self.select_match(Way::Previous, false),
             C::SelectHighlights => self.select_matches(),
-            _ => return self.select_words(command),
+            C::StartFind => self.start_find(true),
+            C::StartFindWithSelection => self.find_with_selection(),
+            C::StartFindReplace => self.start_replace(true),
+            C::NextMatchFind | C::PreviousMatchFind => self.find_next(command == C::PreviousMatchFind),
+            C::NextSelectionMatchFind | C::PreviousSelectionMatchFind => {
+                self.find_next_selected(command == C::PreviousSelectionMatchFind);
+            }
+            C::CloseFind => self.close_find(),
+            C::ToggleFindCaseSensitive => self.toggle_find(|find| find.match_case = !find.match_case),
+            C::ToggleFindWholeWord => self.toggle_find(|find| find.whole_words = !find.whole_words),
+            C::ToggleFindRegex => self.toggle_find(|find| find.regex = !find.regex),
+            C::TogglePreserveCase => self.toggle_find(|find| find.keep_case = !find.keep_case),
+            C::ToggleFindInSelection => self.toggle_find_within(),
+            C::SelectAllMatches => self.select_every_match(),
+            _ => return false,
         }
         true
     }
@@ -291,6 +396,7 @@ impl Editor {
     /// Does one that changes the text.
     fn change(&mut self, command: Command) {
         use Command as C;
+        debug_assert!(command.edits(), "{command:?} isn't among those that edit");
         match command {
             C::Undo => _ = self.undo(),
             C::Redo => _ = self.redo(),
@@ -324,6 +430,8 @@ impl Editor {
             C::AddCommentLine => self.comment_lines(Commenting::Add),
             C::RemoveCommentLine => self.comment_lines(Commenting::Remove),
             C::BlockComment => self.comment_selections(),
+            C::ReplaceOne => self.replace_one(),
+            C::ReplaceAll => self.replace_every(),
             moves => debug_assert!(false, "{moves:?} is done by `select`"),
         }
     }
@@ -439,6 +547,12 @@ impl Editor {
 
     /// Does what a pointer does that's pressed or dragged.
     pub fn press(&mut self, press: Press) {
+        let before = self.selections();
+        self.press_at(press);
+        self.moved_from(&before);
+    }
+
+    fn press_at(&mut self, press: Press) {
         let place = self.text.nearest(press.place);
         if press.columns {
             let from = match self.columns {

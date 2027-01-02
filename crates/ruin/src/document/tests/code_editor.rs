@@ -1,12 +1,14 @@
 //! The code editor on a page: its lines, numbers, cursors and selections, each change as a fresh frame has it.
 
+mod finder;
 mod reader;
 mod ways;
 
 use super::*;
 use crate::document::focus::{FocusFrom, User};
 
-/// A look at it, for a person: `RUIN_CODE_PICTURE=<folder of extensions>;<file>;<theme>;<png>`.
+/// A look at it, for a person: `RUIN_CODE_PICTURE=<folder of extensions>;<file>;<theme>;<png>`, and with
+/// `RUIN_CODE_FIND=<text>` what's found and the find box. `RUIN_CODE_STYLE` is the editor's `style`.
 #[test]
 fn draws_a_picture_when_asked() {
     let Ok(wanted) = std::env::var("RUIN_CODE_PICTURE") else {
@@ -29,6 +31,7 @@ fn draws_a_picture_when_asked() {
     let n = d.element_by_id("code").unwrap();
     d.set_attr(n, "language", extensions.of_file(file).map(|l| l.id.as_str()));
     d.set_attr(n, "theme", Some(theme));
+    d.set_attr(n, "style", std::env::var("RUIN_CODE_STYLE").ok().as_deref());
     d.set_code_extensions(extensions);
     d.set_system_fonts(true);
     d.focus(User::FIRST, Some(n), FocusFrom::Script);
@@ -48,6 +51,15 @@ fn draws_a_picture_when_asked() {
         println!("{i} {:?} {:?}", d.update(viewport()), t.elapsed());
     }
     println!("{}", d.render_diagnostics(&d.diagnostics()));
+    if let Ok(find) = std::env::var("RUIN_CODE_FIND") {
+        key(&mut d, "", "Escape");
+        key(&mut d, "", "Escape");
+        key(&mut d, "c", "h");
+        d.input(User::FIRST, Input::Text(&find));
+        d.update(viewport());
+        key(&mut d, "", "Enter");
+        d.update(viewport());
+    }
     let frame = d.frame(viewport());
     let image = d.render(&frame, 2.0);
     let file = std::fs::File::create(png).unwrap();
@@ -416,7 +428,13 @@ fn an_input_method_composes_at_every_cursor() {
 #[test]
 fn one_to_read_only_isnt_changed() {
     let (mut d, n) = page("readonly", "one\n");
+    key(&mut d, "", "End");
     for (mods, k) in [
+        ("cs", "K"),
+        ("c", "Enter"),
+        ("c", "Backspace"),
+        ("sa", "ArrowDown"),
+        ("c", "]"),
         ("", "x"),
         ("", "Enter"),
         ("", "Backspace"),
@@ -436,8 +454,8 @@ fn one_to_read_only_isnt_changed() {
     );
     d.paste(User::FIRST, "no");
     assert_eq!(text(&d, n), "one\n");
-    key(&mut d, "", "ArrowRight");
-    assert_eq!(caret(&d, n), (0, 1));
+    key(&mut d, "", "ArrowLeft");
+    assert_eq!(caret(&d, n), (0, 2));
     key(&mut d, "", "Tab");
     assert_eq!(d.focused(User::FIRST), d.element_by_id("next"));
 }

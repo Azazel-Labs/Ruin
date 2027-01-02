@@ -3,8 +3,8 @@
 const options = new URLSearchParams(location.search);
 const post = (kind, text) => fetch(kind, { method: "POST", body: text });
 // What Monaco itself can't do: the recording ends before it.
-const ITS_OWN = /Overlapping ranges are not allowed/;
-addEventListener("error", (e) => ITS_OWN.test(e.message) || post("/error", `${e.message}\n${e.error?.stack ?? ""}`));
+const ITS_OWN = /Overlapping ranges are not allowed|BracketPairsTree/;
+addEventListener("error", (e) => ITS_OWN.test(e.message + e.error?.stack) || post("/error", `${e.message}\n${e.error?.stack ?? ""}`));
 addEventListener("unhandledrejection", (e) => ITS_OWN.test(e.reason) || post("/error", `${e.reason?.stack ?? e.reason}`));
 
 let seed = Number(options.get("seed")) >>> 0;
@@ -38,6 +38,15 @@ const CHANGES = ["tab", "outdent", "deleteLeft", "deleteLeft", "deleteRight", "d
   "editor.action.duplicateSelection", "editor.action.moveLinesUpAction", "editor.action.moveLinesDownAction", "editor.action.deleteLines",
   "editor.action.joinLines", "editor.action.commentLine", "editor.action.addCommentLine", "editor.action.removeCommentLine",
   "editor.action.blockComment"];
+const FINDS = ["actions.find", "actions.findWithSelection", "editor.action.startFindReplaceAction", "closeFindWidget",
+  ...Array(3).fill(["editor.action.nextMatchFindAction", "editor.action.previousMatchFindAction", "editor.action.replaceOne"]).flat(),
+  "editor.action.nextSelectionMatchFindAction", "editor.action.previousSelectionMatchFindAction", "toggleFindCaseSensitive",
+  "toggleFindWholeWord", "toggleFindRegex", "toggleFindInSelection", "toggleFindInSelection", "togglePreserveCase",
+  "editor.action.selectAllMatches", "editor.action.replaceAll"];
+const FOUND = ["foo", "FOO", "o", "x", " ", "bar(", "case", "é", "日", "foo\nfoo", "\n", "text", "name", "a", "", "C"];
+const PATTERNS = ["o+", "\\w+", "^", "$", "^\\s*", "(\\w)(\\w*)", "a|$", "\\n", "foo\\n", "[", "(?<=o)", "\\bx\\b", ".", "[a-c]", "(x)|(a)", "\\W", "\\s+$",
+  "(?:)", "o\\n?", "[^a]", "\\/\\*.*"];
+const REPLACEMENTS = ["", "x", "bar", "Foo-Bar", "$1", "\\u$1", "$&$&", "\\U$1", "\\t$2-$0", "$$", "\\L$&\\n", "foo_bar"];
 // Ruin makes an undo stop where these select, as with every other way to. VS Code doesn't, so one is made for it here.
 const NO_STOP = /FindMatch$|selectHighlights|addCursorsTo|AtEndOfEachLine/;
 
@@ -115,6 +124,56 @@ require(["vs/editor/editor.main"], async () => {
   let clipboard = null;
   let emptied = false;
   let broken = false;
+  const finder = editor.getContribution("editor.contrib.findController");
+  const find = finder.getState();
+  const IDLE = { isRevealed: false, isReplaceRevealed: false, searchScope: null, searchString: "", replaceString: "", isRegex: false,
+    matchCase: false, wholeWord: false, preserveCase: false };
+  // After an edit it looks again a moment later, which is now.
+  const settled = () => {
+    const later = finder._model?._updateDecorationsScheduler;
+    if (!later?.isScheduled()) return;
+    later.cancel();
+    finder._model.research(false);
+  };
+  const focus = async () => {
+    editor.focus();
+    for (let i = 0; i < 2; i++) await new Promise((r) => setTimeout(r));
+  };
+  const found = () => {
+    if (!find.isRevealed) return null;
+    const within = finder._model._decorations.getFindScopes();
+    const ranges = (all) => all.map((r) => [...place(r.startLineNumber, r.startColumn), ...place(r.endLineNumber, r.endColumn)]);
+    return {
+      text: find.searchString, count: find.matchesCount, at: find.matchesPosition, replaces: find.isReplaceRevealed,
+      first: ranges(finder._model._findMatches(within, false, 9).slice(0, 8).map(({ range }) => range)), within: ranges(within ?? []),
+    };
+  };
+  const finding = async (model) => {
+    if (chance(0.35)) {
+      const regex = chance(0.5);
+      const to = { text: pick(regex ? PATTERNS : FOUND), replacement: pick(REPLACEMENTS), regex, matchCase: chance(0.3), wholeWords: chance(0.2), keepCase: chance(0.3) };
+      const typed = find.isRevealed && chance(0.6);
+      // Its own field has the keys as someone types.
+      document.activeElement.blur();
+      find.change({ searchString: to.text, replaceString: to.replacement, isRegex: regex, matchCase: to.matchCase, wholeWord: to.wholeWords, preserveCase: to.keepCase }, typed);
+      return [typed ? "typed" : "find", to];
+    }
+    let id = pick(FINDS);
+    // It goes back to where the part that it looks in was before the edits, once it's opened again.
+    if (find.searchScope && (/^actions|start|SelectionMatch/.test(id) || (/MatchFindAction/.test(id) && !find.matchesCount))) id = "closeFindWidget";
+    if (!find.isRevealed && /toggleFindInSelection|replace|selectAllMatches/.test(id)) id = "actions.find";
+    // With several lines in the replacement, it goes on from a column that counts them all.
+    if (id === "editor.action.replaceOne" && find.isRegex && (/\\n/.test(find.replaceString) || editor.getSelection().startLineNumber < editor.getSelection().endLineNumber)) id = "editor.action.replaceAll";
+    // Of several parts that it looks in, it replaces only in the first, and a word or line that goes on past the part isn't one to it
+    // though it's marked as one. Ruin replaces what's marked.
+    if (id === "editor.action.replaceOne" && (find.searchScope?.length > 1 || (find.searchScope && (find.wholeWord || find.isRegex)))) id = "editor.action.replaceAll";
+    trigger("keyboard", id, null);
+    for (let i = 0; i < 20; i++) await null;
+    // Opening it takes its model away and makes another, in its own time.
+    for (let i = 0; i < 50 && find.isRevealed && !finder._model; i++) await new Promise((r) => setTimeout(r));
+    if (/replace(One|All)/.test(id)) finder._model?._updateDecorationsScheduler.cancel();
+    return ["run", id];
+  };
   const press = (model) => {
     const to = anywhere(model);
     return {
@@ -144,7 +203,8 @@ require(["vs/editor/editor.main"], async () => {
     if (["undo", "redo", "editor.action.selectAll"].includes(id) || editor.getAction(id)) editor.trigger(source, id, payload);
     else if (!editor._triggerEditorCommand(source, id, payload)) missing.add(id);
   };
-  const step = (model) => {
+  const step = async (model) => {
+    if (finds && chance(0.5)) return finding(model);
     const kind = random();
     if (kind < 0.1) {
       const count = pick([1, 1, 2, 3]);
@@ -185,6 +245,7 @@ require(["vs/editor/editor.main"], async () => {
   };
 
   const cases = [];
+  let finds = false;
   for (let i = 0; i < Number(options.get("cases")); i++) {
     const language = pick(["plain", "rich", "rich"]);
     const tabs = pick([{ tabSize: 4, indentSize: 4, insertSpaces: true }, { tabSize: 4, indentSize: 4, insertSpaces: false }, { tabSize: 2, indentSize: 2, insertSpaces: true }]);
@@ -213,18 +274,31 @@ require(["vs/editor/editor.main"], async () => {
       return given;
     };
     const steps = [];
+    find.change(IDLE, false);
+    finds = chance(0.4);
+    if (!editor.hasTextFocus()) await focus();
     let before = text;
     for (let n = 0; n < Number(options.get("steps")); n++) {
       model.tokenization.forceTokenization(model.getLineCount());
+      // Monaco's own settings are given to it again now and then.
+      model.updateOptions(tabs);
       let op, what;
       try {
-        [op, what] = step(model);
+        const was = String(selections());
+        [op, what] = await step(model);
+        settled();
+        // Typing over a match that was gone to isn't undone along with what was typed before. Monaco does both at once.
+        if (finds && (/MatchFindAction|selectAllMatches/.test(what) || ((FINDS.includes(what) || op === "typed") && String(selections()) !== was))) editor.pushUndoStop();
+        if (finds && (!editor.hasTextFocus() || /^actions|start/.test(what))) {
+          // Undoing and others go by where the keys go, which the find box notices a moment later.
+          await focus();
+        }
       } catch (error) {
         if (!broken) throw error;
       }
       if (broken) break;
       const now = model.getValue();
-      steps.push([op, what, selections(), ...(now === before ? [] : [now])]);
+      steps.push([op, what, selections(), now === before ? null : now, ...(finds ? [found()] : [])]);
       before = now;
       if (now.length > 4000) break;
     }

@@ -33,7 +33,7 @@ mod pattern;
 mod plist;
 mod theme;
 
-pub use editor::{Command, Copied, Edit, Editor, LineEnd, Place, Press, SelectBy, Selection, Tabs, Text};
+pub use editor::{Command, Copied, Edit, Editor, Find, LineEnd, Place, Press, SelectBy, Selection, Tabs, Text};
 pub use extensions::{Extensions, Language};
 pub use grammar::{Highlighter, Scopes, State, Token};
 pub use keys::Keymap;

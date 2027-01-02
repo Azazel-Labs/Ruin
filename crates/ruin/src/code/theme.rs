@@ -150,6 +150,33 @@ impl Base {
             "editorCursor.foreground" => ["#aeafad", "#000000", "#ffffff", "#0f4a85"],
             "editorLineNumber.foreground" => ["#858585", "#237893", "#ffffff", "#292929"],
             "editorLineNumber.activeForeground" => ["#c6c6c6", "#0b216f", "#f38518", "#0f4a85"],
+            _ => return self.box_color(name),
+        };
+        read_color(all[self as usize])
+    }
+
+    /// The same for what's found in the text, and for the find box. Where one is empty, VS Code has none.
+    fn box_color(self, name: &str) -> Option<[u8; 4]> {
+        let all = match name {
+            "editor.findMatchBackground" => ["#515c6a", "#a8ac94", "", ""],
+            "editor.findMatchHighlightBackground" => ["#ea5c0055", "#ea5c0055", "", ""],
+            "editor.findRangeHighlightBackground" => ["#3a3d4166", "#b4b4b44d", "", ""],
+            "editor.findMatchBorder" | "editor.findMatchHighlightBorder" => ["", "", "#f38518", "#0f4a85"],
+            "editorWidget.background" => ["#252526", "#f3f3f3", "#0c141f", "#ffffff"],
+            "editorWidget.foreground" | "input.foreground" => ["#cccccc", "#616161", "#ffffff", "#292929"],
+            "widget.border" | "input.border" => ["", "", "#6fc3df", "#0f4a85"],
+            "widget.shadow" => ["#0000005c", "#00000029", "", ""],
+            "input.background" => ["#3c3c3c", "#ffffff", "#000000", "#ffffff"],
+            "input.placeholderForeground" => ["#cccccc80", "#61616180", "#ffffffb3", "#292929b3"],
+            "inputOption.activeBackground" => ["#007fd466", "#0090f133", "", ""],
+            "inputOption.activeForeground" => ["#ffffff", "#000000", "#ffffff", "#292929"],
+            "inputOption.activeBorder" => ["#007acc", "#007acc", "#6fc3df", "#0f4a85"],
+            "inputValidation.errorBorder" => ["#be1100", "#be1100", "#6fc3df", "#0f4a85"],
+            "toolbar.hoverBackground" => ["#5a5d5e50", "#b8b8b850", "", ""],
+            "focusBorder" => ["#007fd4", "#0090f1", "#f38518", "#006bbd"],
+            "disabledForeground" => ["#cccccc80", "#61616180", "#a5a5a5", "#7f7f7f"],
+            "errorForeground" => ["#f48771", "#a1260d", "#f48771", "#b5200d"],
+            "icon.foreground" => ["#c5c5c5", "#424242", "#ffffff", "#292929"],
             _ => return None,
         };
         read_color(all[self as usize])

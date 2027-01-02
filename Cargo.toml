@@ -51,6 +51,9 @@ unicode-bidi = "0.3.18"
 # Without its default feature, which looks with regex-automata first: that's slower on the files it's slowest on, and half
 # a megabyte larger.
 ferroni = { version = "2.9.2", default-features = false }
+# The regular expressions that its find box takes and its languages' files have: JavaScript's, in Rust. Without its own unsafe
+# code, as it's given what people type.
+regress = { version = "0.13.0", default-features = false, features = ["prohibit-unsafe", "std"] }
 # The app API for other languages (ruin-app), and nothing else: it's under the MPL-2.0 (see deny.toml).
 uniffi = "0.33"
 glyphux-gpu = { version = "0.26.1", default-features = false, features = ["shaping"] }

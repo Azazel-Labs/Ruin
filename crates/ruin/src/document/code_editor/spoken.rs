@@ -23,7 +23,7 @@ impl View {
 }
 
 impl Document {
-    fn code_view_of(&self, node: NodeId) -> Option<&View> {
+    pub(super) fn code_view_of(&self, node: NodeId) -> Option<&View> {
         self.code.list.iter().find(|v| v.node == node)
     }
 
@@ -125,7 +125,7 @@ impl Document {
             return false;
         };
         view.editor.set_selections([Selection::new(anchor, caret)]);
-        view.reveal = true;
+        view.reveal = Some(Reveal::Near);
         true
     }
 }

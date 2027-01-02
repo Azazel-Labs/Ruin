@@ -751,7 +751,7 @@ impl Document {
         let selects = self.cue_selects();
         let before = self.before_triggers(user);
         if !self.events.enabled() {
-            let r = self.dispatch(user, input);
+            let r = self.dispatched(user, input);
             self.after_triggers(user, before, &input, r.outcome);
             self.user_changed(r.outcome);
             self.cue_input(user, &input, r.outcome, selects);
@@ -771,7 +771,7 @@ impl Document {
             let kind = crate::document::EventKind::Key { key, shift };
             self.emit_event(crate::document::Event::new(user, node, kind));
         }
-        let r = self.dispatch(user, input);
+        let r = self.dispatched(user, input);
         let adjusted = self.input.pointers.adjusted.take();
         if let Input::PointerDown {
             pointer,
@@ -790,6 +790,17 @@ impl Document {
         self.after_triggers(user, before, &input, r.outcome);
         self.user_changed(r.outcome);
         self.cue_input(user, &input, r.outcome, selects);
+        r
+    }
+
+    /// [`Document::dispatch`], of which an app hears by the elements that it knows of.
+    fn dispatched(&mut self, user: User, input: Input<'_>) -> Response {
+        #[allow(unused_mut, reason = "only a code editor changes it")]
+        let mut r = self.dispatch(user, input);
+        #[cfg(feature = "code-editor")]
+        {
+            r.outcome = self.code_outcome(r.outcome);
+        }
         r
     }
 
@@ -1110,6 +1121,8 @@ impl Document {
         let before = self.before_triggers(user);
         let pressed = self.users[user.index()].press_target;
         let out = act(self);
+        #[cfg(feature = "code-editor")]
+        let out = self.code_outcome(out);
         if self.events.enabled() {
             self.log_input(user, pressed, false, None, &Response::key(out));
         }

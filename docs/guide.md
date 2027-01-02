@@ -3060,7 +3060,22 @@ document, and `ruin_ui_code_editor` is the editor in immediate mode.
 
 A screen reader reads the editor by letter, word and line, moves its cursor and writes in it. Of a file with more than
 3,000 lines it has the 2,000 to 3,000 around the cursor (`AccessNode::first_line` says where they start). What the editor does and its API may change in any release.
-Finding, folding and suggestions aren't there yet.
+Folding and suggestions aren't there yet.
+
+Ctrl+F (Cmd+F on a Mac) opens VS Code's find box over the text and Ctrl+H (Cmd+Alt+F) has a field for the replacement too, with
+the same keys and buttons: upper and lower case, whole words, regular expressions as JavaScript has them, only the lines that
+are selected, and a replacement that keeps the case of what it replaces. Replacing every match is one step to undo. Your app can look
+for things itself with `Editor::set_find`, and run any of these by its name in VS Code:
+
+```rust
+use ruin::code::{Command, Find};
+
+let editor = doc.code_editor_mut(node).unwrap();
+editor.set_find(Find { text: r"\bTODO\b".into(), regex: true, ..Find::default() });
+println!("{} left", editor.matches().len());
+editor.run(Command::named("editor.action.nextMatchFindAction").unwrap());
+doc.reveal_code(node);
+```
 
 For large editable collections, give `ruin::widgets::Grid` a `ruin::collections::Axis` of
 `(key, height)` pairs for rows and another of `(key, width)` for columns. Give `.ru-grid` a height in CSS.

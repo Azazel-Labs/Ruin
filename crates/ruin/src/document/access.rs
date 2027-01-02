@@ -694,6 +694,11 @@ impl Document {
             self.access_children(walk, node, at, tree, &mut children);
             tree.nodes[at].children = children;
         }
+        // What's in a code editor is its text, so its find box comes after it.
+        #[cfg(feature = "code-editor")]
+        if let Some(find_box) = self.open_find_box(node) {
+            self.access_node(walk, find_box, parent, tree, out);
+        }
     }
 
     /// An element's role, or `None` when it's nothing but its content: a `div` or `span` with nothing to keep it

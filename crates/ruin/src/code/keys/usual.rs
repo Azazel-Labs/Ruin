@@ -107,8 +107,11 @@ const KEYS: &[Keys] = &[
 pub(super) fn bindings(system: usize) -> Vec<Binding> {
     let held = if system == 2 { "cmd" } else { "ctrl" };
     let mut all = Vec::with_capacity(KEYS.len() * 2);
-    for &(command, every, own) in KEYS {
+    let usual = KEYS.iter().map(|&(command, every, own)| {
         let when = WHEN.iter().find(|w| w.0 == command).map_or("", |w| w.1);
+        (command, when, every, own)
+    });
+    for (command, when, every, own) in usual.chain(FIND.iter().copied()) {
         for keys in [every, own[system]].into_iter().flat_map(|keys| keys.split(" or ")) {
             // A test has read each of them on each system, so none is left out.
             if let (Some(act), Ok(keys)) = (act(command), read_keys(&keys.replace("mod", held))) {
@@ -123,10 +126,44 @@ pub(super) fn bindings(system: usize) -> Vec<Binding> {
     all
 }
 
+/// The find box's keys: what each is for, when, on every system, and on each. They're tried before the others, as closing it
+/// comes before taking back a selection.
+type FindKeys = (&'static str, &'static str, &'static str, [&'static str; 3]);
+
+const SHOWN: &str = "findWidgetVisible";
+const IN_TEXT: &str = "editorTextFocus";
+const IN_FIND: &str = "findInputFocussed";
+const IN_REPLACE: &str = "replaceInputFocussed";
+
+#[rustfmt::skip]
+const FIND: &[FindKeys] = &[
+    ("actions.find", "", "mod+f", NONE),
+    ("actions.findWithSelection", "", "", ["", "", "cmd+e"]),
+    ("editor.action.startFindReplaceAction", "", "", ["ctrl+h", "ctrl+h", "alt+cmd+f"]),
+    ("editor.action.nextMatchFindAction", "", "f3", ["", "", "cmd+g"]),
+    ("editor.action.previousMatchFindAction", "", "shift+f3", ["", "", "shift+cmd+g"]),
+    ("editor.action.nextMatchFindAction", IN_FIND, "enter", NONE),
+    ("editor.action.previousMatchFindAction", IN_FIND, "shift+enter", NONE),
+    ("editor.action.nextSelectionMatchFindAction", IN_TEXT, "mod+f3", NONE),
+    ("editor.action.previousSelectionMatchFindAction", IN_TEXT, "mod+shift+f3", NONE),
+    ("closeFindWidget", SHOWN, "escape or shift+escape", NONE),
+    ("toggleFindCaseSensitive", "", "", ["alt+c", "alt+c", "alt+cmd+c"]),
+    ("toggleFindWholeWord", "", "", ["alt+w", "alt+w", "alt+cmd+w"]),
+    ("toggleFindRegex", "", "", ["alt+r", "alt+r", "alt+cmd+r"]),
+    ("toggleFindInSelection", "", "", ["alt+l", "alt+l", "alt+cmd+l"]),
+    ("togglePreserveCase", "", "", ["alt+p", "alt+p", "alt+cmd+p"]),
+    ("editor.action.replaceOne", SHOWN, "mod+shift+1", NONE),
+    ("editor.action.replaceOne", IN_REPLACE, "enter", NONE),
+    ("editor.action.replaceAll", SHOWN, "mod+alt+enter", NONE),
+    ("editor.action.replaceAll", IN_REPLACE, "", ["", "", "cmd+enter"]),
+    ("editor.action.selectAllMatches", SHOWN, "alt+enter", NONE),
+];
+
 /// Each key as it's written, for the test that reads them all.
 #[cfg(test)]
 pub(super) fn written() -> impl Iterator<Item = (&'static str, &'static str)> {
-    KEYS.iter().flat_map(|&(command, every, own)| {
+    let find = FIND.iter().map(|&(command, _, every, own)| (command, every, own));
+    KEYS.iter().copied().chain(find).flat_map(|(command, every, own)| {
         let all = [every, own[0], own[1], own[2]];
         (all.into_iter().flat_map(|keys| keys.split(" or ")))
             .filter(|k| !k.is_empty())

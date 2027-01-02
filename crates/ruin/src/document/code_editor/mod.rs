@@ -11,6 +11,7 @@ use super::*;
 use crate::Change;
 use crate::code::{Editor, Extensions, Keymap, Place, Selection};
 
+mod finder;
 mod input;
 mod marks;
 mod rows;
@@ -57,8 +58,19 @@ struct View {
     /// The widest line that was shown so far.
     widest: f32,
     /// The main cursor is to be in view.
-    reveal: bool,
+    reveal: Option<Reveal>,
     doing: input::Doing,
+    /// Once it was open.
+    find_box: Option<finder::FindBox>,
+}
+
+/// How the main cursor comes into view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reveal {
+    /// At the edge that it's past.
+    Near,
+    /// In the middle, when it isn't in view, so that what's around a match is too.
+    Middle,
 }
 
 /// What an editor is made of.
@@ -121,7 +133,7 @@ impl Document {
     /// Scrolls code editor `node` to its main cursor, with the next update. It fails when it isn't a code editor.
     pub fn reveal_code(&mut self, node: NodeId) -> Change {
         match self.code.list.iter_mut().find(|v| v.node == node) {
-            Some(view) => Change::set(&mut view.reveal, true),
+            Some(view) => Change::set(&mut view.reveal, Some(Reveal::Near)),
             None => Change::Failed(self.why_not(node)),
         }
     }
@@ -219,8 +231,9 @@ impl Document {
             marks: marks::Marks::default(),
             height: 0.0,
             widest: 0.0,
-            reveal: false,
+            reveal: None,
             doing: input::Doing::default(),
+            find_box: None,
         });
     }
 
@@ -247,6 +260,7 @@ impl Document {
         let mut changed = false;
         for view in &mut list {
             changed |= self.sync_code_settings(view);
+            changed |= self.sync_find_box(view);
             let rows = self.sync_code_rows(view, viewport);
             changed |= rows;
             // Where the text in a line is, only its layout says.

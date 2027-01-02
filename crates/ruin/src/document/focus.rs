@@ -822,6 +822,11 @@ impl Document {
 
     /// [`Document::focus_at`], of `hit` and what it's in.
     pub(crate) fn focus_from(&mut self, user: User, hit: Option<NodeId>, x: f32, y: f32) -> Option<NodeId> {
+        #[cfg(feature = "code-editor")]
+        if let Some(at) = hit.and_then(|hit| self.find_box_focus(user, hit)) {
+            self.focus(user, Some(at), FocusFrom::Pointer);
+            return self.focused(user);
+        }
         let at = self.focusable_from(user, hit);
         self.focus(user, at, FocusFrom::Pointer);
         if let Some(n) = at.filter(|&n| self.focused(user) == Some(n) && self.is_text_field(n)) {

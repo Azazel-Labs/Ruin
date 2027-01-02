@@ -57,7 +57,7 @@ impl Document {
         let count = view.editor.text().line_count();
         let at = view.caret().line;
         let mut y = top;
-        if view.reveal {
+        if view.reveal.is_some() {
             let line = at as f32 * view.height;
             y = y.min(line).max(line + view.height - tall).max(0.0);
             // When there's no such place to scroll to before the next layout, `sync_code_marks` scrolls there after it.

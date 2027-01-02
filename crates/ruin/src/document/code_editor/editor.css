@@ -1,5 +1,6 @@
 code-editor {
     display: block;
+    position: relative;
     height: 20lh;
     overflow: hidden;
     font-family: monospace;
@@ -22,6 +23,7 @@ ruin-code-under, ruin-code-text, ruin-code-over {
     bottom: 0;
     left: var(--ruin-code-gutter);
     right: 0;
+    z-index: 0;
 }
 ruin-code-gutter {
     display: block;
@@ -30,6 +32,7 @@ ruin-code-gutter {
     bottom: 0;
     left: 0;
     width: var(--ruin-code-gutter);
+    z-index: 0;
     cursor: default;
     background-color: var(--vscode-editorGutter-background, var(--vscode-editor-background, light-dark(#ffffff, #1e1e1e)));
 }
@@ -53,7 +56,7 @@ ruin-code-piece.i { font-style: italic }
 ruin-code-piece.u { text-decoration: underline }
 ruin-code-piece.s { text-decoration: line-through }
 ruin-code-piece.u.s { text-decoration: underline line-through }
-ruin-code-current, ruin-code-selected, ruin-code-composing, ruin-code-caret {
+ruin-code-current, ruin-code-selected, ruin-code-within, ruin-code-found, ruin-code-at, ruin-code-composing, ruin-code-caret {
     display: block;
     position: absolute;
     box-sizing: border-box;
@@ -70,7 +73,112 @@ ruin-code-current {
 }
 ruin-code-selected { background-color: var(--vscode-editor-inactiveSelectionBackground, light-dark(#add6ff80, #264f7880)) }
 code-editor:focus ruin-code-selected { background-color: var(--vscode-editor-selectionBackground, light-dark(#add6ff, #264f78)) }
+ruin-code-within { width: 100%; background-color: var(--vscode-editor-findRangeHighlightBackground, light-dark(#b4b4b44d, #3a3d4166)) }
+ruin-code-found, ruin-code-at { z-index: 1; border: 1px solid transparent }
+ruin-code-found {
+    border-color: var(--vscode-editor-findMatchHighlightBorder, transparent);
+    background-color: var(--vscode-editor-findMatchHighlightBackground, light-dark(#ea5c0055, #ea5c0055));
+}
+ruin-code-at {
+    border: 2px solid var(--vscode-editor-findMatchBorder, transparent);
+    background-color: var(--vscode-editor-findMatchBackground, light-dark(#a8ac94, #515c6a));
+}
 ruin-code-caret { width: 2px; background-color: var(--vscode-editorCursor-foreground, light-dark(#000000, #aeafad)) }
 ruin-code-composing { border-bottom: 1px solid currentColor }
-ruin-code-current.on, ruin-code-selected.on, ruin-code-composing.on, code-editor:focus ruin-code-caret.on { visibility: visible }
+ruin-code-current.on, ruin-code-selected.on, ruin-code-within.on, ruin-code-found.on, ruin-code-at.on, ruin-code-composing.on, code-editor:focus ruin-code-caret.on { visibility: visible }
 code-editor:focus ruin-code-caret.on { animation: ruin-caret-blink 1s step-end infinite }
+
+/* The find box. What a page says of its own fields isn't for these. */
+ruin-code-finder {
+    display: none;
+    position: absolute;
+    top: 0;
+    right: 28px;
+    z-index: 1;
+    container-type: inline-size;
+    box-sizing: border-box;
+    width: 419px;
+    max-width: calc(100% - 42px);
+    grid-template: auto auto auto / 18px minmax(0, 1fr) auto auto auto;
+    align-items: start;
+    gap: 4px 3px;
+    padding: 4px 4px 4px 0;
+    cursor: default;
+    font: 13px/19px system-ui, sans-serif;
+    color: var(--vscode-editorWidget-foreground, light-dark(#616161, #cccccc));
+    background-color: var(--vscode-editorWidget-background, light-dark(#f3f3f3, #252526));
+    border: 1px solid var(--vscode-widget-border, transparent);
+    border-top: none;
+    border-radius: 0 0 4px 4px;
+    box-shadow: 0 0 8px 2px var(--vscode-widget-shadow, light-dark(#00000029, #0000005c));
+}
+ruin-code-finder.on { display: grid }
+ruin-code-find, ruin-code-replace { display: block; grid-column: 2 / 4; min-width: 0 }
+ruin-code-find, ruin-code-find-options, ruin-code-count, ruin-code-find-buttons, ruin-code-close { grid-row: 1 }
+ruin-code-replace, ruin-code-replace-options, ruin-code-replace-buttons { display: none; grid-row: 2 }
+ruin-code-finder.replaces ruin-code-replace { display: block }
+ruin-code-finder.replaces :is(ruin-code-replace-options, ruin-code-replace-buttons) { display: flex }
+ruin-code-finder textarea {
+    display: block !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 25px !important;
+    max-height: 120px !important;
+    margin: 0 !important;
+    padding: 2px 70px 2px 5px !important;
+    field-sizing: content;
+    outline: none !important;
+    font: inherit !important;
+    color: var(--vscode-input-foreground, light-dark(#616161, #cccccc)) !important;
+    background: var(--vscode-input-background, light-dark(#ffffff, #3c3c3c)) !important;
+    border: 1px solid var(--vscode-input-border, transparent) !important;
+    border-radius: 3px !important;
+}
+ruin-code-replace textarea { padding-right: 26px !important }
+ruin-code-finder textarea::placeholder { color: var(--vscode-input-placeholderForeground, light-dark(#61616180, #cccccc80)) }
+ruin-code-finder textarea:focus { border-color: var(--vscode-focusBorder, light-dark(#0090f1, #007fd4)) !important }
+ruin-code-finder textarea[aria-invalid] { border-color: var(--vscode-inputValidation-errorBorder, light-dark(#be1100, #be1100)) !important }
+ruin-code-find-options, ruin-code-find-buttons, ruin-code-close { display: flex }
+ruin-code-find-options, ruin-code-replace-options { grid-column: 3; justify-content: flex-end; gap: 2px; padding: 2px 3px 0 0; z-index: 1 }
+ruin-code-find-buttons { grid-column: 5; gap: 3px; padding: 1px 25px 0 0 }
+ruin-code-replace-buttons { grid-column: 4 / 6; gap: 3px; padding-top: 1px }
+ruin-code-close { position: absolute; top: 5px; right: 4px }
+ruin-code-count { display: block; grid-column: 4; box-sizing: border-box; min-width: 69px; padding: 3px 0 0 2px; white-space: pre }
+ruin-code-count.none, ruin-code-wrong { color: var(--vscode-errorForeground, light-dark(#a1260d, #f48771)) }
+ruin-code-wrong { display: none; grid-column: 2 / 6; grid-row: 3; overflow-wrap: anywhere }
+ruin-code-wrong.on { display: block }
+ruin-code-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 22px;
+    height: 22px;
+    font-size: 12px;
+    line-height: 16px;
+    cursor: pointer;
+    color: var(--vscode-icon-foreground, light-dark(#424242, #c5c5c5));
+    border: 1px solid transparent;
+    border-radius: 5px;
+}
+:is(ruin-code-find-options, ruin-code-replace-options) ruin-code-button { width: 20px; height: 20px; border-radius: 3px }
+ruin-code-finder > ruin-code-button { grid-column: 1; grid-row: 1; width: 18px; height: 25px; border-radius: 0 }
+ruin-code-finder.replaces > ruin-code-button { grid-row: 1 / 3; height: 100% }
+ruin-code-finder.replaces > ruin-code-button svg { transform: rotate(90deg) }
+ruin-code-finder.readonly > ruin-code-button { visibility: hidden }
+ruin-code-button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.3 }
+ruin-code-button:hover { background-color: var(--vscode-toolbar-hoverBackground, light-dark(#b8b8b850, #5a5d5e50)) }
+ruin-code-button:focus-visible { outline: none; border-color: var(--vscode-focusBorder, light-dark(#0090f1, #007fd4)) }
+ruin-code-button[aria-checked="true"] {
+    color: var(--vscode-inputOption-activeForeground, light-dark(#000000, #ffffff));
+    background-color: var(--vscode-inputOption-activeBackground, light-dark(#0090f133, #007fd466));
+    border-color: var(--vscode-inputOption-activeBorder, light-dark(#007acc, #007acc));
+}
+ruin-code-button[aria-disabled] { cursor: default; background-color: transparent; color: var(--vscode-disabledForeground, light-dark(#61616180, #cccccc80)) }
+@container (max-width: 360px) {
+    ruin-code-count { display: none }
+}
+@container (max-width: 240px) {
+    ruin-code-find-buttons > :last-child, ruin-code-find-buttons > :first-child { display: none }
+}

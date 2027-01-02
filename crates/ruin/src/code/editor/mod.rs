@@ -9,13 +9,16 @@ mod comments;
 mod compose;
 mod cursor;
 mod delete;
+mod find;
 mod indent;
 mod lines;
 mod matches;
 mod motion;
 mod operation;
 mod paste;
+mod replacement;
 mod rules;
+mod search;
 mod text;
 mod typing;
 mod words;
@@ -31,6 +34,8 @@ pub use command::{Command, Press};
 use compose::Composing;
 use cursor::Cursor;
 pub use cursor::SelectBy;
+pub use find::Find;
+use find::Finder;
 use matches::Finding;
 use motion::Columns;
 pub use motion::Tabs;
@@ -83,6 +88,7 @@ pub struct Editor {
     columns: Option<Columns>,
     /// The text whose other places are being selected.
     finding: Option<Finding>,
+    finder: Finder,
     /// Lines that have only the indentation that the last edit put there.
     blank: Vec<usize>,
     composing: Option<Composing>,
@@ -118,6 +124,7 @@ impl Editor {
             apart: false,
             columns: None,
             finding: None,
+            finder: Finder::default(),
             blank: Vec::new(),
             composing: None,
             version: 0,
@@ -145,6 +152,7 @@ impl Editor {
         self.doing = Doing::Other;
         self.columns = None;
         self.blank.clear();
+        self.finder.start_over();
         self.text_changed();
         Change::Changed
     }

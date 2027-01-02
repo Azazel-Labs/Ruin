@@ -1,6 +1,7 @@
 //! What people do in a code editor: keys, text, the clipboard and the pointer, each of which comes here from where a text
 //! field's does.
 
+use super::finder::{In, is_for_finding};
 use super::*;
 use crate::code::{Act, Chord, Command, Context, Copied, Found, Keymap, Place, Press, SelectBy};
 use crate::document::field::lines::Rows;
@@ -37,6 +38,8 @@ struct Drag {
 
 /// What's so for VS Code's conditions.
 struct Now<'a> {
+    place: In,
+    finding: bool,
     read_only: bool,
     tab_leaves: bool,
     selected: bool,
@@ -48,7 +51,12 @@ struct Now<'a> {
 impl Context for Now<'_> {
     fn value(&self, name: &str) -> &str {
         let so = match name {
-            "editorTextFocus" | "textInputFocus" | "editorFocus" | "inputFocus" => true,
+            "editorFocus" | "inputFocus" => true,
+            "editorTextFocus" | "textInputFocus" => self.place == In::Text,
+            "findWidgetVisible" => self.finding,
+            "findWidgetFocused" => self.place != In::Text,
+            "findInputFocussed" => self.place == In::Find,
+            "replaceInputFocussed" => self.place == In::Replacement,
             "editorReadonly" => self.read_only,
             "editorTabMovesFocus" => self.tab_leaves,
             "editorHasSelection" => self.selected,
@@ -102,16 +110,16 @@ impl Document {
         self.focused_code(user).map(|i| self.code.list[i].node)
     }
 
-    fn code_is_read_only(&self, i: usize) -> bool {
+    pub(super) fn code_is_read_only(&self, i: usize) -> bool {
         self.attr(self.code.list[i].node, "readonly").is_some()
     }
 
     /// Does something to an editor, which comes into view, and says what that did.
-    fn in_code(&mut self, i: usize, act: impl FnOnce(&mut Editor)) -> KeyOutcome {
+    pub(super) fn in_code(&mut self, i: usize, act: impl FnOnce(&mut Editor)) -> KeyOutcome {
         let view = &mut self.code.list[i];
         let version = view.editor.version();
         act(&mut view.editor);
-        view.reveal = true;
+        view.reveal = Some(Reveal::Near);
         if view.editor.version() == version {
             KeyOutcome::Caret(view.node)
         } else {
@@ -129,9 +137,9 @@ impl Document {
         })
     }
 
-    /// A key that goes down in a code editor. `None` leaves it to the page.
+    /// A key that goes down in a code editor or its find box. `None` leaves it to the page.
     pub(in crate::document) fn code_key(&mut self, user: User, k: &KeyEvent<'_>) -> Option<Response> {
-        let i = self.focused_code(user)?;
+        let (i, place) = (self.focused_code(user).map(|i| (i, In::Text))).or_else(|| self.finding_code(user))?;
         if !k.down
             || matches!(
                 k.key,
@@ -147,6 +155,8 @@ impl Document {
         let tab_leaves = view.doing.tab_leaves;
         let selections = view.editor.selections();
         let now = Now {
+            place,
+            finding: view.editor.is_finding(),
             read_only,
             tab_leaves,
             selected: selections.iter().any(|s| !s.is_empty()),
@@ -155,7 +165,11 @@ impl Document {
             platform,
         };
         let keys = self.code.keys.as_ref().unwrap_or_else(|| Keymap::usual(platform));
-        let found = keys.find(first, k, &now);
+        // In the find box the rest are its fields' own.
+        let found = keys.find(first, k, &now).filter(|found| match found {
+            Found::Act(Act::Run(command)) => place == In::Text || is_for_finding(*command),
+            _ => place == In::Text,
+        });
         if (found.is_some() || first.is_some()) && k.key.chars().nth(1).is_none() {
             // What it types comes after it, and isn't for the text.
             self.users[user.index()].access_key_down = true;
@@ -169,6 +183,14 @@ impl Document {
             // The second key of two that do nothing together.
             None if first.is_some() => return Some(Response::taken(KeyOutcome::Pressed)),
             None => {}
+        }
+        if place != In::Text {
+            // Enter goes to the next match, so a line break takes another key too.
+            let breaks = k.key == "Enter" && (k.mods.ctrl || k.mods.meta) && place != In::Box;
+            return breaks.then(|| {
+                self.insert_text(user, "\n");
+                Response::taken(KeyOutcome::Caret(self.code.list[i].node))
+            });
         }
         if types(k) {
             return Some(Response::over(true));
@@ -185,7 +207,9 @@ impl Document {
     /// What a key means in a code editor for a host that sends only that, and for what a menu does by it.
     pub(in crate::document) fn code_action(&mut self, user: User, key: Key, shift: bool) -> Option<KeyOutcome> {
         use Command as C;
-        let i = self.focused_code(user)?;
+        let Some(i) = self.focused_code(user) else {
+            return self.find_box_action(user, key);
+        };
         let changes = match key {
             Key::Copy => return Some(self.act_in_code(user, i, Act::Copy)),
             Key::Cut => return Some(self.act_in_code(user, i, Act::Cut)),
@@ -227,7 +251,7 @@ impl Document {
     fn act_in_code(&mut self, user: User, i: usize, act: Act) -> KeyOutcome {
         let node = self.code.list[i].node;
         match act {
-            Act::Run(command) => return self.in_code(i, |editor| editor.run(command)),
+            Act::Run(command) => return self.run_in_code(user, i, command),
             Act::Copy => {
                 let copied = self.code.list[i].editor.copy();
                 self.copy_code(i, copied);
@@ -237,7 +261,7 @@ impl Document {
             Act::Cut => {
                 let view = &mut self.code.list[i];
                 let copied = view.editor.cut();
-                view.reveal = true;
+                view.reveal = Some(Reveal::Near);
                 self.copy_code(i, copied);
                 return KeyOutcome::Cut(node);
             }
@@ -371,9 +395,9 @@ impl Document {
         self.drawn_from(row.node, Rect::new(pad.x + x, pad.y + top, 1.0, h))
     }
 
-    /// The code editor at `target`, or the one that it's in.
+    /// The code editor at `target`, or the one that it's in the text of.
     fn code_at(&self, target: Option<NodeId>) -> Option<usize> {
-        let target = target?;
+        let target = target.filter(|&t| !self.is_in_find_box(t))?;
         self.code.list.iter().position(|v| self.tree.is_inside(target, v.node))
     }
 
@@ -487,9 +511,12 @@ impl Document {
         }
     }
 
-    /// A finger tapped `user`'s code editor: its cursor goes there.
+    /// A finger tapped `user`'s code editor: its cursor goes there, unless that's in the find box.
     pub(in crate::document) fn tap_code(&mut self, user: User, at: (f32, f32)) -> Option<KeyOutcome> {
         let i = self.focused_code(user)?;
+        if self.hit_test(at.0, at.1).is_some_and(|n| self.is_in_find_box(n)) {
+            return None;
+        }
         let pointed = self.point_in_code(&self.code.list[i], at)?;
         let press = Press {
             place: pointed.place,

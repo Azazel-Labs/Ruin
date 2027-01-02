@@ -3,9 +3,10 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::ops::Range;
 
 use ruin::code::json::Json;
-use ruin::code::{Command, Copied, Editor, Extensions, Place, Press, SelectBy, Selection, Tabs, Text};
+use ruin::code::{Command, Copied, Editor, Extensions, Find, Place, Press, SelectBy, Selection, Tabs, Text};
 
 /// Where VS Code leaves a cursor where it was, or puts it a line off, when the command did something above it for another
 /// cursor. Ruin's go with their text, so the cursors aren't compared, and the recording ends there.
@@ -122,6 +123,22 @@ fn step(editor: &mut Editor, op: &str, what: &Json) -> String {
         "copy" => assert_eq!(editor.copy(), copied()),
         "cut" => assert_eq!(editor.cut(), copied()),
         "paste" => editor.paste(&copied()),
+        "find" | "typed" => {
+            let text = |name| what.text_of(name).unwrap().to_owned();
+            let find = Find {
+                text: text("text"),
+                replacement: text("replacement"),
+                regex: is(what, "regex"),
+                match_case: is(what, "matchCase"),
+                whole_words: is(what, "wholeWords"),
+                keep_case: is(what, "keepCase"),
+            };
+            _ = if op == "find" {
+                editor.set_find(find)
+            } else {
+                editor.find_as_typed(find)
+            };
+        }
         "run" => {
             let id = what.text().unwrap();
             editor.run(Command::named(id).unwrap_or_else(|| panic!("no command {id}")));
@@ -130,6 +147,48 @@ fn step(editor: &mut Editor, op: &str, what: &Json) -> String {
         other => panic!("unknown step {other}"),
     }
     format!("{op} {what:?}")
+}
+
+/// What the find box has found, as the recording has it: nothing when it's closed.
+/// What the find box has, as text that says so: what's looked for, its matches and the parts it looks in.
+fn found(editor: &mut Editor) -> String {
+    if !editor.is_finding() {
+        return String::new();
+    }
+    let (matches, at) = (editor.matches().to_vec(), editor.current_match());
+    let text = editor.text();
+    let columns = |all: &[Range<Place>]| -> Vec<[usize; 4]> {
+        all.iter()
+            .map(|Range { start, end }| [start.line, column(text, *start), end.line, column(text, *end)])
+            .collect()
+    };
+    said(
+        &editor.find().text,
+        [at.map_or(0, |at| at + 1), matches.len()],
+        editor.is_replacing(),
+        [
+            &columns(&matches[..matches.len().min(8)]),
+            &columns(editor.find_within()),
+        ],
+    )
+}
+
+fn said(text: &str, [at, count]: [usize; 2], replaces: bool, [first, within]: [&[[usize; 4]]; 2]) -> String {
+    format!("{text:?}: {at} of {count}, replaces {replaces}, {first:?}, within {within:?}")
+}
+
+fn recorded_find(json: &Json) -> String {
+    let Some(text) = json.text_of("text") else {
+        return String::new();
+    };
+    let of = |name| number(json.get(name).unwrap());
+    let ranges = |name| listed(json.get(name).unwrap());
+    said(
+        text,
+        [of("at"), of("count")],
+        is(json, "replaces"),
+        [&ranges("first"), &ranges("within")],
+    )
 }
 
 fn open(extensions: &Extensions, case: &Json) -> Editor {
@@ -174,12 +233,14 @@ fn does_what_monaco_does() {
             let (before, from) = (whole(&editor), selections(&editor));
             let op = recorded[0].text().unwrap();
             let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| step(&mut editor, op, &recorded[1])));
-            if let Some(text) = recorded.get(3) {
-                expected = text.text().unwrap().to_owned();
+            if let Some(text) = recorded.get(3).and_then(Json::text) {
+                expected = text.to_owned();
             }
+            let find = recorded.get(4).map(recorded_find);
             let wanted = listed(&recorded[2]);
             done_before.push(done.as_ref().cloned().unwrap_or_default());
-            let same = done.is_ok() && whole(&editor) == expected && selections(&editor) == wanted;
+            let finds = find.as_ref().map(|_| found(&mut editor));
+            let same = done.is_ok() && whole(&editor) == expected && selections(&editor) == wanted && finds == find;
             let left_behind = from.len() > 1
                 && LEFT_BEHIND.contains(&if op == "run" { recorded[1].text().unwrap() } else { op })
                 && done.is_ok()
@@ -210,6 +271,9 @@ fn does_what_monaco_does() {
                 );
                 _ = writeln!(all, "  before {before:?} {from:?}\n  monaco {expected:?} {wanted:?}");
                 _ = writeln!(all, "  ruin   {:?} {:?}", whole(&editor), selections(&editor));
+                if finds != find {
+                    _ = writeln!(all, "  monaco finds {find:?}\n  ruin   finds {finds:?}");
+                }
                 let kind = if op == "run" { name } else { op.to_owned() };
                 problems.entry(kind).or_default().push(all);
                 break;

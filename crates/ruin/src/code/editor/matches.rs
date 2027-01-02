@@ -4,6 +4,8 @@ use std::ops::Range;
 
 use super::Editor;
 use super::cursor::Cursor;
+use super::find::Find;
+use super::search::Search;
 use super::text::{Place, Selection, Text};
 use super::words;
 
@@ -15,13 +17,19 @@ pub(super) enum Way {
 
 /// What's looked for, for as long as nothing else moves the cursors.
 pub(super) struct Finding {
-    text: String,
+    search: Search,
     /// It was found from a word that wasn't selected yet, so only whole words in the same case count.
     word: bool,
     /// That word, until it's selected.
     first: Option<Selection>,
     /// The cursors and the version of the text that it goes on from.
     from: (Vec<Selection>, u64),
+}
+
+impl Finding {
+    fn goes_on(&self, editor: &Editor) -> bool {
+        self.from.1 == editor.version && self.from.0 == editor.selections()
+    }
 }
 
 impl Editor {
@@ -39,8 +47,8 @@ impl Editor {
         let last = selections[selections.len() - 1];
         let found = finding.first.take().or_else(|| {
             let found = match way {
-                Way::Next => next(&self.text, &finding, last.end()),
-                Way::Previous => previous(&self.text, &finding, last.start()),
+                Way::Next => next(&self.text, &finding.search, last.end()),
+                Way::Previous => previous(&self.text, &finding.search, last.start()),
             }?;
             Some(Selection::new(found.start, found.end))
         });
@@ -58,10 +66,18 @@ impl Editor {
     /// Selects every place that has the text, and the cursor that was the main one stays that.
     pub(super) fn select_matches(&mut self) {
         self.stop();
-        let Some(mut finding) = self.start_finding() else {
+        // With a pattern in an open find box, it's what that looks for.
+        let finding = if self.is_finding() && self.find().regex && !self.find().text.is_empty() {
+            None
+        } else if let Some(finding) = self.start_finding() {
+            Some(finding)
+        } else {
             return;
         };
-        let mut all = every(&self.text, &finding, Place::default());
+        let mut all = match &finding {
+            Some(finding) => every(&self.text, &finding.search, &self.parts()),
+            None => self.all_matches(),
+        };
         let main = self.cursors[0].selection();
         let holds = |range: &Range<Place>| range.start <= main.end() && main.start() <= range.end;
         if let Some(here) = all.iter().position(holds) {
@@ -74,14 +90,19 @@ impl Editor {
                     .collect(),
             );
         }
-        finding.from = (self.selections(), self.version);
-        self.finding = Some(finding);
+        if let Some(mut finding) = finding {
+            finding.from = (self.selections(), self.version);
+            self.finding = Some(finding);
+        }
     }
 
     fn goes_on_finding(&self) -> bool {
-        self.finding
-            .as_ref()
-            .is_some_and(|f| f.from.1 == self.version && f.from.0 == self.selections())
+        self.finding.as_ref().is_some_and(|f| f.goes_on(self))
+    }
+
+    /// Whether what's looked for is a word that the cursor was in, for now.
+    pub(super) fn is_finding_word(&self) -> bool {
+        self.finding.as_ref().is_some_and(|f| f.word && f.goes_on(self))
     }
 
     fn start_finding(&mut self) -> Option<Finding> {
@@ -95,9 +116,18 @@ impl Editor {
         } else {
             None
         };
-        Some(Finding {
+        let word = self.cursors.len() == 1 && main.is_empty();
+        let find = Find {
             text: self.text.slice(first.unwrap_or(main).range()),
-            word: self.cursors.len() == 1 && main.is_empty(),
+            match_case: word || self.find().match_case,
+            whole_words: word || self.find().whole_words,
+            ..Find::default()
+        };
+        // The find box goes on with it.
+        self.find_same(&find.text, word);
+        Some(Finding {
+            search: Search::new(&find).ok()??,
+            word,
             first,
             from: Default::default(),
         })
@@ -105,7 +135,14 @@ impl Editor {
 
     /// Whether every cursor has the same text selected, or there's only one.
     fn select_the_same(&self, selections: &[Selection]) -> bool {
-        let text = |s: &Selection| self.text.slice(s.range()).to_lowercase();
+        let text = |s: &Selection| {
+            let text = self.text.slice(s.range());
+            if self.find().match_case {
+                text
+            } else {
+                text.to_lowercase()
+            }
+        };
         let first = text(&selections[0]);
         selections[1..].iter().all(|s| !s.is_empty() && text(s) == first)
     }
@@ -120,106 +157,29 @@ impl Editor {
 }
 
 /// The first from a place on or, when there's none, from the text's start.
-fn next(text: &Text, finding: &Finding, from: Place) -> Option<Range<Place>> {
-    let first =
-        |from: Place| (from.line..text.line_count()).find_map(|line| Matches::new(text, finding, line, from).next());
-    first(from).or_else(|| first(Place::default()))
+fn next(text: &Text, search: &Search, from: Place) -> Option<Range<Place>> {
+    let mut first = None;
+    _ = search.first_from(text, from, &mut |range, _| {
+        first = Some(range);
+        false
+    });
+    first
 }
 
 /// The last before a place or, when there's none, before the text's end.
-fn previous(text: &Text, finding: &Finding, until: Place) -> Option<Range<Place>> {
-    let all = every(text, finding, Place::default());
+fn previous(text: &Text, search: &Search, until: Place) -> Option<Range<Place>> {
+    let all = every(text, search, &[Place::default()..text.end()]);
     let before = all.iter().rfind(|range| range.end <= until);
     before.or(all.last()).cloned()
 }
 
-fn every(text: &Text, finding: &Finding, from: Place) -> Vec<Range<Place>> {
-    let mut all: Vec<Range<Place>> = Vec::new();
-    for line in from.line..text.line_count() {
-        let from = all.last().map_or(from, |last| last.end);
-        if from.line <= line {
-            all.extend(Matches::new(text, finding, line, from));
-        }
-    }
+fn every(text: &Text, search: &Search, parts: &[Range<Place>]) -> Vec<Range<Place>> {
+    let mut all = Vec::new();
+    _ = search.each(text, parts, &mut |range, _| {
+        all.push(range);
+        true
+    });
     all
-}
-
-/// The places on a line where the text begins, none over another.
-struct Matches<'a> {
-    text: &'a Text,
-    finding: &'a Finding,
-    /// Where to look on from, until one has gone past the line's end.
-    at: Option<Place>,
-}
-
-impl<'a> Matches<'a> {
-    fn new(text: &'a Text, finding: &'a Finding, line: usize, from: Place) -> Matches<'a> {
-        let at = if from.line == line { from } else { Place::new(line, 0) };
-        Matches {
-            text,
-            finding,
-            at: Some(at),
-        }
-    }
-
-    /// Where it ends when it begins here.
-    fn end(&self, start: Place) -> Option<Place> {
-        let (mut line, mut at) = (start.line, start.at);
-        for (i, wanted) in self.finding.text.split('\n').enumerate() {
-            if i > 0 {
-                if at < self.text.line(line).len() || line + 1 == self.text.line_count() {
-                    return None;
-                }
-                (line, at) = (line + 1, 0);
-            }
-            let here = &self.text.line(line)[at..];
-            at += if self.finding.word {
-                here.starts_with(wanted).then_some(wanted.len())
-            } else {
-                begins(here, wanted)
-            }?;
-        }
-        let end = Place::new(line, at);
-        (!self.finding.word || self.is_word(start..end)).then_some(end)
-    }
-
-    fn is_word(&self, range: Range<Place>) -> bool {
-        let before = self.text.line(range.start.line)[..range.start.at].chars().next_back();
-        let after = self.text.line(range.end.line)[range.end.at..].chars().next();
-        !before.is_some_and(words::is_letter) && !after.is_some_and(words::is_letter)
-    }
-}
-
-impl Iterator for Matches<'_> {
-    type Item = Range<Place>;
-
-    fn next(&mut self) -> Option<Range<Place>> {
-        let from = self.at.take()?;
-        let line = self.text.line(from.line);
-        let starts = line[from.at..]
-            .char_indices()
-            .map(|(i, _)| from.at + i)
-            .chain([line.len()]);
-        for start in starts.map(|at| Place::new(from.line, at)) {
-            if let Some(end) = self.end(start) {
-                self.at = (end.line == start.line).then_some(end);
-                return Some(start..end);
-            }
-        }
-        None
-    }
-}
-
-/// How much of the text is what's wanted in any case, when it begins with that.
-fn begins(text: &str, wanted: &str) -> Option<usize> {
-    let mut rest = text.chars();
-    for c in wanted.chars() {
-        let here = rest.next()?;
-        if here != c && !here.to_lowercase().eq(c.to_lowercase()) {
-            return None;
-        }
-    }
-    Some(text.len() - rest.as_str().len())
 }
 
 #[cfg(test)]

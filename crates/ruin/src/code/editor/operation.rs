@@ -319,7 +319,7 @@ impl Editor {
         for (i, deed) in deeds.into_iter().enumerate() {
             counts[i] = deed.edits.len();
             closes.extend(deed.closes.map(|closes| (i, closes)));
-            let (selection, side) = deed.keep.expect("a cursor's deed has its selection");
+            let (selection, side) = deed.keep.unwrap_or((before[i], None));
             if deed.goes {
                 goes = true;
                 stay[i] = selection;
@@ -489,6 +489,7 @@ impl Editor {
             }
         }
         self.colors.edited(&done);
+        self.finder.edited(&done, &undo);
         self.text_changed();
         Change { done, undo }
     }
@@ -549,6 +550,7 @@ impl Editor {
             .into_iter()
             .map(|s| Cursor::new(Selection::new(near(s.anchor), near(s.caret))));
         self.put_cursors(after.collect());
+        self.finder.moved(self.cursors[0].caret);
         let step = Step {
             changes: vec![Arc::new(change)],
             before,
@@ -581,6 +583,7 @@ impl Editor {
             text,
             colors,
             closed,
+            finder,
             version,
             whole,
             ..
@@ -589,6 +592,7 @@ impl Editor {
             let back = text.apply(edits);
             follow_all(closed, Vec::new(), edits, &back);
             colors.edited(edits);
+            finder.edited(edits, &back);
             *version += 1;
             whole.take();
         };
@@ -609,6 +613,7 @@ impl Editor {
             self.apart = true;
             self.doing = Doing::Other;
             self.put_cursors(cursors.into_iter().map(Cursor::new).collect());
+            self.finder.moved(self.cursors[0].caret);
             self.check_closed();
         }
         went

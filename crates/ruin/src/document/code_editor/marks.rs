@@ -1,12 +1,15 @@
-//! The cursors, what they have selected, and the line they're on.
+//! The cursors, what they have selected, the line they're on, and what was found.
 
 use super::*;
-use crate::code::Selection;
+use crate::code::{Place, Selection};
 use crate::document::field::lines::{Rows, over};
 use crate::document::letters;
 
 /// How far from the editor's side a cursor that's brought into view is, in pixels, as in VS Code.
 const BESIDE: f32 = 30.0;
+
+/// How much of the bottom a scroll bar lies over, when there's one.
+const BAR: f32 = 14.0;
 
 /// The boxes for them, which are used again as they come and go.
 #[derive(Default)]
@@ -15,6 +18,9 @@ pub(super) struct Marks {
     selected: Vec<NodeId>,
     carets: Vec<NodeId>,
     composing: Vec<NodeId>,
+    within: Vec<NodeId>,
+    found: Vec<NodeId>,
+    at: Vec<NodeId>,
 }
 
 /// Where one goes, and the style it has.
@@ -24,10 +30,70 @@ struct Mark {
     style: Option<String>,
 }
 
+/// What was found in the lines in view.
+#[derive(Default)]
+struct Found {
+    /// The lines that are looked in, when that isn't all of them.
+    within: Vec<usize>,
+    matches: Vec<Range<Place>>,
+    /// The one of `matches` that the find box went to.
+    at: Option<usize>,
+}
+
+impl Found {
+    fn of(view: &mut View) -> Found {
+        let (Some(first), Some(last)) = (
+            view.rows.iter().map(|r| r.line).min(),
+            view.rows.iter().map(|r| r.line).max(),
+        ) else {
+            return Found::default();
+        };
+        let editor = &mut view.editor;
+        if !editor.is_finding() {
+            return Found::default();
+        }
+        let parts = editor.find_within();
+        let has = |line: &usize| parts.iter().any(|p| p.start.line <= *line && *line <= p.end.line);
+        let within = (first..=last).filter(has).collect();
+        let at = if editor.is_at_match() {
+            editor.current_match()
+        } else {
+            None
+        };
+        let all = editor.matches();
+        let from = all.partition_point(|m| m.end.line < first);
+        let to = all.partition_point(|m| m.start.line <= last).max(from);
+        Found {
+            within,
+            matches: all[from..to].to_vec(),
+            at: at.and_then(|at| at.checked_sub(from)).filter(|&at| at < to - from),
+        }
+    }
+}
+
+/// The part of `range` that's on `line`, as a mark over the letters there. One that goes on to the next line has `half` a
+/// letter more.
+fn mark_on(text: &Rows<'_>, line: usize, range: &Range<Place>, half: f32) -> Option<(f32, String)> {
+    let from = if range.start.line == line { range.start.at } else { 0 };
+    let to = if range.end.line == line {
+        range.end.at
+    } else {
+        usize::MAX
+    };
+    let mut pieces = text.pieces(0, from..to);
+    if range.end.line > line {
+        let right = text.extent(0)[1];
+        pieces.push([right, right + half]);
+    }
+    let pieces = letters::joined(pieces);
+    (!pieces.is_empty()).then(|| over(&pieces))
+}
+
 impl Document {
     /// Puts an editor's cursors and selections where the live frame has the text they're in, and brings in the main cursor when
     /// that was asked for. Says whether that changed anything.
     pub(super) fn sync_code_marks(&mut self, view: &mut View) -> bool {
+        let found = Found::of(view);
         let selections = view.editor.selections();
         let mut current = Vec::new();
         // A line with something selected isn't marked, as the two would be hard to tell apart.
@@ -44,6 +110,7 @@ impl Document {
         }
         let Some((frame, _)) = &self.current else { return false };
         let (mut selected, mut carets, mut composing) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut matches, mut at) = (Vec::new(), Vec::new());
         let composed = view.editor.composing();
         // Half of a letter shows that a selection goes on to the next line.
         let half = frame
@@ -53,8 +120,12 @@ impl Document {
         for row in &view.rows {
             let y = row.line as f32 * view.height;
             let here = |s: &&Selection| s.start().line <= row.line && row.line <= s.end().line;
-            let mut found = selections.iter().filter(here).peekable();
-            if found.peek().is_none() {
+            let mut cursors = selections.iter().filter(here).peekable();
+            let before = found.matches.partition_point(|m| m.end.line < row.line);
+            let mut found_here = (found.matches.iter().enumerate().skip(before))
+                .take_while(|(_, m)| m.start.line <= row.line)
+                .peekable();
+            if cursors.peek().is_none() && found_here.peek().is_none() {
                 continue;
             }
             let Some(text) = Rows::of(frame, row.node) else {
@@ -69,25 +140,24 @@ impl Document {
                     });
                 }
             }
-            for s in found {
-                let (start, end) = (s.start(), s.end());
-                if !s.is_empty() {
-                    let from = if start.line == row.line { start.at } else { 0 };
-                    let to = if end.line == row.line { end.at } else { usize::MAX };
-                    let mut pieces = text.pieces(0, from..to);
-                    if end.line > row.line {
-                        let right = text.extent(0)[1];
-                        pieces.push([right, right + half]);
-                    }
-                    let pieces = letters::joined(pieces);
-                    if !pieces.is_empty() {
-                        let (x, style) = over(&pieces);
-                        selected.push(Mark {
-                            x,
-                            y,
-                            style: Some(style),
-                        });
-                    }
+            for (i, range) in found_here {
+                let to = if found.at == Some(i) { &mut at } else { &mut matches };
+                if range.is_empty() {
+                    // Nothing was found there, such as by `^`: a line shows where.
+                    let (x, ..) = text.caret(range.start.at.min(text.shown().len()));
+                    let style = Some("width: 2px".to_owned());
+                    to.push(Mark { x, y, style });
+                } else if let Some((x, style)) = mark_on(&text, row.line, range, half) {
+                    let style = Some(style);
+                    to.push(Mark { x, y, style });
+                }
+            }
+            for s in cursors {
+                if !s.is_empty()
+                    && let Some((x, style)) = mark_on(&text, row.line, &s.range(), half)
+                {
+                    let style = Some(style);
+                    selected.push(Mark { x, y, style });
                 }
                 if s.caret.line == row.line {
                     let (x, ..) = text.caret(s.caret.at.min(text.shown().len()));
@@ -95,6 +165,9 @@ impl Document {
                 }
             }
         }
+        let within = (found.within.iter().map(|&line| line as f32 * view.height))
+            .map(|y| Mark { x: 0.0, y, style: None })
+            .collect::<Vec<_>>();
         let mut changed = false;
         let Boxes {
             under,
@@ -105,15 +178,17 @@ impl Document {
         } = view.boxes;
         changed |= self.place_code_marks(&mut view.marks.current, under, "ruin-code-current", &current);
         changed |= self.place_code_marks(&mut view.marks.selected, under, "ruin-code-selected", &selected);
+        changed |= self.place_code_marks(&mut view.marks.within, under, "ruin-code-within", &within);
+        changed |= self.place_code_marks(&mut view.marks.found, under, "ruin-code-found", &matches);
+        changed |= self.place_code_marks(&mut view.marks.at, under, "ruin-code-at", &at);
         changed |= self.place_code_marks(&mut view.marks.composing, over, "ruin-code-composing", &composing);
         if self.place_code_marks(&mut view.marks.carets, over, "ruin-code-caret", &carets) {
             changed = true;
             // One that moved is seen at once.
             self.animating.restart.extend(&view.marks.carets);
         }
-        if view.reveal {
-            view.reveal = false;
-            changed |= self.reveal_code_caret(view);
+        if let Some(how) = view.reveal.take() {
+            changed |= self.reveal_code_caret(view, how);
         }
         // The numbers stay where they are as the text goes past.
         let x = self.media.scroll_offset(scroll).0;
@@ -122,15 +197,26 @@ impl Document {
     }
 
     /// Scrolls to an editor's main cursor, where the live frame has it.
-    fn reveal_code_caret(&mut self, view: &View) -> bool {
+    fn reveal_code_caret(&mut self, view: &View, how: Reveal) -> bool {
         let caret = view.caret();
-        let Some((wide, tall)) = self.code_view(view) else {
+        let Some((wide, mut tall)) = self.code_view(view) else {
             return false;
         };
+        if self
+            .scroll_range(view.boxes.scroll)
+            .is_some_and(|(right, _)| right > 0.0)
+        {
+            tall = (tall - BAR).max(view.height);
+        }
         let Some((frame, _)) = &self.current else { return false };
         let (mut x, mut y) = self.media.scroll_offset(view.boxes.scroll);
         let line = caret.line as f32 * view.height;
-        y = y.min(line).max(line + view.height - tall);
+        y = match how {
+            Reveal::Middle if line < y || line + view.height > y + tall => {
+                (line - ((tall - view.height) / 2.0).round()).max(0.0)
+            }
+            _ => y.min(line).max(line + view.height - tall),
+        };
         let gutter = frame.layout.box_of(view.boxes.gutter).map_or(0.0, |b| b.rect.w);
         if let Some(row) = view.rows.iter().find(|r| r.line == caret.line)
             && let Some(text) = Rows::of(frame, row.node)
