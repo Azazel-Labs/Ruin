@@ -1,0 +1,27 @@
+{
+  "name": "Ruin.LocalizationPackage",
+  "rootNamespace": "Ruin.Unity",
+  "references": [
+    "Ruin.Runtime",
+    "Unity.Localization",
+    "Unity.Addressables",
+    "Unity.ResourceManager"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "RUIN_LOCALIZATION_PACKAGE"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.localization",
+      "expression": "1.4.0",
+      "define": "RUIN_LOCALIZATION_PACKAGE"
+    }
+  ],
+  "noEngineReferences": false
+}

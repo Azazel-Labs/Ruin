@@ -23,6 +23,8 @@ uses Ruin's C API through the generated C# bindings ([docs/csharp.md](../../docs
   - `Runtime/RuinOverlay.Touch.cs`: the page's touch controls as a gamepad
   - `Runtime/PageReader.cs`: the page for screen readers (see [Screen readers](#screen-readers)).
   - `Runtime/RuinVoice.cs`: the page read aloud (see [A voice of the game's own](#a-voice-of-the-games-own)).
+  - `Runtime/RuinTranslator.cs`, `Runtime/Localization` and `Runtime/LocalizationPackage`: the page in the player's language (see
+    [Translation](#translation)).
   - `Runtime/VirtualInput.cs`: a mouse, keyboard, touch screen and gamepad that aren't there, for tests of a game's UI
     (see [Testing](#testing)).
   - `Runtime/RuinKeys.cs`: Unity's keys as the UI Events names Ruin takes.
@@ -36,6 +38,7 @@ uses Ruin's C API through the generated C# bindings ([docs/csharp.md](../../docs
   Runner.
 - `offline`: draws the pages [without Unity](#without-unity).
 - `Assets/PlayerTests` and `player_tests.py`: the tests of a built game (see [Testing](#testing)).
+- `translation_test.py`: the test of a page in Unity's localization.
 
 ## Running it
 
@@ -351,6 +354,46 @@ overlay.Spoken += line =>
 
 `ReadFocus()` says again where the player is, `ReadPage()` reads the page out, and
 `Narrator.SetWord("button", "Schaltfläche")` gives the voice's own words in another language.
+
+## Translation
+
+Unity's own localization translates a page, as it does the rest of the game: the one built into Unity 6000.7 and later, or the
+package `com.unity.localization` before that. Write the words in the page, with a key beside each
+([localization.md](../../docs/localization.md)):
+
+```html
+<button>{{t('repair', 'Repair all of it')}}</button>
+<p>{{t('crew', '{count} hand', plural: '{count} hands', count: crew)}}</p>
+```
+
+**For translators.** Once the project has Localization Settings with its languages and a project locale, the one your pages are
+written in, pick **Tools > Ruin > Gather Words**. It makes two table collections:
+
+- **Ruin** has the words of your `RuinPage` classes' pages and of the pages in `StreamingAssets`, by their keys. That of
+  `t_attr('repair', 'title')` is `repair.title`. A text with values in it is a Smart String, so a translator writes as many plurals as
+  their language has: `{count:plural:{count} Mann|{count} Leute}`.
+- **Ruin Words** has what Ruin says itself, such as Copy in a text field's menu.
+
+Pick it again when the pages change: what a page says now replaces what it said, and translations stay.
+
+**In the game.** Nothing to call: a `RuinOverlay` or a `RuinPanel` shows the language of `LocalizationSettings.SelectedLocale`, and
+changes with it. In the project locale, and where there's no translation, the page's own words show, so an edit to a page is seen
+before anybody gathers it. A key that has no words in the page can have them in the project locale's table, which is also how to
+write one in a language with more than two plurals.
+
+**`lang` and `dir`.** A page that has keys gets the language's `lang` on its `html` element, and `dir="rtl"` for Arabic or
+Hebrew, so its layout turns around. Put `dir="ltr"` on an element inside it that should never turn.
+
+**Another system.** Write a `RuinTranslator` over it, and put it in `RuinTranslator.Current`. `RuinWords.Find()`, in the editor,
+lists the pages' words for it.
+
+```csharp
+sealed class MyWords : RuinTranslator
+{
+    public override string Language => Lang.Current; // "pt-BR"; call Changed() when it's another
+    public override string Translate(Translation asked) => Lang.Has(asked.Name) ? asked.Fill(Lang.Get(asked.Name)) : null;
+}
+```
 
 ## Testing
 
