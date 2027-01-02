@@ -290,7 +290,7 @@ impl Document {
     }
 
     /// `node`, then the elements whose boxes hold it, from the innermost out: what it's drawn and hit in.
-    pub(crate) fn holders<'a>(&'a self, layout: &'a LayoutResult, node: NodeId) -> impl Iterator<Item = NodeId> + 'a {
+    fn holders<'a>(&'a self, layout: &'a LayoutResult, node: NodeId) -> impl Iterator<Item = NodeId> + 'a {
         std::iter::successors(Some(node), move |&n| self.holder(layout, n))
     }
 

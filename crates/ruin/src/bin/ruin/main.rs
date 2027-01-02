@@ -7,10 +7,9 @@ use std::sync::{Arc, OnceLock};
 
 use ruin::dom::diag;
 use ruin::epaper::{Inks, Sheet};
-use ruin::paint::vision::ColorVision;
 use ruin::{
-    ColorScheme, Diagnostic, Document, EnvVariables, MediaPreferences, MediaResolution, MediaScreen, PadKind, Platform,
-    Severity, UpdateRate, User, Viewport,
+    ColorScheme, Diagnostic, Document, MediaPreferences, MediaResolution, MediaScreen, PadKind, Platform, Severity,
+    UpdateRate, User, Viewport,
 };
 
 mod canvases;
@@ -116,16 +115,11 @@ struct Args {
     fmt: fmt::Given,
 }
 
-/// Another system's look, to see on this one: `--platform`, `--color-scheme`, `--text-size`,
-/// `--color-vision`, `--paper` and `--pad`.
+/// Another system's look, to see on this one: `--platform`, `--color-scheme`, `--paper` and `--pad`.
 #[derive(Clone, Copy, Debug, Default)]
 struct Look {
     platform: Option<Platform>,
     color_scheme: Option<ColorScheme>,
-    /// The user's text size over the usual one.
-    text_size: Option<f32>,
-    /// How the picture's colors are seen.
-    color_vision: Option<ColorVision>,
     paper: Option<Inks>,
     /// The gamepad player 1 plays with.
     pad: Option<PadKind>,
@@ -147,12 +141,6 @@ impl Look {
         }
         if let Some(preferences) = self.preferences() {
             doc.set_media_preferences(preferences);
-        }
-        if let Some(text_scale) = self.text_size {
-            doc.set_env_variables(EnvVariables {
-                text_scale,
-                ..doc.env_variables()
-            });
         }
         if let Some(inks) = self.paper {
             let has_color = inks.0.iter().any(|[r, g, b]| r != g || g != b);
@@ -467,19 +455,6 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
                     _ => return Err("--color-scheme needs light or dark".into()),
                 };
             }
-            "--text-size" => {
-                let size = it.next().and_then(|s| s.parse().ok());
-                args.look.text_size = Some(
-                    size.filter(|s| (0.25..=8.0).contains(s))
-                        .ok_or("--text-size needs how many times the usual size, from 0.25 to 8")?,
-                );
-            }
-            "--color-vision" => {
-                let name = it.next().ok_or("--color-vision needs a kind of color blindness")?;
-                let names = ColorVision::ALL.map(ColorVision::name).join(", ");
-                args.look.color_vision =
-                    Some(ColorVision::from_name(&name).ok_or_else(|| format!("no `{name}`; there are {names}"))?);
-            }
             "--one-thread" => args.one_thread = true,
             "--inspector-in-page" => args.inspector_in_page = true,
             "--event-driven" => args.event_driven = true,
@@ -516,9 +491,6 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             };
         }
         args.look.pad.get_or_insert(PadKind::SteamDeck);
-    }
-    if args.look.color_vision.is_some() && !matches!(args.command.as_str(), "render" | "view") {
-        return Err("--color-vision is for `ruin render` and `ruin view`".into());
     }
     Ok(args)
 }
@@ -618,8 +590,6 @@ fn view_options(args: Args, page: &Path) -> Result<ruin::window::Options, String
     options.renderer = args.renderer;
     options.platform = args.look.platform;
     options.media_preferences = args.look.preferences();
-    options.text_scale = args.look.text_size;
-    options.color_vision = args.look.color_vision;
     options.effects = samples::effects();
     options.layouts = samples::layouts();
     options.fallback_fonts = samples::fallback_fonts().to_vec();
@@ -823,18 +793,9 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
         doc.update(args.viewport);
         diagnostics.extend(doc.access_lints(User::FIRST));
     }
-    if args.command == "check"
-        && let Some(size) = args.look.text_size
-    {
-        diagnostics.extend(doc.text_size_lints(args.viewport, size));
-    }
     if args.deck {
         doc.update(args.viewport);
         diagnostics.extend(doc.small_text_lints(ruin::DECK_TEXT_HEIGHT / args.scale));
-    }
-    // Last, as it plays the page on.
-    if args.access {
-        diagnostics.extend(doc.flash_lints(args.viewport, 5.0));
     }
     // In one list with those of its files, where the page has any.
     let (mut all, mut sources) = own.unwrap_or_default();
@@ -876,10 +837,8 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
             eprint!("{}", diag::render_text(&diagnostics, &sources));
             let out = args.out.clone().unwrap_or_else(|| page.with_extension("png"));
             if out.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("svg")) {
-                if args.gpu || args.overdraw || args.look.paper.is_some() || args.look.color_vision.is_some() {
-                    return Err(
-                        "SVG output cannot be combined with --gpu, --overdraw, --paper or --color-vision".into(),
-                    );
+                if args.gpu || args.overdraw || args.look.paper.is_some() {
+                    return Err("SVG output cannot be combined with --gpu, --overdraw or --paper".into());
                 }
                 let list = frame.display_list.scaled(args.scale);
                 let svg = ruin::svg::render_with(&list, doc.engine_mut(), &mut |slot| {
@@ -919,9 +878,6 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
             };
             // On white, as a browser shows a page.
             image.over(ruin::style::values::Color::WHITE);
-            if let Some(vision) = args.look.color_vision {
-                vision.show(&mut image);
-            }
             if let Some(inks) = args.look.paper {
                 on_paper(&mut image, inks);
             }

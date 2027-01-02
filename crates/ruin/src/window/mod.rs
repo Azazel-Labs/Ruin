@@ -56,7 +56,6 @@ use crate::document::{
     Viewport,
 };
 use crate::fx::effect::Effects;
-use crate::paint::vision::ColorVision;
 use crate::render::{ATLAS_BUDGET, IMAGE_BUDGET};
 #[cfg(feature = "window")]
 pub use app::GpuContext;
@@ -181,12 +180,6 @@ pub struct Options {
     /// and Linux), and on a page with the native style ([`crate::document::NATIVE_STYLE`]) light or dark. What the app sets
     /// itself, through `Document::set_media_preferences` on the page thread, stays.
     pub media_preferences: Option<MediaPreferences>,
-    /// The user's text size over the usual one (`env(preferred-text-scale)`), 2 for twice as big, to see how the page does
-    /// with it. `None` (the default) follows what they set in the system.
-    pub text_scale: Option<f32>,
-    /// Shows the page as someone who sees color this way does, to find out what it says by color alone. The CPU draws
-    /// it then, whatever [`Options::renderer`] is.
-    pub color_vision: Option<ColorVision>,
     /// The system whose look the native style has, to preview another's while making an app (see
     /// [`Document::set_platform`]). `None` (the default) is the system the app runs on.
     pub platform: Option<Platform>,
@@ -284,8 +277,6 @@ impl Default for Options {
             gpu_passes: false,
             screen_density: None,
             media_preferences: None,
-            text_scale: None,
-            color_vision: None,
             platform: None,
             media_input: None,
             media_resolution: None,

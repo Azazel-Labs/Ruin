@@ -3,7 +3,6 @@
 
 use crate::document::{Cmd, DisplayList, GlyphSource, Image, ListChange};
 use crate::paint::cpu;
-use crate::paint::vision::ColorVision;
 use crate::style::values::Color;
 use crate::window::gfx::View;
 use std::{num::NonZeroU32, ops::Range, sync::Arc};
@@ -84,8 +83,6 @@ pub(super) struct Layers {
     canvases: Option<crate::window::SharedCanvases>,
     /// Whether it draws in place of a GPU that was lost: what only a GPU can draw is left out, not refused.
     stands_in: bool,
-    /// How the page's colors are seen, under what's over it.
-    vision: Option<ColorVision>,
     perf: Option<Overlay>,
     #[cfg(feature = "inspector")]
     inspector: Option<Overlay>,
@@ -271,12 +268,11 @@ pub(super) fn change_of<'a>(list: &'a DisplayList, delta: &'a crate::document::F
 }
 
 impl Layers {
-    pub(super) fn new(options: &crate::window::Options) -> Layers {
+    pub(super) fn new(canvases: Option<crate::window::SharedCanvases>) -> Layers {
         Layers {
-            scene: Scene::new(true, options.canvases.clone()),
-            canvases: options.canvases.clone(),
+            scene: Scene::new(true, canvases.clone()),
+            canvases,
             stands_in: false,
-            vision: options.color_vision,
             perf: None,
             #[cfg(feature = "inspector")]
             inspector: None,
@@ -296,7 +292,6 @@ impl Layers {
             scene: stand_in_scene(canvases.clone()),
             canvases,
             stands_in: true,
-            vision: None,
             perf: overlay(overlays.perf),
             #[cfg(feature = "inspector")]
             inspector: overlay(overlays.inspector),
@@ -339,12 +334,8 @@ impl Layers {
         self.scene.draw(list, glyphs, view, scale)
     }
 
-    /// Draws what's over the page into `buffer`, `size` device pixels, which has the page, once that has the colors it's
-    /// to be seen in.
+    /// Draws what's over the page into `buffer`, `size` device pixels, which has the page.
     pub(super) fn cover(&mut self, buffer: &mut [u32], size: (u32, u32)) {
-        if let Some(vision) = self.vision {
-            vision.show_buffer(buffer);
-        }
         if let Some(perf) = &mut self.perf {
             perf.draw(buffer, size);
         }
@@ -358,13 +349,13 @@ impl Layers {
 /// For a host that keeps the picture and presents parts of it.
 #[cfg(all(feature = "linux-console-kms", target_os = "linux"))]
 impl Layers {
-    /// Whether there's something over the page, or its colors change.
+    /// Whether there's something over the page.
     pub(super) fn covered(&self) -> bool {
         #[cfg(feature = "inspector")]
         let inspector = self.inspector.is_some();
         #[cfg(not(feature = "inspector"))]
         let inspector = false;
-        inspector || self.perf.is_some() || self.vision.is_some()
+        inspector || self.perf.is_some()
     }
 
     /// The page as it was last drawn.
@@ -390,7 +381,7 @@ impl Software {
             surface: Some(surface(&window)?),
             window,
             size: (0, 0),
-            layers: Layers::new(options),
+            layers: Layers::new(options.canvases.clone()),
         })
     }
 

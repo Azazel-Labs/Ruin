@@ -69,7 +69,6 @@ mod transform;
 pub mod vector;
 pub mod view3d;
 mod view_transition;
-pub mod vision;
 mod web_bars;
 mod windows;
 
