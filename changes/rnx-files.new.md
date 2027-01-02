@@ -1,5 +1,6 @@
-Write a page in `.rnx` files: [Rune](https://rune-rs.github.io), a small scripting language like Rust, with HTML and CSS in
-it, as `.tsx` is TypeScript with them. It has components with checked props, `use_state` and the other hooks, modules, live
+Write a page in RNX (Rune + HTML), a language of Ruin's own that mixes HTML with [Rune](https://rune-rs.github.io), as TSX mixes it
+with TypeScript. Rune is a scripting language made for Rust, so a page's code works with your own types and functions, and no
+JavaScript engine comes along. It has components with checked props, `use_state` and the other hooks, modules, live
 reload with everything kept, and each mistake at your line. A `ref` has an element that handlers and effects can focus, scroll,
 measure, or open as a dialog, all at once. The feature `rnx` adds it (`ruin::rnx`), an app without it
 carries none of it, and [the guide](https://github.com/Azazel-Labs/Ruin/blob/main/docs/rnx.md) starts at the first component.
@@ -36,3 +37,7 @@ that close themselves.
 The `ruin` command knows these files too: `ruin view ui/main.rnx` opens a page as you write it, and `ruin render`, `ruin record`
 and `ruin check` (with `--json` for an editor) draw one and say what's wrong with it. `--prop name=Ada` gives `App` a prop, and
 `--in page.html` has the page it goes in.
+
+What it costs: the feature `rnx` brings 34 more crates to an app with a window, Rune and what it's made of, and an app without it
+gets none of them. Twenty of those are new to Ruin's own `Cargo.lock`. The `ruin` command has all of it, which makes it 9 MB larger on
+Windows (53.6 MB, from 44.6), and it's 0.2 MB of the `ruin` crate's download.
