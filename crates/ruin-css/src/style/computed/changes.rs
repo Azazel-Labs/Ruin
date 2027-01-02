@@ -210,35 +210,3 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.counters != b.counters
         || !Generated::same_inside(a.generated.as_deref(), b.generated.as_deref())
 }
-
-/// Whether a change of style is one the page moves something by itself with, so that scroll anchoring isn't to move it back:
-/// its "suppression triggers" (<https://drafts.csswg.org/css-scroll-anchoring/#suppression-triggers>).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Unanchors {
-    /// It isn't.
-    #[default]
-    Nothing,
-    /// It is where the element is the anchor, or holds it: its insets, margin, padding, sizes or transform changed.
-    Held,
-    /// It is in every scroll container the element is in: it left the flow, or joined it.
-    Around,
-}
-
-impl Unanchors {
-    /// What a change from `a` to `b` is.
-    pub(crate) fn of(a: &ComputedStyle, b: &ComputedStyle) -> Unanchors {
-        if a.position.out_of_flow() != b.position.out_of_flow() {
-            return Unanchors::Around;
-        }
-        let held = a.position != b.position
-            || a.inset != b.inset
-            || a.margin != b.margin
-            || a.padding != b.padding
-            || (a.width, a.height) != (b.width, b.height)
-            || (a.min_width, a.min_height) != (b.min_width, b.min_height)
-            || (a.max_width, a.max_height) != (b.max_width, b.max_height)
-            || a.transform != b.transform
-            || a.individual_transforms != b.individual_transforms;
-        if held { Unanchors::Held } else { Unanchors::Nothing }
-    }
-}

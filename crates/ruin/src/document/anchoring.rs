@@ -11,13 +11,13 @@
 //! immediate mode code that builds only the rows in view, between two spaces.
 //!
 //! A scroll container at its start isn't anchored, so that what's added there shows; nor one that snaps, which comes
-//! to rest by its snap positions; nor one whose anchor, or what holds it, was moved or sized by its own style, or that
-//! something left the flow of or joined it: a page that moves things itself means them to move.
+//! to rest by its snap positions; nor one whose anchor, or what holds it, had its own style changed in a way layout
+//! takes in: a page that moves things itself means them to move.
 
 use super::*;
 use crate::layout::Rect;
 use crate::style::StyleChange;
-use crate::style::computed::{SnapAxis, Unanchors};
+use crate::style::computed::SnapAxis;
 
 /// What stays where it is in a scroll container (or, with no `scroller`, the host's view of the page) while it's laid
 /// out again.
@@ -87,15 +87,13 @@ impl Seek<'_> {
         let mut path = std::iter::once(node).chain(self.tree.ancestors(node));
         // The scroll container itself counts, but nothing that holds it.
         let mut done = false;
-        let held = path.any(|n| {
+        let restyled = path.any(|n| {
             let counts = !done;
             done |= Some(n) == scroller;
-            counts && (changes.iter()).any(|c| c.unanchors == Unanchors::Held && c.node == n)
+            counts && changes.iter().any(|c| c.layout && c.node == n)
         });
-        let mut around = changes.iter().filter(|c| c.unanchors == Unanchors::Around);
-        let meant = held || around.any(|c| scroller.is_none_or(|s| self.tree.ancestors(c.node).any(|n| n == s)));
         let at = self.layout.box_of(node)?.rect.y - port.y;
-        (!meant).then_some(Anchor {
+        (!restyled).then_some(Anchor {
             scroller,
             node,
             at,

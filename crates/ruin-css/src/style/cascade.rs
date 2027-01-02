@@ -35,8 +35,7 @@ use std::sync::Arc;
 use crate::dom::{Atom, Atoms, Diagnostic, Namespace, NodeId, NodeKind, SourceId, Tree};
 
 use crate::style::computed::{
-    ComputedStyle, Content, ContentVisibility, DecorationLines, Display, Float, Generated, Language, Unanchors,
-    affects_layout,
+    ComputedStyle, Content, ContentVisibility, DecorationLines, Display, Float, Generated, Language, affects_layout,
 };
 use crate::style::props::{self, Decl};
 use crate::style::selector::{MatchAtoms, PseudoElement, Selector, SubjectKey, matches_indexed, matches_scoped};
@@ -804,7 +803,9 @@ const SHARED_SLOTS: usize = 64;
 struct Diffed {
     old: StyleId,
     new: StyleId,
-    differs: Option<Differs>,
+    same: bool,
+    layout: bool,
+    recolor: bool,
 }
 
 /// How many such changes restyles remember.
@@ -966,21 +967,28 @@ impl Styles {
         }
     }
 
-    /// Gives node `node` (a generated box, which the cascade doesn't style) `style`. Returns
-    /// how it's different from the style it had; `None` when it isn't.
-    pub fn set_own(&mut self, node: NodeId, style: &ComputedStyle) -> Option<Differs> {
+    /// Gives node `node` (a generated box, which the cascade doesn't style) `style`. Returns whether it's
+    /// different from the style it had, and if so whether the change [`affects_layout`] and whether it's only of
+    /// colors, as a [`StyleChange`] tells.
+    pub fn set_own(&mut self, node: NodeId, style: &ComputedStyle) -> (bool, bool, bool) {
         self.contents |= style.display == Display::Contents;
         let old = self.id(node);
-        let (id, differs) = match old {
-            Some(o) => {
-                let differs = Differs::between(self.style(o), style)?;
-                (self.replace(old, style.clone()), differs)
+        if let Some(o) = old {
+            let o = self.style(o);
+            if o == style {
+                return (false, false, false);
             }
-            None => (self.add(style.clone()), Differs::RENDERED),
-        };
+            let layout = affects_layout(o, style);
+            let recolor = !layout && crate::style::only_colors_differ(o, style);
+            let id = self.replace(old, style.clone());
+            self.set(node, Some(id));
+            self.not_contextual(node);
+            return (true, layout, recolor);
+        }
+        let id = self.add(style.clone());
         self.set(node, Some(id));
         self.not_contextual(node);
-        Some(differs)
+        (true, true, false)
     }
 
     fn take(&mut self, node: NodeId) -> Option<StyleId> {
@@ -1163,60 +1171,6 @@ pub struct StyleChange {
     /// Whether only its colors changed ([`only_colors_differ`](crate::style::only_colors_differ)), so paint can rewrite
     /// them in place. Never with `layout`.
     pub recolor: bool,
-    /// Whether scroll anchoring is to leave what it moved.
-    pub unanchors: Unanchors,
-}
-
-impl StyleChange {
-    /// `node` started or stopped being rendered.
-    pub fn rendered(node: NodeId) -> StyleChange {
-        StyleChange::of(node, Differs::RENDERED)
-    }
-
-    /// `node`'s style changed as `differs` says.
-    pub fn of(node: NodeId, differs: Differs) -> StyleChange {
-        let Differs {
-            layout,
-            recolor,
-            unanchors,
-        } = differs;
-        StyleChange {
-            node,
-            layout,
-            recolor,
-            unanchors,
-        }
-    }
-}
-
-/// How two styles differ, as a [`StyleChange`] tells.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Differs {
-    pub layout: bool,
-    pub recolor: bool,
-    pub unanchors: Unanchors,
-}
-
-impl Differs {
-    /// There's a style only before, or only after.
-    pub const RENDERED: Differs = Differs {
-        layout: true,
-        recolor: false,
-        unanchors: Unanchors::Nothing,
-    };
-
-    /// How `new` differs from `old`; `None` when it doesn't.
-    pub fn between(old: &ComputedStyle, new: &ComputedStyle) -> Option<Differs> {
-        if old == new {
-            return None;
-        }
-        let layout = affects_layout(old, new);
-        Some(Differs {
-            layout,
-            recolor: !layout && crate::style::only_colors_differ(old, new),
-            unanchors: Unanchors::of(old, new),
-        })
-    }
 }
 
 /// Where [`restyle`] starts.
@@ -1318,7 +1272,11 @@ pub fn restyle_into(
             for d in c.tree.descendants(r.node) {
                 if let Some(old) = styles.take(d) {
                     styles.release(old);
-                    changes.push(StyleChange::rendered(d));
+                    changes.push(StyleChange {
+                        node: d,
+                        layout: true,
+                        recolor: false,
+                    });
                 }
             }
             continue;

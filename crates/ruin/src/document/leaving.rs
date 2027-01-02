@@ -262,7 +262,11 @@ pub(crate) fn start(
         if let Some(p) = tree.get(l.node).and_then(|n| n.parent()) {
             splices.parent(p);
         }
-        changes.push(StyleChange::rendered(l.node));
+        changes.push(StyleChange {
+            node: l.node,
+            layout: true,
+            recolor: false,
+        });
     }
 }
 

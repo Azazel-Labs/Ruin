@@ -152,9 +152,13 @@ pub(super) fn sync(
         match piece {
             Piece::Image => {
                 let Some(style) = images.next() else { continue };
-                let differs = styles.set_own(n, style);
-                if let Some((c, d)) = changed.as_mut().zip(differs) {
-                    c.changes.push(StyleChange::of(n, d));
+                let (differs, layout, recolor) = styles.set_own(n, style);
+                if let Some(c) = changed.as_mut().filter(|_| differs) {
+                    c.changes.push(StyleChange {
+                        node: n,
+                        layout,
+                        recolor,
+                    });
                 }
             }
             Piece::Text(text) => {

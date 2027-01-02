@@ -48,9 +48,9 @@ pub(super) fn sync(
         };
         w.made = true;
         let made = style(styles, w);
-        let differs = styles.set_own(node, &made);
-        if let Some((c, d)) = changed.as_mut().zip(differs) {
-            c.changes.push(StyleChange::of(node, d));
+        let (differs, layout, recolor) = styles.set_own(node, &made);
+        if let Some(c) = changed.as_mut().filter(|_| differs) {
+            c.changes.push(StyleChange { node, layout, recolor });
         }
         if w.letter != old {
             tree.move_first_letter(parent, w.letter);
@@ -73,7 +73,11 @@ pub(super) fn sync(
         styles.set_own(e, &made);
         if let Some(c) = changed.as_mut() {
             c.splices.parent(w.parent);
-            c.changes.push(StyleChange::rendered(e));
+            c.changes.push(StyleChange {
+                node: e,
+                layout: true,
+                recolor: false,
+            });
         }
         relaid.push(w.letter.text);
     }

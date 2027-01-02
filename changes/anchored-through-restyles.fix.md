@@ -1,1 +1,0 @@
-What's in view in a scrolled box stays where it is through more changes: one to a gap, a font size or a border around it no longer lets it jump as something above it grows. A change of its own margin, padding, size, position or transform still moves it, and so does something else in the box leaving the flow.
