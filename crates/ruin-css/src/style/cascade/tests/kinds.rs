@@ -211,3 +211,16 @@ fn compared(html: &str, sheet: &str) -> usize {
     }
     shared
 }
+
+/// A rule counts at the most specific of its selectors that match, when a less specific one matches too and another rule
+/// is nearer than it.
+#[test]
+fn a_nearer_scope_doesnt_win_over_a_more_specific_selector_of_a_list() {
+    let sheet = "@scope (.in) { .t { color: #ffffff } } .t, #one { color: #0000ff }";
+    let d = doc(
+        "<div class='in'><p class='t' id='one'>x</p><p class='t' id='two'>x</p></div>",
+        sheet,
+    );
+    assert_eq!(d.by_id("one").color, Color::from_hex(0x0000ff));
+    assert_eq!(d.by_id("two").color, Color::from_hex(0xffffff));
+}

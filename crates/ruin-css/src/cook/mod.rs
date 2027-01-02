@@ -395,6 +395,7 @@ pub fn page(name: &str, html: &str, mut read: impl FnMut(&str) -> Result<String,
     let mut atoms = Atoms::default();
     let markup = dom::parse(source, html, &mut atoms);
     oven.put(Key::page(html), html, source, &atoms, &markup);
+    let mut blocks: Vec<_> = markup.style_blocks.iter().map(|b| (source, b.clone())).collect();
     for (link, href) in markup.component_links(&atoms) {
         match read(&href) {
             Ok(text) => {
@@ -402,6 +403,7 @@ pub fn page(name: &str, html: &str, mut read: impl FnMut(&str) -> Result<String,
                 let mut names = Atoms::default();
                 let definitions = dom::parse(file, &text, &mut names);
                 oven.put(Key::page(&text), &text, file, &names, &definitions);
+                blocks.extend(definitions.style_blocks.iter().map(|b| (file, b.clone())));
                 if let Err(error) = definitions.component_roots(&names, file) {
                     oven.diagnostics.push(error);
                 }
@@ -416,7 +418,7 @@ pub fn page(name: &str, html: &str, mut read: impl FnMut(&str) -> Result<String,
         }
     }
     let mut todo = Vec::new();
-    for block in &markup.style_blocks {
+    for (source, block) in blocks {
         let sheet = oven.sheet(&Place::default(), &block.text, source, block.offset, Origin::Author);
         todo.extend(sheet.imports.into_iter().map(|import| (source, import, Vec::new())));
     }
@@ -534,6 +536,7 @@ impl Wire for StyleSheet {
             imports,
             // The document's, set when it opens.
             owner: _,
+            component: _,
             rules,
             layers,
             layer_declarations,
@@ -578,6 +581,7 @@ impl Wire for StyleSheet {
             address: <_>::read(r)?,
             imports: <_>::read(r)?,
             owner: None,
+            component: None,
             rules: <_>::read(r)?,
             layers: <_>::read(r)?,
             layer_declarations: <_>::read(r)?,

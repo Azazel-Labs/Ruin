@@ -193,6 +193,7 @@ impl Parsed {
             media: _,
             containers: _,
             owner: _,
+            component: _,
             scopes,
             container_units: _,
             keyframes: _keyframes,

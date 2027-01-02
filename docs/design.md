@@ -869,7 +869,10 @@ A template's `state="open: false"` names values that each instance has for itsel
 changes one. They belong to the instance's place in the page, so they move with a keyed row and go when it goes.
 A page can link a file of named templates with `<link rel="components" href="cards.html">`.
 Ruin loads each address once before binding and keeps the source locations in each file. Component files
-contain definitions only. The page supplies the styles and links, including any other component files.
+contain definitions only. The page supplies the links, including any other component files. A `<style>` right inside a
+template styles what's written in that template, and the component's own element. A node is matched by where it's written (its source and
+span), so slotted content and nested components keep their own styles. Such a rule counts as nearer than one in no
+`@scope`. On the component's element it counts as one of the page's that comes first.
 For [other front ends](front-ends.md#sharing-html-components), `bind::ComponentLibrary` keeps definitions
 available in the page. Each set of input names and filled slots shares a compiled program for that template.
 Values, handlers and live children belong to each host. When input or slot names change, Ruin validates the new bindings and applies them

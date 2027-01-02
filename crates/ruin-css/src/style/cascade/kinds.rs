@@ -127,7 +127,8 @@ impl Cascader<'_> {
             let sheets = self.sheets;
             kind.rules.clear();
             kind.rules.extend(s.candidates.iter().filter_map(|&entry| {
-                let rule = &sheets[entry.sheet as usize].rules[entry.rule as usize];
+                let sheet = &sheets[entry.sheet as usize];
+                let rule = &sheet.rules[entry.rule as usize];
                 let sel = &rule.selectors[entry.selector as usize];
                 let subject = sel.subject();
                 subject.may_match(element).then(|| MayMatch {
@@ -140,6 +141,7 @@ impl Cascader<'_> {
                         When::Asked
                     } else if rule.container.is_none()
                         && rule.scope.is_none()
+                        && sheet.component.is_none()
                         && sel.parts.len() == 1
                         && subject.names_only()
                     {

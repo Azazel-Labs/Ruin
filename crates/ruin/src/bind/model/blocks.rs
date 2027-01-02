@@ -437,12 +437,22 @@ impl<'a> Compiler<'a> {
                 if tag == "template" {
                     continue;
                 }
-                if matches!(tag, "style" | "script") {
-                    return Err(BindError::at(
-                        doc,
-                        n,
-                        format!("put `<{tag}>` outside the block or component"),
-                    ));
+                let own = depth == 0
+                    && doc
+                        .tree()
+                        .node(n)
+                        .parent()
+                        .is_some_and(|p| self::tag(doc, p) == "template");
+                if tag == "style" && own {
+                    // The document has it already, with the component it's for.
+                    continue;
+                }
+                if tag == "style" {
+                    let message = "put `<style>` right inside the `<template>`, for its component alone, or with the page's styles";
+                    return Err(BindError::at(doc, n, message));
+                }
+                if tag == "script" {
+                    return Err(BindError::at(doc, n, "put `<script>` outside the block or component"));
                 }
                 if tag == "slot" {
                     parts.extend(self.project(model, n, scope)?);

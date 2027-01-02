@@ -133,7 +133,7 @@ pub struct RuleIndex {
     has: has::HasIndex,
     /// Whether a rule in effect is in an `@container` group.
     container_queries: bool,
-    /// Whether a sheet has an `@scope`.
+    /// Whether a sheet has an `@scope`, or is a component's.
     scoped: bool,
     /// Whether one of those groups has a scroll-state query.
     scroll_queries: bool,
@@ -372,7 +372,7 @@ impl RuleIndex {
         let mut keys = Vec::new();
         for (si, sheet) in sheets.iter().enumerate() {
             // An element that starts or ends a scope, or stops, changes what applies to all that's in it.
-            index.scoped |= !sheet.scopes.is_empty();
+            index.scoped |= !sheet.scopes.is_empty() || sheet.component.is_some();
             for scope in &sheet.scopes {
                 for sel in scope.start.iter().chain([&scope.end]).flat_map(|list| list.iter()) {
                     index.selector_dependencies(&crate::style::scope::inside(sel));

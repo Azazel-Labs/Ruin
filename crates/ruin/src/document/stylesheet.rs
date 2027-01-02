@@ -1,5 +1,6 @@
 //! Stylesheet occurrences retain their markup owner, condition and source order through host edits.
 
+use super::imports::Imports;
 use super::*;
 use crate::dom::SourceText;
 use crate::style::media::QueryList;
@@ -17,6 +18,70 @@ pub(crate) fn condition(
     let mut diagnostics = Vec::new();
     let query = attr.map(|a| QueryList::parse_reported(&tokenize(&a.value), source, a.value_span, &mut diagnostics));
     (query, diagnostics)
+}
+
+/// The sheet of `markup`'s `<style>` number `i`, which is in `source`.
+pub(super) fn style_block(
+    markup: &crate::dom::Markup,
+    i: usize,
+    source: SourceId,
+    place: &Arc<Place>,
+    sources: &Sources,
+    imports: &mut Imports,
+    atoms: &mut Atoms,
+) -> (StyleSheet, SheetInfo) {
+    let block = &markup.style_blocks[i];
+    let within = block.offset as usize..block.offset as usize + block.text.len();
+    let mut diagnostics = Vec::new();
+    let (mut sheet, shared) = read_sheet_in(
+        imports.cooked(),
+        place,
+        &SheetText::part(&sources.get(source).text, within.clone()),
+        source,
+        block.offset,
+        Origin::Author,
+        atoms,
+        &mut diagnostics,
+    );
+    let (condition, media_diagnostics) = condition(&markup.tree, atoms, block.node, source);
+    sheet.condition = condition;
+    sheet.component = markup.styled(block, atoms, source);
+    if let Some(component) = &sheet.component {
+        diagnostics.extend(component.problems(&sheet, atoms));
+    }
+    // A component's outlives its template, which goes once the page is bound.
+    sheet.owner = sheet.component.is_none().then_some(block.node);
+    let name = format!("{}#style{i}", sources.get(source).name);
+    let info = SheetInfo {
+        #[cfg(feature = "cast")]
+        within: Some(within),
+        owner: sheet.owner,
+        media_diagnostics,
+        place: Arc::clone(place),
+        ..SheetInfo::new(imports.id(), &name, diagnostics, shared)
+    };
+    (sheet, info)
+}
+
+/// Where the page's sheets start: after Ruin's own and its components', whose elements the page's then style.
+fn before_page(sheets: &[StyleSheet]) -> usize {
+    let own = |s: &&StyleSheet| s.origin == Origin::UserAgent || s.component.is_some();
+    sheets.iter().take_while(own).count()
+}
+
+/// Puts a `<style>`'s sheet after the others of its kind: the page's, or its components'.
+pub(super) fn add_style_block(
+    sheets: &mut Vec<StyleSheet>,
+    infos: &mut Vec<SheetInfo>,
+    sheet: StyleSheet,
+    info: SheetInfo,
+) {
+    let at = match sheet.component {
+        Some(_) => before_page(sheets),
+        None => sheets.len(),
+    };
+    sheets.insert(at, sheet);
+    infos.insert(at, info);
 }
 
 impl Document {
@@ -71,7 +136,7 @@ impl Document {
                     self.sheet_info
                         .iter()
                         .rposition(|s| s.owner.is_some())
-                        .map_or(1, |i| i + 1)
+                        .map_or_else(|| before_page(&self.sheets), |i| i + 1)
                 })
                 .min(at);
             (sheet.condition, info.media_diagnostics) = self.current_media_condition(owner, name);
@@ -82,6 +147,26 @@ impl Document {
         self.sheet_info.insert(at, info);
         self.index = None;
         self.follow_imports(id, &SlimMap::default());
+    }
+
+    /// Installs the styles of the components in `markup`, a component file that's `source`.
+    pub(super) fn component_styles(&mut self, markup: &crate::dom::Markup, source: SourceId) {
+        let place = Arc::new(Place::default().on_web(self.imports.web));
+        for i in 0..markup.style_blocks.len() {
+            let (sheet, info) = style_block(
+                markup,
+                i,
+                source,
+                &place,
+                &self.sources,
+                &mut self.imports,
+                &mut self.atoms,
+            );
+            let id = info.id;
+            add_style_block(&mut self.sheets, &mut self.sheet_info, sheet, info);
+            self.index = None;
+            self.follow_imports(id, &SlimMap::default());
+        }
     }
 
     /// Installs what the user agent's sheet has besides on a character grid, right after it.

@@ -63,37 +63,13 @@ impl Document {
         let mut sheets = vec![ua];
         let mut sheet_info = vec![SheetInfo::new(imports.id(), "<user-agent>", Vec::new(), ua_shared)];
         let mut importers = Vec::new();
-        let place = Place::default().on_web(web);
-        for (i, block) in markup.style_blocks.iter().enumerate() {
-            let mut diagnostics = Vec::new();
-            let (mut sheet, shared) = read_sheet_in(
-                imports.cooked(),
-                &place,
-                &SheetText::part(
-                    &sources.get(page).text,
-                    block.offset as usize..block.offset as usize + block.text.len(),
-                ),
-                page,
-                block.offset,
-                Origin::Author,
-                &mut atoms,
-                &mut diagnostics,
-            );
-            let (condition, media_diagnostics) = stylesheet::condition(&markup.tree, &atoms, block.node, page);
-            sheet.condition = condition;
-            let id = imports.id();
+        let place = Arc::new(Place::default().on_web(web));
+        for i in 0..markup.style_blocks.len() {
+            let (sheet, info) = stylesheet::style_block(&markup, i, page, &place, &sources, &mut imports, &mut atoms);
             if !sheet.imports.is_empty() {
-                importers.push(id);
+                importers.push(info.id);
             }
-            sheet.owner = Some(block.node);
-            sheets.push(sheet);
-            sheet_info.push(SheetInfo {
-                #[cfg(feature = "cast")]
-                within: Some(block.offset as usize..block.offset as usize + block.text.len()),
-                owner: Some(block.node),
-                media_diagnostics,
-                ..SheetInfo::new(id, &format!("{name}#style{i}"), diagnostics, shared)
-            });
+            stylesheet::add_style_block(&mut sheets, &mut sheet_info, sheet, info);
         }
         // Searched for only when the page has their tags.
         let read_lottie = atoms.get("lottie").is_some_and(|tag| markup.read_tag(tag));

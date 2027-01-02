@@ -31,6 +31,32 @@ impl Markup {
             .collect()
     }
 
+    /// The component that `block` of this markup, which is `source`, styles: the one whose named template it's right in.
+    #[doc(hidden)]
+    pub fn styled(
+        &self,
+        block: &StyleBlock,
+        atoms: &mut Atoms,
+        source: SourceId,
+    ) -> Option<crate::style::component::Component> {
+        let template = self.tree.node(block.node).parent()?;
+        let e = self.tree.element(template)?;
+        if atoms.name(e.tag) != "template" {
+            return None;
+        }
+        let name = &e.attr(atoms.get("name")?)?.value;
+        if !is_custom_element_name(name) {
+            return None;
+        }
+        let starts = self.tree.descendants(template).map(|n| self.tree.node(n).span.start);
+        let first = self.tree.node(template).span.start;
+        Some(crate::style::component::Component {
+            tag: atoms.intern(name),
+            source,
+            starts: [first, starts.fold(first, u32::max)],
+        })
+    }
+
     /// Only named definitions may enter the page through a component link.
     #[doc(hidden)]
     pub fn component_roots(&self, atoms: &Atoms, source: SourceId) -> Result<Vec<NodeId>, Diagnostic> {
@@ -42,7 +68,10 @@ impl Markup {
                 self.tree.node(n).span,
                 "a component file can contain only named templates",
             )
-            .with_help("use `<template name=\"my-card\">…</template>` and keep styles, scripts and links on the page")
+            .with_help(
+                "use `<template name=\"my-card\">…</template>`, with the component's `<style>` right inside it, and keep \
+                 scripts and links on the page",
+            )
         };
         for n in self.tree.children(self.tree.root()) {
             if self.tree.node(n).text().is_some_and(|s| s.trim().is_empty()) {
@@ -60,11 +89,9 @@ impl Markup {
                 return Err(invalid(n));
             }
             for child in self.tree.descendants(n) {
-                if self
-                    .tree
-                    .element(child)
-                    .is_some_and(|c| matches!(atoms.name(c.tag), "style" | "script" | "link"))
-                {
+                let tag = self.tree.element(child).map(|c| atoms.name(c.tag));
+                let own = self.tree.node(child).parent() == Some(n);
+                if matches!(tag, Some("script" | "link")) || tag == Some("style") && !own {
                     return Err(invalid(child));
                 }
             }

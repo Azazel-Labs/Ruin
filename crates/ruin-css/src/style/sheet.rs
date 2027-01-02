@@ -126,6 +126,8 @@ pub struct StyleSheet {
     pub imports: Vec<Import>,
     /// The `style` or `link` element it's of, whose parent an `@scope` without a selector is of.
     pub owner: Option<crate::dom::NodeId>,
+    /// The component that it styles, and nothing else of the page.
+    pub component: Option<crate::style::component::Component>,
     pub rules: Vec<Rule>,
     /// First declarations, including empty ordering statements.
     pub layers: Vec<Layer>,
@@ -737,6 +739,7 @@ fn parse_any_sheet(
         address: place.address().cloned(),
         imports: imports.list,
         owner: None,
+        component: None,
         rules,
         keyframes,
         counter_styles,

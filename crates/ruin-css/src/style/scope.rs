@@ -145,7 +145,7 @@ impl Memo {
                 .collect();
             let starts = match &rule.start {
                 None => {
-                    n == owner(sheet, tree)
+                    owns(sheet, tree, n)
                         && rule
                             .parent
                             .is_none_or(|outer| !self.roots(sheets, s, outer, tree, n, ma).is_empty())
@@ -172,7 +172,15 @@ impl Memo {
     }
 }
 
-/// The element a sheet's scopes without a selector are of: its owner's parent, or the page's root element.
+/// Whether the sheet's scopes without a selector are of `n`.
+fn owns(sheet: &StyleSheet, tree: &Tree, n: NodeId) -> bool {
+    match &sheet.component {
+        Some(component) => tree.element(n).is_some_and(|e| e.tag == component.tag),
+        None => n == owner(sheet, tree),
+    }
+}
+
+/// The element a page's sheet is in, and the page's root element for one that's in none.
 fn owner(sheet: &StyleSheet, tree: &Tree) -> NodeId {
     sheet
         .owner

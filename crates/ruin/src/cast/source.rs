@@ -294,6 +294,12 @@ impl Source {
                 .zip(doc.author_sheets())
                 .map(|(s, (n, ..))| {
                     let css = doc.sheet_alone(n);
+                    // DEBT(until a cast says which elements are written in a component's template): these reach what the
+                    // page puts in the component's slots too.
+                    let css = match doc.sheet_component(n) {
+                        Some(tag) => format!("@scope ({tag}) {{\n{css}\n}}").into(),
+                        None => css,
+                    };
                     match s.media.as_deref().filter(|m| !m.is_empty()) {
                         Some(media) => format!("@media {media} {{\n{css}\n}}"),
                         None => css.into_owned(),

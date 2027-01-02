@@ -13,6 +13,7 @@ pub mod border_image;
 mod calc;
 pub mod cascade;
 pub mod cells;
+pub mod component;
 pub mod computed;
 pub mod container;
 pub mod corner;

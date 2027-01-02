@@ -4,7 +4,8 @@ use super::kinds::When;
 use super::*;
 
 /// How near `e`'s selector matches `node`, in the container its rule is for: how many steps up the root is of the nearest
-/// scope it does in, and `u32::MAX` for a rule in none. `None` when it doesn't.
+/// scope it does in, what its component says for a rule in none ([`Component::near`]), and `u32::MAX` for one in neither.
+/// `None` when it doesn't.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn selected(
     tree: &Tree,
@@ -19,8 +20,12 @@ pub(super) fn selected(
     let sheet = &sheets[e.sheet as usize];
     let rule = &sheet.rules[e.rule as usize];
     let sel: &Selector = &rule.selectors[e.selector as usize];
+    let by_itself = match &sheet.component {
+        None => u32::MAX,
+        Some(component) => component.near(tree, node)?,
+    };
     let near = match rule.scope {
-        None => matches_indexed(sel, tree, node, ma, [e.sheet, e.rule, e.selector]).then_some(u32::MAX),
+        None => matches_indexed(sel, tree, node, ma, [e.sheet, e.rule, e.selector]).then_some(by_itself),
         Some(scope) => scopes
             .roots(sheets, e.sheet, scope, tree, node, ma)
             .iter()
@@ -122,11 +127,10 @@ impl Cascader<'_> {
                 continue;
             }
             let kind = sel.element.kind();
-            let in_scope = rule.scope.is_some();
             let rule = e.rule | kind << KIND_SHIFT;
             let duplicate = last_rule == Some((e.sheet, rule));
-            // In a scope, the later one may be nearer.
-            if duplicate && !in_scope {
+            // With scopes, the later one may be nearer, or more specific than what a nearer rule goes after.
+            if duplicate && !index.scoped {
                 #[cfg(feature = "inspect")]
                 if self.trace.is_none() {
                     continue;
@@ -189,12 +193,12 @@ impl Cascader<'_> {
         s.matched.clear();
         s.nearness.clear();
         for r in &s.kinds.kind(at).rules {
-            // As in `match_candidates`: once for a rule, by the first of its selectors that matches, or in a scope by the
-            // nearest.
+            // As in `match_candidates`: once for a rule, by the first of its selectors that matches, or with scopes by the
+            // most specific and nearest.
             let rule = (r.entry.sheet, r.rule);
             let own = &sheets[r.entry.sheet as usize].rules[r.entry.rule as usize];
             let duplicate = s.matched.last() == Some(&rule);
-            if duplicate && own.scope.is_none() {
+            if duplicate && !index.scoped {
                 continue;
             }
             let near = match r.when {

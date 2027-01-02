@@ -85,8 +85,8 @@ fn definitions_load_beside_the_page_on_disk_and_from_an_archive() {
         files.texts().collect::<Vec<_>>(),
         ["ui/menu.html", "ui/components/inventory.html"]
     );
-    // The page, its inline style sheet and the linked component file.
-    assert_eq!(cooked.used(), (3, 3));
+    // The page and the linked component file, each with its style sheet.
+    assert_eq!(cooked.used(), (4, 4));
     use_inventory(doc);
 }
 

@@ -241,7 +241,8 @@ fn values_in_markup() {
         "values.html",
         "<style>html { background: #fff } .t { height: 24px; margin: 8px; display: flex; gap: 4px }
          #frontend check-mark, step-button { display: flex; gap: 4px }
-         i { display: block; width: 20px; height: 20px; background: #f00 } i.ok, i[data-own='{\"a\": 1}'] { background: #0a0 }</style>
+         i { display: block; width: 20px; height: 20px; background: #f00 } i.ok, i[data-own='{\"a\": 1}'] { background: #0a0 }
+          b { display: block; width: 20px; height: 20px; background: #f00 }</style>
          <template name='check-mark'><slot></slot><i class:ok='{good}'></i></template>
          <link rel='components' href='step.html'>
          <main id=markup>
@@ -249,7 +250,7 @@ fn values_in_markup() {
          <div class=t id=if>{if count > 3}<i></i>{else if count == 2}<i class=ok></i>{else}<i></i>{/if}
            <i data-own='{raw}{\"a\": 1}{/raw}'></i><i class:ok='{json([count, null]) == \"[2,null]\"}'></i></div>
          <div class=t id=list>{for step, at in steps}<check-mark good='{step == at * 2}'/>{/for}</div>
-         <div class=t id=handler><step-button bind:amount='{initial}' on:increment='{add($event)}'><span slot='label'>+</span></step-button><i class:ok='{count == 2 && initial == 5}'></i></div>
+         <div class=t id=handler><step-button bind:amount='{initial}' on:increment='{add($event)}'><span slot='label'>+</span></step-button><i class:ok='{count == 2 && initial == 5}'></i><em></em></div>
          <div class=t id=style><i style:background='{count == 2 && \"#0a0\"}' style:width='{count * 10 + \"px\"}'></i></div>
          </main><div class=t id=frontend></div>",
     );
@@ -314,8 +315,8 @@ fn values_in_markup() {
     let mut failures = Vec::new();
     no_red(&doc, &cpu, "CPU", &mut failures);
     let green = cpu.pixels.chunks(4).filter(|p| p[..3] == [0, 0xaa, 0]).count();
-    if green < 8 * 20 * 20 {
-        failures.push(format!("{green} green pixels, fewer than eight boxes of them"));
+    if green < 9 * 20 * 20 {
+        failures.push(format!("{green} green pixels, fewer than nine boxes of them"));
     }
     report(failures);
     if let Some(mut gpu) = common::gpu() {

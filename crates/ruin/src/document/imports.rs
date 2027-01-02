@@ -259,6 +259,7 @@ impl Document {
             &mut diagnostics,
         );
         sheet.condition = self.sheets[at].condition.clone();
+        sheet.component = self.sheets[at].component;
         let id = self.imports.id();
         let info = SheetInfo {
             owner: self.sheet_info[at].owner,
@@ -331,6 +332,7 @@ impl Document {
         );
         sheet.condition = self.sheets[left].condition.take();
         sheet.owner = self.sheets[left].owner;
+        sheet.component = self.sheets[left].component;
         self.sheets[left] = sheet;
         let info = &mut self.sheet_info[left];
         info.diagnostics = diagnostics;
@@ -348,6 +350,12 @@ impl Document {
         let mut waiting = std::mem::take(&mut self.imports.waiting);
         waiting.retain(|w| self.sheet_at(w.importer).is_some());
         self.imports.waiting = waiting;
+    }
+
+    /// The tag of the component that sheet `i` styles, if it styles one alone.
+    #[cfg(feature = "cast")]
+    pub(crate) fn sheet_component(&self, i: usize) -> Option<&str> {
+        self.sheets[i].component.map(|c| self.atoms.name(c.tag))
     }
 
     /// The text of sheet `i` as a page would have it that's given each of its sheets, in order.

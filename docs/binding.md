@@ -582,8 +582,39 @@ Binding resolves the template once. The tag stays in the page and the usual CSS 
 its children, for example `player-card .online`. A component can use other components. A template
 that calls itself, even through another, is an error. You can put one card inside another through a slot.
 
-Keep styles and scripts outside the template and its blocks. When migrating a list inside a component
+Keep scripts outside the template and its blocks. When migrating a list inside a component
 or a block, put the loop around its rows with `{for …}…{/for}`.
+
+### A component's own styles
+
+A `<style>` right inside the `<template>` styles that component and nothing else, so its rules can be short:
+
+```html
+<template name="item-card">
+  <style>
+    item-card { display: flex; gap: 8px }
+    button { background: #2a2a33; color: #fff }
+    .rare { color: gold }
+  </style>
+  <b class:rare="{item.rare}">{item.name}</b>
+  <button on:activated="{emit('equip', item.id)}">Equip</button>
+  <slot></slot>
+</template>
+```
+
+- **It reaches what the template makes:** `button` is the card's Equip button, and no other button on the page. What the caller
+  puts in a slot is the caller's, and a component used inside this one has its own styles.
+- **The component's name is its own element,** the `<item-card>` on the page.
+- **Inside, the component's rule wins** over one of the page's that's as specific. On its own element the page's wins, so
+  `item-card { gap: 2px }` in the page's styles changes the gap. A more specific rule, such as
+  `item-card .rare`, can still change what's inside, and custom properties are inherited as usual: `var(--accent)` in a
+  component reads the page's.
+- **The rest of CSS works in it:** `@media`, `@container`, `@scope`, nesting, `@import`, and a `media` attribute on the `<style>`.
+  `@keyframes`, `@font-face` and `@property` name things for the whole page, so give them names of their own. Addresses in `url()`
+  are relative to the page.
+- **A rule for `:root`, `html` or `body` reaches nothing from here,** and Ruin warns about it. Put it in the page's styles.
+
+There can be several `<style>` elements, each right inside the `<template>` rather than in an `{if}` or another element.
 
 ### External component files
 
@@ -597,8 +628,8 @@ Move the `<template>` into a file and link it from the page that uses it. The
 </head>
 ```
 
-Each file holds one or more named `<template>` definitions. Keep the document wrapper, styles, scripts
-and links on the page. Link every file the page needs there, even when a component in one file uses a
+Each file holds one or more named `<template>` definitions, each with [its own styles](#a-components-own-styles) inside it. Keep
+the document wrapper, scripts, links and the page's styles on the page. Link every file the page needs there, even when a component in one file uses a
 component from another. Names must be unique across the bound subtree. Paths are relative to the page.
 
 `Document::open`, `PageFiles::open` and `ruin::page!` load the definitions. With `Document::from_html`,

@@ -109,6 +109,9 @@ impl Document {
             .and_then(|c| c.markup(source, text, &mut self.atoms))
             .unwrap_or_else(|| crate::dom::parse(source, text, &mut self.atoms));
         let roots = markup.component_roots(&self.atoms, source);
+        if roots.is_ok() {
+            self.component_styles(&markup, source);
+        }
         self.parse_diagnostics.extend(markup.diagnostics);
         match roots {
             Err(error) => self.parse_diagnostics.push(error),
