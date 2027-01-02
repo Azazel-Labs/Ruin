@@ -1,7 +1,7 @@
 //! The expressions markup binds: names and their fields (`score`, `item.name`), numbers, strings in quotes,
 //! `true` and `false`; `!` and `-`; `*`, `/`, `%`, `+` (which joins strings), `-`; comparisons; `&&` and `||`;
-//! `a ? b : c`; parentheses; calls of the app's functions (`money(gold)`); and the functions `t(key, name: value, ...)` and `t_attr(key, attribute, ...)` (translations), `fixed(x, digits)` and
-//! `round(x)`.
+//! `a ? b : c`; parentheses; calls of the app's functions (`money(gold)`); and the functions `t(key, name: value, ...)` and `t_attr(key, attribute, ...)` (translations), `fixed(x, digits)`,
+//! `round(x)` and `json(x)`. A value can be an object, a list or nothing too, `{speed: 3, tags: ['a', 'b'], next: null}`.
 
 use std::cell::Cell;
 use std::fmt;
@@ -38,6 +38,10 @@ pub(crate) enum Expr {
         attribute: Option<Box<Expr>>,
         args: Vec<(String, Expr)>,
     },
+    /// `{speed: 3}`, `[1, 2]` and `null`, mostly for a function or a component.
+    Object(Vec<(String, Expr)>),
+    List(Vec<Expr>),
+    Null,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -127,6 +131,7 @@ pub(crate) enum Op {
 pub(crate) enum Func {
     Fixed,
     Round,
+    Json,
 }
 
 /// Why an expression didn't parse: what was wrong, and the byte it was found at.
@@ -144,7 +149,12 @@ impl fmt::Display for ParseError {
 
 /// Parses an expression. `sites` counts the calls of the app's functions, to number them.
 pub(crate) fn parse(src: &str, sites: &Cell<u32>) -> Result<Expr, ParseError> {
-    let mut p = Parser { src, pos: 0, sites };
+    let mut p = Parser {
+        src,
+        pos: 0,
+        depth: 0,
+        sites,
+    };
     let e = p.ternary()?;
     p.space();
     if p.pos < src.len() {
@@ -184,8 +194,13 @@ pub(crate) fn joined(e: &Expr) -> (Vec<String>, Vec<Expr>) {
 struct Parser<'a> {
     src: &'a str,
     pos: usize,
+    /// How many objects and lists what's read next is in.
+    depth: usize,
     sites: &'a Cell<u32>,
 }
+
+/// Objects and lists in one another, at most: each takes a few functions' room on the stack.
+const DEEPEST: usize = 64;
 
 impl Parser<'_> {
     fn error(&self, message: String) -> ParseError {
@@ -291,6 +306,9 @@ impl Parser<'_> {
             self.pos += end + 2;
             return Ok(Expr::Lit(Value::Str(rest[1..end + 1].into())));
         }
+        if matches!(c, '{' | '[') {
+            return self.nested();
+        }
         if c.is_ascii_digit() || c == '.' {
             let len = rest
                 .find(|c: char| !(c.is_ascii_digit() || c == '.'))
@@ -312,6 +330,7 @@ impl Parser<'_> {
         match name.as_str() {
             "true" => return Ok(Expr::Lit(Value::Bool(true))),
             "false" => return Ok(Expr::Lit(Value::Bool(false))),
+            "null" => return Ok(Expr::Null),
             _ => {}
         }
         if self.eat("(") {
@@ -336,6 +355,7 @@ impl Parser<'_> {
             let (func, want) = match name.as_str() {
                 "fixed" => (Func::Fixed, 2),
                 "round" => (Func::Round, 1),
+                "json" => (Func::Json, 1),
                 _ => {
                     let site = self.sites.replace(self.sites.get().wrapping_add(1));
                     return Ok(Expr::App { name, site, args });
@@ -357,6 +377,64 @@ impl Parser<'_> {
         }
         // Nowhere, until the expression is bound.
         Ok(Expr::Name(Name::local(name, 0), field))
+    }
+
+    /// An object or a list, which are next.
+    fn nested(&mut self) -> Result<Expr, ParseError> {
+        if self.depth == DEEPEST {
+            return Err(self.error(format!("objects and lists are nested more than {DEEPEST} levels deep")));
+        }
+        self.depth += 1;
+        let made = if self.eat("{") { self.object() } else { self.list() };
+        self.depth -= 1;
+        made
+    }
+
+    /// An object's fields, after its `{`. JSON is one too, with its names in quotes.
+    fn object(&mut self) -> Result<Expr, ParseError> {
+        let mut fields: Vec<(String, Expr)> = Vec::new();
+        while !self.eat("}") {
+            if !fields.is_empty() && !self.eat(",") {
+                return Err(self.error("`,` or `}` in the object".into()));
+            }
+            // A comma may be last.
+            if self.eat("}") {
+                break;
+            }
+            self.space();
+            let name = if self.src[self.pos..].starts_with(['\'', '"']) {
+                match self.primary()? {
+                    Expr::Lit(Value::Str(s)) => s.to_string(),
+                    _ => unreachable!("it starts with a quote"),
+                }
+            } else {
+                self.name()?
+            };
+            if !self.eat(":") {
+                return Err(self.error(format!("`:` and a value after `{name}` in the object")));
+            }
+            if fields.iter().any(|(n, _)| *n == name) {
+                return Err(self.error(format!("`{name}` is twice in the object")));
+            }
+            fields.push((name, self.ternary()?));
+        }
+        Ok(Expr::Object(fields))
+    }
+
+    /// A list's items, after its `[`.
+    fn list(&mut self) -> Result<Expr, ParseError> {
+        self.eat("[");
+        let mut items = Vec::new();
+        while !self.eat("]") {
+            if !items.is_empty() && !self.eat(",") {
+                return Err(self.error("`,` or `]` in the list".into()));
+            }
+            if self.eat("]") {
+                break;
+            }
+            items.push(self.ternary()?);
+        }
+        Ok(Expr::List(items))
     }
 
     fn translation(&mut self, has_attribute: bool) -> Result<Expr, ParseError> {
@@ -429,7 +507,7 @@ fn visit_read<'a>(
     f(e, default, required_field);
     let mut visit = |e| walk_defaults(e, f);
     match e {
-        Expr::Lit(_) | Expr::Name(..) => {}
+        Expr::Lit(_) | Expr::Name(..) | Expr::Null => {}
         Expr::Not(a) | Expr::Neg(a) => visit(a),
         Expr::Fallback(a, b, text) => {
             visit_read(a, Some(text), false, f);
@@ -465,6 +543,8 @@ fn visit_read<'a>(
             }
             args.iter().for_each(|(_, a)| visit(a));
         }
+        Expr::Object(fields) => fields.iter().for_each(|(_, a)| visit(a)),
+        Expr::List(items) => items.iter().for_each(visit),
     }
 }
 
@@ -500,6 +580,10 @@ pub(crate) fn argument(e: &Expr, names: &dyn Names) -> Data {
             Data::Null => argument(b, names),
             given => given,
         },
+        Expr::Object(fields) => Data::map(fields.iter().map(|(n, e)| (n.as_str(), argument(e, names)))),
+        Expr::List(items) => Data::List(items.iter().map(|e| argument(e, names)).collect()),
+        Expr::Null => Data::Null,
+        Expr::If(c, y, n) => argument(if eval(c, names).truthy() { y } else { n }, names),
         e => eval(e, names).into(),
     }
 }
@@ -511,6 +595,7 @@ fn present(e: &Expr, names: &dyn Names) -> Option<Value> {
         Expr::Name(n, f) => names.value(n, f.as_deref()),
         Expr::Choice(choices) => present(selected(choices, names), names),
         Expr::Fallback(a, b, _) => present(a, names).or_else(|| present(b, names)),
+        Expr::Null => None,
         _ => Some(eval(e, names)),
     }
 }
@@ -590,5 +675,7 @@ pub(crate) fn eval(e: &Expr, names: &dyn Names) -> Value {
             Value::Str(format!("{:.*}", digits, ev(&args[0]).num()).into())
         }
         Expr::Call(Func::Round, args) => Value::Num(ev(&args[0]).num().round()),
+        Expr::Call(Func::Json, args) => Value::Str(argument(&args[0], names).to_json().into()),
+        Expr::Object(_) | Expr::List(_) | Expr::Null => argument(e, names).shown(),
     }
 }

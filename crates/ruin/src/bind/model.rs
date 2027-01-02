@@ -263,13 +263,16 @@ impl Record for bool {
 ///   own when the list is sorted or something is put in or taken out before it: it moves, with its focus, its scrolling
 ///   and what's typed in it. Without one, copies are matched with records by their place.
 ///
-/// Expressions read names and their fields (`score`, `item.name`), numbers, strings in quotes, `true` and
-/// `false`; they have `!` and `-`, `*`, `/`, `%`, `+` (which joins text), `-`, comparisons, `&&`, `||`,
+/// Expressions read names and their fields (`score`, `item.name`), numbers, strings in quotes, `true`,
+/// `false` and `null`, objects and lists (`{speed: 3, tags: ['a', 'b']}`); they have `!` and `-`, `*`, `/`, `%`, `+` (which joins text), `-`, comparisons, `&&`, `||`,
 /// `name ?? 'default'` for absent or null values, `a ? b : c` and parentheses, and the functions `t(key, name: value, ...)` (a translation),
-/// `t_attr(key, attribute, name: value, ...)` (a message attribute), `fixed(x, digits)` and `round(x)`. The app adds
+/// `t_attr(key, attribute, name: value, ...)` (a message attribute), `fixed(x, digits)`, `round(x)` and `json(x)`, which writes
+/// `x` as JSON. The app adds
 /// functions of its own, `money(gold)`, with [`Model::function`].
 /// Translation arguments are named and typed; quoted names can include hyphens. Duplicate names and
 /// positional message arguments are errors. Formatted translations are opaque text. A list's name alone is how many records it has.
+///
+/// Nothing between `{raw}` and `{/raw}` is an expression: `{raw}fn main() { run(); }{/raw}`. Both are in the same text.
 ///
 /// Each binding is an ordinary [`Bindings`] binding: it runs when a value it read changes, and the document's
 /// setters skip what's unchanged, so a frame where nothing changed costs nothing. A list's copies are made and
@@ -676,7 +679,7 @@ impl Model {
         !name.is_empty()
             && !name.starts_with(|c: char| c.is_ascii_digit())
             && name.chars().all(|c| c.is_alphanumeric() || c == '_')
-            && !matches!(name, "true" | "false")
+            && !matches!(name, "true" | "false" | "null")
     }
 
     /// Names `var` `name`. A control bound to it with just its name (`value="{name}"`) writes it when the type

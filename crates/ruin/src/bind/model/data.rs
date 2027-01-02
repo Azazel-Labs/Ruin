@@ -34,6 +34,43 @@ impl Data {
         Data::Map(fields.into_iter().map(|(n, v)| (n.into(), v)).collect())
     }
 
+    /// It as JSON: what `json(...)` in markup gives. A number JSON has no way to write is `null`.
+    pub(super) fn to_json(&self) -> String {
+        fn write(d: &Data, out: &mut String) {
+            match d {
+                Data::List(l) => {
+                    out.push('[');
+                    for (i, d) in l.iter().enumerate() {
+                        if i > 0 {
+                            out.push(',');
+                        }
+                        write(d, out);
+                    }
+                    out.push(']');
+                }
+                Data::Map(m) => {
+                    out.push('{');
+                    for (i, (name, d)) in m.iter().enumerate() {
+                        if i > 0 {
+                            out.push(',');
+                        }
+                        out.push_str(&crate::dom::json::string(name));
+                        out.push(':');
+                        write(d, out);
+                    }
+                    out.push('}');
+                }
+                Data::Str(s) => out.push_str(&crate::dom::json::string(s)),
+                Data::Num(n) if n.is_finite() => out.push_str(&n.to_string()),
+                Data::Bool(b) => out.push_str(&b.to_string()),
+                Data::Num(_) | Data::Null => out.push_str("null"),
+            }
+        }
+        let mut out = String::new();
+        write(self, &mut out);
+        out
+    }
+
     /// Field `name` of a record that has it.
     pub fn get(&self, name: &str) -> Option<&Data> {
         match self {

@@ -847,6 +847,8 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 
 On a [bound page](binding.md), `{expr}` supplies text and attribute values. `{if …}` chooses siblings and
 `{for …}` repeats them. `class:`, `style:` and `on:` bind individual classes, CSS properties and events.
+Nothing between `{raw}` and `{/raw}` in one text is read for braces. An expression can be an object, a list or `null`, up to 64
+deep, for functions and components to take whole, and `json(...)` writes any value as JSON.
 An expression can supply an inline default with `title ?? 'Adventurer'`. Only absence or null evaluates
 the fallback. Even one direct read without a fallback makes an input required. Attribute names are lowercase in
 the tree, as HTML's are, and a template's `showHealth` is the attribute `showHealth`, `showhealth` there.
