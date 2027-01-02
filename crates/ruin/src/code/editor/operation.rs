@@ -436,7 +436,7 @@ impl Editor {
         self.stop();
         self.replace_all(edits, Some(after));
         self.stop();
-        self.check_closed();
+        self.settle();
     }
 
     /// Changes the text, and follows with everything that has a place in it.
@@ -490,6 +490,8 @@ impl Editor {
         }
         self.colors.edited(&done);
         self.finder.edited(&done, &undo);
+        self.folds
+            .edited(&self.text, self.tabs.width, &self.rules.folding, &done, &undo);
         self.text_changed();
         Change { done, undo }
     }
@@ -584,6 +586,9 @@ impl Editor {
             colors,
             closed,
             finder,
+            folds,
+            rules,
+            tabs,
             version,
             whole,
             ..
@@ -593,6 +598,7 @@ impl Editor {
             follow_all(closed, Vec::new(), edits, &back);
             colors.edited(edits);
             finder.edited(edits, &back);
+            folds.edited(text, tabs.width, &rules.folding, edits, &back);
             *version += 1;
             whole.take();
         };
@@ -614,7 +620,7 @@ impl Editor {
             self.doing = Doing::Other;
             self.put_cursors(cursors.into_iter().map(Cursor::new).collect());
             self.finder.moved(self.cursors[0].caret);
-            self.check_closed();
+            self.settle();
         }
         went
     }

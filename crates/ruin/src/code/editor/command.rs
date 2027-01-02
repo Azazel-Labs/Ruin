@@ -3,6 +3,7 @@
 use super::Editor;
 use super::comments::Commenting;
 use super::cursor::{Cursor, SelectBy};
+use super::folds::Seen;
 use super::matches::Way;
 use super::motion::{self, Columns};
 use super::text::{Place, Selection};
@@ -177,6 +178,38 @@ commands! {
     BlockComment "editor.action.blockComment",
     /// Takes away the pair of brackets that the cursor is at or in, and leaves what's between them.
     RemoveBrackets "editor.action.removeBrackets",
+    /// Folds the innermost lines at the cursor that aren't yet.
+    Fold "editor.fold",
+    Unfold "editor.unfold",
+    ToggleFold "editor.toggleFold",
+    /// Folds the lines at the cursor, and those in there that can be folded too.
+    FoldRecursively "editor.foldRecursively",
+    UnfoldRecursively "editor.unfoldRecursively",
+    ToggleFoldRecursively "editor.toggleFoldRecursively",
+    FoldAll "editor.foldAll",
+    UnfoldAll "editor.unfoldAll",
+    /// Folds all but what the cursor is in and what's in there.
+    FoldAllExcept "editor.foldAllExcept",
+    UnfoldAllExcept "editor.unfoldAllExcept",
+    /// Folds what's this deep in others and doesn't have the cursor in it.
+    FoldLevel1 "editor.foldLevel1",
+    FoldLevel2 "editor.foldLevel2",
+    FoldLevel3 "editor.foldLevel3",
+    FoldLevel4 "editor.foldLevel4",
+    FoldLevel5 "editor.foldLevel5",
+    FoldLevel6 "editor.foldLevel6",
+    FoldLevel7 "editor.foldLevel7",
+    FoldAllBlockComments "editor.foldAllBlockComments",
+    /// Folds what the language's own marks are around, such as `#region`.
+    FoldAllMarkerRegions "editor.foldAllMarkerRegions",
+    UnfoldAllMarkerRegions "editor.unfoldAllMarkerRegions",
+    /// Folds the lines that are selected, whatever they are.
+    CreateFoldingRangeFromSelection "editor.createFoldingRangeFromSelection",
+    /// Forgets those that were made of a selection.
+    RemoveManualFoldingRanges "editor.removeManualFoldingRanges",
+    GotoParentFold "editor.gotoParentFold",
+    GotoPreviousFold "editor.gotoPreviousFold",
+    GotoNextFold "editor.gotoNextFold",
 }
 
 impl Command {
@@ -265,9 +298,9 @@ impl Editor {
             ) {
                 self.moved_from(&before);
             }
-        } else if !self.select_found(command) {
+        } else if !self.select_found(command) && !self.fold(command) {
             self.change(command);
-            self.check_closed();
+            self.settle();
         }
     }
 
@@ -284,9 +317,9 @@ impl Editor {
         let page = self.page as isize;
         match command {
             C::CursorLeft => self.go_sideways(false),
-            C::CursorLeftSelect => self.go(true, motion::left),
+            C::CursorLeftSelect => self.go_in_sight(true, motion::left),
             C::CursorRight => self.go_sideways(true),
-            C::CursorRightSelect => self.go(true, motion::right),
+            C::CursorRightSelect => self.go_in_sight(true, motion::right),
             C::CursorUp => self.go_vertically(false, -1),
             C::CursorUpSelect => self.go_vertically(true, -1),
             C::CursorDown => self.go_vertically(false, 1),
@@ -295,9 +328,13 @@ impl Editor {
             C::CursorPageUpSelect => self.go_vertically(true, -page),
             C::CursorPageDown => self.go_vertically(false, page),
             C::CursorPageDownSelect => self.go_vertically(true, page),
-            C::CursorHome | C::CursorHomeSelect => self.go(command == C::CursorHomeSelect, motion::home),
-            C::CursorEnd | C::CursorLineEnd => self.go(false, |text, from| text.end_of(from.line)),
-            C::CursorEndSelect | C::CursorLineEndSelect => self.go(true, |text, from| text.end_of(from.line)),
+            C::CursorHome | C::CursorHomeSelect => self.go_in_sight(command == C::CursorHomeSelect, motion::home),
+            C::CursorEnd | C::CursorEndSelect => {
+                self.go_in_sight(command == C::CursorEndSelect, |seen, from| seen.text.end_of(from.line));
+            }
+            C::CursorLineEnd | C::CursorLineEndSelect => {
+                self.go(command == C::CursorLineEndSelect, |text, from| text.end_of(from.line));
+            }
             C::CursorLineStart | C::CursorLineStartSelect => {
                 self.go(command == C::CursorLineStartSelect, |_, from| Place::new(from.line, 0));
             }
@@ -456,6 +493,14 @@ impl Editor {
         self.move_cursors(gone);
     }
 
+    /// The same for what goes by the lines in sight.
+    fn go_in_sight(&mut self, selecting: bool, to: impl Fn(Seen<'_>, Place) -> Place) {
+        let seen = self.folds.seen(&self.text);
+        let gone = self.cursors.iter().map(|c| c.in_sight(seen));
+        let gone = gone.map(|c| c.moved(selecting, to(seen, c.caret), 0)).collect();
+        self.move_cursors(gone);
+    }
+
     fn go_by_word(&mut self, command: Command, to: impl Fn(&super::Text, Place) -> Place) {
         if command.name().ends_with("Select") {
             // What was selected by words or lines grows from its start now.
@@ -472,11 +517,13 @@ impl Editor {
 
     /// Moves by a character or, when something is selected, to that side of it.
     fn go_sideways(&mut self, right: bool) {
+        let seen = self.folds.seen(&self.text);
         let gone = self.cursors.iter().map(|cursor| {
+            let cursor = cursor.in_sight(seen);
             let selection = cursor.selection();
             let to = match right {
-                _ if selection.is_empty() && right => motion::right(&self.text, cursor.caret),
-                _ if selection.is_empty() => motion::left(&self.text, cursor.caret),
+                _ if selection.is_empty() && right => motion::right(seen, cursor.caret),
+                _ if selection.is_empty() => motion::left(seen, cursor.caret),
                 true => selection.end(),
                 false => selection.start(),
             };
@@ -487,18 +534,20 @@ impl Editor {
     }
 
     fn go_vertically(&mut self, selecting: bool, lines: isize) {
-        let (text, tab) = (&self.text, self.tabs.width);
+        let (seen, tab) = (self.folds.seen(&self.text), self.tabs.width);
         let gone = self
             .cursors
             .iter()
-            .map(|c| motion::up_or_down(text, tab, c, selecting, lines))
+            .map(|c| motion::up_or_down(seen, tab, &c.in_sight(seen), selecting, lines))
             .collect();
         self.move_cursors(gone);
     }
 
     /// Adds a copy of each cursor, as many lines down.
     fn copy_cursors(&mut self, lines: isize) {
-        let copied = |c: &Cursor| [c.clone(), motion::copied(&self.text, self.tabs.width, c, lines)];
+        // By every line, and what's folded there opens.
+        let all = Seen::all(&self.text);
+        let copied = |c: &Cursor| [c.clone(), motion::copied(all, self.tabs.width, c, lines)];
         let all = self.cursors.iter().flat_map(copied).collect();
         self.move_cursors(all);
     }
@@ -538,20 +587,25 @@ impl Editor {
 
     /// Changes the box that's selected, given the widest of its lines.
     fn grow_columns(&mut self, grow: impl FnOnce(&mut Columns, usize)) {
-        let (text, tab) = (&self.text, self.tabs.width);
-        let mut columns = self.columns.unwrap_or_else(|| Columns::of(text, tab, &self.cursors[0]));
-        let widest = columns.widest(text, tab);
+        let (seen, tab) = (self.folds.seen(&self.text), self.tabs.width);
+        let cursor = || self.cursors[0].in_sight(seen);
+        let mut columns = self.columns.unwrap_or_else(|| Columns::of(seen, tab, &cursor()));
+        let widest = columns.widest(seen, tab);
         grow(&mut columns, widest);
         self.select_columns(columns);
     }
 
     fn grow_columns_by_lines(&mut self, lines: isize) {
-        let last = self.text.line_count() - 1;
-        self.grow_columns(|columns, _| columns.line = columns.line.saturating_add_signed(lines).min(last));
+        let (seen, tab) = (self.folds.seen(&self.text), self.tabs.width);
+        let cursor = || self.cursors[0].in_sight(seen);
+        let mut columns = self.columns.unwrap_or_else(|| Columns::of(seen, tab, &cursor()));
+        let row = seen.row(columns.line).saturating_add_signed(lines);
+        columns.line = seen.line_at(row.min(seen.rows() - 1));
+        self.select_columns(columns);
     }
 
     fn select_columns(&mut self, columns: Columns) {
-        self.move_cursors(columns.cursors(&self.text, self.tabs.width));
+        self.move_cursors(columns.cursors(self.folds.seen(&self.text), self.tabs.width));
         self.columns = Some(columns);
     }
 
@@ -573,7 +627,10 @@ impl Editor {
                     to: 0,
                 },
                 Some(columns) => columns,
-                None => Columns::of(&self.text, self.tabs.width, &self.cursors[0]),
+                None => {
+                    let seen = self.folds.seen(&self.text);
+                    Columns::of(seen, self.tabs.width, &self.cursors[0].in_sight(seen))
+                }
             };
             return self.select_columns(Columns {
                 line: place.line,
@@ -619,7 +676,7 @@ impl Editor {
         match by {
             SelectBy::Character => cursor.moved(grows, place, 0),
             SelectBy::Word => words::select(&self.text, cursor, grows, place),
-            SelectBy::Line => motion::whole_line(&self.text, cursor, grows, place),
+            SelectBy::Line => motion::whole_line(self.folds.seen(&self.text), cursor, grows, place),
         }
     }
 }

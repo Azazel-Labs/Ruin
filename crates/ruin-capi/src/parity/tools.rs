@@ -509,8 +509,8 @@ fn texts() -> Vec<Row> {
         },
         Row {
             name: "Code editor",
-            about: "VS Code's keys, grammars and themes, several cursors and undo; optional (`code-editor`)",
-            next: "find, folding, suggestions",
+            about: "VS Code's keys, grammars and themes, several cursors, undo, find and folding; optional (`code-editor`)",
+            next: "suggestions",
             parts: vec![Part {
                 what: "code editor",
                 im: has(&["code_editor"], |ui, v| {

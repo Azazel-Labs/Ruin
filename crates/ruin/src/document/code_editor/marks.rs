@@ -23,6 +23,9 @@ pub(super) struct Marks {
     found: Vec<NodeId>,
     at: Vec<NodeId>,
     brackets: Vec<NodeId>,
+    folded: Vec<NodeId>,
+    /// What says after a folded line that there's more.
+    pub(super) more: Vec<NodeId>,
     pairs: Pairs,
 }
 
@@ -76,8 +79,8 @@ struct Mark {
 /// What was found in the lines in view.
 #[derive(Default)]
 struct Found {
-    /// The lines that are looked in, when that isn't all of them.
-    within: Vec<usize>,
+    /// How far down the lines are that are looked in, when that isn't all of them.
+    within: Vec<f32>,
     matches: Vec<Range<Place>>,
     /// The one of `matches` that the find box went to.
     at: Option<usize>,
@@ -97,7 +100,8 @@ impl Found {
         }
         let parts = editor.find_within();
         let has = |line: &usize| parts.iter().any(|p| p.start.line <= *line && *line <= p.end.line);
-        let within = (first..=last).filter(has).collect();
+        let within = view.rows.iter().filter(|row| has(&row.line));
+        let within = within.map(|row| row.down(view.height)).collect();
         let at = if editor.is_at_match() {
             editor.current_match()
         } else {
@@ -144,10 +148,10 @@ impl Document {
             let mut lines: Vec<usize> = selections.iter().map(|s| s.caret.line).collect();
             lines.sort_unstable();
             lines.dedup();
-            let shown = view.rows.iter().map(|r| r.line);
-            current.extend(shown.filter(|l| lines.binary_search(l).is_ok()).map(|line| Mark {
+            let shown = view.rows.iter().filter(|r| lines.binary_search(&r.line).is_ok());
+            current.extend(shown.map(|row| Mark {
                 x: 0.0,
-                y: line as f32 * view.height,
+                y: row.down(view.height),
                 style: None,
             }));
         }
@@ -157,6 +161,7 @@ impl Document {
         let Some((frame, _)) = &self.current else { return false };
         let (mut selected, mut carets, mut composing) = (Vec::new(), Vec::new(), Vec::new());
         let (mut matches, mut at) = (Vec::new(), Vec::new());
+        let (mut folded, mut more) = (Vec::new(), Vec::new());
         let composed = view.editor.composing();
         // Half of a letter shows that a selection goes on to the next line.
         let half = frame
@@ -164,19 +169,25 @@ impl Document {
             .get(view.boxes.text)
             .map_or(4.0, |s| (s.font_size * 0.3).round());
         for row in &view.rows {
-            let y = row.line as f32 * view.height;
+            let y = row.down(view.height);
+            let closed = row.fold == Some(true);
             let here = |s: &&Selection| s.start().line <= row.line && row.line <= s.end().line;
             let mut cursors = selections.iter().filter(here).peekable();
             let before = found.matches.partition_point(|m| m.end.line < row.line);
             let mut found_here = (found.matches.iter().enumerate().skip(before))
                 .take_while(|(_, m)| m.start.line <= row.line)
                 .peekable();
-            if cursors.peek().is_none() && found_here.peek().is_none() {
+            if !closed && cursors.peek().is_none() && found_here.peek().is_none() {
                 continue;
             }
             let Some(text) = Rows::of(frame, row.node) else {
                 continue;
             };
+            if closed {
+                let [_, x] = text.extent(0);
+                folded.push(Mark { x: 0.0, y, style: None });
+                more.push(Mark { x, y, style: None });
+            }
             for range in composed.iter().filter(|r| r.start.line == row.line) {
                 for [left, right] in letters::joined(text.pieces(0, range.start.at..range.end.at)) {
                     composing.push(Mark {
@@ -218,12 +229,12 @@ impl Document {
                 && let Some((x, style)) = Rows::of(frame, row.node).and_then(|text| mark_on(&text, line, range, half))
             {
                 let style = Some(style);
-                let y = line as f32 * view.height;
+                let y = row.down(view.height);
                 brackets.push(Mark { x, y, style });
             }
         }
-        let within = (found.within.iter().map(|&line| line as f32 * view.height))
-            .map(|y| Mark { x: 0.0, y, style: None })
+        let within = (found.within.iter())
+            .map(|&y| Mark { x: 0.0, y, style: None })
             .collect::<Vec<_>>();
         let mut changed = false;
         let Boxes {
@@ -234,12 +245,14 @@ impl Document {
             ..
         } = view.boxes;
         changed |= self.place_code_marks(&mut view.marks.current, under, "ruin-code-current", &current);
+        changed |= self.place_code_marks(&mut view.marks.folded, under, "ruin-code-folded", &folded);
         changed |= self.place_code_marks(&mut view.marks.selected, under, "ruin-code-selected", &selected);
         changed |= self.place_code_marks(&mut view.marks.within, under, "ruin-code-within", &within);
         changed |= self.place_code_marks(&mut view.marks.found, under, "ruin-code-found", &matches);
         changed |= self.place_code_marks(&mut view.marks.at, under, "ruin-code-at", &at);
         changed |= self.place_code_marks(&mut view.marks.brackets, under, "ruin-code-bracket", &brackets);
         changed |= self.place_code_marks(&mut view.marks.composing, over, "ruin-code-composing", &composing);
+        changed |= self.place_code_marks(&mut view.marks.more, over, "ruin-code-more", &more);
         if self.place_code_marks(&mut view.marks.carets, over, "ruin-code-caret", &carets) {
             changed = true;
             // One that moved is seen at once.
@@ -268,7 +281,7 @@ impl Document {
         }
         let Some((frame, _)) = &self.current else { return false };
         let (mut x, mut y) = self.media.scroll_offset(view.boxes.scroll);
-        let line = caret.line as f32 * view.height;
+        let line = view.editor.row(caret.line) as f32 * view.height;
         y = match how {
             Reveal::Middle if line < y || line + view.height > y + tall => {
                 (line - ((tall - view.height) / 2.0).round()).max(0.0)

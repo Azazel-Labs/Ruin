@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use std::ops::Range;
 
 use ruin::code::json::Json;
-use ruin::code::{Command, Copied, Editor, Extensions, Find, Place, Press, SelectBy, Selection, Tabs, Text};
+use ruin::code::{Command, Copied, Editor, Extensions, Find, Fold, Place, Press, SelectBy, Selection, Tabs, Text};
 
 /// Where VS Code leaves a cursor where it was, or puts it a line off, when the command did something above it for another
 /// cursor. Ruin's go with their text, so the cursors aren't compared, and the recording ends there.
@@ -196,8 +196,19 @@ fn brackets(editor: &mut Editor) -> Vec<[usize; 4]> {
     let at = editor.selections()[0].caret;
     let pair = editor.brackets_at(at, usize::MAX).unwrap();
     let text = editor.text();
-    let of = |r: std::ops::Range<Place>| [r.start.line, column(text, r.start), r.end.line, column(text, r.end)];
+    let of = |r: Range<Place>| [r.start.line, column(text, r.start), r.end.line, column(text, r.end)];
     pair.into_iter().flat_map(|p| [of(p.open), of(p.close)]).collect()
+}
+
+/// What can be folded, and whether it is.
+fn folds(editor: &Editor) -> Vec<[usize; 3]> {
+    let of = |fold: Fold| [fold.first, fold.last, usize::from(fold.closed)];
+    editor.folds().map(of).collect()
+}
+
+fn recorded_folds(json: &Json) -> Vec<[usize; 3]> {
+    let three = |s: &Json| std::array::from_fn(|i| number(&s.list()[i]));
+    json.list().iter().map(three).collect()
 }
 
 fn open(extensions: &Extensions, case: &Json) -> Editor {
@@ -251,11 +262,14 @@ fn does_what_monaco_does() {
             let finds = find.as_ref().map(|_| found(&mut editor));
             let marked = recorded.get(5).map(listed);
             let marks = marked.as_ref().map(|_| brackets(&mut editor));
+            let folded = recorded.get(6).filter(|json| **json != Json::Null).map(recorded_folds);
+            let lines = folded.as_ref().map(|_| folds(&editor));
             let same = done.is_ok()
                 && whole(&editor) == expected
                 && selections(&editor) == wanted
                 && finds == find
-                && marks == marked;
+                && marks == marked
+                && lines == folded;
             let left_behind = from.len() > 1
                 && LEFT_BEHIND.contains(&if op == "run" { recorded[1].text().unwrap() } else { op })
                 && done.is_ok()
@@ -291,6 +305,9 @@ fn does_what_monaco_does() {
                 }
                 if marks != marked {
                     _ = writeln!(all, "  monaco marks {marked:?}\n  ruin   marks {marks:?}");
+                }
+                if lines != folded {
+                    _ = writeln!(all, "  monaco folds {folded:?}\n  ruin   folds {lines:?}");
                 }
                 let kind = if op == "run" { name } else { op.to_owned() };
                 problems.entry(kind).or_default().push(all);

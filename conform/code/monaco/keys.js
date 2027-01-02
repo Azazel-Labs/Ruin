@@ -48,6 +48,10 @@ const FOUND = ["foo", "FOO", "o", "x", " ", "bar(", "case", "é", "日", "foo\nf
 const PATTERNS = ["o+", "\\w+", "^", "$", "^\\s*", "(\\w)(\\w*)", "a|$", "\\n", "foo\\n", "[", "(?<=o)", "\\bx\\b", ".", "[a-c]", "(x)|(a)", "\\W", "\\s+$",
   "(?:)", "o\\n?", "[^a]", "\\/\\*.*"];
 const REPLACEMENTS = ["", "x", "bar", "Foo-Bar", "$1", "\\u$1", "$&$&", "\\U$1", "\\t$2-$0", "$$", "\\L$&\\n", "foo_bar"];
+const FOLDS = [...["fold", "unfold", "toggleFold"].flatMap((id) => [id, id, id, `${id}Recursively`]), "foldAll", "foldAll", "unfoldAll",
+  "foldAllExcept", "unfoldAllExcept", "foldLevel1", "foldLevel2", "foldLevel3", "foldAllBlockComments", "foldAllMarkerRegions",
+  "unfoldAllMarkerRegions", "createFoldingRangeFromSelection", "createFoldingRangeFromSelection", "removeManualFoldingRanges",
+  "gotoParentFold", "gotoPreviousFold", "gotoNextFold"].map((id) => `editor.${id}`);
 // Ruin makes an undo stop where these select, as with every other way to. VS Code doesn't, so one is made for it here.
 const NO_STOP = /FindMatch$|selectHighlights|addCursorsTo|AtEndOfEachLine/;
 
@@ -60,6 +64,7 @@ const configured = (all) => {
     ...all,
     autoClosingPairs: all.autoClosingPairs?.map(pair),
     surroundingPairs: all.surroundingPairs?.map(pair),
+    folding: all.folding && { ...all.folding, markers: all.folding.markers && { start: new RegExp(all.folding.markers.start), end: new RegExp(all.folding.markers.end) } },
     indentationRules: all.indentationRules && made(all.indentationRules),
     onEnterRules: all.onEnterRules?.map(({ action, ...rest }) => ({ ...made(rest), action: { ...action, indentAction: INDENT[action.indent] } })),
   };
@@ -92,8 +97,11 @@ function state(inside) {
   return { inside, clone: () => state(inside), equals: (other) => other.inside === inside };
 }
 
-const textOf = () => Array.from({ length: 1 + below(9) }, () =>
-  pick(["", "", "  ", "    ", "\t"]) + Array.from({ length: below(6) }, () => pick(PIECES)).join("")).join("\n");
+const line = () => pick(["", "", "  ", "    ", "\t"]) + Array.from({ length: below(6) }, () => pick(PIECES)).join("");
+const textOf = () => Array.from({ length: 1 + below(9) }, line).join("\n");
+// One with more to fold.
+const foldedText = () => Array.from({ length: 4 + below(16) }, () =>
+  chance(0.15) ? "" : pick(["", "  ", "    ", "    ", "        ", "\t"]) + (chance(0.2) ? pick(["// #region a", "// #endregion"]) : line().trim())).join("\n");
 
 require.config({ paths: { vs: "/vs" } });
 require(["vs/editor/editor.main"], async () => {
@@ -135,6 +143,42 @@ require(["vs/editor/editor.main"], async () => {
     if (!later?.isScheduled()) return;
     later.cancel();
     finder._model.research(false);
+  };
+  // What can be folded is found a moment later too, and what a cursor is in is opened later still: both are now.
+  const folding = editor.getContribution("editor.contrib.folding");
+  const nextTurn = () => new Promise((r) => setTimeout(r));
+  let changed = false;
+  let moved = false;
+  const startFolding = async () => {
+    const model = folding.foldingModel;
+    folding.updateScheduler.dispose();
+    folding.cursorChangedScheduler.dispose();
+    folding.foldingModelPromise = Promise.resolve(model);
+    folding.updateScheduler = { trigger: () => ((changed = true), Promise.resolve(model)), cancel() {}, dispose() {} };
+    folding.cursorChangedScheduler = { schedule: () => (moved = true), cancel() {}, dispose() {} };
+    changed = true;
+    await settleFolds();
+  };
+  const settleFolds = async () => {
+    await nextTurn();
+    for (let i = 0; i < 5 && (changed || moved); i++) {
+      if (changed) {
+        changed = false;
+        const model = folding.foldingModel;
+        const ranges = await folding.getRangeProvider(model.textModel).compute({ isCancellationRequested: false, onCancellationRequested() {} });
+        const starts = editor.getSelections().map((s) => s.startLineNumber);
+        model.update(ranges, { startsInside: (first, last) => starts.some((line) => line >= first && line <= last) });
+      }
+      if (moved) {
+        moved = false;
+        folding.revealCursor();
+      }
+      await nextTurn();
+    }
+  };
+  const folded = () => {
+    const regions = folding.foldingModel.regions;
+    return Array.from({ length: regions.length }, (_, i) => [regions.getStartLineNumber(i) - 1, regions.getEndLineNumber(i) - 1, regions.isCollapsed(i) ? 1 : 0, regions.getSource(i)]);
   };
   const focus = async () => {
     editor.focus();
@@ -184,7 +228,9 @@ require(["vs/editor/editor.main"], async () => {
     return ["run", id];
   };
   const press = (model) => {
-    const to = anywhere(model);
+    let to = anywhere(model);
+    // Someone can only press a line that's in sight.
+    while (folds && folding.hiddenRangeModel.isHidden(to.lineNumber)) to = anywhere(model);
     return {
       line: to.lineNumber - 1, at: to.column - 1, column: to.column - 1 + (chance(0.3) ? below(8) : 0),
       by: pick(["Character", "Character", "Character", "Word", "Line"]), grows: chance(0.4), adds: chance(0.4), columns: chance(0.15),
@@ -193,7 +239,8 @@ require(["vs/editor/editor.main"], async () => {
   const pressed = (p) => {
     // As the view's controller does for a mouse (`dispatchMouse`).
     const position = { lineNumber: p.line + 1, column: p.at + 1 };
-    const run = (id, more) => trigger("mouse", id, { position, viewPosition: position, ...more });
+    const run = (id, more) => trigger("mouse", id, { position, viewPosition, ...more });
+    const viewPosition = editor._getViewModel().coordinatesConverter.convertModelPositionToViewPosition(new monaco.Position(p.line + 1, p.at + 1));
     if (p.columns) return run("columnSelect", { mouseColumn: p.column + 1, doColumnSelect: p.grows });
     if (p.by === "Line") {
       if (p.adds) return p.grows ? run("lastCursorLineSelectDrag") : run("createCursor", { wholeLine: true });
@@ -214,6 +261,14 @@ require(["vs/editor/editor.main"], async () => {
   };
   const step = async (model) => {
     if (finds && chance(0.5)) return finding(model);
+    if (folds && chance(0.4)) {
+      let id = pick(FOLDS);
+      // From the last one there is, it goes to the first line.
+      const { regions } = folding.foldingModel;
+      if (id === "editor.gotoNextFold" && regions.length && regions.getStartLineNumber(regions.length - 1) === editor.getSelection().startLineNumber) id = "editor.gotoPreviousFold";
+      trigger("keyboard", id, null);
+      return ["run", id];
+    }
     const kind = random();
     if (kind < 0.1) {
       const count = pick([1, 1, 2, 3]);
@@ -257,15 +312,22 @@ require(["vs/editor/editor.main"], async () => {
 
   const cases = [];
   let finds = false;
+  let folds = false;
   for (let i = 0; i < Number(options.get("cases")); i++) {
     const language = pick(["plain", "rich", "rich"]);
     const tabs = pick([{ tabSize: 4, indentSize: 4, insertSpaces: true }, { tabSize: 4, indentSize: 4, insertSpaces: false }, { tabSize: 2, indentSize: 2, insertSpaces: true }]);
-    const text = textOf();
+    folds = chance(0.4);
+    const text = folds ? foldedText() : textOf();
     const model = monaco.editor.createModel(text, language);
     // A line alone gets the line ends of the system that Chrome runs on.
     model.setEOL(monaco.editor.EndOfLineSequence.LF);
     model.updateOptions(tabs);
+    editor.updateOptions({ folding: folds });
     editor.setModel(model);
+    if (folds) {
+      model.updateOptions(tabs);
+      await startFolding();
+    }
     clipboard = null;
     // Some commands leave a step to undo though they changed nothing, and take away what could be done again. Ruin has
     // none for those, so what's pressed after one isn't to undo.
@@ -298,6 +360,7 @@ require(["vs/editor/editor.main"], async () => {
         const was = String(selections());
         [op, what] = await step(model);
         settled();
+        if (folds) await settleFolds();
         // Typing over a match that was gone to isn't undone along with what was typed before. Monaco does both at once.
         if (finds && (/MatchFindAction|selectAllMatches/.test(what) || ((FINDS.includes(what) || op === "typed") && String(selections()) !== was))) editor.pushUndoStop();
         if (finds && (!editor.hasTextFocus() || /^actions|start/.test(what))) {
@@ -309,7 +372,7 @@ require(["vs/editor/editor.main"], async () => {
       }
       if (broken) break;
       const now = model.getValue();
-      steps.push([op, what, selections(), now === before ? null : now, finds ? found() : null, brackets(model)]);
+      steps.push([op, what, selections(), now === before ? null : now, finds ? found() : null, brackets(model), folds ? folded() : null]);
       before = now;
       if (now.length > 4000) break;
     }

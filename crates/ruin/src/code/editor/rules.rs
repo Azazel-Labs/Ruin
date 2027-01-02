@@ -92,6 +92,61 @@ pub(super) struct Comments {
     pub(super) block: Option<(String, String)>,
 }
 
+/// A mark that a language has for where lines to fold begin, such as `#region`, or end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Mark {
+    Start,
+    End,
+}
+
+#[derive(Debug)]
+struct Marks {
+    either: Pattern,
+    start: Pattern,
+    end: Pattern,
+}
+
+/// What folds in a language besides what's indented.
+#[derive(Debug, Default)]
+pub(super) struct Folding {
+    /// Blank lines after a block aren't in it, as where the indentation alone says where one ends.
+    pub(super) off_side: bool,
+    marks: Option<Marks>,
+}
+
+impl Folding {
+    fn read(json: &Json, pattern: &mut impl FnMut(Option<&Json>) -> Option<Pattern>) -> Folding {
+        let marks = json.get("markers").and_then(|marks| {
+            let (start, end) = (marks.get("start")?, marks.get("end")?);
+            let either = format!("(?:{})|(?:{})", Pattern::text_of(start)?, Pattern::text_of(end)?);
+            Some(Marks {
+                either: pattern(Some(&Json::Text(either)))?,
+                start: pattern(Some(start))?,
+                end: pattern(Some(end))?,
+            })
+        });
+        Folding {
+            off_side: json.get("offSide") == Some(&Json::Bool(true)),
+            marks,
+        }
+    }
+
+    /// The mark on a line: of two, the first.
+    pub(super) fn mark(&self, line: &str) -> Option<Mark> {
+        let marks = self.marks.as_ref().filter(|marks| marks.either.is_in(line))?;
+        Some(match (marks.start.place_in(line), marks.end.place_in(line)) {
+            (Some(start), Some(end)) if end < start => Mark::End,
+            (Some(_), _) => Mark::Start,
+            _ => Mark::End,
+        })
+    }
+
+    /// Whether a line has a mark that begins some.
+    pub(super) fn is_start(&self, line: &str) -> bool {
+        self.marks.as_ref().is_some_and(|marks| marks.start.is_in(line))
+    }
+}
+
 /// What a language's files say about typing in it.
 #[derive(Debug, Default)]
 pub(in crate::code) struct Rules {
@@ -105,6 +160,7 @@ pub(in crate::code) struct Rules {
     close_before: Option<String>,
     on_enter: Vec<OnEnter>,
     pub(super) indentation: Option<Indentation>,
+    pub(super) folding: Folding,
     /// Whether the files say anything that Enter goes by.
     pub(super) has_enter: bool,
 }
@@ -153,7 +209,9 @@ impl Rules {
             next: pattern(rules.get("indentNextLinePattern")),
             ignored: pattern(rules.get("unIndentedLinePattern")),
         });
+        let folding = listed("folding").map(|folding| Folding::read(folding, &mut pattern));
         let rules = Rules {
+            folding: folding.unwrap_or_default(),
             comments: comments(json.get("comments")),
             matched: Brackets::new(&[brackets.as_slice(), colored.as_slice()].concat()),
             has_enter: listed("brackets").is_some() || indentation.is_some() || listed("onEnterRules").is_some(),
@@ -320,10 +378,7 @@ impl std::fmt::Debug for Pattern {
 impl Pattern {
     /// Reads one, which is a text or `{"pattern": ..., "flags": ...}`.
     fn read(json: &Json) -> Result<Pattern, String> {
-        let text = json
-            .text()
-            .or_else(|| json.text_of("pattern"))
-            .ok_or("a pattern isn't a text")?;
+        let text = Pattern::text_of(json).ok_or("a pattern isn't a text")?;
         let any_case = json.text_of("flags").is_some_and(|flags| flags.contains('i'));
         match Regex::new(&as_oniguruma(text, any_case)) {
             Ok(pattern) => Ok(Pattern(pattern)),
@@ -331,8 +386,17 @@ impl Pattern {
         }
     }
 
+    fn text_of(json: &Json) -> Option<&str> {
+        json.text().or_else(|| json.text_of("pattern"))
+    }
+
     pub(super) fn is_in(&self, text: &str) -> bool {
         self.0.is_match(text)
+    }
+
+    /// Where in a text it first is.
+    fn place_in(&self, text: &str) -> Option<usize> {
+        self.0.find(text).map(|found| found.start())
     }
 }
 

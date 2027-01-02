@@ -1,7 +1,8 @@
 {
   "plain": {
     "comments": { "lineComment": "//", "blockComment": ["/*", "*/"] },
-    "brackets": [["{", "}"], ["[", "]"], ["(", ")"]]
+    "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
+    "folding": { "offSide": true }
   },
   "rich": {
     "comments": { "lineComment": "//", "blockComment": ["/*", "*/"] },
@@ -21,6 +22,7 @@
       "increaseIndentPattern": "^.*(\\{[^}]*|\\([^)]*|\\[[^\\]]*)$",
       "unIndentedLinePattern": "^(\\t|[ ])*[ ]\\*[^/]*\\*/\\s*$|^(\\t|[ ])*[ ]\\*/\\s*$|^(\\t|[ ])*\\*([ ]([^\\*]|\\*(?!/))*)?$"
     },
+    "folding": { "markers": { "start": "^\\s*//\\s*#region\\b", "end": "^\\s*//\\s*#endregion\\b" } },
     "onEnterRules": [
       { "beforeText": "^\\s*/\\*\\*(?!/)([^\\*]|\\*(?!/))*$", "afterText": "^\\s*\\*/$", "action": { "indent": "indentOutdent", "appendText": " * " } },
       { "beforeText": "^\\s*/\\*\\*(?!/)([^\\*]|\\*(?!/))*$", "action": { "indent": "none", "appendText": " * " } },

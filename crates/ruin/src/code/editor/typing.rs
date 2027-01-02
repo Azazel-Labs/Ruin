@@ -39,7 +39,7 @@ impl Editor {
                     || self.type_plainly(character);
             }
         }
-        self.check_closed();
+        self.settle();
     }
 
     /// What typing a character is, after what was done before it.

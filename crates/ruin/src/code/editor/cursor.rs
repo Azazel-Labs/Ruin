@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use super::folds::Seen;
 use super::text::{Place, Selection};
 
 /// What a selection grows by, which is what it was begun with.
@@ -43,6 +44,15 @@ impl Cursor {
     pub(super) fn selection(&self) -> Selection {
         let back = self.from.start != self.from.end && self.caret <= self.from.start;
         Selection::new(if back { self.from.end } else { self.from.start }, self.caret)
+    }
+
+    /// The cursor as the page shows it, where what's in a folded line is at the end of it.
+    pub(super) fn in_sight(&self, seen: Seen<'_>) -> Cursor {
+        Cursor {
+            from: seen.nearest(self.from.start)..seen.nearest(self.from.end),
+            caret: seen.nearest(self.caret),
+            ..self.clone()
+        }
     }
 
     /// The cursor somewhere else, with what's between selected or not.

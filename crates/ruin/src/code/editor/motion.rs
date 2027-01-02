@@ -3,6 +3,7 @@
 use ruin_css::grapheme;
 
 use super::cursor::{Cursor, SelectBy};
+use super::folds::Seen;
 use super::text::{Place, Selection, Text};
 
 /// How wide tabs are, and what the Tab key and indenting put in.
@@ -91,21 +92,22 @@ pub(super) fn indentation(line: &str) -> &str {
 }
 
 /// One character to the left, from a line's start to the end of the one above.
-pub(super) fn left(text: &Text, from: Place) -> Place {
+pub(super) fn left(seen: Seen<'_>, from: Place) -> Place {
     match from {
         Place { line: 0, at: 0 } => from,
-        Place { line, at: 0 } => text.end_of(line - 1),
-        Place { line, at } => Place::new(line, grapheme::prev(text.line(line), at)),
+        Place { line, at: 0 } => seen.nearest(seen.text.end_of(line - 1)),
+        Place { line, at } => Place::new(line, grapheme::prev(seen.text.line(line), at)),
     }
 }
 
 /// One character to the right, from a line's end to the start of the one below.
-pub(super) fn right(text: &Text, from: Place) -> Place {
-    let line = text.line(from.line);
+pub(super) fn right(seen: Seen<'_>, from: Place) -> Place {
+    let line = seen.text.line(from.line);
+    let row = seen.row(from.line);
     if from.at < line.len() {
         Place::new(from.line, grapheme::next(line, from.at))
-    } else if from.line + 1 < text.line_count() {
-        Place::new(from.line + 1, 0)
+    } else if row + 1 < seen.rows() {
+        Place::new(seen.line_at(row + 1), 0)
     } else {
         from
     }
@@ -120,21 +122,25 @@ pub(super) enum Edge {
 
 /// Up or down by lines, staying at the column as far as the lines are long enough. Gives how many columns were missing.
 pub(super) fn vertical(
-    text: &Text,
+    seen: Seen<'_>,
     tab: usize,
     (from, extra): (Place, isize),
     lines: isize,
     edge: Edge,
 ) -> (Place, isize) {
+    let text = seen.text;
     let wanted = column(text.line(from.line), from.at, tab).saturating_add_signed(extra);
-    let was_at_edge = from == if lines < 0 { Place::default() } else { text.end() };
-    let to = match from.line.checked_add_signed(lines) {
+    let was_at_edge = from == if lines < 0 { Place::default() } else { seen.end() };
+    let to = match seen.row(from.line).checked_add_signed(lines) {
         None if edge == Edge::Goes => Place::default(),
         None => Place::new(0, from.at.min(text.line(0).len())),
-        Some(line) if line < text.line_count() => Place::new(line, at_column(text.line(line), wanted, tab)),
-        Some(_) if edge == Edge::Goes => text.end(),
+        Some(row) if row < seen.rows() => {
+            let line = seen.line_at(row);
+            Place::new(line, at_column(text.line(line), wanted, tab))
+        }
+        Some(_) if edge == Edge::Goes => seen.end(),
         Some(_) => {
-            let end = text.end();
+            let end = seen.end();
             Place::new(end.line, from.at.min(end.at))
         }
     };
@@ -147,22 +153,22 @@ pub(super) fn vertical(
 }
 
 /// Up or down by lines, from what's selected when it's let go of.
-pub(super) fn up_or_down(text: &Text, tab: usize, cursor: &Cursor, selecting: bool, lines: isize) -> Cursor {
+pub(super) fn up_or_down(seen: Seen<'_>, tab: usize, cursor: &Cursor, selecting: bool, lines: isize) -> Cursor {
     let selection = cursor.selection();
     let from = match () {
         () if selecting || selection.is_empty() => cursor.caret,
         () if lines < 0 => selection.start(),
         () => selection.end(),
     };
-    let (to, extra) = vertical(text, tab, (from, cursor.extra), lines, Edge::Goes);
+    let (to, extra) = vertical(seen, tab, (from, cursor.extra), lines, Edge::Goes);
     cursor.moved(selecting, to, extra)
 }
 
 /// A cursor's copy, a line above or below it.
-pub(super) fn copied(text: &Text, tab: usize, cursor: &Cursor, lines: isize) -> Cursor {
+pub(super) fn copied(seen: Seen<'_>, tab: usize, cursor: &Cursor, lines: isize) -> Cursor {
     let anchor = cursor.selection().anchor;
-    let (from, from_extra) = vertical(text, tab, (anchor, cursor.from_extra), lines, Edge::Stays);
-    let (caret, extra) = vertical(text, tab, (cursor.caret, cursor.extra), lines, Edge::Stays);
+    let (from, from_extra) = vertical(seen, tab, (anchor, cursor.from_extra), lines, Edge::Stays);
+    let (caret, extra) = vertical(seen, tab, (cursor.caret, cursor.extra), lines, Edge::Stays);
     Cursor {
         from_extra,
         extra,
@@ -171,22 +177,20 @@ pub(super) fn copied(text: &Text, tab: usize, cursor: &Cursor, lines: isize) -> 
 }
 
 /// The start of a line's text or, from there, of the line.
-pub(super) fn home(text: &Text, from: Place) -> Place {
-    let first = first_text(text.line(from.line)).unwrap_or(0);
+pub(super) fn home(seen: Seen<'_>, from: Place) -> Place {
+    let first = first_text(seen.text.line(from.line)).unwrap_or(0);
     Place::new(from.line, if from.at == first { 0 } else { first })
 }
 
 /// Selects the whole line, or grows a selection by lines.
-pub(super) fn whole_line(text: &Text, cursor: &Cursor, selecting: bool, place: Place) -> Cursor {
-    let after = |line: usize| {
-        if line + 1 < text.line_count() {
-            Place::new(line + 1, 0)
-        } else {
-            text.end_of(line)
-        }
-    };
+pub(super) fn whole_line(seen: Seen<'_>, cursor: &Cursor, selecting: bool, place: Place) -> Cursor {
+    let text = seen.text;
     if !selecting {
-        let end = after(place.line);
+        let end = if place.line + 1 < text.line_count() {
+            Place::new(place.line + 1, 0)
+        } else {
+            text.end_of(place.line)
+        };
         return Cursor {
             from: Place::new(place.line, 0)..end,
             unit: SelectBy::Line,
@@ -195,13 +199,19 @@ pub(super) fn whole_line(text: &Text, cursor: &Cursor, selecting: bool, place: P
             extra: 0,
         };
     }
-    let first = cursor.from.start.line;
-    let to = match place.line.cmp(&first) {
-        std::cmp::Ordering::Less => Place::new(place.line, 0),
-        std::cmp::Ordering::Equal => cursor.from.end,
-        std::cmp::Ordering::Greater => after(place.line),
-    };
-    cursor.moved(true, to, 0)
+    let row = seen.row(place.line);
+    match place.line.cmp(&cursor.from.start.line) {
+        std::cmp::Ordering::Equal => cursor.moved(true, cursor.from.end, 0),
+        std::cmp::Ordering::Less => cursor.in_sight(seen).moved(true, Place::new(seen.line_at(row), 0), 0),
+        std::cmp::Ordering::Greater => {
+            let to = if row + 1 < seen.rows() {
+                Place::new(seen.line_at(row + 1), 0)
+            } else {
+                seen.end()
+            };
+            cursor.in_sight(seen).moved(true, to, 0)
+        }
+    }
 }
 
 /// Grows a selection to all of its lines, and by one more when it has them.
@@ -215,7 +225,7 @@ pub(super) fn expanded_to_lines(text: &Text, cursor: &Cursor) -> Cursor {
     Cursor::new(Selection::new(Place::new(range.start.line, 0), end))
 }
 
-/// A box of columns over several lines.
+/// A box of columns over several lines, of those in sight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Columns {
     pub(super) from_line: usize,
@@ -226,23 +236,23 @@ pub(super) struct Columns {
 
 impl Columns {
     /// The box that a cursor's selection has for its corners.
-    pub(super) fn of(text: &Text, tab: usize, cursor: &Cursor) -> Columns {
-        let from = cursor.from.start;
+    pub(super) fn of(seen: Seen<'_>, tab: usize, cursor: &Cursor) -> Columns {
+        let (text, from, caret) = (seen.text, cursor.from.start, cursor.caret);
         Columns {
             from_line: from.line,
             from: column(text.line(from.line), from.at, tab),
-            line: cursor.caret.line,
-            to: column(text.line(cursor.caret.line), cursor.caret.at, tab),
+            line: caret.line,
+            to: column(text.line(caret.line), caret.at, tab),
         }
     }
 
     /// A cursor for every line that reaches into the box or, when none does, at every line's end.
-    pub(super) fn cursors(&self, text: &Text, tab: usize) -> Vec<Cursor> {
-        let lines: Vec<usize> = if self.from_line <= self.line {
-            (self.from_line..=self.line).collect()
-        } else {
-            (self.line..=self.from_line).rev().collect()
-        };
+    pub(super) fn cursors(&self, seen: Seen<'_>, tab: usize) -> Vec<Cursor> {
+        let text = seen.text;
+        let mut lines: Vec<usize> = self.lines(seen).collect();
+        if self.line < self.from_line {
+            lines.reverse();
+        }
         let all: Vec<Cursor> = lines
             .iter()
             .filter_map(|&line| {
@@ -267,10 +277,16 @@ impl Columns {
         }
     }
 
+    /// Its lines, from the top down.
+    fn lines<'a>(&self, seen: Seen<'a>) -> impl Iterator<Item = usize> + 'a {
+        let (one, other) = (seen.row(self.from_line), seen.row(self.line));
+        (one.min(other)..=one.max(other)).map(move |row| seen.line_at(row))
+    }
+
     /// The widest of its lines' last column.
-    pub(super) fn widest(&self, text: &Text, tab: usize) -> usize {
-        let lines = self.from_line.min(self.line)..=self.from_line.max(self.line);
-        lines
+    pub(super) fn widest(&self, seen: Seen<'_>, tab: usize) -> usize {
+        let text = seen.text;
+        self.lines(seen)
             .map(|line| column(text.line(line), text.line(line).len(), tab))
             .max()
             .unwrap_or(0)
@@ -304,13 +320,13 @@ mod tests {
     fn going_down_keeps_the_column_through_short_lines() {
         let text = Text::new("a long line\nb\nanother long line");
         let start = Cursor::new(Selection::at(Place::new(0, 7)));
-        let one = up_or_down(&text, 4, &start, false, 1);
+        let one = up_or_down(Seen::all(&text), 4, &start, false, 1);
         assert_eq!((one.caret, one.extra), (Place::new(1, 1), 6));
-        let two = up_or_down(&text, 4, &one, true, 1);
+        let two = up_or_down(Seen::all(&text), 4, &one, true, 1);
         assert_eq!(two.selection(), Selection::new(Place::new(1, 1), Place::new(2, 7)));
         // Past the last line is its end, and from what's selected it's the selection's start that goes up.
-        assert_eq!(up_or_down(&text, 4, &two, false, 5).caret, text.end());
-        assert_eq!(up_or_down(&text, 4, &two, false, -1).caret, Place::new(0, 1));
+        assert_eq!(up_or_down(Seen::all(&text), 4, &two, false, 5).caret, text.end());
+        assert_eq!(up_or_down(Seen::all(&text), 4, &two, false, -1).caret, Place::new(0, 1));
     }
 
     #[test]
@@ -322,7 +338,7 @@ mod tests {
             line: 2,
             to: 6,
         }
-        .cursors(&text, 4);
+        .cursors(Seen::all(&text), 4);
         let all: Vec<Selection> = all.iter().map(Cursor::selection).collect();
         let on = |line, from, to| Selection::new(Place::new(line, from), Place::new(line, to));
         assert_eq!(all, [on(0, 4, 6), on(2, 4, 6)]);
@@ -332,7 +348,7 @@ mod tests {
             line: 1,
             to: 6,
         }
-        .cursors(&text, 4);
+        .cursors(Seen::all(&text), 4);
         assert_eq!(none[0].selection(), on(1, 2, 2));
     }
 }

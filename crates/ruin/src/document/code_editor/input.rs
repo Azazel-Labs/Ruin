@@ -3,6 +3,7 @@
 
 use super::finder::{In, is_for_finding};
 use super::*;
+use crate::code::FoldWith;
 use crate::code::{Act, Chord, Command, Context, Copied, Found, Keymap, Place, Press, SelectBy};
 use crate::document::field::lines::Rows;
 use crate::document::input::{action, types};
@@ -411,24 +412,24 @@ impl Document {
         } else {
             ((down - top - tall) / view.height).max(0.0)
         };
-        let lines = view.editor.text().line_count();
-        let line = down.clamp(top, top + tall - 1.0) / view.height;
+        let (lines, rows) = (view.editor.text().line_count(), view.editor.rows());
+        let row = (down.clamp(top, top + tall - 1.0) / view.height) as usize;
         let (frame, _) = self.current.as_ref()?;
         // The numbers leave 32 pixels beside their digits.
         let gutter = frame.layout.box_of(view.boxes.gutter)?.rect.w;
         let digits = (lines.ilog10() + 1).max(3) as f32;
         let letter = ((gutter - rows::BESIDE_DIGITS) / digits).max(1.0);
         let column = (across / letter).round().max(0.0) as usize;
-        let line = line as usize;
+        let line = view.editor.line_on_row(row);
         let place = match view.rows.iter().find(|r| r.line == line) {
+            // Under the last line.
+            _ if row >= rows => view.editor.in_sight(view.editor.text().end()),
             Some(row) => Place::new(line, Rows::of(frame, row.node)?.byte_in_row(0, across)),
             // It was just scrolled to, and the next frame has it.
-            None if line < lines => {
+            None => {
                 let text = view.editor.text().line(line);
                 Place::new(line, text.char_indices().nth(column).map_or(text.len(), |(at, _)| at))
             }
-            // Under the last line.
-            None => view.editor.text().end(),
         };
         let (beside, _) = self.point_in(view.boxes.gutter, x, y)?;
         Some(Pointed {
@@ -449,6 +450,9 @@ impl Document {
     ) -> Option<(NodeId, KeyOutcome)> {
         let i = self.code_at(target)?;
         let pointed = self.point_in_code(&self.code.list[i], at)?;
+        if let Some(out) = self.press_fold(user, i, target, pointed.place.line) {
+            return Some((self.code.list[i].node, out));
+        }
         let held = self.modifiers(user);
         let alt = held.alt && !held.ctrl && !held.meta;
         let columns = alt && held.shift && count == 1 && !pointed.gutter;
@@ -476,6 +480,25 @@ impl Document {
             at,
         });
         Some((view.node, out))
+    }
+
+    /// A press on the arrow beside a line, or on what says after it that there's more, folds or unfolds it.
+    fn press_fold(&mut self, user: User, i: usize, target: Option<NodeId>, line: usize) -> Option<KeyOutcome> {
+        let target = target?;
+        let held = self.modifiers(user);
+        let view = &mut self.code.list[i];
+        let arrows = view.rows.iter().filter_map(|row| row.arrow);
+        if !arrows.chain(view.marks.more.iter().copied()).any(|n| n == target) {
+            return None;
+        }
+        let with = match (held.alt, held.shift) {
+            (true, _) => FoldWith::Others,
+            (_, true) => FoldWith::Inside,
+            _ => FoldWith::Alone,
+        };
+        view.editor.toggle_fold(line, with);
+        view.doing.first = None;
+        Some(KeyOutcome::Caret(view.node))
     }
 
     /// The press on code editor `node` following the pointer. `None` when it isn't one.
@@ -514,10 +537,14 @@ impl Document {
     /// A finger tapped `user`'s code editor: its cursor goes there, unless that's in the find box.
     pub(in crate::document) fn tap_code(&mut self, user: User, at: (f32, f32)) -> Option<KeyOutcome> {
         let i = self.focused_code(user)?;
-        if self.hit_test(at.0, at.1).is_some_and(|n| self.is_in_find_box(n)) {
+        let target = self.hit_test(at.0, at.1);
+        if target.is_some_and(|n| self.is_in_find_box(n)) {
             return None;
         }
         let pointed = self.point_in_code(&self.code.list[i], at)?;
+        if let Some(out) = self.press_fold(user, i, target, pointed.place.line) {
+            return Some(out);
+        }
         let press = Press {
             place: pointed.place,
             column: pointed.column,

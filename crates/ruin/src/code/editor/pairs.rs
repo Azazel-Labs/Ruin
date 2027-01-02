@@ -164,7 +164,9 @@ impl Editor {
         }
         ranges.sort_by_key(|range| range.start);
         ranges.dedup();
-        self.edit(ranges.into_iter().map(|range| Edit::new(range, "")));
+        if !ranges.is_empty() {
+            self.edit(ranges.into_iter().map(|range| Edit::new(range, "")));
+        }
     }
 }
 

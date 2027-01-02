@@ -50,13 +50,32 @@ ruin-code-number {
     white-space: pre;
     color: var(--vscode-editorLineNumber-foreground, light-dark(#237893, #858585));
 }
+/* The arrow of lines that can be folded: beside the numbers while the pointer is on them, and always when they are. */
+ruin-code-arrow { display: none; position: absolute; top: 0; right: 0; width: 16px; height: 100%; cursor: pointer; opacity: 0 }
+ruin-code-arrow.on { display: block }
+ruin-code-gutter:hover ruin-code-arrow, ruin-code-arrow.closed { opacity: 1 }
+@media (hover: none) { ruin-code-arrow { opacity: 1 } }
+ruin-code-arrow::before {
+    content: "";
+    display: block;
+    position: absolute;
+    box-sizing: border-box;
+    top: calc(50% - 5px);
+    left: 4px;
+    width: 7px;
+    height: 7px;
+    border: solid var(--vscode-editorGutter-foldingControlForeground, light-dark(#424242, #c5c5c5));
+    border-width: 0 1px 1px 0;
+    transform: rotate(45deg);
+}
+ruin-code-arrow.closed::before { top: calc(50% - 3px); left: 2px; transform: rotate(-45deg) }
 ruin-code-number.on { color: var(--vscode-editorLineNumber-activeForeground, light-dark(#0b216f, #c6c6c6)) }
 ruin-code-piece.b { font-weight: bold }
 ruin-code-piece.i { font-style: italic }
 ruin-code-piece.u { text-decoration: underline }
 ruin-code-piece.s { text-decoration: line-through }
 ruin-code-piece.u.s { text-decoration: underline line-through }
-ruin-code-current, ruin-code-selected, ruin-code-within, ruin-code-found, ruin-code-at, ruin-code-bracket, ruin-code-composing, ruin-code-caret {
+ruin-code-current, ruin-code-selected, ruin-code-within, ruin-code-found, ruin-code-at, ruin-code-bracket, ruin-code-composing, ruin-code-caret, ruin-code-folded, ruin-code-more {
     display: block;
     position: absolute;
     box-sizing: border-box;
@@ -73,6 +92,9 @@ ruin-code-current {
 }
 ruin-code-selected { background-color: var(--vscode-editor-inactiveSelectionBackground, light-dark(#add6ff80, #264f7880)) }
 code-editor:focus ruin-code-selected { background-color: var(--vscode-editor-selectionBackground, light-dark(#add6ff, #264f78)) }
+ruin-code-folded { width: 100%; background-color: var(--vscode-editor-foldBackground, light-dark(#add6ff4d, #264f784d)) }
+ruin-code-more { padding: 0 0.2em; cursor: pointer; color: var(--vscode-editor-foldPlaceholderForeground, #808080) }
+ruin-code-more::before { content: "\22ef" }
 ruin-code-within { width: 100%; background-color: var(--vscode-editor-findRangeHighlightBackground, light-dark(#b4b4b44d, #3a3d4166)) }
 ruin-code-found, ruin-code-at { z-index: 1; border: 1px solid transparent }
 ruin-code-found {
@@ -90,7 +112,7 @@ ruin-code-bracket {
 }
 ruin-code-caret { width: 2px; background-color: var(--vscode-editorCursor-foreground, light-dark(#000000, #aeafad)) }
 ruin-code-composing { border-bottom: 1px solid currentColor }
-ruin-code-current.on, ruin-code-selected.on, ruin-code-within.on, ruin-code-found.on, ruin-code-at.on, ruin-code-composing.on, code-editor:focus-within ruin-code-bracket.on, code-editor:focus ruin-code-caret.on { visibility: visible }
+ruin-code-current.on, ruin-code-folded.on, ruin-code-more.on, ruin-code-selected.on, ruin-code-within.on, ruin-code-found.on, ruin-code-at.on, ruin-code-composing.on, code-editor:focus-within ruin-code-bracket.on, code-editor:focus ruin-code-caret.on { visibility: visible }
 code-editor:focus ruin-code-caret.on { animation: ruin-caret-blink 1s step-end infinite }
 
 /* The find box. What a page says of its own fields isn't for these. */

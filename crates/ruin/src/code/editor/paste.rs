@@ -70,7 +70,7 @@ impl Editor {
             Deed::replace(range, "")
         });
         self.perform(deeds, Doing::Other, Stops::Both);
-        self.check_closed();
+        self.settle();
         copied
     }
 
@@ -106,6 +106,6 @@ impl Editor {
             })
         };
         self.perform(deeds, Doing::Other, Stops::Both);
-        self.check_closed();
+        self.settle();
     }
 }

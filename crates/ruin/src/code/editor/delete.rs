@@ -3,6 +3,7 @@
 use std::ops::Range;
 
 use super::Editor;
+use super::folds::Seen;
 use super::motion::{at_column, column, previous_stop, right};
 use super::operation::{Deed, Doing, Stops};
 use super::text::{Edit, Place, Selection};
@@ -33,7 +34,7 @@ impl Editor {
         let deeds = self.each(|editor, selection| {
             Deed::replace(
                 if selection.is_empty() {
-                    selection.caret..right(&editor.text, selection.caret)
+                    selection.caret..right(Seen::all(&editor.text), selection.caret)
                 } else {
                     selection.range()
                 },
@@ -154,7 +155,7 @@ impl Editor {
             }
             let line_end = editor.text.end_of(start.line);
             start..if start == line_end {
-                right(&editor.text, start)
+                right(Seen::all(&editor.text), start)
             } else {
                 line_end
             }

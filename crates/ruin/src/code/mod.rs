@@ -34,7 +34,8 @@ mod plist;
 mod theme;
 
 pub use editor::{
-    BracketPair, Command, Copied, Edit, Editor, Find, LineEnd, NotYet, Place, Press, SelectBy, Selection, Tabs, Text,
+    BracketPair, Command, Copied, Edit, Editor, Find, Fold, FoldWith, LineEnd, NotYet, Place, Press, SelectBy,
+    Selection, Tabs, Text,
 };
 pub use extensions::{Extensions, Language};
 pub use grammar::{Highlighter, Scopes, State, Token};

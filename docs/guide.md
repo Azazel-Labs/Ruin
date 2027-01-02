@@ -3060,7 +3060,13 @@ document, and `ruin_ui_code_editor` is the editor in immediate mode.
 
 A screen reader reads the editor by letter, word and line, moves its cursor and writes in it. Of a file with more than
 3,000 lines it has the 2,000 to 3,000 around the cursor (`AccessNode::first_line` says where they start). What the editor does and its API may change in any release.
-Folding and suggestions aren't there yet.
+Suggestions aren't there yet.
+
+Lines fold into the one above them by how they're indented, and between the marks that a language has for it, such as `#region`.
+An arrow beside the line's number folds them, with Shift what's inside and with Alt all the others, and the `⋯` after a
+folded line opens it. Ctrl+Shift+[ and Ctrl+Shift+] (Cmd+Alt on a Mac) do it where the cursor is, and VS Code's other keys for
+it are there too: Ctrl+K Ctrl+0 folds everything, and Ctrl+K Ctrl+J opens it all. A cursor is never left in lines that are out of sight, and
+finding something there opens them. `Editor::folds` lists what can be folded and `Editor::toggle_fold` does it.
 
 Ctrl+F (Cmd+F on a Mac) opens VS Code's find box over the text and Ctrl+H (Cmd+Alt+F) has a field for the replacement too, with
 the same keys and buttons: upper and lower case, whole words, regular expressions as JavaScript has them, only the lines that

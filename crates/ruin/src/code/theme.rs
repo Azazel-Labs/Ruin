@@ -272,13 +272,27 @@ impl Theme {
         match name {
             // Where these aren't given they're others that may be.
             "editorGutter.background" => own().or_else(|| self.color("editor.background")),
-            "editor.inactiveSelectionBackground" => own().or_else(|| {
-                let [r, g, b, a] = self.color("editor.selectionBackground")?;
-                let part = if self.base == Base::DarkContrast { 0.7 } else { 0.5 };
-                Some([r, g, b, (f32::from(a) * part).round() as u8])
+            "editor.inactiveSelectionBackground" => {
+                own().or_else(|| self.selection(if self.base == Base::DarkContrast { 0.7 } else { 0.5 }))
+            }
+            "editor.foldBackground" => own().or_else(|| match self.base {
+                Base::Dark | Base::Light => self.selection(0.3),
+                Base::DarkContrast | Base::LightContrast => None,
+            }),
+            "editorGutter.foldingControlForeground" => own().or_else(|| self.color("icon.foreground")),
+            // VS Code has none for the two with more contrast, which leaves the text's own.
+            "editor.foldPlaceholderForeground" => own().or_else(|| match self.base {
+                Base::Dark | Base::Light => Some([0x80, 0x80, 0x80, 0xff]),
+                Base::DarkContrast | Base::LightContrast => self.color("editor.foreground"),
             }),
             _ => own().or_else(|| self.base.color(name)),
         }
+    }
+
+    /// The color of what's selected, seen through to this part.
+    fn selection(&self, part: f32) -> Option<[u8; 4]> {
+        let [r, g, b, a] = self.color("editor.selectionBackground")?;
+        Some([r, g, b, (f32::from(a) * part).round() as u8])
     }
 
     /// Every color it has for a piece of code, each once.

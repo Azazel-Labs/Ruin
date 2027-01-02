@@ -1,6 +1,7 @@
 //! The code editor on a page: its lines, numbers, cursors and selections, each change as a fresh frame has it.
 
 mod finder;
+mod folding;
 mod reader;
 mod ways;
 
@@ -8,7 +9,8 @@ use super::*;
 use crate::document::focus::{FocusFrom, User};
 
 /// A look at it, for a person: `RUIN_CODE_PICTURE=<folder of extensions>;<file>;<theme>;<png>`, and with
-/// `RUIN_CODE_FIND=<text>` what's found and the find box. `RUIN_CODE_STYLE` is the editor's `style`.
+/// `RUIN_CODE_FIND=<text>` what's found and the find box. `RUIN_CODE_STYLE` is the editor's `style`, and `RUIN_CODE_FOLD` has the
+/// numbers of lines to fold, with commas between them.
 #[test]
 fn draws_a_picture_when_asked() {
     let Ok(wanted) = std::env::var("RUIN_CODE_PICTURE") else {
@@ -41,6 +43,12 @@ fn draws_a_picture_when_asked() {
         Selection::new(Place::new(95, 8), Place::new(98, 12)),
         Selection::at(Place::new(101, 4)),
     ]);
+    for line in std::env::var("RUIN_CODE_FOLD")
+        .iter()
+        .flat_map(|lines| lines.split(','))
+    {
+        e.toggle_fold(line.parse::<usize>().unwrap() - 1, crate::code::FoldWith::Alone);
+    }
     d.reveal_code(n);
     let t = std::time::Instant::now();
     d.update(viewport());
@@ -60,6 +68,9 @@ fn draws_a_picture_when_asked() {
         key(&mut d, "", "Enter");
         d.update(viewport());
     }
+    // The pointer is on the numbers, which shows the arrows.
+    moved(&mut d, (20.0, 100.0));
+    d.update(viewport());
     let frame = d.frame(viewport());
     let image = d.render(&frame, 2.0);
     let file = std::fs::File::create(png).unwrap();

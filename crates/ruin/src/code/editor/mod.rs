@@ -10,6 +10,8 @@ mod compose;
 mod cursor;
 mod delete;
 mod find;
+mod folding;
+mod folds;
 mod indent;
 mod lines;
 mod matches;
@@ -37,6 +39,8 @@ use cursor::Cursor;
 pub use cursor::SelectBy;
 pub use find::Find;
 use find::Finder;
+pub use folding::{Fold, FoldWith};
+use folds::Folds;
 use matches::Finding;
 use motion::Columns;
 pub use motion::Tabs;
@@ -91,6 +95,7 @@ pub struct Editor {
     /// The text whose other places are being selected.
     finding: Option<Finding>,
     finder: Finder,
+    folds: Folds,
     /// Lines that have only the indentation that the last edit put there.
     blank: Vec<usize>,
     composing: Option<Composing>,
@@ -111,6 +116,8 @@ impl Editor {
         let text = Text::new(text);
         let mut colors = Colors::default();
         colors.set_language(None, Arc::default(), text.line_count());
+        let mut folds = Folds::default();
+        folds.start_over(&text, Tabs::default().width, &Default::default());
         Editor {
             text,
             cursors: vec![Cursor::new(Selection::default())],
@@ -127,6 +134,7 @@ impl Editor {
             columns: None,
             finding: None,
             finder: Finder::default(),
+            folds,
             blank: Vec::new(),
             composing: None,
             version: 0,
@@ -155,6 +163,7 @@ impl Editor {
         self.columns = None;
         self.blank.clear();
         self.finder.start_over();
+        self.folds.start_over(&self.text, self.tabs.width, &self.rules.folding);
         self.text_changed();
         Change::Changed
     }
@@ -210,7 +219,7 @@ impl Editor {
         if self.selections() != before {
             self.finding = None;
         }
-        self.check_closed();
+        self.settle();
     }
 
     /// How wide tabs are and what indents.
@@ -222,7 +231,11 @@ impl Editor {
         if tabs.width == 0 || tabs.indent == 0 {
             return Change::Failed(SetError::Invalid);
         }
-        Change::set(&mut self.tabs, tabs)
+        let change = Change::set(&mut self.tabs, tabs);
+        if change.changed() {
+            self.read_folds_again();
+        }
+        change
     }
 
     /// How many lines Page Up and Page Down go.
@@ -253,6 +266,7 @@ impl Editor {
         self.colors
             .set_language(highlighter, self.rules.clone(), self.text.line_count());
         self.closed.clear();
+        self.read_folds_again();
         Change::Changed
     }
 
@@ -288,7 +302,7 @@ impl Editor {
         self.stop();
         let done = self.replace_all(edits, None);
         self.stop();
-        self.check_closed();
+        self.settle();
         Change::when(done)
     }
 
