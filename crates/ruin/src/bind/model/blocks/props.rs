@@ -179,7 +179,8 @@ impl Model {
                         read(list);
                     }
                 } else {
-                    let body = after(body, "else").unwrap_or(body);
+                    let named = after(body, "let").and_then(named::parts);
+                    let body = named.map_or(after(body, "else").unwrap_or(body), |(_, value)| value);
                     read(after(body, "if").unwrap_or(body));
                 }
             }

@@ -4,6 +4,7 @@ pub(super) mod edit;
 mod instance;
 mod library;
 mod live;
+mod named;
 mod own;
 mod props;
 mod seen;
@@ -11,6 +12,7 @@ use super::*;
 use crate::dom::{NodeKind, SourceId, Span};
 pub(super) use instance::Instance;
 pub use library::{ComponentEvent, ComponentInfo, ComponentLibrary};
+use named::Block;
 pub(super) use own::Kept;
 use own::Own;
 pub(super) use props::Input;
@@ -78,7 +80,9 @@ enum Token<'a> {
 
 fn control(body: &str) -> bool {
     let first = body.split_whitespace().next().unwrap_or_default();
-    matches!(first, "if" | "else" | "for" | "/if" | "/for") || first.starts_with('/')
+    matches!(first, "if" | "else" | "for" | "/if" | "/for")
+        || first.starts_with('/')
+        || after(body.trim(), "let").is_some()
 }
 
 fn has_control(text: &str) -> bool {
@@ -226,6 +230,8 @@ impl Model {
         let mut tokens = Vec::new();
         let mut original = Vec::new();
         let mut depth = 0usize;
+        // What a `{{let}}` names is there for the siblings after it.
+        let mut block = Block::new(self);
         for n in doc.tree().children(parent) {
             let start = tokens.len();
             tokenize(doc, n, &mut tokens);
@@ -245,34 +251,41 @@ impl Model {
             } else {
                 tokens.truncate(start);
                 if !original.is_empty() {
-                    self.region(doc, parent, std::mem::take(&mut original), &tokens, found);
+                    region(&mut block, doc, parent, std::mem::take(&mut original), &tokens, found);
                     tokens.clear();
                 }
-                self.walk(doc, n, found);
+                block.model.walk(doc, n, found);
             }
         }
         if !original.is_empty() {
-            self.region(doc, parent, original, &tokens, found);
+            region(&mut block, doc, parent, original, &tokens, found);
         }
         true
     }
+}
 
-    fn region(&self, doc: &Document, parent: NodeId, original: Vec<NodeId>, tokens: &[Token<'_>], found: &mut Found) {
-        let mut compiler = Compiler::new(self, doc, &mut found.errors);
-        match compiler.sequence(self, &mut &*tokens, None, 0) {
-            Ok(program) => {
-                let after = doc.tree().node(original[0]).prev_sibling();
-                found.regions.push(Region {
-                    parent,
-                    after,
-                    original,
-                    program: Rc::new(program),
-                    events: compiler.events,
-                    own: None,
-                });
-            }
-            Err(error) => found.errors.push(error),
+fn region(
+    block: &mut Block,
+    doc: &Document,
+    parent: NodeId,
+    original: Vec<NodeId>,
+    tokens: &[Token<'_>],
+    found: &mut Found,
+) {
+    let mut compiler = Compiler::new(&block.model, doc, &mut found.errors);
+    match compiler.rest(block, &mut &*tokens, None, 0) {
+        Ok(program) => {
+            let after = doc.tree().node(original[0]).prev_sibling();
+            found.regions.push(Region {
+                parent,
+                after,
+                original,
+                program: Rc::new(program),
+                events: compiler.events,
+                own: None,
+            });
         }
+        Err(error) => found.errors.push(error),
     }
 }
 
@@ -360,6 +373,11 @@ impl<'a> Compiler<'a> {
     }
 
     fn sequence(&mut self, model: &Model, tokens: &mut &[Token<'_>], scope: Option<&Scope>, depth: usize) -> Body {
+        self.rest(&mut Block::new(model), tokens, scope, depth)
+    }
+
+    /// What's left of a block, in which `block` has the names that were given so far.
+    fn rest(&mut self, block: &mut Block, tokens: &mut &[Token<'_>], scope: Option<&Scope>, depth: usize) -> Body {
         let doc = self.doc;
         let mut parts = Vec::new();
         while let Some((&token, tail)) = tokens.split_first() {
@@ -372,6 +390,11 @@ impl<'a> Compiler<'a> {
                     return Err(error("blocks are nested more than 64 levels deep"));
                 }
                 *tokens = tail;
+                if let Some(named) = after(body, "let") {
+                    block.name(doc, n, named, scope).map_err(|m| error(&m))?;
+                    continue;
+                }
+                let model = &block.model;
                 if let Some(condition) = after(body, "if") {
                     let mut condition = Some(condition);
                     let mut arms = vec![];
@@ -430,6 +453,7 @@ impl<'a> Compiler<'a> {
                 continue;
             }
             *tokens = tail;
+            let model = &block.model;
             let n = match token {
                 Token::Node(n) | Token::Text(n, _) => n,
                 _ => unreachable!(),

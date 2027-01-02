@@ -605,6 +605,7 @@ mod files;
 mod keys;
 mod library;
 mod localization;
+mod named;
 mod own;
 mod places;
 mod seen;

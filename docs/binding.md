@@ -284,6 +284,7 @@ Use double braces wherever the page reads from the program.
 | `{{for item, i in items key item.id}}…{{/for}}` | Repeats the block for each item. The zero-based index and the [key](#lists-and-records) are optional. |
 | `{{for item in items}}…{{else}}…{{/for}}` | The part after `{{else}}` is in the page while the list is empty. |
 | `{{items[0].name}}`, `{{items.length}}` | One [place in a list](#one-place-in-a-list), and how many it has. |
+| `{{let total = item.price * item.count}}` | [Names a value](#naming-a-value) for what comes after it. |
 | `class:low="{{health < 10}}"` | Adds the class `low` while the condition is true. |
 | `style:width="{{health + '%'}}"` | Sets one CSS property. False or nothing leaves it to the page's CSS. |
 | `value="{{name}}"`, `checked="{{ready}}"` | Connects a control to a value. |
@@ -689,6 +690,25 @@ An `{{else}}` before the `{{/for}}` is for a list with nothing in it, and for a 
 <ul>{{for item in bag key item.id}}<li>{{item.name}}</li>{{else}}<li>Your bag is empty.</li>{{/for}}</ul>
 ```
 
+### Naming a value
+
+`{{let NAME = VALUE}}` gives a name to what an expression works out, so that what comes after it can read it more than once:
+
+```html
+{{for item in cart key item.id}}
+  {{let total = item.price * item.count}}
+  <li class:dear="{{total > 100}}">{{item.name}}: {{total}} gold{{if total > gold}}, too much for you{{/if}}</li>
+{{/for}}
+```
+
+- **It's always what the page has now.** When the item's count changes, so does everything that reads `total`. It's another way to
+  write the same expression, which is worked out at each place that reads it.
+- **It lasts to the end of what it's in:** the element, the branch or the loop. It can read the names given before it, and hides
+  a value of the page with its name until then. Give each name once in the same place.
+- **A name for an item is that item.** After `{{let weapon = hero.weapon}}`, `value="{{weapon.name}}"` changes the hero's own weapon,
+  and a handler given `weapon` gets the program's.
+- It goes between elements, not in an attribute. A value that a click changes is a component's [`state`](#a-components-own-values).
+
 ### One place in a list
 
 `items[0]` is the first item of a list and `items[1]` the second, and `items.length` is how many there are:
@@ -934,7 +954,8 @@ function that failed shows nothing, and so does a name a script or a Godot game 
 ## What it can't do
 
 - **Change a value from an expression.** There's no `gold = gold - 5`: a handler does that.
-- **Define functions or store new values.** Those belong in the program or a script.
+- **Define functions or store new values.** Those belong in the program or a script. [`{{let}}`](#naming-a-value) only names what's
+  worked out from them.
 - **Reach into a list by a value, or ask how long a text is:** there's no `items[selected]` or `name.length`. Give the page a value or
   a function for it. [`items[0]` and `items.length`](#one-place-in-a-list) are there. A field's own field, `item.owner.name`, is fine, except with `Model::record`, `Model::list` and the `ruin_model_set_…`
   calls, unless the host gives a field that name.
