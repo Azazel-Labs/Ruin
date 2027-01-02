@@ -27,6 +27,8 @@
 //! history.mark_saved();
 //! ```
 //!
+//! Ruin's text fields have their own histories. A host can use
+//! [`Document::undo_text`](crate::Document::undo_text) for the active editor.
 
 use std::collections::VecDeque;
 
@@ -106,7 +108,7 @@ impl<T> History<T> {
         }
     }
 
-    fn merge_target(&mut self) -> Option<&mut T> {
+    pub(crate) fn merge_target(&mut self) -> Option<&mut T> {
         if self.in_transaction() || self.saved == Some(self.cursor) || self.cursor != self.steps.len() {
             return None;
         }
@@ -160,6 +162,25 @@ impl<T> History<T> {
         if self.cursor > self.limit {
             self.forget_oldest();
         }
+    }
+
+    /// An additional budget for retained payloads, checked after recording a change.
+    pub(crate) fn bound_bytes(&mut self, limit: usize, size: impl Fn(&T) -> usize) -> usize {
+        debug_assert!(self.cursor == self.steps.len() && !self.in_transaction());
+        let mut bytes = 0;
+        let mut keep = 0;
+        for step in self.steps.iter().rev() {
+            let cost = step.edits.iter().map(&size).sum::<usize>();
+            if cost > limit - bytes {
+                break;
+            }
+            bytes += cost;
+            keep += 1;
+        }
+        while self.cursor > keep {
+            self.forget_oldest();
+        }
+        bytes
     }
 
     fn forget_oldest(&mut self) {

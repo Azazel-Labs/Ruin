@@ -3649,7 +3649,9 @@ differences, not a claim of complete browser compatibility. The
   italic. A face stays in the text engine once loaded, even when its sheet is removed or its `@media` stops
   matching, and `@media` around the rule doesn't keep it from loading.
 - **Editing:** multiline wrapping, long-word breaking, selection, IME, password, checkbox/radio/range and select
-  controls exist. The caret, clicks and Delete take whole grapheme clusters; Backspace takes an emoji whole and a letter's marks one by
+  controls exist. Text fields and areas keep a bounded, shared history of changed byte ranges for
+  [undo and redo](input.md), with the selection at each change. Passwords have no history.
+  The caret, clicks and Delete take whole grapheme clusters; Backspace takes an emoji whole and a letter's marks one by
   one, as Chrome's does. Specialized browser validation/input types
   are incomplete. Select/list and menu type-ahead search Unicode-lowercased labels with a one-second timeout; locale-specific
   collation, full case folding and Unicode normalization are not implemented. Mouse/pen list range drags support

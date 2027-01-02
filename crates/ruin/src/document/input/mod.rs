@@ -1089,7 +1089,7 @@ impl Document {
             return KeyOutcome::Ignored;
         };
         let out = self.as_typed(user, |doc| {
-            if doc.set_value_by_user(field, value) {
+            if doc.write_value(field, value, Some(user)).changed() {
                 KeyOutcome::Edited(field)
             } else {
                 KeyOutcome::Caret(field)
@@ -1103,7 +1103,7 @@ impl Document {
 
     /// Does what `act` does, and tells all that hear of `user`'s typing what came of it, as [`Document::input`] would:
     /// the event log, event triggers and the control.
-    fn as_typed(&mut self, user: User, act: impl FnOnce(&mut Document) -> KeyOutcome) -> KeyOutcome {
+    pub(super) fn as_typed(&mut self, user: User, act: impl FnOnce(&mut Document) -> KeyOutcome) -> KeyOutcome {
         let before = self.before_triggers(user);
         let pressed = self.users[user.index()].press_target;
         let out = act(self);
@@ -1152,8 +1152,12 @@ impl Document {
             return out;
         }
         // Native controls retain ownership even when they decline empty/control-only text.
-        if self.editing(user).is_some() {
-            return self.insert_pasted(user, text);
+        if let Some(field) = self.editing(user) {
+            if self.insert_text(user, text) {
+                return KeyOutcome::Edited(field);
+            }
+            self.end_compose(user);
+            return KeyOutcome::Caret(field);
         }
         if self.select_takes_text(user) || text.is_empty() || text.chars().any(char::is_control) {
             return KeyOutcome::Ignored;
@@ -1187,14 +1191,14 @@ impl Document {
 
     /// [`Document::paste`], within an input that tells what came of it.
     fn insert_pasted(&mut self, user: User, text: &str) -> KeyOutcome {
-        let Some(field) = self.editing(user) else {
+        let Some(selection) = self.selection(user) else {
             return KeyOutcome::Ignored;
         };
         self.end_compose(user);
-        if self.insert_text(user, text) {
-            KeyOutcome::Edited(field)
+        if self.replace(user, selection.range(), text) {
+            KeyOutcome::Edited(selection.field)
         } else {
-            KeyOutcome::Caret(field)
+            KeyOutcome::Caret(selection.field)
         }
     }
 

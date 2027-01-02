@@ -38,8 +38,11 @@ impl Document {
             return KeyOutcome::Caret(field);
         }
         let mut edited = false;
-        if !composing && !e.range().is_empty() {
-            edited = self.replace(user, e.range(), "");
+        if !composing {
+            self.fields.list[i].break_run();
+            if !e.range().is_empty() {
+                edited = self.replace_as(user, e.range(), "", super::history::Origin::Preedit);
+            }
         }
         let caret = self.selection(user).map_or(0, |e| e.caret);
         if !composing && self.fields.list[i].marks[user.index()].is_some() {

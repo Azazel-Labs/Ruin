@@ -144,12 +144,36 @@ fn types(k: &KeyEvent<'_>) -> bool {
     (one && !k.mods.shortcut()) || matches!(k.key, "Dead" | "Process" | "Compose" | "AllCandidates")
 }
 
+/// Whether this is a redo (true) or undo (false) in the active editor.
+fn text_history_key(k: &KeyEvent<'_>) -> Option<bool> {
+    match k.key {
+        "Undo" => return Some(false),
+        "Redo" => return Some(true),
+        "Dead" | "Process" | "Compose" | "AllCandidates" => return None,
+        _ => {}
+    }
+    if !k.mods.shortcut() {
+        return None;
+    }
+    match shortcut_letter(k.key, k.code)? {
+        'z' => Some(k.mods.shift),
+        'y' if k.mods.ctrl && !k.mods.shift => Some(true),
+        _ => None,
+    }
+}
+
 impl Document {
     /// A key of `user`'s, as a browser names it.
     pub(super) fn key_event(&mut self, user: User, k: KeyEvent<'_>) -> Response {
         // A space within a recent search is text. Outside it, Space opens/chooses as usual.
         if k.down && k.key == " " && !k.mods.ctrl && !k.mods.alt && !k.mods.meta && self.select_search_pending(user) {
             return Response::taken(crate::document::KeyOutcome::Pressed);
+        }
+        if k.down
+            && self.editing(user).is_some()
+            && let Some(redo) = text_history_key(&k)
+        {
+            return Response::taken(self.replay_text(user, redo));
         }
         if let Some((key, shift)) = action(k.key, k.code, k.mods) {
             // A held invocation key must not reopen the menu on the newly focused item.

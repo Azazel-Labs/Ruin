@@ -467,6 +467,24 @@ fn first_child(doc: &Document, node: NodeId) -> NodeId {
         .unwrap()
 }
 
+fn edit_name(doc: &mut Document, time: f64, fail: &mut dyn FnMut(String)) {
+    let name = id(doc, "name");
+    doc.focus(USER, Some(name), FocusFrom::Keyboard);
+    doc.input(USER, Input::Text("smoke"));
+    tick(doc, time);
+    if doc.value(name) != Some("smoke") {
+        fail(format!("#name: typed `smoke`, the field has {:?}", doc.value(name)));
+    }
+    for (letter, code, expected) in [("z", "KeyZ", ""), ("y", "KeyY", "smoke")] {
+        let event = KeyEvent::down(letter, code).with_mods(ruin::Modifiers::CTRL);
+        let out = doc.input(USER, Input::Key(event));
+        tick(doc, time);
+        if out.outcome != KeyOutcome::Edited(name) || doc.value(name) != Some(expected) {
+            fail(format!("#name: Ctrl+{letter} left {:?}", doc.value(name)));
+        }
+    }
+}
+
 /// What smoke.rs does to the page, as a user would: each step checks what it can only see then.
 fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     let mut fail = |what: String| failures.push(what);
@@ -477,14 +495,8 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     voxels(doc);
     gizmo(doc);
     orbit(doc, &mut fail);
-    let name = id(doc, "name");
-    doc.focus(USER, Some(name), FocusFrom::Keyboard);
-    doc.input(USER, Input::Text("smoke"));
     t += 0.1;
-    tick(doc, t);
-    if doc.value(name) != Some("smoke") {
-        fail(format!("#name: typed `smoke`, the field has {:?}", doc.value(name)));
-    }
+    edit_name(doc, t, &mut fail);
 
     // A click on a label checks its checkbox, and the button logs its activation.
     doc.set_event_log(true);
