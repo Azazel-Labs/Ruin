@@ -16,14 +16,26 @@ pub fn find(text: &str, raw: &str, at: usize, delimiter: Option<char>, out: &mut
     if !text.contains("{{") && !text.contains("data-") {
         return;
     }
+    let parts = pieces(text);
+    let binds = |name: &Range<usize>, a: &Attribute| {
+        let old = text[a.name.clone()].to_ascii_lowercase();
+        matches!(old.as_str(), "data-for" | "data-if")
+            || binding_name(&text[name.clone()].to_ascii_lowercase(), &old).is_some()
+            || text[a.value.clone()].contains("{{")
+    };
     let mut page = Page {
         text,
         raw,
         at,
         delimiter,
+        bound: parts.iter().any(|p| match p {
+            Piece::Tag { name, attributes, .. } => attributes.iter().any(|a| binds(name, a)),
+            Piece::Text(r) => text[r.clone()].contains("{{"),
+            Piece::Style(_) | Piece::Script(_) => false,
+        }),
         out,
     };
-    for part in pieces(text) {
+    for part in parts {
         match part {
             Piece::Tag {
                 name,
@@ -31,7 +43,10 @@ pub fn find(text: &str, raw: &str, at: usize, delimiter: Option<char>, out: &mut
                 end,
                 close,
             } => page.tag(name, &attributes, end, close),
-            Piece::Text(range) => page.braces(range),
+            Piece::Text(range) => {
+                page.own_braces(range.clone(), '\'');
+                page.braces(range);
+            }
             Piece::Style(_) | Piece::Script(_) => {}
         }
     }
@@ -42,7 +57,22 @@ struct Page<'a> {
     raw: &'a str,
     at: usize,
     delimiter: Option<char>,
+    /// It has bindings as they were written before single braces, so a single brace in it is text. In a page without,
+    /// it may be a binding as they're written now.
+    bound: bool,
     out: &'a mut Vec<Found>,
+}
+
+/// Whether `body`, in single braces, can't be a binding as they're written now: JSON, code, `{0}`.
+fn is_own(body: &str) -> bool {
+    let body = body.trim();
+    let first = body.trim_start_matches(|c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '-'));
+    let first = match body.chars().next() {
+        Some(q @ ('"' | '\'')) => body[1..].split_once(q).map_or("", |(_, rest)| rest),
+        Some(c) if c.is_alphabetic() || matches!(c, '_' | '!' | '(' | '/') => first,
+        _ => return true,
+    };
+    first.trim_start().starts_with(':') || body.contains(';')
 }
 
 impl Page<'_> {
@@ -83,6 +113,53 @@ impl Page<'_> {
             };
             i = end + 2;
             self.push(start..i, What::Change(self.raw[start + 1..i - 1].into()));
+        }
+    }
+
+    /// The braces that are the page's own text, in `range`: they'd be read as bindings now. `quote` is one that can be
+    /// written there.
+    fn own_braces(&mut self, range: Range<usize>, quote: char) {
+        if !self.bound {
+            return;
+        }
+        let mut i = range.start;
+        while let Some(begin) = self.text[i..range.end].find(['{', '}']) {
+            let start = i + begin;
+            let rest = &self.text[start..range.end];
+            i = start + 1;
+            if rest.starts_with("{{") {
+                // An old binding, to its end.
+                i = rest.find("}}").map_or(range.end, |end| start + end + 2);
+                continue;
+            }
+            if let Some(kept) = ["{'{'}", "{'}'}", "{\"{\"}", "{\"}\"}"]
+                .iter()
+                .find(|k| rest.starts_with(**k))
+            {
+                i = start + kept.len();
+                continue;
+            }
+            let body = rest[1..].find(['{', '}']).map(|end| &rest[1..1 + end]);
+            let whole = rest.starts_with('{') && body.is_some_and(|b| rest[1 + b.len()..].starts_with('}'));
+            if let Some(body) = body.filter(|b| whole && !is_own(b)) {
+                i = start + body.len() + 2;
+                self.push(
+                    start..i,
+                    What::Left(format!(
+                        "`{{{body}}}` was text and is a binding now. To show it as it is, write `{{'{{'}}{body}{{'}}'}}`"
+                    )),
+                );
+            } else if self.delimiter.is_some() {
+                // The string's own quotes and escapes would have to be minded too.
+                self.push(
+                    start..i,
+                    What::Left("braces are read as bindings now. To show one, write `{'{'}` or `{'}'}`".into()),
+                );
+                return;
+            } else {
+                let brace = &rest[..1];
+                self.push(start..i, What::Change(format!("{{{quote}{brace}{quote}}}")));
+            }
         }
     }
 
@@ -153,6 +230,11 @@ impl Page<'_> {
                 continue;
             }
             let Some(new) = binding_name(&tag, &old) else {
+                // What an `on...` attribute says isn't read for braces.
+                if !old.starts_with("on") {
+                    let single = self.text[..a.value.start].ends_with('\'');
+                    self.own_braces(a.value.clone(), if single { '"' } else { '\'' });
+                }
                 self.braces(a.value.clone());
                 continue;
             };

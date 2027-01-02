@@ -319,6 +319,11 @@ Run `ruin upgrade` in the project directory to preview edits. Run `ruin upgrade 
 Check the places it leaves for you, especially format strings, markup split across strings and attributes
 that would have two values. Then run `ruin check` on the page.
 
+Braces of the page's own were text and are read as expressions now, in text and in every attribute but `on…`. The
+upgrade writes `{'{'}` and `{'}'}` for those that can't be a binding, such as JSON in `data-options`, code and `{0}`, in
+each page that still has old bindings. It lists one like `{name}` for you to decide. In a page that has none of the old
+bindings, and in strings in code, look for them yourself.
+
 | Removed | Write instead |
 |---|---|
 | `{{name}}` | `{name}` |

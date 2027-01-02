@@ -90,6 +90,47 @@ fn brace_bindings_upgrade_pages_and_embedded_markup_once() {
 }
 
 #[test]
+fn a_bound_pages_own_braces_stay_text() {
+    let page = r#"<p>{{gold}}</p><script>if (a) { b(); }</script>
+<div data-options='{"speed": 3, "deep": {"loop": true}}' title="of {0}" onclick="{ go(); }">x</div>
+<pre>fn main() { run(); }</pre><p>Hello {0}, {{gold}} and { alone</p>"#;
+    let expected = r#"<p>{gold}</p><script>if (a) { b(); }</script>
+<div data-options='{"{"}"speed": 3, "deep": {"{"}"loop": true{"}"}{"}"}' title="of {'{'}0{'}'}" onclick="{ go(); }">x</div>
+<pre>fn main() {'{'} run(); {'}'}</pre><p>Hello {'{'}0{'}'}, {gold} and {'{'} alone</p>"#;
+    // One that could be a binding is the person's to say, and a page without old bindings is as it should be already.
+    let unsure = "<p>{{gold}} {name}</p>";
+    let upgraded = r#"<p>{gold}</p><div data-options="{options}">{if gold > 3}{'{'}{/if}</div>"#;
+    let files = [("a.html", page), ("b.html", unsure), ("c.html", upgraded)];
+    let folder = Folder::new("own-braces", &files);
+    let (report, _) = folder.upgrade(true);
+    assert_eq!(folder.read("a.html"), expected);
+    assert_eq!(folder.read("b.html"), "<p>{gold} {name}</p>");
+    assert!(report.contains("`{name}` was text"), "{report}");
+    assert_eq!(folder.read("c.html"), upgraded);
+    assert_eq!(folder.upgrade(true).1, 0);
+
+    // What's left shows as it did, once it's bound.
+    let mut doc = ruin::document::Document::from_html("a.html", &folder.read("a.html"));
+    let mut binds = ruin::bind::Bindings::new();
+    let model = ruin::bind::Model::new(&binds);
+    let gold = binds.var(25);
+    model.value("gold", &gold);
+    let root = doc.tree().root();
+    assert_eq!(model.bind(&mut binds, &mut doc, root).errors, vec![]);
+    let of = |tag: &str| {
+        let is = |&n: &ruin::dom::NodeId| doc.tree().element(n).is_some_and(|e| doc.atoms().name(e.tag) == tag);
+        doc.tree().descendants(root).filter(is).last().unwrap()
+    };
+    assert_eq!(
+        doc.attr(of("div"), "data-options"),
+        Some(r#"{"speed": 3, "deep": {"loop": true}}"#)
+    );
+    assert_eq!(doc.attr(of("div"), "title"), Some("of {0}"));
+    assert_eq!(doc.text_content(of("pre")), "fn main() { run(); }");
+    assert_eq!(doc.text_content(of("p")), "Hello {0}, 25 and { alone");
+}
+
+#[test]
 fn incomplete_loops_and_colliding_attributes_need_review() {
     let page = r#"<input value="text" data-value="name"><div data-for="i in items" data-key="i.id">"#;
     let folder = Folder::new("manual", &[("a.html", page)]);
