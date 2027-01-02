@@ -116,8 +116,20 @@ fn a_boat_is_bought_and_another_gets_a_new_name() {
     // The game's clock goes on, and what's typed stays.
     p.wait(1.0);
     p.click("Paint it");
-    p.click("Harbour");
-    assert!(p.has("Tern II") && p.has("Gannet"), "{}", p.page.snapshot());
+    p.page.click(name);
+    p.page.press("End");
+    p.type_text("x");
+    assert_eq!(p.page.document().value(name), Some("Tern IIx"));
+    p.page.press("Escape");
+    p.follow();
+    assert_eq!(p.page.document().value(name), Some("Tern II"));
+    p.page.press_with("1", ruin::Modifiers::ALT);
+    p.follow();
+    assert!(
+        p.has("Your boats") && p.has("Tern II") && p.has("Gannet"),
+        "{}",
+        p.page.snapshot()
+    );
 }
 
 #[test]

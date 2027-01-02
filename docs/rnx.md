@@ -187,14 +187,62 @@ pub fn Panel({ title: String, note?, wide: bool = false, children }) {
 </Panel>
 ```
 
-- A type is optional. With one, a wrong value is told where the component is used. They're `String`, `i64`, `f64`, `bool`,
-  `Fn`, `Object`, `Vec`, `Vec<String>` and so on, `Element` for anything that can be shown, and the names of your own types.
+- A type is optional, and says what's [told of](#types) where the component is used.
 - `note?` can be left out, and is an `Option`. `wide = false` has a default.
 - `children` is what's between its tags.
 - `..rest` has all the others, to pass on: `<button class="main" {..rest}>`.
 - A component that takes one plain argument, `fn Panel(props)`, has them all in an object.
 
 A prop that's misspelled or missing is told before the page runs, on every screen, also those that haven't opened yet.
+
+### Types
+
+A prop can say exactly what it takes, and a type that's used more than once can have a name:
+
+```text
+type Size = "small" | "large";
+type Crew = { name: String, age?: i64 };
+
+fn Boat({ name: String, size: Size = "small", crew: Vec<Crew>, mooring: 1 | 2 | "buoy" }) { … }
+```
+
+```text
+ui/main.rnx:12:24: error[component]: `size` of `<Boat>` is `"small"` or `"large"`, and not `"smal"`: did you mean `"small"`?
+ 12 |     <Boat name="Tern" size="smal" …/>
+    |                       ^^^^^^^^^^^
+```
+
+What's written in the markup, such as `size="smal"` or `age={3}`, is checked before the page runs. What an expression gives is
+checked each time the component is shown.
+
+| | |
+|---|---|
+| `String`, `i64`, `f64`, `bool` | Rune's own. A whole number is fine as an `f64`, and becomes one. |
+| `Fn` | A function, whatever it takes |
+| `Element` | Anything that can be shown |
+| `Vec<String>`, `Vec` | A list of them, or of anything |
+| `"small"`, `3`, `true` | This very value |
+| `A \| B` | One or the other |
+| `{ name: String, age?: i64 }` | An object with these. It may have others. `age` may be left out, or be `()` or `None`. |
+| `Object` | Any object |
+| `Boat` | A type with a name: of this file, of one it has a `use` for, or else of your app, `#[derive(Any)] struct Boat` |
+
+All the props can have theirs in one place, which is good for those that components share. A component that takes its props
+whole is checked too:
+
+```text
+pub type BoatProps = { name: String, docked?: bool };
+
+fn Boat({ name, docked = false }: BoatProps) { … }
+fn Ship(props: BoatProps) { <Boat {..props} /> }
+```
+
+When an object is one of several, a field with one value says which: `{ kind: "buoy", light: bool } | { kind: "wreck", depth: i64 }`.
+A mistake in a wreck is then told as one, ``needs `depth` ``.
+
+Types are for props alone. A `let` or a function of yours that isn't a component has none, as in all of Rune.
+
+### Files
 
 Files are Rune's modules. `mod store;` reads `store.rnx` beside the main file, and `use store::Store;` brings in what it
 has as `pub`.
@@ -210,6 +258,7 @@ then changes only what came out different. Hooks are how it remembers from one r
 | `let times = use_ref(0);` | `times.current`, for what the page doesn't show, or for [an element](#elements). |
 | `let sorted = use_memo(\|\| sort(list), [list]);` | Works something out again only when what's in the list changes. |
 | `use_effect(\|\| …, [id]);` | Runs once the page is there, and again when what's in the list changes. A function that it returns ends what it began. |
+| `use_event("onkeydown", \|e\| …);` | Hears an event wherever on the page it is, while the component is there: a shortcut, say. |
 | `let theme = use_context("theme");` | What the nearest `<Provide theme={…}>` around it gives. A second argument is for when there's none. |
 
 A hook may be in an `if`, and a component may return before one: each is known by the name of its variable and not by its
@@ -233,16 +282,54 @@ fn use_open() {
 <div onkeydown={|e| if e.key == "Escape" { e.stop(); close(); }}>…</div>
 ```
 
-An event goes to the element first and then to those around it, until `e.stop()`. It has these fields, and `()` for what
-doesn't apply: `name`, `value`, `checked`, `x`, `y`, `dx`, `dy`, `key`, `shift`, `ctrl`, `alt`, `meta`, `open`, `dropped`,
-`detail`, `animation` and `property`. `target` is the element it happened to, and `current_target` the one whose handler this
-is: both are [elements](#elements).
+An event goes to the element first, then to those around it, and then to each `use_event`, until `e.stop()`. Every event has
+a `name`, `target` (the element it happened to), `current_target` (the one whose handler this is), `shift`, `ctrl`, `alt` and
+`meta`. Both targets are [elements](#elements). What else it has is in this table, and is `()` in the others:
 
-The names are the web's: `onclick`, `oninput`, `onsubmit`, `onfocus`, `onkeydown`, `onpointerdown`, `onpointermove`,
-`onpointerup`, `oncontextmenu`, `onwheel`, the `ondrag…` ones and `ondrop`, `ontoggle`, `oncancel`, `onclose`, and those of
-animations and transitions. `onnavblocked` is Ruin's own, for a gamepad that has nowhere further to go.
+| | When | What it has |
+|---|---|---|
+| `onclick`, `ondblclick` | Anything is clicked or tapped, or a button is pressed with a key or a gamepad | `x`, `y`, and `count`: 2 for the second click in a row, 0 without a pointer |
+| `oninput` | A control has another value | `value`, `checked` |
+| `onchange` | The same, once the user is done: they left the field or pressed Enter, or let go of the slider | `value`, `checked` |
+| `onsubmit` | [A form](#forms) is sent, or Enter is pressed in a field | `data`, `submitter`; `value` on a field |
+| `onfocus`, `onblur` | The focus comes, or goes | `related_target`: where it was, or is now |
+| `onkeydown`, `onkeyup` | A key goes down or up. Without a focus, a `use_event` hears it | `key` and `code`, as the web names them, and `repeat` |
+| `onpointerdown`, `onpointermove`, `onpointerup` | A mouse, a finger or a pen | `x`, `y` |
+| `onpointerenter`, `onpointerleave` | The pointer comes over the element, or goes. Only the element hears | `x`, `y`, `related_target` |
+| `oncontextmenu` | A right click, or a long press | `x`, `y` |
+| `onwheel` | The wheel turns | `x`, `y`, `dx`, `dy` |
+| `ongesture` | Two fingers move | `x`, `y`, `dx`, `dy`, `scale`, `rotation` |
+| `onscroll` | The element has scrolled. Only it hears, and its `current_target.scroll_top` says how far | |
+| `onresize` | The element has another size, and once as it begins. Only it hears | `width`, `height` |
+| `ondragstart`, `ondragenter`, `ondragleave`, `ondrop`, `ondragend` | Something is dragged | `x` and `y` of a drop, `dropped` at the end |
+| `ontoggle`, `oncancel`, `onclose` | A `<details>`, popover or dialog opens or closes. Only it hears | `open`, or a closed dialog's `value` |
+| `onanimationstart` and so on, `ontransitionend` and so on | As on the web | `animation`, `property` |
+| `onnavblocked` | Ruin's own: a gamepad has nowhere further to go | `key` |
+| `on:name` | An event of your own, or [an HTML component's](#html-components) | `detail` |
 
 A handler may return a `Result`. An `Err` is told like any mistake, so `game.sell(find)?` is enough.
+
+### Forms
+
+A `<form>` is sent by its button, or by Enter in one of its fields. Ruin sends it nowhere: `onsubmit` is given what's in it,
+by the `name` of each control.
+
+```text
+<form onsubmit={|e| game.enter(e.data.boat, e.data.crew)}>
+    <input name="boat" required/>
+    <input name="crew" type="number" value="2" min="1"/>
+    <button>Set out</button>
+    <button type="button" onclick={|| leaving.value = true}>Not today</button>
+</form>
+```
+
+- Number fields and sliders are numbers, a checkbox is `true` or `false`, and radio buttons of one name are the value of the one
+  that's chosen, or `()`. Checkboxes that share a name are a list of the values ticked. The button that sent it counts if it has
+  a name.
+- A form that isn't filled in as it asks (`required`, `type="email"`, `pattern`) isn't sent: its first wrong field gets the
+  focus and `:user-invalid`. `novalidate` on the form, or `formnovalidate` on a button, sends it anyway.
+- A button is for sending unless it says `type="button"`, as on the web. `e.stop()` in its `onclick` keeps the form from being
+  sent.
 
 ## Elements
 
@@ -322,8 +409,15 @@ know, a handler that returns an `Err`, and a loop that never ends, which is stop
 | `{list.map(x => <Row key={x.id}/>)}` | `{for x in list { <Row key={x.id}/> }}`. `list.iter().map(\|x\| …)` works too. |
 | `const [n, setN] = useState(0)` | `let n = use_state(0)`, then `n.value` |
 | `{...rest}` | `{..rest}` |
+| `type Props = { size?: "s" \| "m", of: string[] }` | `type Props = { size?: "s" \| "m", of: Vec<String> }`, checked as the page runs too |
+| `(e) => …`, `===`, `null`, `export` | `\|e\| …`, `==`, `()` or `None`, `pub`. Write the other, and the mistake says so. |
 | `<Theme.Provider value={x}>` | `<Provide theme={x}>` |
-| `onChange` for each key typed | `oninput` |
+| `onChange` for each key typed | `oninput`. `onchange` is the web's own: once they're done. |
+| `onMouseEnter`, `onMouseDown`, `onTouchStart` | `onpointerenter`, `onpointerdown`, for all of them |
+| `e.preventDefault()` | Nothing: a form goes nowhere, and what an event does is done before a handler hears of it |
+| `e.stopPropagation()` | `e.stop()` |
+| `new FormData(e.target)` | `e.data` |
+| `window.addEventListener("keydown", …)` in an effect | `use_event("onkeydown", \|e\| …)` |
 | `const el = useRef(null)`, `forwardRef` | `let el = use_ref()`, and a prop like any other |
 | `el.current?.focus()` | `el.current.focus()`, as it's there in handlers and effects while the element is |
 | `useLayoutEffect` | `use_effect`, which runs before the page is drawn |

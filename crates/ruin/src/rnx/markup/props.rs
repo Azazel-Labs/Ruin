@@ -9,6 +9,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use super::{Compiler, Mistake, word_of};
+use crate::rnx::types::{self, Alias, Literal, Type};
 
 /// What a component says it takes.
 #[derive(Debug, Clone, PartialEq)]
@@ -18,6 +19,8 @@ pub(in crate::rnx) struct Signature {
     pub props: Vec<Prop>,
     /// It takes any others too, as `..rest`.
     pub rest: bool,
+    /// What it says all of them are, and where: `fn Boat({ name }: BoatProps)`.
+    pub of: Option<(Type, Range<usize>)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -25,6 +28,10 @@ pub(in crate::rnx) struct Prop {
     pub name: String,
     pub needed: Needed,
     pub of: Type,
+    /// Its default, when that's a literal, and where.
+    pub default: Option<(Literal, Range<usize>)>,
+    /// Its component names it: if not, its type has it alone.
+    pub is_used: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -34,68 +41,6 @@ pub(in crate::rnx) enum Needed {
     Optional,
     /// `docked = false`
     Default,
-}
-
-/// What a prop's value has to be.
-#[derive(Debug, Clone, PartialEq)]
-pub(in crate::rnx) enum Type {
-    Any,
-    Text,
-    Int,
-    Float,
-    Bool,
-    Function,
-    /// Text, elements, or a list of them: whatever can be shown.
-    Element,
-    Object,
-    List(Box<Type>),
-    /// A type of the app's own, by its last name.
-    Named(String),
-}
-
-impl Type {
-    fn parse(text: &str) -> Result<Type, (String, Option<String>)> {
-        let text = text.trim();
-        if let Some((outer, inner)) = text.strip_suffix('>').and_then(|t| t.split_once('<')) {
-            return match outer.trim() {
-                "Vec" => Ok(Type::List(Box::new(Type::parse(inner)?))),
-                "Option" => Err((
-                    "a prop that can be left out has a `?` after its name".into(),
-                    Some(format!("write `name?: {}`, and it's an `Option`", inner.trim())),
-                )),
-                outer => Err((format!("`{outer}` has no type in it"), None)),
-            };
-        }
-        let instead = |rune: &str| Err((format!("there's no type `{text}`"), Some(format!("it's {rune} here"))));
-        match text {
-            "string" | "str" => instead("`String`"),
-            "number" => instead("`f64`, or `i64` for a whole number,"),
-            "boolean" => instead("`bool`"),
-            "any" => Err((
-                "there's no type `any`".into(),
-                Some("leave the type out for any value".into()),
-            )),
-            "String" => Ok(Type::Text),
-            "i64" | "u64" => Ok(Type::Int),
-            "f64" => Ok(Type::Float),
-            "bool" => Ok(Type::Bool),
-            "Fn" | "Function" => Ok(Type::Function),
-            "Element" => Ok(Type::Element),
-            "Object" => Ok(Type::Object),
-            "Vec" => Ok(Type::List(Box::new(Type::Any))),
-            _ => {
-                let name = text.rsplit("::").next().unwrap_or(text);
-                let valid = text
-                    .split("::")
-                    .all(|w| word_of(w) == Some(w) && !w.starts_with(char::is_numeric));
-                if valid {
-                    Ok(Type::Named(name.to_owned()))
-                } else {
-                    Err((format!("`{text}` isn't a type"), None))
-                }
-            }
-        }
-    }
 }
 
 impl Compiler<'_> {
@@ -108,24 +53,35 @@ impl Compiler<'_> {
         let Some(inside) = after[name.len()..].trim_start().strip_prefix('(') else {
             return Ok(None);
         };
-        if !inside.trim_start().starts_with('{') {
-            return Ok(None);
-        }
         let name = name.to_owned();
+        if !inside.trim_start().starts_with('{') {
+            // `fn Boat(props: BoatProps)`
+            let whole = word_of(inside).filter(|_| name.starts_with(char::is_uppercase));
+            let typed = whole.is_some_and(|w| {
+                let after = inside.trim_start()[w.len()..].trim_start();
+                after.starts_with(':') && !after.starts_with("::")
+            });
+            if !typed {
+                return Ok(None);
+            }
+        }
         self.copy(rest.len() - inside.len());
         self.blanks();
         let open = self.at;
-        self.at += 1;
         let mut signature = Signature {
             function: name,
             file: self.file.into(),
             props: vec![],
             rest: false,
+            of: None,
         };
         let number = self.found.signatures.len();
         let (from, pieces) = (self.out.code.len(), self.out.map.len());
-        self.write(&format!(" let __props = ::ruin::props({number}, __props);"), open);
-        loop {
+        let whole = word_of(self.rest()).unwrap_or_default();
+        let given = if whole.is_empty() { "__props" } else { whole };
+        self.write(&format!(" let {given} = ::ruin::props({number}, __props);"), open);
+        self.at = open + whole.len().max(1);
+        while whole.is_empty() {
             self.blanks();
             match self.peek() {
                 Some('}') => break,
@@ -139,13 +95,22 @@ impl Compiler<'_> {
                 _ => return self.mistake(self.at..self.at + 1, "a `,` or the `}` of the props comes here"),
             }
         }
-        self.at += 1;
+        self.at += usize::from(whole.is_empty());
         // They're written in the body, so they wait for it.
         let code = self.out.code.split_off(from);
         let map = self.out.map.split_off(pieces);
         let map: Vec<_> = map.into_iter().map(|(o, s, c)| (o - from, s, c)).collect();
         self.write("__props", open);
         self.blanks();
+        if self.peek() == Some(':') {
+            self.at += 1;
+            self.blanks();
+            let from = self.at;
+            let (of, len) = types::parse(self.rest(), from)?;
+            self.at += len;
+            signature.of = Some((of, from..self.at));
+            self.blanks();
+        }
         if self.peek() == Some(',') {
             self.at += 1;
             self.blanks();
@@ -207,21 +172,20 @@ impl Compiler<'_> {
         if self.peek() == Some(':') {
             self.at += 1;
             self.blanks();
-            let span = self.type_span();
-            of = Type::parse(&self.text[span.clone()]).map_err(|(message, help)| Mistake {
-                span: span.clone(),
-                message,
-                help,
-            })?;
-            self.at = span.end;
+            let (found, len) = types::parse(self.rest(), self.at)?;
+            of = found;
+            self.at += len;
             self.blanks();
         }
+        let mut default = None;
         if self.peek() == Some('=') {
             if needed == Needed::Optional {
                 return self.mistake(span, format!("`{name}` has a default, so it needs no `?`"));
             }
             needed = Needed::Default;
             self.at += 1;
+            self.space();
+            let from = self.at;
             self.write(
                 &format!(" let {name} = match __props.get({name:?}) {{ Some(given) => given, None => {{"),
                 at,
@@ -230,24 +194,58 @@ impl Compiler<'_> {
             let read = self.code(Some(at));
             self.stops_at_comma = outer;
             read?;
+            let written = self.text[from..self.at].trim_end();
+            default = Literal::of(written).map(|l| (l, from..from + written.len()));
             self.write("} };", at);
         } else {
             self.write(&format!(" let {name} = __props[{name:?}];"), at);
         }
-        signature.props.push(Prop { name, needed, of });
+        signature.props.push(Prop {
+            name,
+            needed,
+            of,
+            default,
+            is_used: true,
+        });
         Ok(())
     }
 
-    /// The type that's next, to the `,`, `=` or `}` after it.
-    fn type_span(&self) -> Range<usize> {
-        let mut depth = 0;
-        let rest = self.rest();
-        let end = rest.find(|c| {
-            depth += i32::from(c == '<') - i32::from(c == '>');
-            depth <= 0 && matches!(c, ',' | '=' | '}' | '\n')
+    /// `type Size = "small" | "large";`, when that's what is here. Code knows it as a constant, so that `use` finds it.
+    pub(super) fn type_alias(&mut self) -> Result<bool, Mistake> {
+        let start = self.at;
+        let after = self.rest()["type".len()..].trim_start();
+        let Some(name) = word_of(after) else { return Ok(false) };
+        let rest = after[name.len()..].trim_start();
+        let at = self.text.len() - after.len();
+        if rest.starts_with('<') {
+            return self.mistake(at..at + name.len(), "a type here has no others in it");
+        }
+        if !rest.starts_with('=') {
+            return Ok(false);
+        }
+        if let Some(had) = self
+            .found
+            .types
+            .iter()
+            .find(|t| t.name == name && *t.file == *self.file)
+        {
+            return self.mistake(at..at + name.len(), format!("`{}` is a type already", had.name));
+        }
+        self.at = self.text.len() - rest.len() + 1;
+        self.blanks();
+        let (of, len) = types::parse(self.rest(), self.at)?;
+        self.at += len;
+        self.space();
+        if self.peek() == Some(';') {
+            self.at += 1;
+        }
+        self.write(&format!("const {name} = ();\n"), start);
+        self.found.types.push(Alias {
+            name: name.to_owned(),
+            file: self.file.into(),
+            of,
         });
-        let text = rest[..end.unwrap_or(rest.len())].trim_end();
-        self.at..self.at + text.len()
+        Ok(true)
     }
 
     /// Goes past spaces, line breaks and comments.
@@ -281,23 +279,5 @@ impl Signature {
             None => format!("it takes `{}`", names().collect::<Vec<_>>().join("`, `")),
         };
         format!("`{}` has no prop `{name}`: {hint}", self.function)
-    }
-}
-
-impl Type {
-    /// With its article, for a message.
-    pub fn describe(&self) -> String {
-        match self {
-            Type::Any => "anything".into(),
-            Type::Text => "a `String`".into(),
-            Type::Int => "an `i64`".into(),
-            Type::Float => "an `f64`".into(),
-            Type::Bool => "a `bool`".into(),
-            Type::Function => "a function".into(),
-            Type::Element => "something to show".into(),
-            Type::Object => "an object".into(),
-            Type::List(_) => "a list".into(),
-            Type::Named(name) => format!("a `{name}`"),
-        }
     }
 }

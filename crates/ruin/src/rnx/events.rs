@@ -6,24 +6,33 @@ use std::rc::Rc;
 
 use ruin::document::{AnimationEventKind, Key, TransitionEventKind};
 use ruin::{Document, Event, EventKind, Modifiers, NodeId, User};
-use rune::runtime::Protocol;
+use rune::runtime::{Protocol, VmResult};
 use rune::{Any, ContextError, Module, Value};
 
 use super::page::InPage;
 use super::value::value;
 
 /// The events of Ruin's own. `on:name` is for those an HTML component or the app gives a name.
-pub(super) const NAMES: [&str; 27] = [
+pub(super) const NAMES: [&str; 36] = [
     "onclick",
+    "ondblclick",
     "oninput",
+    "onchange",
     "onsubmit",
     "onfocus",
+    "onblur",
     "onkeydown",
+    "onkeyup",
     "onpointerdown",
     "onpointermove",
     "onpointerup",
+    "onpointerenter",
+    "onpointerleave",
     "oncontextmenu",
     "onwheel",
+    "ongesture",
+    "onscroll",
+    "onresize",
     "ondragstart",
     "ondragenter",
     "ondragleave",
@@ -43,9 +52,69 @@ pub(super) const NAMES: [&str; 27] = [
     "onnavblocked",
 ];
 
+/// Those that only the element they happen to hears.
+const ALONE: [&str; 7] = [
+    "onpointerenter",
+    "onpointerleave",
+    "onscroll",
+    "onresize",
+    "ontoggle",
+    "oncancel",
+    "onclose",
+];
+
+/// What people know from the web, and what it is here.
+const WEBS: [(&str, &str); 15] = [
+    ("onmouseenter", "onpointerenter"),
+    ("onmouseover", "onpointerenter"),
+    ("onmouseleave", "onpointerleave"),
+    ("onmouseout", "onpointerleave"),
+    ("onmousedown", "onpointerdown"),
+    ("onmouseup", "onpointerup"),
+    ("onmousemove", "onpointermove"),
+    ("ontouchstart", "onpointerdown"),
+    ("ontouchmove", "onpointermove"),
+    ("ontouchend", "onpointerup"),
+    ("onkeypress", "onkeydown"),
+    ("ondoubleclick", "ondblclick"),
+    ("onfocusin", "onfocus"),
+    ("onfocusout", "onblur"),
+    ("ondragover", "ondragenter"),
+];
+
 /// Whether what's given as `name` is called, and isn't an attribute.
 pub(super) fn is_handler(name: &str) -> bool {
     name.starts_with("on:") || name.starts_with("bind:") || NAMES.contains(&name)
+}
+
+/// What to write for `name`, which is no handler.
+pub(super) fn instead(name: &str) -> String {
+    let lower = name.to_lowercase();
+    if NAMES.contains(&lower.as_str()) {
+        return format!("it's `{lower}`, as HTML has it");
+    }
+    if let Some((_, ours)) = WEBS.iter().find(|(webs, _)| *webs == lower) {
+        let why = match lower.contains("mouse") || lower.contains("touch") {
+            true => ", for a mouse, a finger and a pen alike",
+            false => "",
+        };
+        return format!("it's `{ours}`{why}");
+    }
+    match ruin::dom::diag::suggest(&lower, NAMES) {
+        Some(close) => format!("did you mean `{close}`?"),
+        None => format!("a handler is one of {}", NAMES.join(", ")),
+    }
+}
+
+/// Whether the elements around the one that `name` happens to hear of it, and so does a `use_event`, or why not.
+pub(super) fn goes_around(name: &str) -> Result<(), String> {
+    if ALONE.contains(&name) {
+        return Err(format!("only the element itself hears `{name}`, so `use_event` can't"));
+    }
+    if NAMES.contains(&name) || name.strip_prefix("on:").is_some_and(|n| !n.is_empty()) {
+        return Ok(());
+    }
+    Err(format!("there's no `{name}`: {}", instead(name)))
 }
 
 /// The object that a handler is given. What the event doesn't have is `()`.
@@ -55,7 +124,7 @@ pub(super) struct Happening(Rc<Inner>);
 
 struct Inner {
     name: String,
-    fields: Vec<(&'static str, Value)>,
+    fields: Fields,
     mods: Modifiers,
     stopped: Cell<bool>,
     /// The element whose handler runs, of those it goes by on its way up.
@@ -73,15 +142,25 @@ pub(super) struct Sent {
 }
 
 /// What it may have: `event.value` and so on.
-const FIELDS: [&str; 13] = [
+const FIELDS: [&str; 23] = [
     "target",
+    "related_target",
     "value",
     "checked",
+    "data",
+    "submitter",
     "x",
     "y",
     "dx",
     "dy",
+    "count",
+    "scale",
+    "rotation",
+    "width",
+    "height",
     "key",
+    "code",
+    "repeat",
     "open",
     "dropped",
     "detail",
@@ -89,8 +168,24 @@ const FIELDS: [&str; 13] = [
     "property",
 ];
 
+pub(super) type Fields = Vec<(&'static str, Value)>;
+
+impl Sent {
+    /// An event that `user` had at `node`, with `fields` and its `target`.
+    pub fn new(user: User, node: NodeId, name: &str, mut fields: Fields, mods: Modifiers) -> Sent {
+        fields.push(("target", value(InPage(node))));
+        Sent {
+            user,
+            node,
+            name: name.to_owned(),
+            happening: Happening::new(name, fields, mods),
+            bubbles: !ALONE.contains(&name),
+        }
+    }
+}
+
 impl Happening {
-    pub fn new(name: &str, fields: Vec<(&'static str, Value)>, mods: Modifiers) -> Happening {
+    pub fn new(name: &str, fields: Fields, mods: Modifiers) -> Happening {
         Happening(Rc::new(Inner {
             name: name.to_owned(),
             fields,
@@ -104,8 +199,9 @@ impl Happening {
         self.0.stopped.get()
     }
 
-    pub fn is_at(&self, node: NodeId) {
-        self.0.at.set(Some(node));
+    /// The element whose handler is next, or none for a `use_event`.
+    pub fn is_at(&self, node: Option<NodeId>) {
+        self.0.at.set(node);
     }
 
     fn field(&self, name: &str) -> Value {
@@ -114,75 +210,53 @@ impl Happening {
     }
 }
 
-/// `event` as a handler hears it, or `None` for one that none can ask for.
+/// A point on the page.
+pub(super) fn at(x: f32, y: f32) -> Fields {
+    vec![("x", number(x)), ("y", number(y))]
+}
+
+pub(super) fn number(n: f32) -> Value {
+    value(f64::from(n))
+}
+
+/// `event` as a handler hears it, or `None` for one that none can ask for. What takes knowing what came before it is in
+/// `ui/hear.rs`.
 pub(super) fn of(doc: &Document, event: &Event) -> Option<Sent> {
-    let at = |x: f32, y: f32| vec![("x", value(f64::from(x))), ("y", value(f64::from(y)))];
-    let (name, mut fields, bubbles) = match &event.kind {
-        EventKind::Activated => ("onclick", vec![], true),
-        EventKind::Edited => ("oninput", values(doc, event.node), true),
-        EventKind::Submitted => ("onsubmit", values(doc, event.node), true),
-        EventKind::Focused => ("onfocus", vec![], true),
-        EventKind::Press { x, y } => ("onpointerdown", at(*x, *y), true),
-        EventKind::Drag { x, y } => ("onpointermove", at(*x, *y), true),
-        EventKind::Release => ("onpointerup", vec![], true),
-        EventKind::DragStart => ("ondragstart", vec![], true),
-        EventKind::DragEnter => ("ondragenter", vec![], true),
-        EventKind::DragLeave => ("ondragleave", vec![], true),
-        EventKind::Drop { x, y } => ("ondrop", at(*x, *y), true),
-        EventKind::DragEnd { dropped } => ("ondragend", vec![("dropped", value(*dropped))], true),
-        EventKind::Key { key, .. } => ("onkeydown", vec![("key", text(key_name(*key)))], true),
-        EventKind::Text { text: typed, .. } => ("onkeydown", vec![("key", text(typed))], true),
-        EventKind::ContextMenu { x, y, .. } => ("oncontextmenu", at(*x, *y), true),
+    let (name, fields) = match &event.kind {
+        EventKind::DragStart => ("ondragstart", vec![]),
+        EventKind::DragEnter => ("ondragenter", vec![]),
+        EventKind::DragLeave => ("ondragleave", vec![]),
+        EventKind::Drop { x, y } => ("ondrop", at(*x, *y)),
+        EventKind::DragEnd { dropped } => ("ondragend", vec![("dropped", value(*dropped))]),
+        EventKind::ContextMenu { x, y, .. } => ("oncontextmenu", at(*x, *y)),
         EventKind::Wheel { x, y, dx, dy } => {
             let mut fields = at(*x, *y);
-            fields.push(("dx", value(f64::from(*dx))));
-            fields.push(("dy", value(f64::from(*dy))));
-            ("onwheel", fields, true)
+            fields.extend([("dx", number(*dx)), ("dy", number(*dy))]);
+            ("onwheel", fields)
         }
-        EventKind::NavBlocked { toward } => ("onnavblocked", vec![("key", text(key_name(*toward)))], true),
-        EventKind::Toggle { open } => ("ontoggle", vec![("open", value(*open))], false),
-        EventKind::Cancel => ("oncancel", vec![], false),
-        EventKind::Close => (
-            "onclose",
-            vec![("value", text(doc.dialog_return_value(event.node)))],
-            false,
-        ),
+        EventKind::Gesture(g) => {
+            let mut fields = at(g.x, g.y);
+            fields.extend([("dx", number(g.pan.0)), ("dy", number(g.pan.1))]);
+            fields.extend([("scale", number(g.scale)), ("rotation", number(g.rotation))]);
+            ("ongesture", fields)
+        }
+        EventKind::NavBlocked { toward } => ("onnavblocked", vec![("key", text(key_name(*toward)))]),
+        EventKind::Toggle { open } => ("ontoggle", vec![("open", value(*open))]),
+        EventKind::Cancel => ("oncancel", vec![]),
+        EventKind::Close => ("onclose", vec![("value", text(doc.dialog_return_value(event.node)))]),
         EventKind::Custom { name, detail } => {
-            let name = format!("on:{name}");
-            let fields = vec![("detail", text(detail)), target(event.node)];
-            return Some(Sent {
-                user: event.user,
-                node: event.node,
-                happening: Happening::new(&name, fields, event.mods),
-                name,
-                bubbles: true,
-            });
+            let (name, fields) = (format!("on:{name}"), vec![("detail", text(detail))]);
+            return Some(Sent::new(event.user, event.node, &name, fields, event.mods));
         }
         _ => return None,
     };
-    fields.push(target(event.node));
-    Some(Sent {
-        user: event.user,
-        node: event.node,
-        name: name.to_owned(),
-        happening: Happening::new(name, fields, event.mods),
-        bubbles,
-    })
-}
-
-/// The element that it happened to.
-fn target(node: NodeId) -> (&'static str, Value) {
-    ("target", value(InPage(node)))
+    Some(Sent::new(event.user, event.node, name, fields, event.mods))
 }
 
 /// The animations and transitions that got somewhere in the page's last update.
 pub(super) fn of_motion(doc: &Document) -> Vec<Sent> {
-    let sent = |node, name: &str, what, which: &str| Sent {
-        user: User::FIRST,
-        node,
-        name: name.to_owned(),
-        happening: Happening::new(name, vec![(what, text(which)), target(node)], Modifiers::NONE),
-        bubbles: true,
+    let sent = |node, name: &str, what, which: &str| {
+        Sent::new(User::FIRST, node, name, vec![(what, text(which))], Modifiers::NONE)
     };
     let animations = doc.animation_events().iter().filter_map(|e| {
         let name = match e.kind {
@@ -209,25 +283,12 @@ pub(super) fn of_motion(doc: &Document) -> Vec<Sent> {
     animations.chain(transitions).collect()
 }
 
-/// What a control has: whether a checkbox is ticked, a slider's number, and a field's text.
-fn values(doc: &Document, node: NodeId) -> Vec<(&'static str, Value)> {
-    let said = doc.value(node).unwrap_or_default();
-    let has = match said.parse::<f64>() {
-        Ok(number) if matches!(doc.attr(node, "type"), Some("range" | "number")) => value(number),
-        _ => text(said),
-    };
-    match doc.checked(node) {
-        Some(on) => vec![("value", has), ("checked", value(on))],
-        None => vec![("value", has)],
-    }
-}
-
-fn text(text: &str) -> Value {
+pub(super) fn text(text: &str) -> Value {
     value(text.to_owned())
 }
 
 /// As the web names it in a `KeyboardEvent`'s `key`. Ctrl and Alt are the event's own fields.
-fn key_name(key: Key) -> &'static str {
+pub(super) fn key_name(key: Key) -> &'static str {
     match key {
         Key::Tab => "Tab",
         Key::Enter => "Enter",
@@ -265,6 +326,16 @@ pub(super) fn install(m: &mut Module) -> Result<(), ContextError> {
     m.field_function(&Protocol::GET, "alt", |e: &Happening| e.0.mods.alt)?;
     m.field_function(&Protocol::GET, "meta", |e: &Happening| e.0.mods.meta)?;
     m.associated_function("stop", |e: &Happening| e.0.stopped.set(true))?;
+    for (webs, why) in [
+        (
+            "prevent_default",
+            "there's no `prevent_default`: what an event does is done by the time a handler hears of it. A form is sent nowhere, \
+             `e.stop()` keeps it from its `onsubmit`, and `navkeys=\"app\"` leaves the arrow keys to the app",
+        ),
+        ("stop_propagation", "there's no `stop_propagation`: it's `e.stop()`"),
+    ] {
+        m.associated_function(webs, move |_: &Happening| VmResult::<()>::panic(why))?;
+    }
     Ok(())
 }
 

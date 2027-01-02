@@ -28,7 +28,7 @@ For SVG export, [`ruin::svg`](../crates/ruin/src/svg/mod.rs) reads the display l
 
 - **`ruin`** is the crate people add. `document` is the page and all it does with input, focus, scrolling, text fields and
   the rest: about a hundred files side by side, so search their first lines. `render` is the draw data and `gpu` is wgpu's. The
-  ways to write UI are `im`, `widgets`, `components` and `bind`. `window`, `terminal`, `surface` and `cast` are places to
+  ways to write UI are `im`, `widgets`, `components`, `bind` and `rnx`. `window`, `terminal`, `surface` and `cast` are places to
   show a page. `reflector` is the inspector, `remote` is the inspector from another machine, and `src/bin/ruin` is the
   command.
 - **`ruin/src/history.rs`** keeps an application’s undo and redo steps. Each step holds one edit or a committed group.

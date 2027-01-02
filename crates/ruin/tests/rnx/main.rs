@@ -10,6 +10,7 @@ mod mistakes;
 mod refs;
 mod reload;
 mod templates;
+mod types;
 
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};

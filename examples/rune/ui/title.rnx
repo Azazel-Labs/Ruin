@@ -4,10 +4,9 @@ use crate::parts::use_game;
 
 pub fn Title({ enter }) {
     let game = use_game();
-    let name = use_state("");
     let wrong = use_state("");
-    let begin = || {
-        match game.begin(name.value) {
+    let begin = |e| {
+        match game.begin(e.data.name) {
             Ok(_) => enter(),
             Err(why) => wrong.value = why,
         }
@@ -18,17 +17,10 @@ pub fn Title({ enter }) {
             <h1>Low Tide</h1>
             <p>The old harbour master has retired to somewhere dry. There's a boat, a chart, and six wrecks in the bay.</p>
             <label for="name">Who's taking over?</label>
-            <div class="row">
-                <input
-                    id="name"
-                    placeholder="Your name"
-                    autofocus
-                    value={name.value}
-                    oninput={|e| name.value = e.value}
-                    onsubmit={begin}
-                />
-                <button class="main" onclick={begin}>Take the keys</button>
-            </div>
+            <form class="row" onsubmit={begin}>
+                <input id="name" name="name" placeholder="Your name" autofocus />
+                <button class="main">Take the keys</button>
+            </form>
             <p class="wrong" role="alert">{wrong.value}</p>
             {if game.player != "" {
                 <button class="quiet" onclick={enter}>Back to {game.player}’s harbour</button>

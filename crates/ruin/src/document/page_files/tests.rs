@@ -307,7 +307,7 @@ fn what_is_read_later_is_in_the_pages_folder() {
 }
 
 /// A page opened from disk gets the pictures that its values name, and each that's missing is said once.
-#[cfg(all(feature = "window", feature = "derive"))]
+#[cfg(all(feature = "window-software", feature = "derive"))]
 #[test]
 fn a_picture_that_a_value_names_is_read_from_disk_once_it_has_one() {
     use crate::bind::{Bindings, Data, Model};
