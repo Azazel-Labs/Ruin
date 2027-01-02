@@ -66,11 +66,16 @@ impl Rng {
         if faded {
             cmds.push(Cmd::PushOpacity { opacity: self.unit() });
         }
+        // A path is drawn from its edges where it's made bigger.
+        let scale = match what {
+            "path" => [1.0, 1.0, 0.7, 2.5][self.below(4) as usize],
+            _ => 1.0,
+        };
         cmds.push(Cmd::PushTransform([
-            1.0,
+            scale,
             0.0,
             0.0,
-            1.0,
+            scale,
             self.coord(6.0),
             self.coord(6.0),
         ]));
@@ -113,6 +118,7 @@ impl Rng {
                     color: self.color(),
                     sigma: [0.02, 0.3, self.coord(4.0), self.coord(30.0)][self.below(4) as usize],
                 },
+                "path" => self.path(),
                 _ => self.image(shape),
             };
             cmds.push(cmd);
@@ -128,6 +134,42 @@ impl Rng {
             size: (110.0, 80.0),
             cmds,
             ..DisplayList::default()
+        }
+    }
+
+    /// A path of lines and curves around the page, filled or stroked, in a color or a gradient.
+    fn path(&mut self) -> Cmd {
+        let mut path = vector::PathBuilder::new();
+        for _ in 0..1 + self.below(2) {
+            path.move_to([self.coord(110.0), self.coord(80.0)]);
+            for _ in 0..2 + self.below(4) {
+                let [a, b, c] = std::array::from_fn(|_| [self.coord(140.0) - 15.0, self.coord(110.0) - 15.0]);
+                match self.below(2) {
+                    0 => path.line_to(a),
+                    _ => path.cubic_to(a, b, c),
+                }
+            }
+        }
+        let style = match self.below(3) {
+            0 => vector::PathStyle::Stroke(vector::Stroke {
+                width: 0.5 + self.coord(20.0),
+                ..Default::default()
+            }),
+            1 => vector::PathStyle::Fill(vector::FillRule::EvenOdd),
+            _ => vector::PathStyle::Fill(vector::FillRule::NonZero),
+        };
+        let center = [self.coord(90.0), self.coord(60.0)];
+        let spread = [Spread::Pad, Spread::Repeat, Spread::Reflect][self.below(3) as usize];
+        let gradient = match self.below(4) {
+            0 => PathGradient::linear(center, [70.0, 41.0], &vector::IDENTITY, spread, self.stops()),
+            1 => PathGradient::radial(center, 30.0, center, &vector::IDENTITY, spread, self.stops()),
+            _ => None,
+        };
+        Cmd::Path {
+            path: Arc::new(path.finish()),
+            transform: [1.0, 0.0, 0.0, 1.0, self.coord(5.0), self.coord(5.0)],
+            style,
+            brush: gradient.map_or_else(|| Brush::Solid(self.color()), |g| Brush::Gradient(Arc::new(g))),
         }
     }
 
@@ -195,6 +237,11 @@ fn gradients_by_the_row_draw_as_pixels_do() {
 fn shadows_by_the_row_draw_as_pixels_do() {
     rows_are_as_pixels("shadow", 0x2545_f491);
     rows_are_as_pixels("inset shadow", 0x1f83_d9ab);
+}
+
+#[test]
+fn paths_by_the_row_draw_as_pixels_do() {
+    rows_are_as_pixels("path", 0x3c6e_f372);
 }
 
 #[test]

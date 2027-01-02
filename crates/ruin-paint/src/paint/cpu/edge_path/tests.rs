@@ -1,10 +1,10 @@
 use super::*;
 use crate::paint::vector::{IDENTITY, Stroke, parse_path_data};
 
-/// The stretches a program's tiles reach hold every pixel it covers, moved and scaled, and leave most of a
-/// chart's line's box out; through a turn there are none to skip by.
+/// The stretches passed over have no pixel that a program covers, and those filled none that it doesn't cover whole, moved
+/// and scaled, and most of a chart's line's box is passed over; through a turn there are none to go by.
 #[test]
-fn the_pixels_skipped_are_those_nothing_covers() {
+fn the_pixels_skipped_are_covered_alike() {
     let line = PathStyle::Stroke(Stroke {
         width: 3.0,
         ..Stroke::default()
@@ -25,27 +25,32 @@ fn the_pixels_skipped_are_those_nothing_covers() {
             let bounds = edges::bounds_through(&path, &IDENTITY).unwrap();
             let unit = edges::unit_of(&xf, &IDENTITY, bounds).unwrap();
             let prog = edges::program(&path, &IDENTITY, style, unit).unwrap();
-            let reached = Reached::new(&prog, &xf).expect("upright");
-            let mut read = 0;
+            let tiles = prog.tiles().expect("upright");
+            let mut reached = Reached::new(&tiles, &xf).expect("upright");
+            let (mut read, mut whole) = (0, 0);
             for y in 0..320 {
-                let mut held = vec![false; 420];
                 let mut x = 0;
-                while let Some((from, to)) = reached.next(x, y) {
-                    let (from, to) = (from.max(x), to.min(420));
-                    held.get_mut(from..to).into_iter().flatten().for_each(|h| *h = true);
-                    x = to.max(from);
-                    if x >= 420 {
-                        break;
+                let rest = (420, TileCover::Outside);
+                for (to, cover) in reached.row(y).iter().copied().chain([rest]) {
+                    for x in x..to.min(420) {
+                        let a = edges::coverage(&prog.stops, local(&xf, x, y), xf.axes(x, y));
+                        let at = format!("{name}: pixel ({x}, {y}) through {fwd:?}");
+                        match cover {
+                            TileCover::Outside => assert_eq!(a, 0.0, "{at}"),
+                            TileCover::Inside => assert_eq!(a, 1.0, "{at}"),
+                            TileCover::Edges => read += 1,
+                        }
+                        whole += usize::from(cover == TileCover::Inside);
                     }
-                }
-                for (x, held) in held.into_iter().enumerate() {
-                    read += usize::from(held);
-                    let a = edges::coverage(&prog.stops, local(&xf, x, y), xf.axes(x, y));
-                    assert!(held || a == 0.0, "{name}: pixel ({x}, {y}) through {fwd:?} is covered");
+                    x = x.max(to);
                 }
             }
             assert!(read < most, "{name}: {read} pixels read through {fwd:?}");
-            assert!(Reached::new(&prog, &Xf::new([0.9, 0.1, -0.1, 0.9, 0.0, 0.0])).is_none());
+            assert!(
+                whole > 5_000 || name == "line",
+                "{name}: {whole} pixels filled through {fwd:?}"
+            );
+            assert!(Reached::new(&tiles, &Xf::new([0.9, 0.1, -0.1, 0.9, 0.0, 0.0])).is_none());
         }
     }
 }

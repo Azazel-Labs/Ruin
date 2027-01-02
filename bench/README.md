@@ -272,8 +272,9 @@ a display list made by hand.
   quite the same way, so a few pixels along edges may differ. More than that, and the run fails.
 - **What still differs.** ThorVG is built with AVX2, its default. Ruin is built for any x86-64 processor. The rest is how
   each of them works, so it's in the times:
-  - ThorVG turns a shape into runs of pixels and fills each run at once, so big shapes cost it little. Ruin works out
-    every pixel of a big or curved shape by itself, as its GPU shader does, and takes far longer.
+  - ThorVG turns every shape into runs of pixels and fills each run at once. Ruin does too, up to a size. It covers a shape
+    that's bigger, or zoomed, from its edges, as its GPU shader does, so the picture stays sharp at any zoom and the same on
+    both. What's inside is filled in runs, and each pixel along an edge is worked out by itself, which takes longer.
   - Ruin keeps the letters it has drawn at a size and draws them again from memory. ThorVG fills a line's outlines anew
     each frame, as one shape, and a longer line costs it more for each letter. Zoomed text is a new size in every frame,
     so there Ruin has no letters to keep.

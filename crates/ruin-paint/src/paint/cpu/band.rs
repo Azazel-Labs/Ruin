@@ -235,10 +235,11 @@ impl Near {
     }
 }
 
-/// A raster's glyph masks, path masks, distance fields and color glyphs.
+/// A raster's glyph masks, path masks, paths' programs, distance fields and color glyphs.
 type Masks = (
     Arc<SlimMap<GlyphMaskKey, GlyphMask>>,
-    Arc<SlimMap<vector::MaskKey, GlyphMask>>,
+    Arc<SlimMap<vector::MaskKey, PathMask>>,
+    Arc<Programs>,
     Arc<Fields>,
     Arc<Emojis>,
 );
@@ -321,6 +322,7 @@ pub(super) fn draw(
         (r.space, r.text_fields) = (page.space, page.text_fields);
         r.glyphs = Arc::clone(&page.glyphs);
         r.paths = Arc::clone(&page.paths);
+        r.programs = Arc::clone(&page.programs);
         r.fields = Arc::clone(&page.fields);
         r.emojis = Arc::clone(&page.emojis);
         if r.layers.is_empty() {
@@ -369,7 +371,7 @@ pub(super) fn draw(
     drop(bands);
     for worker in rasters.iter_mut() {
         let r = &mut worker.get_mut().unwrap_or_else(PoisonError::into_inner).raster;
-        (r.glyphs, r.paths, r.fields, r.emojis) = empty.clone();
+        (r.glyphs, r.paths, r.programs, r.fields, r.emojis) = empty.clone();
     }
     !missed.load(Ordering::Relaxed)
 }

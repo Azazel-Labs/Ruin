@@ -123,25 +123,40 @@ impl PathGradient {
     /// Where the point `p` (in the command's coordinates) falls along the gradient, spread applied: 0 to 1 for
     /// reflect and repeat, unbounded for pad (the stops clamp it).
     pub fn t(&self, p: vector::Point) -> f32 {
-        let [qx, qy] = vector::apply(&self.to_unit, p);
-        let t = match self.focal {
-            None => qx,
+        let mut t = [0.0];
+        self.ts(&mut t, |_| p);
+        t[0]
+    }
+
+    /// [`PathGradient::t`] of many points, `p` giving each, into `out`.
+    #[inline]
+    pub(crate) fn ts(&self, out: &mut [f32], p: impl Fn(usize) -> vector::Point) {
+        let at = |i| vector::apply(&self.to_unit, p(i));
+        // A loop for each kind, which the compiler does a few points of at a time.
+        match self.focal {
+            None => (out.iter_mut().enumerate()).for_each(|(i, t)| *t = at(i)[0]),
             Some([fx, fy]) => {
-                // Out along the ray from the focal point: t is how far `q` is toward the circle.
-                let (dx, dy) = (qx - fx, qy - fy);
-                let a = dx * dx + dy * dy;
-                let b = fx * dx + fy * dy;
                 let c = fx * fx + fy * fy - 1.0;
-                let s = (-b + (b * b - a * c).max(0.0).sqrt()) / a;
-                if a > 0.0 && s > 0.0 { 1.0 / s } else { 0.0 }
+                for (i, t) in out.iter_mut().enumerate() {
+                    // Out along the ray from the focal point: t is how far `q` is toward the circle.
+                    let [qx, qy] = at(i);
+                    let (dx, dy) = (qx - fx, qy - fy);
+                    let a = dx * dx + dy * dy;
+                    let b = fx * dx + fy * dy;
+                    let s = (-b + (b * b - a * c).max(0.0).sqrt()) / a;
+                    let inside = (a > 0.0) & (s > 0.0);
+                    *t = if inside { 1.0 / s } else { 0.0 };
+                }
             }
-        };
+        }
         match self.spread {
-            Spread::Pad => t,
-            Spread::Repeat => t - t.floor(),
+            Spread::Pad => {}
+            Spread::Repeat => out.iter_mut().for_each(|t| *t -= t.floor()),
             Spread::Reflect => {
-                let m = t.rem_euclid(2.0);
-                if m > 1.0 { 2.0 - m } else { m }
+                for t in out {
+                    let m = t.rem_euclid(2.0);
+                    *t = if m > 1.0 { 2.0 - m } else { m };
+                }
             }
         }
     }

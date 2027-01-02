@@ -130,7 +130,7 @@ pub fn outline_mask(
     for (a, b) in lines.iter() {
         let a = [(a[0] - mx as f32).min(right), a[1] - my as f32];
         let b = [(b[0] - mx as f32).min(right), b[1] - my as f32];
-        accumulate_line(&mut acc, aw, h, a, b);
+        accumulate_line(&mut acc, aw, h, a, b, |_, _, _| {});
     }
     // Summed up where it is: each texel is read before the ones written so far reach it.
     acc.truncate(aw * h);
@@ -163,13 +163,13 @@ pub fn outline_mask(
 
 /// The top-left pixel of the mask of what reaches from `x0` and `y0`, a pixel out; none for one further from its origin
 /// than floats tell pixels apart, which no screen shows: a broken font can put a letter there.
-fn corner(x0: f32, y0: f32) -> Option<[i32; 2]> {
+pub(super) fn corner(x0: f32, y0: f32) -> Option<[i32; 2]> {
     let near = |v: f32| v.abs() < 16_777_216.0;
     (near(x0) && near(y0)).then(|| [x0, y0].map(|v| v.floor() as i32 - 1))
 }
 
 /// How many pixels a mask has from `from` to `to` and `more`: [`MAX_PATH_MASK`] at most.
-fn side(from: i32, to: f32, more: i32) -> usize {
+pub(super) fn side(from: i32, to: f32, more: i32) -> usize {
     let n = (to.ceil() as i32).saturating_sub(from).saturating_add(more);
     (n.max(0) as usize).min(MAX_PATH_MASK)
 }
@@ -197,8 +197,16 @@ fn ceil(x: f32) -> f32 {
     }
 }
 
-/// Adds a line's signed area to the accumulation buffer (Raph Levien's font-rs method).
-pub(crate) fn accumulate_line(acc: &mut [f32], w: usize, h: usize, p0: [f32; 2], p1: [f32; 2]) {
+/// Adds a line's signed area to the accumulation buffer (Raph Levien's font-rs method). `reach` is told of each row it's
+/// in and the first and last of the row's texels it adds to.
+pub(crate) fn accumulate_line(
+    acc: &mut [f32],
+    w: usize,
+    h: usize,
+    p0: [f32; 2],
+    p1: [f32; 2],
+    mut reach: impl FnMut(usize, i64, i64),
+) {
     if (p0[1] - p1[1]).abs() <= f32::EPSILON {
         return;
     }
@@ -220,6 +228,7 @@ pub(crate) fn accumulate_line(acc: &mut [f32], w: usize, h: usize, p0: [f32; 2],
         let (xa_i, xb_i) = (xa_floor as i64, xb_ceil as i64);
         let last = acc.len() as i64 - 1;
         let at = |i: i64| (ls as i64 + i).clamp(0, last) as usize;
+        reach(y, xa_i, xb_i.max(xa_i + 1));
         if xb_i <= xa_i + 1 {
             let xmf = 0.5 * (x + xnext) - xa_floor;
             // Within one pixel, as most of a letter's lines are in a row.
@@ -374,14 +383,6 @@ pub fn clip_mask_with<'a>(clip: &ClipPath, sub: [u8; 2], scratch: &'a mut MaskSc
     mask
 }
 
-/// Fills or strokes `path` drawn through `t`'s linear part, shifted by `sub` quarter pixels, into a mask
-/// positioned relative to the origin [`snap_path`] gives.
-pub fn path_mask(path: &Path, t: &Transform, style: &PathStyle, sub: [u8; 2]) -> GlyphMask {
-    let mut scratch = MaskScratch::default();
-    path_mask_with(path, t, style, sub, &mut scratch);
-    scratch.mask
-}
-
 /// What [`path_mask_with`] and [`clip_mask_with`] work in and leave their mask in, kept from mask to mask so that making one allocates
 /// nothing once they've grown to the biggest.
 #[derive(Debug, Default)]
@@ -389,7 +390,8 @@ pub struct MaskScratch {
     pub(crate) polys: Polylines,
     pub(crate) lines: Polylines,
     pub(crate) dashes: Polylines,
-    pub(crate) acc: Vec<f32>,
+    pub(crate) sums: Sums,
+    pub(crate) runs: MaskRuns,
     pub(crate) mask: GlyphMask,
     /// A clip's parts' masks, for [`clip_mask_with`] to combine.
     pub(crate) parts: Vec<GlyphMask>,
@@ -407,160 +409,21 @@ impl MaskScratch {
     }
 }
 
-/// [`path_mask`] in `scratch`, which holds the mask until the next.
-pub fn path_mask_with<'a>(
-    path: &Path,
-    t: &Transform,
-    style: &PathStyle,
-    sub: [u8; 2],
-    scratch: &'a mut MaskScratch,
-) -> &'a mut GlyphMask {
-    let MaskScratch {
-        polys,
-        lines,
-        dashes,
-        acc,
-        mask,
-        ..
-    } = scratch;
-    let t = [t[0], t[1], t[2], t[3], f32::from(sub[0]) / 4.0, f32::from(sub[1]) / 4.0];
-    // Polygons to fill: every subpath of a fill (fills close them), the outlines of a stroke.
-    polys.clear();
-    let rule = match style {
-        PathStyle::Fill(rule) => {
-            flatten(path, &t, &t, polys);
-            *rule
-        }
-        PathStyle::Stroke(s) => {
-            lines.clear();
-            flatten(path, &t, &vector::IDENTITY, lines);
-            let lines = match &s.dash {
-                Some(d) => {
-                    dashes.clear();
-                    vector::dash(lines, d, dashes);
-                    &*dashes
-                }
-                None => &*lines,
-            };
-            stroke(lines, s, max_scale(&t), polys);
-            // Turned the same way, so where the pieces overlap they add instead of cancelling.
-            for i in 0..polys.len() {
-                let p = polys.get_mut(i);
-                for q in p.iter_mut() {
-                    *q = vector::apply(&t, *q);
-                }
-                if signed_area(p) < 0.0 {
-                    p.reverse();
-                }
-            }
-            FillRule::NonZero
-        }
-    };
-    mask.cov.clear();
-    (mask.x, mask.y, mask.w, mask.h) = (0, 0, 0, 0);
-    let (mut x0, mut y0, mut x1, mut y1) = (f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
-    for p in polys.points() {
-        x0 = x0.min(p[0]);
-        y0 = y0.min(p[1]);
-        x1 = x1.max(p[0]);
-        y1 = y1.max(p[1]);
-    }
-    if !(x0 < x1 && y0 < y1) {
-        return mask;
-    }
-    let Some([mx, my]) = corner(x0, y0) else {
-        return mask;
-    };
-    let (w, h) = (side(mx, x1, 2), side(my, y1, 1));
-    // Two spare columns, so what's cut off at the right still ends each row's sum within the row.
-    let aw = w + 2;
-    acc.clear();
-    acc.resize(aw * h + 2, 0.0);
-    let right = w as f32;
-    for (poly, _) in polys.iter() {
-        let n = poly.len();
-        if n < 2 {
-            continue;
-        }
-        for i in 0..n {
-            let (a, b) = (poly[i], poly[(i + 1) % n]);
-            let a = [(a[0] - mx as f32).min(right), a[1] - my as f32];
-            let b = [(b[0] - mx as f32).min(right), b[1] - my as f32];
-            accumulate_line(acc, aw, h, a, b);
-        }
-    }
-    let mut sum = 0.0;
-    let cov = &mut mask.cov;
-    cov.reserve(w * h);
-    for (i, &d) in acc[..aw * h].iter().enumerate() {
-        sum += d;
-        if i % aw < w {
-            cov.push(match rule {
-                FillRule::NonZero => sum.abs().min(1.0),
-                FillRule::EvenOdd => {
-                    let s = sum.abs() % 2.0;
-                    if s > 1.0 { 2.0 - s } else { s }
-                }
-            });
-        }
-    }
-    (mask.x, mask.y, mask.w, mask.h) = (mx, my, w, h);
-    mask
-}
-
 impl Raster {
-    /// Blends `c`, or `gradient` when there is one, through `mask`, with its top-left pixel at (`mx`, `my`) in
-    /// local coordinates. Through a transform that doesn't land it on whole pixels, the mask is filtered
-    /// bilinearly.
-    pub(crate) fn mask(&mut self, mask: &GlyphMask, mx: i32, my: i32, c: [f32; 4], gradient: Option<&PathGradient>) {
-        let space = self.space;
-        let color = |xf: &Xf, x: usize, y: usize| match gradient {
-            None => c,
-            Some(g) => space.ink(sample(&g.stops, g.t(local(xf, x, y)))),
-        };
+    /// Where a mask of `w` by `h` texels, its top-left at (`mx`, `my`) in local coordinates, is on the page, drawn through a
+    /// transform that moves it by whole pixels, and its top-left texel's pixel. It may be anywhere, billions of pixels away
+    /// too: its place on the screen is worked out in whole numbers, which a `f32` that size doesn't hold.
+    pub(crate) fn whole_region(&self, (mx, my): (i32, i32), (w, h): (usize, usize)) -> Option<(Region, [i32; 2])> {
         let xf = self.xf();
-        // It may be anywhere, billions of pixels away too: on whole pixels, its place on the screen is worked out in
-        // whole numbers, which a `f32` that size doesn't hold.
-        let whole = xf.whole_pixels();
-        let (mx, my) = match whole {
-            true => (mx.saturating_add(xf.fwd[4] as i32), my.saturating_add(xf.fwd[5] as i32)),
-            false => (mx, my),
-        };
+        let (mx, my) = (mx.saturating_add(xf.fwd[4] as i32), my.saturating_add(xf.fwd[5] as i32));
         let end = |from: i32, by: usize| from.saturating_add(by as i32) as f32;
-        let r = [mx as f32, my as f32, end(mx, mask.w), end(my, mask.h)];
-        let Some(reg) = (if whole { self.device_region(r) } else { self.region(r) }) else {
-            return;
-        };
-        if whole && gradient.is_none() && !self.per_pixel {
-            for y in reg.y0..reg.y1 {
-                let row = (y as i32 - my) as usize * mask.w;
-                let (a, b) = (row + (reg.x0 as i32 - mx) as usize, row + (reg.x1 as i32 - mx) as usize);
-                let interior = self.clip_interior(y, reg);
-                self.put_mask_row(y, reg.x0, &mask.cov[a..b], c, interior);
-            }
-            return;
-        }
-        if whole {
-            for y in reg.y0..reg.y1 {
-                let (row, inside) = ((y as i32 - my) as usize, self.inside(y, reg));
-                for x in reg.x0..reg.x1 {
-                    let a = mask.cov[row * mask.w + (x as i32 - mx) as usize];
-                    if a > 0.0 {
-                        self.put_within(x, y, color(&xf, x, y), a, inside);
-                    }
-                }
-            }
-            return;
-        }
-        for y in reg.y0..reg.y1 {
-            let inside = self.inside(y, reg);
-            for x in reg.x0..reg.x1 {
-                let [lx, ly] = local(&xf, x, y);
-                let a = bilinear(mask, lx - mx as f32 - 0.5, ly - my as f32 - 0.5);
-                if a > 0.0 {
-                    self.put_within(x, y, color(&xf, x, y), a, inside);
-                }
-            }
-        }
+        let reg = self.device_region([mx as f32, my as f32, end(mx, w), end(my, h)])?;
+        Some((reg, [mx, my]))
+    }
+
+    /// Blends `c` through a letter's `mask`, with its top-left pixel at (`mx`, `my`) in local coordinates. Through a
+    /// transform that doesn't land it on whole pixels, the mask is filtered bilinearly.
+    pub(crate) fn mask(&mut self, mask: &GlyphMask, mx: i32, my: i32, c: [f32; 4]) {
+        self.texels(mask, (mx, my), &ink::Ink::solid(c));
     }
 }

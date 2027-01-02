@@ -59,7 +59,6 @@ impl Raster {
                     (ox as i32).saturating_add(mask.x),
                     (oy as i32).saturating_add(mask.y),
                     c,
-                    None,
                 );
                 continue;
             }
@@ -76,7 +75,6 @@ impl Raster {
                 (ox as i32).saturating_add(mask.x),
                 (oy as i32).saturating_add(mask.y),
                 c,
-                None,
             );
             if !self.shared && self.keeps(size_of_val(&*mask.cov)) {
                 // Kept with the cache held only here, so it isn't copied.

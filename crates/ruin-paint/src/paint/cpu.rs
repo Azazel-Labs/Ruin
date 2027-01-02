@@ -5,6 +5,7 @@
 //! get analytic coverage from a signed distance; plain rectangles get exact area coverage. Box shadows use
 //! Evan Wallace's closed-form gaussian for rounded boxes. Glyph outlines are filled with a signed-area
 //! accumulation rasterizer and cached per glyph, size and quarter-pixel offset.
+mod ahead;
 mod band;
 pub(crate) mod bare;
 mod blur;
@@ -17,11 +18,14 @@ mod filter;
 pub(crate) mod flat;
 mod glyph_stroke;
 pub(crate) mod gradient;
+mod ink;
 mod kinds;
+mod mask_runs;
 mod masks;
 pub mod mix;
 mod motion;
 mod occlusion;
+mod path;
 mod pixels;
 mod projection;
 mod raster;
@@ -38,6 +42,8 @@ pub use coverage::*;
 pub use emoji::{Emoji, EmojiAt, Emojis, WORLD_EM, WORLD_LEVELS, emoji_at};
 pub use exact::*;
 pub use glyph_stroke::*;
+use mask_runs::{MaskRuns, Sums};
+pub use mask_runs::{path_mask, path_mask_with};
 pub use masks::*;
 pub use motion::{Motion, motion_of};
 pub use raster::*;
@@ -49,6 +55,8 @@ pub(crate) use span::Whole;
 pub(crate) use span::interior;
 
 use crate::hash::SlimMap;
+use edge_path::Programs;
+use path::PathMask;
 
 use crate::style::computed::BlendMode;
 use crate::style::corner;
@@ -227,6 +235,7 @@ pub struct Renderer {
     /// The threads big drawings are split across ([`band`]), and the rasters drawing their bands.
     jobs: crate::jobs::Pool,
     workers: band::Workers,
+    ahead: ahead::Ahead,
     /// Where each transform put what it holds, the drawing under way's count, and memory for rows of pixels
     /// moved ([`scroll`]).
     placed: Vec<scroll::Placed>,
@@ -395,13 +404,13 @@ impl Renderer {
         if r.glyphs.len() > KEPT_MASKS || r.fields.len() > KEPT_MASKS || r.kept > KEPT_BYTES {
             (r.glyphs, r.fields, r.kept) = Default::default();
         }
-        if r.paths.len() > KEPT_MASKS {
-            r.paths = Arc::default();
-        }
         // What's drawn other than in bands may move what's drawn, without working the groups out again.
         let grouped = std::mem::take(&mut self.grouped);
         let gone = self.gone.take();
-        match changed.filter(|_| same) {
+        let changed = changed.filter(|_| same);
+        self.ahead
+            .make(&*self.jobs, (r, viewport::page_xf(margin, origin)), list, changed);
+        match changed {
             None => {
                 self.written.push(Region::all(w, h));
                 self.bounds.clear();

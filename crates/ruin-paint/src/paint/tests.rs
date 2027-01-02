@@ -2,6 +2,7 @@ use super::*;
 use crate::dom::{SourceId, parse};
 use crate::layout::Viewport;
 
+mod cpu_ahead;
 mod cpu_occlusion;
 mod cpu_redrawn;
 mod cpu_rows;

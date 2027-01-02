@@ -9,7 +9,12 @@ pub(super) struct View {
 }
 
 pub(super) fn set_origin(r: &mut Raster, margin: usize, origin: (f32, f32)) {
-    r.xfs[0] = Xf::new([1.0, 0.0, 0.0, 1.0, margin as f32 - origin.0, margin as f32 - origin.1]);
+    r.xfs[0] = page_xf(margin, origin);
+}
+
+/// The page's transform, with its pixel `origin` in from the top-left corner by `margin` each way.
+pub(super) fn page_xf(margin: usize, origin: (f32, f32)) -> Xf {
+    Xf::new([1.0, 0.0, 0.0, 1.0, margin as f32 - origin.0, margin as f32 - origin.1])
 }
 
 /// A page's width and height in pixels.

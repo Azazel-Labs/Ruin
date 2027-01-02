@@ -1,111 +1,198 @@
 //! Paths covered exactly from their edges, as the GPU renderer covers them (paths.wgsl): the same program
-//! ([`crate::paint::edges::program`]), made at the same scale, read per pixel by [`crate::paint::edges::coverage`].
+//! ([`crate::paint::edges::program`]), made at the same scale, read per pixel by [`crate::paint::edges::coverage`]
+//! near its edges. The tiles that no edge reaches are passed over, or filled a row at a time.
 
+use super::ink::{CHUNK, Ink};
 use super::*;
-use crate::paint::edges;
+use crate::paint::edges::{self, TileCover};
 
-impl Raster {
-    /// Draws `path` covered from its edges; `false`, having drawn nothing, when a mask is as sharp and not too
-    /// big nor nearly empty, and the path isn't live ([`edges::covers`], [`edges::sparse`]), or it makes no program
-    /// (it's drawn from a mask then, as the GPU renderer draws it).
-    pub(crate) fn edge_path(&mut self, path: &Path, t: &Transform, style: &PathStyle, brush: &Brush) -> bool {
-        let xf = self.xf();
-        let Some(bounds) = edges::bounds_through(path, t) else {
-            return false;
-        };
-        if !edges::covers(path, t, style, &xf, bounds) && !edges::sparse(path, t, style, bounds) {
-            return false;
+/// What a path's program is kept by: the path, its style, its transform and the scale it's made for.
+pub(super) type ProgramKey = (vector::MaskKey, [u32; 3]);
+
+/// The key of the program that `path`, drawn through `t` inside `xf`, is covered from: none when a mask is as sharp and not
+/// too big nor nearly empty, and the path isn't live ([`edges::covers`], [`edges::sparse`]).
+pub(super) fn key(path: &Path, t: &Transform, style: &PathStyle, xf: &Xf) -> Option<ProgramKey> {
+    let bounds = edges::bounds_through(path, t)?;
+    if !edges::covers(path, t, style, xf, bounds) && !edges::sparse(path, t, style, bounds) {
+        return None;
+    }
+    let unit = edges::unit_of(xf, t, bounds)?;
+    let place = [t[4].to_bits(), t[5].to_bits(), unit.to_bits()];
+    Some((vector::mask_key(path, t, [0; 2], style), place))
+}
+
+/// Paths made into programs, kept while a page is drawn and for the next time. `None` for one that makes none.
+#[derive(Clone, Default)]
+pub(crate) struct Programs {
+    made: SlimMap<ProgramKey, Option<Program>>,
+    /// The stops they all have.
+    stops: usize,
+}
+
+/// How many stops are kept from drawing to drawing, 8 MB of them.
+const MOST_STOPS: usize = 1 << 20;
+
+impl Programs {
+    /// Starts over when there are many, before a drawing.
+    pub(super) fn trim(&mut self) {
+        if self.stops > MOST_STOPS {
+            *self = Programs::default();
         }
-        let Some(prog) = edges::unit_of(&xf, t, bounds).and_then(|unit| edges::program(path, t, style, unit)) else {
-            return false;
-        };
-        if prog.is_empty() {
-            return true;
-        }
-        let gradient = match brush {
-            Brush::Solid(_) => None,
-            Brush::Gradient(g) => match g.to_unit_through(t) {
-                Some(to_unit) => Some(PathGradient {
-                    to_unit,
-                    ..(**g).clone()
-                }),
-                // A gradient that draws nothing.
-                None => return true,
-            },
-        };
-        let c = match brush {
-            Brush::Solid(c) => self.space.ink(premul(*c)),
-            Brush::Gradient(_) => [0.0; 4],
-        };
-        let Some(reg) = self.region(prog.bounds) else {
-            return true;
-        };
-        let reached = Reached::new(&prog, &xf);
-        for y in reg.y0..reg.y1 {
-            let mut x = reg.x0;
-            while let Some((from, to)) = reached.as_ref().map_or(Some((x, reg.x1)), |r| r.next(x, y)) {
-                let (from, to) = (from.max(x), to.min(reg.x1));
-                for x in from..to {
-                    let l = local(&xf, x, y);
-                    let a = edges::coverage(&prog.stops, l, xf.axes(x, y));
-                    if a > 0.0 {
-                        let color = match &gradient {
-                            None => c,
-                            Some(g) => self.space.ink(sample(&g.stops, g.t(l))),
-                        };
-                        self.put(x, y, color, a);
-                    }
-                }
-                x = to.max(from);
-                if x >= reg.x1 {
-                    break;
-                }
-            }
-        }
-        true
+    }
+
+    pub(super) fn has(&self, key: &ProgramKey) -> bool {
+        self.made.contains_key(key)
+    }
+
+    pub(super) fn keep(&mut self, key: ProgramKey, program: Option<Program>) {
+        self.stops += program.as_ref().map_or(0, |p| p.prog.stops.len());
+        self.made.insert(key, program);
     }
 }
 
-/// The device pixels a program's tiles cover anything in, seen upright: a chart's line reaches few of the tiles it's
-/// drawn over, and the pixels of the rest needn't be read. An edge is a pixel or more from a tile it doesn't reach, so
-/// a pixel taken for its neighbor's tile, at their border, covers nothing either way.
-struct Reached {
-    /// Where each row of tiles ends, in device pixels.
-    ends: Vec<f32>,
-    /// Each row's stretches of tiles that cover something, as device pixels, in order and apart.
-    spans: Vec<Vec<(usize, usize)>>,
+/// A path's program and its tiles ([`edges::PathProgram::tiles`]).
+#[derive(Clone)]
+pub(super) struct Program {
+    prog: edges::PathProgram,
+    tiles: Option<edges::TileGrid>,
 }
 
-impl Reached {
+impl Program {
+    /// The program of `path`, drawn through `t`, that `key` keeps.
+    pub(super) fn new(path: &Path, t: &Transform, style: &PathStyle, key: &ProgramKey) -> Option<Program> {
+        let prog = edges::program(path, t, style, f32::from_bits(key.1[2]))?;
+        Some(Program {
+            tiles: prog.tiles(),
+            prog,
+        })
+    }
+}
+
+impl Raster {
+    /// Draws `path` covered from its edges, by the program that `key` keeps; `false`, having drawn nothing, when it makes
+    /// none (it's drawn from a mask then, as the GPU renderer draws it).
+    pub(super) fn edge_path(
+        &mut self,
+        path: &Path,
+        t: &Transform,
+        style: &PathStyle,
+        key: ProgramKey,
+        ink: &Ink<'_>,
+    ) -> bool {
+        let programs = Arc::clone(&self.programs);
+        let kept = programs.made.get(&key);
+        let fresh = match kept {
+            Some(_) => None,
+            None => Some(Program::new(path, t, style, &key)),
+        };
+        let made = fresh.as_ref().or(kept).expect("made");
+        if let Some(program) = made {
+            self.edges(program, ink);
+        }
+        let makes = made.is_some();
+        if let Some(fresh) = fresh
+            && !self.shared
+        {
+            drop(programs);
+            Arc::make_mut(&mut self.programs).keep(key, fresh);
+        }
+        makes
+    }
+
+    #[inline(never)]
+    fn edges(&mut self, Program { prog, tiles }: &Program, ink: &Ink<'_>) {
+        if prog.is_empty() {
+            return;
+        }
+        let Some(reg) = self.region(prog.bounds) else {
+            return;
+        };
+        let xf = &self.xf();
+        let mut reached = tiles.as_ref().and_then(|g| Reached::new(g, xf));
+        let all = [(reg.x1, TileCover::Edges)];
+        let mut cov = [0.0; CHUNK];
+        for y in reg.y0..reg.y1 {
+            let inside = self.inside(y, reg);
+            let mut from = reg.x0;
+            for &(to, cover) in reached.as_mut().map_or(&all[..], |r| r.row(y)) {
+                let to = to.min(reg.x1);
+                if from >= to {
+                    continue;
+                }
+                let run = std::mem::replace(&mut from, to)..to;
+                match cover {
+                    TileCover::Outside => {}
+                    TileCover::Inside => self.ink_flat(y, run, 1.0, ink, inside),
+                    TileCover::Edges => {
+                        for x0 in run.clone().step_by(CHUNK) {
+                            let cov = &mut cov[..CHUNK.min(run.end - x0)];
+                            match xf.persp {
+                                None => edges::coverage_row(&prog.stops, |i| local(xf, x0 + i, y), xf.axes(x0, y), cov),
+                                Some(_) => {
+                                    for (x, v) in (x0..).zip(cov.iter_mut()) {
+                                        *v = edges::coverage(&prog.stops, local(xf, x, y), xf.axes(x, y));
+                                    }
+                                }
+                            }
+                            self.ink_each(y, x0, cov, ink, inside);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A program's tiles in device pixels, seen upright: a chart's line reaches few of the tiles it's drawn over, and a big
+/// shape covers most of its own whole. An edge is a pixel or more from a tile it doesn't reach, so a pixel whose center is
+/// within rounding of their border is covered as its neighbor is.
+struct Reached<'a> {
+    tiles: &'a edges::TileGrid,
+    /// From the tiles' coordinates to the device's: across, and down.
+    across: [f32; 2],
+    down: [f32; 2],
+    /// The row of tiles `spans` are of.
+    row: Option<usize>,
+    /// Its tiles, those alike side by side as one: where each ends, from the start of the row on, in order.
+    spans: Vec<(usize, TileCover)>,
+}
+
+impl<'a> Reached<'a> {
     /// `None` through a transform that turns or mirrors the tiles, or in perspective.
-    fn new(prog: &edges::PathProgram, xf: &Xf) -> Option<Reached> {
+    fn new(tiles: &'a edges::TileGrid, xf: &Xf) -> Option<Reached<'a>> {
         let [a, b, c, d, e, f] = xf.fwd;
         if xf.persp.is_some() || b != 0.0 || c != 0.0 || !(a > 0.0 && d > 0.0) {
             return None;
         }
-        let g = prog.tiles()?;
-        let spans = g.covers.chunks(g.cols).map(|row| {
-            let mut spans: Vec<(usize, usize)> = Vec::new();
-            for (i, _) in row.iter().enumerate().filter(|(_, c)| **c != edges::TileCover::Outside) {
-                let from = (a * g.xs[i] + e).floor().max(0.0) as usize;
-                let to = (a * g.xs[i + 1] + e).ceil().max(0.0) as usize;
-                match spans.last_mut() {
-                    Some(last) if from <= last.1 => last.1 = to,
-                    _ => spans.push((from, to)),
-                }
-            }
-            spans
-        });
         Some(Reached {
-            spans: spans.collect(),
-            ends: g.ys[1..].iter().map(|y| d * y + f).collect(),
+            tiles,
+            across: [a, e],
+            down: [d, f],
+            row: None,
+            spans: Vec::new(),
         })
     }
 
-    /// The first stretch of row `y` that ends past pixel `x`.
-    fn next(&self, x: usize, y: usize) -> Option<(usize, usize)> {
-        let row = self.ends.partition_point(|&end| end <= y as f32 + 0.5);
-        self.spans.get(row)?.iter().copied().find(|s| s.1 > x)
+    /// What the tiles at row `y` of pixels cover: where each stretch ends, and what of it.
+    fn row(&mut self, y: usize) -> &[(usize, TileCover)] {
+        let g = self.tiles;
+        let [d, f] = self.down;
+        let row = g.ys[1..].partition_point(|at| d * at + f <= y as f32 + 0.5);
+        if self.row != Some(row) {
+            self.row = Some(row);
+            self.spans.clear();
+            // The first pixel whose center is at or past the tile's end.
+            let pixel = |at: f32| (self.across[0] * at + self.across[1] - 0.5).ceil().max(0.0) as usize;
+            self.spans.push((pixel(g.xs[0]), TileCover::Outside));
+            let covers = g.covers.chunks(g.cols).nth(row).unwrap_or(&[]);
+            for (&cover, &end) in covers.iter().zip(&g.xs[1..]) {
+                match self.spans.last_mut() {
+                    Some(last) if last.1 == cover => last.0 = pixel(end),
+                    _ => self.spans.push((pixel(end), cover)),
+                }
+            }
+        }
+        &self.spans
     }
 }
 

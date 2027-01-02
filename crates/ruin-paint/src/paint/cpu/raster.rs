@@ -310,7 +310,11 @@ pub(crate) struct Raster {
     pub(crate) xfs: Vec<Xf>,
     /// Glyph and path masks drawn before, shared with the rasters drawing bands of the page ([`band`]).
     pub(crate) glyphs: Arc<SlimMap<GlyphMaskKey, GlyphMask>>,
-    pub(crate) paths: Arc<SlimMap<vector::MaskKey, GlyphMask>>,
+    pub(crate) paths: Arc<SlimMap<vector::MaskKey, PathMask>>,
+    /// The paths of this drawing that are covered from their edges, made into programs ([`edge_path`]).
+    pub(crate) programs: Arc<Programs>,
+    /// Room to make a path's mask in.
+    pub(crate) masks: MaskScratch,
     pub(crate) cuts: Cuts,
     /// Glyphs' distance fields: big and scaled text.
     pub(crate) fields: Arc<Fields>,
@@ -600,7 +604,7 @@ impl Raster {
     /// Keeps a path's mask for the next drawing, but in a band's raster.
     pub(crate) fn keep_path(&mut self, key: vector::MaskKey, mask: GlyphMask) {
         if !self.shared {
-            Arc::make_mut(&mut self.paths).insert(key, mask);
+            Arc::make_mut(&mut self.paths).insert(key, PathMask::Texels(mask));
         }
     }
 
@@ -745,11 +749,7 @@ impl Raster {
                 }
                 let (ox, oy, sub) = snap_path(&c.transform);
                 let key = clip_key(c, sub);
-                let mask = match self.shared {
-                    true => self.paths.get(&key).cloned(),
-                    false => Arc::make_mut(&mut self.paths).remove(&key),
-                };
-                let mask = mask.unwrap_or_else(|| clip_mask(c, sub));
+                let mask = self.take_clip(c, sub, &key);
                 let at = [ox + mask.x as f32, oy + mask.y as f32];
                 let r = [at[0], at[1], at[0] + mask.w as f32, at[1] + mask.h as f32];
                 self.push_clip(ClipShape::Mask { mask, at, key }, r);
@@ -1424,39 +1424,6 @@ impl Raster {
                     self.put(x, y, c, v * inside);
                 }
             }
-        }
-    }
-
-    pub(crate) fn path(&mut self, path: &Path, t: &Transform, style: &PathStyle, brush: &Brush) {
-        if self.edge_path(path, t, style, brush) {
-            return;
-        }
-        let (ox, oy, sub) = snap_path(t);
-        let key = vector::mask_key(path, t, sub, style);
-        let cache = Arc::clone(&self.paths);
-        let fresh = match cache.contains_key(&key) {
-            true => None,
-            false => Some(path_mask(path, t, style, sub)),
-        };
-        let mask = fresh.as_ref().or_else(|| cache.get(&key)).expect("a path's mask");
-        let (mx, my) = ((ox as i32).saturating_add(mask.x), (oy as i32).saturating_add(mask.y));
-        match brush {
-            Brush::Solid(c) => self.mask(mask, mx, my, self.space.ink(premul(*c)), None),
-            Brush::Gradient(g) => {
-                if let Some(to_unit) = g.to_unit_through(t) {
-                    let g = PathGradient {
-                        to_unit,
-                        ..(**g).clone()
-                    };
-                    self.mask(mask, mx, my, [0.0; 4], Some(&g));
-                }
-            }
-        }
-        if let Some(fresh) = fresh
-            && !self.shared
-        {
-            drop(cache);
-            Arc::make_mut(&mut self.paths).insert(key, fresh);
         }
     }
 }
