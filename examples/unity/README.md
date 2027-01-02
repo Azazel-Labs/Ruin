@@ -34,6 +34,7 @@ uses Ruin's C API through the generated C# bindings ([docs/csharp.md](../../docs
 - `Assets/PanelDemo`: a scene with a page in its world, whose buttons lift parcels.
 - `Assets/Tests`: the page played through `VirtualInput`, and the GPU's frames checked against the CPU's, in Unity's Test
   Runner.
+- `offline`: draws the pages [without Unity](#without-unity).
 - `Assets/PlayerTests` and `player_tests.py`: the tests of a built game (see [Testing](#testing)).
 
 ## Running it
@@ -434,6 +435,26 @@ compressed images and the game's own textures. They pass
 on Windows with Direct3D 11, Direct3D 12 and Vulkan. A built game's page has been looked at in gamma and linear projects,
 and in the built-in pipeline, URP and HDRP. `PanelTests.cs` checks what a camera sees of a page in the world, and
 has passed in all three pipelines, in Unity 6000.7 on Windows. Metal, consoles and phones haven't been tried.
+
+### Without Unity
+
+`python examples/unity/offline/run.py` draws with `RuinPainter` and `RuinViews` with no Unity at all, and the nightly does so
+each night. Their C# is compiled over classes of the same names that write down what's asked of the graphics card, and their
+shaders by [dxc](https://github.com/microsoft/DirectXShaderCompiler). A small player then carries it out on any GPU, or on Mesa's
+lavapipe, and compares the pictures with the CPU renderer's: pages, pages in the world, 3D views and the game's own textures. It
+needs the .NET SDK, Rust and dxc (`cargo xtask sdks install dxc --to FOLDER` gets it; `DXC` names it) but no license. Give it a
+folder to keep the pictures.
+
+It only knows what the package asks for. What Unity makes of it takes Unity:
+
+- that `ZTest`, and the depth a texture is cleared to, turn around on the graphics APIs where near is 1, as its manual says;
+- that a `ResolveAntiAliasedSurface` from a temporary texture of several samples works on each graphics API;
+- that a buffer can be `Index` and `Raw` at once on each;
+- FXC, for Direct3D 11, and the translations of the shaders for Metal, OpenGL and consoles;
+- High Definition and linear projects, and `RuinPanel`, which hands pages in the world to the cameras;
+- and what it costs: a frame's garbage, and its time on a real graphics card.
+
+`PainterTests` and `PanelTests` cover all but the last on the machine they're run on.
 
 ## Platforms
 

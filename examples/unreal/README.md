@@ -48,6 +48,7 @@ The project lives outside Ruin's cargo workspace, as `bench/` does: its crate ha
     - `src/touch.rs` has the fingers, and what the page's touch controls hold.
     - `src/effects.rs` registers the sample's custom orbit effect and its typed inputs.
     - `src/selftest.rs` holds the selftest.
+- `offline`: runs the selftest [without Unreal](#without-unreal).
 - `Source/RuinUnrealGame`: the demo. `URuinDemo` is a world subsystem. It spins a cube and puts `Pages/demo.html`
   over the viewport. `URuinShop` is [a shop](#your-class-is-the-page).
 
@@ -683,3 +684,25 @@ screenshot of the viewport, page and scene together, after 30 frames; without `-
 
 `cargo test` in `Plugins/RuinUnreal/Rust` runs the crate's own tests without Unreal: write merging, pass
 encoding, key names, the demo page and inspector input/resource ownership.
+
+### Without Unreal
+
+`python examples/unreal/offline/run.py` runs the selftest with no Unreal at all, and the nightly does so each night: every frame
+above but the live page's and the inspector's, and a page in the world. The plugin's Rust runs as it is. Its C++ that draws,
+`Source/RuinRender`, is compiled over `offline/standin/UnrealStandIn.h`, which has the containers, the render graph and the graphics
+commands it uses, under the engine's names. [dxc](https://github.com/microsoft/DirectXShaderCompiler) compiles the shaders, and what
+comes of it is drawn on any GPU, or on Mesa's lavapipe. It needs Rust, a C++20 compiler and dxc
+(`cargo xtask sdks install dxc --to FOLDER` gets it; `DXC` names it). Give it a folder to keep the pictures.
+
+The stand-in's graph is strict: a pass that reaches what its parameters don't name, reads what nothing wrote, or both reads and
+writes a texture stops the run. So does a shader that isn't given a parameter. But it was written from how the plugin uses the
+engine, not from the engine's source. These take Unreal:
+
+- that the C++ compiles there, and that Unreal's shader compiler takes the shaders, with its own headers around them, for each
+  platform;
+- that `CM_CW` is the state that culls a triangle's back when it winds counterclockwise seen from the front, that
+  `VET_PackedNormal` is four signed bytes with x first, and that a multisampled pass resolves at its end, on Direct3D 12, Vulkan
+  and Metal;
+- `RuinViewBase.cpp`, Slate and everything else in `Source/RuinUnreal`, but for its check of surfaces;
+- where the engine draws a page in the world among its own passes: its scene's depth, exposure and antialiasing;
+- and what it costs on a real graphics card.
