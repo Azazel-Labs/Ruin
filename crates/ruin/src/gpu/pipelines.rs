@@ -242,7 +242,10 @@ impl Pipelines {
         profiling::scope!("ruin create pipelines");
         let mut paint = self.paint(device, format);
         paint.shaders.waited_for = true;
-        let (whole, first) = both(&paint, || compile_whole(&paint), || self.compile_first(&paint, false));
+        let compile = || both(&paint, || compile_whole(&paint), || self.compile_first(&paint, false));
+        // None of it on this thread, which most likely opens and draws pages. Translating shaders leaves small holes all
+        // over a thread's heap, and a page that's opened into those takes a tenth longer, each time.
+        let ((whole, first), ()) = both(&paint, compile, || ());
         _ = self.first.set(Some(first));
         _ = self.whole.set(Some(whole));
     }

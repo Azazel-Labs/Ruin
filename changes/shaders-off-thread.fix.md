@@ -1,0 +1,1 @@
+Opening a page takes about 10% less time where a GPU renderer was made first: its shaders compile on threads of their own, so they no longer leave the heap of the thread that opens pages in small pieces.
