@@ -61,16 +61,15 @@ struct Spot {
     /// What's typed at its ends is in it.
     grows: bool,
     transform: Option<Arc<Transform>>,
-    options: Vec<String>,
+    /// The texts it can have. They're shared with the list that's opened for them, which knows them by that.
+    options: Arc<[String]>,
     parent: Option<usize>,
     has_text: bool,
 }
 
 /// The texts that the place that's gone to can have.
 pub(super) struct Choice<'a> {
-    /// Which place it is.
-    pub(super) id: (u64, usize),
-    pub(super) options: &'a [String],
+    pub(super) options: &'a Arc<[String]>,
     pub(super) range: Range<Place>,
 }
 
@@ -90,7 +89,7 @@ fn spots(written: &Written, start: Place) -> Vec<Spot> {
         range: place(spot.range.start)..place(spot.range.end),
         grows: false,
         transform: spot.transform.clone(),
-        options: spot.options.clone(),
+        options: spot.options.clone().into(),
         parent: spot.parent,
         has_text: spot.has_text,
     };
@@ -341,12 +340,13 @@ impl Editor {
     /// assert_eq!(editor.text().to_string(), "for (const name of names) {\n    log(name);\n}");
     /// ```
     pub fn insert_snippet(&mut self, snippet: &str) {
+        self.check_suggestions();
+        let before = (self.version, self.selections());
         self.stop();
         self.put_snippet(snippet, Putting::default());
         self.stop();
         self.settle();
-        self.close_suggestions();
-        self.offer_choice();
+        self.suggest_after_change(before, false);
     }
 
     /// Whether one is being filled in.
@@ -381,7 +381,6 @@ impl Editor {
         let at = *session.all[0].here().first()?;
         let spot = &session.all[0].spots[at];
         (!spot.options.is_empty()).then(|| Choice {
-            id: (session.before, at),
             options: &spot.options,
             range: spot.range.clone(),
         })

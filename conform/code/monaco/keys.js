@@ -4,7 +4,11 @@ const options = new URLSearchParams(location.search);
 const post = (kind, text) => fetch(kind, { method: "POST", body: text });
 // What Monaco itself can't do: the recording ends before it.
 const ITS_OWN = /Overlapping ranges are not allowed|BracketPairsTree/;
-addEventListener("error", (e) => ITS_OWN.test(e.message + e.error?.stack) || post("/error", `${e.message}\n${e.error?.stack ?? ""}`));
+// Its list of suggestions sometimes closes while it's being opened, and then goes to the first of none.
+// And a snippet whose places all went with the one another was put in at can't be gone on in.
+const LOSES = /SuggestWidget\] Invalid index|_placeholderGroupsIdx\] is not iterable/;
+let lost = false;
+addEventListener("error", (e) => (lost ||= LOSES.test(e.message)) || ITS_OWN.test(e.message + e.error?.stack) || post("/error", `${e.message}\n${e.error?.stack ?? ""}`));
 addEventListener("unhandledrejection", (e) => ITS_OWN.test(e.reason) || post("/error", `${e.reason?.stack ?? e.reason}`));
 
 let seed = Number(options.get("seed")) >>> 0;
@@ -55,6 +59,17 @@ const FOLDS = [...["fold", "unfold", "toggleFold"].flatMap((id) => [id, id, id, 
 const PARTS = ["foo", "bar ", " ", "x", "(", ")", "{", "}", ", ", "\n", "\n", "\n\t", "\n    ", "\t", "é", "$1", "$1", "$2", "$3", "$0", "${1:foo}", "${2:bar}",
   "${3:a b}", "${0:end}", "${1:foo $2}", "${2:x${3:y}z}", "${1:}", "${1:a\nb}", "${1/(.*)/${1:/upcase}/}", "${2/o/0/g}", "${1:${2:in}}",
   "$TM_SELECTED_TEXT", "${1:$TM_SELECTED_TEXT}", "$TM_LINE_NUMBER", "$CURSOR_INDEX", "${NOTHING:else}", "$TM_CURRENT_LINE", "\\$"];
+const CHOICES = ["${1|foo,bar|}", "${2|a,foo,b b|}", "${1|x|}", "$1", " ", "x", "(", "\n"];
+// What's typed when something is suggested.
+const WORDS = ["f", "f", "fo", "foo", "o", "b", "b", "ba", "a", "x", "c", "F", "_", "t", "1", "日", ".", ".", ".", " ", " ", "(", ";", "\"", "/", "\n"];
+const NAMES = ["foo", "foo", "fooBar", "foo_bar", "bar", "baz", "barFoo", "x", "xFoo", "case", "camelCase", "text", "print", "Foo", "日本", "a b", "for", "of", "é", "b.foo"];
+const TEXTS = ["foo()", "foo(${1:a}, $2)$0", "bar$0baz", "x\n\ty\n", "$1", "", "${1|foo,bar|}", "foo", "$TM_LINE_NUMBER", "a\\$b"];
+const IN_LIST = [...Array(6).fill("acceptSelectedSuggestion"), "acceptAlternativeSelectedSuggestion", "acceptAlternativeSelectedSuggestion",
+  "selectNextSuggestion", "selectNextSuggestion", "selectPrevSuggestion", "selectNextPageSuggestion", "selectPrevPageSuggestion",
+  "selectFirstSuggestion", "selectLastSuggestion", "hideSuggestWidget"];
+const BY_LIST = ["editor.action.triggerSuggest", "editor.action.triggerSuggest", "editor.action.triggerSuggest", "deleteLeft", "deleteLeft", "deleteLeft",
+  "cursorLeft", "cursorRight", "cursorLeft", "cursorWordLeft", "cursorDown", "deleteRight", "deleteWordLeft", "undo", "undo", "redo", "cursorEnd",
+  "editor.action.insertCursorBelow", "removeSecondaryCursors"];
 // Ruin makes an undo stop where these select, as with every other way to. VS Code doesn't, so one is made for it here.
 const NO_STOP = /FindMatch$|selectHighlights|addCursorsTo|AtEndOfEachLine/;
 
@@ -232,7 +247,7 @@ require(["vs/editor/editor.main"], async () => {
   };
   const snippets = editor.getContribution("snippetController2");
   const filling = () => {
-    const snippet = Array.from({ length: 1 + below(6) }, () => pick(PARTS)).join("");
+    const snippet = Array.from({ length: 1 + below(6) }, () => pick(suggests && chance(0.5) ? CHOICES : PARTS)).join("");
     // It asks for a place at its end when it's put in another, and a session has none that isn't in the text.
     snippets.insert(snippet);
     return ["snippet", snippet];
@@ -256,6 +271,50 @@ require(["vs/editor/editor.main"], async () => {
       return [...place(r.startLineNumber, r.startColumn), ...place(r.endLineNumber, r.endColumn), of.isFinalTabstop ? 1 : 0];
     });
     return { all, next: !!snippets._hasNextTabstop.get(), prev: !!snippets._hasPrevTabstop.get() };
+  };
+  // What an app suggests: the same wherever it's asked for, but for what each replaces.
+  const suggested = () => {
+    const some = (p, make) => (chance(p) ? make() : undefined);
+    const item = () => ({
+      label: pick(NAMES), kind: pick([0, 1, 13, 18]), text: some(0.5, () => pick(TEXTS)), snippet: chance(0.6), sort: some(0.15, () => pick(NAMES)),
+      filter: some(0.15, () => pick(NAMES)), commit: some(0.3, () => pick([".", "(", ";", ".;"])), preselect: chance(0.15),
+      ...some(0.25, () => ({ back: below(4), wide: some(0.5, () => below(4)) })), edit: some(0.1, () => "use x\n"), again: chance(0.08),
+    });
+    return {
+      typed: chance(0.85), words: chance(0.7), characters: some(0.6, () => "."), incomplete: chance(0.2),
+      items: chance(0.25) ? [] : Array.from({ length: 1 + below(chance(0.2) ? 30 : 9) }, item),
+    };
+  };
+  const provide = (all) => (model, { lineNumber, column }) => {
+    const at = (column) => Math.min(Math.max(1, column), model.getLineMaxColumn(lineNumber));
+    const range = (from, to) => new monaco.Range(lineNumber, at(from), lineNumber, at(to));
+    const ofItem = ({ back, wide }) => {
+      if (back === undefined) return {};
+      const short = range(column - back, column);
+      return { range: wide === undefined ? short : { insert: short, replace: range(column - back, column + wide) } };
+    };
+    const suggestions = all.items.map((item) => ({
+      label: item.label, kind: item.kind, insertText: item.text ?? item.label, insertTextRules: item.snippet ? 4 : 0, sortText: item.sort, filterText: item.filter,
+      commitCharacters: item.commit?.split(""), preselect: item.preselect, ...ofItem(item),
+      additionalTextEdits: item.edit ? [{ range: new monaco.Range(1, 1, 1, 1), text: item.edit }] : undefined,
+      command: item.again ? { id: "editor.action.triggerSuggest", title: "" } : undefined,
+    }));
+    return { suggestions, incomplete: all.incomplete };
+  };
+  const suggest = editor.getContribution("editor.contrib.suggestController");
+  // What's suggested comes a moment later, which is waited for.
+  const settleSuggestions = async () => {
+    const { model, widget } = suggest;
+    for (let i = 0; i < 400 && (model._triggerQuickSuggest._token !== undefined || (model._triggerState && !model._completionModel)); i++) await nextTurn();
+    // When the list closes while it opens, Monaco goes on as if it were open, and doesn't open it when asked to.
+    if (widget.value._state === 0) widget.value._ctxSuggestWidgetVisible.reset();
+  };
+  const listed = () => {
+    const widget = suggest.widget.value;
+    // Open, or as it was before what was typed since.
+    if (![3, 4].includes(widget._state)) return { count: 0, chosen: 0, rows: [] };
+    const { items } = widget._completionModel;
+    return { count: items.length, chosen: widget.getFocusedItem()?.index ?? -1, rows: items.slice(0, 12).map((item) => item.textLabel) };
   };
   const press = (model) => {
     let to = anywhere(model);
@@ -306,6 +365,18 @@ require(["vs/editor/editor.main"], async () => {
       return ["run", id];
     }
     if (fills && chance(snippets.isInSnippet() ? 0.06 : 0.35) && !touch()) return filling();
+    if (suggests && chance(0.8)) {
+      const shown = listed().count > 0;
+      if (chance(shown ? 0.4 : 0.6)) {
+        const text = pick(WORDS);
+        editor.trigger("keyboard", "type", { text });
+        return ["type", text];
+      }
+      let id = pick(shown && chance(0.6) ? IN_LIST : BY_LIST);
+      if (emptied && id === "undo") id = "deleteLeft";
+      trigger("keyboard", id, null);
+      return ["run", id];
+    }
     const kind = random();
     if (kind < 0.1) {
       const count = pick([1, 1, 2, 3]);
@@ -351,6 +422,7 @@ require(["vs/editor/editor.main"], async () => {
   let finds = false;
   let folds = false;
   let fills = false;
+  let suggests = null;
   for (let i = 0; i < Number(options.get("cases")); i++) {
     const language = pick(["plain", "rich", "rich"]);
     const tabs = pick([{ tabSize: 4, indentSize: 4, insertSpaces: true }, { tabSize: 4, indentSize: 4, insertSpaces: false }, { tabSize: 2, indentSize: 2, insertSpaces: true }]);
@@ -360,8 +432,17 @@ require(["vs/editor/editor.main"], async () => {
     // A line alone gets the line ends of the system that Chrome runs on.
     model.setEOL(monaco.editor.EndOfLineSequence.LF);
     model.updateOptions(tabs);
-    editor.updateOptions({ folding: folds });
+    suggests = chance(0.35) ? suggested() : null;
+    const provided = suggests && monaco.languages.registerCompletionItemProvider(language, {
+      triggerCharacters: suggests.characters?.split("") ?? [], provideCompletionItems: provide(suggests),
+    });
+    editor.updateOptions({
+      folding: folds, quickSuggestions: suggests?.typed ? { other: "on", comments: "off", strings: "off" } : false, quickSuggestionsDelay: 0,
+      suggestOnTriggerCharacters: !!suggests, wordBasedSuggestions: suggests?.words ? "currentDocument" : "off",
+    });
     editor.setModel(model);
+    // It would go by where the cursor was in the text before.
+    suggest.model._currentSelection = editor.getSelection();
     if (folds) {
       model.updateOptions(tabs);
       await startFolding();
@@ -371,7 +452,7 @@ require(["vs/editor/editor.main"], async () => {
     // none for those, so what's pressed after one isn't to undo.
     const push = model.pushEditOperations;
     emptied = false;
-    broken = false;
+    broken = lost = false;
     model.pushEditOperations = function (...all) {
       const was = this.getValue();
       let given = null;
@@ -386,7 +467,7 @@ require(["vs/editor/editor.main"], async () => {
     };
     const steps = [];
     find.change(IDLE, false);
-    finds = chance(0.4);
+    finds = !suggests && chance(0.4);
     fills = !finds && chance(0.4);
     if (!editor.hasTextFocus()) await focus();
     let before = text;
@@ -400,6 +481,7 @@ require(["vs/editor/editor.main"], async () => {
         [op, what] = await step(model);
         settled();
         if (folds) await settleFolds();
+        if (suggests) await settleSuggestions();
         // Typing over a match that was gone to isn't undone along with what was typed before. Monaco does both at once.
         if (finds && (/MatchFindAction|selectAllMatches/.test(what) || ((FINDS.includes(what) || op === "typed") && String(selections()) !== was))) editor.pushUndoStop();
         if (finds && (!editor.hasTextFocus() || /^actions|start/.test(what))) {
@@ -407,16 +489,18 @@ require(["vs/editor/editor.main"], async () => {
           await focus();
         }
       } catch (error) {
-        if (!broken) throw error;
+        lost ||= LOSES.test(error.message);
+        if (!broken && !lost) throw error;
       }
-      if (broken) break;
+      if (broken || lost) break;
       const now = model.getValue();
-      steps.push([op, what, selections(), now === before ? null : now, finds ? found() : null, brackets(model), folds ? folded() : null, fills ? places(model) : null]);
+      steps.push([op, what, selections(), now === before ? null : now, finds ? found() : null, brackets(model), folds ? folded() : null, fills || suggests ? places(model) : null, suggests ? listed() : null]);
       before = now;
       if (now.length > 4000) break;
     }
-    cases.push({ language, tabs, text, steps });
+    cases.push({ language, tabs, text, suggests, steps });
     editor.setModel(null);
+    provided?.dispose();
     model.dispose();
   }
   if (missing.size) throw new Error([...missing].join(" "));

@@ -1,9 +1,9 @@
 //! One operation of the editor: what each cursor does to the text, done for all of them at once, and how it's undone.
 
 use std::ops::Range;
-use std::sync::Arc;
 
 use super::Editor;
+use super::change::Change;
 use super::cursor::{Cursor, join};
 use super::motion::first_text;
 use super::text::{Edit, Place, Selection, Side, follow};
@@ -156,16 +156,11 @@ pub(super) struct Closed {
 
 /// Edits that are undone together, and where the cursors were and went.
 pub(super) struct Step {
-    changes: Vec<Arc<Change>>,
+    change: Change,
     before: Vec<Selection>,
     after: Vec<Selection>,
     /// The editor's `state` before it and after.
     states: [u64; 2],
-}
-
-struct Change {
-    done: Vec<Edit>,
-    undo: Vec<Edit>,
 }
 
 /// Where undoing stops.
@@ -467,7 +462,10 @@ impl Editor {
         let after = to(self, &ranges);
         match change {
             Some(change) => self.land(change, [before, after], was, Doing::Other),
-            None => self.put_cursors(after.into_iter().map(Cursor::new).collect()),
+            None => {
+                self.blank.clear();
+                self.put_cursors(after.into_iter().map(Cursor::new).collect());
+            }
         }
         self.doing = Doing::Other;
     }
@@ -598,7 +596,7 @@ impl Editor {
         self.put_cursors(after.collect());
         self.finder.moved(self.cursors[0].caret);
         let step = Step {
-            changes: vec![Arc::new(change)],
+            change,
             before,
             after: self.selections(),
             states: [was, self.state],
@@ -608,7 +606,7 @@ impl Editor {
         } else {
             self.history.record_or_merge(doing.label(), step, |last, new| {
                 Some(Step {
-                    changes: last.changes.iter().chain(&new.changes).cloned().collect(),
+                    change: last.change.then(&new.change),
                     before: last.before.clone(),
                     after: new.after.clone(),
                     states: [last.states[0], new.states[1]],
@@ -641,6 +639,9 @@ impl Editor {
             ..
         } = self;
         let mut apply = |edits: &[Edit]| {
+            if edits.is_empty() {
+                return;
+            }
             let back = text.apply(edits);
             follow_all(closed, Vec::new(), edits, &back);
             colors.edited(edits);
@@ -655,12 +656,12 @@ impl Editor {
         let (mut cursors, mut state) = (Vec::new(), 0);
         let went = if again {
             history.redo(|step: &Step| {
-                step.changes.iter().for_each(|change| apply(&change.done));
+                apply(&step.change.done);
                 (cursors, state) = (step.after.clone(), step.states[1]);
             })
         } else {
             history.undo(|step: &Step| {
-                step.changes.iter().rev().for_each(|change| apply(&change.undo));
+                apply(&step.change.undo);
                 (cursors, state) = (step.before.clone(), step.states[0]);
             })
         };

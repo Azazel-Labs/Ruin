@@ -163,6 +163,8 @@ pub(super) struct Folds {
     stale: bool,
     /// The text was edited since they were.
     edited: bool,
+    /// One was opened as something in it was typed on, which the next edit leaves out if it isn't to be had any more.
+    opened: bool,
     /// Some edit was of more than a line.
     moved: bool,
     /// Where those are now that are closed or don't come from the text alone, by their number.
@@ -226,24 +228,28 @@ impl Folds {
     /// these lines, begins in it. It says whether other lines are hidden, or the same as others.
     pub(super) fn update(&mut self, text: &Text, rules: &Folding, selected: &[usize]) -> bool {
         let edited = std::mem::take(&mut self.edited);
-        if !self.stale && !(edited && !self.followed.is_empty()) {
+        if !self.stale && !(edited && (self.opened || !self.followed.is_empty())) {
             self.moved = false;
             return false;
         }
         self.stale = false;
         let begins_in = |lines: std::ops::RangeInclusive<usize>| selected.iter().any(|line| lines.contains(line));
+        let mut opened = false;
         let followed: Vec<Region> = std::mem::take(&mut self.followed)
             .into_iter()
             .map(|(i, Range { start, end })| {
                 let region = self.regions[i];
+                let closed = region.closed && !begins_in(start.line + 1..=end.line);
+                opened |= closed != region.closed;
                 Region {
                     first: start.line,
                     last: end.line,
-                    closed: region.closed && !begins_in(start.line + 1..=end.line),
+                    closed,
                     ..region
                 }
             })
             .collect();
+        self.opened = opened;
         let found = regions(&self.lines, rules.off_side);
         self.regions = merged(found, &followed, text.line_count(), begins_in);
         self.changed(text)

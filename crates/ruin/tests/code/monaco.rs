@@ -7,7 +7,8 @@ use std::ops::Range;
 
 use ruin::code::json::Json;
 use ruin::code::{
-    Command, Copied, Editor, Extensions, Find, Fold, Place, Press, SelectBy, Selection, SnippetPlace, Tabs, Text,
+    Command, Copied, Edit, Editor, Extensions, Find, Fold, Place, Press, SelectBy, Selection, SnippetPlace, Suggesting,
+    Suggestion, SuggestionKind, Tabs, Text,
 };
 
 /// Where VS Code leaves a cursor where it was, or puts it a line off, when the command did something above it for another
@@ -240,6 +241,68 @@ fn recorded_places(json: &Json) -> Vec<[usize; 5]> {
     all
 }
 
+/// What the recording's app suggests where it's asked.
+fn suggestion(text: &Text, at: Place, item: &Json) -> Suggestion {
+    let named = |name| item.text_of(name).map(str::to_owned);
+    let count = |name| item.get(name).filter(|json| **json != Json::Null).map(number);
+    let (back, wide) = (count("back"), count("wide"));
+    let here = column(text, at);
+    let end = column(text, Place::new(at.line, text.line(at.line).len()));
+    let start = back.map(|back| place(text, at.line, here.saturating_sub(back)));
+    let kind = match number(item.get("kind").unwrap()) {
+        0 => SuggestionKind::Method,
+        1 => SuggestionKind::Function,
+        13 => SuggestionKind::Value,
+        _ => SuggestionKind::Text,
+    };
+    Suggestion {
+        text: named("text"),
+        is_snippet: is(item, "snippet"),
+        sort: named("sort"),
+        filter: named("filter"),
+        commit_characters: named("commit").unwrap_or_default(),
+        preselect: is(item, "preselect"),
+        range: start.map(|start| start..at),
+        wide_range: start
+            .zip(wide)
+            .map(|(start, wide)| start..place(text, at.line, (here + wide).min(end))),
+        edits: named("edit")
+            .map(|edit| Edit::new(Place::new(0, 0)..Place::new(0, 0), edit))
+            .into_iter()
+            .collect(),
+        then: is(item, "again").then_some(Command::TriggerSuggest),
+        ..Suggestion::new(named("label").unwrap(), kind)
+    }
+}
+
+/// Answers what the editor asks, as the recording's app does.
+fn answer(editor: &mut Editor, suggests: &Json) {
+    while let Some(wanted) = editor.suggestions_wanted() {
+        let text = editor.text();
+        let items = suggests.get("items").unwrap().list();
+        let all: Vec<_> = items.iter().map(|item| suggestion(text, wanted.place, item)).collect();
+        assert!(editor.suggest(wanted.id, all, is(suggests, "incomplete")).changed());
+    }
+}
+
+/// How many are suggested, the row that's chosen, and what the first rows say.
+fn listed_rows(editor: &Editor) -> (usize, usize, Vec<String>) {
+    let count = editor.suggestion_count();
+    let rows = (0..count.min(12)).map(|row| editor.suggestion(row).unwrap().label.clone());
+    (count, editor.chosen_row().unwrap_or(0), rows.collect())
+}
+
+fn recorded_rows(json: &Json) -> (usize, usize, Vec<String>) {
+    let of = |name| number(json.get(name).unwrap());
+    let rows = json
+        .get("rows")
+        .unwrap()
+        .list()
+        .iter()
+        .map(|row| row.text().unwrap().to_owned());
+    (of("count"), of("chosen"), rows.collect())
+}
+
 fn open(extensions: &Extensions, case: &Json) -> Editor {
     let mut editor = Editor::new(case.text_of("text").unwrap());
     let tabs = case.get("tabs").unwrap();
@@ -253,6 +316,17 @@ fn open(extensions: &Extensions, case: &Json) -> Editor {
             .set_language(extensions, case.text_of("language").unwrap())
             .changed()
     );
+    let suggests = case.get("suggests").filter(|json| **json != Json::Null);
+    _ = editor.set_suggesting(Suggesting {
+        as_typed: suggests.is_some_and(|json| is(json, "typed")),
+        words: suggests.is_some_and(|json| is(json, "words")),
+        app: suggests.is_some(),
+        characters: suggests
+            .and_then(|json| json.text_of("characters"))
+            .unwrap_or("")
+            .into(),
+        ..Suggesting::default()
+    });
     editor
 }
 
@@ -276,12 +350,19 @@ fn does_what_monaco_does() {
     for (i, case) in recording.list().iter().enumerate() {
         let mut editor = open(&extensions, case);
         let mut done_before: Vec<String> = Vec::new();
+        let suggests = case.get("suggests").filter(|json| **json != Json::Null);
         let mut expected = case.text_of("text").unwrap().to_owned();
         for (n, recorded) in case.get("steps").unwrap().list().iter().enumerate() {
             let recorded = recorded.list();
             let (before, from) = (whole(&editor), selections(&editor));
             let op = recorded[0].text().unwrap();
-            let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| step(&mut editor, op, &recorded[1])));
+            let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let done = step(&mut editor, op, &recorded[1]);
+                if let Some(suggests) = suggests {
+                    answer(&mut editor, suggests);
+                }
+                done
+            }));
             if let Some(text) = recorded.get(3).and_then(Json::text) {
                 expected = text.to_owned();
             }
@@ -295,7 +376,10 @@ fn does_what_monaco_does() {
             let lines = folded.as_ref().map(|_| folds(&editor));
             let filled = recorded.get(7).map(recorded_places);
             let fills = filled.as_ref().map(|_| places(&editor));
+            let offered = recorded.get(8).filter(|json| **json != Json::Null).map(recorded_rows);
+            let offers = offered.as_ref().map(|_| listed_rows(&editor));
             let same = done.is_ok()
+                && offers == offered
                 && filled == fills
                 && whole(&editor) == expected
                 && selections(&editor) == wanted
@@ -343,6 +427,9 @@ fn does_what_monaco_does() {
                 }
                 if fills != filled {
                     _ = writeln!(all, "  monaco fills {filled:?}\n  ruin   fills {fills:?}");
+                }
+                if offers != offered {
+                    _ = writeln!(all, "  monaco offers {offered:?}\n  ruin   offers {offers:?}");
                 }
                 let kind = if op == "run" { name } else { op.to_owned() };
                 problems.entry(kind).or_default().push(all);

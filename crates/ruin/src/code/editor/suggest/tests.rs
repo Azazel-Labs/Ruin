@@ -247,7 +247,8 @@ fn what_it_doesnt_follow_closes_it() {
             assert_eq!(e.suggestion_count(), 1);
         }
         e.run(command);
-        assert_eq!(is_closed(&e), command != C::CursorDown, "{command:?}");
+        let stays = matches!(command, C::CursorDown | C::DeleteRight);
+        assert_eq!(is_closed(&e), !stays, "{command:?}");
     }
     let mut e = list();
     e.edit([Edit::new(Place::new(0, 3)..Place::new(0, 3), "x")]);
@@ -444,10 +445,16 @@ fn suggests_the_words_there_are() {
         ..e.suggesting().clone()
     };
     e.set_suggesting(settings);
+    e.close_suggestions();
     for (all, expected) in [(vec![item("fa")], vec!["fa"]), (Vec::new(), vec!["fo", "foo", "food"])] {
         e.run(Command::TriggerSuggest);
         answer(&mut e, all, false);
         assert_eq!(labels(&e), expected);
+        // Asked for while it's there, it stays as it is.
+        e.run(Command::TriggerSuggest);
+        assert!(e.suggestions_wanted().is_none());
+        assert_eq!(labels(&e), expected);
+        e.close_suggestions();
     }
 }
 
@@ -465,7 +472,12 @@ fn suggests_what_a_snippets_place_can_have() {
     e.run(Command::PreviousSnippetPlaceholder);
     assert_eq!(labels(&e), ["one", "two", "three"]);
     e.type_text("x");
-    assert!(is_closed(&e));
+    assert_eq!(e.suggestions_message(), Some(Message::Nothing));
+    e.run(Command::NextSnippetPlaceholder);
+    assert_eq!(labels(&e), ["x", "y"]);
+    // Another snippet in that place has other texts.
+    e.insert_snippet("${1|a,b|}");
+    assert_eq!(labels(&e), ["a", "b"]);
     e.run(Command::NextSnippetPlaceholder);
     e.run(Command::NextSnippetPlaceholder);
     assert!(is_closed(&e));

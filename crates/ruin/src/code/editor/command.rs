@@ -323,20 +323,20 @@ impl Editor {
         }
         let before = self.selections();
         let was = (self.version, before.clone());
-        let moves = self.select(command);
-        if moves {
-            use Command as C;
-            if !matches!(
-                command,
-                C::AddCursorsToTop | C::AddCursorsToBottom | C::InsertCursorAtEndOfEachLineSelected
-            ) {
+        let spreads = matches!(
+            command,
+            Command::AddCursorsToTop | Command::AddCursorsToBottom | Command::InsertCursorAtEndOfEachLineSelected
+        );
+        let steps = self.select(command);
+        if steps || self.select_words(command) {
+            if !spreads {
                 self.moved_from(&before);
             }
         } else if !self.select_found(command) && !self.fold(command) {
             self.change(command);
             self.settle();
         }
-        self.suggest_after_command(command, was, moves);
+        self.suggest_after_command(command, was, steps && !spreads);
     }
 
     /// Tells the find box that someone put the cursor elsewhere, when they did.
@@ -409,7 +409,7 @@ impl Editor {
                 self.put_cursors_at_ends();
             }
             C::AddCursorsToBottom | C::AddCursorsToTop => self.add_cursors_to_edge(command == C::AddCursorsToBottom),
-            _ => return self.select_words(command),
+            _ => return false,
         }
         true
     }

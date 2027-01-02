@@ -12,7 +12,7 @@ use crate::code::json::Json;
 
 /// What's a word where a language doesn't say: a number with a fraction, or letters up to the next space or sign.
 static USUAL: LazyLock<Regex> = LazyLock::new(|| {
-    let pattern = r#"(-?\d*\.\d\w*)|([^`~!@#%^&*()\-=+\[{\]}\\|;:'",.<>/?\s]+)"#;
+    let pattern = r#"(-?\d*\.\d\w*)|([^`~!@#$%^&*()\-=+\[{\]}\\|;:'",.<>/?\s]+)"#;
     Regex::new(pattern).expect("it's written right")
 });
 
@@ -135,7 +135,7 @@ mod tests {
         assert_eq!(at(&usual, "hello |world"), "world");
         assert_eq!(at(&usual, "a  |  b"), "");
         assert_eq!(at(&usual, "x = -1|.25;"), "-1.25");
-        assert_eq!(at(&usual, "$na|me + b"), "$name");
+        assert_eq!(at(&usual, "$na|me + b"), "name");
         assert_eq!(at(&usual, "ünï|cödé🦀"), "ünïcödé🦀");
         let long = format!("x {}|{} y", "a".repeat(40), "b".repeat(40));
         assert_eq!(at(&usual, &long).len(), 80);

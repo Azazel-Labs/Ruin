@@ -319,19 +319,19 @@ pub(super) fn plain(text: &str) -> std::borrow::Cow<'_, str> {
 
 /// Follows places in a text through edits to it, which it's told of in order.
 #[derive(Default)]
-struct Moved {
+pub(super) struct Moved {
     /// The end of the last edit, before and after.
     from: Place,
     to: Place,
 }
 
 impl Moved {
-    fn pass(&mut self, from: Place, to: Place) {
+    pub(super) fn pass(&mut self, from: Place, to: Place) {
         (self.from, self.to) = (from, to);
     }
 
     /// Where a place at or after the last edit's end is now.
-    fn place(&self, place: Place) -> Place {
+    pub(super) fn place(&self, place: Place) -> Place {
         if place.line == self.from.line {
             Place::new(self.to.line, place.at - self.from.at + self.to.at)
         } else {

@@ -4,6 +4,7 @@
 mod sources;
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use ruin_css::{Change, SetError};
 
@@ -183,7 +184,7 @@ pub(super) struct Suggestions {
     /// Goes up with every question.
     asked: u64,
     /// The snippet's place whose texts were offered last.
-    pub(super) choice: Option<(u64, usize)>,
+    pub(super) choice: Option<Arc<[String]>>,
     /// What's known about the chosen one is shown beside the list.
     details: bool,
 }
@@ -565,9 +566,10 @@ impl Editor {
         if !now.is_empty() {
             self.suggest.offer = None;
         } else {
+            let asked = self.suggest.asked;
             self.follow_cursor();
             let went_on = before.end() <= now.caret || (before.start() <= now.caret && now.caret <= before.end());
-            if self.suggest.offer.is_none() && went_on {
+            if self.suggest.offer.is_none() && self.suggest.asked == asked && went_on {
                 self.suggest_as_typed();
             }
             if let Some(c) = typed.chars().next_back() {
@@ -612,35 +614,53 @@ impl Editor {
         });
     }
 
-    /// Has the list follow what a key did, other than type. `before` is the text's version and the cursors before it.
-    pub(super) fn suggest_after_command(&mut self, command: Command, before: (u64, Vec<Selection>), moved: bool) {
+    /// Has the list follow what a key did, other than type. `before` is the text's version and the cursors before it. `steps`
+    /// says that it takes the cursor somewhere by itself, rather than by words.
+    pub(super) fn suggest_after_command(&mut self, command: Command, before: (u64, Vec<Selection>), steps: bool) {
         if command == Command::DeleteLeft {
             return self.suggest_after(before.1[0], "");
         }
+        self.suggest_after_change(before, steps);
+    }
+
+    /// Has the list follow what was done, which closes it when that took the cursor elsewhere.
+    pub(super) fn suggest_after_change(&mut self, before: (u64, Vec<Selection>), steps: bool) {
         let selections = self.selections();
-        if moved && selections[0].is_empty() {
-            self.follow_cursor();
-        } else if before != (self.version, selections) {
+        let moved = before.1 != selections;
+        if moved && !(steps && selections[0].is_empty()) {
             self.suggest.offer = None;
+        } else if moved || before.0 != self.version {
+            self.follow_cursor();
         }
         self.offer_choice();
     }
 
     /// Offers the texts that the snippet's place has, when it has just been gone to.
     pub(super) fn offer_choice(&mut self) {
-        let choice = self.snippet_choice().map(|choice| choice.id);
-        if choice == self.suggest.choice {
+        let choice = self.snippet_choice().map(|choice| choice.options.clone());
+        let is_same = match (&choice, &self.suggest.choice) {
+            (Some(now), Some(was)) => Arc::ptr_eq(now, was),
+            (now, was) => now.is_none() && was.is_none(),
+        };
+        if is_same {
             return;
         }
+        let has = choice.is_some();
         self.suggest.choice = choice;
-        if choice.is_some() {
+        if has {
             let from = From {
                 choice: true,
                 ..From::default()
             };
             self.ask(Ask {
                 from,
-                ..Ask::new(true, SuggestReason::Command)
+                ..Ask::new(false, SuggestReason::Command)
+            });
+        } else if let Some(auto) = self.offer().map(|offer| offer.auto) {
+            // What was listed for the place isn't to be had after it, but there may be something else.
+            self.ask(Ask {
+                again: true,
+                ..Ask::new(auto, SuggestReason::Typing)
             });
         }
     }
@@ -649,6 +669,7 @@ impl Editor {
     pub(super) fn run_in_list(&mut self, command: Command) -> bool {
         use Command as C;
         match command {
+            C::TriggerSuggest if self.is_suggesting() => {}
             C::TriggerSuggest => self.ask(Ask::new(false, SuggestReason::Command)),
             C::AcceptSelectedSuggestion => self.take_suggestion(false, false),
             C::AcceptAlternativeSelectedSuggestion => self.take_suggestion(true, false),

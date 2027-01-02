@@ -3,6 +3,7 @@
 //! What it does follows VS Code's own editor closely, whose license is in this folder's LICENSE.
 
 mod brackets;
+mod change;
 mod colors;
 mod command;
 mod comments;
