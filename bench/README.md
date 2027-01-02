@@ -56,7 +56,9 @@ change one cell's number every frame. `gizmos` is a level editor's viewport ([`s
 frame while one of its handles is dragged: 300 handles, 20 gizmos that move, rotate and scale, 50 radii, a grid and 1,000 lines.
 `layers` is a clock over 200 see-through cards, each drawn into a layer of its own, where the clock and one card's number
 change every frame: what a host does before it draws, up to asking which layers it may keep. `hover-recorded` is Hover while its frames are recorded, as the inspector's Record
-does: what it takes over `hover` is what recording costs (with `--stages`, `costs` and `record`). `document` scrolls a
+does: what it takes over `hover` is what recording costs (with `--stages`, `costs` and `record`). `hover-page`
+moves the pointer on and off the dashboard, a page of 6,000 elements with no style for what the pointer is on: what each
+move costs there is finding that out. `document` scrolls a
 document of 1,000 sections of text whose sections have `content-visibility: auto`, and `open-document` goes from nothing
 to its first frame; `document-whole` and `open-document-whole` do the same without it.
 

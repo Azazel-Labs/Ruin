@@ -74,6 +74,9 @@ pub enum Scene {
     /// [`Scene::Hover`] while its frames are recorded, as the inspector's Record does: each frame's costs are counted
     /// and it's recorded, by a recorder that's full from the first. Ruin's only, run only when asked for by key.
     HoverRecorded,
+    /// The pointer on a card of the dashboard, then off the page, in turn: what comes under it and leaves holds all that
+    /// the page does, and no rule styles any of it by that. Ruin's only, run only when asked for by key.
+    HoverPage,
     /// A document of [`SECTIONS`] sections of text in a scrolling box, scrolled as the list of rows is, with
     /// `content-visibility: auto` on each section (`skips`) or without. Ruin's only, run only when asked for by key.
     Document { skips: bool },
@@ -110,6 +113,7 @@ pub const RUIN_ONLY: &[Scene] = &[
     Scene::Gizmos,
     Scene::Layers,
     Scene::HoverRecorded,
+    Scene::HoverPage,
     Scene::Document { skips: true },
     Scene::Document { skips: false },
     Scene::OpenDocument { skips: true },
@@ -143,6 +147,7 @@ impl Scene {
             Scene::Gizmos => "gizmos",
             Scene::Layers => "layers",
             Scene::HoverRecorded => "hover-recorded",
+            Scene::HoverPage => "hover-page",
             Scene::Document { skips: true } => "document",
             Scene::Document { skips: false } => "document-whole",
             Scene::OpenDocument { skips: true } => "open-document",
@@ -176,6 +181,7 @@ impl Scene {
             Scene::Gizmos => "Gizmos",
             Scene::Layers => "Layers",
             Scene::HoverRecorded => "Hover recorded",
+            Scene::HoverPage => "Hover page",
             Scene::Document { skips: true } => "Document",
             Scene::Document { skips: false } => "Document whole",
             Scene::OpenDocument { skips: true } => "Open document",
@@ -202,6 +208,7 @@ impl Scene {
             Scene::Feed => (20, 10),
             Scene::Hover
             | Scene::HoverRecorded
+            | Scene::HoverPage
             | Scene::Scrolling
             | Scene::LongList
             | Scene::Spinners
