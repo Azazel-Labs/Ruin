@@ -138,6 +138,8 @@ impl Ui {
     ///
     /// A press on a row chooses it, on a widget in it too. A row that scrolls out of view is taken away, so a field
     /// in it loses the focus, and what was typed and not yet set.
+    /// For stable row and column keys, variable sizes and persistent edits, see [`crate::widgets::Grid`]
+    /// and [`crate::widgets::draft_field`].
     ///
     /// ```
     /// use ruin::document::Document;

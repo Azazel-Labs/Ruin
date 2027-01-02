@@ -1,0 +1,1 @@
+Use `widgets::Grid` to scroll through variable-height rows and variable-width columns. Focus follows a cell across sorting and scrolling. `widgets::draft_field` keeps unsaved text even after the editor closes and marks conflicts with incoming data.

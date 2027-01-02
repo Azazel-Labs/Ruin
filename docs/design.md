@@ -2941,6 +2941,13 @@ Tab, the arrows and Enter reach all of them, and trees, pickers and menus move t
 differences](menus.md)). The theme has rules for each one's disabled, hovered, active and focused state, with
 `:focus-visible` rings.
 
+For app data, `ruin::collections` keeps selection and pending edits by model key, independent of any
+front end. The retained `widgets::Grid` composes these with `Ui::each` keyed by row and column. Each
+axis indexes variable sizes with prefix sums so a resize or viewport lookup takes logarithmic time.
+The model supplies sizes and display order. Only cells in view and cells holding focus have widgets.
+Removing a key clears its widget and focus. A `draft_field` keeps the original and unsaved text even
+then, and the app decides how to resolve a missing or changed value before accepting the edit.
+
 A flavor is the look of all of them at once: a style sheet of the theme's custom properties (`--ru-bg`,
 `--ru-accent`, `--ru-row`, `--ru-font-size` and the rest, set on `.ru-root`), applied after the theme, so
 switching flavors is swapping one sheet (`set_flavor`) and nothing is restyled by hand. Every rule in the theme

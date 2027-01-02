@@ -2979,6 +2979,21 @@ and which build only the rows in view (`table`). The retained widgets (`ruin::wi
 or `ui.textarea(doc, parent, "Notes", &notes)` with a retained `Var<String>` (also `textarea("Notes", notes)` in
 `ui!`). C has `ruin_ui_input_text_multiline`; markup uses `<textarea>`. These share the core's editing,
 selection and IME behavior, with Enter inserting a line break. Size them with `.ru-textarea` CSS.
+
+For large editable collections, give `ruin::widgets::Grid` a `ruin::collections::Axis` of
+`(key, height)` pairs for rows and another of `(key, width)` for columns. Give `.ru-grid` a height in CSS.
+`Grid::mount` calls your builder with a row key and column key for each visible cell. It keeps focused
+cells alive while they scroll away. Ctrl or Command toggles a row, Shift extends from the anchor in display
+order, and `.ru-grid-cell.on` styles selected cells. Update `grid.rows` or `grid.columns` to sort, filter or
+resize. The current ranges in `grid.window` can drive an asynchronous loader.
+
+Keep a `Var<Edits<K, String>>` in the app. Use `widgets::draft_field` with a stable key and a binding that
+returns the current value or `None` if missing. A first edit captures the original text, and a recycled
+field comes back showing the draft. Style `.draft` and `.conflict` to show pending and stale edits.
+Validate before saving. `Edits::commit` checks the latest value for one key, `commit_all` checks a whole
+batch before returning any changes. Apply the returned edits to that same model snapshot. On a conflict,
+keep the draft for review, `cancel` it, or `rebase` it explicitly on the newer value.
+
 Menus in both Rust front ends and the C immediate API support arrows, Home/End, Enter, nested Escape and
 Tab exit and per-user Unicode label type-ahead. Context Menu and Shift+F10 open context menus from focus. [Menu input](menus.md) describes the controls and remaining gaps.
 Menus, pickers and tooltips stay in view at the screen's edges: one with no room on its side of what it opens from
