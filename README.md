@@ -654,8 +654,9 @@ what doesn't yet.
 - 🎚️ **The player's own settings.** Someone who asked their system for less motion or more contrast is heard, as in a
   browser: `@media (prefers-reduced-motion: reduce)` works in Ruin's window and on the web. The window knows the size they
   want text in, too.
-- 🔎 **A check before you ship.** `ruin check --access` finds controls with no name, text that's too faint and buttons that
-  are too small.
+- 🔎 **A check before you ship.** `ruin check --access` finds controls with no name, text that's too faint, buttons that
+  are too small and what flashes fast enough to bring on a seizure. `--text-size 2` finds what breaks with big text, and
+  `ruin view --color-vision deuteranopia` shows a page as a color-blind player sees it.
 
 **Not there yet:** screen readers in macroquad, Lumina, audio plugins and on consoles, plurals and dates in
 translations, and Windows' contrast themes.

@@ -88,7 +88,14 @@ impl Document {
         out
     }
 
-    fn lint(&self, out: &mut Vec<Diagnostic>, node: NodeId, code: &'static str, message: String, help: &str) {
+    pub(super) fn lint(
+        &self,
+        out: &mut Vec<Diagnostic>,
+        node: NodeId,
+        code: &'static str,
+        message: String,
+        help: &str,
+    ) {
         let n = self.tree.node(node);
         let Some(source) = n.source else { return };
         out.push(Diagnostic::warning(code, source, n.span, message).with_help(help));

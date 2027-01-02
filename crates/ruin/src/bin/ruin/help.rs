@@ -8,9 +8,11 @@ pub(crate) const USAGE: &str = "\
 ruin: render, check and inspect Ruin pages
 
 usage:
-  ruin render <page.html | editor.rs | ...> [-o out.png|out.svg] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--paper COLORS] [--system-fonts] [--browser]
+  ruin render <page.html | editor.rs | ...> [-o out.png|out.svg] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--paper COLORS]
+               [--color-vision KIND] [--system-fonts] [--browser]
   ruin view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs | servers.rs | asset-tree.rs | grouped-files.rs | asset-library.rs | commands.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
                [--keyboard-layout NAME] [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--perf-overlay] [--no-vsync] [--inspector-in-page]
+               [--color-vision KIND]
                [--cast | --cast-network CODE] [--remote | --remote-network] [--port N]
   ruin record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
                [--script steps.txt] [--do \"move #play; click\"] [--quality N] [--no-cursor] [--gpu]
@@ -29,8 +31,8 @@ usage:
   ruin playground [--port N] [--no-open] [--export DIR]
   ruin spec
   ruin --version
-  (render, view, record, capture, check and dump also take --platform NAME and --color-scheme light|dark, all of
-  those but view --pad KIND, and for a page in .rnx files --prop NAME=VALUE and --in page.html)
+  (render, view, record, capture, check and dump also take --platform NAME, --color-scheme light|dark and
+  --text-size N, all of those but view --pad KIND, and for a page in .rnx files --prop NAME=VALUE and --in page.html)
 
 render   writes a PNG next to the page by default. Use -o out.svg for a scalable frame with outlined
          text and the page's transparency. A sample built from Rust runs a few frames first.
@@ -65,9 +67,12 @@ inspect  shows the pages an app on another device (or in another program here) d
          frame to point at, beside the inspector. The app has to listen for it: `ruin view --remote`, or a
          `ruin::remote::Device` of its own. Connects again when the app starts again. `ruin capture --from` prints
          a frame of such a page instead of showing it
-check    reports every problem in the markup and styles, and in the code of .rnx files; exits 1 if any is an error. --access adds what a
-         screen reader or a finger can't use: controls with no name, faint text, small targets. --deck lays the page out
-         on a Steam Deck's screen (1280x800) and adds text under the 9 pixels high Valve asks for there
+check    reports every problem in the markup and styles, and in the code of .rnx files; exits 1 if any is an error.
+         --access adds what a screen reader or a finger can't use: controls with no name, faint text, small targets; and what
+         flashes more than three times a second in the page's first 5 seconds, which can bring on a seizure.
+         --text-size 2 adds what goes wrong with the text twice as big: text that stays small, is cut off or
+         covers other text. --deck lays the page out on a Steam Deck's screen (1280x800) and adds text
+         under the 9 pixels high Valve asks for there
 dump     prints the laid-out boxes and text with their positions
 cook     parses each page now, for a game to open it without doing so: writes page.html.cooked beside it, or into -o's
          folder, where Document::open and Ruin's plugins find it. Ship it with the page and its style sheets, which
@@ -107,6 +112,11 @@ spec     prints the supported HTML and CSS subset as JSON
          windows, macos, linux or kde; without it the page has this system's look
 --color-scheme  light or dark, for `prefers-color-scheme` and `light-dark()`; without it view follows this
          system for a page that links to `ruin:native`, and everything else is light
+--text-size  the text size the user set in their system over the usual one, `env(preferred-text-scale)`: 2 for twice
+         as big, from 0.25 to 8
+--color-vision  the page's colors as someone who is color blind sees them: protanopia (no red cones),
+         deuteranopia (no green ones, the most common), tritanopia (no blue ones) or achromatopsia (no color).
+         The CPU draws view's window then
 --pad    the gamepad played with, for the pictures of its buttons (`<img src=\"pad:south\">`): generic, xbox,
          playstation, switch or steam-deck; without it they're the keyboard's, and view follows the one in use
 --on-screen-keyboard  type into text fields on Ruin's own on-screen keyboard, opened by Enter or a click
@@ -193,7 +203,7 @@ fn usage(name: &str) -> String {
 }
 
 /// The options every command that reads a page takes, which the usage lines leave to a note under them.
-const LOOK: &[&str] = &["--platform", "--color-scheme", "--pad", "--prop", "--in"];
+const LOOK: &[&str] = &["--platform", "--color-scheme", "--text-size", "--pad", "--prop", "--in"];
 
 /// `ruin <name> --help`: how it's used, what it does and what its options do.
 pub(crate) fn command(name: &str) -> Result<String, String> {
