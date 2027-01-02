@@ -2028,6 +2028,10 @@ bounds by default, or viewport units under `patternUnits="userSpaceOnUse"`. Its 
 by default, fractions of those bounds with `patternContentUnits="objectBoundingBox"`, or the tile's
 `viewBox` when present. The grid and its contents move together through `patternTransform`. Paint visits
 the tiles that intersect the bounds in pattern space, clipping each tile and fading the grid as a whole.
+Where all a tile draws is shapes in plain colors, each is cut to the tile and joined with its copies into one path, and
+edges that two tiles share are left out of it, so no line shows between them at any angle or zoom (`svg/pattern/joined.rs`).
+Tiles with gradients, text, groups or clips in them are drawn one by one, and a thin line can show where two meet off
+the pixel grid.
 A reference back to an active pattern uses the fill's fallback if one is given. Pattern references share
 the eight-level depth limit with `use`. Patterns on strokes and inheritance between pattern definitions
 through `href` aren't supported.

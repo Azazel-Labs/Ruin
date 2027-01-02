@@ -1,7 +1,11 @@
-//! SVG pattern fills. The shape clips a grid of viewports, each drawing the pattern's children.
+//! SVG pattern fills. The shape clips a grid of viewports, each drawing the pattern's children. Shapes in plain colors
+//! are joined into one path each ([`joined`]), so no line shows where two tiles meet.
 //! Keep the tiles as vectors so they follow the shape at any zoom on all renderers.
 
+mod joined;
+
 use super::*;
+use joined::{Source, Tiles};
 
 /// A local SVG paint server. A pattern reuses the space kept for a gradient in the parsed element.
 #[derive(Clone, Debug)]
@@ -68,6 +72,7 @@ impl Pattern {
         };
         content.iter().all(|v| v.is_finite()).then_some(Grid {
             map,
+            inverse,
             content,
             basis,
             columns,
@@ -85,6 +90,7 @@ fn cells(min: f32, max: f32, start: f32, size: f32) -> Option<std::ops::Range<i3
 
 struct Grid {
     map: Transform,
+    inverse: Transform,
     content: Transform,
     basis: [f32; 2],
     columns: std::ops::Range<i32>,
@@ -129,7 +135,7 @@ impl Builder<'_> {
         let Some(Server::Pattern(pattern)) = p.server else {
             return true;
         };
-        let Some(grid) = bbox.and_then(|b| pattern.grid(b, basis, (p.view_box, p.fit))) else {
+        let Some((grid, bbox)) = bbox.and_then(|b| Some((pattern.grid(b, basis, (p.view_box, p.fit))?, b))) else {
             return true;
         };
         // Bound even the work of discovering what a tile draws. Empty definitions need no clips.
@@ -166,7 +172,7 @@ impl Builder<'_> {
         )]);
         let map = vector::concat(&t, &grid.map);
         let mut complete = false;
-        'tiles: for row in grid.rows {
+        'tiles: for row in grid.rows.clone() {
             let y = tile.y + row as f32 * tile.h;
             for column in grid.columns.clone() {
                 if self.svg_used >= MOST_USED {
@@ -192,7 +198,25 @@ impl Builder<'_> {
                     // Every copy expands the same subtree. Include nested uses, patterns and clips before
                     // committing to the rest of the grid. A blank tile leaves no commands at all.
                     let commands = self.cmds.len() - start;
-                    let cost = commands.max((self.svg_used - used) as usize);
+                    let each = (self.svg_used - used) as usize;
+                    if commands > 2 && each <= available / tiles {
+                        let source = Source {
+                            tile,
+                            map,
+                            drawn: transform,
+                            at: [column, row],
+                        };
+                        let all = Tiles::new(&grid.columns, &grid.rows, tile, &grid.inverse, bbox);
+                        let drawn = start + 1..self.cmds.len() - 1;
+                        if let Some(joined) = joined::join(&self.cmds[drawn], &source, &all) {
+                            self.cmds.truncate(start);
+                            self.cmds.extend(joined);
+                            self.svg_used = used + (each * tiles) as u32;
+                            complete = true;
+                            break 'tiles;
+                        }
+                    }
+                    let cost = commands.max(each);
                     if commands == 2 || cost > available / tiles {
                         break 'tiles;
                     }

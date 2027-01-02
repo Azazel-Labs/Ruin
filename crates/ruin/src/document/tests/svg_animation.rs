@@ -292,6 +292,109 @@ fn svg_patterns_tile_before_the_shapes_transform_and_clip_to_its_edges() {
     );
 }
 
+/// A pattern's tiles against the same shapes drawn across all of them in one go: nothing shows where two tiles meet, in a
+/// mask's pixels or, magnified, in what's covered from a path's edges.
+#[test]
+fn svg_pattern_tiles_join_without_a_line_between_them() {
+    let all = |from: i32, to: i32, shape: &dyn Fn(i32) -> String| (from..to).map(shape).collect::<String>();
+    let every = |step: f32, shape: &dyn Fn(f32, f32) -> String| {
+        all(-12, 12, &|x| all(-12, 12, &|y| shape(x as f32 * step, y as f32 * step)))
+    };
+    let line = |x: i32, w: i32| format!("M{x} -200h{w}V200h-{w}z");
+    let cases = [
+        // A tile that's all one color, as big as no whole number of pixels.
+        (
+            7.3,
+            12,
+            r#"<rect width="7.3" height="7.3" fill="navy"/>"#,
+            r#"<path d="M-200 -200h400v400h-400z" fill="navy"/>"#.to_string(),
+        ),
+        // Stripes, and ones half seen through.
+        (
+            10.0,
+            45,
+            r#"<rect width="5" height="10" fill="green"/>"#,
+            format!(r#"<path d="{}" fill="green"/>"#, all(-20, 20, &|x| line(x * 10, 5))),
+        ),
+        (
+            10.0,
+            -20,
+            r#"<path d="M5 -3V13" stroke="red" stroke-opacity="0.5" stroke-width="4"/>"#,
+            format!(
+                r#"<path d="{}" fill="red" fill-opacity="0.5"/>"#,
+                all(-20, 20, &|x| line(x * 10 + 3, 4))
+            ),
+        ),
+        // A grid, whose corners are joins.
+        (
+            12.0,
+            7,
+            r#"<path d="M12 0H0V12" fill="none" stroke="black" stroke-width="3"/>"#,
+            format!(
+                r#"<path d="{}" fill="black"/>"#,
+                all(-20, 20, &|x| {
+                    let at = x * 12;
+                    format!("M{at} -200h1.5V200h-1.5zM-200 {at}H200v1.5H-200z")
+                })
+            ),
+        ),
+        // A dot at each corner, a quarter of it in each of four tiles, and one in the middle.
+        (
+            14.0,
+            30,
+            r#"<g fill="blue" fill-opacity="0.5"><circle r="4"/><circle cx="14" r="4"/><circle cy="14" r="4"/>
+               <circle cx="14" cy="14" r="4"/><circle cx="7" cy="7" r="2"/></g>"#,
+            {
+                // Each size's in one path, as each path lies on a quarter of a pixel of its own.
+                let dots = |at: f32, r: f32| {
+                    let dot = |x: f32, y: f32| {
+                        let (x, y, d) = (x + at - r, y + at, 2.0 * r);
+                        format!("M{x} {y}a{r} {r} 0 1 1 {d} 0a{r} {r} 0 1 1 -{d} 0z")
+                    };
+                    format!(r#"<path d="{}" fill="blue" fill-opacity="0.5"/>"#, every(14.0, &dot))
+                };
+                dots(0.0, 4.0) + &dots(7.0, 2.0)
+            },
+        ),
+    ];
+    let size = Viewport {
+        width: 300.0,
+        height: 180.0,
+        auto_height: false,
+    };
+    for zoom in ["none", "scale(3)"] {
+        let draw = |svg: &str| {
+            let css = format!("svg {{ transform: {zoom}; transform-origin: 0 0 }}");
+            let mut doc = Document::from_html("a.html", &page(&css, svg));
+            let frame = doc.frame(size);
+            doc.render(&frame, 1.0).pixels
+        };
+        for (side, turn, tile, whole) in &cases {
+            let tiled = draw(&format!(
+                r##"<pattern id="p" width="{side}" height="{side}" patternUnits="userSpaceOnUse"
+                patternTransform="rotate({turn})">{tile}</pattern><rect width="90" height="50" fill="url(#p)"/>"##
+            ));
+            let whole = draw(&format!(
+                r##"<clipPath id="c"><rect width="90" height="50"/></clipPath><g clip-path="url(#c)">
+                <g transform="rotate({turn})">{whole}</g></g>"##
+            ));
+            let off = tiled.iter().zip(&whole).map(|(a, b)| a.abs_diff(*b));
+            // A curve that's cut by a tile's edge is drawn with lines, not quite as the whole one is.
+            let (most, far, many) = if tile.contains("circle") {
+                (16, 8, 120)
+            } else {
+                (6, 4, 40)
+            };
+            let worst = off.clone().max().unwrap();
+            let count = off.filter(|&d| d > far).count();
+            assert!(
+                worst <= most && count <= many,
+                "{zoom}, {tile}: off by {worst}, {count} by more than {far}"
+            );
+        }
+    }
+}
+
 #[test]
 fn svg_patterns_resolve_their_tiles_and_contents_independently() {
     for (attrs, width, height) in [
