@@ -32,8 +32,8 @@ pub(super) struct Scope {
     context: Option<Rc<Provided>>,
     changed: Rc<Cell<bool>>,
     has_props: bool,
-    /// What's wrong with how the component is used, which is for where that is and not for its own code.
-    pub blame: Option<String>,
+    /// What's wrong with how the component is used, and that as a code, which is for where that is and not for its own code.
+    pub blame: Option<(&'static str, String)>,
 }
 
 type HookId = (String, usize);
@@ -524,17 +524,18 @@ fn props(table: &Table, number: usize, given: Value) -> Result<Value, VmError> {
             .as_mut()
             .is_some_and(|s| !std::mem::replace(&mut s.has_props, true))
     });
-    let blame = |message: String| {
+    let blame_as = |code: &'static str, message: String| {
         // A component's caller is told, and for another function the call is where the code is.
         SCOPE.with(|s| {
             if let Some(scope) = &mut *s.borrow_mut()
                 && is_components
             {
-                scope.blame = Some(message.clone());
+                scope.blame = Some((code, message.clone()));
             }
         });
         VmError::panic(message)
     };
+    let blame = |message| blame_as("component", message);
     let Ok(object) = given.borrow_ref::<Object>() else {
         let what = type_name(&given);
         return Err(blame(format!(
@@ -565,7 +566,8 @@ fn props(table: &Table, number: usize, given: Value) -> Result<Value, VmError> {
                 Needed::Default => {}
                 Needed::Optional => put(&prop.name, value(None::<Value>)),
                 Needed::Yes => {
-                    return Err(blame(format!("`<{}>` needs `{}`", signature.function, prop.name)));
+                    let message = format!("`<{}>` needs `{}`", signature.function, prop.name);
+                    return Err(blame_as("missing-prop", message));
                 }
             },
         }

@@ -9,7 +9,7 @@ use ruin::bind::{ComponentInfo, ComponentLibrary};
 use super::markup::{Given, Kind, Needed, Signature, Site, Type};
 use super::node::BUILT_IN;
 use super::program::File;
-use super::report::at_site;
+use super::report::{Problems, at_site};
 
 /// Says which elements are HTML components, and what's wrong with any of them, as a message with its place.
 pub(super) fn all(
@@ -18,7 +18,7 @@ pub(super) fn all(
     files: &[File],
     components: &ComponentLibrary,
     doc: &Document,
-) -> Result<(), String> {
+) -> Result<(), Problems> {
     let mut interfaces = HashMap::new();
     for site in sites {
         if site.kind == Kind::Element && components.contains(&site.tag) {
@@ -41,8 +41,11 @@ pub(super) fn all(
             Kind::Template => {
                 if !interfaces.contains_key(&site.tag) {
                     let info = components.describe(doc, &site.tag).map_err(|errors| {
-                        let lines = errors.into_iter().map(|e| format!("error[component]: {e}\n"));
-                        lines.collect::<String>()
+                        let mut all = Problems::default();
+                        for e in errors {
+                            all.append(&Problems::of_file("component", &site.file, e.to_string()));
+                        }
+                        all
                     })?;
                     interfaces.insert(site.tag.clone(), info);
                 }

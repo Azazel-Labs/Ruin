@@ -5,15 +5,16 @@ use std::time::{Duration, Instant, SystemTime};
 
 use ruin::bind::ComponentLibrary;
 use ruin::reconcile::Reconciler;
-use ruin::{Change, Document, EditError, Event, FocusFrom, NodeId, User};
+use ruin::{Change, Diagnostic, Document, EditError, Event, FocusFrom, NodeId, Severity, Sources, User};
 use rune::{ToValue, Value};
 
-use super::app::App;
+use super::app::{App, open_page};
 use super::events::{self, Happening, Sent};
 use super::files::changed_at;
 use super::hooks::is_same;
 use super::node::Node;
 use super::program::Program;
+use super::report::Problems;
 use super::tell::Told;
 use super::tree::Tree;
 use super::value::{component_value, value};
@@ -48,13 +49,15 @@ pub struct Ui {
     autofocused: HashSet<NodeId>,
     overlay: Option<NodeId>,
     /// Why the page's own HTML isn't what's in its file.
-    rejected: Option<String>,
+    rejected: Option<Problems>,
     /// What's wrong with the files, while the page is what they last did right.
-    broken: Option<String>,
+    broken: Option<Problems>,
     /// What went wrong in a handler. The next one that goes well clears it.
-    failed: Option<String>,
-    warnings: String,
-    problems: String,
+    failed: Option<Problems>,
+    warnings: Problems,
+    problems: Problems,
+    /// All of them as text.
+    told: String,
     stale: bool,
     /// Effects wait until the page is the one that's shown.
     waits: bool,
@@ -79,8 +82,12 @@ impl Ui {
         let (components, broken) = match ComponentLibrary::new(doc, doc.tree().root()) {
             Ok(components) => (components, None),
             Err(errors) => {
-                let lines = errors.into_iter().map(|e| format!("error: {e}\n"));
-                (ComponentLibrary::default(), Some(lines.collect::<String>()))
+                let mut all = Problems::default();
+                let page = app.page.as_deref().unwrap_or(app.files.main()).display().to_string();
+                for e in errors {
+                    all.append(&Problems::of_file("component", &page.replace('\\', "/"), e.to_string()));
+                }
+                (ComponentLibrary::default(), Some(all))
             }
         };
         let works = broken.is_none();
@@ -100,8 +107,9 @@ impl Ui {
             rejected: None,
             broken,
             failed: None,
-            warnings: String::new(),
-            problems: String::new(),
+            warnings: Problems::default(),
+            problems: Problems::default(),
+            told: String::new(),
             stale: false,
             waits: true,
         };
@@ -136,7 +144,18 @@ impl Ui {
     /// Everything that's wrong now, as text for a terminal, and empty when nothing is: mistakes in the files, in a handler,
     /// and, of a page that [`App::open`] opened, what Ruin has to say of it.
     pub fn problems(&self) -> &str {
-        &self.problems
+        &self.told
+    }
+
+    /// What [`Ui::problems`] says, one by one, with their places in [`Ui::sources`]: for an editor, or a tool.
+    /// [`render_json`](ruin::dom::diag::render_json) makes JSON of them.
+    pub fn diagnostics(&self) -> &[Diagnostic] {
+        &self.problems.list
+    }
+
+    /// The files that [`Ui::diagnostics`] are in.
+    pub fn sources(&self) -> &Sources {
+        &self.problems.sources
     }
 
     /// Something that the app gave its page changed, so the page may have to. It does in the next [`Ui::update`] or
@@ -179,10 +198,13 @@ impl Ui {
 
     /// A new document has definitions and elements of its own, so the whole page is built in one before the one that's shown
     /// goes.
-    fn reload_page(&mut self, doc: &mut Document) -> Result<(), String> {
+    fn reload_page(&mut self, doc: &mut Document) -> Result<(), Problems> {
         let path = self.app.page.clone().expect("only a page's own files are watched");
         self.page = page_files(&self.app, doc);
-        let mut page = Document::open(&path).map_err(|e| format!("{}: error[page]: {e}\n", path.display()))?;
+        let mut page = open_page(Some(&path)).map_err(|e| {
+            let name = path.display().to_string().replace('\\', "/");
+            Problems::of_file("page", &name, e.to_string())
+        })?;
         self.page = page_files(&self.app, &page);
         let root = Ui::place(&page);
         let mut next = Ui::start(self.app.clone(), &mut page, root, self.tree.clone());
@@ -192,7 +214,7 @@ impl Ui {
             }
             return Err(next.problems);
         }
-        doc.replace_page(page);
+        doc.replace_page(*page);
         next.settle(doc);
         *self = next;
         Ok(())
@@ -274,10 +296,10 @@ impl Ui {
                 }
             };
             self.broken = None;
-            let told = self.tell(doc, &built.page);
-            self.warnings.insert_str(0, &built.warnings.concat());
+            let told = self.tell(doc, &program, &built.page);
+            self.warnings.append(&built.warnings);
             if let Err(e) = told {
-                self.broken = Some(format!("error: {e}\n"));
+                self.broken = Some(program.at("page", &program.main, e.to_string()));
             }
             let (ends, due) = self.tree.accept(built);
             if self.waits {
@@ -296,15 +318,16 @@ impl Ui {
             if self.stale && left == 0 {
                 self.stale = false;
                 self.tree.changed.set(false);
-                self.failed = Some(format!(
-                    "error[effect]: after {AGAIN} times, an effect still changes a state each time the page is built: give \
-                     `use_effect` a list of what it depends on, such as `[]` for once\n"
-                ));
+                let message = format!(
+                    "after {AGAIN} times, an effect still changes a state each time the page is built: give `use_effect` a \
+                     list of what it depends on, such as `[]` for once"
+                );
+                self.failed = Some(program.at("effect", &program.main, message));
             }
         }
     }
 
-    fn tell(&mut self, doc: &mut Document, page: &[super::tree::Shown]) -> Result<(), EditError> {
+    fn tell(&mut self, doc: &mut Document, program: &Program, page: &[super::tree::Shown]) -> Result<(), EditError> {
         let known = std::mem::take(&mut self.autofocused);
         let mut told = Told::default();
         self.reconciler.begin(doc)?;
@@ -312,7 +335,15 @@ impl Ui {
         self.reconciler.end(doc);
         self.components.finish(doc);
         self.nodes = told.nodes;
-        self.warnings = told.warnings;
+        self.warnings = Problems::default();
+        let mut errors = Problems::default();
+        for wrong in told.wrong {
+            let at = program.at(wrong.code, &wrong.site, wrong.message);
+            match wrong.severity {
+                Severity::Error => errors.append(&at),
+                Severity::Warning => self.warnings.append(&at.into_warnings()),
+            }
+        }
         for (r, node) in told.refs {
             r.is_of(node);
         }
@@ -323,8 +354,8 @@ impl Ui {
             doc.focus(User::FIRST, new, FocusFrom::Script);
         }
         result?;
-        if !told.errors.is_empty() {
-            self.broken = Some(told.errors);
+        if !errors.is_empty() {
+            self.broken = Some(errors);
         }
         Ok(())
     }
@@ -371,18 +402,17 @@ impl Ui {
             let files: HashSet<&str> = files.collect();
             pages.retain(|d| files.contains(&*doc.sources().get(d.source).name));
         }
-        let ruins = doc.render_diagnostics(&[pages, ruins].concat());
-        let parts = [
-            self.rejected.as_deref(),
-            self.broken.as_deref(),
-            self.failed.as_deref(),
-            Some(&*self.warnings),
-            Some(&*ruins),
-        ];
-        let all = parts.into_iter().flatten().collect::<Vec<_>>().concat();
-        if all == self.problems {
+        let mut all = Problems::default();
+        let parts = [&self.rejected, &self.broken, &self.failed];
+        parts.into_iter().flatten().for_each(|p| all.append(p));
+        all.append(&self.warnings);
+        all.add(&pages, doc.sources());
+        all.add(&ruins, doc.sources());
+        let told = all.text();
+        if told == self.told {
             return;
         }
+        self.told = told;
         self.problems = all;
         if let Some(old) = self.overlay.take() {
             let _ = doc.remove(old);
@@ -396,7 +426,7 @@ impl Ui {
         let body = doc.body().unwrap_or_else(|| doc.tree().root());
         let attrs = [("id", OVERLAY), ("role", "alert"), ("style", OVERLAY_STYLE)];
         let node = doc.create_element(body, None, "div", &attrs)?;
-        doc.create_text(node, None, &self.problems)?;
+        doc.create_text(node, None, &self.told)?;
         Ok(node)
     }
 

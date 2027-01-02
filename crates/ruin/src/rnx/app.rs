@@ -86,10 +86,13 @@ impl App {
     /// Opens the app's [page](App::page), or an empty one, with the app in it. This page is read again too when one of its
     /// files is saved.
     pub fn open(self) -> std::io::Result<(Document, Ui)> {
-        let mut doc = match &self.page {
-            Some(path) => Document::open(path)?,
-            None => Document::new(),
-        };
+        let (doc, ui) = self.open_boxed()?;
+        Ok((*doc, ui))
+    }
+
+    #[inline(never)]
+    fn open_boxed(self) -> std::io::Result<(Box<Document>, Ui)> {
+        let mut doc = open_page(self.page.as_deref())?;
         let node = Ui::place(&doc);
         let ui = self.mount(&mut doc, node);
         Ok((doc, ui))
@@ -101,11 +104,11 @@ impl App {
     pub fn run(make: impl FnOnce() -> App + Send + 'static, options: crate::window::Options) -> Result<(), String> {
         let title = options.title.clone().unwrap_or_else(|| "Ruin".to_owned());
         let app = move |doc: &mut Document, _: &mut crate::window::AppFrame<'_>| -> crate::window::FrameFn {
-            let ui = make().open();
+            let ui = make().open_boxed();
             let mut said = String::new();
             let mut ui = match ui {
                 Ok((page, ui)) => {
-                    doc.replace_page(page);
+                    doc.replace_page(*page);
                     ui
                 }
                 Err(e) => {
@@ -123,4 +126,15 @@ impl App {
         };
         crate::window::run_app(&title, Document::new(), options, Box::new(app))
     }
+}
+
+/// The page in file `path`, or an empty one. It isn't part of its callers, as an unoptimized build keeps room on the stack for
+/// every copy of a page a function makes, for as long as the function runs: Windows gives a program's main thread 1 MB, and
+/// the files are compiled and run with what's left.
+#[inline(never)]
+pub(super) fn open_page(path: Option<&Path>) -> std::io::Result<Box<Document>> {
+    Ok(Box::new(match path {
+        Some(path) => Document::open(path)?,
+        None => Document::new(),
+    }))
 }

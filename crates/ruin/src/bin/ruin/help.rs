@@ -20,19 +20,20 @@ usage:
                [--orbit DEG] [--orbit-frames N] [--orbit-cpu] [--orbit-change same|moved|recolored|added]
   ruin capture --from ADDRESS[:PORT] [--code CODE] [--page NAME] [-o frame.ruincap] [the rest as above]
   ruin inspect ADDRESS[:PORT] [--code CODE] [--page NAME] [--size WxH]
-  ruin check  <page.html> [--json] [--access] [--deck] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
+  ruin check  <page.html | main.rnx> [--json] [--access] [--deck] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin dump   <page.html> [--json] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin cook   <page.html | folder> [-o DIR]
   ruin upgrade [folder] [--from VERSION] [--write]
   ruin playground [--port N] [--no-open] [--export DIR]
   ruin spec
   ruin --version
-  (render, view, record, capture, check and dump also take --platform NAME and --color-scheme light|dark, and all of
-  those but view --pad KIND)
+  (render, view, record, capture, check and dump also take --platform NAME and --color-scheme light|dark, all of
+  those but view --pad KIND, and for a page in .rnx files --prop NAME=VALUE and --in page.html)
 
 render   writes a PNG next to the page by default. Use -o out.svg for a scalable frame with outlined
          text and the page's transparency. A sample built from Rust runs a few frames first.
-view     opens the page in a window, drawn on the GPU, and reloads it when its files change; im.rs,
+view     opens the page in a window, drawn on the GPU, and reloads it when its files change, or those of a page written
+         in .rnx files, whose main one it's given (ui/main.rnx), which keeps its state as it does; im.rs,
          widgets.rs, both.rs, editor.rs, gallery.rs, table.rs, hud.rs, servers.rs, asset-tree.rs, grouped-files.rs,
          asset-library.rs and commands.rs run the samples built from Rust
 record   plays the page over time, doing what a script says (glide the pointer to an element or a point,
@@ -62,7 +63,7 @@ inspect  shows the pages an app on another device (or in another program here) d
          frame to point at, beside the inspector. The app has to listen for it: `ruin view --remote`, or a
          `ruin::remote::Device` of its own. Connects again when the app starts again. `ruin capture --from` prints
          a frame of such a page instead of showing it
-check    reports every problem in the markup and styles; exits 1 if any is an error. --access adds what a
+check    reports every problem in the markup and styles, and in the code of .rnx files; exits 1 if any is an error. --access adds what a
          screen reader or a finger can't use: controls with no name, faint text, small targets. --deck lays the page out
          on a Steam Deck's screen (1280x800) and adds text under the 9 pixels high Valve asks for there
 dump     prints the laid-out boxes and text with their positions
@@ -137,6 +138,9 @@ spec     prints the supported HTML and CSS subset as JSON
 --write  upgrade writes the changes to the files
 --code   the code the device shows, when it shows one
 --page   which of the device's pages, by its name (default: the first)
+--prop   gives the component App of a page in .rnx files one of its props, such as --prop name=Ada: a number, true or
+         false where it reads as one, and a text otherwise. Give it once for each
+--in     the HTML page that a page in .rnx files goes in, for its style sheets and components
 --port   the playground's port on 127.0.0.1 (default 8642), or the one view listens at for --remote (default
          7878) or --cast (default 7979); 0 picks a free one
 --no-open  don't open the playground in a browser
@@ -176,7 +180,7 @@ fn usage(name: &str) -> String {
 }
 
 /// The options every command that reads a page takes, which the usage lines leave to a note under them.
-const LOOK: &[&str] = &["--platform", "--color-scheme", "--pad"];
+const LOOK: &[&str] = &["--platform", "--color-scheme", "--pad", "--prop", "--in"];
 
 /// `ruin <name> --help`: how it's used, what it does and what its options do.
 pub(crate) fn command(name: &str) -> Result<String, String> {
@@ -235,7 +239,7 @@ pub(crate) fn check_command(name: &str) -> Result<(), String> {
 pub(crate) fn unknown_command(name: &str) -> String {
     let fix = match suggest(name, COMMANDS.iter().copied()) {
         Some(command) => format!("did you mean `ruin {command}`?"),
-        None if name.ends_with(".html") => format!("`ruin view {name}` opens a page"),
+        None if name.ends_with(".html") || name.ends_with(".rnx") => format!("`ruin view {name}` opens a page"),
         None => format!("the commands are {}", COMMANDS.join(", ")),
     };
     format!("unknown command `{name}`: {fix}\n`ruin --help` says what each command does")
@@ -305,6 +309,6 @@ mod tests {
             assert!(e.starts_with(says), "{line}: {e}");
             assert!(e.lines().count() < 10, "{line}: {e}");
         }
-        assert!(mistake("check", "x").contains("ruin check  <page.html>"));
+        assert!(mistake("check", "x").contains("ruin check  <page.html | main.rnx>"));
     }
 }

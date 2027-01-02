@@ -1,12 +1,64 @@
-//! Mistakes in `.rnx` files as text: where they are, what's wrong, and the line that's in, as Ruin writes its own.
+//! Mistakes in `.rnx` files, told as Ruin tells its own: where they are, what's wrong, and the line that's in.
 
 use std::ops::Range;
 
-use ruin::dom::diag::render_text;
-use ruin::{Diagnostic, Sources, Span};
+use ruin::dom::CodeSite;
+use ruin::dom::diag::{Source, render_text};
+use ruin::{Diagnostic, Severity, Sources, Span};
 
 use super::markup::Site;
 use super::value::with_article;
+
+/// Mistakes, with the files they're in.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Problems {
+    pub list: Vec<Diagnostic>,
+    pub sources: Sources,
+}
+
+impl Problems {
+    /// One of all of `file`, or of something that isn't at a place in it.
+    pub fn of_file(code: &'static str, file: &str, message: impl Into<String>) -> Problems {
+        let site = CodeSite {
+            file: file.to_owned().into(),
+            line: 1,
+            column: 1,
+            function: None,
+        };
+        let mut sources = Sources::default();
+        let source = sources.push(Source::of_site(&site, ""));
+        let list = vec![Diagnostic::error(code, source, Span::default(), message)];
+        Problems { list, sources }
+    }
+
+    /// Adds `others`, which are in `sources`.
+    pub fn add(&mut self, others: &[Diagnostic], sources: &Sources) {
+        for d in others {
+            let source = self.sources.push(sources.get(d.source).clone());
+            self.list.push(Diagnostic { source, ..d.clone() });
+        }
+    }
+
+    pub fn append(&mut self, others: &Problems) {
+        self.add(&others.list, &others.sources);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.list.is_empty()
+    }
+
+    /// The same as warnings.
+    pub fn into_warnings(mut self) -> Problems {
+        for d in &mut self.list {
+            d.severity = Severity::Warning;
+        }
+        self
+    }
+
+    pub fn text(&self) -> String {
+        render_text(&self.list, &self.sources)
+    }
+}
 
 /// What Rune says, about the code `written`, in words for who wrote it.
 pub(super) fn plain(message: &str, written: &str) -> String {
@@ -47,7 +99,7 @@ pub(super) fn report(
     span: Range<usize>,
     message: String,
     help: Option<String>,
-) -> String {
+) -> Problems {
     let mut sources = Sources::default();
     let source = sources.add(file, text);
     // The rest of a long piece of code is on lines that aren't shown.
@@ -56,11 +108,11 @@ pub(super) fn report(
         .map_or(span.end, |i| span.start + i);
     let mut d = Diagnostic::error(code, source, Span::new(span.start, end), message);
     d.help = help;
-    render_text(&[d], &sources)
+    Problems { list: vec![d], sources }
 }
 
 /// A mistake at an element's tag.
-pub(super) fn at_site(code: &'static str, site: &Site, text: &str, message: String) -> String {
+pub(super) fn at_site(code: &'static str, site: &Site, text: &str, message: String) -> Problems {
     let line: usize = text
         .split_inclusive('\n')
         .take(site.line as usize - 1)

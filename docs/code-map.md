@@ -51,6 +51,10 @@ For SVG export, [`ruin::svg`](../crates/ruin/src/svg/mod.rs) reads the display l
   `ComponentLibrary::describe` uses the same compiler to infer `ComponentInfo` without mounting a host.
   Each host owns its model and live nodes. `Part::Slot` keeps the same position across changes to the caller's inputs
   and slots. Each live slot supplied by a front end has a `Reconciler` in `blocks/live.rs`.
+- **`ruin/src/rnx`** is the front end for `.rnx` files, on the same public `ruin::reconcile` and `ruin::bind` that any front
+  end has. `markup` turns the markup in a file into calls that Rune compiles, and keeps a `Site` for each tag: what it is and
+  where. `node.rs` is what those calls make, `tree.rs` runs the components and keeps each one's hooks, and `tell.rs` tells
+  the reconciler what came out. `ui.rs` is the frame that ties them together. `src/bin/ruin/rnx.rs` opens one for the command.
 - `ruin-css/src/dom/markup/components.rs` finds component links and checks the linked files.
   `ruin/src/document/component_files.rs` loads the definitions beside their links before binding.
 - `ruin-css/src/dom/markup/bindings.rs` identifies retired bindings for the parser and model.

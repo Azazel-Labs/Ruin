@@ -136,7 +136,7 @@ fn an_effect_without_an_end_is_told_of() {
     let said = problems_of(
         "pub fn App() {\n    let n = use_state(0);\n    use_effect(|| n.value += 1);\n    <p>{n.value}</p>\n}",
     );
-    assert_said(&said, "error[effect]", "use_effect");
+    assert_said(&said, "ui/main.rnx:1:7: error[effect]", "use_effect");
 }
 
 #[test]

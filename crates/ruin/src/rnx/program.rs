@@ -15,7 +15,7 @@ use rune::{Context, ContextError, Diagnostics, Item, Module, Source, Value, Vm};
 
 use super::files::Files;
 use super::markup::{self, Compiled, Found, Kind, Site};
-use super::report::{at_site, plain, report};
+use super::report::{Problems, at_site, plain, report};
 use super::{check, node};
 
 /// How many of its instructions Rune may run in a go, so that a loop without an end is an error and not an app that hangs.
@@ -39,30 +39,30 @@ struct Loader<'a> {
     files: Vec<File>,
     found: Found,
     /// What's wrong with the markup of one, or with reading it.
-    wrong: Option<String>,
+    wrong: Option<Problems>,
 }
 
 impl Loader<'_> {
     /// Reads file `path` and compiles its markup.
-    fn source(&mut self, path: &Path) -> Result<Source, String> {
+    fn source(&mut self, path: &Path) -> Result<Source, Problems> {
         self.read.push(path.to_owned());
         let name = path.display().to_string().replace('\\', "/");
         let text = self
             .from
             .read(path)
-            .map_err(|e| format!("error: can't read {name}: {e}\n"))?;
+            .map_err(|e| Problems::of_file("read", &name, format!("it can't be read: {e}")))?;
         let mut compiled = markup::compile(&name, &text, &mut self.found)
             .map_err(|m| report("markup", &name, &text, m.span, m.message, m.help))?;
         if self.files.is_empty() {
             if !text.contains("App") {
-                return Err(format!(
-                    "{name}: error[rune]: the page is what `App` shows, and there's none: `pub fn App() {{ … }}`\n"
-                ));
+                let message = "the page is what `App` shows, and there's none: `pub fn App() { … }`";
+                return Err(Problems::of_file("rune", &name, message));
             }
             // It's found by this name whether it's `pub`, and wherever it's from.
             compiled.code.push_str("\npub fn __app() { App }");
         }
-        let source = Source::with_path(&name, &compiled.code, path).map_err(|e| e.to_string())?;
+        let source = Source::with_path(&name, &compiled.code, path)
+            .map_err(|e| Problems::of_file("rune", &name, e.to_string()))?;
         self.files.push(File { name, text, compiled });
         Ok(source)
     }
@@ -102,7 +102,9 @@ impl Program {
         modules: &[MakeModule],
         components: &ComponentLibrary,
         doc: &Document,
-    ) -> Result<Program, String> {
+    ) -> Result<Program, Problems> {
+        let name = files.main().display().to_string().replace('\\', "/");
+        let whole = |e: &dyn std::fmt::Display| Problems::of_file("rune", &name, e.to_string());
         let table = Arc::new(OnceLock::new());
         let context = || -> Result<Context, ContextError> {
             let mut context = Context::with_default_modules()?;
@@ -112,8 +114,8 @@ impl Program {
             }
             Ok(context)
         };
-        let context = context().map_err(|e| format!("error: {e}\n"))?;
-        let runtime = context.runtime().map_err(|e| format!("error: {e}\n"))?;
+        let context = context().map_err(|e| whole(&e))?;
+        let runtime = context.runtime().map_err(|e| whole(&e))?;
         let mut loader = Loader {
             from: files,
             read,
@@ -123,7 +125,7 @@ impl Program {
         };
         let mut sources = rune::Sources::new();
         let main = loader.source(files.main())?;
-        sources.insert(main).map_err(|e| e.to_string())?;
+        sources.insert(main).map_err(|e| whole(&e))?;
         // Rune warns of an `if` without an `else` in a list, which is how a UI says "only then".
         let mut diagnostics = Diagnostics::without_warnings();
         let unit = rune::prepare(&mut sources)
@@ -143,7 +145,7 @@ impl Program {
         let unit = Arc::new(unit);
         let mut vm = Vm::new(Arc::<RuntimeContext>::new(runtime), unit.clone());
         let app = budget::with(PATIENCE, || vm.call(["__app"], ())).call();
-        let app = app.map_err(|e| format!("error: {e}\n"))?;
+        let app = app.map_err(|e| whole(&e))?;
         Ok(Program {
             unit,
             main: Arc::new(main_site(&files[0])),
@@ -157,12 +159,12 @@ impl Program {
     }
 
     /// What's wrong with element or component `site`.
-    pub fn at(&self, code: &'static str, site: &Site, message: String) -> String {
+    pub fn at(&self, code: &'static str, site: &Site, message: String) -> Problems {
         at_site(code, site, self.file(&site.file).map_or("", |f| &f.text), message)
     }
 
     /// What went wrong in the code: where that is, or when Rune can't tell, the element or component it's for.
-    pub fn explain(&self, e: &VmError, of: &Site) -> String {
+    pub fn explain(&self, e: &VmError, of: &Site) -> Problems {
         let location = e.first_location().filter(|l| Arc::ptr_eq(&l.unit, &self.unit));
         match location.and_then(|l| self.place(l.ip)) {
             Some((file, span)) => file.report("rune", span, &e.to_string()),
@@ -197,7 +199,7 @@ fn main_site(file: &File) -> Site {
 }
 
 /// The first few of what Rune found.
-fn compile_errors(found: &Diagnostics, files: &[File]) -> String {
+fn compile_errors(found: &Diagnostics, files: &[File]) -> Problems {
     let fatal = found.diagnostics().iter().filter_map(|d| match d {
         RuneDiagnostic::Fatal(f) => Some(f),
         _ => None,
@@ -208,14 +210,16 @@ fn compile_errors(found: &Diagnostics, files: &[File]) -> String {
             let span = e.span();
             file.report("rune", span.start.into_usize()..span.end.into_usize(), &e.to_string())
         }
-        _ => format!("error: {f}\n"),
+        _ => Problems::of_file("rune", &files[0].name, f.to_string()),
     });
-    all.take(5).collect()
+    let mut told = Problems::default();
+    all.take(5).for_each(|p| told.append(&p));
+    told
 }
 
 impl File {
     /// `message` about the piece `span` of the compiled code, at the place in the file that's from.
-    fn report(&self, code: &'static str, span: Range<usize>, message: &str) -> String {
+    fn report(&self, code: &'static str, span: Range<usize>, message: &str) -> Problems {
         let span = self.compiled.place(span);
         let written = self.text.get(span.clone()).unwrap_or_default();
         let message = plain(message, written);

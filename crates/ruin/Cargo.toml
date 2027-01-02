@@ -146,7 +146,7 @@ tracy = ["tracy-lan", "tracy-client?/only-localhost"]
 tracy-lan = ["dep:tracy-client", "profiling/profile-with-tracy"]
 # The `ruin` command (`cargo install ruin --features cli`): render pages to PNG, check them, record clips, dump their
 # layout, serve the playground. Add `inspector` for the window's inspector.
-cli = ["threads", "cast", "wgpu", "window", "system-clipboard", "math", "word-breaks", "jpeg", "lottie", "im", "widgets", "web", "dep:katex-rs"]
+cli = ["threads", "cast", "wgpu", "window", "system-clipboard", "math", "word-breaks", "jpeg", "lottie", "im", "widgets", "web", "rnx", "dep:katex-rs"]
 
 [dependencies]
 ruin-css.workspace = true

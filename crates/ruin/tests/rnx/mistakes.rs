@@ -135,3 +135,17 @@ pub fn App() {
     assert_said(&press("Two"), "ui/main.rnx:7:", "rguments");
     assert_eq!(press("Add"), "");
 }
+
+#[test]
+fn a_tool_is_given_each_mistake_with_its_place() {
+    let p = Player::new(app(
+        "<style>\n    h1 { colr: red }\n</style>\npub fn App() { <h1>Hi</h1> }\n",
+    ));
+    let [d] = p.ui.diagnostics() else {
+        panic!("{}", p.ui.problems())
+    };
+    let source = p.ui.sources().get(d.source);
+    assert_eq!((d.code, source.line_col(d.span.start)), ("unknown-property", (2, 10)));
+    assert_eq!(&*source.name, "ui/main.rnx");
+    assert!(d.help.as_ref().is_some_and(|h| h.contains("color")), "{d:?}");
+}

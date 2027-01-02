@@ -68,6 +68,21 @@ if !ui.problems().is_empty() {
 | `ui.set_prop("name", "Grace")` | Another value for a prop of `App`. |
 | `ui.unmount(&mut doc)` | Takes the app out of the page, and ends what its effects began. |
 
+### Without an app
+
+The `ruin` command opens, draws and checks these files as it does HTML, so you can try one before there's an app around it:
+
+```sh
+ruin view ui/main.rnx --prop name=Ada       # in a window, which follows each save
+ruin render ui/main.rnx -o page.png         # as a picture
+ruin check ui/main.rnx --json               # what's wrong with it, for an editor or a build
+```
+
+`--prop` gives `App` text, a number, or `true` and `false`. `--in ui/page.html` has the page it goes in, with its stylesheets.
+What only your app can give, such as the game below, isn't there: `check` then checks all that's written and says what it
+couldn't run. A test of your app can do the rest, where `ui.problems()` is empty and `ui.diagnostics()` has each mistake with
+its file, its place and its code.
+
 ### Your own types
 
 The page's code can call your Rust. Give it a type, and say which methods it may use:
