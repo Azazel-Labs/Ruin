@@ -587,15 +587,15 @@ float world_pick(float4 v_51, uint i_37)
 
 float2 world_box_corner(float4 b_32, uint i_38)
 {
-    bool local_242 = (bool)0;
+    bool local_243 = (bool)0;
 
     uint k_36 = (i_38 & 3u);
     if (!((k_36 == 1u))) {
-        local_242 = (k_36 == 2u);
+        local_243 = (k_36 == 2u);
     } else {
-        local_242 = true;
+        local_243 = true;
     }
-    bool _e14 = local_242;
+    bool _e14 = local_243;
     return float2((_e14 ? b_32.z : b_32.x), ((k_36 >= 2u) ? b_32.w : b_32.y));
 }
 
@@ -647,7 +647,7 @@ WorldSides world_sides(WorldBox o_4, float4 b_34, WorldCorners c_32, uint steps,
 {
     WorldSides s_16 = (WorldSides)0;
     uint i_41 = 0u;
-    bool local_243 = (bool)0;
+    bool local_244 = (bool)0;
     uint j_5 = (uint)0;
 
     float4 dx_3 = (c_32.x.yzwx - c_32.x);
@@ -672,11 +672,11 @@ WorldSides world_sides(WorldBox o_4, float4 b_34, WorldCorners c_32, uint steps,
         loop_init_26 = false;
         uint _e68 = i_41;
         if (_e68 < 4u) {
-            local_243 = (steps > 1u);
+            local_244 = (steps > 1u);
         } else {
-            local_243 = false;
+            local_244 = false;
         }
-        bool _e76 = local_243;
+        bool _e76 = local_244;
         if (_e76) {
         } else {
             break;
@@ -731,16 +731,16 @@ WorldSides world_sides(WorldBox o_4, float4 b_34, WorldCorners c_32, uint steps,
 
 bool world_leaves(float4 b_35)
 {
-    bool local_244 = (bool)0;
+    bool local_245 = (bool)0;
 
     const World _e1 = ruin_world();
     float2 page_2 = _e1.page.xy;
     if (!((min(b_35.x, b_35.y) < -2.0))) {
-        local_244 = (max((b_35.z - page_2.x), (b_35.w - page_2.y)) > 2.0);
+        local_245 = (max((b_35.z - page_2.x), (b_35.w - page_2.y)) > 2.0);
     } else {
-        local_244 = true;
+        local_245 = true;
     }
-    bool _e22 = local_244;
+    bool _e22 = local_245;
     return _e22;
 }
 
@@ -757,23 +757,23 @@ float4 world_corner(uint vi_4, Varyings v_52, WorldBox o_6, float4 b_37)
     float slack = 0.0;
     WorldSides sides = (WorldSides)0;
     uint i_43 = 0u;
-    bool local_245 = (bool)0;
+    bool local_246 = (bool)0;
     bool good = true;
     uint i_44 = 0u;
-    bool local_246 = (bool)0;
     bool local_247 = (bool)0;
     bool local_248 = (bool)0;
+    bool local_249 = (bool)0;
     bool open = true;
     uint i_45 = 0u;
-    bool local_249 = (bool)0;
     bool local_250 = (bool)0;
+    bool local_251 = (bool)0;
     float3 p_44 = (float3)0;
     float2 lo_10 = (1000000000.0).xx;
     float2 hi_10 = (-1000000000.0).xx;
     uint i_46 = 0u;
     uint j_6 = (uint)0;
     uint i_47 = 0u;
-    bool local_251 = (bool)0;
+    bool local_252 = (bool)0;
 
     const World _e4 = ruin_world();
     quad_2 = vi_4;
@@ -818,11 +818,11 @@ float4 world_corner(uint vi_4, Varyings v_52, WorldBox o_6, float4 b_37)
             uint _e108 = i_43;
             if (_e108 < 49u) {
                 uint _e113 = steps_1;
-                local_245 = (_e113 > 1u);
+                local_246 = (_e113 > 1u);
             } else {
-                local_245 = false;
+                local_246 = false;
             }
-            bool _e117 = local_245;
+            bool _e117 = local_246;
             if (_e117) {
             } else {
                 break;
@@ -860,28 +860,28 @@ float4 world_corner(uint vi_4, Varyings v_52, WorldBox o_6, float4 b_37)
                 WorldSides _e154 = sides;
                 uint _e155 = i_44;
                 const float3 _e156 = world_meet(_e154, _e155);
-                local_246 = (_e156.z > 0.0);
+                local_247 = (_e156.z > 0.0);
             } else {
-                local_246 = false;
+                local_247 = false;
             }
-            bool _e161 = local_246;
+            bool _e161 = local_247;
             good = _e161;
         }
     }
     const float4 _e167 = hollow(v_52.head.y, v_52);
     bool _e168 = good;
     if (_e168) {
-        local_247 = (_e167.z > _e167.x);
-    } else {
-        local_247 = false;
-    }
-    bool _e175 = local_247;
-    if (_e175) {
-        local_248 = (_e167.w > _e167.y);
+        local_248 = (_e167.z > _e167.x);
     } else {
         local_248 = false;
     }
-    bool _e182 = local_248;
+    bool _e175 = local_248;
+    if (_e175) {
+        local_249 = (_e167.w > _e167.y);
+    } else {
+        local_249 = false;
+    }
+    bool _e182 = local_249;
     if (_e182) {
         const float4 _e184 = world_box_place(o_6, _e167.xy);
         const float4 _e186 = world_box_place(o_6, _e167.zy);
@@ -912,17 +912,17 @@ float4 world_corner(uint vi_4, Varyings v_52, WorldBox o_6, float4 b_37)
                 float4 past = (((_e196.nx * _e205.x) + (_e196.ny * _e205.y)) - _e196.k);
                 bool _e215 = open;
                 if (_e215) {
-                    local_249 = (_e205.z > 0.0);
-                } else {
-                    local_249 = false;
-                }
-                bool _e222 = local_249;
-                if (_e222) {
-                    local_250 = (max(max(past.x, past.y), max(past.z, past.w)) < 0.01);
+                    local_250 = (_e205.z > 0.0);
                 } else {
                     local_250 = false;
                 }
-                bool _e235 = local_250;
+                bool _e222 = local_250;
+                if (_e222) {
+                    local_251 = (max(max(past.x, past.y), max(past.z, past.w)) < 0.01);
+                } else {
+                    local_251 = false;
+                }
+                bool _e235 = local_251;
                 open = _e235;
             }
         }
@@ -1009,11 +1009,11 @@ float4 world_corner(uint vi_4, Varyings v_52, WorldBox o_6, float4 b_37)
             uint _e300 = i_47;
             if (_e300 < 49u) {
                 uint _e305 = steps_1;
-                local_251 = (_e305 > 1u);
+                local_252 = (_e305 > 1u);
             } else {
-                local_251 = false;
+                local_252 = false;
             }
-            bool _e309 = local_251;
+            bool _e309 = local_252;
             if (_e309) {
             } else {
                 break;
@@ -1043,11 +1043,11 @@ Varyings ruin_world_vertex(uint vi_5, Instance inst_2)
 {
     Varyings v_53 = (Varyings)0;
     float4 b_38 = (float4)0;
-    bool local_252 = (bool)0;
     bool local_253 = (bool)0;
     bool local_254 = (bool)0;
     bool local_255 = (bool)0;
     bool local_256 = (bool)0;
+    bool local_257 = (bool)0;
 
     world_pixel = false;
     const Varyings _e5 = ruin_vertex(0u, inst_2);
@@ -1064,11 +1064,11 @@ Varyings ruin_world_vertex(uint vi_5, Instance inst_2)
         b_38 = (_e32 + float4(-(pad_1), -(pad_1), pad_1, pad_1));
     } else {
         if (!((kind_11 == LINEAR))) {
-            local_252 = (kind_11 == RADIAL);
+            local_253 = (kind_11 == RADIAL);
         } else {
-            local_252 = true;
+            local_253 = true;
         }
-        bool _e45 = local_252;
+        bool _e45 = local_253;
         if (_e45) {
             Varyings _e46 = v_53;
             float4 _e47 = b_38;
@@ -1086,11 +1086,11 @@ Varyings ruin_world_vertex(uint vi_5, Instance inst_2)
     v_53.head.z = inst_2.head.y;
     if (kind_11 != HOST) {
         const bool _e72 = clips_hold(inst_2.head.y, _e61);
-        local_253 = _e72;
+        local_254 = _e72;
     } else {
-        local_253 = false;
+        local_254 = false;
     }
-    bool _e74 = local_253;
+    bool _e74 = local_254;
     if (_e74) {
         v_53.head.z = 0u;
     }
@@ -1109,27 +1109,27 @@ Varyings ruin_world_vertex(uint vi_5, Instance inst_2)
     const WorldBox _e100 = world_box(_e99);
     float _e102 = v_53.alpha;
     if (!((_e102 <= 0.0))) {
-        local_254 = (_e100.f.t.z <= 0.0);
-    } else {
-        local_254 = true;
-    }
-    bool _e114 = local_254;
-    if (!(_e114)) {
-        float _e119 = b_38.z;
-        float _e121 = b_38.x;
-        local_255 = (_e119 <= _e121);
+        local_255 = (_e100.f.t.z <= 0.0);
     } else {
         local_255 = true;
     }
-    bool _e124 = local_255;
-    if (!(_e124)) {
-        float _e129 = b_38.w;
-        float _e131 = b_38.y;
-        local_256 = (_e129 <= _e131);
+    bool _e114 = local_255;
+    if (!(_e114)) {
+        float _e119 = b_38.z;
+        float _e121 = b_38.x;
+        local_256 = (_e119 <= _e121);
     } else {
         local_256 = true;
     }
-    bool _e134 = local_256;
+    bool _e124 = local_256;
+    if (!(_e124)) {
+        float _e129 = b_38.w;
+        float _e131 = b_38.y;
+        local_257 = (_e129 <= _e131);
+    } else {
+        local_257 = true;
+    }
+    bool _e134 = local_257;
     if (_e134) {
         v_53.position = float4(0.0, 0.0, 0.0, 1.0);
         Varyings _e141 = v_53;
@@ -1213,7 +1213,7 @@ float world_page_holds()
 float4 world_light(Varyings v_55, float4 c_33)
 {
     float least = 0.0;
-    bool local_257 = (bool)0;
+    bool local_258 = (bool)0;
     float shown = (float)0;
     float light = (float)0;
 
@@ -1222,11 +1222,11 @@ float4 world_light(Varyings v_55, float4 c_33)
     }
     const World _e7 = ruin_world();
     if (!((v_55.head.y == GLYPH))) {
-        local_257 = (v_55.head.y == FIELD);
+        local_258 = (v_55.head.y == FIELD);
     } else {
-        local_257 = true;
+        local_258 = true;
     }
-    bool _e22 = local_257;
+    bool _e22 = local_258;
     if (_e22) {
         least = _e7.glow.z;
     }
@@ -1249,13 +1249,13 @@ float4 world_light(Varyings v_55, float4 c_33)
         float3 _e66 = world_item.y;
         float down_4 = dot(_e66, at_20);
         float _e71 = world_item.eye.y;
-        float y_7 = (_e71 + (down_4 * far_3));
+        float y_8 = (_e71 + (down_4 * far_3));
         WorldSight _e75 = world_item;
         const float4 _e76 = world_slide(_e75, far_3);
         float step_5 = (length(_e76.yw) * _e7.ray_y.w);
         float _e82 = light;
-        light = (_e82 * (1.0 - ((_e7.wear.x * clamp((1.6 - step_5), 0.0, 1.0)) * (0.5 + (0.5 * cos((((y_7 * _e7.ray_y.w) * TAU) / 3.0)))))));
-        float band_2 = ((frac((((y_7 / _e7.page.y) * 0.6) - (_e7.wear.z * 0.11))) - 0.5) * 9.0);
+        light = (_e82 * (1.0 - ((_e7.wear.x * clamp((1.6 - step_5), 0.0, 1.0)) * (0.5 + (0.5 * cos((((y_8 * _e7.ray_y.w) * TAU) / 3.0)))))));
+        float band_2 = ((frac((((y_8 / _e7.page.y) * 0.6) - (_e7.wear.z * 0.11))) - 0.5) * 9.0);
         float _e122 = light;
         light = (_e122 * (1.0 + ((0.5 * _e7.wear.x) * exp((-(band_2) * band_2)))));
     }
@@ -1268,28 +1268,28 @@ float4 world_light(Varyings v_55, float4 c_33)
 
 float4 world_mask_texel(float2 i_48, float2 size_8, float2 corner_5)
 {
-    bool local_258 = (bool)0;
     bool local_259 = (bool)0;
     bool local_260 = (bool)0;
+    bool local_261 = (bool)0;
 
     if (!((i_48.x < 0.0))) {
-        local_258 = (i_48.y < 0.0);
-    } else {
-        local_258 = true;
-    }
-    bool _e13 = local_258;
-    if (!(_e13)) {
-        local_259 = (i_48.x >= size_8.x);
+        local_259 = (i_48.y < 0.0);
     } else {
         local_259 = true;
     }
-    bool _e21 = local_259;
-    if (!(_e21)) {
-        local_260 = (i_48.y >= size_8.y);
+    bool _e13 = local_259;
+    if (!(_e13)) {
+        local_260 = (i_48.x >= size_8.x);
     } else {
         local_260 = true;
     }
-    bool _e29 = local_260;
+    bool _e21 = local_260;
+    if (!(_e21)) {
+        local_261 = (i_48.y >= size_8.y);
+    } else {
+        local_261 = true;
+    }
+    bool _e29 = local_261;
     if (_e29) {
         return (0.0).xxxx;
     }
@@ -1427,7 +1427,7 @@ float4 ruin_world_mark_vertex(uint vi_6)
     float2 hi_11 = (-1000000000.0).xx;
     float near_3 = 1000000000.0;
     uint i_49 = 0u;
-    bool local_261 = (bool)0;
+    bool local_262 = (bool)0;
 
     const World _e1 = ruin_world();
     float reach_9 = (_e1.mark.z + (2.0 / _e1.ray_y.w));
@@ -1461,11 +1461,11 @@ float4 ruin_world_mark_vertex(uint vi_6)
     }
     if (!((_e1.mark.z <= 0.0))) {
         float _e50 = near_3;
-        local_261 = (_e50 <= _e1.ray_x.w);
+        local_262 = (_e50 <= _e1.ray_x.w);
     } else {
-        local_261 = true;
+        local_262 = true;
     }
-    bool _e55 = local_261;
+    bool _e55 = local_262;
     if (_e55) {
         return float4(0.0, 0.0, 0.0, 1.0);
     }
@@ -1515,22 +1515,22 @@ float4 world_clipped(Varyings o_8, float4 color_2, bool paths_3)
 float4 ruin_world_fragment(Varyings v_58)
 {
     float4 color_3 = (0.0).xxxx;
-    bool local_262 = (bool)0;
     bool local_263 = (bool)0;
+    bool local_264 = (bool)0;
 
     const Varyings _e1 = world_start(v_58);
     if (!((_e1.head.y == LAYER))) {
-        local_262 = (_e1.head.y == MASKED);
-    } else {
-        local_262 = true;
-    }
-    bool _e17 = local_262;
-    if (!(_e17)) {
-        local_263 = (_e1.head.y == HOST);
+        local_263 = (_e1.head.y == MASKED);
     } else {
         local_263 = true;
     }
-    bool _e26 = local_263;
+    bool _e17 = local_263;
+    if (!(_e17)) {
+        local_264 = (_e1.head.y == HOST);
+    } else {
+        local_264 = true;
+    }
+    bool _e26 = local_264;
     if (_e26) {
         const float4 _e27 = world_shade_layer(_e1);
         color_3 = _e27;
@@ -1667,15 +1667,15 @@ float4 ruin_world_gradients_fragment(Varyings v_62)
 float4 ruin_world_pictures_fragment(Varyings v_63)
 {
     float4 color_4 = (0.0).xxxx;
-    bool local_264 = (bool)0;
+    bool local_265 = (bool)0;
 
     const Varyings _e1 = world_start(v_63);
     if (!((_e1.head.y == LAYER))) {
-        local_264 = (_e1.head.y == MASKED);
+        local_265 = (_e1.head.y == MASKED);
     } else {
-        local_264 = true;
+        local_265 = true;
     }
-    bool _e17 = local_264;
+    bool _e17 = local_265;
     if (_e17) {
         const float4 _e18 = world_shade_layer(_e1);
         color_4 = _e18;
