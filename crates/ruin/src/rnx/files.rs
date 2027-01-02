@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 /// The `.rnx` files an app is made of, the main one first.
 ///
-/// A path is enough for files on disk: what the main one has as modules is found beside it. [`files!`](crate::rnx::files)
+/// A path is enough for files on disk: what the main one has as modules is found beside it. [`files!`](crate::rnx::files!)
 /// puts them in the program, and [`Files::new`] takes their texts.
 #[derive(Clone, Debug)]
 pub struct Files {
@@ -40,7 +40,7 @@ impl Files {
         self
     }
 
-    /// What [`files!`](crate::rnx::files) makes. With the folder of their `package` they're read from there instead.
+    /// What [`files!`](crate::rnx::files!) makes. With the folder of their `package` they're read from there instead.
     #[doc(hidden)]
     pub fn embedded(package: Option<&str>, texts: &[(&str, &str)]) -> Files {
         let main = PathBuf::from(texts.first().expect("an app has a file").0);
