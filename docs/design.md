@@ -941,7 +941,9 @@ immutable tree and sheet set. This avoids repeating a full scan of earlier sibli
 never survives a mutation/pass. Functional tests check visit counts, mutation scope, fresh-frame equality and
 worker parity; no timing improvement is claimed. Low-level cascade users must consult both
 `RuleIndex::affects_descendants` and `affects_siblings` when queuing mutation restyles; `SiblingRestyle` carries
-both `preceding` and `following` element distances and whether their subtrees need restyling. Column
+both `preceding` and `following` element distances and whether their subtrees need restyling. States change all the
+time, so they're told apart: `RuleIndex::state_reach` has the same answer for one state of one element, from what the
+selectors that test that state ask of the element with it (its `id`, a class, the tag, an attribute). Column
 combinators (`||`) remain unsupported.
 
 `:nth-child(an+b of S)` and `:nth-last-child(an+b of S)` count only element siblings matching the complex-selector

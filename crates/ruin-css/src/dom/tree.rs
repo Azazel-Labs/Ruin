@@ -244,6 +244,8 @@ impl ElementState {
     pub const MODAL: ElementState = ElementState(1 << 24);
     /// A popover that's shown (`:popover-open`).
     pub const POPOVER_OPEN: ElementState = ElementState(1 << 25);
+    /// Every state but those that users have: hover, active, focus, focus-visible and focus-within.
+    pub(crate) const NOT_OF_USERS: ElementState = ElementState(!31);
 
     #[inline]
     pub fn contains(self, other: ElementState) -> bool {

@@ -266,7 +266,7 @@ impl Document {
             return;
         }
         n.state.set(state, after != 0);
-        self.restyle_from(node, &[crate::style::Feature::State]);
+        self.restyle_state(node, state);
     }
 
     /// Turns `state` on or off for one user on element `node` and its ancestors.

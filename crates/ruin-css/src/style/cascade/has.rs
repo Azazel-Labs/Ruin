@@ -2,15 +2,16 @@
 //! `:has()` finds from its anchors above it (or before it, for `:has(+ x)` and `:has(~ x)`), and so the styles of
 //! the anchors and of whatever their selectors style from them.
 use super::*;
+use crate::dom::ElementState;
 use crate::hash::Packed;
 use crate::style::selector::{Combinator, Compound, Has, has_leading};
 use siblings::SiblingRestyle;
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct HasIndex {
-    /// The features any `:has()` argument tests, and whether one tests a state.
+    /// The features any `:has()` argument tests, and the states.
     features: FastSet<Feature>,
-    states: bool,
+    states: ElementState,
     /// The compounds `:has()` is written on, as far as telling an element could be one goes.
     anchors: Vec<Anchor>,
     /// Whether an argument starts with `+` or `~`, so that anchors can be siblings of what changed or of its
@@ -78,12 +79,14 @@ impl HasIndex {
         self.features.extend(c.classes.iter().copied().map(Feature::Class));
         self.features.extend(c.id.map(Feature::Id));
         self.features.extend(c.attrs.iter().map(|a| Feature::Attr(a.name)));
-        self.states |= c.pseudos.iter().any(|p| p.is_state());
+        for states in c.pseudos.iter().filter_map(|p| p.states()) {
+            self.states.set(states, true);
+        }
     }
 
     fn affected_by(&self, feature: Feature) -> bool {
         match feature {
-            Feature::State => self.states,
+            Feature::State => self.states != ElementState::default(),
             f => self.features.contains(&f),
         }
     }
@@ -157,6 +160,13 @@ impl RuleIndex {
             queue(node, true);
         }
         self.has.restyle(tree, node, false, &mut queue);
+    }
+
+    /// [`RuleIndex::restyle_has`] after `state` changed on `node`.
+    pub fn restyle_has_state(&self, tree: &Tree, node: NodeId, state: ElementState, queue: impl FnMut(NodeId, bool)) {
+        if self.has.states.intersects(state) {
+            self.restyle_has(tree, node, &[Feature::State], queue);
+        }
     }
 
     /// Calls `queue` with what to restyle, and whether its subtree too, after children were added to `parent`,
