@@ -116,6 +116,8 @@ kinds! {
     Tooltip => c::TOOLTIP, "tooltip";
     Toasts => c::TOASTS, "toasts";
     Toast => c::TOAST, "toast";
+    Captions => c::CAPTIONS, "captions";
+    Caption => c::CAPTION, "caption";
     Log => c::LOG, "log";
     LogLine => c::LOG_LINE, "log line";
     Color => c::COLOR, "color";

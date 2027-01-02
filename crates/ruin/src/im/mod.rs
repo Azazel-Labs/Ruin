@@ -59,6 +59,7 @@ use crate::document::{
 use crate::hash::{FastHasher, FastMap, Packed, SlimMap};
 
 mod basic;
+mod captions;
 mod classes;
 mod color;
 mod dock;
@@ -81,6 +82,8 @@ mod spin;
 mod spin_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_captions;
 #[cfg(test)]
 mod tests_dock;
 #[cfg(test)]
@@ -106,7 +109,8 @@ mod tree;
 
 pub use crate::components::dock::{CloseScope, Dock, DockLayout, DropZone, PanelOptions, Side, TabAction};
 pub use crate::components::{
-    Column, DragSpec, Flavor, Level, PropsView, SEARCH_FROM, Sort, SpinSpec, Toast, ToastId, Toasts, set_flavor,
+    Caption, CaptionId, CaptionSize, Captions, Column, DragSpec, Flavor, Level, PropsView, SEARCH_FROM, Sort, SpinSpec,
+    Toast, ToastId, Toasts, set_flavor,
 };
 use classes::ClassSets;
 pub use dock::DockApp;
@@ -427,6 +431,8 @@ pub struct Context {
     filters: SlimMap<u64, String>,
     /// How long the toasts have left, by the id of what shows them.
     toasts: SlimMap<u64, crate::components::ToastClock>,
+    /// What's kept of the captions, by the id of what shows them.
+    captions: SlimMap<u64, crate::components::CaptionsDrawn>,
     /// The next widget's icon, from [`Ui::icon`].
     pending_icon: String,
     /// The menu bars and menus being built, innermost last, by id, and whether each is a bar: whose open menu a
@@ -547,6 +553,7 @@ impl Context {
             pending_select: None,
             filters: SlimMap::default(),
             toasts: SlimMap::default(),
+            captions: SlimMap::default(),
             pending_icon: String::new(),
             menu_owners: Vec::new(),
             placed: Vec::new(),

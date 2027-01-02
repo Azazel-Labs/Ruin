@@ -5872,6 +5872,105 @@ RuinUiResponse ruin_ui_dock_with(
     RuinDockPanel panel,
     void *data);
 
+// immediate_captions --------------------------------------------------------------------------------------------------
+//
+// Captions for C immediate-mode hosts: what's said and heard, written over the page's bottom.
+
+// How big captions are, one of `RUIN_CAPTION_SIZE_*`: a setting for the player. Each grows with the view, and with the
+// size the player set their system's text to.
+typedef uint32_t RuinCaptionSize;
+
+// A 28th of the view's height, and at least 16 pixels: what they are until ruin_captions_set_size.
+#define RUIN_CAPTION_SIZE_MEDIUM 0u
+
+// Three quarters of RUIN_CAPTION_SIZE_MEDIUM.
+#define RUIN_CAPTION_SIZE_SMALL 1u
+
+// Half as big again as RUIN_CAPTION_SIZE_MEDIUM.
+#define RUIN_CAPTION_SIZE_LARGE 2u
+
+// Twice RUIN_CAPTION_SIZE_MEDIUM.
+#define RUIN_CAPTION_SIZE_EXTRA_LARGE 3u
+
+// The captions a host shows, and how the player wants them. The host owns it, adds to it as things are said, and frees
+// it with `ruin_captions_free`.
+typedef struct RuinCaptions RuinCaptions;
+
+// An empty list of captions, or null on failure.
+RuinCaptions *ruin_captions_new(void);
+
+// Frees a list of captions; null does nothing.
+//
+// Safety:
+// `captions` is null or a live list not in use by another call.
+void ruin_captions_free(RuinCaptions *captions);
+
+// Shows `text` under the other captions, after the name of its `speaker` (empty for none), for as long as it takes to
+// read. A sound is written in brackets: "[a door creaks]". Can be called outside a frame.
+//
+// Safety:
+// `captions` is null or a live list used by this call alone; `speaker` and `text` are readable UTF-8.
+RuinStatus ruin_captions_show(RuinCaptions *captions, RuinText speaker, RuinText text);
+
+// Shows `text` as `ruin_captions_show` does, for `seconds`: as long as its recording, or infinity to stay until it's
+// dismissed. `id`, unless it's null, is set to the caption's own, never 0 and never used again, for
+// ruin_captions_dismiss.
+//
+// Safety:
+// `captions` is null or a live list used by this call alone; `speaker` and `text` are readable UTF-8; `id` is null or
+// writable.
+RuinStatus ruin_captions_show_for(
+    RuinCaptions *captions,
+    RuinText speaker,
+    RuinText text,
+    double seconds,
+    uint64_t *id);
+
+// Takes caption `id` away before its time. RUIN_UNCHANGED says that it had gone already, and an id never given out
+// fails.
+//
+// Safety:
+// `captions` is null or a live list used by this call alone.
+RuinChange ruin_captions_dismiss(RuinCaptions *captions, uint64_t id);
+
+// Makes captions this big.
+//
+// Safety:
+// `captions` is null or a live list used by this call alone.
+RuinChange ruin_captions_set_size(RuinCaptions *captions, RuinCaptionSize size);
+
+// Has the black behind captions hide this much of the game: from 0, nothing, to 1, all. It's 0.75 until then.
+//
+// Safety:
+// `captions` is null or a live list used by this call alone.
+RuinChange ruin_captions_set_background(RuinCaptions *captions, float background);
+
+// Shows who speaks, as captions do until then, or only what they say.
+//
+// Safety:
+// `captions` is null or a live list used by this call alone.
+RuinChange ruin_captions_set_speakers(RuinCaptions *captions, bool shown);
+
+// Shows the image `name` beside the captions, for a video of someone who signs what's said, or nothing with an empty
+// one. The host draws the video's frames into that image, as into any other of its images.
+//
+// Safety:
+// `captions` is null or a live list used by this call alone; `name` is readable UTF-8.
+RuinChange ruin_captions_set_signs(RuinCaptions *captions, RuinText name);
+
+// Stops the time of every caption while the game is paused, and its voices with it, or lets it go on.
+//
+// Safety:
+// `captions` is null or a live list used by this call alone.
+RuinChange ruin_captions_set_paused(RuinCaptions *captions, bool paused);
+
+// Draws `captions` over the page's bottom, the newest last, as the player wants them, and takes away those whose time
+// is up. Call it in every frame, wherever in the UI, even with none to show.
+//
+// Safety:
+// `ui` is the current callback's builder; `captions` is a live list used by this call alone.
+RuinStatus ruin_ui_captions(RuinUi *ui, RuinCaptions *captions);
+
 // immediate_toasts ----------------------------------------------------------------------------------------------------
 //
 // Toasts for C immediate-mode hosts: short messages over the page's corner that go away by themselves.

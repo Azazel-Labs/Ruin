@@ -2465,6 +2465,43 @@ namespace Ruin
         public IntPtr may_close;
     }
 
+    // immediate_captions ------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// How big captions are, one of `RUIN_CAPTION_SIZE_*`: a setting for the player. Each grows with the view, and with the
+    /// size the player set their system's text to.
+    /// </summary>
+    public enum RuinCaptionSize : uint
+    {
+        /// <summary>
+        /// A 28th of the view's height, and at least 16 pixels: what they are until ruin_captions_set_size.
+        /// </summary>
+        Medium = 0,
+
+        /// <summary>
+        /// Three quarters of RUIN_CAPTION_SIZE_MEDIUM.
+        /// </summary>
+        Small = 1,
+
+        /// <summary>
+        /// Half as big again as RUIN_CAPTION_SIZE_MEDIUM.
+        /// </summary>
+        Large = 2,
+
+        /// <summary>
+        /// Twice RUIN_CAPTION_SIZE_MEDIUM.
+        /// </summary>
+        ExtraLarge = 3,
+    }
+
+    /// <summary>
+    /// The captions a host shows, and how the player wants them. The host owns it, adds to it as things are said, and frees
+    /// it with `ruin_captions_free`.
+    /// </summary>
+    public partial struct RuinCaptions
+    {
+    }
+
     // immediate_toasts --------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -11459,6 +11496,133 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinUiResponse ruin_ui_dock_with(RuinUi* ui, RuinStr id, RuinString* layout, RuinDockOptions* options, IntPtr panel, void* data);
+
+        // immediate_captions --------------------------------------------------------------------------------------
+        //
+        // Captions for C immediate-mode hosts: what's said and heard, written over the page's bottom.
+
+        /// <summary>
+        /// A 28th of the view's height, and at least 16 pixels: what they are until ruin_captions_set_size.
+        /// </summary>
+        public const RuinCaptionSize RUIN_CAPTION_SIZE_MEDIUM = RuinCaptionSize.Medium;
+
+        /// <summary>
+        /// Three quarters of RUIN_CAPTION_SIZE_MEDIUM.
+        /// </summary>
+        public const RuinCaptionSize RUIN_CAPTION_SIZE_SMALL = RuinCaptionSize.Small;
+
+        /// <summary>
+        /// Half as big again as RUIN_CAPTION_SIZE_MEDIUM.
+        /// </summary>
+        public const RuinCaptionSize RUIN_CAPTION_SIZE_LARGE = RuinCaptionSize.Large;
+
+        /// <summary>
+        /// Twice RUIN_CAPTION_SIZE_MEDIUM.
+        /// </summary>
+        public const RuinCaptionSize RUIN_CAPTION_SIZE_EXTRA_LARGE = RuinCaptionSize.ExtraLarge;
+
+        /// <summary>
+        /// An empty list of captions, or null on failure.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinCaptions* ruin_captions_new();
+
+        /// <summary>
+        /// Frees a list of captions; null does nothing.
+        ///
+        /// Safety:
+        /// `captions` is null or a live list not in use by another call.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void ruin_captions_free(RuinCaptions* captions);
+
+        /// <summary>
+        /// Shows `text` under the other captions, after the name of its `speaker` (empty for none), for as long as it takes to
+        /// read. A sound is written in brackets: "[a door creaks]". Can be called outside a frame.
+        ///
+        /// Safety:
+        /// `captions` is null or a live list used by this call alone; `speaker` and `text` are readable UTF-8.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_captions_show(RuinCaptions* captions, RuinStr speaker, RuinStr text);
+
+        /// <summary>
+        /// Shows `text` as `ruin_captions_show` does, for `seconds`: as long as its recording, or infinity to stay until it's
+        /// dismissed. `id`, unless it's null, is set to the caption's own, never 0 and never used again, for
+        /// ruin_captions_dismiss.
+        ///
+        /// Safety:
+        /// `captions` is null or a live list used by this call alone; `speaker` and `text` are readable UTF-8; `id` is null or
+        /// writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_captions_show_for(RuinCaptions* captions, RuinStr speaker, RuinStr text, double seconds, ulong* id);
+
+        /// <summary>
+        /// Takes caption `id` away before its time. RUIN_UNCHANGED says that it had gone already, and an id never given out
+        /// fails.
+        ///
+        /// Safety:
+        /// `captions` is null or a live list used by this call alone.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_captions_dismiss(RuinCaptions* captions, ulong id);
+
+        /// <summary>
+        /// Makes captions this big.
+        ///
+        /// Safety:
+        /// `captions` is null or a live list used by this call alone.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_captions_set_size(RuinCaptions* captions, RuinCaptionSize size);
+
+        /// <summary>
+        /// Has the black behind captions hide this much of the game: from 0, nothing, to 1, all. It's 0.75 until then.
+        ///
+        /// Safety:
+        /// `captions` is null or a live list used by this call alone.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_captions_set_background(RuinCaptions* captions, float background);
+
+        /// <summary>
+        /// Shows who speaks, as captions do until then, or only what they say.
+        ///
+        /// Safety:
+        /// `captions` is null or a live list used by this call alone.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_captions_set_speakers(RuinCaptions* captions, [MarshalAs(UnmanagedType.U1)] bool shown);
+
+        /// <summary>
+        /// Shows the image `name` beside the captions, for a video of someone who signs what's said, or nothing with an empty
+        /// one. The host draws the video's frames into that image, as into any other of its images.
+        ///
+        /// Safety:
+        /// `captions` is null or a live list used by this call alone; `name` is readable UTF-8.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_captions_set_signs(RuinCaptions* captions, RuinStr name);
+
+        /// <summary>
+        /// Stops the time of every caption while the game is paused, and its voices with it, or lets it go on.
+        ///
+        /// Safety:
+        /// `captions` is null or a live list used by this call alone.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_captions_set_paused(RuinCaptions* captions, [MarshalAs(UnmanagedType.U1)] bool paused);
+
+        /// <summary>
+        /// Draws `captions` over the page's bottom, the newest last, as the player wants them, and takes away those whose time
+        /// is up. Call it in every frame, wherever in the UI, even with none to show.
+        ///
+        /// Safety:
+        /// `ui` is the current callback's builder; `captions` is a live list used by this call alone.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_ui_captions(RuinUi* ui, RuinCaptions* captions);
 
         // immediate_toasts ----------------------------------------------------------------------------------------
         //

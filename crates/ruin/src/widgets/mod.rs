@@ -87,7 +87,8 @@ use popups::Popups;
 ///   `menu_item("Open", "Ctrl+O") => open()`, `menu_check("Grid", "", grid)`, and the containers `app()`,
 ///   `menu_bar()`, `menu("File")`, `toolbar()`, `panel("Title")`, `props()`, `props_with(view)`, `prop("Name")`,
 ///   `prop_or("Name", value, default)`, `prop_when("Name", on)`, `prop_wide()`, `prop_group("Name", open)` and
-///   `status_bar()`; `props_bar(view)` searches a grid, and `toasts(list)` shows a [`Toasts`].
+///   `status_bar()`; `props_bar(view)` searches a grid, `toasts(list)` shows a [`Toasts`], and
+///   `captions(list)` a [`Captions`].
 /// - `split_h(share) { pane() { .. } pane() { .. } }` and `split_v`, two panes side by side or one over the other;
 ///   `pane()` alone fills the room it's given. `tree_view(chosen) { tree_item(world.name, world.id, open) { .. } }`: a
 ///   row's second value is its key, what `chosen` holds when it's selected. A row with rows under it takes the
@@ -354,6 +355,7 @@ macro_rules! scene {
 
 mod basic;
 mod blocks;
+mod captions;
 mod color;
 mod dock;
 mod dock_side;
@@ -374,6 +376,8 @@ mod spin_tests;
 mod table_with;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_captions;
 #[cfg(test)]
 mod tests_dock;
 #[cfg(test)]
@@ -410,8 +414,8 @@ mod tree;
 
 pub use crate::components::dock::{CloseScope, Dock, DockLayout, DropZone, PanelOptions, Side, TabAction};
 pub use crate::components::{
-    Column, DragSpec, Edge, Level, Sort, SpinSpec, Toast, ToastId, Toasts, TreeMove, TreeRow, icons, resize_rect,
-    tree_key,
+    Caption, CaptionId, CaptionSize, Captions, Column, DragSpec, Edge, Level, Sort, SpinSpec, Toast, ToastId, Toasts,
+    TreeMove, TreeRow, icons, resize_rect, tree_key,
 };
 pub use dock::DockHooks;
 pub use events::{Length, On, deg, em, percent, px, rem, vh, vw};

@@ -8,8 +8,9 @@ use ruin::{im, widgets};
 
 use super::{BuildC, BuildIm, BuildWidgets, CValues, LAYOUT, Step, Values, Vars, str};
 use crate::document::{RuinDocument, handle_of, ruin_document_free, ruin_document_from_html};
-use crate::ffi::RUIN_OK;
+use crate::ffi::{RUIN_CHANGED, RUIN_OK};
 use crate::immediate::{RuinIm, ruin_im_frame, ruin_im_free, ruin_im_new};
+use crate::immediate_captions::*;
 use crate::immediate_collections::{RUIN_NO_SELECTION, RuinSort};
 use crate::immediate_props::RuinPropsView;
 use crate::immediate_toasts::{
@@ -159,6 +160,7 @@ impl SideC {
                 },
                 layout: text(LAYOUT),
                 toasts: c_toasts(),
+                captions: c_captions(),
             });
             SideC { doc, im, values, build }
         }
@@ -178,6 +180,21 @@ unsafe fn c_toasts() -> *mut RuinToasts {
     t
 }
 
+/// The captions of [`Values`], as C makes them.
+unsafe fn c_captions() -> *mut RuinCaptions {
+    let c = ruin_captions_new();
+    // SAFETY: the list was just made, and the texts are readable for the lengths given.
+    unsafe {
+        assert_eq!(ruin_captions_set_size(c, RUIN_CAPTION_SIZE_LARGE), RUIN_CHANGED);
+        assert_eq!(ruin_captions_set_background(c, 0.5), RUIN_CHANGED);
+        assert_eq!(ruin_captions_show(c, str("Mara"), str("Run!")), RUIN_OK);
+        let null = std::ptr::null_mut();
+        let stays = ruin_captions_show_for(c, str(""), str("[wind howls]"), f64::INFINITY, null);
+        assert_eq!(stays, RUIN_OK);
+    }
+    c
+}
+
 impl Drop for SideC {
     fn drop(&mut self) {
         // SAFETY: new made these, and nothing uses them after.
@@ -188,6 +205,7 @@ impl Drop for SideC {
             ruin_string_free(self.values.view.filter);
             ruin_string_free(self.values.layout);
             ruin_toasts_free(self.values.toasts);
+            ruin_captions_free(self.values.captions);
         }
     }
 }
@@ -240,6 +258,8 @@ impl Side for SideC {
             layout: text(v.layout).parse().unwrap(),
             // SAFETY: as the strings.
             toasts: unsafe { (*v.toasts).value.clone() },
+            // SAFETY: as the strings.
+            captions: unsafe { (*v.captions).value.clone() },
         }
     }
 }
@@ -360,7 +380,12 @@ pub(super) fn state(side: &mut dyn Side) -> String {
     // Their ids are never the same twice.
     let toasts = std::mem::take(&mut values.toasts);
     let toasts: Vec<_> = toasts.iter().map(|(_, t)| t).collect();
-    _ = writeln!(out, "{values:#?}\nlayout {layout}\ntoasts {toasts:?}");
+    let captions = std::mem::take(&mut values.captions);
+    let captions: Vec<_> = captions.iter().map(|(_, c)| c).collect();
+    _ = writeln!(
+        out,
+        "{values:#?}\nlayout {layout}\ntoasts {toasts:?}\ncaptions {captions:?}"
+    );
     let doc = side.doc();
     if let Some(s) = doc.selection(User::FIRST) {
         _ = writeln!(out, "selected {} to {}", s.anchor, s.caret);

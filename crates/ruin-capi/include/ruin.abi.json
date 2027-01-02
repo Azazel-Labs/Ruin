@@ -10257,6 +10257,168 @@
    ]
   },
   {
+   "name": "immediate_captions",
+   "docs": "Captions for C immediate-mode hosts: what's said and heard, written over the page's bottom.",
+   "default_feature": "im",
+   "items": [
+    {
+     "kind": "enum",
+     "name": "RuinCaptionSize",
+     "type": "u32",
+     "docs": "How big captions are, one of `RUIN_CAPTION_SIZE_*`: a setting for the player. Each grows with the view, and with the\nsize the player set their system's text to.",
+     "in_c": true,
+     "constants": [
+      "RUIN_CAPTION_SIZE_MEDIUM",
+      "RUIN_CAPTION_SIZE_SMALL",
+      "RUIN_CAPTION_SIZE_LARGE",
+      "RUIN_CAPTION_SIZE_EXTRA_LARGE"
+     ]
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CAPTION_SIZE_MEDIUM",
+     "type": "RuinCaptionSize",
+     "value": 0,
+     "docs": "A 28th of the view's height, and at least 16 pixels: what they are until ruin_captions_set_size."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CAPTION_SIZE_SMALL",
+     "type": "RuinCaptionSize",
+     "value": 1,
+     "docs": "Three quarters of RUIN_CAPTION_SIZE_MEDIUM."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CAPTION_SIZE_LARGE",
+     "type": "RuinCaptionSize",
+     "value": 2,
+     "docs": "Half as big again as RUIN_CAPTION_SIZE_MEDIUM."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CAPTION_SIZE_EXTRA_LARGE",
+     "type": "RuinCaptionSize",
+     "value": 3,
+     "docs": "Twice RUIN_CAPTION_SIZE_MEDIUM."
+    },
+    {
+     "kind": "handle",
+     "name": "RuinCaptions",
+     "docs": "The captions a host shows, and how the player wants them. The host owns it, adds to it as things are said, and frees\nit with `ruin_captions_free`.",
+     "free": "ruin_captions_free",
+     "threads": "one_at_a_time"
+    },
+    {
+     "kind": "function",
+     "name": "ruin_captions_new",
+     "docs": "An empty list of captions, or null on failure.",
+     "params": [],
+     "returns": {"type": {"pointer": "RuinCaptions"}, "is": "handle", "free": "ruin_captions_free", "failure": null}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_captions_free",
+     "docs": "Frees a list of captions; null does nothing.\n\n# Safety\n`captions` is null or a live list not in use by another call.",
+     "params": [{"name": "captions", "type": {"pointer": "RuinCaptions"}, "is": "handle", "null": "ignored"}]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_captions_show",
+     "docs": "Shows `text` under the other captions, after the name of its `speaker` (empty for none), for as long as it takes to\nread. A sound is written in brackets: \"[a door creaks]\". Can be called outside a frame.\n\n# Safety\n`captions` is null or a live list used by this call alone; `speaker` and `text` are readable UTF-8.",
+     "params": [
+      {"name": "captions", "type": {"pointer": "RuinCaptions"}, "is": "handle", "null": "refused"},
+      {"name": "speaker", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_captions_show_for",
+     "docs": "Shows `text` as `ruin_captions_show` does, for `seconds`: as long as its recording, or infinity to stay until it's\ndismissed. `id`, unless it's null, is set to the caption's own, never 0 and never used again, for\nruin_captions_dismiss.\n\n# Safety\n`captions` is null or a live list used by this call alone; `speaker` and `text` are readable UTF-8; `id` is null or\nwritable.",
+     "params": [
+      {"name": "captions", "type": {"pointer": "RuinCaptions"}, "is": "handle", "null": "refused"},
+      {"name": "speaker", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "seconds", "type": "f64"},
+      {"name": "id", "type": {"pointer": "u64"}, "is": "value", "direction": "out", "null": "none"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_captions_dismiss",
+     "docs": "Takes caption `id` away before its time. RUIN_UNCHANGED says that it had gone already, and an id never given out\nfails.\n\n# Safety\n`captions` is null or a live list used by this call alone.",
+     "params": [
+      {"name": "captions", "type": {"pointer": "RuinCaptions"}, "is": "handle", "null": "refused"},
+      {"name": "id", "type": "u64"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_captions_set_size",
+     "docs": "Makes captions this big.\n\n# Safety\n`captions` is null or a live list used by this call alone.",
+     "params": [
+      {"name": "captions", "type": {"pointer": "RuinCaptions"}, "is": "handle", "null": "refused"},
+      {"name": "size", "type": "RuinCaptionSize"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_captions_set_background",
+     "docs": "Has the black behind captions hide this much of the game: from 0, nothing, to 1, all. It's 0.75 until then.\n\n# Safety\n`captions` is null or a live list used by this call alone.",
+     "params": [
+      {"name": "captions", "type": {"pointer": "RuinCaptions"}, "is": "handle", "null": "refused"},
+      {"name": "background", "type": "f32"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_captions_set_speakers",
+     "docs": "Shows who speaks, as captions do until then, or only what they say.\n\n# Safety\n`captions` is null or a live list used by this call alone.",
+     "params": [
+      {"name": "captions", "type": {"pointer": "RuinCaptions"}, "is": "handle", "null": "refused"},
+      {"name": "shown", "type": "bool"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_captions_set_signs",
+     "docs": "Shows the image `name` beside the captions, for a video of someone who signs what's said, or nothing with an empty\none. The host draws the video's frames into that image, as into any other of its images.\n\n# Safety\n`captions` is null or a live list used by this call alone; `name` is readable UTF-8.",
+     "params": [
+      {"name": "captions", "type": {"pointer": "RuinCaptions"}, "is": "handle", "null": "refused"},
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_captions_set_paused",
+     "docs": "Stops the time of every caption while the game is paused, and its voices with it, or lets it go on.\n\n# Safety\n`captions` is null or a live list used by this call alone.",
+     "params": [
+      {"name": "captions", "type": {"pointer": "RuinCaptions"}, "is": "handle", "null": "refused"},
+      {"name": "paused", "type": "bool"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_ui_captions",
+     "docs": "Draws `captions` over the page's bottom, the newest last, as the player wants them, and takes away those whose time\nis up. Call it in every frame, wherever in the UI, even with none to show.\n\n# Safety\n`ui` is the current callback's builder; `captions` is a live list used by this call alone.",
+     "params": [
+      {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
+      {"name": "captions", "type": {"pointer": "RuinCaptions"}, "is": "handle", "null": "refused"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    }
+   ]
+  },
+  {
    "name": "immediate_toasts",
    "docs": "Toasts for C immediate-mode hosts: short messages over the page's corner that go away by themselves.",
    "default_feature": "im",

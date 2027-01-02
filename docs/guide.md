@@ -3028,7 +3028,7 @@ and C's `ruin_ui_spin`), toggles, searchable pickers (`combo`, `combo_enum`), mo
 in it, closed by its button or Escape), a menu bar with menus,
 submenus and check items, context menus, tabs, splitters (`split_h`, `split_v` with `pane`), docking (`dock`:
 panels in stacks of tabs, a tab dragged onto another stack's middle to join it, an edge to split it, or between
-tabs to go there, or let go over its own panel to float it in a window moved by its bar and sized by any edge or corner; the layout a `DockLayout` the app keeps and saves as a line of text, and C's `ruin_ui_dock` keeps that line in a `RuinString`), panels, a toolbar with icon buttons, a status bar, tooltips, toasts (`toasts`: short messages in the corner that go by themselves, from a `Toasts` the app adds to with `show`, their time stopped while the pointer is on them), tree views that follow the arrow keys, logs that build only the lines in view,
+tabs to go there, or let go over its own panel to float it in a window moved by its bar and sized by any edge or corner; the layout a `DockLayout` the app keeps and saves as a line of text, and C's `ruin_ui_dock` keeps that line in a `RuinString`), panels, a toolbar with icon buttons, a status bar, tooltips, toasts (`toasts`: short messages in the corner that go by themselves, from a `Toasts` the app adds to with `show`, their time stopped while the pointer is on them), [captions](#captions) (`captions`), tree views that follow the arrow keys, logs that build only the lines in view,
 [property grids](properties.md) (`props`: one divider for every row, groups, lists, defaults, a search, and
 `#[derive(Inspect)]` to build one from a struct), color pickers
 (`color`, `color3`: a square of saturation and value, hue and opacity strips, the channels and the hex code), list
@@ -3072,6 +3072,36 @@ menu. `components::place_popup(doc, popup, anchor, side, gap, avoid)` places a p
 `EditorLight`, `App` (light and roomy), `AppDark`, `Hud` (for game overlays) and `Base`. `ruin view editor.rs` opens
 an editor built this way, `ruin view gallery.rs` shows every control, and `ruin view table.rs` a table of
 100,000 rows.
+
+#### Captions
+
+A player who can't hear the game, or has its sound off, reads what's said and what's heard. Keep a `Captions`, add to it as
+things are said, and draw it in every frame:
+
+```rust
+captions.show(Caption::new("The bridge is out. We'll have to go round.").speaker("Mara"));
+captions.show("[thunder]");
+// In the frame, wherever in the UI:
+ui.captions(&mut captions);
+```
+
+They sit in the middle of the page's bottom, the newest last. Each stays for as long as it takes to read, at least two
+seconds, or for the time its recording takes with `seconds`, or with `stays` until `dismiss` takes it away.
+`set_paused(true)` stops their time while the game is paused.
+
+The rest belongs in your settings menu, for the player to choose:
+
+- `set_size`: `CaptionSize::Small`, `Medium`, `Large` or `ExtraLarge`. Medium is a 28th of the view's height, and at
+  least 16 pixels. All of them grow with the text size the player asked their system for.
+- `set_background`: how much of the game the black behind them hides, from 0 to 1. It starts at 0.75.
+- `set_speakers`: whether the name comes before what's said.
+
+For players whose first language is a signed one, `set_signs(Some("interpreter"))` puts an image of that name beside
+the captions. Draw each frame of a video of the interpreter into it, with `doc.set_image`.
+
+Retained widgets take a `Var<Captions>` (`ui.captions(doc, parent, &captions)`, or `captions(list)` in `ui!`), and C has
+`ruin_captions_new` and `ruin_ui_captions`. A screen reader finds captions but doesn't read them out by itself, as it would
+talk over the voices.
 
 #### Docking options
 

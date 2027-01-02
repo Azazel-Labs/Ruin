@@ -1,6 +1,6 @@
 //! Every control Ruin has, in the order the documentation lists them.
 
-use super::{Part, Row, basic, frames, lists, menus, no, props, tools};
+use super::{Part, Row, basic, frames, lists, menus, messages, no, props, tools};
 
 pub(super) fn all() -> Vec<Row> {
     let mut rows = basic::rows();
@@ -8,6 +8,7 @@ pub(super) fn all() -> Vec<Row> {
     rows.extend(lists::rows());
     rows.extend(frames::rows());
     rows.extend(menus::rows());
+    rows.extend(messages::rows());
     rows.extend(props::rows());
     rows.extend(planned());
     rows
