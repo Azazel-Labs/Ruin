@@ -166,8 +166,34 @@ Names are HTML's: `class`, `for`, `onclick`.
 
 ### Style
 
-`<style>` has CSS for the page, and each file can have its own. It's read as Ruin reads any stylesheet, so a mistake in it
-is told at its line.
+A `<style>` in a component is for that component alone, so its rules can be short:
+
+```text
+pub fn Boat({ name, class = "" }) {
+    <style>
+        div { display: flex; gap: 8px }
+        b { color: gold }
+    </style>
+    <div class={class}>
+        <b>{name}</b>
+    </div>
+}
+```
+
+- **It reaches what's written in that function,** and nothing else: not another component's `<b>`, nor what the caller puts
+  between the tags, which is the caller's. A function that isn't a component, but returns markup, has styles of its own too.
+- **Who uses a component can style what it's made of.** The element that `Boat` returns has the styles of both, and the
+  caller's rule wins over one of `Boat`'s that's as specific. So with `.first { gap: 20px }` in the caller's `<style>`,
+  `<Boat class="first"/>` has that gap. Inside, the caller's rules reach nothing: give the component a prop, or a custom
+  property, which is inherited as usual.
+- **A component's rule wins over one of the page's** that's as specific.
+- `@media`, `@container`, `@scope`, nesting and `@import` work in it. `@keyframes`, `@font-face` and `@property` name things
+  for the whole page, so give them names of their own. A rule for `:root`, `html` or `body` reaches nothing from here, and
+  you're told.
+
+It goes anywhere in the function that markup does, and there can be several. One outside the functions is for the whole page,
+which is the place for colors, fonts and what every screen has in common. Both are read as Ruin reads any stylesheet, so a
+mistake in them is told at its line.
 
 ## Components
 

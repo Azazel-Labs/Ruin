@@ -10818,6 +10818,37 @@
       {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_component_stylesheet",
+     "docs": "Gives `component`, one of a front end's own, styles that reach its elements alone: those that\n`ruin_document_set_styled_by` names it for. So its rules can be short, `button` or `.name`, whatever the rest of the\npage has. What's wrong with them is reported in `file`, the author's, at the line and column it has in `css`: put spaces\nand newlines for what's around it in the file. Given again, they take the place of those it had, and an empty `css`\ntakes those away.\n\nA component's rule wins over one of the page's that's as specific. `@keyframes`, `@font-face` and `@property` name\nthings for the whole page.\n\n# Safety\n\n`doc` is null or a live document; `component`, `file` and `css` are readable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "component", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "file", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "css", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_styled_by",
+     "docs": "Says which of a front end's components have their own styles reach element `node`\n(`ruin_document_set_component_stylesheet`), in place of those it had: the component it's written in first, and then,\nfor the element a component is made of, the one that uses it. Of two whose rules are as specific, the later wins, so\nwhoever uses a component can style it. Call it after `ruin_reconciler_open` for the element; the same names as it has\nare no change. No `count` is none.\n\n# Safety\n\n`doc` is null or a live document; `components` is null when `count` is 0, or has `count` readable strings.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {
+       "name": "components",
+       "type": {"pointer": "RuinStr", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["components"]}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
     }
    ]
   },

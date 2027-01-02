@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use super::text::{comment, entities, literal, said};
-use super::{Compiler, Given, Kind, Mistake, Site, VOID};
+use super::{Compiler, Given, Kind, Mistake, Site, VOID, is_style};
 use crate::rnx::events;
 use crate::rnx::node::BUILT_IN;
 use crate::rnx::types::Literal;
@@ -19,9 +19,6 @@ impl Compiler<'_> {
         }
         let tag = self.name(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ':'));
         let span = start..self.at;
-        if tag == "style" {
-            return self.style(start);
-        }
         if tag.is_empty() {
             // `<>…</>`: a list of what's in it.
             self.at += 1;
@@ -47,6 +44,7 @@ impl Compiler<'_> {
             line: self.line(start) as u32,
             column: self.text[..start].chars().rev().take_while(|&c| c != '\n').count() as u32 + 1,
             function: self.function.as_str().into(),
+            styled_by: None,
         };
         let call = if component { "component" } else { "element" };
         self.write(&format!("::ruin::{call}({}, ", self.found.sites.len()), start);
@@ -297,6 +295,8 @@ impl Compiler<'_> {
                 return self.mistake(opened, format!("this `<{tag}>` is never closed"));
             } else if rest.starts_with("<!--") {
                 self.at += self.through(4, "-->");
+            } else if is_style(rest) {
+                self.style()?;
             } else if rest.starts_with("</") {
                 self.at += 2;
                 let name = self.name(|c| c != '>' && c != '<' && c != '\n');
@@ -337,20 +337,29 @@ impl Compiler<'_> {
         }
     }
 
-    /// `<style>` and its CSS, which goes to the file's style sheet.
-    fn style(&mut self, start: usize) -> Result<(), Mistake> {
+    /// `<style>` and its CSS, from its `<`. It goes to a style sheet: the page's, or that of the component it's in.
+    pub(super) fn style(&mut self) -> Result<(), Mistake> {
+        let start = self.at;
+        self.at += "<style".len();
         self.space();
         if self.peek() != Some('>') {
-            return self.mistake(
-                start..self.at,
-                "a `<style>` here takes no attributes: its rules are for the whole page",
-            );
+            let whose = if self.inside {
+                "this component"
+            } else {
+                "the whole page"
+            };
+            return Err(Mistake {
+                span: start..start + "<style".len(),
+                message: "a `<style>` here takes no attributes".into(),
+                help: Some(format!("its rules are for {whose}, and `@media` in them says when")),
+            });
         }
         self.at += 1;
         let Some(len) = self.rest().find("</style>") else {
             return self.mistake(start..start + 6, "this `<style>` is never closed");
         };
-        self.css.push(self.at..self.at + len);
+        let function = self.inside.then(|| self.function.clone());
+        self.styles.push((function, self.at..self.at + len));
         self.at += len + "</style>".len();
         Ok(())
     }

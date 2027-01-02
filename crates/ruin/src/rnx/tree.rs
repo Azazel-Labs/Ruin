@@ -27,6 +27,9 @@ pub(super) enum Shown {
         id: u32,
         node: Rc<Node>,
         children: Vec<Shown>,
+        /// The components whose own styles reach it: the one it's written in, and then, when it's what that one is made
+        /// of, the one that uses it, and so on.
+        styled_by: Vec<Arc<str>>,
     },
 }
 
@@ -99,6 +102,9 @@ struct Build<'a> {
     ran: Vec<(u32, Instance)>,
     warnings: Problems,
     depth: usize,
+    /// The components with styles of their own that use the ones we're in, the outermost first, while what's built is
+    /// what these are made of and not in an element of theirs.
+    users: Vec<Arc<str>>,
 }
 
 impl Tree {
@@ -122,6 +128,7 @@ impl Tree {
             ran: vec![],
             warnings: Problems::default(),
             depth: 0,
+            users: vec![],
         };
         let mut page = vec![];
         build.expand(&app, 0, 0, None, &mut page)?;
@@ -251,10 +258,23 @@ impl Build<'_> {
                     Sort::Element(node.site.tag.clone()),
                     &node.site,
                 );
+                let users = std::mem::take(&mut self.users);
                 let mut children = vec![];
                 self.expand_all(&node.children, id, context, &mut children)?;
+                let mut styled_by: Vec<Arc<str>> = node.site.styled_by.iter().cloned().collect();
+                for user in users.iter().rev() {
+                    if !styled_by.contains(user) {
+                        styled_by.push(user.clone());
+                    }
+                }
+                self.users = users;
                 let node = node.clone();
-                out.push(Shown::Element { id, node, children });
+                out.push(Shown::Element {
+                    id,
+                    node,
+                    children,
+                    styled_by,
+                });
             }
             Child::List(list) => {
                 let id = self.place(parent, Step::Index(index as u32), Sort::List).0;
@@ -336,7 +356,11 @@ impl Build<'_> {
             }
         };
         self.depth += 1;
+        self.users.extend(site.styled_by.clone());
         self.expand(&inside, id, 0, context, out)?;
+        if site.styled_by.is_some() {
+            self.users.pop();
+        }
         self.depth -= 1;
         // After those in it, so that their effects are first.
         let hooks = scope.finish();

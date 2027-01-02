@@ -394,14 +394,22 @@ impl Ui {
                 return;
             }
         };
-        let was = self.program.iter().flat_map(|p| &p.files).map(|f| f.name.clone());
-        for name in was.collect::<Vec<_>>() {
-            if program.file(&name).is_none() {
-                doc.set_stylesheet(&name, "");
+        for file in self.program.iter().flat_map(|p| &p.files) {
+            let now = program.file(&file.name);
+            if now.is_none() {
+                doc.set_stylesheet(&file.name, "");
+            }
+            for (component, _) in &file.compiled.styles {
+                if now.is_none_or(|f| f.compiled.styles.iter().all(|(c, _)| c != component)) {
+                    doc.set_component_stylesheet(component, &file.name, "");
+                }
             }
         }
         for file in &program.files {
             doc.set_stylesheet(&file.name, &file.compiled.css);
+            for (component, css) in &file.compiled.styles {
+                doc.set_component_stylesheet(component, &file.name, css);
+            }
             doc.set_source_text(&file.name, &file.text);
         }
         self.program = Some(Rc::new(program));
@@ -455,6 +463,9 @@ impl Ui {
             let _ = self.lender.lend(doc, User::FIRST, || tree.end(program));
             for file in &program.files {
                 doc.set_stylesheet(&file.name, "");
+                for (component, _) in &file.compiled.styles {
+                    doc.set_component_stylesheet(component, &file.name, "");
+                }
             }
         }
         self.reconciler.clear(doc);

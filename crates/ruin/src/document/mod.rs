@@ -123,6 +123,7 @@ mod clock;
 mod code_made;
 pub mod commands;
 mod component_files;
+mod component_styles;
 mod containers;
 mod controls;
 mod cook;

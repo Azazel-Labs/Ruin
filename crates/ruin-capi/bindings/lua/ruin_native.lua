@@ -1063,6 +1063,8 @@ RuinChange ruin_reconciler_cancel(RuinReconciler *r, RuinDocument *doc);
 RuinStatus ruin_reconciler_clear(RuinReconciler *r, RuinDocument *doc);
 RuinStr ruin_reconciler_diagnostics(RuinReconciler *r, RuinDocument *doc);
 RuinChange ruin_document_set_source_text(RuinDocument *doc, RuinStr file, RuinStr text);
+RuinChange ruin_document_set_component_stylesheet(RuinDocument *doc, RuinStr component, RuinStr file, RuinStr css);
+RuinChange ruin_document_set_styled_by(RuinDocument *doc, RuinNode node, const RuinStr *components, size_t count);
 
 RuinStatus ruin_ui_site(RuinUi *ui, RuinSite site);
 

@@ -15,7 +15,11 @@ what you had typed in the search box.
 
 ```rust
 fn Boat({ boat, pick }) {
-    <li class="boat">
+    <style>
+        li { padding: 14px; border-radius: 10px; background: var(--water); }
+        h3 { font-size: 16px; }
+    </style>
+    <li>
         <h3>{boat.name}</h3>
         {if boat.wreck.is_some() {
             <Meter label={`${boat.name}'s trip`} value={boat.done} />
@@ -24,11 +28,9 @@ fn Boat({ boat, pick }) {
         }}
     </li>
 }
-
-<style>
-    .boat { padding: 14px; border-radius: 10px; background: var(--water); }
-</style>
 ```
+
+Its `<style>` is for this component alone, so it can say `li` and mean just that one.
 
 That's an `.rnx` file, to Rune what `.tsx` is to TypeScript. Ruin reads them when it's built with the feature `rnx`, and
 [docs/rnx.md](../../docs/rnx.md) has all of it: components, hooks, events, and how to put it in a program of yours.

@@ -29,7 +29,7 @@ fn told(doc: &Document) -> String {
                         .attrs
                         .iter()
                         .map(|a| (doc.atoms().name(a.name), a.value.as_str()))
-                        .filter(|(n, _)| *n != "class" && attr_goes(n))
+                        .filter(|(n, _)| !["class", source::STYLED_BY].contains(n) && attr_goes(n))
                         .map(|(n, v)| format!("{n}={v}"))
                         .collect();
                     attrs.sort();
@@ -452,6 +452,29 @@ fn imported_sheets_go_too() {
     assert_eq!(pair.app.wanted_images(), ["ui/e.png"]);
     assert_eq!(pair.screen.wanted_images(), ["ui/e.png"]);
     pair.app.set_stylesheet("ui/a.css", "p { background: teal }");
+    pair.step();
+    pair.compare();
+}
+
+/// Styles that belong to one component of a front end reach its elements at the other end too, and no others.
+#[test]
+fn a_components_own_styles_go_too() {
+    let mut pair = Pair::new(
+        "<style>p { margin: 0 }</style><body><div id=a><p id=b>One</p><p id=c>Two</p></div><p>Three</p></body>",
+    );
+    let [a, b, c] = ["a", "b", "c"].map(|id| pair.id(id));
+    let css = "p { background: gold } div { padding: 5px }";
+    pair.app.set_component_stylesheet("Boat", "boat.my", css);
+    pair.app.set_component_stylesheet("Yard", "yard.my", "p { color: red }");
+    pair.app.set_styled_by(b, &["Boat", "Yard"]);
+    pair.step();
+    pair.compare();
+    pair.app.set_styled_by(a, &["Boat"]);
+    pair.app.set_styled_by(b, &[]);
+    pair.app.set_styled_by(c, &["Yard"]);
+    pair.step();
+    pair.compare();
+    pair.app.set_component_stylesheet("Yard", "yard.my", "");
     pair.step();
     pair.compare();
 }
