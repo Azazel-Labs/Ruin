@@ -20,7 +20,7 @@ pub fn crowns(n) {
     `${text} crowns`
 }
 
-pub fn Panel({ title: String, note?, children }) {
+pub fn Panel({ title: String, note?: Element, children }) {
     <section class="panel">
         <div class="panel-head">
             <h2>{title}</h2>
@@ -35,8 +35,8 @@ pub fn Meter({ label: String, value: f64 }) {
     <tide-meter label={label} percent={(value * 100.0).round() as i64} />
 }
 
-/// What a boat can do.
-pub fn Traits({ of }) {
+/// What a boat can do, or one that the yard builds: these are the game's own types.
+pub fn Traits({ of: Boat | Model }) {
     <ul class="traits">
         <li>{of.speed} knots</li>
         <li>room for {of.room}</li>

@@ -30,8 +30,9 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
+use super::types::{Alias, Literal};
 use branch::Branch;
-pub(super) use props::{Needed, Prop, Signature, Type};
+pub(super) use props::{Needed, Prop, Signature};
 use text::quoted;
 
 /// What a [`Site`] is of.
@@ -66,6 +67,8 @@ pub(super) struct Site {
     pub fixed: Vec<(Arc<str>, Arc<str>)>,
     /// The names of those with an expression, in the order the call has their values.
     pub given: Vec<(Arc<str>, Given)>,
+    /// Where each of `given` is in the file, by its name, and what it is when it's a literal: for a component alone.
+    pub written: Vec<(Range<usize>, Option<Literal>)>,
     /// Which of `given` is the `key`.
     pub key: Option<usize>,
     pub file: Arc<str>,
@@ -90,6 +93,7 @@ pub(super) struct Found {
     pub sites: Vec<Site>,
     /// The components that name their props.
     pub signatures: Vec<Signature>,
+    pub types: Vec<Alias>,
 }
 
 #[derive(Debug, Default)]
@@ -99,8 +103,8 @@ pub(super) struct Compiled {
     pub css: String,
     /// Where each piece of `code` came from: where it starts, where that is in the file, and whether it was copied.
     map: Vec<(usize, usize, bool)>,
-    /// The names that something has here and not where it's from: `use parts::Boat as Ship`.
-    pub renamed: Vec<String>,
+    /// What something is called where it's from, and here: `use parts::Boat as Ship`.
+    pub renamed: Vec<(String, String)>,
 }
 
 impl Compiled {
@@ -123,7 +127,14 @@ impl Compiled {
 /// Elements that have nothing in them, and no closing tag.
 const VOID: [&str; 5] = ["br", "hr", "img", "input", "wbr"];
 /// The functions that are told which one they are.
-const HOOKS: [&str; 5] = ["use_state", "use_ref", "use_memo", "use_effect", "use_context"];
+const HOOKS: [&str; 6] = [
+    "use_state",
+    "use_ref",
+    "use_memo",
+    "use_effect",
+    "use_event",
+    "use_context",
+];
 
 /// Compiles `text`, the file named `file`. Its elements are added to `found`, which all files of a UI share.
 pub(super) fn compile(file: &str, text: &str, found: &mut Found) -> Result<Compiled, Mistake> {
@@ -139,6 +150,7 @@ pub(super) fn compile(file: &str, text: &str, found: &mut Found) -> Result<Compi
         hooks: HashMap::new(),
         stops_at_comma: false,
         stops_at: None,
+        gap: 0..0,
     };
     c.code(None)?;
     let mut from = 0;
@@ -171,6 +183,8 @@ struct Compiler<'a> {
     stops_at_comma: bool,
     /// The code is the value of an `if let`, whose block is here.
     stops_at: Option<usize>,
+    /// The space and comments last copied.
+    gap: Range<usize>,
 }
 
 /// What came before the place the compiler is at: whether a `<` there is an element or less-than.
@@ -214,6 +228,36 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    /// Copies `c` when it's space, or the comment that it starts.
+    fn gap(&mut self, c: char) -> bool {
+        let rest = self.rest();
+        let len = if c.is_whitespace() {
+            c.len_utf8()
+        } else if rest.starts_with("//") {
+            rest.find('\n').unwrap_or(rest.len())
+        } else if rest.starts_with("/*") {
+            self.through(2, "*/")
+        } else {
+            return false;
+        };
+        if self.gap.end != self.at {
+            self.gap.start = self.at;
+        }
+        self.copy(len);
+        self.gap.end = self.at;
+        true
+    }
+
+    /// What's written before here, up to the space and the comments right before.
+    fn written(&self) -> &'a str {
+        let end = if self.gap.end == self.at {
+            self.gap.start
+        } else {
+            self.at
+        };
+        &self.text[..end]
+    }
+
     /// Writes `code` that stands for what's at `source`.
     fn write(&mut self, code: &str, source: usize) {
         self.out.map.push((self.out.code.len(), source, false));
@@ -242,17 +286,7 @@ impl<'a> Compiler<'a> {
             if brackets.is_empty() && self.stops_at == Some(self.at) {
                 return Ok(last_block);
             }
-            if c.is_whitespace() {
-                self.copy(c.len_utf8());
-                continue;
-            }
-            if rest.starts_with("//") {
-                let len = rest.find('\n').unwrap_or(rest.len());
-                self.copy(len);
-                continue;
-            }
-            if rest.starts_with("/*") {
-                self.copy(self.through(2, "*/"));
+            if self.gap(c) {
                 continue;
             }
             if brackets.is_empty() && open.is_some() && (c == '}' || (c == ',' && self.stops_at_comma)) {
@@ -373,11 +407,27 @@ impl<'a> Compiler<'a> {
                         }
                         continue;
                     }
+                    if let Some((message, help)) = self.habit(before, word, open.is_none() && brackets.is_empty()) {
+                        return Err(Mistake {
+                            span: self.at..self.at + len,
+                            message: message.into(),
+                            help: Some(help),
+                        });
+                    }
+                    if word == "type" && open.is_none() && brackets.is_empty() && self.type_alias()? {
+                        before = Before::Operator;
+                        continue;
+                    }
                     if word == "let" {
                         self.binding = bound(&rest[len..]);
                     }
                     if word == "as" {
-                        self.out.renamed.extend(word_of(&rest[len..]).map(str::to_owned));
+                        let from = self.written();
+                        let start = from
+                            .rfind(|c: char| !c.is_alphanumeric() && c != '_')
+                            .map_or(0, |i| i + 1);
+                        let names = word_of(&rest[len..]).map(|to| (from[start..].to_owned(), to.to_owned()));
+                        self.out.renamed.extend(names);
                     }
                     self.copy(len);
                 }
@@ -387,18 +437,21 @@ impl<'a> Compiler<'a> {
                 }
                 // That `if` was a `match` arm's, which has no block.
                 '=' if rest.starts_with("=>") => {
+                    // An arm is in the braces of its `match`.
+                    if brackets.last().map_or(open.is_some(), |(c, ..)| *c != '{') {
+                        return Err(Mistake {
+                            span: self.at..self.at + 2,
+                            message: "Rune has no `(a) => b`".into(),
+                            help: Some("write `|a| b`, or `|| b` when it's given nothing".into()),
+                        });
+                    }
                     condition = None;
                     self.copy(2);
                     before = Before::Operator;
                 }
+                '=' | '!' if rest[1..].starts_with("==") => return Err(self.no_operator(c)),
+                '?' if before == Before::Value && self.is_ternary() => return Err(self.no_operator(c)),
                 // `result?` is a value still.
-                '?' if before == Before::Value && self.is_ternary() => {
-                    return Err(Mistake {
-                        span: self.at..self.at + 1,
-                        message: "Rune has no `a ? b : c`".into(),
-                        help: Some("write `if a { b } else { c }`, which is a value too".into()),
-                    });
-                }
                 '?' => self.copy(1),
                 ';' => {
                     self.binding = None;
@@ -418,6 +471,70 @@ impl<'a> Compiler<'a> {
             Some(at) => self.mistake(at..at + 1, "this `{` is never closed"),
             None => Ok(None),
         }
+    }
+
+    /// What to write instead of the operator of JavaScript that's next and starts with `c`.
+    fn no_operator(&self, c: char) -> Mistake {
+        let (len, message, help) = match c {
+            '?' => (
+                1,
+                "Rune has no `a ? b : c`".into(),
+                "write `if a { b } else { c }`, which is a value too".into(),
+            ),
+            _ => (
+                3,
+                format!("Rune has no `{c}==`"),
+                format!("write `{c}=`, which never takes a text for a number"),
+            ),
+        };
+        Mistake {
+            span: self.at..self.at + len,
+            message,
+            help: Some(help),
+        }
+    }
+
+    /// What to write instead of `word` of JavaScript, which is next: what's wrong, and the help.
+    fn habit(&self, before: Before, word: &str, at_top: bool) -> Option<(&'static str, String)> {
+        let after = self.rest()[word.len()..].trim_start_matches([' ', '\t']);
+        let name = word_of(after);
+        // The name of a field, or one that's given a value, is anybody's.
+        let is_name = before == Before::Path
+            || self.written().ends_with('.')
+            || (after.starts_with(':') && !after.starts_with("::"));
+        if is_name {
+            return None;
+        }
+        Some(match word {
+            "function" if name.is_some() || after.starts_with('(') => match name {
+                Some(name) => ("Rune has no `function`", format!("write `fn {name}(…) {{ … }}`")),
+                None => (
+                    "Rune has no `function`",
+                    "write `|a| b`, or `|| b` when it's given nothing".into(),
+                ),
+            },
+            "interface" if at_top && name.is_some() => (
+                "Rune has no `interface`",
+                format!("write `type {} = {{ name: String, … }};`", name.unwrap_or_default()),
+            ),
+            "export" if at_top => (
+                "Rune has no `export`",
+                "write `pub` before the `fn`, to use it in other files".into(),
+            ),
+            "import" if at_top => (
+                "Rune has no `import`",
+                "`mod parts;` in the main file has `parts.rnx`, and `use parts::Boat;` its `Boat`".into(),
+            ),
+            "null" | "undefined"
+                if !after.starts_with('(') && (!after.starts_with('=') || after[1..].starts_with(['=', '>'])) =>
+            {
+                (
+                    "Rune has no `null`",
+                    "nothing is `()`, and what may be missing is a `Some(…)` or `None`".into(),
+                )
+            }
+            _ => return None,
+        })
     }
 
     /// Whether `else` is next, after comments.
@@ -447,7 +564,7 @@ impl<'a> Compiler<'a> {
 
     /// Whether the hook's name here, with `rest` after it, is a call of ours.
     fn is_hook(&self, before: Before, rest: &str) -> bool {
-        let written = self.text[..self.at].trim_end();
+        let written = self.written();
         before != Before::Path
             && rest.trim_start().starts_with('(')
             && !written.ends_with("fn")

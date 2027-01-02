@@ -647,12 +647,71 @@ impl Document {
 
     /// Whether `node` is a button that submits the form it's in.
     fn submits(&self, node: NodeId) -> bool {
+        self.is_for_submitting(node) && self.attr(node, "disabled").is_none()
+    }
+
+    fn is_for_submitting(&self, node: NodeId) -> bool {
         self.tag_name(node) == Some("button")
-            && self.attr(node, "disabled").is_none()
             && !self.attr(node, "type").is_some_and(|t| {
                 let t = t.trim();
                 t.eq_ignore_ascii_case("button") || t.eq_ignore_ascii_case("reset")
             })
+    }
+
+    /// The form that `node` submits: the one a button is in when it's for that (not `type="button"` or `"reset"`, and not
+    /// disabled), and the one a field is in, for Enter in it, unless the form's first button for that is disabled. `None` for
+    /// anything else. Ruin sends a form nowhere but to
+    /// close its dialog, so an app that hears of [`EventKind::Activated`] or [`EventKind::Submitted`] asks this, then
+    /// [`Document::report_validity`], and reads what the form says.
+    ///
+    /// ```
+    /// use ruin::Document;
+    /// let page = "<form id=join><input id=name><button id=go>Join</button><button id=help type=button>?</button></form>";
+    /// let doc = Document::from_html("join.html", page);
+    /// let [form, name, go, help] = ["join", "name", "go", "help"].map(|id| doc.element_by_id(id).unwrap());
+    /// assert_eq!(doc.submits_form(go), Some(form));
+    /// assert_eq!(doc.submits_form(name), Some(form));
+    /// assert_eq!(doc.submits_form(help), None);
+    /// ```
+    pub fn submits_form(&self, node: NodeId) -> Option<NodeId> {
+        let form = self.form_of(node)?;
+        if !self.is_text_field(node) {
+            return self.submits(node).then_some(form);
+        }
+        let button = self.tree.descendants(form).find(|&n| self.is_for_submitting(n));
+        let is_on = |n: NodeId| self.attr(n, "disabled").is_none();
+        (is_on(node) && button.is_none_or(is_on)).then_some(form)
+    }
+
+    /// Whether `node`, a control or a form with its controls, is filled in as it asks, as [`Document::is_valid`] says, and
+    /// shows `user` what isn't, as HTML's `reportValidity()` does: every invalid control matches `:user-invalid`, and the
+    /// first gets the focus and is scrolled to. What's neither a control nor a form is as it should be.
+    ///
+    /// ```
+    /// use ruin::{Document, User};
+    /// let page = r#"<form id="join"><input id="mail" type="email" required><button>Join</button></form>"#;
+    /// let mut doc = Document::from_html("join.html", page);
+    /// let [form, mail] = ["join", "mail"].map(|id| doc.element_by_id(id).unwrap());
+    /// assert!(!doc.report_validity(User::FIRST, form));
+    /// doc.set_value(mail, "ada@example.com");
+    /// assert!(doc.report_validity(User::FIRST, form));
+    /// ```
+    pub fn report_validity(&mut self, user: User, node: NodeId) -> bool {
+        if self.is_valid(node) != Some(false) {
+            return true;
+        }
+        let within = std::iter::once(node).chain(self.tree.descendants(node));
+        let invalid: Vec<NodeId> = within
+            .filter(|&n| self.tag_name(n) != Some("form") && self.is_valid(n) == Some(false))
+            .collect();
+        for &n in &invalid {
+            self.set_state(n, ElementState::USER_INTERACTED, true);
+        }
+        if let Some(&first) = invalid.iter().find(|&&n| self.is_focusable(n)) {
+            self.focus(user, Some(first), FocusFrom::Keyboard);
+            self.scroll_into_view(first);
+        }
+        false
     }
 
     /// Closes the dialog `form` is in, with `button`'s value. An invalid form doesn't: its first invalid control
@@ -665,19 +724,7 @@ impl Document {
         let Some(dialog) = dialog else { return };
         let unchecked =
             self.attr(form, "novalidate").is_some() || button.is_some_and(|b| self.attr(b, "formnovalidate").is_some());
-        if !unchecked && self.is_valid(form) == Some(false) {
-            let invalid: Vec<NodeId> = self
-                .tree
-                .descendants(form)
-                .filter(|&n| n != form && self.is_valid(n) == Some(false))
-                .collect();
-            for &n in &invalid {
-                self.set_state(n, ElementState::USER_INTERACTED, true);
-            }
-            if let Some(&first) = invalid.iter().find(|&&n| self.is_focusable(n)) {
-                self.focus(user, Some(first), FocusFrom::Keyboard);
-                self.scroll_into_view(first);
-            }
+        if !unchecked && !self.report_validity(user, form) {
             return;
         }
         let value = button.map(|b| self.attr(b, "value").unwrap_or("").to_string());

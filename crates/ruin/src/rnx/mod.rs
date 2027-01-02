@@ -37,6 +37,7 @@ mod app;
 mod check;
 mod events;
 mod files;
+mod form;
 mod hooks;
 mod markup;
 mod node;
@@ -45,6 +46,7 @@ mod program;
 mod report;
 mod tell;
 mod tree;
+mod types;
 mod ui;
 mod value;
 

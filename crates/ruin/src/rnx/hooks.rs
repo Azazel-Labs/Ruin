@@ -1,5 +1,5 @@
 //! What a component keeps from one build of the page to the next, and the functions that ask for it: `use_state`,
-//! `use_ref`, `use_memo`, `use_effect` and `use_context`. The compile step gives each call a name as its first argument
+//! `use_ref`, `use_memo`, `use_effect`, `use_event` and `use_context`. The compile step gives each call a name as its first argument
 //! (`markup.rs`).
 
 use std::cell::{Cell, RefCell};
@@ -12,8 +12,9 @@ use rune::alloc::clone::TryClone;
 use rune::runtime::{Function, InstAddress, Memory, Object, Output, Protocol, VmError, VmResult};
 use rune::{Any, ContextError, Hash, Module, Value};
 
-use super::markup::{Needed, Prop, Type};
-use super::node::{Made, Table, shown};
+use super::events;
+use super::markup::Needed;
+use super::node::{Made, Table};
 use super::page;
 use super::value::{text_of, type_name, value};
 
@@ -34,10 +35,17 @@ pub(super) struct Scope {
     changed: Rc<Cell<bool>>,
     has_props: bool,
     /// What's wrong with how the component is used, and that as a code, which is for where that is and not for its own code.
-    pub blame: Option<(&'static str, String)>,
+    pub blame: Option<Blame>,
 }
 
 type HookId = (String, usize);
+
+/// What's wrong with what a component was given, which is its caller's mistake.
+pub(super) struct Blame {
+    pub code: &'static str,
+    pub prop: Option<String>,
+    pub message: String,
+}
 
 /// What one component has kept.
 #[derive(Default, Clone)]
@@ -60,6 +68,8 @@ enum Hook {
         /// What it returned: how to end it.
         end: Option<Value>,
     },
+    /// An event, and what hears each one in the page.
+    Event(Rc<str>, Value),
 }
 
 /// What a `<Provide>` gives to the components in it, and the one it's in.
@@ -138,6 +148,17 @@ impl Hooks {
         (ends, runs)
     }
 
+    /// What hears events of the whole page, in the order it was asked for.
+    pub fn listeners(&self) -> Vec<(Rc<str>, Value)> {
+        let mut all: Vec<_> = self.kept.iter().collect();
+        all.sort_by_key(|(id, _)| *id);
+        let heard = all.into_iter().filter_map(|(_, hook)| match hook {
+            Hook::Event(name, f) => Some((name.clone(), f.clone())),
+            _ => None,
+        });
+        heard.collect()
+    }
+
     /// Keeps what effect `id` returned.
     pub fn ran(&mut self, id: &HookId, returned: Value) {
         if let Some(Hook::Effect { end, .. }) = self.kept.get_mut(id)
@@ -159,7 +180,7 @@ impl Hooks {
                 state.reloaded.set(true);
                 true
             }
-            Hook::Ref(_) => true,
+            Hook::Ref(_) | Hook::Event(..) => true,
         });
     }
 
@@ -373,7 +394,7 @@ pub(super) fn is_same(a: &Value, b: &Value) -> bool {
     a == b && !matches!(a, Snap::List(_) | Snap::Object(_))
 }
 
-fn is_function(value: &Value) -> bool {
+pub(super) fn is_function(value: &Value) -> bool {
     value.borrow_ref::<Function>().is_ok()
 }
 
@@ -482,6 +503,25 @@ fn use_effect(name: &str, args: &[Value]) -> Result<Value, VmError> {
     })
 }
 
+fn use_event(name: &str, args: &[Value]) -> Result<Value, VmError> {
+    let text = args
+        .first()
+        .and_then(|n| n.borrow_string_ref().ok().map(|n| n.to_owned()));
+    let (Some(event), Some(f)) = (text, args.get(1).filter(|f| is_function(f))) else {
+        return Err(VmError::panic(
+            "`use_event` takes the name of an event and a function: `use_event(\"onkeydown\", |e| …)`".to_owned(),
+        ));
+    };
+    if let Err(why) = events::goes_around(&event) {
+        return Err(VmError::panic(why));
+    }
+    scoped("use_event", |s| {
+        let id = s.id(name);
+        s.hooks.kept.insert(id, Hook::Event(event.as_str().into(), f.clone()));
+        Ok(value(()))
+    })
+}
+
 fn use_context(_: &str, args: &[Value]) -> Result<Value, VmError> {
     let Some(name) = args
         .first()
@@ -521,24 +561,29 @@ fn props(table: &Table, number: usize, given: Value) -> Result<Value, VmError> {
             .as_mut()
             .is_some_and(|s| !std::mem::replace(&mut s.has_props, true))
     });
-    let blame_as = |code: &'static str, message: String| {
+    let blame_as = |code: &'static str, prop: Option<&str>, message: String| {
         // A component's caller is told, and for another function the call is where the code is.
         SCOPE.with(|s| {
             if let Some(scope) = &mut *s.borrow_mut()
                 && is_components
             {
-                scope.blame = Some((code, message.clone()));
+                scope.blame = Some(Blame {
+                    code,
+                    prop: prop.map(str::to_owned),
+                    message: message.clone(),
+                });
             }
         });
         VmError::panic(message)
     };
-    let blame = |message| blame_as("component", message);
+    let blame = |prop, message| blame_as("component", prop, message);
     let Ok(object) = given.borrow_ref::<Object>() else {
         let what = type_name(&given);
-        return Err(blame(format!(
+        let message = format!(
             "`{}` is given its props as an object, and not {what}",
             signature.function
-        )));
+        );
+        return Err(blame(None, message));
     };
     let mut out = Object::new();
     let mut put = |name: &str, value: Value| {
@@ -547,16 +592,11 @@ fn props(table: &Table, number: usize, given: Value) -> Result<Value, VmError> {
     };
     for prop in &signature.props {
         match object.get(prop.name.as_str()) {
-            Some(v) => match fitting(v, prop) {
+            Some(v) => match prop.fit(v, &table.types) {
                 Ok(v) => put(&prop.name, v),
-                Err(what) => {
-                    let what = format!(
-                        "`{}` of `<{}>` is {what}, and not {}",
-                        prop.name,
-                        signature.function,
-                        type_name(v)
-                    );
-                    return Err(blame(what));
+                Err(wrong) => {
+                    let message = wrong.of_prop(&prop.name, &signature.function);
+                    return Err(blame(Some(&prop.name), message));
                 }
             },
             None => match prop.needed {
@@ -564,7 +604,7 @@ fn props(table: &Table, number: usize, given: Value) -> Result<Value, VmError> {
                 Needed::Optional => put(&prop.name, value(None::<Value>)),
                 Needed::Yes => {
                     let message = format!("`<{}>` needs `{}`", signature.function, prop.name);
-                    return Err(blame_as("missing-prop", message));
+                    return Err(blame_as("missing-prop", None, message));
                 }
             },
         }
@@ -587,7 +627,7 @@ fn props(table: &Table, number: usize, given: Value) -> Result<Value, VmError> {
         }
         put("..", value(rest));
     } else if let Some((name, _)) = others.iter().find(|(name, v)| *name != "children" || !is_empty(v)) {
-        return Err(blame(signature.unknown(name)));
+        return Err(blame(Some(name), signature.unknown(name)));
     }
     Ok(value(out))
 }
@@ -600,61 +640,15 @@ fn is_empty(children: &Value) -> bool {
     }
 }
 
-/// `value` as what `prop` is, or what it has to be.
-fn fitting(given: &Value, prop: &Prop) -> Result<Value, String> {
-    if prop.needed == Needed::Optional {
-        // Given as an option already, as a field of the app's may be.
-        let inside = match given.borrow_ref::<Option<Value>>() {
-            Ok(option) => match &*option {
-                Some(v) => v.clone(),
-                None => return Ok(given.clone()),
-            },
-            Err(_) if given.into_unit().is_ok() => return Ok(value(None::<Value>)),
-            Err(_) => given.clone(),
-        };
-        return Ok(value(Some(prop.of.fit(&inside)?)));
-    }
-    prop.of.fit(given)
-}
-
-impl Type {
-    fn fit(&self, given: &Value) -> Result<Value, String> {
-        let fits = match self {
-            Type::Any => true,
-            Type::Text => given.borrow_string_ref().is_ok(),
-            Type::Int => given.as_integer::<i64>().is_ok(),
-            Type::Float => match given.as_integer::<i64>() {
-                // `size={3}` is as good as 3.0, and arithmetic with it needs the one.
-                Ok(n) => return Ok(value(n as f64)),
-                Err(_) => given.as_float().is_ok(),
-            },
-            Type::Bool => given.as_bool().is_ok(),
-            Type::Function => is_function(given),
-            Type::Object => given.borrow_ref::<Object>().is_ok(),
-            Type::Element => shown(given.clone(), "a prop").is_ok(),
-            Type::List(of) => match given.borrow_ref::<rune::runtime::Vec>() {
-                Ok(list) if **of != Type::Any => {
-                    if let Some(Err(what)) = list.iter().map(|v| of.fit(v)).find(Result::is_err) {
-                        return Err(format!("a list, each of which is {what}"));
-                    }
-                    true
-                }
-                found => found.is_ok(),
-            },
-            Type::Named(name) => given.type_info().to_string().rsplit("::").next() == Some(name),
-        };
-        if fits { Ok(given.clone()) } else { Err(self.describe()) }
-    }
-}
-
 type Hooked = fn(&str, &[Value]) -> Result<Value, VmError>;
 
 pub(super) fn install(m: &mut Module, table: Arc<OnceLock<Table>>) -> Result<(), ContextError> {
-    let hooks: [(&str, Hooked); 5] = [
+    let hooks: [(&str, Hooked); 6] = [
         ("use_state", use_state),
         ("use_ref", use_ref),
         ("use_memo", use_memo),
         ("use_effect", use_effect),
+        ("use_event", use_event),
         ("use_context", use_context),
     ];
     for (name, hook) in hooks {

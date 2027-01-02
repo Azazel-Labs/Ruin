@@ -22,6 +22,8 @@ pub(super) struct Told {
     pub autofocused: HashSet<NodeId>,
     /// The elements that have a `ref`, in the page's order.
     pub refs: Vec<Attached>,
+    /// Those that hear it when they scroll, or have another size.
+    pub measured: Vec<NodeId>,
     /// What's wrong with HTML components, and with which.
     pub wrong: Vec<Wrong>,
     warned: HashSet<(Rc<str>, u32, u32, String)>,
@@ -90,6 +92,13 @@ impl Told {
                 refers: refers.clone(),
                 end: None,
             });
+        }
+        if node
+            .handlers
+            .iter()
+            .any(|(n, _)| matches!(&**n, "onscroll" | "onresize"))
+        {
+            self.measured.push(id);
         }
         if !node.handlers.is_empty() {
             self.nodes.insert(id, node.clone());

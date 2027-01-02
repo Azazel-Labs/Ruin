@@ -7,11 +7,10 @@ use ruin::bind::ComponentLibrary;
 use ruin::document::EventCursor;
 use ruin::reconcile::Reconciler;
 use ruin::{Change, Diagnostic, Document, EditError, Event, FocusFrom, NodeId, Severity, Sources, User};
+use rune::ToValue;
 use rune::runtime::Function;
-use rune::{ToValue, Value};
 
 use super::app::{App, open_page};
-use super::events::{self, Happening, Sent};
 use super::files::changed_at;
 use super::hooks::is_same;
 use super::node::Node;
@@ -20,7 +19,9 @@ use super::program::Program;
 use super::report::Problems;
 use super::tell::Told;
 use super::tree::{Shown, Tree};
-use super::value::{component_value, value};
+use super::value::value;
+
+mod hear;
 
 /// How often the files are looked at for a change.
 const LOOK: Duration = Duration::from_millis(250);
@@ -54,6 +55,7 @@ pub struct Ui {
     attached: HashMap<NodeId, Attached>,
     /// How far the page's events were handled.
     heard: EventCursor,
+    hearing: hear::Hearing,
     lender: Lender,
     overlay: Option<NodeId>,
     /// Why the page's own HTML isn't what's in its file.
@@ -119,6 +121,7 @@ impl Ui {
             autofocused: HashSet::new(),
             attached: HashMap::new(),
             heard,
+            hearing: hear::Hearing::default(),
             lender: Lender::default(),
             overlay: None,
             rejected: None,
@@ -149,6 +152,7 @@ impl Ui {
     /// the page follows.
     pub fn frame(&mut self, doc: &mut Document) {
         let events = self.heard.read(doc).to_vec();
+        self.look_at_pointers(doc);
         self.hear(doc, &events);
         self.hear_motion(doc);
         if self.looked.elapsed() >= LOOK {
@@ -243,66 +247,9 @@ impl Ui {
     /// those in [`Document::events`] so far.
     pub fn handle(&mut self, doc: &mut Document, events: &[Event]) {
         self.heard.read(doc);
+        self.look_at_pointers(doc);
         self.hear(doc, events);
         self.hear_motion(doc);
-    }
-
-    fn hear(&mut self, doc: &mut Document, events: &[Event]) {
-        for event in events {
-            let actions = self
-                .components
-                .take_events_with_payload(doc, std::slice::from_ref(event));
-            // An HTML component's own are for who shows it: they're called with what it sends, and nothing around hears.
-            let edits = self.components.take_edits().into_iter();
-            let edits = edits.map(|(host, name, v)| {
-                let edit = Happening::new("edit", vec![("value", component_value(v))], event.mods);
-                (host, format!("bind:{name}"), value(edit))
-            });
-            let actions = actions.into_iter().map(|(action, payload)| {
-                let given = payload.map_or_else(|| value(()), component_value);
-                (action.host, format!("on:{}", action.name), given)
-            });
-            for (host, name, given) in edits.chain(actions).collect::<Vec<_>>() {
-                self.call(doc, event.user, host, &name, &given);
-            }
-            if let Some(sent) = events::of(doc, event) {
-                self.dispatch(doc, &sent);
-            }
-        }
-    }
-
-    fn hear_motion(&mut self, doc: &mut Document) {
-        for sent in events::of_motion(doc) {
-            self.dispatch(doc, &sent);
-        }
-    }
-
-    fn dispatch(&mut self, doc: &mut Document, sent: &Sent) {
-        let given = value(sent.happening.clone());
-        let mut at = Some(sent.node);
-        while let Some(node) = at {
-            sent.happening.is_at(node);
-            self.call(doc, sent.user, node, &sent.name, &given);
-            if !sent.bubbles || sent.happening.is_stopped() {
-                return;
-            }
-            at = doc.tree().get(node).and_then(|n| n.parent());
-        }
-    }
-
-    /// Calls the handler that `node` has for `name`, if it has one.
-    fn call(&mut self, doc: &mut Document, user: User, node: NodeId, name: &str, given: &Value) {
-        let Some(n) = self.nodes.get(&node).cloned() else {
-            return;
-        };
-        let Some((_, handler)) = n.handlers.iter().find(|(n, _)| **n == *name) else {
-            return;
-        };
-        let Some(program) = &self.program else { return };
-        let takes = &mut self.tree.takes;
-        let run = || takes.run(program, &n.site, handler, Some(given));
-        self.failed = self.lender.lend(doc, user, run).err();
-        self.stale = true;
     }
 
     /// Builds the page again if something may have changed since it was. What handlers and effects then do to the page, such
@@ -317,8 +264,9 @@ impl Ui {
                 self.build(doc);
                 self.report(doc);
             }
+            self.look_around(doc);
             let events = self.heard.read(doc).to_vec();
-            if events.is_empty() {
+            if events.is_empty() && !self.stale {
                 return;
             }
             self.hear(doc, &events);
@@ -396,6 +344,7 @@ impl Ui {
         self.reconciler.end(doc);
         self.components.finish(doc);
         self.nodes = told.nodes;
+        self.hearing.measures(told.measured);
         self.warnings = Problems::default();
         let mut errors = Problems::default();
         for wrong in told.wrong {

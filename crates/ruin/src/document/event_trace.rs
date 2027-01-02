@@ -196,8 +196,13 @@ pub(crate) fn record(
     let mut truncated = false;
     let node = match &mut event {
         TraceEvent::Input(e) => {
-            if let EventKind::Text { text, .. } = &mut e.kind {
-                *text = bounded(text, &mut truncated);
+            match &mut e.kind {
+                EventKind::Text { text, .. } => *text = bounded(text, &mut truncated),
+                EventKind::Keyboard { key, code, .. } => {
+                    *key = bounded(key, &mut truncated);
+                    *code = bounded(code, &mut truncated);
+                }
+                _ => {}
             }
             e.node
         }

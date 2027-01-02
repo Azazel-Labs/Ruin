@@ -776,7 +776,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `::checkmark { content: url(tick.svg); width: 12px; height: 12px; margin: 0; border: none; transform: none }`.
 - **Whether a form is filled in:** `Document::is_valid` answers for a control, or for a `<form>` and all its controls,
   as `:valid` and `:invalid` do; `ruin_document_is_valid` from C. A click activates an invalid form's button like any
-  other, as Ruin sends no forms, so ask before the app acts on it.
+  other, as Ruin sends no forms. `Document::submits_form` says which form a button or a field sends, and
+  `Document::report_validity` whether it's filled in, showing the user what isn't: `ruin_document_submits_form` and
+  `ruin_document_report_validity` from C.
 - **Drop-down lists:** `<select>` with `<option>`s (`value`, `label`, `selected`, `disabled`) and `<optgroup>`s.
   A click, Space or Enter opens its list (`:open`) under it, or over it when there's no room below, above
   everything and outside its scroll containers' clips; a click on an option, or Enter, chooses it, and Escape,

@@ -58,6 +58,15 @@ struct Instance {
     hooks: Hooks,
 }
 
+/// A `use_event`.
+#[derive(Clone)]
+pub(super) struct Listener {
+    /// The component's.
+    pub site: Arc<Site>,
+    pub event: Rc<str>,
+    pub run: Value,
+}
+
 /// What's known of the components in the page.
 #[derive(Clone, Default)]
 pub(super) struct Tree {
@@ -66,6 +75,8 @@ pub(super) struct Tree {
     /// Which build this is.
     build: u64,
     instances: HashMap<u32, Instance>,
+    /// What hears the events of the whole page, those of the innermost components first.
+    listeners: Vec<Listener>,
     /// Whether the files changed since the last build, which may have moved what's in the page.
     moved: bool,
     /// Set when one's state changes.
@@ -124,7 +135,14 @@ impl Tree {
     /// `built` is the page now. Gives what ends the components that aren't in it any more, and those with effects to run.
     pub fn accept(&mut self, built: Built) -> (Vec<(Arc<Site>, Value)>, Vec<u32>) {
         let mut due = vec![];
+        self.listeners.clear();
         for (id, instance) in built.ran {
+            let heard = instance.hooks.listeners().into_iter().map(|(event, run)| Listener {
+                site: instance.site.clone(),
+                event,
+                run,
+            });
+            self.listeners.extend(heard);
             if instance.hooks.has_due() {
                 due.push(id);
             }
@@ -144,6 +162,12 @@ impl Tree {
             }
         }
         (ends, due)
+    }
+
+    /// What hears `event` wherever it happens in the page.
+    pub fn listeners(&self, event: &str) -> Vec<Listener> {
+        let all = self.listeners.iter().filter(|l| *l.event == *event);
+        all.cloned().collect()
     }
 
     /// Runs the effects of component `id`, and gives what went wrong in one.
@@ -298,7 +322,10 @@ impl Build<'_> {
         let (scope, result) = scope.during(|| self.tree.takes.call(function, Some(&call.props)));
         let made = match (result, &scope.blame) {
             (Ok(made), _) => made,
-            (Err(_), Some((code, blame))) => return Err(self.program.at(code, site, blame.clone())),
+            (Err(_), Some(b)) => {
+                let prop = b.prop.as_deref();
+                return Err(self.program.at_prop(b.code, site, prop, b.message.clone()));
+            }
             (Err(e), None) => return Err(self.program.explain(&e, site)),
         };
         let inside = match returned(&made) {

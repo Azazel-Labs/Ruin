@@ -17,6 +17,8 @@ use store::Store;
 use title::Title;
 use yard::Yard;
 
+type Message = { text: String, bad: bool, key: i64 };
+
 const SCREENS = [["harbour", "Harbour"], ["store", "Store"], ["yard", "Boatyard"], ["logbook", "Logbook"]];
 
 /// `game` is Rust's: see `src/game.rs`. What only the page needs to know, its components remember.
@@ -45,11 +47,7 @@ pub fn App({ game }) {
                 </main>
                 <Settings leave={|| screen.value = "title"} />
                 <!-- A new key makes a new element, so its animation starts again. -->
-                {if let Some(s) = said.value {
-                    <p key={s.key} role="status" class={["said", #{ bad: s.bad }]} onanimationend={|| said.value = None}>
-                        {s.text}
-                    </p>
-                }}
+                {if let Some(s) = said.value { <Said key={s.key} message={s} gone={|| said.value = None} /> }}
             </div>
         }}
     </Provide>
@@ -58,6 +56,14 @@ pub fn App({ game }) {
 fn Header({ screen }) {
     let game = use_game();
     let runs = game.speed > 0.0;
+    // Alt+1 is the first screen, from wherever the focus is.
+    use_event("onkeydown", |e| {
+        for (i, [id, _]) in SCREENS.iter().enumerate() {
+            if e.alt && e.key == `${i + 1}` {
+                screen.value = id;
+            }
+        }
+    });
     <header>
         <h1>Low Tide</h1>
         <nav aria-label="Screens">
@@ -82,7 +88,11 @@ fn Header({ screen }) {
     </header>
 }
 
-fn Count({ of }) {
+fn Said({ message: Message, gone: Fn }) {
+    <p role="status" class={["said", #{ bad: message.bad }]} onanimationend={gone}>{message.text}</p>
+}
+
+fn Count({ of: i64 }) {
     if of > 0 {
         <span class="count">{of}</span>
     }

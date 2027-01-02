@@ -455,6 +455,34 @@ public:
         return r;
     }
 
+    /// The form that `node` submits: the one a button is in when it's for that (not `type="button"` or `"reset"`, and not
+    /// disabled), and the one a text field is in, for Enter in it. `RUIN_NO_NODE` for anything else. Ruin sends a form nowhere
+    /// but to close its dialog: on `RUIN_EVENT_ACTIVATED` or
+    /// `RUIN_EVENT_SUBMITTED`, ask this, then `ruin_document_report_validity`, and
+    /// read what the form says.
+    ///
+    /// In C: `ruin_document_submits_form`.
+    Element submits_form() const {
+        RuinDocument *doc = page("submits_form");
+        if (!doc) return {};
+        const RuinNode r = ruin_document_submits_form(doc, node_);
+        answered();
+        return Element(doc_, r);
+    }
+
+    /// `ruin_document_is_valid`, which also shows the current user what isn't filled in as it asks, as HTML's
+    /// `reportValidity()` does: every invalid control matches `:user-invalid`, and the first gets the focus and is scrolled to.
+    /// True for what's neither a control nor a form, as nothing is wrong with it.
+    ///
+    /// In C: `ruin_document_report_validity`.
+    bool report_validity() const {
+        RuinDocument *doc = page("report_validity");
+        if (!doc) return {};
+        const bool r = ruin_document_report_validity(doc, node_);
+        answered();
+        return r;
+    }
+
     /// The option a select has chosen (the first, when it's `multiple`): `RUIN_NO_NODE` when it has none, or the
     /// node isn't a select.
     ///

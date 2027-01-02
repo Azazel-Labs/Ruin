@@ -89,6 +89,7 @@ pub(super) fn module(found: Arc<OnceLock<Table>>) -> Result<Module, ContextError
 pub(super) struct Table {
     pub sites: Vec<Arc<Site>>,
     pub signatures: Vec<super::markup::Signature>,
+    pub types: Vec<super::types::Alias>,
 }
 
 impl From<Found> for Table {
@@ -96,6 +97,7 @@ impl From<Found> for Table {
         Table {
             sites: found.sites.into_iter().map(Arc::new).collect(),
             signatures: found.signatures,
+            types: found.types,
         }
     }
 }

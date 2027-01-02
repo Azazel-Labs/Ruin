@@ -400,6 +400,14 @@ impl Document {
             .find(|&n| self.tree.element(n).is_some_and(|e| e.tag == form))
     }
 
+    /// Whether `node` is a disabled button or field, or in one: a click there is nobody's.
+    pub(crate) fn in_disabled(&self, node: NodeId) -> bool {
+        std::iter::once(node).chain(self.tree.ancestors(node)).any(|n| {
+            let control = matches!(self.tag_name(n), Some("button" | "input" | "select" | "textarea"));
+            control && self.attr(n, "disabled").is_some()
+        })
+    }
+
     /// Takes in a change to an attribute of a control.
     pub(crate) fn control_attr_changed(&mut self, node: NodeId, name: &str) {
         let Some(i) = self.control_index(node) else { return };

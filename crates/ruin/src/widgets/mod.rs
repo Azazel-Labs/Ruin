@@ -122,8 +122,8 @@ use popups::Popups;
 ///   `[gold] use [card]`, which goes before a widget of that name. A value of the page's given to one is passed as
 ///   a clone. Children and `=> handler` follow it as they do an element.
 /// - `on:event = handler` on a plain element runs the handler for each of those events that comes to it or up
-///   to it from inside, and stops it there: `on:press`, `on:release`, `on:drag`, `on:key`, `on:text`,
-///   `on:focus`, `on:edit`, `on:submit`, `on:contextmenu`, `on:wheel` and the drag-and-drop events
+///   to it from inside, and stops it there: `on:click`, `on:press`, `on:release`, `on:drag`, `on:key`,
+///   `on:keyboard`, `on:text`, `on:focus`, `on:edit`, `on:submit`, `on:contextmenu`, `on:wheel` and the drag-and-drop events
 ///   (`on:dragstart`, `on:dragenter`, `on:dragleave`, `on:drop`, `on:dragend`). A name with a hyphen in it
 ///   is an event of the app's own, raised by [`Document::emit`]: `on:knob-change`. The handler is an expression,
 ///   or a closure given the page and the [`Event`], `|doc, e| ..` ([`Ui::on_event`]). `on:hover = |doc, over|

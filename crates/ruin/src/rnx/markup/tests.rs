@@ -1,4 +1,5 @@
 use super::*;
+use crate::rnx::types::Type;
 
 fn compiled(text: &str) -> (String, Found) {
     let mut found = Found::default();
@@ -77,7 +78,7 @@ fn a_component_names_its_props_where_its_arguments_are() {
     becomes(
         "fn A({ name: String, big = f(1, 2), note?, children, ..rest }) { name }",
         "fn A(__props){ let __props = ::ruin::props(0, __props); let name = __props[\"name\"]; \
-         let big = match __props.get(\"big\") { Some(given) => given, None => { f(1, 2)} }; \
+         let big = match __props.get(\"big\") { Some(given) => given, None => {f(1, 2)} }; \
          let note = __props[\"note\"]; let children = __props[\"children\"]; let rest = __props[\"..\"]; name }",
     );
     let (_, found) = compiled("fn A({ name: String, big = 1, of?: Vec<game::Boat>, }) {}");
@@ -108,8 +109,11 @@ fn a_hook_is_known_by_its_name() {
         "fn A() { let open = ::ruin::use_state(\"A.open\", false); ::ruin::use_effect(\"A#1\", || 1, []); \
          ::ruin::use_effect(\"A#2\", || 2); let r = ::ruin::use_ref(\"A.r\", ); }",
     );
+    // What ends the line before is a comment's.
+    becomes("// Of it.\nuse_state(1)", "// Of it. ::ruin::use_state(\"#1\", 1)");
     for code in [
         "a.use_state(1)",
+        "a. /* of it */ use_state(1)",
         "my::use_state(1)",
         "fn use_state(a) {}",
         "let use_state = 1;",
