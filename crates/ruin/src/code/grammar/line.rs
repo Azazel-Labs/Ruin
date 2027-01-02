@@ -38,8 +38,14 @@ impl PartialEq for Open {
 
 /// What a line leaves for the next: the strings, comments and blocks that are still open. When an edited line leaves
 /// what it left before, the lines after it stay as they are.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct State(Arc<Vec<Open>>);
+
+impl PartialEq for State {
+    fn eq(&self, other: &State) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || self.0 == other.0
+    }
+}
 
 /// A piece of a line, and what it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

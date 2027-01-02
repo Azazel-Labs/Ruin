@@ -1,5 +1,9 @@
 //! VS Code's extensions: the languages and themes an editor knows.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use super::editor::Rules;
 use super::grammar::{Grammars, Highlighter};
 use super::json::Json;
 use super::theme::{Base, Theme};
@@ -24,6 +28,8 @@ pub struct Language {
 #[derive(Default)]
 pub struct Extensions {
     languages: Vec<Language>,
+    /// What the languages say about typing in them.
+    rules: HashMap<String, Arc<Rules>>,
     grammars: Grammars,
     themes: Vec<Theme>,
 }
@@ -43,8 +49,7 @@ impl Extensions {
         let Some(contributes) = package.get("contributes") else {
             return Ok(());
         };
-        self.add_languages(listed(contributes, "languages"));
-        let mut problems = Vec::new();
+        let mut problems = self.add_languages(listed(contributes, "languages"), &mut read);
         for (path, problem) in self.add_grammars(listed(contributes, "grammars"), &mut read) {
             problems.push(format!("{path}: {problem}"));
         }
@@ -58,7 +63,9 @@ impl Extensions {
         if problems.is_empty() { Ok(()) } else { Err(problems) }
     }
 
-    fn add_languages(&mut self, all: &[Json]) {
+    /// Adds languages, and says what was wrong with the files that couldn't be read.
+    fn add_languages(&mut self, all: &[Json], read: &mut impl FnMut(&str) -> Option<String>) -> Vec<String> {
+        let mut problems = Vec::new();
         for json in all {
             let texts = |name: &str| listed(json, name).iter().filter_map(Json::text).map(str::to_owned);
             let Some(language) = json.text_of("id").map(|id| self.language(id)) else {
@@ -67,7 +74,33 @@ impl Extensions {
             language.names.extend(texts("aliases"));
             language.extensions.extend(texts("extensions"));
             language.files.extend(texts("filenames"));
+            let (id, path) = (language.id.clone(), json.text_of("configuration"));
+            if let Some(path) = path {
+                let text = read(path).ok_or_else(missing);
+                let wrong = text.and_then(|text| self.add_rules(&id, &text)).err();
+                problems.extend(wrong.map(|problem| format!("{path}: {problem}")));
+            }
         }
+        problems
+    }
+
+    /// Adds what typing in the language `id` goes by: a `language-configuration.json`, which says what its brackets and
+    /// comments are, what's closed by itself and how lines are indented. Patterns that can't be read are the error, and
+    /// the rest of the file is used without them.
+    pub fn add_rules(&mut self, id: &str, text: &str) -> Result<(), String> {
+        let (rules, problems) = Rules::read(text)?;
+        self.language(id);
+        self.rules.insert(id.to_owned(), Arc::new(rules));
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(problems.join("; "))
+        }
+    }
+
+    /// What typing in the language `id` goes by.
+    pub(super) fn rules(&self, id: &str) -> Option<Arc<Rules>> {
+        self.rules.get(id).cloned()
     }
 
     /// Adds grammars, and says what was wrong with the files that couldn't be.
@@ -87,6 +120,7 @@ impl Extensions {
                     continue;
                 }
             };
+            self.grammars.describe(&scope, json);
             for into in listed(json, "injectTo").iter().filter_map(Json::text) {
                 self.grammars.inject(&scope, into);
             }

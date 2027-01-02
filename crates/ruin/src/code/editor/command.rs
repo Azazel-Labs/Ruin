@@ -1,0 +1,501 @@
+//! What keys do: every command by VS Code's name for it, so that its keybindings can be used as they are.
+
+use super::Editor;
+use super::comments::Commenting;
+use super::cursor::{Cursor, SelectBy};
+use super::matches::Way;
+use super::motion::{self, Columns};
+use super::text::{Place, Selection};
+use super::words::{self, Spaces, Stop};
+
+macro_rules! commands {
+    ($($(#[$doc:meta])* $name:ident $id:literal,)*) => {
+        /// Something that a key does in the editor. [`named`](Self::named) finds one by VS Code's name for it, which
+        /// keybindings have.
+        ///
+        /// Those that end with `Select` keep what's selected and grow it.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        #[non_exhaustive]
+        pub enum Command {
+            $($(#[$doc])* $name,)*
+        }
+
+        impl Command {
+            /// All of them.
+            pub const ALL: &[Command] = &[$(Command::$name,)*];
+
+            /// VS Code's name for it, such as `cursorLeft` or `editor.action.commentLine`.
+            pub fn name(self) -> &'static str {
+                match self {
+                    $(Command::$name => $id,)*
+                }
+            }
+        }
+    };
+}
+
+commands! {
+    CursorLeft "cursorLeft",
+    CursorLeftSelect "cursorLeftSelect",
+    CursorRight "cursorRight",
+    CursorRightSelect "cursorRightSelect",
+    CursorUp "cursorUp",
+    CursorUpSelect "cursorUpSelect",
+    CursorDown "cursorDown",
+    CursorDownSelect "cursorDownSelect",
+    CursorPageUp "cursorPageUp",
+    CursorPageUpSelect "cursorPageUpSelect",
+    CursorPageDown "cursorPageDown",
+    CursorPageDownSelect "cursorPageDownSelect",
+    /// To the start of the line's text or, from there, of the line.
+    CursorHome "cursorHome",
+    CursorHomeSelect "cursorHomeSelect",
+    CursorEnd "cursorEnd",
+    CursorEndSelect "cursorEndSelect",
+    CursorLineStart "cursorLineStart",
+    CursorLineStartSelect "cursorLineStartSelect",
+    CursorLineEnd "cursorLineEnd",
+    CursorLineEndSelect "cursorLineEndSelect",
+    /// To the text's start.
+    CursorTop "cursorTop",
+    CursorTopSelect "cursorTopSelect",
+    CursorBottom "cursorBottom",
+    CursorBottomSelect "cursorBottomSelect",
+    CursorWordLeft "cursorWordLeft",
+    CursorWordLeftSelect "cursorWordLeftSelect",
+    CursorWordStartLeft "cursorWordStartLeft",
+    CursorWordStartLeftSelect "cursorWordStartLeftSelect",
+    CursorWordEndLeft "cursorWordEndLeft",
+    CursorWordEndLeftSelect "cursorWordEndLeftSelect",
+    /// To the left by a word of letters, as screen readers say them.
+    CursorWordAccessibilityLeft "cursorWordAccessibilityLeft",
+    CursorWordAccessibilityLeftSelect "cursorWordAccessibilityLeftSelect",
+    CursorWordRight "cursorWordRight",
+    CursorWordRightSelect "cursorWordRightSelect",
+    CursorWordStartRight "cursorWordStartRight",
+    CursorWordStartRightSelect "cursorWordStartRightSelect",
+    CursorWordEndRight "cursorWordEndRight",
+    CursorWordEndRightSelect "cursorWordEndRightSelect",
+    CursorWordAccessibilityRight "cursorWordAccessibilityRight",
+    CursorWordAccessibilityRightSelect "cursorWordAccessibilityRightSelect",
+    /// To the left by a part of a name, such as `Case` in `camelCase`.
+    CursorWordPartLeft "cursorWordPartLeft",
+    CursorWordPartLeftSelect "cursorWordPartLeftSelect",
+    CursorWordPartRight "cursorWordPartRight",
+    CursorWordPartRightSelect "cursorWordPartRightSelect",
+    /// Selects a box of columns over several lines, or grows it.
+    CursorColumnSelectLeft "cursorColumnSelectLeft",
+    CursorColumnSelectRight "cursorColumnSelectRight",
+    CursorColumnSelectUp "cursorColumnSelectUp",
+    CursorColumnSelectPageUp "cursorColumnSelectPageUp",
+    CursorColumnSelectDown "cursorColumnSelectDown",
+    CursorColumnSelectPageDown "cursorColumnSelectPageDown",
+    SelectAll "editor.action.selectAll",
+    ExpandLineSelection "expandLineSelection",
+    /// Lets go of what's selected, and of every cursor but the main one.
+    CancelSelection "cancelSelection",
+    RemoveSecondaryCursors "removeSecondaryCursors",
+    InsertCursorAbove "editor.action.insertCursorAbove",
+    InsertCursorBelow "editor.action.insertCursorBelow",
+    InsertCursorAtEndOfEachLineSelected "editor.action.insertCursorAtEndOfEachLineSelected",
+    AddCursorsToBottom "editor.action.addCursorsToBottom",
+    AddCursorsToTop "editor.action.addCursorsToTop",
+    /// Selects the word that the cursor is in and then, each time, the next place that has the same text too.
+    AddSelectionToNextFindMatch "editor.action.addSelectionToNextFindMatch",
+    AddSelectionToPreviousFindMatch "editor.action.addSelectionToPreviousFindMatch",
+    MoveSelectionToNextFindMatch "editor.action.moveSelectionToNextFindMatch",
+    MoveSelectionToPreviousFindMatch "editor.action.moveSelectionToPreviousFindMatch",
+    /// Selects every place that has the text that's selected, or the word that the cursor is in.
+    SelectHighlights "editor.action.selectHighlights",
+    Undo "undo",
+    Redo "redo",
+    /// Indents what's selected or, with nothing selected, goes to the next tab stop.
+    Tab "tab",
+    Outdent "outdent",
+    DeleteLeft "deleteLeft",
+    DeleteRight "deleteRight",
+    DeleteWordLeft "deleteWordLeft",
+    DeleteWordStartLeft "deleteWordStartLeft",
+    DeleteWordEndLeft "deleteWordEndLeft",
+    DeleteWordRight "deleteWordRight",
+    DeleteWordStartRight "deleteWordStartRight",
+    DeleteWordEndRight "deleteWordEndRight",
+    /// Deletes the word that the cursor is in.
+    DeleteInsideWord "deleteInsideWord",
+    DeleteWordPartLeft "deleteWordPartLeft",
+    DeleteWordPartRight "deleteWordPartRight",
+    /// Deletes to the line's start.
+    DeleteAllLeft "deleteAllLeft",
+    DeleteAllRight "deleteAllRight",
+    /// Breaks the line, and the cursor stays before it.
+    LineBreakInsert "lineBreakInsert",
+    /// Begins a new line above this one.
+    InsertLineBefore "editor.action.insertLineBefore",
+    InsertLineAfter "editor.action.insertLineAfter",
+    IndentLines "editor.action.indentLines",
+    OutdentLines "editor.action.outdentLines",
+    CopyLinesUp "editor.action.copyLinesUpAction",
+    CopyLinesDown "editor.action.copyLinesDownAction",
+    /// Puts in what's selected once more or, with nothing selected, the line.
+    DuplicateSelection "editor.action.duplicateSelection",
+    MoveLinesUp "editor.action.moveLinesUpAction",
+    MoveLinesDown "editor.action.moveLinesDownAction",
+    DeleteLines "editor.action.deleteLines",
+    JoinLines "editor.action.joinLines",
+    /// Makes comments of the lines or, when they all are, takes that away.
+    CommentLine "editor.action.commentLine",
+    AddCommentLine "editor.action.addCommentLine",
+    RemoveCommentLine "editor.action.removeCommentLine",
+    /// Puts what's selected in a comment that has an end, or takes it out of one.
+    BlockComment "editor.action.blockComment",
+}
+
+impl Command {
+    /// The one that VS Code calls this, when Ruin has it. Copying, cutting and pasting aren't among them, as they need a
+    /// clipboard: [`Editor::copy`].
+    pub fn named(name: &str) -> Option<Command> {
+        let same = match name {
+            "lineInsertBefore" => "editor.action.insertLineBefore",
+            "lineInsertAfter" => "editor.action.insertLineAfter",
+            "editor.action.changeAll" => "editor.action.selectHighlights",
+            name => name,
+        };
+        Command::ALL.iter().copied().find(|command| command.name() == same)
+    }
+}
+
+/// Where a pointer is pressed or dragged to, and how.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Press {
+    /// The place in the text that's nearest.
+    pub place: Place,
+    /// The column that the pointer is over, which goes on past the end of a line.
+    pub column: usize,
+    pub by: SelectBy,
+    /// It's being dragged, or Shift is down: what's selected grows to there.
+    pub grows: bool,
+    /// Alt is down: the other cursors stay.
+    pub adds: bool,
+    /// It selects a box of columns, as with Shift and Alt down or the middle button.
+    pub columns: bool,
+}
+
+impl Editor {
+    /// Does what a key does.
+    pub fn run(&mut self, command: Command) {
+        if !self.select(command) {
+            self.change(command);
+            self.check_closed();
+        }
+    }
+
+    /// Does one that only moves and selects, if it's that.
+    fn select(&mut self, command: Command) -> bool {
+        use Command as C;
+        let page = self.page as isize;
+        match command {
+            C::CursorLeft => self.go_sideways(false),
+            C::CursorLeftSelect => self.go(true, motion::left),
+            C::CursorRight => self.go_sideways(true),
+            C::CursorRightSelect => self.go(true, motion::right),
+            C::CursorUp => self.go_vertically(false, -1),
+            C::CursorUpSelect => self.go_vertically(true, -1),
+            C::CursorDown => self.go_vertically(false, 1),
+            C::CursorDownSelect => self.go_vertically(true, 1),
+            C::CursorPageUp => self.go_vertically(false, -page),
+            C::CursorPageUpSelect => self.go_vertically(true, -page),
+            C::CursorPageDown => self.go_vertically(false, page),
+            C::CursorPageDownSelect => self.go_vertically(true, page),
+            C::CursorHome | C::CursorHomeSelect => self.go(command == C::CursorHomeSelect, motion::home),
+            C::CursorEnd | C::CursorLineEnd => self.go(false, |text, from| text.end_of(from.line)),
+            C::CursorEndSelect | C::CursorLineEndSelect => self.go(true, |text, from| text.end_of(from.line)),
+            C::CursorLineStart | C::CursorLineStartSelect => {
+                self.go(command == C::CursorLineStartSelect, |_, from| Place::new(from.line, 0));
+            }
+            C::CursorTop | C::CursorTopSelect => self.go(command == C::CursorTopSelect, |_, _| Place::default()),
+            C::CursorBottom | C::CursorBottomSelect => {
+                self.go(command == C::CursorBottomSelect, |text, _| text.end());
+            }
+            C::CursorColumnSelectLeft => self.grow_columns(|columns, _| columns.to = columns.to.saturating_sub(1)),
+            C::CursorColumnSelectRight => {
+                self.grow_columns(|columns, widest| columns.to = (columns.to + 1).min(widest.max(columns.to)));
+            }
+            C::CursorColumnSelectUp => self.grow_columns_by_lines(-1),
+            C::CursorColumnSelectPageUp => self.grow_columns_by_lines(-page),
+            C::CursorColumnSelectDown => self.grow_columns_by_lines(1),
+            C::CursorColumnSelectPageDown => self.grow_columns_by_lines(page),
+            C::SelectAll => {
+                let all = Selection::new(Place::default(), self.text.end());
+                self.move_cursors(vec![Cursor::new(all)]);
+            }
+            C::ExpandLineSelection => {
+                let grown = self
+                    .cursors
+                    .iter()
+                    .map(|cursor| motion::expanded_to_lines(&self.text, cursor))
+                    .collect();
+                self.move_cursors(grown);
+            }
+            C::CancelSelection if !self.cursors[0].selection().is_empty() => {
+                self.move_cursors(vec![Cursor::new(Selection::at(self.cursors[0].caret))]);
+            }
+            // With nothing selected, the first cursor stays as it is, with the column it goes back to.
+            C::CancelSelection | C::RemoveSecondaryCursors => self.move_cursors(vec![self.cursors[0].clone()]),
+            C::InsertCursorAbove => self.copy_cursors(-1),
+            C::InsertCursorBelow => self.copy_cursors(1),
+            C::InsertCursorAtEndOfEachLineSelected => {
+                self.stop();
+                self.put_cursors_at_ends();
+            }
+            C::AddCursorsToBottom | C::AddCursorsToTop => self.add_cursors_to_edge(command == C::AddCursorsToBottom),
+            C::AddSelectionToNextFindMatch => self.select_match(Way::Next, true),
+            C::AddSelectionToPreviousFindMatch => self.select_match(Way::Previous, true),
+            C::MoveSelectionToNextFindMatch => self.select_match(Way::Next, false),
+            C::MoveSelectionToPreviousFindMatch => self.select_match(Way::Previous, false),
+            C::SelectHighlights => self.select_matches(),
+            _ => return self.select_words(command),
+        }
+        true
+    }
+
+    fn select_words(&mut self, command: Command) -> bool {
+        use Command as C;
+        let several = self.cursors.len() > 1;
+        let (left, stop) = match command {
+            C::CursorWordLeft | C::CursorWordLeftSelect => (true, Stop::StartFast),
+            C::CursorWordStartLeft | C::CursorWordStartLeftSelect => (true, Stop::Start),
+            C::CursorWordEndLeft | C::CursorWordEndLeftSelect => (true, Stop::End),
+            C::CursorWordAccessibilityLeft | C::CursorWordAccessibilityLeftSelect => (true, Stop::Spoken),
+            C::CursorWordRight | C::CursorWordRightSelect => (false, Stop::End),
+            C::CursorWordStartRight | C::CursorWordStartRightSelect => (false, Stop::Start),
+            C::CursorWordEndRight | C::CursorWordEndRightSelect => (false, Stop::End),
+            C::CursorWordAccessibilityRight | C::CursorWordAccessibilityRightSelect => (false, Stop::Spoken),
+            C::CursorWordPartLeft | C::CursorWordPartLeftSelect => {
+                self.go_by_word(command, |text, from| words::part_left(text, from, several));
+                return true;
+            }
+            C::CursorWordPartRight | C::CursorWordPartRightSelect => {
+                self.go_by_word(command, words::part_right);
+                return true;
+            }
+            _ => return false,
+        };
+        if left {
+            self.go_by_word(command, |text, from| words::left(text, from, stop, several));
+        } else {
+            self.go_by_word(command, |text, from| words::right(text, from, stop));
+        }
+        true
+    }
+
+    /// Does one that changes the text.
+    fn change(&mut self, command: Command) {
+        use Command as C;
+        match command {
+            C::Undo => _ = self.undo(),
+            C::Redo => _ = self.redo(),
+            C::Tab => self.tab(),
+            C::Outdent | C::OutdentLines => self.indent(true),
+            C::IndentLines => self.indent(false),
+            C::DeleteLeft => self.delete_left(),
+            C::DeleteRight => self.delete_right(),
+            C::DeleteWordLeft => self.delete_word_left(Stop::Start, Spaces::Alone),
+            C::DeleteWordStartLeft => self.delete_word_left(Stop::Start, Spaces::WithWord),
+            C::DeleteWordEndLeft => self.delete_word_left(Stop::End, Spaces::WithWord),
+            C::DeleteWordRight => self.delete_word_right(Stop::End, Spaces::Alone),
+            C::DeleteWordStartRight => self.delete_word_right(Stop::Start, Spaces::WithWord),
+            C::DeleteWordEndRight => self.delete_word_right(Stop::End, Spaces::WithWord),
+            C::DeleteInsideWord => self.delete_word(),
+            C::DeleteWordPartLeft => self.delete_part_left(),
+            C::DeleteWordPartRight => self.delete_part_right(),
+            C::DeleteAllLeft => self.delete_to_start(),
+            C::DeleteAllRight => self.delete_to_end(),
+            C::LineBreakInsert => self.break_line(),
+            C::InsertLineBefore => self.insert_line(false),
+            C::InsertLineAfter => self.insert_line(true),
+            C::CopyLinesUp => self.copy_lines(false),
+            C::CopyLinesDown => self.copy_lines(true),
+            C::DuplicateSelection => self.duplicate(),
+            C::MoveLinesUp => self.move_lines(false),
+            C::MoveLinesDown => self.move_lines(true),
+            C::DeleteLines => self.delete_lines(),
+            C::JoinLines => self.join_lines(),
+            C::CommentLine => self.comment_lines(Commenting::Toggle),
+            C::AddCommentLine => self.comment_lines(Commenting::Add),
+            C::RemoveCommentLine => self.comment_lines(Commenting::Remove),
+            C::BlockComment => self.comment_selections(),
+            moves => debug_assert!(false, "{moves:?} is done by `select`"),
+        }
+    }
+
+    /// Moves every cursor from where it is.
+    fn go(&mut self, selecting: bool, to: impl Fn(&super::Text, Place) -> Place) {
+        let gone = self
+            .cursors
+            .iter()
+            .map(|c| c.moved(selecting, to(&self.text, c.caret), 0))
+            .collect();
+        self.move_cursors(gone);
+    }
+
+    fn go_by_word(&mut self, command: Command, to: impl Fn(&super::Text, Place) -> Place) {
+        if command.name().ends_with("Select") {
+            // What was selected by words or lines grows from its start now.
+            let gone = self.cursors.iter().map(|cursor| {
+                let anchor = cursor.selection().anchor;
+                Cursor::new(Selection::new(anchor, to(&self.text, cursor.caret)))
+            });
+            let gone = gone.collect();
+            self.move_cursors(gone);
+        } else {
+            self.go(false, to);
+        }
+    }
+
+    /// Moves by a character or, when something is selected, to that side of it.
+    fn go_sideways(&mut self, right: bool) {
+        let gone = self.cursors.iter().map(|cursor| {
+            let selection = cursor.selection();
+            let to = match right {
+                _ if selection.is_empty() && right => motion::right(&self.text, cursor.caret),
+                _ if selection.is_empty() => motion::left(&self.text, cursor.caret),
+                true => selection.end(),
+                false => selection.start(),
+            };
+            cursor.moved(false, to, 0)
+        });
+        let gone = gone.collect();
+        self.move_cursors(gone);
+    }
+
+    fn go_vertically(&mut self, selecting: bool, lines: isize) {
+        let (text, tab) = (&self.text, self.tabs.width);
+        let gone = self
+            .cursors
+            .iter()
+            .map(|c| motion::up_or_down(text, tab, c, selecting, lines))
+            .collect();
+        self.move_cursors(gone);
+    }
+
+    /// Adds a copy of each cursor, as many lines down.
+    fn copy_cursors(&mut self, lines: isize) {
+        let copied = |c: &Cursor| [c.clone(), motion::copied(&self.text, self.tabs.width, c, lines)];
+        let all = self.cursors.iter().flat_map(copied).collect();
+        self.move_cursors(all);
+    }
+
+    fn put_cursors_at_ends(&mut self) {
+        let mut ends = Vec::new();
+        for selection in self.selections().into_iter().filter(|s| !s.is_empty()) {
+            let end = selection.end();
+            ends.extend((selection.start().line..end.line).map(|line| self.text.end_of(line)));
+            if end.at > 0 {
+                ends.push(end);
+            }
+        }
+        if !ends.is_empty() {
+            self.move_cursors(ends.into_iter().map(|end| Cursor::new(Selection::at(end))).collect());
+        }
+    }
+
+    /// Has the main cursor's columns on every line from its own to the first or last.
+    fn add_cursors_to_edge(&mut self, down: bool) {
+        let selection = self.cursors[0].selection();
+        let start = selection.start();
+        let (from, to) = (self.text.units(start), self.text.units(selection.end()));
+        let on = |line| {
+            Cursor::new(Selection::new(
+                self.text.at_units(line, from),
+                self.text.at_units(line, to),
+            ))
+        };
+        let all = if down {
+            (start.line..self.text.line_count()).map(on).collect()
+        } else {
+            (0..=start.line).rev().map(on).collect()
+        };
+        self.move_cursors(all);
+    }
+
+    /// Changes the box that's selected, given the widest of its lines.
+    fn grow_columns(&mut self, grow: impl FnOnce(&mut Columns, usize)) {
+        let (text, tab) = (&self.text, self.tabs.width);
+        let mut columns = self.columns.unwrap_or_else(|| Columns::of(text, tab, &self.cursors[0]));
+        let widest = columns.widest(text, tab);
+        grow(&mut columns, widest);
+        self.select_columns(columns);
+    }
+
+    fn grow_columns_by_lines(&mut self, lines: isize) {
+        let last = self.text.line_count() - 1;
+        self.grow_columns(|columns, _| columns.line = columns.line.saturating_add_signed(lines).min(last));
+    }
+
+    fn select_columns(&mut self, columns: Columns) {
+        self.move_cursors(columns.cursors(&self.text, self.tabs.width));
+        self.columns = Some(columns);
+    }
+
+    /// Does what a pointer does that's pressed or dragged.
+    pub fn press(&mut self, press: Press) {
+        let place = self.text.nearest(press.place);
+        if press.columns {
+            let from = match self.columns {
+                _ if !press.grows => Columns {
+                    from_line: place.line,
+                    from: press.column,
+                    line: 0,
+                    to: 0,
+                },
+                Some(columns) => columns,
+                None => Columns::of(&self.text, self.tabs.width, &self.cursors[0]),
+            };
+            return self.select_columns(Columns {
+                line: place.line,
+                to: press.column,
+                ..from
+            });
+        }
+        if !press.adds {
+            return self.move_cursors(vec![self.pressed(&self.cursors[0], press.grows, press.by, place)]);
+        }
+        let mut cursors = self.cursors.clone();
+        let last = &mut cursors[self.last];
+        if press.grows || press.by == SelectBy::Word {
+            // The second click of a double one comes after the first, which has made the cursor.
+            let grows = if press.by == SelectBy::Word {
+                !last.selection().is_empty()
+            } else {
+                true
+            };
+            *last = self.pressed(last, grows, press.by, place);
+        } else {
+            let new = self.pressed(last, false, press.by, place);
+            let at = new.caret;
+            let under = cursors
+                .iter()
+                .position(|c| c.selection().start() <= at && at <= c.selection().end());
+            match under {
+                // Pressing a cursor once more takes it away.
+                Some(under) if cursors.len() > 1 => _ = cursors.remove(under),
+                _ => cursors.push(new),
+            }
+        }
+        self.move_cursors(cursors);
+    }
+
+    fn pressed(&self, cursor: &Cursor, grows: bool, by: SelectBy, place: Place) -> Cursor {
+        // A drag goes on by what it began with.
+        let by = if grows && by == SelectBy::Character {
+            cursor.unit
+        } else {
+            by
+        };
+        match by {
+            SelectBy::Character => cursor.moved(grows, place, 0),
+            SelectBy::Word => words::select(&self.text, cursor, grows, place),
+            SelectBy::Line => motion::whole_line(&self.text, cursor, grows, place),
+        }
+    }
+}

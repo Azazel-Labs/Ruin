@@ -1,5 +1,6 @@
 //! TextMate grammars, which say how a language is colored: read from VS Code's files as they are.
 
+mod kind;
 mod line;
 mod rule;
 mod scopes;
@@ -14,6 +15,8 @@ pub use line::{State, Token};
 pub use scopes::Scopes;
 
 use super::json::Json;
+pub(super) use kind::{Kind, Piece};
+use kind::{Kinds, Known};
 use line::Lines;
 
 /// Grammars by the scope each is for, and which of them go into others.
@@ -22,6 +25,8 @@ pub(super) struct Grammars {
     files: HashMap<String, Json>,
     /// For a scope, the grammars whose rules are looked for in it too.
     into: HashMap<String, Vec<String>>,
+    /// What extensions say about the scopes of each.
+    kinds: HashMap<String, Arc<Kinds>>,
 }
 
 impl Grammars {
@@ -38,6 +43,11 @@ impl Grammars {
         self.into.entry(into.to_owned()).or_default().push(scope.to_owned());
     }
 
+    /// Takes what an extension says about the grammar `scope`, beside where its file is.
+    pub(super) fn describe(&mut self, scope: &str, json: &Json) {
+        self.kinds.insert(scope.to_owned(), Arc::new(Kinds::read(json)));
+    }
+
     /// Colors text by the grammar for `scope`.
     pub(super) fn highlighter(&self, scope: &str) -> Option<Highlighter> {
         let ends = scope.match_indices('.').map(|(at, _)| at).chain([scope.len()]);
@@ -49,6 +59,8 @@ impl Grammars {
         let grammar = rule::build(&self.files, scope, &injected)?;
         Some(Highlighter {
             lines: Lines::new(Arc::new(grammar)),
+            kinds: self.kinds.get(scope).cloned().unwrap_or_default(),
+            known: Known::default(),
         })
     }
 }
@@ -58,6 +70,8 @@ impl Grammars {
 /// Make one for each document, or for each thread that colors one: it remembers what it has looked for.
 pub struct Highlighter {
     lines: Lines,
+    kinds: Arc<Kinds>,
+    known: Known,
 }
 
 impl Highlighter {
@@ -75,6 +89,11 @@ impl Highlighter {
     /// What the grammar has that Ruin can't read, a sentence each. The rest of it works without.
     pub fn problems(&self) -> Vec<String> {
         self.lines.grammar.problems()
+    }
+
+    /// What a piece is to those who match brackets and quotes.
+    pub(super) fn piece(&mut self, of: Scopes) -> Piece {
+        self.known.piece(of, &self.lines.scopes, &self.kinds)
     }
 
     /// The scopes around a piece's most exact one, and that one's name.

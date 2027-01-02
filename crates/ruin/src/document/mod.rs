@@ -117,7 +117,7 @@ mod bars;
 mod capture;
 pub(crate) use capture::{Assembly, RecordedFrame, read_record, write_record};
 pub use capture::{CapturedDeclaration, CapturedDetail, CapturedElement, NO_ELEMENT, PageCapture};
-mod characters;
+pub(crate) mod characters;
 mod classes;
 mod clock;
 mod code_made;

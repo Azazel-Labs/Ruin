@@ -3993,6 +3993,17 @@ cargo run -p ruin-conform --release -- --code ../vscode           # how many are
 cargo run -p ruin-conform --release -- --code ../vscode --fails   # the first difference in each that isn't
 ```
 
+What the editor's commands do is compared with the editor in VS Code itself, Monaco. `record.mjs` opens it in Chrome,
+presses keys at random (typing, moving, deleting, pasting, comments, several cursors, undo) and writes down the text and the
+cursors after each. [`conform/code/monaco/keys.json`](../conform/code/monaco/keys.json) is 80 such recordings, which a test
+of `ruin`'s presses in Ruin's editor; this makes more, from the `monaco-editor` package on npm, unpacked. The test says
+where Ruin differs on purpose: mostly where VS Code leaves one cursor behind as another changes the text above it.
+
+```sh
+node conform/code/monaco/record.mjs ../monaco-editor target/keys.json --seed 7 --cases 400
+RUIN_MONACO=$PWD/target/keys.json cargo test -p ruin --features code-editor --test code_monaco
+```
+
 **Lottie.** [`conform/lottie/`](../conform/lottie) holds small Lottie files written for the suite, each about one
 feature ([`cases.txt`](../conform/lottie/cases.txt) lists them with the frames compared and what they cover).
 [ThorVG 1.1.4](https://github.com/thorvg/thorvg/releases/tag/v1.1.4) drew each at those frames, at twice its size,

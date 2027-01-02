@@ -45,6 +45,7 @@ comes from elsewhere, under its own terms.
 | Three of its emoji | `examples/film/emoji.ttf` | [SIL Open Font License](examples/film/emoji-LICENSE.txt) |
 | Ahem, a test font | `conform/fonts/Ahem.ttf` | [Public domain](conform/fonts/COPYING) |
 | Taffy's box layout, which Ruin's began as | `crates/ruin-layout/src/flow` | [MIT](crates/ruin-layout/src/flow/LICENSE) |
+| The code editor's commands, which do what VS Code's do | `crates/ruin/src/code/editor` | [MIT](crates/ruin/src/code/editor/LICENSE) |
 | Taffy's layout test pages | `conform/taffy` | [MIT](conform/taffy/LICENSE) |
 | Unicode CLDR's quotation marks | `scripts/data`, `crates/ruin-css/src/style/quotes` | [Unicode License V3](crates/ruin-css/src/style/quotes/UNICODE-LICENSE.txt) |
 | W3C's predefined counter styles | `crates/ruin-css/src/style/counters/named/predefined` | [W3C](crates/ruin-css/src/style/counters/named/predefined/LICENSE-counter-styles) |

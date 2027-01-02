@@ -311,6 +311,11 @@ path = "tests/fx/parity.rs"
 required-features = ["wgpu"]
 
 [[test]]
+name = "code_monaco"
+path = "tests/code/monaco.rs"
+required-features = ["code-editor"]
+
+[[test]]
 name = "document_threads"
 path = "tests/document/threads.rs"
 

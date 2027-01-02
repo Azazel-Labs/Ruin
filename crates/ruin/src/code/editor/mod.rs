@@ -1,0 +1,277 @@
+//! The code editor without its looks: a text with cursors in it, and what keys do to it, as in VS Code.
+//!
+//! What it does follows VS Code's own editor closely, whose license is in this folder's LICENSE.
+
+mod brackets;
+mod colors;
+mod command;
+mod comments;
+mod cursor;
+mod delete;
+mod indent;
+mod lines;
+mod matches;
+mod motion;
+mod operation;
+mod paste;
+mod rules;
+mod text;
+mod typing;
+mod words;
+
+use std::sync::Arc;
+
+use ruin_css::{Change, SetError};
+
+use super::{Extensions, Highlighter, Token};
+use crate::history::History;
+use colors::Colors;
+pub use command::{Command, Press};
+use cursor::Cursor;
+pub use cursor::SelectBy;
+use matches::Finding;
+use motion::Columns;
+pub use motion::Tabs;
+use operation::{Closed, Doing, Step};
+pub use paste::Copied;
+pub(super) use rules::Rules;
+pub use text::{Edit, LineEnd, Place, Selection, Text};
+
+/// How many steps can be undone.
+const STEPS: usize = 1000;
+
+/// A text being edited: its cursors, its language, and what can be undone.
+///
+/// It draws nothing and knows no keys. Give it what's typed with [`type_text`](Self::type_text), and what other keys do
+/// with [`run`](Self::run).
+///
+/// ```
+/// use ruin::code::{Editor, Extensions, Place, Selection};
+///
+/// let mut extensions = Extensions::new();
+/// extensions.add_grammar("c", r#"{"scopeName": "source.c", "patterns": []}"#)?;
+/// extensions.add_rules("c", r#"{"brackets": [["{", "}"]], "autoClosingPairs": [["{", "}"]]}"#)?;
+/// let mut editor = Editor::new("if (ready) ");
+/// editor.set_language(&extensions, "c");
+/// editor.set_selections([Selection::at(Place::new(0, 11))]);
+/// editor.type_text("{\ngo();");
+/// assert_eq!(editor.text().to_string(), "if (ready) {\n    go();\n}");
+/// # Ok::<(), String>(())
+/// ```
+pub struct Editor {
+    text: Text,
+    /// The first is the main one. There's always one.
+    cursors: Vec<Cursor>,
+    /// The one added last.
+    last: usize,
+    history: History<Step>,
+    language: Option<String>,
+    rules: Arc<Rules>,
+    colors: Colors,
+    tabs: Tabs,
+    /// How many lines a page is.
+    page: usize,
+    closed: Vec<Closed>,
+    /// What was done last.
+    doing: Doing,
+    /// What's done next is undone by itself.
+    apart: bool,
+    /// The box that's being selected.
+    columns: Option<Columns>,
+    /// The text whose other places are being selected.
+    finding: Option<Finding>,
+    /// Lines that have only the indentation that the last edit put there.
+    blank: Vec<usize>,
+    version: u64,
+}
+
+impl Default for Editor {
+    fn default() -> Editor {
+        Editor::new("")
+    }
+}
+
+impl Editor {
+    /// An editor with a text in it, and its cursor at the start.
+    pub fn new(text: &str) -> Editor {
+        let text = Text::new(text);
+        let mut colors = Colors::default();
+        colors.set_language(None, Arc::default(), text.line_count());
+        Editor {
+            text,
+            cursors: vec![Cursor::new(Selection::default())],
+            last: 0,
+            history: History::new(STEPS),
+            language: None,
+            rules: Arc::default(),
+            colors,
+            tabs: Tabs::default(),
+            page: 20,
+            closed: Vec::new(),
+            doing: Doing::Other,
+            apart: false,
+            columns: None,
+            finding: None,
+            blank: Vec::new(),
+            version: 0,
+        }
+    }
+
+    pub fn text(&self) -> &Text {
+        &self.text
+    }
+
+    /// Has another text in it, as a newly opened file: nothing of the old one can be undone.
+    pub fn set_text(&mut self, text: &str) -> Change {
+        let text = Text::new(text);
+        if self.text == text {
+            return Change::Unchanged;
+        }
+        let lines = text.line_count();
+        self.colors.start_over(lines);
+        self.text = text;
+        self.cursors = vec![Cursor::new(Selection::default())];
+        self.last = 0;
+        self.history.clear();
+        self.closed.clear();
+        self.doing = Doing::Other;
+        self.columns = None;
+        self.blank.clear();
+        self.version += 1;
+        Change::Changed
+    }
+
+    /// Goes up with every change to the text.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// What each cursor has selected, the main one first.
+    pub fn selections(&self) -> Vec<Selection> {
+        self.cursors.iter().map(Cursor::selection).collect()
+    }
+
+    /// Has these cursors, of which the first is the main one. Those that meet become one.
+    pub fn set_selections(&mut self, selections: impl IntoIterator<Item = Selection>) -> Change {
+        let before = self.selections();
+        let near = |place| self.text.nearest(place);
+        let cursors: Vec<Cursor> = selections
+            .into_iter()
+            .map(|s| Cursor::new(Selection::new(near(s.anchor), near(s.caret))))
+            .collect();
+        if cursors.is_empty() {
+            return Change::Failed(SetError::Invalid);
+        }
+        self.move_cursors(cursors);
+        Change::when(self.selections() != before)
+    }
+
+    /// Puts the cursors somewhere because someone did: what's done next is undone by itself.
+    fn move_cursors(&mut self, cursors: Vec<Cursor>) {
+        self.stop();
+        let before = self.selections();
+        self.put_cursors(cursors);
+        if self.selections() != before {
+            self.finding = None;
+        }
+        self.check_closed();
+    }
+
+    /// How wide tabs are and what indents.
+    pub fn tabs(&self) -> Tabs {
+        self.tabs
+    }
+
+    pub fn set_tabs(&mut self, tabs: Tabs) -> Change {
+        if tabs.width == 0 || tabs.indent == 0 {
+            return Change::Failed(SetError::Invalid);
+        }
+        Change::set(&mut self.tabs, tabs)
+    }
+
+    /// How many lines Page Up and Page Down go.
+    pub fn page(&self) -> usize {
+        self.page
+    }
+
+    pub fn set_page(&mut self, lines: usize) -> Change {
+        Change::set(&mut self.page, lines.max(1))
+    }
+
+    /// The language's id, when it has one.
+    pub fn language(&self) -> Option<&str> {
+        self.language.as_deref()
+    }
+
+    /// Goes by a language's files, by its id, such as `rust`. An empty one is plain text. It fails when there are none for it.
+    pub fn set_language(&mut self, extensions: &Extensions, id: &str) -> Change {
+        if self.language.as_deref().unwrap_or("") == id {
+            return Change::Unchanged;
+        }
+        let (rules, highlighter) = (extensions.rules(id), extensions.highlighter(id));
+        if !id.is_empty() && rules.is_none() && highlighter.is_none() {
+            return Change::Failed(SetError::Invalid);
+        }
+        self.language = (!id.is_empty()).then(|| id.to_owned());
+        self.rules = rules.unwrap_or_default();
+        self.colors
+            .set_language(highlighter, self.rules.clone(), self.text.line_count());
+        self.closed.clear();
+        Change::Changed
+    }
+
+    /// Colors the lines before `end` that aren't yet, `most` of them at once, and says whether they're all colored now.
+    pub fn color(&mut self, end: usize, most: usize) -> bool {
+        self.colors.color(&self.text, end, most)
+    }
+
+    /// A line's pieces as [`color`](Self::color) last found them, or none when it hasn't come to it.
+    pub fn tokens(&self, line: usize) -> &[Token] {
+        self.colors.tokens(line)
+    }
+
+    /// What the tokens' scopes are, for a [`Theme`](super::Theme) to give their looks.
+    pub fn highlighter(&self) -> Option<&Highlighter> {
+        self.colors.highlighter()
+    }
+
+    /// Changes the text from outside, such as by a formatter: the cursors stay with the text that's around them. The edits
+    /// are made at once, so each range is one of the text before. It fails when they're over each other.
+    pub fn edit(&mut self, edits: impl IntoIterator<Item = Edit>) -> Change {
+        let near = |place| self.text.nearest(place);
+        let mut edits: Vec<Edit> = edits
+            .into_iter()
+            .map(|e| Edit::new(near(e.range.start)..near(e.range.end), e.text))
+            .collect();
+        edits.sort_by_key(|edit| (edit.range.start, edit.range.end));
+        let wrong = edits.iter().any(|edit| edit.range.start > edit.range.end)
+            || edits.windows(2).any(|pair| pair[0].range.end > pair[1].range.start);
+        if wrong {
+            return Change::Failed(SetError::Invalid);
+        }
+        self.stop();
+        let done = self.replace_all(edits, None);
+        self.stop();
+        self.check_closed();
+        Change::when(done)
+    }
+
+    /// Notes that the text is saved as it is, and says whether it wasn't.
+    pub fn mark_saved(&mut self) -> bool {
+        self.stop();
+        self.history.mark_saved()
+    }
+
+    /// Whether the text is as it was last saved, or as it began.
+    pub fn is_saved(&self) -> bool {
+        self.history.is_saved()
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.history.can_undo()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.history.can_redo()
+    }
+}
