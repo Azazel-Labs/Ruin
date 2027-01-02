@@ -1290,6 +1290,13 @@ With no features it compiles no GPU or windowing code, for an engine that draws 
 the display list (a short list of drawing commands, patched in place, with the ranges each change touched), or each
 frame's `FrameDelta` on its render thread.
 
+Try the [asset library](../crates/ruin/examples/widgets/asset_library.rs) with
+`cargo run -p ruin --example asset_library --features widgets,window-software`. Edit a name, reverse the order,
+then choose **Find selection**. Shift-click a second row and choose **Tag selection**. **Apply edits** commits
+all drafts as one undo step. While typing, Ctrl+Z (Command+Z on a Mac) undoes just the text edit. **Undo**
+in the toolbar reverses the whole committed batch. The example keeps names in memory for this session and
+loads the usage column in chunks on a worker.
+
 For a long list backed by a database, `ruin::pages::Pages::new(row_count, 64)` keeps 64 rows per page.
 Pass the visible range and any extra rows to prefetch to `request` each time the window moves. Have a worker
 read each returned request's `range()` and return the request with its result. Call `finish` on the UI thread,

@@ -253,6 +253,12 @@ required-features = ["cli"]
 doc = false
 
 [[example]]
+name = "asset_library"
+path = "examples/widgets/asset_library.rs"
+required-features = ["window-software", "widgets"]
+test = true
+
+[[example]]
 name = "hello_html"
 path = "examples/hello/html.rs"
 required-features = ["window", "derive"]
