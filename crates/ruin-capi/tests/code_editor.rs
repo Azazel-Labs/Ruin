@@ -6,7 +6,7 @@
 use std::ffi::c_void;
 use std::ptr;
 
-use ruin_capi::{code_editor::*, document::*, ffi::*, immediate::*, input::*, strings::*};
+use ruin_capi::{code_editor::*, code_suggestions::*, document::*, ffi::*, immediate::*, input::*, strings::*};
 
 fn text(s: RuinStr) -> String {
     if s.ptr.is_null() {
@@ -42,6 +42,7 @@ unsafe extern "C" fn read(path: RuinStr, out: *mut RuinString, data: *mut c_void
 struct State {
     source: *mut RuinString,
     read_only: bool,
+    suggesting: *const RuinCodeSuggesting,
     response: RuinUiResponse,
 }
 
@@ -53,6 +54,7 @@ unsafe extern "C" fn build(ui: *mut RuinUi, data: *mut c_void) {
             language: RuinStr::of("tiny"),
             theme: RuinStr::of("Loud"),
             read_only: state.read_only,
+            suggesting: state.suggesting,
         };
         state.response = ruin_ui_code_editor(ui, RuinStr::of("Source"), state.source, options);
     }
@@ -94,6 +96,7 @@ fn an_editor_has_the_extensions_languages_and_the_hosts_text() {
         let mut state = State {
             source: ruin_string_new(RuinStr::of("let a")),
             read_only: false,
+            suggesting: ptr::null(),
             response: RuinUiResponse::default(),
         };
         let data: *mut c_void = (&raw mut state).cast();
@@ -168,5 +171,139 @@ fn a_missing_file_and_a_null_are_said() {
         );
         ruin_code_extensions_free(extensions);
         ruin_code_extensions_free(ptr::null_mut());
+    }
+}
+
+/// Everything zero, as C's `{0}` is.
+fn named(label: &str) -> RuinSuggestion {
+    let none = RuinStr::of("");
+    RuinSuggestion {
+        label: RuinStr::of(label),
+        label_detail: none,
+        description: none,
+        kind: 0,
+        flags: 0,
+        detail: none,
+        documentation: none,
+        text: none,
+        sort: none,
+        filter: none,
+        range: ptr::null(),
+        wide_range: ptr::null(),
+        commit_characters: none,
+        edits: ptr::null(),
+        edit_count: 0,
+        command: none,
+    }
+}
+
+#[test]
+fn the_host_suggests_what_it_knows() {
+    // SAFETY: every handle lives until the frees below, and what the host gives until each call returns.
+    unsafe {
+        let doc = ruin_document_from_html(RuinStr::of(
+            "<body><code-editor id=code></code-editor><p id=p></p></body>",
+        ));
+        let node = ruin_document_element(doc, RuinStr::of("code"));
+        let mut wanted = std::mem::zeroed::<RuinSuggestionsWanted>();
+        let suggesting = RuinCodeSuggesting {
+            flags: RUIN_SUGGEST_APP | RUIN_SUGGEST_NO_WORDS,
+            characters: RuinStr::of("."),
+        };
+        assert_eq!(
+            ruin_document_set_code_suggesting(doc, node, &raw const suggesting),
+            RUIN_CHANGED
+        );
+        assert_eq!(
+            ruin_document_set_code_suggesting(doc, node, &raw const suggesting),
+            RUIN_UNCHANGED
+        );
+        assert_ne!(ruin_document_update(doc, 400, 300, 1.0), RUIN_DAMAGE_ERROR);
+        assert!(!ruin_document_take_suggestions_wanted(doc, &raw mut wanted));
+        ruin_document_pointer_down(doc, 200.0, 100.0, 0);
+        ruin_document_pointer_up(doc, 200.0, 100.0, 0);
+        ruin_document_text(doc, RuinStr::of("list"));
+        ruin_document_text(doc, RuinStr::of("."));
+        assert!(ruin_document_take_suggestions_wanted(doc, &raw mut wanted));
+        assert_eq!((wanted.editor, wanted.line, wanted.column), (node, 0, 5));
+        assert_eq!(
+            (wanted.reason, wanted.character),
+            (RUIN_SUGGEST_REASON_CHARACTER, u32::from('.'))
+        );
+        // It's asked once.
+        let id = wanted.id;
+        assert!(!ruin_document_take_suggestions_wanted(doc, &raw mut wanted));
+
+        let top = RuinCodeRange {
+            line: 0,
+            column: 0,
+            end_line: 0,
+            end_column: 0,
+        };
+        let edit = RuinCodeEdit {
+            range: top,
+            text: RuinStr::of("use all;\n"),
+        };
+        let word = RuinCodeRange {
+            line: 0,
+            column: 5,
+            end_line: 0,
+            end_column: 5,
+        };
+        let all = [
+            RuinSuggestion {
+                kind: RUIN_SUGGESTION_METHOD,
+                ..named("len")
+            },
+            RuinSuggestion {
+                kind: RUIN_SUGGESTION_METHOD,
+                flags: RUIN_SUGGESTION_IS_SNIPPET | RUIN_SUGGESTION_PRESELECT,
+                text: RuinStr::of("push(${1:value})$0"),
+                detail: RuinStr::of("fn push(value)"),
+                range: &raw const word,
+                edits: &raw const edit,
+                edit_count: 1,
+                ..named("push")
+            },
+        ];
+        let suggest = |id, all: &[RuinSuggestion]| ruin_document_suggest(doc, node, id, all.as_ptr(), all.len(), false);
+        assert_eq!(suggest(id + 1, &all), RUIN_UNCHANGED, "nobody asks that");
+        for wrong in [
+            RuinSuggestion { kind: 25, ..all[0] },
+            RuinSuggestion { flags: 16, ..all[0] },
+            RuinSuggestion {
+                command: RuinStr::of("nothing.ruin.has"),
+                ..all[0]
+            },
+            RuinSuggestion {
+                edits: ptr::null(),
+                ..all[1]
+            },
+        ] {
+            assert_eq!(suggest(id, &[wrong]), RUIN_CHANGE_FAILED);
+        }
+        assert_eq!(suggest(id, &all), RUIN_CHANGED);
+        assert_eq!(suggest(id, &all), RUIN_UNCHANGED, "it has its answer");
+        ruin_document_key(doc, RuinStr::of("Enter"), RuinStr::EMPTY, RUIN_PRESS_DOWN, 0);
+        assert_eq!(text(ruin_document_value(doc, node)), "use all;\nlist.push(value)");
+
+        // What isn't an editor, and settings that don't exist.
+        let p = ruin_document_element(doc, RuinStr::of("p"));
+        let wrong = RuinCodeSuggesting {
+            flags: 16,
+            ..suggesting
+        };
+        for (node, suggesting) in [
+            (p, &raw const suggesting),
+            (node, &raw const wrong),
+            (node, ptr::null()),
+        ] {
+            assert_eq!(
+                ruin_document_set_code_suggesting(doc, node, suggesting),
+                RUIN_CHANGE_FAILED
+            );
+        }
+        assert!(!ruin_document_take_suggestions_wanted(doc, ptr::null_mut()));
+        ruin_document_free(doc);
     }
 }

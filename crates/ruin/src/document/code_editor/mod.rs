@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::Change;
-use crate::code::{Editor, Extensions, Keymap, Place, Selection};
+use crate::code::{Editor, Extensions, Keymap, Place, Selection, SuggestionsWanted};
 
 mod finder;
 mod input;
@@ -64,6 +64,8 @@ struct View {
     /// Once it was open.
     find_box: Option<finder::FindBox>,
     list_box: Option<suggestions::ListBox>,
+    /// The last question that the app took, of what to suggest.
+    asked: u64,
 }
 
 /// How the main cursor comes into view.
@@ -110,6 +112,34 @@ impl Document {
         (self.code.list.iter_mut())
             .find(|v| v.node == node)
             .map(|v| &mut v.editor)
+    }
+
+    /// Takes what an app is asked to suggest and which code editor asks, each question once. Editors ask when
+    /// [`Suggesting::app`](crate::code::Suggesting::app) says that the app suggests, as someone types or asks for it. Answer
+    /// with [`Editor::suggest`], now or later: an answer to a question that's no longer asked does nothing.
+    ///
+    /// ```
+    /// # use ruin::code::{Suggesting, Suggestion, SuggestionKind};
+    /// # let mut doc = ruin::Document::from_html("page", "<code-editor id=code></code-editor>");
+    /// # let node = doc.element_by_id("code").unwrap();
+    /// # let editor = doc.code_editor_mut(node).unwrap();
+    /// # editor.set_suggesting(Suggesting { app: true, ..Suggesting::default() });
+    /// # editor.type_text("p");
+    /// // In each frame, for all of the page's editors, however they were made:
+    /// while let Some((editor, wanted)) = doc.take_suggestions_wanted() {
+    ///     let editor = doc.code_editor_mut(editor).unwrap();
+    ///     // `editor.text()` and `wanted.place` say what fits there.
+    ///     let all = ["pop", "push"].map(|name| Suggestion::new(name, SuggestionKind::Method));
+    ///     editor.suggest(wanted.id, all, false);
+    /// }
+    /// # assert_eq!(doc.code_editor(node).unwrap().suggestion_count(), 2);
+    /// ```
+    pub fn take_suggestions_wanted(&mut self) -> Option<(NodeId, SuggestionsWanted)> {
+        self.code.list.iter_mut().find_map(|view| {
+            let wanted = view.editor.suggestions_wanted().filter(|w| w.id != view.asked)?;
+            view.asked = wanted.id;
+            Some((view.node, wanted))
+        })
     }
 
     /// Gives code editor `node` another text: a new file, or what a user has put in the place of it all, which they can undo.
@@ -237,6 +267,7 @@ impl Document {
             doing: input::Doing::default(),
             find_box: None,
             list_box: None,
+            asked: 0,
         });
     }
 

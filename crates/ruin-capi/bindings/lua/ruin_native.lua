@@ -204,6 +204,11 @@ typedef struct RuinRequest RuinRequest;
 typedef uint32_t RuinNavigationKind;
 typedef struct RuinNavigation RuinNavigation;
 typedef struct RuinResponder RuinResponder;
+typedef struct RuinCodeSuggesting RuinCodeSuggesting;
+typedef struct RuinSuggestionsWanted RuinSuggestionsWanted;
+typedef struct RuinCodeRange RuinCodeRange;
+typedef struct RuinCodeEdit RuinCodeEdit;
+typedef struct RuinSuggestion RuinSuggestion;
 typedef struct RuinCodeExtensions RuinCodeExtensions;
 typedef struct RuinCodeOptions RuinCodeOptions;
 
@@ -2128,11 +2133,57 @@ RuinStr ruin_browser_diagnostics(RuinBrowser *browser);
 RuinStatus ruin_browser_add_font(RuinBrowser *browser, RuinStr family, const uint8_t *data, size_t data_len, uint16_t weight, uint16_t max_weight, RuinFontStyle style);
 
 // Only in a library built with the feature `code-editor`:
+struct RuinCodeSuggesting {
+    uint32_t flags;
+    RuinStr characters;
+};
+struct RuinSuggestionsWanted {
+    RuinNode editor;
+    uint64_t id;
+    size_t line;
+    size_t column;
+    uint32_t reason;
+    uint32_t character;
+};
+struct RuinCodeRange {
+    size_t line;
+    size_t column;
+    size_t end_line;
+    size_t end_column;
+};
+struct RuinCodeEdit {
+    RuinCodeRange range;
+    RuinStr text;
+};
+struct RuinSuggestion {
+    RuinStr label;
+    RuinStr label_detail;
+    RuinStr description;
+    uint32_t kind;
+    uint32_t flags;
+    RuinStr detail;
+    RuinStr documentation;
+    RuinStr text;
+    RuinStr sort;
+    RuinStr filter;
+    const RuinCodeRange *range;
+    const RuinCodeRange *wide_range;
+    RuinStr commit_characters;
+    const RuinCodeEdit *edits;
+    size_t edit_count;
+    RuinStr command;
+};
+RuinChange ruin_document_set_code_suggesting(RuinDocument *doc, RuinNode node, const RuinCodeSuggesting *suggesting);
+bool ruin_document_take_suggestions_wanted(RuinDocument *doc, RuinSuggestionsWanted *out);
+RuinChange ruin_document_suggest(RuinDocument *doc, RuinNode node, uint64_t id, const RuinSuggestion *all, size_t count, bool incomplete);
+
+// Only in a library built with the feature `code-editor`:
 typedef bool (*RuinCodeRead)(RuinStr path, RuinString *text, void *data);
 struct RuinCodeOptions {
     RuinStr language;
     RuinStr theme;
     bool read_only;
+    const RuinCodeSuggesting *suggesting;
 };
 RuinCodeExtensions *ruin_code_extensions_new(void);
 void ruin_code_extensions_free(RuinCodeExtensions *extensions);
@@ -2856,6 +2907,43 @@ local K = {
     RUIN_NAVIGATION_SCROLLED = 2,
     RUIN_NAVIGATION_EXTERNAL = 3,
     RUIN_NAVIGATION_FAILED = 4,
+    RUIN_SUGGEST_WHEN_ASKED = 1,
+    RUIN_SUGGEST_NO_WORDS = 2,
+    RUIN_SUGGEST_NO_SNIPPETS = 4,
+    RUIN_SUGGEST_APP = 8,
+    RUIN_SUGGEST_REASON_TYPING = 0,
+    RUIN_SUGGEST_REASON_CHARACTER = 1,
+    RUIN_SUGGEST_REASON_COMMAND = 2,
+    RUIN_SUGGEST_REASON_INCOMPLETE = 3,
+    RUIN_SUGGESTION_PROPERTY = 0,
+    RUIN_SUGGESTION_METHOD = 1,
+    RUIN_SUGGESTION_FUNCTION = 2,
+    RUIN_SUGGESTION_CONSTRUCTOR = 3,
+    RUIN_SUGGESTION_FIELD = 4,
+    RUIN_SUGGESTION_VARIABLE = 5,
+    RUIN_SUGGESTION_CLASS = 6,
+    RUIN_SUGGESTION_STRUCT = 7,
+    RUIN_SUGGESTION_INTERFACE = 8,
+    RUIN_SUGGESTION_MODULE = 9,
+    RUIN_SUGGESTION_EVENT = 10,
+    RUIN_SUGGESTION_OPERATOR = 11,
+    RUIN_SUGGESTION_UNIT = 12,
+    RUIN_SUGGESTION_VALUE = 13,
+    RUIN_SUGGESTION_CONSTANT = 14,
+    RUIN_SUGGESTION_ENUM = 15,
+    RUIN_SUGGESTION_ENUM_MEMBER = 16,
+    RUIN_SUGGESTION_KEYWORD = 17,
+    RUIN_SUGGESTION_TEXT = 18,
+    RUIN_SUGGESTION_COLOR = 19,
+    RUIN_SUGGESTION_FILE = 20,
+    RUIN_SUGGESTION_REFERENCE = 21,
+    RUIN_SUGGESTION_FOLDER = 22,
+    RUIN_SUGGESTION_TYPE_PARAMETER = 23,
+    RUIN_SUGGESTION_SNIPPET = 24,
+    RUIN_SUGGESTION_IS_SNIPPET = 1,
+    RUIN_SUGGESTION_KEEPS_INDENTATION = 2,
+    RUIN_SUGGESTION_PRESELECT = 4,
+    RUIN_SUGGESTION_DEPRECATED = 8,
 
     -- Each struct's size where a pointer is 8 bytes, and where it's 4, for a test of the layouts.
     sizes = {
@@ -3003,7 +3091,12 @@ local K = {
         RuinComparison = { 56, 56 },
         RuinRequest = { 32, 24 },
         RuinNavigation = { 40, 20 },
-        RuinCodeOptions = { 40, 20 },
+        RuinCodeSuggesting = { 24, 12 },
+        RuinSuggestionsWanted = { 40, 32 },
+        RuinCodeRange = { 32, 16 },
+        RuinCodeEdit = { 48, 24 },
+        RuinSuggestion = { 200, 104 },
+        RuinCodeOptions = { 48, 24 },
     },
 }
 
@@ -3681,6 +3774,15 @@ function K.elements(C, h)
         local text = h.text(r, true)
         h.answered()
         return text
+    end
+
+    --- Says what a code editor suggests, and when: for one in markup, or one whose options leave it out. In C:
+    --- `ruin_document_set_code_suggesting`.
+    ---@param suggesting ffi.cdata*|table a `RuinCodeSuggesting`
+    ---@return boolean changed
+    function method:set_code_suggesting(suggesting)
+        local r = C.ruin_document_set_code_suggesting(h.raw(self), self.node, h.struct(suggesting, "suggesting", "RuinCodeSuggesting", false))
+        return h.changed(r)
     end
 
     --- Sets a host override for one element's effect input. It takes precedence over CSS and its transitions, without

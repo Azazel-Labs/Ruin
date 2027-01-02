@@ -830,6 +830,17 @@ public struct RuinElement: Hashable, CustomStringConvertible {
         return r
     }
 
+#if RUIN_FEATURE_CODE_EDITOR
+    /// Says what a code editor suggests, and when: for one in markup, or one whose options leave it out.
+    ///
+    /// In C: `ruin_document_set_code_suggesting`.
+    @discardableResult
+    public func setCodeSuggesting(_ suggesting: RuinCodeSuggesting) -> Bool {
+        ruin_clear_last_error()
+        return changed(Self.with(suggesting) { suggesting in ruin_document_set_code_suggesting(document, node, suggesting) })
+    }
+#endif
+
     /// Sets a host override for one element's effect input. It takes precedence over CSS and its transitions,
     /// without inheriting to children. Lengths are CSS pixels, colors are straight RGBA8 (red in the low byte).
     /// `kind` must match the registered parameter. An invalid input leaves the document untouched.

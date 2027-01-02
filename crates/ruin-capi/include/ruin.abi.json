@@ -11314,6 +11314,464 @@
    ]
   },
   {
+   "name": "code_suggestions",
+   "docs": "What a code editor suggests as someone types: the words in its text, its language's snippets, and what the host knows,\nsuch as a language server's answers.\n\nExperimental, as `code_editor` is, and declared with it.\n\nAn editor asks the host when its `RuinCodeSuggesting` has `RUIN_SUGGEST_APP`. The host takes the questions, and\nanswers each at once or later:\n\n```c\nRuinCodeSuggesting suggesting = {0};\nsuggesting.flags = RUIN_SUGGEST_APP;\nsuggesting.characters = RUIN_STR(\".\");\noptions.suggesting = &suggesting; // of ruin_ui_code_editor; or ruin_document_set_code_suggesting\n\n// After each frame's input, for all of the page's editors:\nRuinSuggestionsWanted wanted;\nwhile (ruin_document_take_suggestions_wanted(doc, &wanted)) {\n    RuinSuggestion all[2] = {0};\n    all[0].label = RUIN_STR(\"push\");\n    all[0].kind = RUIN_SUGGESTION_METHOD;\n    all[0].text = RUIN_STR(\"push(${1:value})$0\");\n    all[0].flags = RUIN_SUGGESTION_IS_SNIPPET;\n    all[1].label = RUIN_STR(\"len\");\n    all[1].kind = RUIN_SUGGESTION_METHOD;\n    ruin_document_suggest(doc, wanted.editor, wanted.id, all, 2, false);\n}\n```",
+   "feature": "code-editor",
+   "items": [
+    {
+     "kind": "constant",
+     "name": "RUIN_SUGGEST_WHEN_ASKED",
+     "type": "u32",
+     "value": 1,
+     "docs": "`RuinCodeSuggesting::flags`: suggestions don't come by themselves when a word is begun, but only when asked for:\nwith Ctrl+Space, or one of `RuinCodeSuggesting::characters`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SUGGEST_NO_WORDS",
+     "type": "u32",
+     "value": 2,
+     "docs": "`RuinCodeSuggesting::flags`: the words in the text aren't suggested. They are when the host has nothing."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SUGGEST_NO_SNIPPETS",
+     "type": "u32",
+     "value": 4,
+     "docs": "`RuinCodeSuggesting::flags`: the language's snippets aren't suggested."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SUGGEST_APP",
+     "type": "u32",
+     "value": 8,
+     "docs": "`RuinCodeSuggesting::flags`: the host suggests too. It's asked with `ruin_document_take_suggestions_wanted` and\nanswers with `ruin_document_suggest`."
+    },
+    {"kind": "constant", "name": "RUIN_SUGGEST_REASON_TYPING", "type": "u32", "value": 0, "docs": "A word was begun."},
+    {
+     "kind": "constant",
+     "name": "RUIN_SUGGEST_REASON_CHARACTER",
+     "type": "u32",
+     "value": 1,
+     "docs": "One of `RuinCodeSuggesting::characters` was typed."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SUGGEST_REASON_COMMAND",
+     "type": "u32",
+     "value": 2,
+     "docs": "Someone asked for them."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SUGGEST_REASON_INCOMPLETE",
+     "type": "u32",
+     "value": 3,
+     "docs": "More was typed, and what the host gave before wasn't all there is."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SUGGESTION_PROPERTY",
+     "type": "u32",
+     "value": 0,
+     "docs": "A property, and what a suggestion is that says nothing else."
+    },
+    {"kind": "constant", "name": "RUIN_SUGGESTION_METHOD", "type": "u32", "value": 1, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_FUNCTION", "type": "u32", "value": 2, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_CONSTRUCTOR", "type": "u32", "value": 3, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_FIELD", "type": "u32", "value": 4, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_VARIABLE", "type": "u32", "value": 5, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_CLASS", "type": "u32", "value": 6, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_STRUCT", "type": "u32", "value": 7, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_INTERFACE", "type": "u32", "value": 8, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_MODULE", "type": "u32", "value": 9, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_EVENT", "type": "u32", "value": 10, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_OPERATOR", "type": "u32", "value": 11, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_UNIT", "type": "u32", "value": 12, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_VALUE", "type": "u32", "value": 13, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_CONSTANT", "type": "u32", "value": 14, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_ENUM", "type": "u32", "value": 15, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_ENUM_MEMBER", "type": "u32", "value": 16, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_KEYWORD", "type": "u32", "value": 17, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_TEXT", "type": "u32", "value": 18, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_COLOR", "type": "u32", "value": 19, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_FILE", "type": "u32", "value": 20, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_REFERENCE", "type": "u32", "value": 21, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_FOLDER", "type": "u32", "value": 22, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_TYPE_PARAMETER", "type": "u32", "value": 23, "docs": ""},
+    {"kind": "constant", "name": "RUIN_SUGGESTION_SNIPPET", "type": "u32", "value": 24, "docs": ""},
+    {
+     "kind": "struct",
+     "name": "RuinCodeSuggesting",
+     "docs": "What a code editor suggests, and when. All zero is what an editor does by itself: words and snippets, as someone types.",
+     "size": {"64": 24, "32": 12},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {
+       "name": "flags",
+       "type": "u32",
+       "values": "RuinSuggestFlags",
+       "offset": {"64": 0, "32": 0},
+       "docs": "`RUIN_SUGGEST_*` flags."
+      },
+      {
+       "name": "characters",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 8, "32": 4},
+       "docs": "Typing one of these asks the host at once, such as `.` in most languages."
+      }
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinSuggestionsWanted",
+     "docs": "What the host is asked: what can go at a place in an editor's text, which\n`ruin_document_value` has.",
+     "size": {"64": 40, "32": 32},
+     "align": {"64": 8, "32": 8},
+     "fields": [
+      {
+       "name": "editor",
+       "type": "RuinNode",
+       "offset": {"64": 0, "32": 0},
+       "docs": "The `code-editor` element that asks."
+      },
+      {
+       "name": "id",
+       "type": "u64",
+       "offset": {"64": 8, "32": 8},
+       "docs": "Which question of that editor's it is, for the answer."
+      },
+      {
+       "name": "line",
+       "type": "usize",
+       "offset": {"64": 16, "32": 16},
+       "docs": "The line that the cursor is in, from 0."
+      },
+      {
+       "name": "column",
+       "type": "usize",
+       "offset": {"64": 24, "32": 20},
+       "docs": "How many bytes of the line are before the cursor."
+      },
+      {
+       "name": "reason",
+       "type": "u32",
+       "values": "RuinSuggestReason",
+       "offset": {"64": 32, "32": 24},
+       "docs": "Why it's asked: `RUIN_SUGGEST_REASON_*`."
+      },
+      {
+       "name": "character",
+       "type": "u32",
+       "offset": {"64": 36, "32": 28},
+       "docs": "The character that was typed, as its Unicode number, with `RUIN_SUGGEST_REASON_CHARACTER`; else 0."
+      }
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinCodeRange",
+     "docs": "Part of an editor's text: from one place to another, each a line, from 0, and how many bytes of it are before the place.",
+     "size": {"64": 32, "32": 16},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {"name": "line", "type": "usize", "offset": {"64": 0, "32": 0}},
+      {"name": "column", "type": "usize", "offset": {"64": 8, "32": 4}},
+      {"name": "end_line", "type": "usize", "offset": {"64": 16, "32": 8}},
+      {"name": "end_column", "type": "usize", "offset": {"64": 24, "32": 12}}
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinCodeEdit",
+     "docs": "Text put in the place of other text.",
+     "size": {"64": 48, "32": 24},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {"name": "range", "type": "RuinCodeRange", "offset": {"64": 0, "32": 0}},
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty", "offset": {"64": 32, "32": 16}}
+     ]
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SUGGESTION_IS_SNIPPET",
+     "type": "u32",
+     "value": 1,
+     "docs": "`RuinSuggestion::flags`: its text is a snippet, as in VS Code's files: `$1` is a place to go to with Tab."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SUGGESTION_KEEPS_INDENTATION",
+     "type": "u32",
+     "value": 2,
+     "docs": "`RuinSuggestion::flags`: its text's lines are put in as they are, and not indented as the line they're put in."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SUGGESTION_PRESELECT",
+     "type": "u32",
+     "value": 4,
+     "docs": "`RuinSuggestion::flags`: it's the one that's chosen first of those that fit best."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SUGGESTION_DEPRECATED",
+     "type": "u32",
+     "value": 8,
+     "docs": "`RuinSuggestion::flags`: it's crossed out."
+    },
+    {
+     "kind": "struct",
+     "name": "RuinSuggestion",
+     "docs": "Something to put in the text for someone who's typing. All but the label can be zero.",
+     "size": {"64": 200, "32": 104},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {
+       "name": "label",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 0, "32": 0},
+       "docs": "What the list shows, and what's put in when `text` is empty. One without a label isn't offered."
+      },
+      {
+       "name": "label_detail",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 16, "32": 8},
+       "docs": "What's right after the label in the list and isn't looked at, such as a function's parameters."
+      },
+      {
+       "name": "description",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 32, "32": 16},
+       "docs": "What's at the other end of the list's row, such as the file it's from."
+      },
+      {
+       "name": "kind",
+       "type": "u32",
+       "values": "RuinSuggestionKind",
+       "offset": {"64": 48, "32": 24},
+       "docs": "What it is, which its icon says: `RUIN_SUGGESTION_PROPERTY` to `RUIN_SUGGESTION_SNIPPET`."
+      },
+      {
+       "name": "flags",
+       "type": "u32",
+       "values": "RuinSuggestionFlags",
+       "offset": {"64": 52, "32": 28},
+       "docs": "`RUIN_SUGGESTION_IS_SNIPPET` and the three after it."
+      },
+      {
+       "name": "detail",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 56, "32": 32},
+       "docs": "A line about it, such as its type."
+      },
+      {
+       "name": "documentation",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 72, "32": 40},
+       "docs": "More about it, as plain text."
+      },
+      {
+       "name": "text",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 88, "32": 48},
+       "docs": "What's put in, when that isn't the label."
+      },
+      {
+       "name": "sort",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 104, "32": 56},
+       "docs": "What it's sorted by when it fits what's typed as well as others do, when that isn't the label."
+      },
+      {
+       "name": "filter",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 120, "32": 64},
+       "docs": "What's compared with what's typed, when that isn't the label."
+      },
+      {
+       "name": "range",
+       "type": {"pointer": "RuinCodeRange", "const": true},
+       "is": "value",
+       "null": "none",
+       "offset": {"64": 136, "32": 72},
+       "docs": "What's replaced, which is on the cursor's line and has the cursor in it or at its edge, or the suggestion isn't\noffered. With null, it's the word before the cursor."
+      },
+      {
+       "name": "wide_range",
+       "type": {"pointer": "RuinCodeRange", "const": true},
+       "is": "value",
+       "null": "none",
+       "offset": {"64": 144, "32": 76},
+       "docs": "What Shift and Enter replaces, which begins where `range` does. With null, it's `range` or the whole word."
+      },
+      {
+       "name": "commit_characters",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 152, "32": 80},
+       "docs": "Typing one of these takes it, and then types the character."
+      },
+      {
+       "name": "edits",
+       "type": {"pointer": "RuinCodeEdit", "const": true},
+       "is": "array",
+       "count": "edit_count",
+       "null": "empty",
+       "offset": {"64": 168, "32": 88},
+       "docs": "What else changes in the text, such as a line at its top that brings a name in: `edit_count` of them."
+      },
+      {"name": "edit_count", "type": "usize", "is": "count", "of": ["edits"], "offset": {"64": 176, "32": 92}},
+      {
+       "name": "command",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 184, "32": 96},
+       "docs": "What's done once it's in the text, by VS Code's name for it, such as `editor.action.triggerSuggest`."
+      }
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_code_suggesting",
+     "docs": "Says what a code editor suggests, and when: for one in markup, or one whose options leave it out.\n\n# Safety\n\n`doc` is null or live, and `suggesting` is null or readable, with text that's readable for its length.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {
+       "name": "suggesting",
+       "type": {"pointer": "RuinCodeSuggesting", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "refused"
+      }
+     ],
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "set_code_suggesting"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_take_suggestions_wanted",
+     "docs": "Takes what the host is asked to suggest into `out`: false when nothing is asked. Each question is taken once, whichever\nof the page's editors asks it, and answered with `ruin_document_suggest`, now or later.\n\n# Safety\n\n`doc` is null or live, and `out` null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "out",
+       "type": {"pointer": "RuinSuggestionsWanted"},
+       "is": "value",
+       "direction": "out",
+       "null": "refused"
+      }
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_suggest",
+     "docs": "Answers a question that `ruin_document_take_suggestions_wanted` gave, by its editor and `id`, with `count`\nsuggestions. An `incomplete` answer is asked for again when more is typed, as it may lack what then fits.\n\nThe editor sorts them, and keeps those that fit what's typed as more is. An answer to a question that's no longer asked,\nas someone has gone elsewhere since, is unchanged, and not a failure.\n\n# Safety\n\n`doc` is null or live. `all` is readable for `count`, and so is what each points to. No pointers are retained.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "id", "type": "u64"},
+      {
+       "name": "all",
+       "type": {"pointer": "RuinSuggestion", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["all"]},
+      {"name": "incomplete", "type": "bool"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "enum",
+     "name": "RuinSuggestReason",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_SUGGEST_REASON_TYPING",
+      "RUIN_SUGGEST_REASON_CHARACTER",
+      "RUIN_SUGGEST_REASON_COMMAND",
+      "RUIN_SUGGEST_REASON_INCOMPLETE"
+     ]
+    },
+    {
+     "kind": "enum",
+     "name": "RuinSuggestionKind",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_SUGGESTION_PROPERTY",
+      "RUIN_SUGGESTION_METHOD",
+      "RUIN_SUGGESTION_FUNCTION",
+      "RUIN_SUGGESTION_CONSTRUCTOR",
+      "RUIN_SUGGESTION_FIELD",
+      "RUIN_SUGGESTION_VARIABLE",
+      "RUIN_SUGGESTION_CLASS",
+      "RUIN_SUGGESTION_STRUCT",
+      "RUIN_SUGGESTION_INTERFACE",
+      "RUIN_SUGGESTION_MODULE",
+      "RUIN_SUGGESTION_EVENT",
+      "RUIN_SUGGESTION_OPERATOR",
+      "RUIN_SUGGESTION_UNIT",
+      "RUIN_SUGGESTION_VALUE",
+      "RUIN_SUGGESTION_CONSTANT",
+      "RUIN_SUGGESTION_ENUM",
+      "RUIN_SUGGESTION_ENUM_MEMBER",
+      "RUIN_SUGGESTION_KEYWORD",
+      "RUIN_SUGGESTION_TEXT",
+      "RUIN_SUGGESTION_COLOR",
+      "RUIN_SUGGESTION_FILE",
+      "RUIN_SUGGESTION_REFERENCE",
+      "RUIN_SUGGESTION_FOLDER",
+      "RUIN_SUGGESTION_TYPE_PARAMETER",
+      "RUIN_SUGGESTION_SNIPPET"
+     ]
+    },
+    {
+     "kind": "flags",
+     "name": "RuinSuggestFlags",
+     "type": "u32",
+     "in_c": false,
+     "constants": ["RUIN_SUGGEST_WHEN_ASKED", "RUIN_SUGGEST_NO_WORDS", "RUIN_SUGGEST_NO_SNIPPETS", "RUIN_SUGGEST_APP"]
+    },
+    {
+     "kind": "flags",
+     "name": "RuinSuggestionFlags",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_SUGGESTION_IS_SNIPPET",
+      "RUIN_SUGGESTION_KEEPS_INDENTATION",
+      "RUIN_SUGGESTION_PRESELECT",
+      "RUIN_SUGGESTION_DEPRECATED"
+     ]
+    }
+   ]
+  },
+  {
    "name": "code_editor",
    "docs": "The code editor: a text with line numbers, several cursors and VS Code's keys, colored by VS Code's own grammars\nand themes.\n\nExperimental: only in a library built with the `code-editor` feature, and declared when\n`RUIN_FEATURE_CODE_EDITOR` is defined before this header is included. Its functions may change in any release.\n\nIn markup it's `<code-editor language=\"rust\">`, whose text is its value\n(`ruin_document_value` and\n`ruin_document_set_value`). Immediate mode has `ruin_ui_code_editor`. Both know the languages and themes of the\nVS Code extensions that the document was given: each is a folder with a `package.json` and the files it names.\n\n```c\nstatic bool read_file(RuinStr path, RuinString *text, void *data) {\n    // Opens `path`, which is from the extension's folder, `data`.\n    char *bytes = my_read((const char *)data, path);\n    if (!bytes) return false;\n    ruin_string_set(text, ruin_str(bytes));\n    free(bytes);\n    return true;\n}\n\nRuinCodeExtensions *extensions = ruin_code_extensions_new();\nruin_code_extensions_add(extensions, ruin_str(package_json), read_file, (void *)\"extensions/rust\");\nruin_document_set_code_extensions(doc, extensions);\nruin_code_extensions_free(extensions); // the document keeps what it was given\n\n// In a frame:\nRuinCodeOptions options = {0};\noptions.language = RUIN_STR(\"rust\");\nruin_ui_code_editor(ui, RUIN_STR(\"Source\"), source, options);\n```",
    "feature": "code-editor",
@@ -11343,7 +11801,7 @@
      "kind": "struct",
      "name": "RuinCodeOptions",
      "docs": "What a code editor edits and how it looks. All zero is plain text in colors that go with the page.",
-     "size": {"64": 40, "32": 20},
+     "size": {"64": 48, "32": 24},
      "align": {"64": 8, "32": 4},
      "fields": [
       {
@@ -11367,6 +11825,14 @@
        "type": "bool",
        "offset": {"64": 32, "32": 16},
        "docs": "The text can be read, selected and copied, but not changed."
+      },
+      {
+       "name": "suggesting",
+       "type": {"pointer": "RuinCodeSuggesting", "const": true},
+       "is": "value",
+       "null": "none",
+       "offset": {"64": 40, "32": 20},
+       "docs": "What it suggests and when. With null that stays as it is: the words in the text and the language's snippets,\nunless `ruin_document_set_code_suggesting` said\notherwise."
       }
      ]
     },
@@ -11424,7 +11890,7 @@
     {
      "kind": "function",
      "name": "ruin_ui_code_editor",
-     "docs": "A code editor for `text`, bound both ways, with VS Code's keys, several cursors and undo. Read the text after the frame\nwith `ruin_string_get`. Text set elsewhere is a newly opened file to it. Size it with CSS on `.ru-code` (20 lines\ntall by default).\n\n# Safety\n\n`ui` is the current callback's builder. `label` and the options' strings are readable for their lengths, and `text` is a\nlive, exclusively used string handle. No pointers are retained.",
+     "docs": "A code editor for `text`, bound both ways, with VS Code's keys, several cursors and undo. Read the text after the frame\nwith `ruin_string_get`. Text set elsewhere is a newly opened file to it. Size it with CSS on `.ru-code` (20 lines\ntall by default).\n\n# Safety\n\n`ui` is the current callback's builder. `label` and the options' strings are readable for their lengths, what\n`suggesting` points to is readable, and `text` is a live, exclusively used string handle. No pointers are retained.",
      "params": [
       {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
       {"name": "label", "type": "RuinStr", "is": "string", "null": "empty"},

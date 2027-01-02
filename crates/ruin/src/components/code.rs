@@ -1,5 +1,6 @@
 //! What a code editor is for, which each front end says the same way.
 
+use crate::code::Suggesting;
 use crate::document::{Document, NodeId};
 
 /// What a code editor edits and how it looks: `CodeOptions::new("rust").theme("Default Dark Modern")`.
@@ -13,6 +14,9 @@ pub struct CodeOptions<'a> {
     pub theme: &'a str,
     /// The text can be read, selected and copied, but not changed.
     pub read_only: bool,
+    /// What it suggests and when. With `None` that stays as the editor has it: the words in the text and the language's
+    /// snippets, unless [`Editor::set_suggesting`](crate::code::Editor::set_suggesting) said otherwise.
+    pub suggesting: Option<&'a Suggesting>,
 }
 
 impl<'a> CodeOptions<'a> {
@@ -34,11 +38,26 @@ impl<'a> CodeOptions<'a> {
         CodeOptions { read_only, ..self }
     }
 
-    /// Has the `code-editor` element `node` go by them, as its `language`, `theme` and `readonly` attributes.
+    /// These options, with what it suggests and when. An app that suggests is told what's wanted by
+    /// [`Document::take_suggestions_wanted`].
+    pub fn suggesting(self, suggesting: &'a Suggesting) -> CodeOptions<'a> {
+        CodeOptions {
+            suggesting: Some(suggesting),
+            ..self
+        }
+    }
+
+    /// Has the `code-editor` element `node` go by them, as its `language`, `theme` and `readonly` attributes and what its
+    /// editor suggests.
     pub fn apply(&self, doc: &mut Document, node: NodeId) {
         let named = |name: &'a str| (!name.is_empty()).then_some(name);
         doc.set_attr(node, "language", named(self.language));
         doc.set_attr(node, "theme", named(self.theme));
         doc.set_attr(node, "readonly", self.read_only.then_some(""));
+        if let (Some(suggesting), Some(editor)) = (self.suggesting, doc.code_editor_mut(node))
+            && editor.suggesting() != suggesting
+        {
+            editor.set_suggesting(suggesting.clone());
+        }
     }
 }

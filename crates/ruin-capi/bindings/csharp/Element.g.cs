@@ -1022,6 +1022,22 @@ namespace Ruin
             }
         }
 
+#if RUIN_FEATURE_CODE_EDITOR
+
+        /// <summary>
+        /// Says what a code editor suggests, and when: for one in markup, or one whose options leave it out.
+        ///
+        /// In C: `ruin_document_set_code_suggesting`.
+        /// </summary>
+        public bool SetCodeSuggesting(RuinCodeSuggesting suggesting)
+        {
+            var doc = Raw();
+            var r = RuinNative.ruin_document_set_code_suggesting(doc, node, &suggesting);
+            return Changed(r, "ruin_document_set_code_suggesting");
+        }
+
+#endif // RUIN_FEATURE_CODE_EDITOR
+
         /// <summary>
         /// Sets a host override for one element's effect input. It takes precedence over CSS and its transitions,
         /// without inheriting to children. Lengths are CSS pixels, colors are straight RGBA8 (red in the low byte).

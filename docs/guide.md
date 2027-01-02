@@ -3060,7 +3060,6 @@ document, and `ruin_ui_code_editor` is the editor in immediate mode.
 
 A screen reader reads the editor by letter, word and line, moves its cursor and writes in it. Of a file with more than
 3,000 lines it has the 2,000 to 3,000 around the cursor (`AccessNode::first_line` says where they start). What the editor does and its API may change in any release.
-Suggestions aren't there yet.
 
 Lines fold into the one above them by how they're indented, and between the marks that a language has for it, such as `#region`.
 An arrow beside the line's number folds them, with Shift what's inside and with Alt all the others, and the `⋯` after a
@@ -3085,6 +3084,35 @@ doc.reveal_code(node);
 
 The brackets that the cursor is at are marked, by the pairs that the language's file lists and not those in its strings and
 comments. Ctrl+Shift+\ jumps between the two, and Ctrl+Alt+Backspace takes them away and leaves what's between them.
+
+Words are suggested as someone types, and sorted as VS Code sorts them: those in the text, the snippets that the
+language's extensions have, and whatever your app knows. Ctrl+Space asks for them, Enter and Tab take the chosen one, and
+Ctrl+Space again shows what's known about it. Tab goes through a snippet's places. To suggest your own, such as a language
+server's, say so in the editor's settings, and answer what it asks at once or some frames later:
+
+```rust
+use ruin::code::{Suggesting, Suggestion, SuggestionKind};
+
+// Typing a `.` asks at once. `words: false` and `snippets: false` leave the editor's own out.
+let suggesting = Suggesting { app: true, characters: ".".into(), ..Suggesting::default() };
+ui.code_editor("Source", &mut source, CodeOptions::new("rust").suggesting(&suggesting));
+
+// In each frame, for all of the page's editors, whichever way they were made:
+while let Some((node, wanted)) = doc.take_suggestions_wanted() {
+    let editor = doc.code_editor_mut(node).unwrap();
+    // `editor.text()` and `wanted.place` say what fits there.
+    let push = Suggestion {
+        detail: "fn push(&mut self, value: T)".into(),
+        text: Some("push(${1:value})$0".into()),
+        is_snippet: true,
+        ..Suggestion::new("push", SuggestionKind::Method)
+    };
+    editor.suggest(wanted.id, [push], false);
+}
+```
+
+`Editor::set_suggesting` does the same for an editor in markup. C has it all too: `RuinCodeOptions::suggesting` or
+`ruin_document_set_code_suggesting`, then `ruin_document_take_suggestions_wanted` and `ruin_document_suggest`.
 
 For large editable collections, give `ruin::widgets::Grid` a `ruin::collections::Axis` of
 `(key, height)` pairs for rows and another of `(key, width)` for columns. Give `.ru-grid` a height in CSS.

@@ -6550,6 +6550,231 @@ RuinStatus ruin_browser_add_font(
 
 #endif // RUIN_FEATURE_BROWSER
 
+// code_suggestions ----------------------------------------------------------------------------------------------------
+//
+// What a code editor suggests as someone types: the words in its text, its language's snippets, and what the host knows,
+// such as a language server's answers.
+//
+// Experimental, as `code_editor` is, and declared with it.
+//
+// An editor asks the host when its `RuinCodeSuggesting` has `RUIN_SUGGEST_APP`. The host takes the questions, and
+// answers each at once or later:
+//
+//     RuinCodeSuggesting suggesting = {0};
+//     suggesting.flags = RUIN_SUGGEST_APP;
+//     suggesting.characters = RUIN_STR(".");
+//     options.suggesting = &suggesting; // of ruin_ui_code_editor; or ruin_document_set_code_suggesting
+//     
+//     // After each frame's input, for all of the page's editors:
+//     RuinSuggestionsWanted wanted;
+//     while (ruin_document_take_suggestions_wanted(doc, &wanted)) {
+//         RuinSuggestion all[2] = {0};
+//         all[0].label = RUIN_STR("push");
+//         all[0].kind = RUIN_SUGGESTION_METHOD;
+//         all[0].text = RUIN_STR("push(${1:value})$0");
+//         all[0].flags = RUIN_SUGGESTION_IS_SNIPPET;
+//         all[1].label = RUIN_STR("len");
+//         all[1].kind = RUIN_SUGGESTION_METHOD;
+//         ruin_document_suggest(doc, wanted.editor, wanted.id, all, 2, false);
+//     }
+
+#ifdef RUIN_FEATURE_CODE_EDITOR
+
+// `RuinCodeSuggesting::flags`: suggestions don't come by themselves when a word is begun, but only when asked for:
+// with Ctrl+Space, or one of `RuinCodeSuggesting::characters`.
+#define RUIN_SUGGEST_WHEN_ASKED 1u
+
+// `RuinCodeSuggesting::flags`: the words in the text aren't suggested. They are when the host has nothing.
+#define RUIN_SUGGEST_NO_WORDS 2u
+
+// `RuinCodeSuggesting::flags`: the language's snippets aren't suggested.
+#define RUIN_SUGGEST_NO_SNIPPETS 4u
+
+// `RuinCodeSuggesting::flags`: the host suggests too. It's asked with `ruin_document_take_suggestions_wanted` and
+// answers with `ruin_document_suggest`.
+#define RUIN_SUGGEST_APP 8u
+
+// A word was begun.
+#define RUIN_SUGGEST_REASON_TYPING 0u
+
+// One of `RuinCodeSuggesting::characters` was typed.
+#define RUIN_SUGGEST_REASON_CHARACTER 1u
+
+// Someone asked for them.
+#define RUIN_SUGGEST_REASON_COMMAND 2u
+
+// More was typed, and what the host gave before wasn't all there is.
+#define RUIN_SUGGEST_REASON_INCOMPLETE 3u
+
+// A property, and what a suggestion is that says nothing else.
+#define RUIN_SUGGESTION_PROPERTY 0u
+
+#define RUIN_SUGGESTION_METHOD 1u
+
+#define RUIN_SUGGESTION_FUNCTION 2u
+
+#define RUIN_SUGGESTION_CONSTRUCTOR 3u
+
+#define RUIN_SUGGESTION_FIELD 4u
+
+#define RUIN_SUGGESTION_VARIABLE 5u
+
+#define RUIN_SUGGESTION_CLASS 6u
+
+#define RUIN_SUGGESTION_STRUCT 7u
+
+#define RUIN_SUGGESTION_INTERFACE 8u
+
+#define RUIN_SUGGESTION_MODULE 9u
+
+#define RUIN_SUGGESTION_EVENT 10u
+
+#define RUIN_SUGGESTION_OPERATOR 11u
+
+#define RUIN_SUGGESTION_UNIT 12u
+
+#define RUIN_SUGGESTION_VALUE 13u
+
+#define RUIN_SUGGESTION_CONSTANT 14u
+
+#define RUIN_SUGGESTION_ENUM 15u
+
+#define RUIN_SUGGESTION_ENUM_MEMBER 16u
+
+#define RUIN_SUGGESTION_KEYWORD 17u
+
+#define RUIN_SUGGESTION_TEXT 18u
+
+#define RUIN_SUGGESTION_COLOR 19u
+
+#define RUIN_SUGGESTION_FILE 20u
+
+#define RUIN_SUGGESTION_REFERENCE 21u
+
+#define RUIN_SUGGESTION_FOLDER 22u
+
+#define RUIN_SUGGESTION_TYPE_PARAMETER 23u
+
+#define RUIN_SUGGESTION_SNIPPET 24u
+
+// What a code editor suggests, and when. All zero is what an editor does by itself: words and snippets, as someone types.
+typedef struct RuinCodeSuggesting {
+    // `RUIN_SUGGEST_*` flags.
+    uint32_t flags;
+    // Typing one of these asks the host at once, such as `.` in most languages.
+    RuinStr characters;
+} RuinCodeSuggesting;
+
+// What the host is asked: what can go at a place in an editor's text, which
+// `ruin_document_value` has.
+typedef struct RuinSuggestionsWanted {
+    // The `code-editor` element that asks.
+    RuinNode editor;
+    // Which question of that editor's it is, for the answer.
+    uint64_t id;
+    // The line that the cursor is in, from 0.
+    size_t line;
+    // How many bytes of the line are before the cursor.
+    size_t column;
+    // Why it's asked: `RUIN_SUGGEST_REASON_*`.
+    uint32_t reason;
+    // The character that was typed, as its Unicode number, with `RUIN_SUGGEST_REASON_CHARACTER`; else 0.
+    uint32_t character;
+} RuinSuggestionsWanted;
+
+// Part of an editor's text: from one place to another, each a line, from 0, and how many bytes of it are before the place.
+typedef struct RuinCodeRange {
+    size_t line;
+    size_t column;
+    size_t end_line;
+    size_t end_column;
+} RuinCodeRange;
+
+// Text put in the place of other text.
+typedef struct RuinCodeEdit {
+    RuinCodeRange range;
+    RuinStr text;
+} RuinCodeEdit;
+
+// `RuinSuggestion::flags`: its text is a snippet, as in VS Code's files: `$1` is a place to go to with Tab.
+#define RUIN_SUGGESTION_IS_SNIPPET 1u
+
+// `RuinSuggestion::flags`: its text's lines are put in as they are, and not indented as the line they're put in.
+#define RUIN_SUGGESTION_KEEPS_INDENTATION 2u
+
+// `RuinSuggestion::flags`: it's the one that's chosen first of those that fit best.
+#define RUIN_SUGGESTION_PRESELECT 4u
+
+// `RuinSuggestion::flags`: it's crossed out.
+#define RUIN_SUGGESTION_DEPRECATED 8u
+
+// Something to put in the text for someone who's typing. All but the label can be zero.
+typedef struct RuinSuggestion {
+    // What the list shows, and what's put in when `text` is empty. One without a label isn't offered.
+    RuinStr label;
+    // What's right after the label in the list and isn't looked at, such as a function's parameters.
+    RuinStr label_detail;
+    // What's at the other end of the list's row, such as the file it's from.
+    RuinStr description;
+    // What it is, which its icon says: `RUIN_SUGGESTION_PROPERTY` to `RUIN_SUGGESTION_SNIPPET`.
+    uint32_t kind;
+    // `RUIN_SUGGESTION_IS_SNIPPET` and the three after it.
+    uint32_t flags;
+    // A line about it, such as its type.
+    RuinStr detail;
+    // More about it, as plain text.
+    RuinStr documentation;
+    // What's put in, when that isn't the label.
+    RuinStr text;
+    // What it's sorted by when it fits what's typed as well as others do, when that isn't the label.
+    RuinStr sort;
+    // What's compared with what's typed, when that isn't the label.
+    RuinStr filter;
+    // What's replaced, which is on the cursor's line and has the cursor in it or at its edge, or the suggestion isn't
+    // offered. With null, it's the word before the cursor.
+    const RuinCodeRange *range;
+    // What Shift and Enter replaces, which begins where `range` does. With null, it's `range` or the whole word.
+    const RuinCodeRange *wide_range;
+    // Typing one of these takes it, and then types the character.
+    RuinStr commit_characters;
+    // What else changes in the text, such as a line at its top that brings a name in: `edit_count` of them.
+    const RuinCodeEdit *edits;
+    size_t edit_count;
+    // What's done once it's in the text, by VS Code's name for it, such as `editor.action.triggerSuggest`.
+    RuinStr command;
+} RuinSuggestion;
+
+// Says what a code editor suggests, and when: for one in markup, or one whose options leave it out.
+//
+// Safety:
+// `doc` is null or live, and `suggesting` is null or readable, with text that's readable for its length.
+RuinChange ruin_document_set_code_suggesting(RuinDocument *doc, RuinNode node, const RuinCodeSuggesting *suggesting);
+
+// Takes what the host is asked to suggest into `out`: false when nothing is asked. Each question is taken once, whichever
+// of the page's editors asks it, and answered with `ruin_document_suggest`, now or later.
+//
+// Safety:
+// `doc` is null or live, and `out` null or writable.
+bool ruin_document_take_suggestions_wanted(RuinDocument *doc, RuinSuggestionsWanted *out);
+
+// Answers a question that `ruin_document_take_suggestions_wanted` gave, by its editor and `id`, with `count`
+// suggestions. An `incomplete` answer is asked for again when more is typed, as it may lack what then fits.
+//
+// The editor sorts them, and keeps those that fit what's typed as more is. An answer to a question that's no longer asked,
+// as someone has gone elsewhere since, is unchanged, and not a failure.
+//
+// Safety:
+// `doc` is null or live. `all` is readable for `count`, and so is what each points to. No pointers are retained.
+RuinChange ruin_document_suggest(
+    RuinDocument *doc,
+    RuinNode node,
+    uint64_t id,
+    const RuinSuggestion *all,
+    size_t count,
+    bool incomplete);
+
+#endif // RUIN_FEATURE_CODE_EDITOR
+
 // code_editor ---------------------------------------------------------------------------------------------------------
 //
 // The code editor: a text with line numbers, several cursors and VS Code's keys, colored by VS Code's own grammars
@@ -6601,6 +6826,10 @@ typedef struct RuinCodeOptions {
     RuinStr theme;
     // The text can be read, selected and copied, but not changed.
     bool read_only;
+    // What it suggests and when. With null that stays as it is: the words in the text and the language's snippets,
+    // unless `ruin_document_set_code_suggesting` said
+    // otherwise.
+    const RuinCodeSuggesting *suggesting;
 } RuinCodeOptions;
 
 // Makes an empty set of extensions. Null when it fails.
@@ -6643,8 +6872,8 @@ RuinChange ruin_document_set_code_extensions(RuinDocument *doc, RuinCodeExtensio
 // tall by default).
 //
 // Safety:
-// `ui` is the current callback's builder. `label` and the options' strings are readable for their lengths, and `text` is a
-// live, exclusively used string handle. No pointers are retained.
+// `ui` is the current callback's builder. `label` and the options' strings are readable for their lengths, what
+// `suggesting` points to is readable, and `text` is a live, exclusively used string handle. No pointers are retained.
 RuinUiResponse ruin_ui_code_editor(RuinUi *ui, RuinText label, RuinString *text, RuinCodeOptions options);
 
 #endif // RUIN_FEATURE_CODE_EDITOR

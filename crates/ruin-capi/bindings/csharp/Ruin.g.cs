@@ -2680,6 +2680,173 @@ namespace Ruin
 
 #endif // RUIN_FEATURE_BROWSER
 
+    // code_suggestions --------------------------------------------------------------------------------------------
+
+#if RUIN_FEATURE_CODE_EDITOR
+
+    /// <summary>
+    /// What a code editor suggests, and when. All zero is what an editor does by itself: words and snippets, as someone types.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinCodeSuggesting
+    {
+        /// <summary>
+        /// `RUIN_SUGGEST_*` flags.
+        /// </summary>
+        public uint flags;
+
+        /// <summary>
+        /// Typing one of these asks the host at once, such as `.` in most languages.
+        /// </summary>
+        public RuinStr characters;
+    }
+
+    /// <summary>
+    /// What the host is asked: what can go at a place in an editor's text, which
+    /// `ruin_document_value` has.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinSuggestionsWanted
+    {
+        /// <summary>
+        /// The `code-editor` element that asks.
+        /// </summary>
+        public ulong editor;
+
+        /// <summary>
+        /// Which question of that editor's it is, for the answer.
+        /// </summary>
+        public ulong id;
+
+        /// <summary>
+        /// The line that the cursor is in, from 0.
+        /// </summary>
+        public nuint line;
+
+        /// <summary>
+        /// How many bytes of the line are before the cursor.
+        /// </summary>
+        public nuint column;
+
+        /// <summary>
+        /// Why it's asked: `RUIN_SUGGEST_REASON_*`.
+        /// </summary>
+        public uint reason;
+
+        /// <summary>
+        /// The character that was typed, as its Unicode number, with `RUIN_SUGGEST_REASON_CHARACTER`; else 0.
+        /// </summary>
+        public uint character;
+    }
+
+    /// <summary>
+    /// Part of an editor's text: from one place to another, each a line, from 0, and how many bytes of it are before the place.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinCodeRange
+    {
+        public nuint line;
+        public nuint column;
+        public nuint end_line;
+        public nuint end_column;
+    }
+
+    /// <summary>
+    /// Text put in the place of other text.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinCodeEdit
+    {
+        public RuinCodeRange range;
+        public RuinStr text;
+    }
+
+    /// <summary>
+    /// Something to put in the text for someone who's typing. All but the label can be zero.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinSuggestion
+    {
+        /// <summary>
+        /// What the list shows, and what's put in when `text` is empty. One without a label isn't offered.
+        /// </summary>
+        public RuinStr label;
+
+        /// <summary>
+        /// What's right after the label in the list and isn't looked at, such as a function's parameters.
+        /// </summary>
+        public RuinStr label_detail;
+
+        /// <summary>
+        /// What's at the other end of the list's row, such as the file it's from.
+        /// </summary>
+        public RuinStr description;
+
+        /// <summary>
+        /// What it is, which its icon says: `RUIN_SUGGESTION_PROPERTY` to `RUIN_SUGGESTION_SNIPPET`.
+        /// </summary>
+        public uint kind;
+
+        /// <summary>
+        /// `RUIN_SUGGESTION_IS_SNIPPET` and the three after it.
+        /// </summary>
+        public uint flags;
+
+        /// <summary>
+        /// A line about it, such as its type.
+        /// </summary>
+        public RuinStr detail;
+
+        /// <summary>
+        /// More about it, as plain text.
+        /// </summary>
+        public RuinStr documentation;
+
+        /// <summary>
+        /// What's put in, when that isn't the label.
+        /// </summary>
+        public RuinStr text;
+
+        /// <summary>
+        /// What it's sorted by when it fits what's typed as well as others do, when that isn't the label.
+        /// </summary>
+        public RuinStr sort;
+
+        /// <summary>
+        /// What's compared with what's typed, when that isn't the label.
+        /// </summary>
+        public RuinStr filter;
+
+        /// <summary>
+        /// What's replaced, which is on the cursor's line and has the cursor in it or at its edge, or the suggestion isn't
+        /// offered. With null, it's the word before the cursor.
+        /// </summary>
+        public RuinCodeRange* range;
+
+        /// <summary>
+        /// What Shift and Enter replaces, which begins where `range` does. With null, it's `range` or the whole word.
+        /// </summary>
+        public RuinCodeRange* wide_range;
+
+        /// <summary>
+        /// Typing one of these takes it, and then types the character.
+        /// </summary>
+        public RuinStr commit_characters;
+
+        /// <summary>
+        /// What else changes in the text, such as a line at its top that brings a name in: `edit_count` of them.
+        /// </summary>
+        public RuinCodeEdit* edits;
+        public nuint edit_count;
+
+        /// <summary>
+        /// What's done once it's in the text, by VS Code's name for it, such as `editor.action.triggerSuggest`.
+        /// </summary>
+        public RuinStr command;
+    }
+
+#endif // RUIN_FEATURE_CODE_EDITOR
+
     // code_editor -------------------------------------------------------------------------------------------------
 
 #if RUIN_FEATURE_CODE_EDITOR
@@ -2721,6 +2888,13 @@ namespace Ruin
         /// The text can be read, selected and copied, but not changed.
         /// </summary>
         public byte read_only;
+
+        /// <summary>
+        /// What it suggests and when. With null that stays as it is: the words in the text and the language's snippets,
+        /// unless `ruin_document_set_code_suggesting` said
+        /// otherwise.
+        /// </summary>
+        public RuinCodeSuggesting* suggesting;
     }
 
 #endif // RUIN_FEATURE_CODE_EDITOR
@@ -12329,6 +12503,186 @@ namespace Ruin
 
 #endif // RUIN_FEATURE_BROWSER
 
+        // code_suggestions ----------------------------------------------------------------------------------------
+        //
+        // What a code editor suggests as someone types: the words in its text, its language's snippets, and what the host knows,
+        // such as a language server's answers.
+        //
+        // Experimental, as `code_editor` is, and declared with it.
+        //
+        // An editor asks the host when its `RuinCodeSuggesting` has `RUIN_SUGGEST_APP`. The host takes the questions, and
+        // answers each at once or later:
+        //
+        //     RuinCodeSuggesting suggesting = {0};
+        //     suggesting.flags = RUIN_SUGGEST_APP;
+        //     suggesting.characters = RUIN_STR(".");
+        //     options.suggesting = &suggesting; // of ruin_ui_code_editor; or ruin_document_set_code_suggesting
+        //     
+        //     // After each frame's input, for all of the page's editors:
+        //     RuinSuggestionsWanted wanted;
+        //     while (ruin_document_take_suggestions_wanted(doc, &wanted)) {
+        //         RuinSuggestion all[2] = {0};
+        //         all[0].label = RUIN_STR("push");
+        //         all[0].kind = RUIN_SUGGESTION_METHOD;
+        //         all[0].text = RUIN_STR("push(${1:value})$0");
+        //         all[0].flags = RUIN_SUGGESTION_IS_SNIPPET;
+        //         all[1].label = RUIN_STR("len");
+        //         all[1].kind = RUIN_SUGGESTION_METHOD;
+        //         ruin_document_suggest(doc, wanted.editor, wanted.id, all, 2, false);
+        //     }
+
+#if RUIN_FEATURE_CODE_EDITOR
+
+        /// <summary>
+        /// `RuinCodeSuggesting::flags`: suggestions don't come by themselves when a word is begun, but only when asked for:
+        /// with Ctrl+Space, or one of `RuinCodeSuggesting::characters`.
+        /// </summary>
+        public const uint RUIN_SUGGEST_WHEN_ASKED = 1;
+
+        /// <summary>
+        /// `RuinCodeSuggesting::flags`: the words in the text aren't suggested. They are when the host has nothing.
+        /// </summary>
+        public const uint RUIN_SUGGEST_NO_WORDS = 2;
+
+        /// <summary>
+        /// `RuinCodeSuggesting::flags`: the language's snippets aren't suggested.
+        /// </summary>
+        public const uint RUIN_SUGGEST_NO_SNIPPETS = 4;
+
+        /// <summary>
+        /// `RuinCodeSuggesting::flags`: the host suggests too. It's asked with `ruin_document_take_suggestions_wanted` and
+        /// answers with `ruin_document_suggest`.
+        /// </summary>
+        public const uint RUIN_SUGGEST_APP = 8;
+
+        /// <summary>
+        /// A word was begun.
+        /// </summary>
+        public const uint RUIN_SUGGEST_REASON_TYPING = 0;
+
+        /// <summary>
+        /// One of `RuinCodeSuggesting::characters` was typed.
+        /// </summary>
+        public const uint RUIN_SUGGEST_REASON_CHARACTER = 1;
+
+        /// <summary>
+        /// Someone asked for them.
+        /// </summary>
+        public const uint RUIN_SUGGEST_REASON_COMMAND = 2;
+
+        /// <summary>
+        /// More was typed, and what the host gave before wasn't all there is.
+        /// </summary>
+        public const uint RUIN_SUGGEST_REASON_INCOMPLETE = 3;
+
+        /// <summary>
+        /// A property, and what a suggestion is that says nothing else.
+        /// </summary>
+        public const uint RUIN_SUGGESTION_PROPERTY = 0;
+
+        public const uint RUIN_SUGGESTION_METHOD = 1;
+
+        public const uint RUIN_SUGGESTION_FUNCTION = 2;
+
+        public const uint RUIN_SUGGESTION_CONSTRUCTOR = 3;
+
+        public const uint RUIN_SUGGESTION_FIELD = 4;
+
+        public const uint RUIN_SUGGESTION_VARIABLE = 5;
+
+        public const uint RUIN_SUGGESTION_CLASS = 6;
+
+        public const uint RUIN_SUGGESTION_STRUCT = 7;
+
+        public const uint RUIN_SUGGESTION_INTERFACE = 8;
+
+        public const uint RUIN_SUGGESTION_MODULE = 9;
+
+        public const uint RUIN_SUGGESTION_EVENT = 10;
+
+        public const uint RUIN_SUGGESTION_OPERATOR = 11;
+
+        public const uint RUIN_SUGGESTION_UNIT = 12;
+
+        public const uint RUIN_SUGGESTION_VALUE = 13;
+
+        public const uint RUIN_SUGGESTION_CONSTANT = 14;
+
+        public const uint RUIN_SUGGESTION_ENUM = 15;
+
+        public const uint RUIN_SUGGESTION_ENUM_MEMBER = 16;
+
+        public const uint RUIN_SUGGESTION_KEYWORD = 17;
+
+        public const uint RUIN_SUGGESTION_TEXT = 18;
+
+        public const uint RUIN_SUGGESTION_COLOR = 19;
+
+        public const uint RUIN_SUGGESTION_FILE = 20;
+
+        public const uint RUIN_SUGGESTION_REFERENCE = 21;
+
+        public const uint RUIN_SUGGESTION_FOLDER = 22;
+
+        public const uint RUIN_SUGGESTION_TYPE_PARAMETER = 23;
+
+        public const uint RUIN_SUGGESTION_SNIPPET = 24;
+
+        /// <summary>
+        /// `RuinSuggestion::flags`: its text is a snippet, as in VS Code's files: `$1` is a place to go to with Tab.
+        /// </summary>
+        public const uint RUIN_SUGGESTION_IS_SNIPPET = 1;
+
+        /// <summary>
+        /// `RuinSuggestion::flags`: its text's lines are put in as they are, and not indented as the line they're put in.
+        /// </summary>
+        public const uint RUIN_SUGGESTION_KEEPS_INDENTATION = 2;
+
+        /// <summary>
+        /// `RuinSuggestion::flags`: it's the one that's chosen first of those that fit best.
+        /// </summary>
+        public const uint RUIN_SUGGESTION_PRESELECT = 4;
+
+        /// <summary>
+        /// `RuinSuggestion::flags`: it's crossed out.
+        /// </summary>
+        public const uint RUIN_SUGGESTION_DEPRECATED = 8;
+
+        /// <summary>
+        /// Says what a code editor suggests, and when: for one in markup, or one whose options leave it out.
+        ///
+        /// Safety:
+        /// `doc` is null or live, and `suggesting` is null or readable, with text that's readable for its length.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_set_code_suggesting(RuinDocument* doc, ulong node, RuinCodeSuggesting* suggesting);
+
+        /// <summary>
+        /// Takes what the host is asked to suggest into `out`: false when nothing is asked. Each question is taken once, whichever
+        /// of the page's editors asks it, and answered with `ruin_document_suggest`, now or later.
+        ///
+        /// Safety:
+        /// `doc` is null or live, and `out` null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_take_suggestions_wanted(RuinDocument* doc, RuinSuggestionsWanted* @out);
+
+        /// <summary>
+        /// Answers a question that `ruin_document_take_suggestions_wanted` gave, by its editor and `id`, with `count`
+        /// suggestions. An `incomplete` answer is asked for again when more is typed, as it may lack what then fits.
+        ///
+        /// The editor sorts them, and keeps those that fit what's typed as more is. An answer to a question that's no longer asked,
+        /// as someone has gone elsewhere since, is unchanged, and not a failure.
+        ///
+        /// Safety:
+        /// `doc` is null or live. `all` is readable for `count`, and so is what each points to. No pointers are retained.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_suggest(RuinDocument* doc, ulong node, ulong id, RuinSuggestion* all, nuint count, [MarshalAs(UnmanagedType.U1)] bool incomplete);
+
+#endif // RUIN_FEATURE_CODE_EDITOR
+
         // code_editor ---------------------------------------------------------------------------------------------
         //
         // The code editor: a text with line numbers, several cursors and VS Code's keys, colored by VS Code's own grammars
@@ -12419,8 +12773,8 @@ namespace Ruin
         /// tall by default).
         ///
         /// Safety:
-        /// `ui` is the current callback's builder. `label` and the options' strings are readable for their lengths, and `text` is a
-        /// live, exclusively used string handle. No pointers are retained.
+        /// `ui` is the current callback's builder. `label` and the options' strings are readable for their lengths, what
+        /// `suggesting` points to is readable, and `text` is a live, exclusively used string handle. No pointers are retained.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinUiResponse ruin_ui_code_editor(RuinUi* ui, RuinStr label, RuinString* text, RuinCodeOptions options);

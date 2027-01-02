@@ -36,6 +36,7 @@ use std::sync::Arc;
 use ruin::code::Extensions;
 use ruin::components::CodeOptions;
 
+use crate::code_suggestions::{RuinCodeSuggesting, suggesting};
 use crate::document::RuinDocument;
 use crate::ffi::{
     Fail, Handle, RUIN_ERROR_FORMAT, RUIN_ERROR_STATE, RuinChange, RuinStatus, RuinStr, free, guard, handle, keep,
@@ -77,6 +78,11 @@ pub struct RuinCodeOptions {
     pub theme: RuinStr,
     /// The text can be read, selected and copied, but not changed.
     pub read_only: bool,
+    /// What it suggests and when. With null that stays as it is: the words in the text and the language's snippets,
+    /// unless [`ruin_document_set_code_suggesting`](crate::code_suggestions::ruin_document_set_code_suggesting) said
+    /// otherwise.
+    #[cfg_attr(abi, optional)]
+    pub suggesting: *const RuinCodeSuggesting,
 }
 
 /// Makes an empty set of extensions. Null when it fails.
@@ -192,8 +198,8 @@ pub unsafe extern "C" fn ruin_document_set_code_extensions(
 ///
 /// # Safety
 ///
-/// `ui` is the current callback's builder. `label` and the options' strings are readable for their lengths, and `text` is a
-/// live, exclusively used string handle. No pointers are retained.
+/// `ui` is the current callback's builder. `label` and the options' strings are readable for their lengths, what
+/// `suggesting` points to is readable, and `text` is a live, exclusively used string handle. No pointers are retained.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_ui_code_editor(
     ui: *mut RuinUi,
@@ -205,10 +211,15 @@ pub unsafe extern "C" fn ruin_ui_code_editor(
     unsafe {
         with_ui(ui, RuinUiResponse::default(), |ui, _error| {
             let text = handle(text)?;
-            let options = CodeOptions::new(utf8(options.language, "options.language")?)
+            let suggesting = options.suggesting.as_ref().map(|s| suggesting(s)).transpose()?;
+            let shown = CodeOptions::new(utf8(options.language, "options.language")?)
                 .theme(utf8(options.theme, "options.theme")?)
                 .read_only(options.read_only);
-            Ok(ui.code_editor(string(label)?, &mut text.value, options).into())
+            let shown = CodeOptions {
+                suggesting: suggesting.as_ref(),
+                ..shown
+            };
+            Ok(ui.code_editor(string(label)?, &mut text.value, shown).into())
         })
     }
 }

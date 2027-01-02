@@ -863,6 +863,17 @@ public:
         return r;
     }
 
+#ifdef RUIN_FEATURE_CODE_EDITOR
+    /// Says what a code editor suggests, and when: for one in markup, or one whose options leave it out.
+    ///
+    /// In C: `ruin_document_set_code_suggesting`.
+    bool set_code_suggesting(const RuinCodeSuggesting &suggesting) const {
+        RuinDocument *doc = page("set_code_suggesting");
+        if (!doc) return false;
+        return changed(ruin_document_set_code_suggesting(doc, node_, &suggesting));
+    }
+#endif
+
     /// Sets a host override for one element's effect input. It takes precedence over CSS and its transitions,
     /// without inheriting to children. Lengths are CSS pixels, colors are straight RGBA8 (red in the low byte).
     /// `kind` must match the registered parameter. An invalid input leaves the document untouched.
