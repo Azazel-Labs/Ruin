@@ -34,7 +34,7 @@ fn every_button_has_a_picture_and_a_name() {
         let picture = shown.picture().unwrap_or_else(|| panic!("{shown:?}"));
         assert_eq!(picture.size.1, 32.0, "{shown:?}");
         assert_eq!(picture.warnings, [] as [&str; 0], "{shown:?}");
-        assert!(!shown.label().is_empty());
+        assert!(!shown.label(&Words::default()).is_empty());
         // The address that names it always names it.
         let address = shown.address();
         assert_eq!(parse(&address).ok(), Some(Address::Always(shown)), "{address}");
@@ -68,11 +68,14 @@ fn a_page_labels_blank_buttons_itself() {
         Ok(Address::Always(shown)) => shown,
         other => panic!("{src}: {other:?}"),
     };
-    assert_eq!(shown("pad:mouse/4").label(), "Mouse button 4");
+    assert_eq!(shown("pad:mouse/4").label(&Words::default()), "Mouse button 4");
     assert_eq!(shown("pad:mouse/2"), Shown::Mouse("right"));
-    assert_eq!(shown("pad:blank/button?label=P1").label(), "P1 button");
-    assert_eq!(shown("pad:blank/key").label(), "Key");
-    assert_eq!(shown("pad:blank/mouse?label=M%204").label(), "Mouse button M 4");
+    assert_eq!(shown("pad:blank/button?label=P1").label(&Words::default()), "P1 button");
+    assert_eq!(shown("pad:blank/key").label(&Words::default()), "Key");
+    assert_eq!(
+        shown("pad:blank/mouse?label=M%204").label(&Words::default()),
+        "Mouse button M 4"
+    );
     // Each label is a picture of its own, and an empty one has none of it.
     let picture = |src: &str| shown(src).picture().unwrap();
     assert!(!Arc::ptr_eq(&picture("pad:mouse/4"), &picture("pad:mouse/5")));

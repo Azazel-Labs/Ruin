@@ -20,6 +20,8 @@ use crate::hash::FastSet;
 mod tests;
 mod words;
 
+pub(in crate::document) use words::WORDS as NARRATED;
+
 /// A line for a voice to say, from [`Narrator::update`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Spoken {
@@ -55,7 +57,8 @@ pub struct Spoken {
 /// assert_eq!(narrator.update(&doc, User::FIRST)[0].text, "Sound, group, Music, slider, 70");
 /// ```
 ///
-/// Its own words ("slider", "checked") are English until [`Narrator::set_word`] gives others.
+/// Its own words ("slider", "checked") are the page's, which are English until [`Document::set_word`] gives others.
+/// [`Narrator::set_word`] gives this voice alone another.
 #[derive(Debug, Default)]
 pub struct Narrator {
     seen: Option<(AccessTree, AccessRevision)>,
@@ -76,6 +79,7 @@ impl Narrator {
     /// When nothing changed it costs next to nothing, so it can be called each frame.
     pub fn update(&mut self, doc: &Document, user: User) -> &[Spoken] {
         self.said.clear();
+        self.words.take_in(doc);
         let revision = doc.access_revision();
         let new_page = !(self.seen.as_ref()).is_some_and(|(_, was)| was.same_document(revision));
         if new_page || self.seen.as_ref().is_some_and(|(_, was)| *was != revision) {
@@ -95,6 +99,7 @@ impl Narrator {
     /// Says what the user is on once more, with all it's in: for a button that asks "where am I?".
     pub fn read_focus(&mut self, doc: &Document, user: User) -> &[Spoken] {
         self.said.clear();
+        self.words.take_in(doc);
         let tree = doc.access_tree(user);
         match target(&tree) {
             Some(n) => {
@@ -109,6 +114,7 @@ impl Narrator {
     /// Says the whole page from its top, a line for each thing on it: for a button that reads it out.
     pub fn read_page(&mut self, doc: &Document, user: User) -> &[Spoken] {
         self.said.clear();
+        self.words.take_in(doc);
         let tree = doc.access_tree(user);
         self.say(tree.root(), tree.root().name.clone(), true);
         self.read_in(&tree, tree.root());
@@ -131,7 +137,7 @@ impl Narrator {
         Change::set(&mut self.pointer, on)
     }
 
-    /// Says `to` in place of `word`, one of [`Narrator::words`], for a page in another language. `{1}` and `{2}` in a word
+    /// Says `to` in place of `word`, one of [`Narrator::words`], whatever [`Document::set_word`] gave its page. `{1}` and `{2}` in a word
     /// are where numbers go. A word that isn't one of them is
     /// [`SetError::Invalid`](crate::SetError::Invalid).
     ///

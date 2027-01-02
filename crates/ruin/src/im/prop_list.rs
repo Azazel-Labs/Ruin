@@ -241,15 +241,19 @@ impl Ui<'_> {
                     changed = true;
                 }
                 let n = items.count();
-                let r = ui.text(format_args!("{n} {}", if n == 1 { "item" } else { "items" }));
+                let word = if n == 1 { "{1} item" } else { "{1} items" };
+                let said = ui.doc.word_with(word, [n]);
+                let r = ui.text(said);
                 let add = ui.icon(icons::PLUS).tool("##add", Selected::No);
-                ui.tooltip(&add, "Add one");
+                let tip = ui.doc.word("Add one");
+                ui.tooltip(&add, &tip);
                 if add.clicked() {
                     items.insert(n);
                     added = true;
                 }
                 let clear = ui.icon(icons::TRASH).tool("##clear", Selected::No);
-                ui.tooltip(&clear, "Remove all");
+                let tip = ui.doc.word("Remove all");
+                ui.tooltip(&clear, &tip);
                 if clear.clicked() && n > 0 {
                     items.clear();
                     changed = true;

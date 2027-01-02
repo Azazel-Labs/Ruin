@@ -384,7 +384,6 @@ impl Ui {
         if names.len() >= SEARCH_FROM {
             let search = self.component(doc, popup, &c::SEARCH);
             let input = search.body.expect("a search box has a text field");
-            doc.set_attr(input, "placeholder", Some("Search"));
             let b = self.binds.input(doc, input, &filter);
             self.keep(b);
             // The search starts over each time.

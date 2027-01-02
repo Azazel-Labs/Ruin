@@ -57,7 +57,7 @@ impl Names for Pressed<'_> {
         self.env.call(name, site, args, from)
     }
 
-    fn translate(&self, request: Translation<'_>) -> String {
+    fn translate(&self, request: Translation<'_>) -> Option<String> {
         self.env.translate(request)
     }
 }

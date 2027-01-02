@@ -28,6 +28,7 @@ use crate::document::characters::{backspace, floor, word_at};
 use crate::document::controls::{CONTROL_TYPES, Kind};
 use crate::document::focus::{KeyOutcome, User};
 use crate::document::select::FieldSelection;
+use crate::document::words::Words;
 use crate::document::{Damage, Document, Splice};
 use lines::Rows;
 
@@ -237,17 +238,18 @@ impl Keyboard {
         self.keys().any(|k| k.node == node)
     }
 
-    fn label(&self, action: Action) -> String {
+    /// What the key that does `action` says, in `words`.
+    fn label(&self, action: Action, words: &Words) -> String {
         match action {
             Action::Char(_, s) if self.symbols => s.to_string(),
             Action::Char(l, _) if self.shift != Shift::Off => layouts::upper(l).to_string(),
             Action::Char(l, _) => l.to_string(),
             Action::Text(t) => t.into(),
-            Action::Shift => "Shift".into(),
+            Action::Shift => words.get("Shift").into(),
             Action::Symbols => (if self.symbols { "abc" } else { "?123" }).into(),
-            Action::Backspace => "Back".into(),
-            Action::Space => "space".into(),
-            Action::Enter => keyboard::enter_label(self.enter).into(),
+            Action::Backspace => words.get("Back").into(),
+            Action::Space => words.get("space").into(),
+            Action::Enter => words.get(keyboard::enter_label(self.enter)).into(),
         }
     }
 }

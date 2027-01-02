@@ -263,7 +263,8 @@ impl Ui<'_> {
         self.parts(|ui| {
             let s = ui.widget(Kind::PropsBar, None);
             ui.inside(s, |ui| {
-                let mut r = ui.search("Search properties", &mut view.filter);
+                let hint = ui.doc.word("Search properties");
+                let mut r = ui.search(&hint, &mut view.filter);
                 let m = ui
                     .icon(icons::FILTER)
                     .tool("##modified", Selected::when(view.modified_only));
@@ -272,8 +273,8 @@ impl Ui<'_> {
                     r.changed = true;
                 }
                 // A `title` and not a tooltip, as it names the button to a screen reader too.
-                ui.doc
-                    .set_attr(m.node(), "title", Some("Only what's changed from its default"));
+                let tip = ui.doc.word("Only what's changed from its default");
+                ui.doc.set_attr(m.node(), "title", Some(&tip));
                 r
             })
         })
@@ -344,7 +345,8 @@ impl Ui<'_> {
         let (id, tip) = (grid.id, grid.tip.take());
         let none = !grid.filter.is_empty() && grid.rows.iter().all(|r| r.off);
         if none {
-            self.parts(|ui| ui.class("ru-none").text(crate::components::NO_MATCH));
+            let said = self.doc.word(crate::components::NO_MATCH);
+            self.parts(|ui| ui.class("ru-none").text(said));
         }
         // The tooltip of the name the pointer rests on.
         let frame = self.cx.frame;
@@ -376,14 +378,14 @@ impl Ui<'_> {
         let open = self.parts(|ui| {
             ui.context_menu(menu.node, |ui| {
                 if menu.text {
-                    if ui.menu_item("Copy", "").clicked() {
+                    if ui.word_item("Copy").clicked() {
                         act = Some(Act::Copy);
                     }
-                    if ui.menu_item("Paste", "").clicked() {
+                    if ui.word_item("Paste").clicked() {
                         act = ui.doc.paste_text().map(Act::Paste);
                     }
                 }
-                if menu.reset && ui.menu_item("Reset to default", "").clicked() {
+                if menu.reset && ui.word_item("Reset to default").clicked() {
                     act = Some(Act::Reset);
                 }
                 if menu.item {
@@ -394,7 +396,7 @@ impl Ui<'_> {
                         ("Move down", Act::Down),
                         ("Remove", Act::Remove),
                     ] {
-                        if ui.menu_item(name, "").clicked() {
+                        if ui.word_item(name).clicked() {
                             act = Some(does);
                         }
                     }
@@ -402,10 +404,10 @@ impl Ui<'_> {
                 if menu.text || menu.reset || menu.item {
                     ui.separator();
                 }
-                if ui.menu_item("Expand all", "").clicked() {
+                if ui.word_item("Expand all").clicked() {
                     fold = Some(true);
                 }
-                if ui.menu_item("Collapse all", "").clicked() {
+                if ui.word_item("Collapse all").clicked() {
                     fold = Some(false);
                 }
             })

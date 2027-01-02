@@ -63,6 +63,7 @@ const LANGUAGES: [Language; 3] = [
             part("Gizmos3D.cs", Some("views3d")),
             part("Drawing.cs", Some("gpu")),
             part("Narrator.cs", None),
+            part("Translation.cs", Some("bind")),
             Part {
                 file: "Follow.cs",
                 needs: Some("bind"),

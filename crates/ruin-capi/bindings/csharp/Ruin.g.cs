@@ -2801,6 +2801,48 @@ namespace Ruin
         public RuinStr field;
     }
 
+    // model_messages ----------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A message the page asks for, once for each place it's asked for in. The strings end with a NUL byte.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinMessage
+    {
+        public RuinStr key;
+
+        /// <summary>
+        /// The message's attribute, as `RuinTranslation` has it. A null pointer means the message's value.
+        /// </summary>
+        public RuinStr attribute;
+
+        /// <summary>
+        /// The page's own words for it, on one line, with an argument's name in braces where its value goes: `Hold {used} of
+        /// {size}`. A null pointer where the page has none.
+        /// </summary>
+        public RuinStr source;
+
+        /// <summary>
+        /// Those for every `count` but one, for a message that counts. A null pointer where the page has no others.
+        /// </summary>
+        public RuinStr plural;
+
+        /// <summary>
+        /// The names of its arguments, with a comma after each but the last: `used,size`.
+        /// </summary>
+        public RuinStr args;
+
+        /// <summary>
+        /// Where it is: `hud.html:12:5`, or empty for markup made as the program runs.
+        /// </summary>
+        public RuinStr place;
+
+        /// <summary>
+        /// The element or the text that asks for it.
+        /// </summary>
+        public ulong node;
+    }
+
     // model_uses --------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -2867,7 +2909,8 @@ namespace Ruin
 
     /// <summary>
     /// True means found, including an intentionally empty result; false means missing and discards any output.
-    /// Missing messages display `key` or `key.attribute`. Format errors and locale fallback are the host's policy.
+    /// Missing messages display the page's own words for them, or `key` or `key.attribute` where it has none. Format errors and
+    /// locale fallback are the host's policy.
     /// No HTML parsing, brace interpolation or direction-mark stripping follows this callback. Do not throw or longjmp.
     /// </summary>
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -12898,6 +12941,37 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinChange ruin_model_set_record(RuinModel* model, RuinStr name, RuinStr* fields, RuinModelValue* values, nuint field_count);
 
+        // model_messages ------------------------------------------------------------------------------------------
+        //
+        // The messages a page asks its translator for, for a tool that gathers what there is to translate: each with the
+        // page's own words for it and where it's asked for. A game that only shows the page needs none of this.
+        //
+        //     size_t count = 0;
+        //     ruin_model_find_messages(model, doc, 0, &count);
+        //     RuinMessage message;
+        //     for (size_t i = 0; ruin_model_message_at(model, i, &message); i++) gather(message);
+
+        /// <summary>
+        /// Finds every message the markup of `root` (0: the whole document) and what's in it asks a translator for, in the page's
+        /// order, and writes how many there are to `count`: `ruin_model_message_at` gives each. Ask before `ruin_model_bind`,
+        /// which takes the bindings out of the page. A message whose key is worked out as the page runs, `t(kind)`, isn't
+        /// among them, and markup that can't be read is left to bind to tell of.
+        /// Safety:
+        /// Both handles are null or live and exclusive, on the model's owning thread. `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_model_find_messages(RuinModel* model, RuinDocument* doc, ulong root, nuint* count);
+
+        /// <summary>
+        /// Message `index` of those `ruin_model_find_messages` found, or false past the last. What `message` points to lasts until
+        /// the next `ruin_model_find_messages`, or the model is freed.
+        /// Safety:
+        /// `model` is null or live and exclusive on its owning thread; `message` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_model_message_at(RuinModel* model, nuint index, RuinMessage* message);
+
         // model_uses ----------------------------------------------------------------------------------------------
         //
         // The names a page's markup uses, for a host that finds its values by them, before it binds the page: a class whose
@@ -12987,6 +13061,27 @@ namespace Ruin
         public static extern RuinChange ruin_model_set_translator(RuinModel* model, IntPtr translate, void* data);
 
         /// <summary>
+        /// The page's own words for the message the callback is asked for, in the language the page is written in, with an
+        /// argument's name in braces where its value goes: `Hold {used} of {size}`. It's for a host whose translations are
+        /// found by the text they're of. A null pointer when the page has none, as in `t('hold')`. Valid only during the callback,
+        /// and not NUL terminated.
+        /// Safety:
+        /// `output` is null or the active callback's output, exclusively used on that thread.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_translation_source(RuinTranslationOutput* output);
+
+        /// <summary>
+        /// The page's own words for every `count` but one, as in `t('coins', '{count} coin', plural: '{count} coins', count: gold)`,
+        /// for a host that finds a plural by both, as gettext does. `ruin_translation_source` has those for one. A null pointer when
+        /// the page has no others. Valid only during the callback, and not NUL terminated.
+        /// Safety:
+        /// `output` is null or the active callback's output, exclusively used on that thread.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_translation_plural(RuinTranslationOutput* output);
+
+        /// <summary>
         /// Appends UTF-8 to the current translation, copying immediately. Multiple writes concatenate; no writes
         /// plus a true callback result is an empty translation. Invalid UTF-8 written to this output makes bind/flush return its error,
         /// even if the callback ignores the status or returns false. Partial document edits can remain after an error.
@@ -12996,6 +13091,47 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStatus ruin_translation_write(RuinTranslationOutput* output, RuinStr text);
+
+        // words ---------------------------------------------------------------------------------------------------
+        //
+        // The words Ruin puts on a page itself ("Copy", "Close", "Search"), in the player's language: go through the lines of
+        // `ruin_document_words` once the page is open, and when the language changes, and give each with
+        // `ruin_document_set_word`. `ruin_document_set_language` says which language that is.
+
+        /// <summary>
+        /// Says `to` in place of `word`, one of `ruin_document_words`, wherever Ruin puts it on this page by itself: the "Close"
+        /// of a dock's tab, the "Paste" of the menu over selected text, the "Done" of the on-screen keyboard, and what a screen
+        /// reader or a narrator says of a control. What's on the page already changes with it. `{1}` and `{2}` in a word are where a
+        /// number or a name goes. Fails with Fails with `RUIN_ERROR_RANGE` for a word that isn't one of them.
+        ///
+        /// Safety:
+        /// `doc` is live, and `word` and `to` are readable for their lengths.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_set_word(RuinDocument* doc, RuinStr word, RuinStr to);
+
+        /// <summary>
+        /// Says that the page is in `language` now, whatever its markup says: `de`, `pt-BR` or `zh-Hant`, or with an underscore for
+        /// the hyphen. `:lang()`, quotation marks, line breaks, the shapes of letters and the voice a screen reader picks go by it, and
+        /// a page in a language that reads from the right, such as Arabic or Hebrew, is laid out from the right. An empty text gives
+        /// the page back what it says itself. Call it with the language of the words you give the page.
+        ///
+        /// It sets `lang` and `dir` on the `html` element, or on every outermost element of a page without one: call it again when
+        /// you add another. A part of the page with a `lang` or `dir` of its own keeps it. Fails with `RUIN_ERROR_RANGE` for what isn't a
+        /// language's name.
+        ///
+        /// Safety:
+        /// `doc` is live, and `language` is readable for its length.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_set_language(RuinDocument* doc, RuinStr language);
+
+        /// <summary>
+        /// Every word that Ruin says itself, in English, a line each: which is also what `ruin_document_set_word` calls it by.
+        /// Valid for as long as the library is loaded.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_document_words();
 
         // effect_shapes -------------------------------------------------------------------------------------------
         //

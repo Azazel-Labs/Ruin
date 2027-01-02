@@ -1,12 +1,14 @@
 //! The narrator's own words, in English, and what a game says in place of them.
 
+use std::sync::Arc;
+
 use super::super::Role;
 use crate::Change;
-use crate::SetError;
-use crate::hash::SlimMap;
+use crate::document::Document;
+use crate::document::words::{self, filled};
 
 /// Every one. Each is what it's called by, too.
-pub(super) const WORDS: &[&str] = &[
+pub(in crate::document) const WORDS: &[&str] = &[
     "application",
     "article",
     "banner",
@@ -221,32 +223,33 @@ pub(super) fn of_char(c: char) -> Option<&'static str> {
 
 /// What's said in place of [`WORDS`].
 #[derive(Debug, Default)]
-pub(super) struct Words(SlimMap<&'static str, Box<str>>);
+pub(super) struct Words {
+    /// What the narrator was given.
+    own: words::Words,
+    /// What its page was, for the rest.
+    page: Arc<words::Words>,
+}
 
 impl Words {
     pub(super) fn set(&mut self, word: &str, to: &str) -> Change {
-        let Some(&word) = WORDS.iter().find(|w| **w == word) else {
-            return Change::Failed(SetError::Invalid);
-        };
-        if self.get(word) == to {
-            return Change::Unchanged;
+        self.own.set(&[WORDS], word, to)
+    }
+
+    /// Takes in the words of the page to be read.
+    pub(super) fn take_in(&mut self, doc: &Document) {
+        if !Arc::ptr_eq(&self.page, &doc.words) {
+            self.page = Arc::clone(&doc.words);
         }
-        self.0.insert(word, to.into());
-        Change::Changed
     }
 
     pub(super) fn get(&self, word: &'static str) -> &str {
         debug_assert!(WORDS.contains(&word), "{word} isn't in the list");
-        self.0.get(word).map_or(word, |w| w)
+        self.own.said(word).or_else(|| self.page.said(word)).unwrap_or(word)
     }
 
     /// `word` with its numbers in it.
     pub(super) fn with<const N: usize>(&self, word: &'static str, numbers: [u32; N]) -> String {
-        let mut out = self.get(word).to_owned();
-        for (i, n) in numbers.into_iter().enumerate() {
-            out = out.replace(&format!("{{{}}}", i + 1), &n.to_string());
-        }
-        out
+        filled(self.get(word), numbers)
     }
 }
 

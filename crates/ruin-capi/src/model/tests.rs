@@ -117,7 +117,20 @@ unsafe extern "C" fn translate(
             }
             "literal" => "{0} {x} <b>text</b> \u{2068}אבג\u{2069}".into(),
             "empty" => return true,
+            "own" if state.french => {
+                let source = ruin_translation_source(output);
+                let source = utf8(source, "source").unwrap();
+                source
+                    .replace("Hold", "Cale")
+                    .replace("{count}", &args[0].value.number.to_string())
+            }
+            "coins" => {
+                let both = [ruin_translation_source(output), ruin_translation_plural(output)];
+                both.map(|s| utf8(s, "words").unwrap()).join(" / ")
+            }
             _ => {
+                assert!(ruin_translation_plural(output).ptr.is_null());
+                assert_eq!(ruin_translation_source(output).ptr.is_null(), key == "missing");
                 assert_eq!(ruin_translation_write(output, RuinStr::of("discard")), RUIN_OK);
                 return false;
             }
@@ -138,7 +151,9 @@ fn c_model_formats_typed_messages_and_updates_live_text_and_attributes() {
             "i18n",
             r#"<p id="items">{{t('items',count: count)}}</p>
             <input id="field" placeholder="{{t_attr('input','placeholder')}}">
-            <p id="literal">{{t('literal')}}</p><p id="empty">{{t('empty')}}</p><p id="missing">{{t('missing')}}</p>"#,
+            <p id="literal">{{t('literal')}}</p><p id="empty">{{t('empty')}}</p><p id="missing">{{t('missing')}}</p>
+            <p id="own">{{t('own', 'Hold {count}', count: count)}}</p>
+            <p id="coins">{{t('coins', '{count} coin', plural: '{count} coins', count: count)}}</p>"#,
         ));
         let m = ruin_model_new(&mut d);
         let mut locale = Locale {
@@ -165,6 +180,9 @@ fn c_model_formats_typed_messages_and_updates_live_text_and_attributes() {
             assert_eq!(content(&d, "items"), want);
             assert_eq!(content(&d, "empty"), "");
             assert_eq!(content(&d, "missing"), "missing");
+            let own = if french { "Cale" } else { "Hold" };
+            assert_eq!(content(&d, "own"), format!("{own} {count}"));
+            assert_eq!(content(&d, "coins"), "{count} coin / {count} coins");
             assert_eq!(content(&d, "literal"), "{0} {x} <b>text</b> \u{2068}אבג\u{2069}");
             let field = d.doc.tree().element(d.doc.element_by_id("field").unwrap()).unwrap();
             assert_eq!(
@@ -194,6 +212,7 @@ fn c_model_formats_typed_messages_and_updates_live_text_and_attributes() {
         assert_eq!(ruin_model_set_translator(m, None, std::ptr::null_mut()), RUIN_CHANGED);
         assert_eq!(ruin_model_flush(m, &mut d), RUIN_OK);
         assert_eq!(content(&d, "items"), "items");
+        assert_eq!(content(&d, "own"), "Hold 2");
         ruin_model_free(m);
     }
 }

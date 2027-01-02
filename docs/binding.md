@@ -289,7 +289,7 @@ Use double braces wherever the page reads from the program.
 | `style:width="{{health + '%'}}"` | Sets one CSS property. False or nothing leaves it to the page's CSS. |
 | `value="{{name}}"`, `checked="{{ready}}"` | Connects a control to a value. |
 | `on:activated="{{buy(item)}}"` | Calls a handler when the event fires. |
-| `{{t('welcome')}}` | Shows a [translation](localization.md). |
+| `{{t('welcome', 'Welcome')}}` | Shows a [translation](localization.md), or the words after the key when there's none. |
 
 A block can surround text, one element or several siblings. Open and close it under the same parent.
 When a branch goes away, so do its controls. To keep a control and its state, use `hidden="{{!ready}}"`
@@ -371,7 +371,7 @@ one that should show. A page written with single braces, as `{if ready}…{/if}`
 | `data-on-activated="buy(i)"` | `on:activated="{{buy(i)}}"` |
 | `data-class-low="low"`, `data-style-width="width"` | `class:low="{{low}}"`, `style:width="{{width}}"` |
 | `data-value="name"`, `data-checked="on"` | `value="{{name}}"`, `checked="{{on}}"` |
-| `data-t="title"` | Put `{{t('title')}}` in the element's text. |
+| `data-t="title"` | Put `{{t('title')}}` in the element's text, with the page's own words after the key: `{{t('title', 'Settings')}}`. |
 
 The new loop still sets `data-key` on each row. Other application data attributes and the contents of
 styles and scripts keep their own meaning.
@@ -427,8 +427,8 @@ Ruin's own functions:
 | `fixed(x, digits)` | the number as text with that many digits after the point |
 | `round(x)` | the nearest whole number; a half goes away from 0 |
 | `json(x)` | `x` as JSON, with everything in it: `json({speed: 3})`, `json(player)`, `json(shop)`. A list given by `Model::list` is how many records it has |
-| `t(key, name: value, ...)` | a translation, with its named arguments |
-| `t_attr(key, attribute, name: value, ...)` | an attribute of a message: [localization.md](localization.md) |
+| `t(key, 'words', name: value, ...)` | a translation, with its named arguments. The words, which can be left out, show when there's none, with `{name}` where a value goes |
+| `t_attr(key, attribute, 'words', name: value, ...)` | an attribute of a message: [localization.md](localization.md) |
 
 ## Component templates
 

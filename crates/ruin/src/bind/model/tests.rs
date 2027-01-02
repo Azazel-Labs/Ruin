@@ -107,12 +107,8 @@ impl expr::Names for Names {
         Value::from(format!("{name}{site}({})", args.join(",")))
     }
 
-    fn translate(&self, request: Translation<'_>) -> String {
-        if request.key == "points" {
-            format!("{} points", request.arg("count").unwrap())
-        } else {
-            request.fallback()
-        }
+    fn translate(&self, request: Translation<'_>) -> Option<String> {
+        (request.key == "points").then(|| format!("{} points", request.arg("count").unwrap()))
     }
 }
 

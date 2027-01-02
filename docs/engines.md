@@ -478,8 +478,9 @@ or a service's.
    others wait for it to end. Its `language` is the page's `lang` there, to pick a voice by.
 4. Give the player two buttons, if you have them free: `ruin_narrator_read_focus` says again where they are, and
    `ruin_narrator_read_page` reads the whole page. `ruin_narrator_set_follows_pointer` says what the mouse or a finger is on too.
-5. In another language, give it that language's words for its own, such as "button" and "checked", with
-   `ruin_narrator_set_word`. `ruin_narrator_words` lists them.
+5. In another language, give the page that language's words for Ruin's own, such as "button" and "checked", with
+   [`ruin_document_set_word`](localization.md#ruins-own-words): the narrator says those. `ruin_narrator_set_word` gives one
+   narrator a word of its own, and `ruin_narrator_words` lists those it says.
 
 A password's letters are never said. In Rust it's `ruin::Narrator`, and in C# [`Narrator`](csharp.md#a-voice-for-the-page).
 Let the player turn it on before anything has to be read, such as with a button that a voice names at the first start.

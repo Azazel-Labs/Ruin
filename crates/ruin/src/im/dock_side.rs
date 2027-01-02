@@ -183,7 +183,7 @@ impl<'d> Ui<'d> {
                 ui.inside(bar, |ui| {
                     let p = ui.widget(Kind::DockPin, None);
                     let pin = ui.slot(p).node;
-                    ui.doc.set_attr(pin, "title", Some("Dock"));
+                    ui.doc.set_attr(pin, "title", Some(&*ui.doc.word("Dock")));
                     if ui.slot(p).input.clicks > 0 {
                         walk.changes.push(Change::Pin(shown.to_owned()));
                     }

@@ -3,7 +3,9 @@
 //! Do not reenter the model or document from the callback. Write only through the supplied output handle;
 //! temporary host strings are copied by ruin_translation_write before that call returns.
 
-use crate::ffi::{Fail, Handle, RUIN_ERROR_PANIC, RuinChange, RuinStatus, RuinStr, utf8, with_change, with_status};
+use crate::ffi::{
+    Fail, Handle, RUIN_ERROR_PANIC, RuinChange, RuinStatus, RuinStr, utf8, with, with_change, with_status,
+};
 use crate::model::{RuinModel, RuinModelValue};
 use ruin::Change;
 use ruin::bind::Value;
@@ -32,6 +34,9 @@ pub struct RuinTranslation {
 #[cfg_attr(abi, scoped)]
 pub struct RuinTranslationOutput {
     text: String,
+    /// The page's own words for what's asked for, which live as long as the request.
+    source: RuinStr,
+    plural: RuinStr,
     error: Option<Fail>,
     poisoned: bool,
 }
@@ -44,7 +49,8 @@ impl Handle for RuinTranslationOutput {
 }
 
 /// True means found, including an intentionally empty result; false means missing and discards any output.
-/// Missing messages display `key` or `key.attribute`. Format errors and locale fallback are the host's policy.
+/// Missing messages display the page's own words for them, or `key` or `key.attribute` where it has none. Format errors and
+/// locale fallback are the host's policy.
 /// No HTML parsing, brace interpolation or direction-mark stripping follows this callback. Do not throw or longjmp.
 #[cfg_attr(abi, called(later))]
 pub type RuinTranslate = Option<
@@ -97,6 +103,8 @@ pub unsafe extern "C" fn ruin_model_set_translator(
                 };
                 let mut output = RuinTranslationOutput {
                     text: String::new(),
+                    source: r.source.map_or(RuinStr::EMPTY, view),
+                    plural: r.plural.map_or(RuinStr::EMPTY, view),
                     error: None,
                     poisoned: false,
                 };
@@ -114,6 +122,31 @@ pub unsafe extern "C" fn ruin_model_set_translator(
             Ok(Change::Changed)
         })
     }
+}
+
+/// The page's own words for the message the callback is asked for, in the language the page is written in, with an
+/// argument's name in braces where its value goes: `Hold {used} of {size}`. It's for a host whose translations are
+/// found by the text they're of. A null pointer when the page has none, as in `t('hold')`. Valid only during the callback,
+/// and not NUL terminated.
+/// # Safety
+/// `output` is null or the active callback's output, exclusively used on that thread.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(optional))]
+pub unsafe extern "C" fn ruin_translation_source(output: *mut RuinTranslationOutput) -> RuinStr {
+    // SAFETY: the caller provides the active output handle.
+    unsafe { with(output, RuinStr::EMPTY, |o| Ok(o.source)) }
+}
+
+/// The page's own words for every `count` but one, as in `t('coins', '{count} coin', plural: '{count} coins', count: gold)`,
+/// for a host that finds a plural by both, as gettext does. `ruin_translation_source` has those for one. A null pointer when
+/// the page has no others. Valid only during the callback, and not NUL terminated.
+/// # Safety
+/// `output` is null or the active callback's output, exclusively used on that thread.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(optional))]
+pub unsafe extern "C" fn ruin_translation_plural(output: *mut RuinTranslationOutput) -> RuinStr {
+    // SAFETY: the caller provides the active output handle.
+    unsafe { with(output, RuinStr::EMPTY, |o| Ok(o.plural)) }
 }
 
 /// Appends UTF-8 to the current translation, copying immediately. Multiple writes concatenate; no writes

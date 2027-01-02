@@ -12,6 +12,7 @@ use crate::ffi::{
 };
 use crate::model_calls::Held;
 use crate::model_edits::{HeldEdit, hear};
+use crate::model_messages::HeldMessage;
 use crate::model_uses::HeldUse;
 use ruin::Change;
 use ruin::bind::{Bindings, Data, Model, Value, Var};
@@ -86,6 +87,8 @@ pub struct RuinModel {
     pub(crate) lists: Rc<RefCell<Vec<String>>>,
     /// What `ruin_model_find_uses` found last.
     pub(crate) uses: Vec<HeldUse>,
+    /// What `ruin_model_find_messages` found last.
+    pub(crate) messages: Vec<HeldMessage>,
     /// The handler calls events made and the host hasn't read, and the one it read last.
     pub(crate) calls: Rc<RefCell<VecDeque<Held>>>,
     pub(crate) call: Held,
@@ -125,6 +128,7 @@ pub unsafe extern "C" fn ruin_model_new(doc: *mut RuinDocument) -> *mut RuinMode
                 functions: HashSet::new(),
                 lists: Rc::default(),
                 uses: Vec::new(),
+                messages: Vec::new(),
                 calls: Rc::default(),
                 edits: VecDeque::new(),
                 edit: None,

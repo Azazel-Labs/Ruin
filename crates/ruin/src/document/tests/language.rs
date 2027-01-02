@@ -141,3 +141,16 @@ fn a_page_says_its_language_in_a_meta() {
     step(&mut doc, |doc| doc.move_node(p, d, None).unwrap());
     assert_eq!(is(&doc), (black, "en".to_owned()));
 }
+
+#[test]
+fn a_page_put_in_another_language_matches_a_fresh_frame() {
+    let html = "<html lang=en><body><p>One <q>two</q> three!</p><p lang=fr>Un <q>deux</q></p></body></html>";
+    let mut doc = Document::from_html("language.html", html);
+    let mut drawn = Vec::new();
+    for language in ["", "ar", "de", "de", ""] {
+        step(&mut doc, |d| _ = d.set_language(language));
+        drawn.push(doc.current().unwrap().display_list.clone());
+    }
+    assert!(drawn[0] != drawn[1] && drawn[1] != drawn[2] && drawn[2] != drawn[0]);
+    assert!(drawn[2] == drawn[3] && drawn[0] == drawn[4]);
+}

@@ -32,19 +32,26 @@ static bool translate(const RuinTranslation *r, RuinTranslationOutput *out, void
         return true;
     }
     if (ruin_str_is(r->key, "empty")) return true; /* intentionally empty */
-    return false; /* missing: Ruin displays the key */
+    return false; /* missing: Ruin displays the page's own words, or the key where it has none */
 }
 int main(void) {
     RuinDocument *doc = ruin_document_from_html(
         RUIN_STR("<p id='items'>{{t('items', count: count)}}</p>"
         "<input id='input' value='{{name}}' placeholder=\"{{t_attr('input','placeholder')}}\">"
         "<p id='echo'>{{name}}</p><p id='literal'>{{t('literal')}}</p>"
-        "<p id='empty'>{{t('empty')}}</p><p id='missing'>{{t('missing')}}</p>"));
+        "<p id='empty'>{{t('empty')}}</p><p id='missing'>{{t('missing')}}</p>"
+        "<p id='own'>{{t('own', 'Own {count}', count: count)}}</p>"));
     assert(doc);
     RuinModel *model = ruin_model_new(doc);
     Locale locale = {false, 0};
     RuinModelValue name = {RUIN_VALUE_TEXT, false, 0, {"Ada", 3}};
     assert(model);
+    /* What there is to translate, for a tool that gathers it: before the page is bound. */
+    size_t messages = 0;
+    RuinMessage message;
+    assert(ruin_model_find_messages(model, doc, 0, &messages) == RUIN_OK && messages == 6);
+    assert(ruin_model_message_at(model, 5, &message));
+    assert(ruin_str_is(message.key, "own") && ruin_str_is(message.source, "Own {count}") && ruin_str_is(message.args, "count"));
     assert(ruin_model_set(model, RUIN_STR("count"), number(1)));
     assert(ruin_model_set(model, RUIN_STR("name"), name));
     assert(ruin_model_set_translator(model, translate, &locale));
@@ -63,6 +70,7 @@ int main(void) {
     assert(ruin_str_is(ruin_document_text_content(doc, ruin_document_element(doc, RUIN_STR("literal"))), "{0} {{count}} <b>text</b>"));
     assert(ruin_str_is(ruin_document_text_content(doc, ruin_document_element(doc, RUIN_STR("empty"))), ""));
     assert(ruin_str_is(ruin_document_text_content(doc, ruin_document_element(doc, RUIN_STR("missing"))), "missing"));
+    assert(ruin_str_is(ruin_document_text_content(doc, ruin_document_element(doc, RUIN_STR("own"))), "Own 2"));
     assert(ruin_document_update(doc, 400, 300, 1) != RUIN_DAMAGE_ERROR);
     unsigned calls = locale.calls;
     assert(ruin_model_flush(model, doc) == RUIN_OK && calls == locale.calls);

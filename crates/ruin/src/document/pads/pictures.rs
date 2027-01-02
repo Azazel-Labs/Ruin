@@ -17,6 +17,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use super::PadKind;
 use super::draw::{self, Face};
+use crate::document::words::Words;
 use crate::document::{Document, NodeId, User, svg_image};
 use crate::dom::diag::{self, Diagnostic};
 use crate::paint::{Picture, Sprite};
@@ -340,52 +341,57 @@ impl Shown {
     }
 
     /// What it's called out loud.
-    fn label(&self) -> String {
+    fn label(&self, words: &Words) -> String {
         match self {
-            Shown::Pad(kind, part) => pad_label(*kind, part),
+            Shown::Pad(kind, part) => pad_label(*kind, part, words),
             Shown::Key(label) => match label.as_str() {
-                "Arrows" => "Arrow keys".into(),
-                "WASD" => "W, A, S and D keys".into(),
+                "Arrows" => words.get("Arrow keys").into(),
+                "WASD" => words.get("W, A, S and D keys").into(),
                 _ => {
-                    let names: Vec<&str> = draw::caps(label).into_iter().map(draw::spoken).collect();
-                    let s = if names.len() > 1 { "s" } else { "" };
-                    format!("{} key{s}", names.join(" + "))
+                    let caps = draw::caps(label).into_iter();
+                    let names: Vec<String> = caps.map(|k| draw::spoken(k, words)).collect();
+                    let word = if names.len() > 1 { "{1} keys" } else { "{1} key" };
+                    words.with(word, [names.join(" + ")])
                 }
             },
-            Shown::Mouse(what) => match *what {
-                "left" => "Left mouse button",
-                "right" => "Right mouse button",
-                "middle" => "Middle mouse button",
-                "wheel" => "Mouse wheel",
-                "click" => "Mouse click",
-                _ => "Mouse",
+            Shown::Mouse(what) => words
+                .get(match *what {
+                    "left" => "Left mouse button",
+                    "right" => "Right mouse button",
+                    "middle" => "Middle mouse button",
+                    "wheel" => "Mouse wheel",
+                    "click" => "Mouse click",
+                    _ => "Mouse",
+                })
+                .into(),
+            Shown::MouseNumber(n) => words.with("Mouse button {1}", [n]),
+            Shown::Blank("mouse", label) if !label.is_empty() => words.with("Mouse button {1}", [label]),
+            Shown::Blank("key", label) if !label.is_empty() => Shown::Key(label.clone()).label(words),
+            Shown::Blank(_, label) if !label.is_empty() => words.with("{1} button", [label]),
+            Shown::Blank(shape, _) => {
+                let name = BLANKS.iter().find(|b| b.0 == *shape).map_or("Button", |b| b.1);
+                words.get(name).into()
             }
-            .into(),
-            Shown::MouseNumber(n) => format!("Mouse button {n}"),
-            Shown::Blank("mouse", label) if !label.is_empty() => format!("Mouse button {label}"),
-            Shown::Blank("key", label) if !label.is_empty() => Shown::Key(label.clone()).label(),
-            Shown::Blank(_, label) if !label.is_empty() => format!("{label} button"),
-            Shown::Blank(shape, _) => BLANKS.iter().find(|b| b.0 == *shape).map_or("Button", |b| b.1).into(),
         }
     }
 }
 
-/// What a pad's maker calls the button in a place.
-fn pad_label(kind: PadKind, part: &str) -> String {
+/// What a pad's maker calls the button in a place, in `words`.
+fn pad_label(kind: PadKind, part: &str, words: &Words) -> String {
     use PadKind::*;
     if let Some(face) = draw::face(kind, part) {
         let name = match face {
-            Face::Letter(letter, _) => letter,
+            Face::Letter(letter, _) => return words.with("{1} button", [letter]),
             Face::Cross => "Cross",
             Face::Circle => "Circle",
             Face::Square => "Square",
             Face::Triangle => "Triangle",
             Face::Place(at) => ["Bottom", "Right", "Left", "Top"][at],
         };
-        return format!("{name} button");
+        return words.with("{1} button", [words.get(name)]);
     }
     if let Some(label) = draw::shoulder(kind, part) {
-        return format!("{label} button");
+        return words.with("{1} button", [label]);
     }
     let name = match (part, kind) {
         ("select", Xbox | SteamDeck) => "View button",
@@ -407,7 +413,7 @@ fn pad_label(kind: PadKind, part: &str) -> String {
         ("right-stick-press", _) => "Right stick, pressed",
         _ => "Home button",
     };
-    name.into()
+    words.get(name).into()
 }
 
 impl Document {
@@ -438,7 +444,7 @@ impl Document {
     /// What the button whose picture `node` shows is called: the picture's name for screen readers, without an `alt`.
     pub(crate) fn pad_label(&self, node: NodeId) -> Option<String> {
         let src = self.attr(node, "src").filter(|s| is_address(s))?;
-        self.pad_shown(node, src).map(|s| s.label())
+        self.pad_shown(node, src).map(|s| s.label(&self.words))
     }
 
     /// The addresses of buttons' pictures in the page that are wrong.

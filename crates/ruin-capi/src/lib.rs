@@ -163,10 +163,14 @@ pub mod model_edits;
 #[cfg(feature = "bind")]
 pub mod model_lists;
 #[cfg(feature = "bind")]
+pub mod model_messages;
+#[cfg(feature = "bind")]
 pub mod model_uses;
 
 #[cfg(feature = "bind")]
 pub mod translation;
+
+pub mod words;
 
 pub mod effect_shapes;
 

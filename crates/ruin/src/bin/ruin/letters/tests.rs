@@ -1,0 +1,25 @@
+use super::*;
+
+#[test]
+fn a_folder_of_translations_is_read_whatever_its_files_are_written_in() {
+    let dir = std::env::temp_dir().join(format!("ruin-letters-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("ja")).unwrap();
+    let utf16 = |s: &str| -> Vec<u8> {
+        "\u{feff}"
+            .encode_utf16()
+            .chain(s.encode_utf16())
+            .flat_map(u16::to_le_bytes)
+            .collect()
+    };
+    std::fs::write(dir.join("fr.json"), "\u{feff}{\"play\": \"Démarrer\"}").unwrap();
+    std::fs::write(dir.join("ja/Game.archive"), utf16("{\"Text\": \"終\"}")).unwrap();
+    std::fs::write(dir.join("ja/font.ttf"), [0xff, 0x00, 0x9f]).unwrap();
+    let mut doc = Document::from_html("t.html", "<p>x</p>");
+    let found = lints(&mut doc, std::slice::from_ref(&dir)).unwrap();
+    let said = doc.render_diagnostics(&found);
+    let wrong = lints(&mut doc, &[dir.join("ja/font.ttf")]);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(found.len() == 1 && said.contains("Game.archive"), "{said}");
+    assert!(wrong.unwrap_err().contains("isn't text"));
+    assert!(lints(&mut doc, &[dir]).is_err());
+}

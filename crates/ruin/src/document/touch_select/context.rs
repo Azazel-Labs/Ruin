@@ -189,6 +189,11 @@ impl Document {
         self.mark_edits(user.index());
     }
 
+    /// Says the open menus' items in the page's words, which changed.
+    pub(in crate::document) fn edit_words_changed(&mut self) {
+        (0..self.touch_tools.shown.len()).for_each(|u| self.mark_edits(u));
+    }
+
     /// Leaves user `u`'s menu the items that do something. One a click opened shows the others too, unavailable, as a
     /// desktop's does (a style may hide those), but never Cut and Copy in a password.
     pub(super) fn mark_edits(&mut self, u: usize) {
@@ -212,7 +217,8 @@ impl Document {
     }
 
     /// What the menu calls `edit`: the string in the page's custom property for it (on `html`, so that `:lang()` picks
-    /// it), or else English.
+    /// it), or else the
+    /// page's word for it ([`Document::set_word`]), which is English as the platform writes it unless another was given.
     fn edit_words(&self, edit: Edit) -> String {
         let style = self.current().and_then(|f| f.styles.get(self.page_element()));
         let said = style.and_then(|s| s.custom_property(edit.property()));
@@ -222,7 +228,11 @@ impl Document {
                 _ => None,
             })
         })
-        .unwrap_or_else(|| edit.label(self.platform()).to_owned())
+        .unwrap_or_else(|| {
+            let word = edit.label(None);
+            let said = self.words.said(word);
+            said.unwrap_or_else(|| edit.label(self.platform())).to_owned()
+        })
     }
 
     /// Where a menu opened at `at` goes in `view`: down and right from there, or the other way where there's no room.

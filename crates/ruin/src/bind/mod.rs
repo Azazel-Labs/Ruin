@@ -51,10 +51,10 @@ pub use crate::document::Document;
 use crate::document::{Event, EventKind, NodeId, event_name};
 pub use model::{
     Answer, Argument, BindError, Bound, ComponentEvent, ComponentInfo, ComponentLibrary, Data, Edit, Function, Handler,
-    Model, Outcome, Record, ToValue, Translation, TranslationArg, Use, Used, Value,
+    Message, Model, Outcome, Record, ToValue, Translation, TranslationArg, Use, Used, Value,
 };
 
-pub(crate) use model::{asks_for_a_value, leftover_lints};
+pub(crate) use model::{Said, asks_for_a_value, has_words, leftover_lints};
 pub use unbound::unbound;
 
 #[doc(hidden)]

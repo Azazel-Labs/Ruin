@@ -6,7 +6,7 @@ use crate::components::{
     write_square_thumb, write_strip_thumb,
 };
 
-use crate::im::{Kind, Response, Ui, mix, shown_part};
+use crate::im::{Kind, Response, Ui, mix};
 
 /// Mixed into a color's id to make the key its hex field's text is kept under while it's typed in.
 const HEX: u64 = 0xc010_4e7a;
@@ -179,7 +179,8 @@ impl Ui<'_> {
     #[track_caller]
     fn hex_field(&mut self, id: u64, value: [f32; 4], alpha: bool) -> Option<[f32; 4]> {
         let s = self.widget(Kind::Input, Some("Hex"));
-        self.set_label(s, shown_part("Hex"));
+        let said = self.doc.word("Hex");
+        self.set_label(s, &said);
         let field = self.slot(s).body.expect("a text field");
         let edited = self.slot(s).input.edited;
         let focused = self.doc.focused(self.cx.user) == Some(field);

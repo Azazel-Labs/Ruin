@@ -249,6 +249,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     ("lang", "Language of the content"),
     (
+        "translate",
+        "`no` for text that's the same in every language, such as a name, and `yes` for what's to translate in it: `ruin check --pseudo` leaves the first out",
+    ),
+    (
         "cite",
         "Source URL metadata for a quotation; does not fetch or navigate",
     ),

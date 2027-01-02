@@ -12101,6 +12101,99 @@
    ]
   },
   {
+   "name": "model_messages",
+   "docs": "The messages a page asks its translator for, for a tool that gathers what there is to translate: each with the\npage's own words for it and where it's asked for. A game that only shows the page needs none of this.\n\n```c\nsize_t count = 0;\nruin_model_find_messages(model, doc, 0, &count);\nRuinMessage message;\nfor (size_t i = 0; ruin_model_message_at(model, i, &message); i++) gather(message);\n```",
+   "default_feature": "bind",
+   "items": [
+    {
+     "kind": "struct",
+     "name": "RuinMessage",
+     "docs": "A message the page asks for, once for each place it's asked for in. The strings end with a NUL byte.",
+     "size": {"64": 104, "32": 56},
+     "align": {"64": 8, "32": 8},
+     "fields": [
+      {"name": "key", "type": "RuinStr", "is": "string", "null": "empty", "offset": {"64": 0, "32": 0}},
+      {
+       "name": "attribute",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "none",
+       "offset": {"64": 16, "32": 8},
+       "docs": "The message's attribute, as `RuinTranslation` has it. A null pointer means the message's value."
+      },
+      {
+       "name": "source",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "none",
+       "offset": {"64": 32, "32": 16},
+       "docs": "The page's own words for it, on one line, with an argument's name in braces where its value goes: `Hold {used} of\n{size}`. A null pointer where the page has none."
+      },
+      {
+       "name": "plural",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "none",
+       "offset": {"64": 48, "32": 24},
+       "docs": "Those for every `count` but one, for a message that counts. A null pointer where the page has no others."
+      },
+      {
+       "name": "args",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 64, "32": 32},
+       "docs": "The names of its arguments, with a comma after each but the last: `used,size`."
+      },
+      {
+       "name": "place",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 80, "32": 40},
+       "docs": "Where it is: `hud.html:12:5`, or empty for markup made as the program runs."
+      },
+      {
+       "name": "node",
+       "type": "RuinNode",
+       "offset": {"64": 96, "32": 48},
+       "docs": "The element or the text that asks for it."
+      }
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_model_find_messages",
+     "docs": "Finds every message the markup of `root` (0: the whole document) and what's in it asks a translator for, in the page's\norder, and writes how many there are to `count`: `ruin_model_message_at` gives each. Ask before `ruin_model_bind`,\nwhich takes the bindings out of the page. A message whose key is worked out as the page runs, `t(kind)`, isn't\namong them, and markup that can't be read is left to bind to tell of.\n# Safety\nBoth handles are null or live and exclusive, on the model's owning thread. `count` is null or writable.",
+     "params": [
+      {"name": "model", "type": {"pointer": "RuinModel"}, "is": "handle", "null": "refused"},
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "root", "type": "RuinNode"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_model_message_at",
+     "docs": "Message `index` of those `ruin_model_find_messages` found, or false past the last. What `message` points to lasts until\nthe next `ruin_model_find_messages`, or the model is freed.\n# Safety\n`model` is null or live and exclusive on its owning thread; `message` is null or writable.",
+     "params": [
+      {"name": "model", "type": {"pointer": "RuinModel"}, "is": "handle", "null": "refused"},
+      {"name": "index", "type": "usize"},
+      {
+       "name": "message",
+       "type": {"pointer": "RuinMessage"},
+       "is": "value",
+       "direction": "out",
+       "null": "skipped",
+       "valid": {"until": "next_call", "on": "model"}
+      }
+     ],
+     "returns": {"type": "bool", "failure": false}
+    }
+   ]
+  },
+  {
    "name": "model_uses",
    "docs": "The names a page's markup uses, for a host that finds its values by them, before it binds the page: a class whose\n`Gold` is the page's `{{gold}}`, say. A host that knows what its page shows needs none of this.\n\n```c\nsize_t count = 0;\nruin_model_find_uses(model, doc, 0, &count);\nRuinUse use;\nfor (size_t i = 0; ruin_model_use_at(model, i, &use); i++) offer(game, use);\nruin_model_bind(model, doc, 0);\n```",
    "default_feature": "bind",
@@ -12283,7 +12376,7 @@
     {
      "kind": "callback",
      "name": "RuinTranslate",
-     "docs": "True means found, including an intentionally empty result; false means missing and discards any output.\nMissing messages display `key` or `key.attribute`. Format errors and locale fallback are the host's policy.\nNo HTML parsing, brace interpolation or direction-mark stripping follows this callback. Do not throw or longjmp.",
+     "docs": "True means found, including an intentionally empty result; false means missing and discards any output.\nMissing messages display the page's own words for them, or `key` or `key.attribute` where it has none. Format errors and\nlocale fallback are the host's policy.\nNo HTML parsing, brace interpolation or direction-mark stripping follows this callback. Do not throw or longjmp.",
      "from": "host",
      "called": "later",
      "threads": "caller",
@@ -12313,6 +12406,32 @@
     },
     {
      "kind": "function",
+     "name": "ruin_translation_source",
+     "docs": "The page's own words for the message the callback is asked for, in the language the page is written in, with an\nargument's name in braces where its value goes: `Hold {used} of {size}`. It's for a host whose translations are\nfound by the text they're of. A null pointer when the page has none, as in `t('hold')`. Valid only during the callback,\nand not NUL terminated.\n# Safety\n`output` is null or the active callback's output, exclusively used on that thread.",
+     "params": [{"name": "output", "type": {"pointer": "RuinTranslationOutput"}, "is": "handle", "null": "refused"}],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "none",
+      "valid": {"until": "next_call", "on": "output"},
+      "failure": "zero"
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_translation_plural",
+     "docs": "The page's own words for every `count` but one, as in `t('coins', '{count} coin', plural: '{count} coins', count: gold)`,\nfor a host that finds a plural by both, as gettext does. `ruin_translation_source` has those for one. A null pointer when\nthe page has no others. Valid only during the callback, and not NUL terminated.\n# Safety\n`output` is null or the active callback's output, exclusively used on that thread.",
+     "params": [{"name": "output", "type": {"pointer": "RuinTranslationOutput"}, "is": "handle", "null": "refused"}],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "none",
+      "valid": {"until": "next_call", "on": "output"},
+      "failure": "zero"
+     }
+    },
+    {
+     "kind": "function",
      "name": "ruin_translation_write",
      "docs": "Appends UTF-8 to the current translation, copying immediately. Multiple writes concatenate; no writes\nplus a true callback result is an empty translation. Invalid UTF-8 written to this output makes bind/flush return its error,\neven if the callback ignores the status or returns false. Partial document edits can remain after an error.\n# Safety\n`output` is null or the active callback's output, exclusively used on that thread. `text` is readable;\nonly this function may use the output handle during the callback.",
      "params": [
@@ -12320,6 +12439,40 @@
       {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
+    }
+   ]
+  },
+  {
+   "name": "words",
+   "docs": "The words Ruin puts on a page itself (\"Copy\", \"Close\", \"Search\"), in the player's language: go through the lines of\n`ruin_document_words` once the page is open, and when the language changes, and give each with\n`ruin_document_set_word`. `ruin_document_set_language` says which language that is.",
+   "items": [
+    {
+     "kind": "function",
+     "name": "ruin_document_set_word",
+     "docs": "Says `to` in place of `word`, one of `ruin_document_words`, wherever Ruin puts it on this page by itself: the \"Close\"\nof a dock's tab, the \"Paste\" of the menu over selected text, the \"Done\" of the on-screen keyboard, and what a screen\nreader or a narrator says of a control. What's on the page already changes with it. `{1}` and `{2}` in a word are where a\nnumber or a name goes. Fails with Fails with `RUIN_ERROR_RANGE` for a word that isn't one of them.\n\n# Safety\n\n`doc` is live, and `word` and `to` are readable for their lengths.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "word", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "to", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_language",
+     "docs": "Says that the page is in `language` now, whatever its markup says: `de`, `pt-BR` or `zh-Hant`, or with an underscore for\nthe hyphen. `:lang()`, quotation marks, line breaks, the shapes of letters and the voice a screen reader picks go by it, and\na page in a language that reads from the right, such as Arabic or Hebrew, is laid out from the right. An empty text gives\nthe page back what it says itself. Call it with the language of the words you give the page.\n\nIt sets `lang` and `dir` on the `html` element, or on every outermost element of a page without one: call it again when\nyou add another. A part of the page with a `lang` or `dir` of its own keeps it. Fails with `RUIN_ERROR_RANGE` for what isn't a\nlanguage's name.\n\n# Safety\n\n`doc` is live, and `language` is readable for its length.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "language", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_words",
+     "docs": "Every word that Ruin says itself, in English, a line each: which is also what `ruin_document_set_word` calls it by.\nValid for as long as the library is loaded.",
+     "params": [],
+     "returns": {"type": "RuinStr", "is": "string", "null": "empty", "valid": {"until": "unloaded"}}
     }
    ]
   },

@@ -53,6 +53,8 @@ ruin check  page.html [--json]                                        report eve
                                                                        use, and what flashes; --text-size 2: what goes
                                                                        wrong with the text twice as big;
                                                                        --deck: small text on a Steam Deck;
+                                                                       --pseudo: what a longer language has no room
+                                                                       for, and missed text;
                                                                        --browser on render, check and dump, experimental: read a
                                                                        page written for browsers, as the Browser component does)
 ruin dump   page.html [--json]                                        the laid-out boxes and text
@@ -63,6 +65,8 @@ ruin lsp                                                              what an ed
                                                                        and the rest in .rnx files (docs/rnx.md)
 ruin upgrade [folder] [--from 0.220] [--write]                        move a project to this Ruin: show what has another
                                                                        name now, or change it (see "Moving to a newer Ruin")
+ruin messages page.html | folder [-o messages.pot] [--json]           what the pages ask a translator for, with their own
+                                                                       words for it (see docs/localization.md)
 ruin playground [--port N] [--no-open]                                edit a page in a browser and see it drawn as you type
                                                                        (--export DIR: as a static site, drawn in the browser)
 ruin spec                                                             the supported subset, as JSON
@@ -1248,7 +1252,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   with none of its fonts here, so its text is drawn in Inter (`font-not-found`; `serif` and `monospace` need
   `--system-fonts` or an `@font-face`). An app asks for them with `Document::lints`.
 - **What a page asks for and doesn't get:** `ruin check` warns about characters no font here has, which are drawn as
-  empty boxes (`no-glyph`), a rule for `body` or `html` on a page without one, as Ruin doesn't add them
+  empty boxes (`no-glyph`; `--words translations/` looks through [translation files](localization.md#letters-the-games-fonts-dont-have) too), a rule for `body` or `html` on a page without one, as Ruin doesn't add them
   (`rule-without-element`), a class no rule has that's a letter or two from one in a rule (`unknown-class`),
   JavaScript in a `<script>` or an attribute such as `onclick` (`script-not-run`), and a `{gold}` that was probably meant to
   be `{{gold}}` (`single-braces`). On a page made from text, `Document::lints` also names
@@ -1268,6 +1272,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   limit and draws the rest of the page, so an app can show pages it didn't write. `ruin check` warns about elements
   too deep to show, values that nest too far and images too large to open; the limits are listed in [the
   design](design.md#layout-paint-order-and-incremental-updates).
+- **Room for translations:** `ruin check --pseudo` lays the page out in a made-up language, longer as translations are, and
+  warns about text no translator is asked for (`untranslated`) and text that would be cut off or run out of its box
+  (`no-room-to-translate`). `ruin render --pseudo` draws it. See
+  [A test before there are translations](localization.md#a-test-before-there-are-translations).
 - **Testing a page:** `ruin::test::Page` opens a page and drives it as a user would: `click`, `type_text`,
   `press` a key, `tap`, `advance` time, then finds controls by role and name (`get`), by label
   (`get_by_label`) or by text (`get_by_text`), reads their state, and compares the tree to a snapshot as text
@@ -3242,8 +3250,8 @@ with the same page in Rust, C and a script:
 <input value="{{name}}">                       <!-- both ways -->
 <p>{{money(gold)}}</p>                        <!-- a function of the app's -->
 <button on:activated="{{buy(5)}}">Buy</button> <!-- a handler of the app's -->
-<h1>{{t('title')}}</h1>                        <!-- translated -->
-<p>{{t('greeting', name: name)}}</p>           <!-- host formats named arguments -->
+<h1>{{t('title', 'Settings')}}</h1>            <!-- translated; "Settings" where there's no translation -->
+<p>{{t('greeting', 'Hi {name}', name: name)}}</p> <!-- host formats named arguments -->
 ```
 
 ```rust
@@ -3252,13 +3260,14 @@ use ruin::bind::{Bindings, Model};
 let model = Model::new(&binds);
 model.value("name", &name).value("score", &score).value("gold", &gold).list("tasks", &tasks);
 model.function("money", |n: u32| format!("{n} g")).handler("buy", move |n: u32| gold.update(|g| *g -= n));
-model.translate(move |request| format_message(request)); // host returns Some(text), or None for a missing message
+model.translate(move |request| format_message(request)); // host returns Some(text), or None for the page's own words
 let root = doc.tree().root();
 let bound = model.bind(&mut binds, &mut doc, root); // bound.errors: what didn't parse or isn't named
 model.locale_changed(); // when the language changes: translated text runs again
 ```
 
-Translations receive typed named arguments and optional message attributes (`t_attr`). Empty results remain empty,
+Translations receive typed named arguments and optional message attributes (`t_attr`). `ruin messages` lists the text
+there is to translate. Empty results remain empty,
 and formatted text is never interpolated again. C hosts use `RuinModel` and `RuinTranslate` for the same reactive
 markup. For Fluent integration and the remaining internationalization gaps, see
 [localization](localization.md).

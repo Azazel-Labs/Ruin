@@ -129,7 +129,7 @@ impl Frame {
             }
         });
         let pin = ui.component(doc, bar.node, &c::DOCK_PIN).node;
-        doc.set_attr(pin, "title", Some("Dock"));
+        doc.set_attr_word(pin, "title", "Dock");
         let (l, o, names_now) = (self.layout.clone(), self.open.clone(), names.to_vec());
         ui.on_click(pin, move |_| {
             if let Some(name) = names_now.first() {

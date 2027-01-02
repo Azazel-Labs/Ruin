@@ -205,7 +205,10 @@ impl Ui {
     pub fn props_bar(&mut self, doc: &mut Document, parent: NodeId, view: &Var<PropsView>) -> NodeId {
         let bar = self.component(doc, parent, &c::PROPS_BAR).node;
         let text = self.var(view.with(|v| v.filter.clone()));
-        self.search(doc, bar, "Search properties", &text);
+        let search = self.search(doc, bar, "", &text);
+        if let Some(field) = Made::find(doc, search, &c::SEARCH).body {
+            doc.set_attr_word(field, "placeholder", "Search properties");
+        }
         // The box's text and the view's follow each other.
         let (t, v) = (text.clone(), view.clone());
         self.effect(doc, move |_| {
@@ -224,7 +227,7 @@ impl Ui {
             move || on.with(|v| v.modified_only),
             move |_| v.update(|v| v.modified_only = !v.modified_only),
         );
-        doc.set_attr(only, "title", Some("Only what's changed from its default"));
+        doc.set_attr_word(only, "title", "Only what's changed from its default");
         bar
     }
 

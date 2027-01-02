@@ -463,7 +463,29 @@ impl Kit {
     ) -> Result<Made, EditError> {
         let template = self.template(doc, component)?;
         let node = doc.insert_template(parent, before, &template)?;
+        say_own_words(doc, node, component);
         Ok(Made::find(doc, node, component))
+    }
+}
+
+/// The words in the components' own markup: by component, where the element is, its attribute, and the word.
+pub(crate) const OWN_WORDS: &[(&Component, &[u8], &str, &str)] = &[
+    (&SEARCH, &[1], "placeholder", "Search"),
+    (&DOCK_CLOSE, &[], "title", "Close"),
+    (&DOCK_PIN, &[], "title", "Auto-hide"),
+    (&PROP_RESET, &[], "title", "Reset to default"),
+    (&PROP_REMOVE, &[], "title", "Remove"),
+    (&TOAST, &[1], "aria-label", "Close"),
+];
+
+/// Puts what `component`'s own markup says, in `node`, a copy of it, in the page's language.
+pub(crate) fn say_own_words(doc: &mut Document, node: NodeId, component: &Component) {
+    for &(of, path, attr, word) in OWN_WORDS {
+        if of.name == component.name
+            && let Some(n) = part(doc, node, path)
+        {
+            doc.set_attr_word(n, attr, word);
+        }
     }
 }
 

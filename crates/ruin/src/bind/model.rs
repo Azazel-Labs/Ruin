@@ -10,6 +10,7 @@ mod names;
 mod one_way;
 pub(in crate::bind) mod path;
 mod pressed;
+mod pseudo;
 mod translation;
 use crate::{Change, SetError};
 #[doc(hidden)]
@@ -19,7 +20,8 @@ pub use calls::{Answer, Argument, Function, Handler, Outcome};
 pub use data::{Data, find_path, find_row};
 pub(crate) use leftover::lints as leftover_lints;
 pub(crate) use markup::asks_for_a_value;
-pub use translation::{Translation, TranslationArg};
+pub(crate) use pseudo::{Said, has_words};
+pub use translation::{Message, Translation, TranslationArg};
 
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -317,7 +319,7 @@ impl Record for bool {
 /// - `checked="{{expr}}"`: whether a checkbox or radio button is checked; both ways when it's just a name.
 /// - `on:EVENT="{{name(expr, ...)}}"`: the event (`activated`, `submitted` and the rest of
 ///   [`EVENTS`](crate::document::EVENTS)) calls a handler of the app's own: see [`Model::handler`].
-/// - `{{t('key')}}` inserts the translation of `key` (see [`Model::translate`]).
+/// - `{{t('key', 'words')}}` inserts the translation of `key`, or the words without one (see [`Model::translate`]).
 /// - `{{for item, i in items}}...{{/for}}` repeats the body for each item. The zero-based index `i` is optional.
 /// - `{{let name = expr}}` names the expression for the rest of the element, branch or loop.
 /// - `<template name="shop-row">` defines a component. Use `<shop-row entry="{{item}}"/>` to pass a whole record.
@@ -328,12 +330,10 @@ impl Record for bool {
 /// Expressions read names and their fields (`score`, `item.name`), one place in a list and how many it has (`items[0].name`,
 /// `items.length`), numbers, strings in quotes, `true`,
 /// `false` and `null`, objects and lists (`{speed: 3, tags: ['a', 'b']}`); they have `!` and `-`, `*`, `/`, `%`, `+` (which joins text), `-`, comparisons, `&&`, `||`,
-/// `name ?? 'default'` for absent or null values, `a ? b : c` and parentheses, and the functions `t(key, name: value, ...)` (a translation),
-/// `t_attr(key, attribute, name: value, ...)` (a message attribute), `fixed(x, digits)`, `round(x)` and `json(x)`, which writes
-/// `x` as JSON. The app adds
-/// functions of its own, `money(gold)`, with [`Model::function`].
-/// Translation arguments are named and typed; quoted names can include hyphens. Duplicate names and
-/// positional message arguments are errors. Formatted translations are opaque text. A list's name alone is how many records it has.
+/// `name ?? 'default'` for absent or null values, `a ? b : c` and parentheses, and the functions `t(key, 'words', name: value, ...)` (a translation),
+/// `t_attr(key, attribute, 'words', name: value, ...)` (a message attribute), `fixed(x, digits)`, `round(x)` and `json(x)`, which writes
+/// `x` as JSON. The app adds functions of its own, `money(gold)`, with [`Model::function`]. A translation's values are named and
+/// typed; quoted names can include hyphens. Its text is opaque. A list's name alone is how many records it has.
 ///
 /// Nothing between `{{raw}}` and `{{/raw}}` is an expression: `{{raw}}fn main() { run(); }{{/raw}}`. Both are in the same text.
 ///
@@ -857,7 +857,7 @@ impl Model {
     }
 
     /// Formats message requests in the host. `Some(text)` is displayed unchanged, including an empty
-    /// string; `None` displays the request's key (or `key.attribute`). No brace interpolation, HTML parsing
+    /// string; `None` displays the page's own words, or the key ([`Translation::fallback`]). No brace interpolation, HTML parsing
     /// or direction-mark removal follows the callback. The host owns resources, locale selection, fallback
     /// between locales and formatting-error reporting. Installing a translator invalidates translations.
     pub fn translate(&self, translate: impl Fn(Translation<'_>) -> Option<String> + 'static) -> &Model {
@@ -1427,11 +1427,11 @@ impl expr::Names for Env<'_> {
         self.shared.call(name, site, args, from, self)
     }
 
-    fn translate(&self, request: Translation<'_>) -> String {
+    fn translate(&self, request: Translation<'_>) -> Option<String> {
         self.shared.locale.with(|_| ());
         // Release the RefCell borrow before invoking app code.
         let translate = self.shared.translate.borrow().clone();
-        translate.and_then(|t| t(request)).unwrap_or_else(|| request.fallback())
+        translate.and_then(|t| t(request))
     }
 }
 

@@ -8,7 +8,7 @@ pub(crate) const USAGE: &str = "\
 ruin: render, check and inspect Ruin pages
 
 usage:
-  ruin render <page.html | editor.rs | ...> [-o out.png|out.svg] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--paper COLORS]
+  ruin render <page.html | editor.rs | ...> [-o out.png|out.svg] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--pseudo] [--paper COLORS]
                [--color-vision KIND] [--system-fonts] [--browser]
   ruin view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs | servers.rs | asset-tree.rs | grouped-files.rs | asset-library.rs | asset-tiles.rs | commands.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
                [--keyboard-layout NAME] [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--perf-overlay] [--no-vsync] [--inspector-in-page]
@@ -22,12 +22,14 @@ usage:
                [--orbit DEG] [--orbit-frames N] [--orbit-cpu] [--orbit-change same|moved|recolored|added]
   ruin capture --from ADDRESS[:PORT] [--code CODE] [--page NAME] [-o frame.ruincap] [the rest as above]
   ruin inspect ADDRESS[:PORT] [--code CODE] [--page NAME] [--size WxH]
-  ruin check  <page.html | main.rnx> [--json] [--access] [--deck] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
-  ruin dump   <page.html> [--json] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
+  ruin check  <page.html | main.rnx> [--json] [--access] [--deck] [--pseudo] [--words FILE|FOLDER] [--size WxH|Wxauto] [--paper COLORS]
+               [--system-fonts] [--browser]
+  ruin dump   <page.html> [--json] [--pseudo] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin cook   <page.html | folder> [-o DIR]
   ruin fmt    [files or folders] [--check] [--width N]
   ruin lsp
   ruin upgrade [folder] [--from VERSION] [--write]
+  ruin messages <page.html | folder> [-o messages.pot] [--json]
   ruin playground [--port N] [--no-open] [--export DIR]
   ruin spec
   ruin --version
@@ -72,7 +74,8 @@ check    reports every problem in the markup and styles, and in the code of .rnx
          flashes more than three times a second in the page's first 5 seconds, which can bring on a seizure.
          --text-size 2 adds what goes wrong with the text twice as big: text that stays small, is cut off or
          covers other text. --deck lays the page out on a Steam Deck's screen (1280x800) and adds text
-         under the 9 pixels high Valve asks for there
+         under the 9 pixels high Valve asks for there. --pseudo adds what a translation would get wrong: text no
+         translator is asked for, and text with no room to be longer
 dump     prints the laid-out boxes and text with their positions
 cook     parses each page now, for a game to open it without doing so: writes page.html.cooked beside it, or into -o's
          folder, where Document::open and Ruin's plugins find it. Ship it with the page and its style sheets, which
@@ -90,6 +93,9 @@ upgrade  changes a project's files where a newer Ruin has another name for somet
          what it would change, line by line. It changes nothing but the names, and lists what it can't be sure of,
          with what to do there. The folder is this one unless you name another, and in one that git keeps it
          leaves out what git ignores
+messages  lists the text the pages ask a translator for (`t()` and `t_attr()`), with the page's own words
+         for it and the lines it's on: a gettext template, which translation tools and Godot read, or --json. Says so
+         when two places give one key different words
 playground  serves a page on this machine to edit markup in and see Ruin draw it as you type
 spec     prints the supported HTML and CSS subset as JSON
 
@@ -103,6 +109,10 @@ spec     prints the supported HTML and CSS subset as JSON
 --paper  the page on electronic paper, in the panel's colors: bw (black and white), grays (four of them), red,
          yellow, red-yellow (those with black and white) or six (Spectra 6). Other colors become patterns of
          dots, and `@media (update: slow)`, and `(monochrome)` without colors, match
+--pseudo  the page in a made-up language, before there are translations: [Ñééŵ ğááméé] for New game, longer as
+         translations are. What has no brackets isn't asked for from a translator, and what has lost one is cut off
+--words   translation files (.po, .json, .ftl, .csv and others), or a folder of them, whose letters ruin check looks for in the
+         page's fonts: one that none has is drawn as an empty box. Can be given more than once
 --system-fonts  find font families among the fonts installed here, as a browser does, and draw characters
          the chosen font lacks from the platform's fallback fonts; without it every machine draws the
          page the same way, with the built-in Inter
@@ -180,6 +190,7 @@ const COMMANDS: &[&str] = &[
     "fmt",
     "lsp",
     "upgrade",
+    "messages",
     "playground",
     "spec",
 ];
@@ -212,7 +223,10 @@ pub(crate) fn command(name: &str) -> Result<String, String> {
     if usage.is_empty() {
         return Ok(USAGE.into());
     }
-    let look: &[&str] = if matches!(name, "playground" | "spec" | "inspect" | "fmt" | "lsp" | "upgrade") {
+    let look: &[&str] = if matches!(
+        name,
+        "playground" | "spec" | "inspect" | "fmt" | "lsp" | "upgrade" | "messages"
+    ) {
         &[]
     } else {
         LOOK

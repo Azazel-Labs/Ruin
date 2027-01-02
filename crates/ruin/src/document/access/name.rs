@@ -196,8 +196,8 @@ impl Document {
             "input" if matches!(kind.as_str(), "button" | "submit" | "reset") => {
                 let v = self.attr(node, "value").map(collapse).filter(|v| !v.is_empty());
                 v.or_else(|| match kind.as_str() {
-                    "submit" => Some("Submit".into()),
-                    "reset" => Some("Reset".into()),
+                    "submit" => Some(self.word("Submit").into()),
+                    "reset" => Some(self.word("Reset").into()),
                     _ => None,
                 })
             }

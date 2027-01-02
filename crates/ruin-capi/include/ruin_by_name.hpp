@@ -265,8 +265,10 @@ inline std::string wrong_argument(
 /// and let go of it before the page and the object.
 class ByName {
 public:
-    /// `problem` is told of each problem once, a line without its end.
-    ByName(Reflection &engine, RuinDocument *page, Object game, std::function<void(const std::string &)> problem)
+    /// `problem` is told of each problem once, a line without its end. `set_up` has the model before the page is bound to it,
+    /// for what the names don't cover, such as `ruin_model_set_translator`.
+    ByName(Reflection &engine, RuinDocument *page, Object game, std::function<void(const std::string &)> problem,
+        const std::function<void(RuinModel *)> &set_up = {})
         : engine(engine), page(page), game(game), problem(std::move(problem)), model(ruin_model_new(page)) {
         if (!model) {
             failed("ruin_model_new");
@@ -276,6 +278,7 @@ public:
         engine.methods_of(game.type, methods);
         find();
         show();
+        if (set_up) set_up(model);
         if (ruin_model_bind(model, page, 0) != RUIN_OK) {
             const RuinStr wrong = ruin_model_problems(model);
             if (wrong.len == 0) failed("ruin_model_bind");
@@ -343,6 +346,11 @@ public:
         gave = gave || answers != before;
         lines(ruin_model_take_problems(model));
         return gave || first;
+    }
+
+    /// The player's language is another: the next `flush` asks the translator for every text again.
+    void language_changed() {
+        if (model && ruin_model_locale_changed(model) != RUIN_OK) failed("ruin_model_locale_changed");
     }
 
 private:

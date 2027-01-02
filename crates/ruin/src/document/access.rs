@@ -45,6 +45,7 @@ pub use kit::{accesskit_id, from_accesskit_id, kit_role};
 pub use lint::MIN_TARGET;
 pub use live::{Announcement, Announcer};
 pub use mirror::AccessMirror;
+pub(super) use narrator::NARRATED;
 pub use narrator::{Narrator, Spoken};
 pub use role::{Role, role_names};
 pub use table::TablePlace;

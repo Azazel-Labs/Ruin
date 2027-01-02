@@ -158,7 +158,7 @@ fn say_none(doc: &mut Document, grid: NodeId, none: bool) {
         Some(_) => return,
     }
     if none && let Ok(n) = doc.create_element(grid, None, "p", &[("class", "ru-text ru-none")]) {
-        _ = doc.create_text(n, None, NO_MATCH);
+        doc.set_text_word(n, NO_MATCH);
     }
 }
 

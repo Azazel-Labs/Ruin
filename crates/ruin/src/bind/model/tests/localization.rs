@@ -1,4 +1,5 @@
 use super::*;
+use crate::bind::Var;
 use std::cell::{Cell, RefCell};
 
 fn content(doc: &Document, id: &str) -> String {
@@ -183,4 +184,210 @@ fn replacing_translator_refreshes_only_translations_and_none_is_missing() {
     assert_eq!(binds.flush(&mut doc), 1);
     assert_eq!(content(&doc, "a"), "hello");
     assert_eq!(content(&doc, "b"), "untouched");
+}
+
+struct Ship {
+    size: u32,
+}
+
+impl Record for Ship {
+    fn field(&self, name: &str) -> Option<Value> {
+        (name == "size").then(|| Value::Num(self.size.into()))
+    }
+}
+
+/// A page with its own words, whose translator has only what `has` says for the key.
+fn own_words(has: impl Fn(&Translation<'_>) -> Option<String> + 'static) -> (Document, Bindings, Model, Var<u32>) {
+    let mut doc = open(
+        r#"<h1 id="hold">{{t('hold', 'Hold {used} of {size}', used: used, size: ship.size)}}</h1>
+        <button id="play"><i></i> {{t('play', 'Play')}}</button>
+        <p id="gold">{{t('gold', '{coins} coins, {coins} {odd}', coins: used + 1)}}</p>
+        <input id="find" placeholder="{{t('find', 'Find')}}">
+        <input id="named" placeholder="{{t_attr('named', 'placeholder', 'Your name')}}">
+        <ul>{{for item in items}}<li class="row">{{t('row', 'Row {item}', item: item)}}</li>{{/for}}</ul>"#,
+    );
+    let mut binds = Bindings::new();
+    let used = binds.var(1u32);
+    let ship = binds.var(Ship { size: 9 });
+    let items = binds.var(vec![1u32, 2]);
+    let model = Model::new(&binds);
+    model.value("used", &used).record("ship", &ship).list("items", &items);
+    model.translate(move |r| has(&r));
+    bind(&model, &mut binds, &mut doc);
+    (doc, binds, model, used)
+}
+
+fn placeholder(doc: &Document, id: &str) -> String {
+    let field = doc.tree().element(doc.element_by_id(id).unwrap()).unwrap();
+    let name = doc.atoms().get("placeholder").unwrap();
+    field.attr(name).unwrap().value.to_string()
+}
+
+#[test]
+fn what_has_no_translation_shows_the_pages_own_words() {
+    let french = Rc::new(Cell::new(false));
+    let on = french.clone();
+    let (mut doc, mut binds, model, used) = own_words(move |r| match r.key {
+        "hold" if on.get() => Some(format!("Cale : {} sur {}", r.arg("used")?, r.arg("size")?)),
+        "play" if on.get() => Some("Jouer".into()),
+        "row" if on.get() => Some(format!("Rang {}", r.arg("item")?)),
+        _ => None,
+    });
+    let hold = |doc: &Document| content(doc, "hold");
+    for _ in 0..2 {
+        assert_eq!(hold(&doc), "Hold 1 of 9");
+        assert_eq!(content(&doc, "play"), " Play");
+        assert_eq!(content(&doc, "gold"), "2 coins, 2 {odd}");
+        assert_eq!(
+            (placeholder(&doc, "find"), placeholder(&doc, "named")),
+            ("Find".into(), "Your name".into())
+        );
+        used.set(5);
+        french.set(true);
+        model.locale_changed();
+        binds.flush(&mut doc);
+        assert_eq!(hold(&doc), "Cale : 5 sur 9");
+        assert_eq!(content(&doc, "play"), " Jouer");
+        assert_eq!(content(&doc, "gold"), "6 coins, 6 {odd}", "nobody has it in French");
+        doc.update(viewport());
+        assert_eq!(
+            doc.current().unwrap().display_list.clone(),
+            doc.frame(viewport()).display_list
+        );
+        used.set(1);
+        french.set(false);
+        model.locale_changed();
+        binds.flush(&mut doc);
+    }
+}
+
+#[test]
+fn a_translator_gets_the_pages_own_words() {
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let record = seen.clone();
+    own_words(move |r| {
+        record
+            .borrow_mut()
+            .push((r.key.to_owned(), r.source.map(str::to_owned)));
+        None
+    });
+    let seen = seen.borrow();
+    let source = |key: &str| seen.iter().find(|s| s.0 == key).unwrap().1.as_deref();
+    assert_eq!(source("hold"), Some("Hold {used} of {size}"));
+    assert_eq!(source("play"), Some("Play"));
+    assert_eq!(source("gold"), Some("{coins} coins, {coins} {odd}"));
+    assert_eq!(source("find"), Some("Find"));
+    assert_eq!(source("named"), Some("Your name"));
+    assert_eq!(source("row"), Some("Row {item}"));
+}
+
+#[test]
+fn a_count_picks_between_the_pages_own_words() {
+    let mut doc = open("<p id=\"n\">{{t('coins', '{count} coin', plural: '{count} coins', count: used)}}</p>");
+    let root = doc.tree().root();
+    let message = &Model::messages(&doc, root)[0];
+    assert_eq!(message.source.as_deref(), Some("{count} coin"));
+    assert_eq!(message.plural.as_deref(), Some("{count} coins"));
+    assert_eq!(message.args, ["count"]);
+
+    let mut binds = Bindings::new();
+    let used = binds.var(1u32);
+    let model = Model::new(&binds);
+    model.value("used", &used);
+    model.translate(|r| {
+        assert_eq!((r.args.len(), r.plural), (1, Some("{count} coins")));
+        None
+    });
+    assert!(model.bind(&mut binds, &mut doc, root).errors.is_empty());
+    for (count, said) in [(1, "1 coin"), (2, "2 coins"), (0, "0 coins"), (1, "1 coin")] {
+        used.set(count);
+        binds.flush(&mut doc);
+        assert_eq!(content(&doc, "n"), said);
+    }
+}
+
+#[test]
+fn a_page_lists_its_messages() {
+    let doc = open(
+        r#"<h1>{{t('hold', 'Hold {used}', used: used)}}</h1><p>{{t('bare')}}</p><p>{{t(kind)}}{{loud ? t('a', 'A') : t('b')}}</p>
+        <ul>{{for item in items}}<li title="{{t_attr('row', 'title', 'T', n: item)}}">{{t('row', 'Row')}}</li>{{/for}}</ul>
+        <button on:activated="{{said = t('hello', 'Hello'); say(t('bye'))}}">{{oops</button>
+        {{if t('sure') == 'yes'}}{{let word = t('word', 'Word')}}{{word}}{{else if on}}{{raw}}{{t('raw')}}{{/raw}}{{/if}}
+        <template name="the-row" state="label: t('label', 'Label')"><b>{{t('in', 'In it')}}</b></template>"#,
+    );
+    let messages = Model::messages(&doc, doc.tree().root());
+    let seen: Vec<_> = messages
+        .iter()
+        .map(|m| {
+            (
+                m.key.as_str(),
+                m.attribute.as_deref(),
+                m.source.as_deref(),
+                m.args.join(","),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("hold", None, Some("Hold {used}"), "used".into()),
+            ("bare", None, None, String::new()),
+            ("a", None, Some("A"), String::new()),
+            ("b", None, None, String::new()),
+            ("row", Some("title"), Some("T"), "n".into()),
+            ("row", None, Some("Row"), String::new()),
+            ("hello", None, Some("Hello"), String::new()),
+            ("bye", None, None, String::new()),
+            ("sure", None, None, String::new()),
+            ("word", None, Some("Word"), String::new()),
+            ("label", None, Some("Label"), String::new()),
+            ("in", None, Some("In it"), String::new()),
+        ]
+    );
+    assert!(messages[0].place.starts_with("model.html:1:"), "{}", messages[0].place);
+    assert!(messages[4].place.starts_with("model.html:2:"), "{}", messages[4].place);
+}
+
+/// A control keeps what it shows as text of its own, which isn't the page's.
+#[test]
+fn a_controls_words_are_asked_for_once() {
+    let doc = Document::from_html(
+        "form.html",
+        "<input placeholder=\"{{t('find', 'Find')}}\">\n<select><option>{{t('low', 'Low')}}<option>{{t('high', 'High')}}</select>\
+         <textarea placeholder=\"{{t('note', 'Note')}}\"></textarea><input type=submit value=\"{{t('go', 'Go')}}\">",
+    );
+    let messages = Model::messages(&doc, doc.tree().root());
+    let seen: Vec<_> = messages.iter().map(|m| (&*m.key, m.place.split(':').nth(1))).collect();
+    assert_eq!(
+        seen,
+        [
+            ("find", Some("1")),
+            ("low", Some("2")),
+            ("high", Some("2")),
+            ("note", Some("2")),
+            ("go", Some("2"))
+        ]
+    );
+}
+
+#[test]
+fn words_out_of_place_are_an_error() {
+    for (bad, why) in [
+        ("<p>{{t('x', 'one', 'two')}}</p>", "`name: expression`"),
+        ("<p>{{t('x', n: 1, 'late')}}</p>", "`name: expression`"),
+        (
+            "<p>{{t('x', '{n} one', plural: '{n} ones', n: 1)}}</p>",
+            "`count: expression`",
+        ),
+        ("<p>{{t('x', '{count} one', plural: used, count: 1)}}</p>", "in quotes"),
+    ] {
+        let mut doc = open(bad);
+        let mut binds = Bindings::new();
+        let model = Model::new(&binds);
+        model.set_accepts_late_names(true);
+        let root = doc.tree().root();
+        let errors = model.bind(&mut binds, &mut doc, root).errors;
+        assert_eq!(errors.len(), 1, "{bad}: {errors:?}");
+        assert!(errors[0].message.contains(why), "{}", errors[0].message);
+    }
 }

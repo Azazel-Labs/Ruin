@@ -327,7 +327,9 @@ fn substitute(e: &mut Expr, props: &Names, component: Option<&Instance>, remaini
         }
         Expr::Call(_, args) | Expr::App { args, .. } | Expr::List(args) => args.iter_mut().try_for_each(sub)?,
         Expr::Object(fields) => fields.iter_mut().try_for_each(|(_, e)| sub(e))?,
-        Expr::Translate { key, attribute, args } => {
+        Expr::Translate {
+            key, attribute, args, ..
+        } => {
             sub(key)?;
             if let Some(a) = attribute {
                 sub(a)?;

@@ -2,6 +2,7 @@
 //! where they're written. `ruin check` prints them; they aren't among [`Document::diagnostics`], as an app may still add
 //! what they name.
 
+mod letters;
 pub(super) mod unheard;
 
 use ruin_css::sort::Sort as _;
