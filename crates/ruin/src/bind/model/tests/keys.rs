@@ -274,6 +274,8 @@ fn a_press_reaches_the_record_that_was_drawn() {
     assert_eq!(press(&keyed, "bcd"), ["0 b"]);
     assert_eq!(press(&keyed, "xyacdb"), ["5 b"]);
     assert_eq!(press(&keyed, "acd"), [""; 0]);
+    assert_eq!(press(&keyed, "abbcd"), [""; 0]);
+    assert_eq!(press(&keyed, "aabcd"), ["2 b"]);
     assert_eq!(press(&keyed, "a"), [""; 0]);
     assert_eq!(press(&keyed, ""), [""; 0]);
     // Nothing says which record it was here, so it's the one in the same row.
