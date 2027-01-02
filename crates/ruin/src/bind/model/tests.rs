@@ -51,9 +51,12 @@ fn dump(doc: &Document, node: crate::document::NodeId, out: &mut String) {
     if let Some(tag) = &tag {
         out.push('<');
         out.push_str(tag);
-        for a in n.element().unwrap().attrs.iter() {
-            out.push_str(&format!(" {}='{}'", doc.atoms().name(a.name), a.value.as_str()));
-        }
+        // By name, as a binding adds one after those that were there.
+        let mut attrs: Vec<_> = (n.element().unwrap().attrs.iter())
+            .map(|a| format!(" {}='{}'", doc.atoms().name(a.name), a.value.as_str()))
+            .collect();
+        attrs.sort();
+        out.push_str(&attrs.concat());
         out.push('>');
     }
     for c in tree.children(node) {
@@ -603,5 +606,6 @@ mod keys;
 mod library;
 mod localization;
 mod own;
+mod seen;
 mod stress;
 mod styles;

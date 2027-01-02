@@ -37,6 +37,7 @@ impl Region {
         // paths on that host's model for ComponentLibrary::missing_fields.
         let frontend = mounted.is_some();
         let live = mounted.unwrap_or_default();
+        live.borrow_mut().forget();
         let mut previous = HashSet::new();
         let (plan, view, shared, starts) = (program.clone(), live.clone(), model.shared.clone(), own.clone());
         let b = binds.add_of(
@@ -117,16 +118,18 @@ struct Hit<'a> {
 
 #[derive(Default)]
 pub(super) struct Fragment {
-    parts: Vec<Live>,
+    pub(super) parts: Vec<Live>,
+    /// What this was made of, when it's a row or is in a component.
+    pub(super) seen: Option<Box<Seen>>,
     /// The component's own values, when these are its template's.
     pub(super) own: Option<Rc<[Var<Data>]>>,
 }
 
-enum Live {
+pub(super) enum Live {
     Node(NodeId, Fragment, Memos),
     Project(Rc<str>, Box<Reconciler>),
     Arm(Option<usize>, Fragment),
-    Rows(Vec<Row>, Option<(u32, u64)>),
+    Rows(Rows),
     Empty,
 }
 
@@ -147,9 +150,18 @@ impl Live {
 }
 
 #[derive(Default)]
-struct Row {
+pub(super) struct Rows {
+    pub(super) rows: Vec<Row>,
+    /// The list's, as it was drawn.
+    stamp: Option<(u32, u64)>,
+    /// What all of it was made of.
+    pub(super) seen: Option<Box<Seen>>,
+}
+
+#[derive(Default)]
+pub(super) struct Row {
     key: Option<Rc<str>>,
-    content: Fragment,
+    pub(super) content: Fragment,
 }
 
 fn next_sibling(doc: &Document, parent: NodeId, after: Option<NodeId>) -> Option<NodeId> {
@@ -166,8 +178,18 @@ fn move_after(doc: &mut Document, node: NodeId, parent: NodeId, after: Option<No
     _ = doc.move_node(node, parent, before);
 }
 
+/// Moves `node` to after `after` unless it's there, and has the next go after it.
+pub(super) fn place(doc: &mut Document, node: NodeId, parent: NodeId, after: &mut Option<NodeId>) {
+    let Some(current) = doc.tree().get(node) else { return };
+    if current.prev_sibling() != *after {
+        move_after(doc, node, parent, *after);
+    }
+    *after = Some(node);
+}
+
 impl Fragment {
     fn remove(&mut self, doc: &mut Document) {
+        self.seen = None;
         for p in self.parts.drain(..) {
             match p {
                 Live::Node(n, ..) => {
@@ -175,8 +197,8 @@ impl Fragment {
                 }
                 Live::Project(_, mut slot) => slot.clear(doc),
                 Live::Arm(_, mut body) => body.remove(doc),
-                Live::Rows(rows, _) => {
-                    for mut row in rows {
+                Live::Rows(rows) => {
+                    for mut row in rows.rows {
                         row.content.remove(doc);
                     }
                 }
@@ -229,11 +251,10 @@ impl Fragment {
                     let Live::Node(node, children, memos) = state else {
                         unreachable!()
                     };
-                    let Some(current) = doc.tree().get(*node) else { continue };
-                    if current.prev_sibling() != *after {
-                        move_after(doc, *node, env.node, *after);
+                    if doc.tree().get(*node).is_none() {
+                        continue;
                     }
-                    *after = Some(*node);
+                    place(doc, *node, env.node, after);
                     let kept = spec.own.as_ref().map(|own| children.keep(own, env));
                     let here = Env {
                         node: *node,
@@ -242,9 +263,22 @@ impl Fragment {
                         memos,
                         ..*env
                     };
-                    children.update(&spec.children, doc, buf, &here, &mut None);
-                    for op in &spec.ops {
-                        apply(op, *node, doc, buf, &here);
+                    let mut update = |children: &mut Fragment, doc: &mut Document| {
+                        children.update(&spec.children, doc, buf, &here, &mut None);
+                        for op in &spec.ops {
+                            #[cfg(test)]
+                            RUNS.set(RUNS.get() + 1);
+                            apply(op, *node, doc, buf, &here);
+                            here.shared.saw_controls(Control::of(op, *node));
+                        }
+                    };
+                    if spec.component {
+                        let watch = spec.watch.get_or_init(|| Watch::inside(spec));
+                        if !watch.is_as(children.seen.as_deref(), doc, &here) {
+                            children.seen = watch.see(doc, &here, |doc| update(children, doc));
+                        }
+                    } else {
+                        update(children, doc);
                     }
                 }
                 Part::Slot { filled, body } => {
@@ -263,24 +297,14 @@ impl Fragment {
                 }
                 Part::For(repeat) => {
                     if let Live::Empty = state {
-                        *state = Live::Rows(vec![], None);
+                        *state = Live::Rows(Rows::default());
                     }
-                    let Live::Rows(rows, stamp) = state else { unreachable!() };
-                    let list = repeat.list(env);
-                    *stamp = list.as_ref().map(|l| l.stamp());
-                    let Some(list) = list else {
-                        for mut row in rows.drain(..) {
-                            row.content.remove(doc);
-                        }
-                        continue;
-                    };
-                    repeat.resize(doc, env, &*list, rows, *after);
-                    for (index, row) in rows.iter_mut().enumerate() {
-                        let here = repeat.at(env, &*list, index);
-                        row.content.update(&repeat.body, doc, buf, &here, after);
-                        if let Some(key) = &row.key {
-                            row.content.mark(doc, key);
-                        }
+                    let Live::Rows(rows) = state else { unreachable!() };
+                    let [all, _] = repeat.watches();
+                    if all.is_as(rows.seen.as_deref(), doc, env) {
+                        rows.rows.iter().for_each(|row| row.content.place(doc, env.node, after));
+                    } else {
+                        rows.seen = all.see(doc, env, |doc| rows.update(repeat, doc, buf, env, after));
                     }
                 }
             }
@@ -305,8 +329,8 @@ impl Fragment {
                     *after = Some(*n);
                 }
                 Live::Arm(_, body) => body.project(after, fill),
-                Live::Rows(rows, _) => {
-                    for row in rows {
+                Live::Rows(rows) => {
+                    for row in &mut rows.rows {
                         row.content.project(after, fill);
                     }
                 }
@@ -323,8 +347,8 @@ impl Fragment {
                 Live::Node(n, ..) => out.push((*n, old_row)),
                 Live::Project(_, slot) => out.extend(slot.built().map(|n| (n, old_row))),
                 Live::Arm(_, body) => body.roots(old_row, out),
-                Live::Rows(rows, _) => {
-                    for row in rows {
+                Live::Rows(rows) => {
+                    for row in &rows.rows {
                         row.content.roots(old_row, out);
                     }
                 }
@@ -391,7 +415,7 @@ impl Fragment {
                         return true;
                     }
                 }
-                (Part::For(repeat), Live::Rows(rows, stamp)) => {
+                (Part::For(repeat), Live::Rows(Rows { rows, stamp, .. })) => {
                     let Some(list) = repeat.list(env) else { continue };
                     for (drawn, row) in rows.iter().enumerate() {
                         if !row.content.contains(hit.doc, env.node) {
@@ -406,8 +430,8 @@ impl Fragment {
                             if rows.iter().enumerate().any(|(i, r)| i != drawn && r.key == row.key) {
                                 return true;
                             }
-                            let mut matches =
-                                (0..list.len()).filter(|&i| repeat.at(env, &*list, i).eval(expr).to_string() == **key);
+                            let mut matches = (0..list.len())
+                                .filter(|&i| repeat.at(env, &*list, i, 0).eval(expr).to_string() == **key);
                             let Some(now) = matches.next() else { return true };
                             if matches.next().is_some() {
                                 return true;
@@ -417,7 +441,7 @@ impl Fragment {
                         if index >= list.len() {
                             return true;
                         }
-                        let here = repeat.at(env, &*list, index);
+                        let here = repeat.at(env, &*list, index, 0);
                         origin.push((&repeat.scope.list, drawn, repeat.key.as_ref()));
                         let handled = row.content.dispatch(&repeat.body, hit, &here, origin);
                         origin.pop();
@@ -437,13 +461,59 @@ impl Fragment {
             Live::Node(n, ..) => *n == node || doc.tree().is_inside(node, *n),
             Live::Project(_, slot) => slot.built().any(|n| n == node || doc.tree().is_inside(node, n)),
             Live::Arm(_, body) => body.contains(doc, node),
-            Live::Rows(rows, _) => rows.iter().any(|r| r.content.contains(doc, node)),
+            Live::Rows(rows) => rows.rows.iter().any(|r| r.content.contains(doc, node)),
             Live::Empty => false,
         })
     }
 }
 
+impl Rows {
+    fn update(
+        &mut self,
+        repeat: &Repeat,
+        doc: &mut Document,
+        buf: &mut String,
+        env: &Env<'_>,
+        after: &mut Option<NodeId>,
+    ) {
+        let (list, read) = env.shared.added.runtime().capture(|| {
+            let list = repeat.list(env)?;
+            // What's in a row doesn't say that it reads the list.
+            list.len();
+            Some(list)
+        });
+        self.stamp = list.as_ref().map(|l| l.stamp());
+        let Some(list) = list else {
+            for mut row in self.rows.drain(..) {
+                row.content.remove(doc);
+            }
+            return;
+        };
+        let around = env.item.as_ref().map_or(0, |i| i.written);
+        let written = read.iter().fold(around, |at, &(_, stamp)| at.max(stamp));
+        repeat.resize(doc, env, &*list, &mut self.rows, *after);
+        let [_, watch] = repeat.watches();
+        for (index, row) in self.rows.iter_mut().enumerate() {
+            let here = repeat.at(env, &*list, index, written);
+            let content = &mut row.content;
+            if watch.is_as(content.seen.as_deref(), doc, &here) {
+                content.place(doc, env.node, after);
+                continue;
+            }
+            content.seen = watch.see(doc, &here, |doc| content.update(&repeat.body, doc, buf, &here, after));
+            if let Some(key) = &row.key {
+                row.content.mark(doc, key);
+            }
+        }
+    }
+}
+
 impl Repeat {
+    /// For all its rows, and for one.
+    fn watches(&self) -> &[Watch; 2] {
+        self.watch.get_or_init(|| [Watch::rows(self), Watch::row(self)])
+    }
+
     fn list(&self, env: &Env<'_>) -> Option<Rc<dyn List>> {
         if let Some(field) = &self.field {
             match expr::argument(field, env) {
@@ -462,12 +532,13 @@ impl Repeat {
         }
     }
 
-    fn at<'a>(&'a self, env: &'a Env<'_>, list: &'a dyn List, index: usize) -> Env<'a> {
+    fn at<'a>(&'a self, env: &'a Env<'_>, list: &'a dyn List, index: usize, written: u64) -> Env<'a> {
         Env {
             item: Some(Item {
                 name: &self.scope.list,
                 list,
                 index,
+                written,
                 outer: env.item.as_ref(),
             }),
             ..*env
@@ -485,7 +556,7 @@ impl Repeat {
         let mut keys = Vec::<Rc<str>>::with_capacity(list.len());
         let mut unique = HashSet::new();
         for i in 0..list.len() {
-            let key: Rc<str> = self.at(env, list, i).eval(expr).to_string().into();
+            let key: Rc<str> = self.at(env, list, i, 0).eval(expr).to_string().into();
             if !unique.insert(key.clone()) {
                 env.shared.problem(
                     env.node,
@@ -574,6 +645,12 @@ impl List for Items {
     }
     fn data(&self, i: usize, field: Option<&str>) -> Option<Data> {
         let d = self.0.get(i)?;
-        field.map_or(Some(d), |f| d.at(f)).cloned()
+        d.field_or_all(field).cloned()
+    }
+    fn is_item(&self, i: usize, field: Option<&str>, required: bool, was: Option<&Value>) -> bool {
+        Data::is_present(self.0.get(i).and_then(|d| d.field_or_all(field)), required, was)
+    }
+    fn is_data(&self, i: usize, field: Option<&str>, was: Option<&Data>) -> bool {
+        self.0.get(i).and_then(|d| d.field_or_all(field)) == was
     }
 }

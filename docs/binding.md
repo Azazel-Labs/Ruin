@@ -806,10 +806,14 @@ Where the result stays the same, the page needs no change.
 - **Set as often as you like.** Ten changes in a frame are one run, at the flush.
 - **An equal value marks nothing,** in every language. Only Rust's `Var::update` always marks, and the page is still
   only touched where the result differs.
-- **A list** is a single value: when anything in it changes, each row's bindings run, and rows are added or taken away
-  at the end. The page changes only where a row shows something new, and functions are asked only about different
-  arguments. Without a key, rows are matched by their place, so taking the first of a hundred away changes what every row shows. For
-  thousands of rows use a virtual list ([the guide](guide.md)).
+- **A list** is a single value, and a change to it works out only the rows that read what changed: rename one record of a hundred and
+  one row runs, and change a field that nothing shows and none does. Rows that a key moves are moved and not worked out, unless they
+  show their number. Without a key, rows are matched by their place, so taking the first of a hundred away changes what every row shows.
+  Each row's record is still compared, so for thousands of rows use a virtual list ([the guide](guide.md)).
+- **A component** is worked out when something it reads changes: an input's value, a value of its own, or one field of the
+  record it was given. When it isn't, neither is anything in it. One that the page fills a slot of from code runs each time.
+- **A control in a row** is set back to its record's value when the list changes, as one outside is when its value is set. So what's typed
+  in a field that only shows (`value="{item.name}"`) goes at the next change of the list.
 - **`a && b`, `a ? b : c`** read only what they need: `ready && slow(x)` doesn't call `slow` until `ready` is true.
 
 ## When something's wrong

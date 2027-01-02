@@ -169,7 +169,12 @@ struct State {
     /// For each value, when it was last written, of the writes there have been.
     stamps: Vec<u64>,
     writes: u64,
-    /// The values read since [`Runtime::capture`] began.
+    /// How many of `writes` were to a value that was there before.
+    changes: u64,
+    /// For each value, the run that last read it, so that one which reads many needn't look through them.
+    read_in: Vec<u64>,
+    runs: u64,
+    /// The values read since [`Runtime::capture`] began. One can be there more than once.
     captured: Option<Vec<u32>>,
 }
 
@@ -188,6 +193,7 @@ impl Runtime {
             None => {
                 s.readers.push(Vec::new());
                 s.stamps.push(0);
+                s.read_in.push(0);
                 (s.readers.len() - 1) as u32
             }
         };
@@ -200,14 +206,14 @@ impl Runtime {
     fn read(&self, var: u32) {
         let Ok(mut s) = self.state.try_borrow_mut() else { return };
         if let Some(captured) = &mut s.captured
-            && !captured.contains(&var)
+            && captured.last() != Some(&var)
         {
             captured.push(var);
         }
         let Some(b) = s.current else { return };
-        let reads = &mut s.reads[b as usize];
-        if !reads.contains(&var) {
-            reads.push(var);
+        let run = s.runs;
+        if std::mem::replace(&mut s.read_in[var as usize], run) != run {
+            s.reads[b as usize].push(var);
             s.readers[var as usize].push(b);
         }
     }
@@ -216,6 +222,7 @@ impl Runtime {
     fn wrote(&self, var: u32) {
         let mut s = self.state.borrow_mut();
         s.stamp(var);
+        s.changes += 1;
         let State {
             readers, queued, queue, ..
         } = &mut *s;
@@ -234,6 +241,8 @@ impl Runtime {
         for b in readers {
             s.reads[b as usize].retain(|&v| v != var);
         }
+        // Another that's given its number during this run hasn't been read.
+        s.read_in[var as usize] = 0;
         s.free_vars.push(var);
     }
 
@@ -242,12 +251,19 @@ impl Runtime {
         let outer = self.state.borrow_mut().captured.replace(Vec::new());
         let r = f();
         let mut s = self.state.borrow_mut();
-        let read = std::mem::replace(&mut s.captured, outer).unwrap_or_default();
+        let mut read = std::mem::replace(&mut s.captured, outer).unwrap_or_default();
+        read.sort_unstable();
+        read.dedup();
         if let Some(outer) = &mut s.captured {
             outer.extend(&read);
         }
         let read = read.into_iter().map(|v| (v, s.stamps[v as usize])).collect();
         (r, read)
+    }
+
+    /// How many writes there have been.
+    fn changes(&self) -> u64 {
+        self.state.borrow().changes
     }
 
     /// Whether none of `reads` was written since [`Runtime::capture`]. If so, the binding running now reads them too.
@@ -329,7 +345,6 @@ impl<T> Var<T> {
     }
 
     /// Calls `f` with the value, without copying it or making the binding running now depend on it.
-    #[cfg(feature = "widgets")]
     pub(crate) fn peek_with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
         f(&self.0.value.borrow())
     }
@@ -705,6 +720,7 @@ impl Bindings {
         {
             let mut s = self.rt.state.borrow_mut();
             Runtime::forget(&mut s, b);
+            s.runs += 1;
             s.current = Some(b);
         }
         (entry.run)(doc, &mut self.buf, game);

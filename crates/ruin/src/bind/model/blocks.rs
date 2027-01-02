@@ -5,6 +5,7 @@ mod library;
 mod live;
 mod own;
 mod props;
+mod seen;
 use super::*;
 use crate::dom::{NodeKind, SourceId, Span};
 pub(super) use instance::Instance;
@@ -12,11 +13,15 @@ pub use library::{ComponentEvent, ComponentInfo, ComponentLibrary};
 pub(super) use own::Kept;
 use own::Own;
 pub(super) use props::Input;
+pub(super) use seen::Control;
+use seen::{Seen, Watch};
 
 #[cfg(test)]
 thread_local! {
     pub(super) static MOVES: Cell<usize> = const { Cell::new(0) };
     pub(super) static PLANS: Cell<usize> = const { Cell::new(0) };
+    /// How many texts, classes, attributes and the like were worked out.
+    pub(super) static RUNS: Cell<usize> = const { Cell::new(0) };
 }
 
 pub(super) struct Region {
@@ -49,6 +54,7 @@ struct Blueprint {
     span: Span,
     ops: Vec<Op>,
     children: Vec<Part>,
+    watch: std::cell::OnceCell<Watch>,
 }
 
 struct Repeat {
@@ -57,6 +63,7 @@ struct Repeat {
     field: Option<Expr>,
     key: Option<Expr>,
     body: Vec<Part>,
+    watch: std::cell::OnceCell<[Watch; 2]>,
 }
 
 #[derive(Clone, Copy)]
@@ -423,6 +430,7 @@ impl<'a> Compiler<'a> {
                 source: node.source,
                 ops: vec![],
                 children: vec![],
+                watch: Default::default(),
             };
             if let Token::Text(_, text) = token {
                 piece.kind = NodeKind::Text(text.into());

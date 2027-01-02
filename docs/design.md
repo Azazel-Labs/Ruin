@@ -867,6 +867,9 @@ A component's `bind:value="{settings.volume}"` connects a control to a caller's 
 The binding follows the input through nested templates. List items and calculated expressions are read-only.
 A template's `state="open: false"` names values that each instance has for itself, and `on:activated="{open = !open}"`
 changes one. They belong to the instance's place in the page, so they move with a keyed row and go when it goes.
+A row of a list, a whole list and a component each remember what they were last worked out from, and are passed over while it's all the same:
+the stamps of the program's values, and of the records they're in the fields they read, which are compared, since a write to a list
+doesn't say which record it was. A part that's passed over is still put in its place among its siblings.
 A page can link a file of named templates with `<link rel="components" href="cards.html">`.
 Ruin loads each address once before binding and keeps the source locations in each file. Component files
 contain definitions only. The page supplies the links, including any other component files. A `<style>` right inside a

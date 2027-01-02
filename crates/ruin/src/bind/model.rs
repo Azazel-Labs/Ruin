@@ -307,6 +307,8 @@ struct Shared {
     /// Fields actually read by this region. A library instance has its own
     /// model, even when it shares its compiled program with other hosts.
     missing_fields: RefCell<HashSet<(NodeId, String)>>,
+    /// The controls in the part that's being worked out, while one is that's passed over when nothing it reads changes.
+    controls: RefCell<Option<Vec<blocks::Control>>>,
     /// Every use of a name, while [`Model::uses`] reads markup for them.
     uses: RefCell<Option<Vec<Use>>>,
     /// Only hosts that need to copy edits out of Data opt in.
@@ -440,7 +442,8 @@ impl Shared {
     }
 }
 
-/// A list's records, read for markup.
+/// A list's records, read for markup. Reading how many there are is reading the list: what's around a row does that, and
+/// what's in it then reads its record without following the whole list.
 trait List {
     fn len(&self) -> usize;
     fn item(&self, i: usize, field: Option<&str>, required: bool) -> Option<Value>;
@@ -451,6 +454,16 @@ trait List {
     /// The same, with a list or a record whole.
     fn data(&self, i: usize, field: Option<&str>) -> Option<Data> {
         self.item(i, field, false).map(Data::from)
+    }
+
+    /// Whether [`item`](Self::item) is still `was`.
+    fn is_item(&self, i: usize, field: Option<&str>, required: bool, was: Option<&Value>) -> bool {
+        self.item(i, field, required).as_ref() == was
+    }
+
+    /// Whether [`data`](Self::data) is still `was`.
+    fn is_data(&self, i: usize, field: Option<&str>, was: Option<&Data>) -> bool {
+        self.data(i, field).as_ref() == was
     }
 }
 
@@ -464,7 +477,7 @@ impl<T: Record> List for Var<Vec<T>> {
     }
 
     fn item(&self, i: usize, field: Option<&str>, _required: bool) -> Option<Value> {
-        self.with(|v| {
+        self.peek_with(|v| {
             v.get(i).and_then(|r| match field {
                 Some(f) => r.field(f),
                 None => Some(r.value()),
@@ -575,6 +588,7 @@ impl Model {
                 read: RefCell::default(),
                 missing: RefCell::default(),
                 missing_fields: RefCell::default(),
+                controls: RefCell::default(),
                 uses: RefCell::default(),
                 edits: RefCell::default(),
                 problems: RefCell::default(),
@@ -1243,6 +1257,8 @@ struct Item<'a> {
     name: &'a Rc<str>,
     list: &'a dyn List,
     index: usize,
+    /// When the list, or the one around it, was last written: see [`Runtime::capture`](super::Runtime::capture).
+    written: u64,
 }
 
 impl Env<'_> {

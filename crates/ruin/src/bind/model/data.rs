@@ -88,11 +88,26 @@ impl Data {
         })
     }
 
+    pub(super) fn field_or_all(&self, field: Option<&str>) -> Option<&Data> {
+        field.map_or(Some(self), |path| self.at(path))
+    }
+
     // An explicit null selects a fallback. For a required read it counts
     // as supplied and displays as empty text. Only an absent key warns.
     pub(super) fn present(&self, field: Option<&str>, required: bool) -> Option<Value> {
-        let value = field.map_or(Some(self), |path| self.at(path))?;
+        let value = self.field_or_all(field)?;
         (required || !matches!(value, Data::Null)).then(|| value.shown())
+    }
+
+    /// Whether [`present`](Self::present), of what may be there, is still `was`, without making it.
+    pub(super) fn is_present(data: Option<&Data>, required: bool, was: Option<&Value>) -> bool {
+        match (data, was) {
+            (None, was) => was.is_none(),
+            (Some(Data::Null), was) if !required => was.is_none(),
+            (Some(Data::Str(s)), Some(Value::Str(v))) => **v == **s,
+            (Some(Data::Str(_)), _) => false,
+            (Some(d), was) => was == Some(&d.shown()),
+        }
     }
 
     pub(super) fn writable(&self, path: Option<&str>) -> bool {
@@ -178,21 +193,26 @@ impl List for Var<Data> {
     }
 
     fn item(&self, i: usize, field: Option<&str>, required: bool) -> Option<Value> {
-        self.with(|d| match d {
-            Data::List(l) => l.get(i)?.present(field, required),
-            _ => None,
-        })
+        self.peek_with(|d| record(d, i)?.present(field, required))
     }
 
     fn data(&self, i: usize, field: Option<&str>) -> Option<Data> {
-        let whole = |d: &Data| {
-            let Data::List(l) = d else { return None };
-            match field {
-                Some(f) => l.get(i)?.at(f).cloned(),
-                None => l.get(i).cloned(),
-            }
-        };
-        self.with(whole)
+        self.peek_with(|d| record(d, i)?.field_or_all(field).cloned())
+    }
+
+    fn is_item(&self, i: usize, field: Option<&str>, required: bool, was: Option<&Value>) -> bool {
+        self.peek_with(|d| Data::is_present(record(d, i).and_then(|r| r.field_or_all(field)), required, was))
+    }
+
+    fn is_data(&self, i: usize, field: Option<&str>, was: Option<&Data>) -> bool {
+        self.peek_with(|d| record(d, i).and_then(|r| r.field_or_all(field)) == was)
+    }
+}
+
+fn record(list: &Data, i: usize) -> Option<&Data> {
+    match list {
+        Data::List(l) => l.get(i),
+        _ => None,
     }
 }
 

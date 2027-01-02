@@ -280,6 +280,7 @@ impl Model {
             key,
             field,
             body: vec![],
+            watch: Default::default(),
         })
     }
 }

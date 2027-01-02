@@ -29,6 +29,7 @@ pub(super) enum Source {
 pub(super) struct Sources {
     slots: Vec<Option<Source>>,
     names: HashMap<String, Slot>,
+    given: u64,
 }
 
 impl Sources {
@@ -54,12 +55,19 @@ impl Sources {
     /// Gives `name` a source, and says whether it had none.
     pub fn give(&mut self, name: &str, source: Source) -> bool {
         let slot = self.slot(name);
+        self.given += 1;
         self.slots[slot as usize].replace(source).is_none()
+    }
+
+    /// How many times a name was given a source, or lost it.
+    pub fn given(&self) -> u64 {
+        self.given
     }
 
     #[cfg(feature = "script")]
     pub fn take(&mut self, name: &str) {
         let slot = self.slot(name);
+        self.given += 1;
         self.slots[slot as usize] = None;
     }
 
