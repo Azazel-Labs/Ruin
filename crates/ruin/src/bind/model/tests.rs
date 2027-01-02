@@ -606,6 +606,7 @@ mod keys;
 mod library;
 mod localization;
 mod own;
+mod places;
 mod seen;
 mod steps;
 mod stress;

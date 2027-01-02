@@ -1,8 +1,10 @@
 //! Values whose shape is known only as the program runs: what a script or a C host gives a [`Model`].
 
+use std::borrow::Cow;
+
 #[cfg(doc)]
 use super::Model;
-use super::{List, Record, Value};
+use super::{List, Record, Value, path};
 use crate::Change;
 use crate::bind::Var;
 use ruin_css::SetError;
@@ -103,11 +105,22 @@ impl Data {
         field.map_or(Some(self), |path| self.at(path))
     }
 
+    /// What's at `field`, or for `items.length`, how many are in the list.
+    pub(super) fn read(&self, field: Option<&str>) -> Option<Cow<'_, Data>> {
+        self.field_or_all(field).map(Cow::Borrowed).or_else(|| {
+            let (of, name) = field.map(|f| f.rsplit_once('.').map_or((None, f), |(of, name)| (Some(of), name)))?;
+            match self.field_or_all(of)? {
+                Data::List(items) if name == path::LENGTH => Some(Cow::Owned(Data::Num(items.len() as f64))),
+                _ => None,
+            }
+        })
+    }
+
     // An explicit null selects a fallback. For a required read it counts
     // as supplied and displays as empty text. Only an absent key warns.
     pub(super) fn present(&self, field: Option<&str>, required: bool) -> Option<Value> {
-        let value = self.field_or_all(field)?;
-        (required || !matches!(value, Data::Null)).then(|| value.shown())
+        let value = self.read(field)?;
+        (required || !matches!(*value, Data::Null)).then(|| value.shown())
     }
 
     /// Whether [`present`](Self::present), of what may be there, is still `was`, without making it.
@@ -225,7 +238,7 @@ impl Data {
 
 impl Record for Data {
     fn field(&self, name: &str) -> Option<Value> {
-        self.at(name).map(Data::shown)
+        self.read(Some(name)).map(|d| d.shown())
     }
 
     fn value(&self) -> Value {
@@ -250,15 +263,15 @@ impl List for Var<Data> {
     }
 
     fn data(&self, i: usize, field: Option<&str>) -> Option<Data> {
-        self.peek_with(|d| record(d, i)?.field_or_all(field).cloned())
+        self.peek_with(|d| record(d, i)?.read(field).map(Cow::into_owned))
     }
 
     fn is_item(&self, i: usize, field: Option<&str>, required: bool, was: Option<&Value>) -> bool {
-        self.peek_with(|d| Data::is_present(record(d, i).and_then(|r| r.field_or_all(field)), required, was))
+        self.peek_with(|d| Data::is_present(record(d, i).and_then(|r| r.read(field)).as_deref(), required, was))
     }
 
     fn is_data(&self, i: usize, field: Option<&str>, was: Option<&Data>) -> bool {
-        self.peek_with(|d| record(d, i).and_then(|r| r.field_or_all(field)) == was)
+        self.peek_with(|d| record(d, i).and_then(|r| r.read(field)).as_deref() == was)
     }
 }
 

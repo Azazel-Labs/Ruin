@@ -5,7 +5,7 @@ use crate::bind::{ToValue, Var};
 use crate::document::{Input, KeyEvent};
 
 /// Puts `text` in place of what's in the field `id`, as someone typing does.
-fn retype(doc: &mut Document, binds: &mut Bindings, id: &str, text: &str) {
+pub(super) fn retype(doc: &mut Document, binds: &mut Bindings, id: &str, text: &str) {
     doc.update(viewport());
     let field = doc.element_by_id(id).unwrap_or_else(|| panic!("no {id}"));
     doc.focus(User::FIRST, Some(field), FocusFrom::Script);

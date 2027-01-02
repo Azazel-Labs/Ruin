@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use super::{Bindings, Data, Document, Edit, Model, Origin, Part, Used, Value, Var, closest, find_row, same};
+use crate::bind::model::path::spelled;
 use crate::document::EventCursor;
 
 mod given;
@@ -651,7 +652,8 @@ impl<T: Game> PageOf<T> {
                     // What was typed in may be gone by now, and then there's nothing to do to it.
                     let Some(at) = at else { continue };
                     if !game.field_mut(i).is_some_and(|f| take_at(f, &at, &value)) {
-                        self.problems.push(format!("cannot write `{name}.{path}`"));
+                        self.problems
+                            .push(format!("cannot write `{}`", spelled(name, Some(path))));
                     }
                 }
                 continue;

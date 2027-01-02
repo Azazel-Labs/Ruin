@@ -283,6 +283,7 @@ Use double braces wherever the page reads from the program.
 | `{{if ready}}…{{else if busy}}…{{else}}…{{/if}}` | Puts only the first matching branch in the page. Both alternatives are optional. |
 | `{{for item, i in items key item.id}}…{{/for}}` | Repeats the block for each item. The zero-based index and the [key](#lists-and-records) are optional. |
 | `{{for item in items}}…{{else}}…{{/for}}` | The part after `{{else}}` is in the page while the list is empty. |
+| `{{items[0].name}}`, `{{items.length}}` | One [place in a list](#one-place-in-a-list), and how many it has. |
 | `class:low="{{health < 10}}"` | Adds the class `low` while the condition is true. |
 | `style:width="{{health + '%'}}"` | Sets one CSS property. False or nothing leaves it to the page's CSS. |
 | `value="{{name}}"`, `checked="{{ready}}"` | Connects a control to a value. |
@@ -688,6 +689,29 @@ An `{{else}}` before the `{{/for}}` is for a list with nothing in it, and for a 
 <ul>{{for item in bag key item.id}}<li>{{item.name}}</li>{{else}}<li>Your bag is empty.</li>{{/for}}</ul>
 ```
 
+### One place in a list
+
+`items[0]` is the first item of a list and `items[1]` the second, and `items.length` is how many there are:
+
+```html
+<p>Up next: {{queue[0].title ?? 'nothing'}}, and {{queue.length}} in all</p>
+<item-card item="{{party[0].weapons[1]}}"></item-card>
+<input type="number" value="{{bag[0].count}}">
+<button on:activated="{{play(queue[0])}}" disabled="{{queue.length == 0}}">Play</button>
+```
+
+- **It follows the place, not the item.** When the list is sorted, `items[0]` is whatever is first now.
+- **Where there's nothing, it's nothing,** as a field that a record lacks is. `??` says what to show instead.
+- **It's used like any name:** shown, given to a component, gone through with `{{for}}`, typed in, and given to a handler, which gets the
+  program's own item.
+- **The number is written in the page.** For a place that changes, such as `items[selected]`, give the page the item itself, or
+  mark it in the loop: `{{for item, i in items}}<li class:on="{{i == selected}}">`.
+- **A record with a `length` of its own** has that one: `{{rope.length}}` is the rope's. A text has none.
+- In C# and C++, and for `Record` and `ruin_model_set_…`, this is for a list that the page knows by name. A list inside a record needs
+  `Data`, `PageOf` or a script.
+
+### What a list is in your program
+
 - In Rust, a list is a field `Vec<T>`, `T` with `#[derive(Bind)]`. With a `Model`, it's a `Var<Vec<T>>`, `T` a `Record`,
   and `Model::list` names it. A list of plain values, `Vec<String>` say, needs neither: markup reads `{{item}}`.
 - In C, `ruin_model_set_list` takes a table: the fields' names, and each row's values in their order. With no
@@ -911,8 +935,8 @@ function that failed shows nothing, and so does a name a script or a Godot game 
 
 - **Change a value from an expression.** There's no `gold = gold - 5`: a handler does that.
 - **Define functions or store new values.** Those belong in the program or a script.
-- **Reach into a list by a number, or ask how long a text is:** there's no `items[0]` or `name.length`. Give the page a value or
-  a function for it. A field's own field, `item.owner.name`, is fine, except with `Model::record`, `Model::list` and the `ruin_model_set_…`
+- **Reach into a list by a value, or ask how long a text is:** there's no `items[selected]` or `name.length`. Give the page a value or
+  a function for it. [`items[0]` and `items.length`](#one-place-in-a-list) are there. A field's own field, `item.owner.name`, is fine, except with `Model::record`, `Model::list` and the `ruin_model_set_…`
   calls, unless the host gives a field that name.
 - **Mix the two in Unreal:** while a view is bound to an object, `SetData`, `SetNumber`, `SetHandler` and the like do nothing,
   and there's no `SetFunction`. The integration kit's plugin binds an object, but its page is opened from memory: it has no

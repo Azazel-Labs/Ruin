@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use super::expr::{Expr, Names, Place};
 use super::pressed::Pressed;
-use super::{BindError, Data, Env, Model, Origin, Part, Shared, ToValue, Value};
+use super::{BindError, Data, Env, Model, Origin, Part, Shared, ToValue, Value, path};
 use crate::Change;
 use crate::bind::{AnyGame, Runtime, Var};
 use crate::document::{Document, NodeId};
@@ -595,10 +595,14 @@ fn origins<'a>(args: &[Expr], row_at: impl Fn(usize) -> Option<InRow<'a>>) -> Ve
             (Place::Item(depth), Some(f)) => (depth, Part::Field(f.into())),
             (Place::Nowhere | Place::Own(..), _) => return None,
             (Place::Model(_) | Place::Optional(_), f) => {
-                let (name, part) = ((**name).into(), Part::Value(f.unwrap_or_default().into()));
+                let (first, rest) = path::split(f.unwrap_or_default());
+                let (row, part) = match first.parse() {
+                    Ok(row) => (row, rest.map_or(Part::Item, |f| Part::Field(f.into()))),
+                    Err(_) => (0, Part::Value(f.unwrap_or_default().into())),
+                };
                 return Some(Origin {
-                    name,
-                    row: 0,
+                    name: (**name).into(),
+                    row,
                     part,
                     key: Vec::new(),
                 });

@@ -517,6 +517,10 @@ namespace Ruin
                     {
                         kind = Kind.Record;
                     }
+                    if (use == RuinNative.RUIN_USE_FIELD && kind == Kind.List && field == "length")
+                    {
+                        return; // How many it has, which the page counts itself.
+                    }
                     if (field.Length > 0 && !fields.Contains(field))
                     {
                         fields.Add(field);

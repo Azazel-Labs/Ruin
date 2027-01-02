@@ -129,6 +129,7 @@ public partial class BindingSelftest : Node
         Check("a query", page["cheap"].Text, "Rope;");
         Check("dictionaries", (page["stock"].Text, page["prices"].Text), ("0 b Axe 7;1 a Saw 8;", "Oil 4;Ink 9;"));
         Check("what the game gives itself", page["given"].Text, "the game's");
+        Check("places in a list", page["places"].Text, "2 Lamp b none");
 
         page.Health = 5;
         SelftestBound.Percents = 0;
@@ -149,6 +150,7 @@ public partial class BindingSelftest : Node
         Check("a record", page["hero"].Text, "Ada 7");
         Check("in the list", (page["shop"].Text, page["cheap"].Text, page["tags"].Text),
             ("Lamp 12BuyRope 30BuyMap 4Buy", "Map;", "a;c;"));
+        Check("each place as it is now", page["places"].Text, "3 Lamp c Map");
 
         page.Shop[0].Price = 13;
         page.Tags[0] = "z";

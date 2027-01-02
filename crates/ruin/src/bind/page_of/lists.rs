@@ -12,6 +12,9 @@ pub(super) fn own_at(of: &dyn Bind, path: &str) -> Own {
         return of.own();
     }
     let (first, rest) = path.split_once('.').unwrap_or((path, ""));
+    if let Ok(row) = first.parse() {
+        return of.own_row(row, rest);
+    }
     let i = of.fields().iter().position(|f| *f == first)?;
     own_at(of.field(i)?, rest)
 }

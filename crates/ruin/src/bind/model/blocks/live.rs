@@ -656,12 +656,12 @@ impl List for Items {
     }
     fn data(&self, i: usize, field: Option<&str>) -> Option<Data> {
         let d = self.0.get(i)?;
-        d.field_or_all(field).cloned()
+        d.read(field).map(Cow::into_owned)
     }
     fn is_item(&self, i: usize, field: Option<&str>, required: bool, was: Option<&Value>) -> bool {
-        Data::is_present(self.0.get(i).and_then(|d| d.field_or_all(field)), required, was)
+        Data::is_present(self.0.get(i).and_then(|d| d.read(field)).as_deref(), required, was)
     }
     fn is_data(&self, i: usize, field: Option<&str>, was: Option<&Data>) -> bool {
-        self.0.get(i).and_then(|d| d.field_or_all(field)) == was
+        self.0.get(i).and_then(|d| d.read(field)).as_deref() == was
     }
 }

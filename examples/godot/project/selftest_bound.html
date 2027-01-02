@@ -15,6 +15,7 @@
 <div>{{for e in stock}}<i><button id="{{'take-' + e.key}}" on:activated="{{take(e.key, e.value, e.value.price)}}">Take</button></i>{{/for}}</div>
 <div>{{for t, row in shop key t.name}}<i><button id="{{'keep-' + t.name}}" on:activated="{{keep(t, row)}}">Keep</button></i>{{/for}}</div>
 <p id="given">{{given}}</p>
+<p id="places">{{shop.length}} {{shop[0].name}} {{tags[1]}} {{shop[2].name ?? 'none'}}</p>
 <button id="heal" on:activated="{{heal(player)}}">Heal</button>
 <button id="hit" on:activated="{{hit(3)}}">Hit</button>
 <button id="hits" on:activated="{{hit(3, 2)}}">Hit</button>

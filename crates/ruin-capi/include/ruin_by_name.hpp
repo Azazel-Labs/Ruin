@@ -605,8 +605,9 @@ private:
             if (has != Holds::List && kind == RUIN_USE_LIST) wrong = "isn't a list";
             break;
         case RUIN_USE_FIELD:
+            if (has == Holds::List && field == "length") return; // How many it has, which the page counts itself.
             if (s->holds != Holds::List) s->holds = Holds::Record;
-            if (has != Holds::Record) wrong = has == Holds::List ? "is a list: `{{for item in items}}` reads its rows" : "has no fields";
+            if (has != Holds::Record) wrong = has == Holds::List ? "is a list: `{{for item in items}}` reads its rows, and `items[0]` is one of them" : "has no fields";
             break;
         case RUIN_USE_EDITED:
             s->edited = true;

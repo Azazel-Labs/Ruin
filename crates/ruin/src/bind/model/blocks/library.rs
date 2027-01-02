@@ -107,6 +107,7 @@ impl Plan {
             };
             let problem = match (usage, value) {
                 (_, Data::Null) | (Used::List, Data::List(_)) | (Used::Field(_), Data::Map(_)) => continue,
+                (Used::Field(f), Data::List(_)) if f == path::LENGTH => continue,
                 (Used::List, _) => format!("`{name}` isn't a list"),
                 _ => format!("`{name}` is a value, with no fields"),
             };

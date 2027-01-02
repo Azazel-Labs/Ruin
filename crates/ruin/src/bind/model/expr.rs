@@ -483,16 +483,36 @@ impl<'a> Parser<'a> {
             }
             return Ok(Expr::Call(func, args));
         }
-        let mut field = if self.eat(".") { Some(self.name()?) } else { None };
-        // A field of a field, `entry.value.price`, is one name with its dots.
-        while let Some(f) = &mut field
-            && self.eat(".")
-        {
-            f.push('.');
-            f.push_str(&self.name()?);
+        // A field of a field, `entry.value.price`, is one name with its dots, and so is `entries[0].price`, `0.price`.
+        let mut field: Option<String> = None;
+        loop {
+            let step = if self.eat(".") {
+                self.name()?
+            } else if self.eat("[") {
+                self.row()?
+            } else {
+                break;
+            };
+            field = Some(field.map_or_else(|| step.clone(), |f| f + "." + &step));
         }
         // Nowhere, until the expression is bound.
         Ok(Expr::Name(Name::local(name, 0), field))
+    }
+
+    /// A place in a list, after its `[`.
+    fn row(&mut self) -> Result<String, ParseError> {
+        self.space();
+        let rest = &self.src[self.pos..];
+        let len = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
+        let row = rest[..len].parse::<u32>();
+        self.pos += len;
+        match row {
+            Ok(row) if self.eat("]") => Ok(row.to_string()),
+            _ => Err(self.error(
+                "a place in a list is a whole number, as in `items[0]`: `{{for item in items}}` has each in turn"
+                    .into(),
+            )),
+        }
     }
 
     /// An object's fields, after its `{`. JSON is one too, with its names in quotes.

@@ -861,3 +861,38 @@ fn whats_typed_goes_to_the_item_it_was_typed_in() {
     page.take_events(&doc, &mut bag);
     assert_eq!(bag.items, [item("Rope", 4), item("Lamp", 12)]);
 }
+
+/// `items[1]` is the struct's own second item: shown, typed in, and given to a method in its own type.
+#[test]
+fn one_place_in_a_list_is_the_structs_own() {
+    let (mut doc, mut bag, mut bound) = Bag::page(
+        r#"<p id="all">{{items.length}} {{items[1].name}} {{items[2].name ?? 'none'}} {{prices[0].key}} {{numbers[1]}}</p>
+        <div><button id="take" on:activated="{{take(items[1])}}">Take</button></div>
+        <input id="name" value="{{items[1].name}}"><input id="second" value="{{numbers[1]}}">"#,
+    );
+    let all = |doc: &Document| shown(doc, doc.element_by_id("all").unwrap());
+    doc.update(VIEW);
+    assert_eq!(all(&doc), "2 Rope none Ink 80");
+    let take = doc.element_by_id("take").unwrap();
+    press(&mut doc, take);
+    bound.take_events(&doc, &mut bag);
+    assert_eq!(bag.got, r#"Item { name: "Rope", price: 3 }"#);
+
+    for (id, text) in [("name", "Cord"), ("second", "81")] {
+        let field = doc.element_by_id(id);
+        doc.focus(User::FIRST, field, FocusFrom::Script);
+        let mut whole = KeyEvent::down("a", "KeyA");
+        whole.mods.ctrl = true;
+        doc.input(User::FIRST, Input::Key(whole));
+        doc.input(User::FIRST, Input::Text(text));
+        bound.take_events(&doc, &mut bag);
+        bound.flush(&mut doc, &bag);
+        doc.update(VIEW);
+    }
+    assert_eq!((&bag.items[1].name[..], bag.numbers[1]), ("Cord", 81));
+    bag.items.insert(0, item("Axe", 7));
+    bound.flush(&mut doc, &bag);
+    doc.update(VIEW);
+    assert_eq!(all(&doc), "3 Lamp Cord Ink 81");
+    assert_eq!(bound.take_problems(), Vec::<String>::new());
+}

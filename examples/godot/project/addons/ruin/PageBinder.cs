@@ -116,7 +116,8 @@ internal sealed class PageBinder
             }
             shown.Listed |= what == "list";
             string at = use["field"].AsString();
-            if (at.Length > 0)
+            // `items.length` is how many a list has, which the page counts itself.
+            if (at.Length > 0 && !(what == "field" && at == "length" && shown.IsList))
             {
                 shown.AddField(at, place);
             }
@@ -315,6 +316,10 @@ internal sealed class PageBinder
 
         /// <summary>Whether the page goes through it with <c>{{for …}}</c>, as it can a dictionary's entries.</summary>
         public bool Listed;
+
+        /// <summary>Whether its type says that it's a list, and no dictionary.</summary>
+        public bool IsList => Member.Type != typeof(string) && typeof(IEnumerable).IsAssignableFrom(Member.Type)
+            && !typeof(IDictionary).IsAssignableFrom(Member.Type) && !typeof(Godot.Collections.Dictionary).IsAssignableFrom(Member.Type);
 
         /// <summary>The object of a record, or of row <paramref name="i"/>.</summary>
         public object? Object(int i) => _records.ElementAtOrDefault(Math.Max(i, 0));

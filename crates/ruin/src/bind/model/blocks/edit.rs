@@ -79,7 +79,7 @@ impl Env<'_> {
             // Text that isn't a number leaves a number as it was.
             _ => return,
         };
-        let shown = field.map_or_else(|| name.to_string(), |f| format!("{name}.{f}"));
+        let shown = path::spelled(name, field);
         let why = format!("`{{{{{shown}}}}}`: what's typed or picked here can't be written back: {why}");
         self.shared.problem(self.node, why);
         self.shared.keep_problems(doc);
@@ -90,7 +90,7 @@ impl Env<'_> {
         let whole = |to| At {
             to,
             path: field.map(str::to_owned),
-            keys: Vec::new(),
+            keys: field.into_iter().flat_map(unkeyed).collect(),
         };
         match name.place.get() {
             Place::Model(slot) | Place::Optional(slot) => {
@@ -125,6 +125,7 @@ impl Env<'_> {
                 _ = write!(path, "{}", row.index);
                 if let Some(field) = field {
                     _ = write!(path, ".{field}");
+                    keys.extend(unkeyed(field));
                 }
                 Some(At {
                     to,
@@ -181,6 +182,11 @@ impl Env<'_> {
             To::Named(..) => Change::Failed(SetError::NotTaken),
         }
     }
+}
+
+/// For each of `items[0]`'s places in a list, a key that has nothing in it.
+fn unkeyed(field: &str) -> impl Iterator<Item = Vec<Rc<str>>> {
+    field.split('.').filter(|step| path::is_row(step)).map(|_| Vec::new())
 }
 
 fn put(var: &Var<Data>, path: Option<&str>, held: &Value) -> Change {

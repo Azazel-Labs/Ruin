@@ -8,6 +8,7 @@ mod leftover;
 mod markup;
 mod names;
 mod one_way;
+pub(in crate::bind) mod path;
 mod pressed;
 mod translation;
 use crate::{Change, SetError};
@@ -20,6 +21,7 @@ pub(crate) use leftover::lints as leftover_lints;
 pub(crate) use markup::asks_for_a_value;
 pub use translation::{Translation, TranslationArg};
 
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write as _};
@@ -322,7 +324,8 @@ impl Record for bool {
 ///   own when the list is sorted or something is put in or taken out before it: it moves, with its focus, its scrolling
 ///   and what's typed in it. Without one, copies are matched with records by their place.
 ///
-/// Expressions read names and their fields (`score`, `item.name`), numbers, strings in quotes, `true`,
+/// Expressions read names and their fields (`score`, `item.name`), one place in a list and how many it has (`items[0].name`,
+/// `items.length`), numbers, strings in quotes, `true`,
 /// `false` and `null`, objects and lists (`{speed: 3, tags: ['a', 'b']}`); they have `!` and `-`, `*`, `/`, `%`, `+` (which joins text), `-`, comparisons, `&&`, `||`,
 /// `name ?? 'default'` for absent or null values, `a ? b : c` and parentheses, and the functions `t(key, name: value, ...)` (a translation),
 /// `t_attr(key, attribute, name: value, ...)` (a message attribute), `fixed(x, digits)`, `round(x)` and `json(x)`, which writes
@@ -1098,15 +1101,12 @@ impl Model {
                     if s.slot == Slot::MAX {
                         continue 'names;
                     }
-                    let what = field.map_or(Used::Item, |f| Used::ItemField(f.to_owned()));
-                    self.used(doc, node, &s.list, what);
+                    self.used(doc, node, &s.list, path::of_item(field));
                     let known = self.shared.names.borrow();
                     if let (Some(f), Some(Source::List(_))) = (field, known.at(s.slot))
                         && f.contains('.')
                     {
-                        return Err(format!(
-                            "`{name}.{f}`: a field's own fields are read of a list that's `Data`, or a struct's with `PageOf`"
-                        ));
+                        return Err(path::too_deep(name, f, "a list"));
                     }
                     continue 'names;
                 }
@@ -1123,8 +1123,9 @@ impl Model {
             if !self.reflecting {
                 self.shared.record_read(name, default);
             }
-            let what = field.map_or(Used::Value, |f| Used::Field(f.to_owned()));
-            self.used(doc, node, name, what);
+            for what in path::of_name(field).into_iter().flatten() {
+                self.used(doc, node, name, what);
+            }
             let mut known = self.shared.names.borrow_mut();
             let slot = known.slot(name);
             name.place.set(if optional {
@@ -1142,30 +1143,11 @@ impl Model {
                     // A later registration must still wake this binding.
                     name.place.set(Place::Optional(slot));
                 }
-                Some(Source::Value { .. }) if field.is_some() => {
-                    return Err(format!(
-                        "`{name}` is a value, with no fields: name it with `Model::record`"
-                    ));
+                Some(source) => {
+                    if let Some(field) = field {
+                        source.has(name, field)?;
+                    }
                 }
-                Some(Source::Record(..)) if field.is_some_and(|f| f.contains('.')) => {
-                    return Err(format!(
-                        "`{name}.{}`: a field's own fields are read of a record that's `Data`, or a struct's with `PageOf`",
-                        field.unwrap_or_default()
-                    ));
-                }
-                Some(Source::Data(var, _)) if field.is_some() => var.with(|d| match d {
-                    Data::Null | Data::Map(_) => Ok(()),
-                    Data::List(_) => Err(format!(
-                        "`{name}` is a list: its records are read with `{{{{for item in {name}}}}}`"
-                    )),
-                    _ => Err(format!("`{name}` is a value, with no fields")),
-                })?,
-                Some(Source::List(_)) if field.is_some() => {
-                    return Err(format!(
-                        "`{name}` is a list: its records are read with `{{{{for item in {name}}}}}`"
-                    ));
-                }
-                _ => {}
             }
         }
         Ok(())
@@ -1345,7 +1327,7 @@ impl Env<'_> {
             let path = name
                 .input_path
                 .as_deref()
-                .map_or_else(|| format!("{name}.{field}"), str::to_owned);
+                .map_or_else(|| path::spelled(name, Some(field)), str::to_owned);
             self.shared.missing_fields.borrow_mut().insert((self.host, path));
         }
         value
@@ -1381,7 +1363,12 @@ impl expr::Names for Env<'_> {
         let value = match source? {
             Source::Value { get, .. } => Some(get()),
             Source::Record(read, _) => read(field),
-            Source::List(l) => Some(Value::Num(l.len() as f64)),
+            Source::List(l) => match field {
+                None | Some(path::LENGTH) => Some(Value::Num(l.len() as f64)),
+                Some(field) => {
+                    path::in_list(&*l, field).and_then(|(row, field)| l.item(row, field, name.required_field.get()))
+                }
+            },
             Source::Data(var, _) => var.with(|d| d.present(field, name.required_field.get())),
         };
         self.checked(name, field, value)
@@ -1399,19 +1386,22 @@ impl expr::Names for Env<'_> {
             Place::Own(id, at) => {
                 let Some(var) = self.own(id, at) else { return Data::Null };
                 return var.with(|d| {
-                    self.checked(name, field, field.map_or(Some(d), |path| d.at(path)))
-                        .cloned()
-                        .unwrap_or_default()
+                    self.checked(name, field, d.read(field))
+                        .map_or(Data::Null, Cow::into_owned)
                 });
             }
             _ => None,
         };
         match source {
             Some(Source::Data(var, _)) => var.with(|d| {
-                self.checked(name, field, field.map_or(Some(d), |path| d.at(path)))
-                    .cloned()
-                    .unwrap_or_default()
+                self.checked(name, field, d.read(field))
+                    .map_or(Data::Null, Cow::into_owned)
             }),
+            Some(Source::List(l)) if field.is_some_and(|f| f != path::LENGTH) => {
+                let at = field.and_then(|f| path::in_list(&*l, f));
+                self.checked(name, field, at.and_then(|(row, field)| l.data(row, field)))
+                    .unwrap_or_default()
+            }
             _ => self.value(name, field).map_or(Data::Null, Data::from),
         }
     }

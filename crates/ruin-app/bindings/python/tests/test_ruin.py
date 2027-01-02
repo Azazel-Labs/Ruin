@@ -110,6 +110,29 @@ class Pages(unittest.TestCase):
         page.update(400, 300)
         self.assertEqual((page["size"], type(page["size"])), (5.0, float))
 
+    def test_one_place_in_a_list(self):
+        page = ruin.Page(
+            """<p id="all">{{bag.length}} {{bag[1].name}} {{bag[2].name ?? 'none'}} {{hero.bag[0]}}</p>
+            <input id="n" value="{{bag[1].name}}"><button id="b" on:activated="{{take(bag[1])}}">Take</button>"""
+        )
+        lamp, rope, taken = {"name": "lamp"}, {"name": "rope"}, []
+        page["bag"], page["hero"] = [lamp, rope], {"bag": ["map"]}
+
+        @page.handler
+        def take(item):
+            taken.append(item)
+
+        page.update(600, 400)
+        self.assertEqual(page.text("all"), "2 rope none map")
+        page.click("b")
+        page.update(600, 400)
+        self.assertIs(taken[0], rope)
+        page.click("n")
+        page.press("End")
+        self.assertTrue(page.type("s"))
+        page.update(600, 400)
+        self.assertEqual((lamp["name"], rope["name"], page.text("all")), ("lamp", "ropes", "2 ropes none map"))
+
     def test_what_the_user_types_in_an_item_is_in_your_own_object(self):
         class Kind(enum.Enum):
             TOOL = "tool"

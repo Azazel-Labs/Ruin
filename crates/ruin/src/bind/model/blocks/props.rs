@@ -360,7 +360,7 @@ fn project_field(mut input: Expr, name: &str, field: &str) -> Result<Expr, Strin
     match &mut input {
         Expr::Name(target, path) => {
             if &**target != name || path.is_some() {
-                target.input_path = Some(format!("{name}.{field}").into());
+                target.input_path = Some(path::spelled(name, Some(field)).into());
             }
             *path = Some(
                 path.as_ref()

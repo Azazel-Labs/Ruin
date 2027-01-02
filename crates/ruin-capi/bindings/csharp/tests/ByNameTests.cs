@@ -217,6 +217,34 @@ static class ByNameTests
             + "For its row, name it, {{for item, row in items}}, and give it row");
     }
 
+    /// <summary><c>items[1]</c> is the second item, and <c>items.length</c> how many there are.</summary>
+    public static void OnePlaceInAList()
+    {
+        using var doc = Document.FromHtml("<button on:activated='{{look(items[1])}}'>Look</button><input id=i value='{{items[1].price}}'>"
+            + "<p id=p>{{items.length}} {{items[1].name}} {{items[1].price}} {{items[3].name ?? 'none'}} {{words[0]}} {{words.length}}</p>");
+        var bag = new Bag();
+        var said = new List<string>();
+        using var model = Model.Of(doc, bag, said.Add);
+        Frame(doc, model);
+        Is(Shown(doc, "p"), "3 Rope 3 none a 3");
+        Press(doc, "Tab");
+        Press(doc, "Enter");
+        model.TakeEvents();
+        Is(bag.Got, "looked at Rope");
+        doc.Element("i").Focus();
+        doc.Key("a", "KeyA", RuinPress.Down, RuinNative.RUIN_MOD_CTRL);
+        doc.Text("5");
+        Frame(doc, model);
+        bag.Items.Add(new Item { Name = "Axe", Price = 7 });
+        Frame(doc, model);
+        Is(Shown(doc, "p"), "4 Rope 5 Axe a 3");
+        Check(bag.Items[1].Price == 5, "what's typed wasn't set");
+        bag.Items.RemoveRange(1, 3);
+        Frame(doc, model);
+        Is(Shown(doc, "p"), "1   none a 3");
+        Check(said.Count == 0, string.Join("\n", said));
+    }
+
     sealed class Mixed
     {
         public List<Item> Items = new List<Item>();

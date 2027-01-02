@@ -397,13 +397,19 @@ pub fn at(value: &Variant, path: &str) -> Option<Variant> {
     })
 }
 
-/// A Dictionary's `key`, or an object's `name`.
+/// A Dictionary's `key`, an object's `name`, or for a list, what's at that place or its `length`.
 fn part(of: &Variant, key: &Variant, name: &StringName) -> Option<Variant> {
     match of.get_type() {
         VariantType::DICTIONARY => of.to::<AnyDictionary>().get(key),
         // Unless it was freed.
         VariantType::OBJECT => Some(of.try_to::<Gd<Object>>().ok()?.get(name)),
-        _ => None,
+        _ => {
+            let rows = rows_of(of)?;
+            match key.stringify().to_string().as_str() {
+                "length" => Some((rows.len() as i64).to_variant()),
+                row => rows.into_iter().nth(row.parse().ok()?),
+            }
+        }
     }
 }
 

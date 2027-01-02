@@ -114,6 +114,8 @@ const SCRIPT := """<p id=gold>{{gold}}{{low ? ' low' : ''}}</p><p id=max>{{maxHe
 		on:activated="{{sell(item, row)}}"></button></p>{{/for}}</div>
 	<div id=prices>{{for entry in prices}}<p>{{entry.key}} {{entry.value}};<button id="{{'take-' + entry.key}}"
 		on:activated="{{take(entry.key)}}"></button></p>{{/for}}</div>
+	<p id=first>{{items.length}} {{items[0].name}} {{items[1].price}} {{items[2].name ?? 'none'}}
+		<button id=sell-first on:activated="{{sell(items[1], items.length)}}"></button></p>
 	<p id=hero>{{hero.name}} {{hero.kind.of}} {{nobody ? 'one' : 'none'}}{{nobody.name}}</p>
 	<input id=count type=number value='{{count}}' on:edited="{{edited()}}"><input id=word value='{{word}}'>
 	<input id=volume type=range min=0 max=10 value='{{volume}}'>
@@ -182,6 +184,7 @@ func a_script_is_its_page() -> void:
 	check("its list", view.get_element_text("shop"), "Lamp;Rope;")
 	check("its objects", view.get_element_text("items"), "Map 40 tool;Key 2 tool;")
 	check("its dictionary", view.get_element_text("prices"), "Oil 4;Salt 1;")
+	check("places in its list", view.get_element_text("first").strip_edges(), "2 Map 2 none")
 	check("one of them, and none", view.get_element_text("hero"), "Ada tool none")
 
 	view.gold = 5

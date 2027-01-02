@@ -472,6 +472,21 @@ void presses_what_was_drawn() {
     CHECK(game.said(), "");
 }
 
+/// `items[1]` is the second item, and `items.length` how many there are.
+void reads_one_place_in_a_list() {
+    Game game(R"html(<body style="margin: 0; font: 16px sans-serif">
+<p id="items">{{items.length}} {{items[1].name}} {{items[3].name ?? 'none'}} {{notes[0]}}</p>
+<button id="praise" on:activated="{{praise(items[1])}}">Praise</button>
+</body>)html");
+    CHECK(game.text("items"), "3 Map none Closed on Sundays");
+    game.press("praise");
+    CHECK(game.text("items"), "3 Map! none Closed on Sundays");
+    game.shop.items = {{"Rope", 5}};
+    game.frame();
+    CHECK(game.text("items"), "1 none Closed on Sundays");
+    CHECK(game.said(), "");
+}
+
 /// In a list with a `data-key`, the key alone says which item was pressed.
 void presses_go_by_the_key() {
     Game game(R"html(<body style="margin: 0; font: 16px sans-serif">
@@ -684,6 +699,7 @@ int main() {
     asks_methods_again();
     tells_methods_apart();
     presses_what_was_drawn();
+    reads_one_place_in_a_list();
     presses_go_by_the_key();
     presses_go_by_the_whole_item();
     a_key_from_a_method_keeps_what_was_drawn();
