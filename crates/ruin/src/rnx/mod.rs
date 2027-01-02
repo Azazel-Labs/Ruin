@@ -1,5 +1,5 @@
-//! Pages written in `.rnx` files: [Rune](https://rune-rs.github.io), a small language that looks like Rust, with HTML and
-//! CSS in it, as `.tsx` is TypeScript with them. Needs the feature `rnx`.
+//! Pages in RNX (Rune + HTML), a language that mixes HTML with [Rune](https://rune-rs.github.io), a small language made for Rust, as
+//! TSX mixes it with TypeScript. Its files end in `.rnx`. Needs the feature `rnx`.
 //!
 //! ```text
 //! pub fn App({ name }) {

@@ -1,8 +1,10 @@
-# Pages in Rune, with HTML and CSS in them
+# Pages in RNX (Rune + HTML)
 
-An `.rnx` file is to [Rune](https://rune-rs.github.io) what `.tsx` is to TypeScript: the markup, its style and what the
-buttons do, in one place. Rune is a small scripting language that looks like Rust and runs inside a Rust program. Save a
-file while your app runs and the page follows, with everything the user had open and typed still there.
+RNX is a language of Ruin's own that mixes HTML with [Rune](https://rune-rs.github.io), as TSX mixes it with
+TypeScript: the markup, its style and what the buttons do, in one `.rnx` file. Rune is a small scripting language made for
+Rust. It reads like Rust and runs inside your program, so your own types and functions are right there, with no JavaScript
+engine to bring along. Save a file while your app runs and the page follows, with everything the user had open and typed still
+there.
 
 ```text
 pub fn App({ name }) {

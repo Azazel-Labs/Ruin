@@ -1,4 +1,4 @@
-# Low Tide: a game's UI in Rune, with HTML and CSS in it
+# Low Tide: a game's UI in RNX (Rune + HTML)
 
 A small game about raising what's left of old ships, and a UI for it with everything in one place: the markup, its style
 and what the buttons do, in [Rune](https://rune-rs.github.io), a scripting language that a Rust game can embed. The game
@@ -32,8 +32,9 @@ fn Boat({ boat, pick }) {
 
 Its `<style>` is for this component alone, so it can say `li` and mean just that one.
 
-That's an `.rnx` file, to Rune what `.tsx` is to TypeScript. Ruin reads them when it's built with the feature `rnx`, and
-[docs/rnx.md](../../docs/rnx.md) has all of it: components, hooks, events, and how to put it in a program of yours.
+That's RNX, which mixes HTML and Rune as TSX mixes HTML and TypeScript. Ruin reads its `.rnx` files when it's built
+with the feature `rnx`, and [docs/rnx.md](../../docs/rnx.md) has all of it: components, hooks, events, and how to put it in a
+program of yours.
 
 ## How the game and its page meet
 
