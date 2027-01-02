@@ -89,7 +89,7 @@ pub(super) fn shortcut_letter(key: &str, code: &str) -> Option<char> {
 
 /// What a key does, with whether Shift extends a selection with it: `None` for keys that type (their text comes
 /// as [`crate::document::Input::Text`]) or are the host's.
-pub(super) fn action(key: &str, code: &str, mods: Modifiers) -> Option<(Key, bool)> {
+pub(in crate::document) fn action(key: &str, code: &str, mods: Modifiers) -> Option<(Key, bool)> {
     let shift = mods.shift;
     let name = if matches!(key, "" | "Unidentified") { code } else { key };
     if name == "ContextMenu" || (name == "F10" && shift) {
@@ -138,7 +138,7 @@ pub(super) fn action(key: &str, code: &str, mods: Modifiers) -> Option<(Key, boo
 
 /// Whether a key types into a field, or waits to: a character without a shortcut's modifiers, a dead key, or
 /// a key an input method took. While a user edits a field these are taken, so a game doesn't act on them too.
-fn types(k: &KeyEvent<'_>) -> bool {
+pub(in crate::document) fn types(k: &KeyEvent<'_>) -> bool {
     let mut chars = k.key.chars();
     let one = chars.next().is_some() && chars.next().is_none();
     (one && !k.mods.shortcut()) || matches!(k.key, "Dead" | "Process" | "Compose" | "AllCandidates")
@@ -165,6 +165,10 @@ fn text_history_key(k: &KeyEvent<'_>) -> Option<bool> {
 impl Document {
     /// A key of `user`'s, as a browser names it.
     pub(super) fn key_event(&mut self, user: User, k: KeyEvent<'_>) -> Response {
+        #[cfg(feature = "code-editor")]
+        if let Some(r) = self.code_key(user, &k) {
+            return r;
+        }
         // A space within a recent search is text. Outside it, Space opens/chooses as usual.
         if k.down && k.key == " " && !k.mods.ctrl && !k.mods.alt && !k.mods.meta && self.select_search_pending(user) {
             return Response::taken(crate::document::KeyOutcome::Pressed);

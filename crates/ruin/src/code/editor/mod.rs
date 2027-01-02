@@ -6,6 +6,7 @@ mod brackets;
 mod colors;
 mod command;
 mod comments;
+mod compose;
 mod cursor;
 mod delete;
 mod indent;
@@ -27,6 +28,7 @@ use super::{Extensions, Highlighter, Token};
 use crate::history::History;
 use colors::Colors;
 pub use command::{Command, Press};
+use compose::Composing;
 use cursor::Cursor;
 pub use cursor::SelectBy;
 use matches::Finding;
@@ -82,6 +84,7 @@ pub struct Editor {
     finding: Option<Finding>,
     /// Lines that have only the indentation that the last edit put there.
     blank: Vec<usize>,
+    composing: Option<Composing>,
     version: u64,
 }
 
@@ -113,6 +116,7 @@ impl Editor {
             columns: None,
             finding: None,
             blank: Vec::new(),
+            composing: None,
             version: 0,
         }
     }

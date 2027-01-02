@@ -81,6 +81,8 @@ pub use field::{
 pub use focus::{FocusFrom, Key, KeyOutcome, Toward, User};
 pub use highlight::TextMark;
 pub use inline_style::StyleError;
+#[cfg(feature = "code-editor")]
+pub(crate) use input::command_letter;
 pub use input::{
     Button, Clipboard, Gesture, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Response, Stick,
     Submit, Swipe, TOUCH_STYLE, Takes, TapArea, TextInput, TouchEvent, TouchEventKind, TouchPad, TouchPadChange,

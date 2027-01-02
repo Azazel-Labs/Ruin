@@ -182,6 +182,10 @@ impl Document {
     /// clock has a new frame to draw, though an update changed nothing.
     #[doc(hidden)]
     pub fn moves(&self) -> bool {
+        #[cfg(feature = "code-editor")]
+        if self.dragging_code() {
+            return true;
+        }
         let time = self.media.time;
         self.media
             .playing

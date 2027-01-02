@@ -179,7 +179,7 @@ impl Document {
         let (node, kind) = match out {
             KeyOutcome::Focused(n) => (n, CueKind::Move),
             KeyOutcome::Activated(n) | KeyOutcome::Submitted(n) => (n, CueKind::Confirm),
-            KeyOutcome::Edited(n) if !self.is_text_field(n) => (n, CueKind::Change),
+            KeyOutcome::Edited(n) if !self.types_into(n) => (n, CueKind::Change),
             _ => return,
         };
         self.push_cue(Cue { user, node, kind });

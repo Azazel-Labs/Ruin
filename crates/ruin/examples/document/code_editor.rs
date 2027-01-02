@@ -50,6 +50,7 @@ fn main() -> Result<(), String> {
     }
     let options = Options {
         size: (1000.0, 700.0),
+        system_fonts: true,
         ..Options::default()
     };
     run_app(&name, doc, options, Box::new(|_, _| Box::new(|_, _| {})))

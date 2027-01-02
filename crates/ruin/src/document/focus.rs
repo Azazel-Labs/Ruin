@@ -469,7 +469,7 @@ impl Document {
     /// keyboard just opened).
     pub(crate) fn move_focus(&mut self, user: User, node: Option<NodeId>, from: FocusFrom) -> bool {
         // The keyboard is about to be used in a text field, however it got the focus.
-        let typed = node.is_some_and(|n| self.is_text_field(n));
+        let typed = node.is_some_and(|n| self.types_into(n));
         let u = &mut self.users[user.index()];
         let visible = match from {
             _ if typed => true,
@@ -861,6 +861,10 @@ impl Document {
     pub(crate) fn key_down_outcome(&mut self, user: User, key: Key, shift: bool) -> KeyOutcome {
         // A menu open over everything takes them first.
         if let Some(out) = self.edit_menu_key(user, key) {
+            return out;
+        }
+        #[cfg(feature = "code-editor")]
+        if let Some(out) = self.code_action(user, key, shift) {
             return out;
         }
         // An element the app defined takes the keys its behavior takes.

@@ -53,7 +53,7 @@ ruin-code-piece.i { font-style: italic }
 ruin-code-piece.u { text-decoration: underline }
 ruin-code-piece.s { text-decoration: line-through }
 ruin-code-piece.u.s { text-decoration: underline line-through }
-ruin-code-current, ruin-code-selected, ruin-code-caret {
+ruin-code-current, ruin-code-selected, ruin-code-composing, ruin-code-caret {
     display: block;
     position: absolute;
     box-sizing: border-box;
@@ -71,5 +71,6 @@ ruin-code-current {
 ruin-code-selected { background-color: var(--vscode-editor-inactiveSelectionBackground, light-dark(#add6ff80, #264f7880)) }
 code-editor:focus ruin-code-selected { background-color: var(--vscode-editor-selectionBackground, light-dark(#add6ff, #264f78)) }
 ruin-code-caret { width: 2px; background-color: var(--vscode-editorCursor-foreground, light-dark(#000000, #aeafad)) }
-ruin-code-current.on, ruin-code-selected.on, code-editor:focus ruin-code-caret.on { visibility: visible }
+ruin-code-composing { border-bottom: 1px solid currentColor }
+ruin-code-current.on, ruin-code-selected.on, ruin-code-composing.on, code-editor:focus ruin-code-caret.on { visibility: visible }
 code-editor:focus ruin-code-caret.on { animation: ruin-caret-blink 1s step-end infinite }

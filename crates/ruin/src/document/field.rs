@@ -562,6 +562,24 @@ impl Document {
         self.field_index(node).is_some()
     }
 
+    /// Whether what's typed goes in `node` while it has the focus: a text field or a code editor.
+    pub(crate) fn types_into(&self, node: NodeId) -> bool {
+        #[cfg(feature = "code-editor")]
+        if self.code_editor(node).is_some() {
+            return true;
+        }
+        self.is_text_field(node)
+    }
+
+    /// The text field or code editor that `user` types in.
+    pub(crate) fn typing_in(&self, user: User) -> Option<NodeId> {
+        #[cfg(feature = "code-editor")]
+        if let Some(node) = self.typing_code(user) {
+            return Some(node);
+        }
+        self.editing(user)
+    }
+
     /// A text field's value, as typed; a slider's number as text (`"50"`, `"0.3"`); a checkbox's or radio
     /// button's `value` attribute, or `on` without one (whether it's checked is [`Document::checked`]).
     pub fn value(&self, field: NodeId) -> Option<&str> {

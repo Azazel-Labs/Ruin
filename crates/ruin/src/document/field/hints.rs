@@ -355,12 +355,16 @@ impl Document {
     /// What keyboard the field `user` is editing wants, for a host's system keyboard or Ruin's own; `None`
     /// when they aren't editing one.
     pub fn input_hints(&self, user: User) -> Option<TextInputHints> {
-        self.input_hints_of(self.editing(user)?)
+        self.input_hints_of(self.typing_in(user)?)
     }
 
     /// What keyboard text field `node` wants, from its attributes and its form's; `None` when it isn't a text
     /// field.
     pub fn input_hints_of(&self, node: NodeId) -> Option<TextInputHints> {
+        #[cfg(feature = "code-editor")]
+        if let Some(hints) = self.code_input_hints(node) {
+            return Some(hints);
+        }
         let f = &self.fields.list[self.field_index(node)?];
         let (multiline, secret) = (f.multiline, f.password);
         let typed = if multiline {

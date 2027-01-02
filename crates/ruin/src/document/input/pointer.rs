@@ -442,6 +442,10 @@ impl Document {
             r.taken = true;
         }
         if let Drag::Behavior(node) = t.drag {
+            #[cfg(feature = "code-editor")]
+            if let Some(out) = self.drag_code(user, node, (p.x, p.y)) {
+                return Response::taken(out);
+            }
             if self.behavior_drag(user, node, p) {
                 r.outcome = KeyOutcome::Edited(node);
             }
@@ -664,6 +668,8 @@ impl Document {
     }
 
     fn behavior_release(&mut self, user: User, node: NodeId) {
+        #[cfg(feature = "code-editor")]
+        self.release_code(node);
         if let Some(b) = self.behavior_of(node) {
             b.release(self, user, node);
         }
@@ -834,7 +840,11 @@ impl Document {
         let field = self
             .focused(user)
             .filter(|&n| self.is_text_field(n) && origin.is_some_and(|o| self.tree.is_inside(o, n)));
-        if let Some((node, outcome)) = self.behavior_press(user, origin, at) {
+        #[cfg(feature = "code-editor")]
+        let pressed = self.press_code(user, origin, at, count);
+        #[cfg(not(feature = "code-editor"))]
+        let pressed = None;
+        if let Some((node, outcome)) = pressed.or_else(|| self.behavior_press(user, origin, at)) {
             // An element the app defined takes the press, and the drag that follows.
             self.clear_page_selection(user);
             self.input.pointers.tracks[i].drag = Drag::Behavior(node);
@@ -951,6 +961,8 @@ impl Document {
             Drag::None if !t.stopped_fling => {
                 // A tap: focus where it landed, then click.
                 let down = self.press(user, true);
+                #[cfg(feature = "code-editor")]
+                let down = self.tap_code(user, (p.x, p.y)).map_or(down, Response::taken);
                 let up = self.press(user, false);
                 Response {
                     taken: down.taken || up.taken,

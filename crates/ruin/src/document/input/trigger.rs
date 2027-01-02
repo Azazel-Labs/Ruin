@@ -86,7 +86,7 @@ impl Document {
             return;
         }
         self.trigger_event(Some(n), TriggerEvent::Input);
-        if self.is_text_field(n) {
+        if self.types_into(n) {
             if let Some(place) = &mut self.input.triggers.0[user.index()] {
                 place.edited = Some(n);
             }

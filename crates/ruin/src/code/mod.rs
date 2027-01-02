@@ -28,6 +28,7 @@ mod extensions;
 mod grammar;
 #[doc(hidden)]
 pub mod json;
+mod keys;
 mod pattern;
 mod plist;
 mod theme;
@@ -35,4 +36,6 @@ mod theme;
 pub use editor::{Command, Copied, Edit, Editor, LineEnd, Place, Press, SelectBy, Selection, Tabs, Text};
 pub use extensions::{Extensions, Language};
 pub use grammar::{Highlighter, Scopes, State, Token};
+pub use keys::Keymap;
+pub(crate) use keys::{Act, Chord, Context, Found};
 pub use theme::{Base, Look, Theme};

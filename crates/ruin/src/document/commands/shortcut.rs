@@ -236,8 +236,12 @@ impl Document {
         if m.alt_graph || (m.ctrl && m.alt) || self.composition(user).is_some() {
             return None;
         }
+        #[cfg(feature = "code-editor")]
+        if self.composes_in_code(user) {
+            return None;
+        }
         let key = Key::event(k)?;
-        let editing = self.editing(user).is_some() || self.focused(user).is_some_and(|n| self.is_text_field(n));
+        let editing = self.editing(user).is_some() || self.focused(user).is_some_and(|n| self.types_into(n));
         if editing || self.select_takes_text(user) {
             match key {
                 Key::Character('a' | 'c' | 'x' | 'v' | 'z' | 'y') if m.shortcut() => return None,

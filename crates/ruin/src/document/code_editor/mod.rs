@@ -8,8 +8,9 @@ use std::sync::Arc;
 
 use super::*;
 use crate::Change;
-use crate::code::{Editor, Extensions, Place};
+use crate::code::{Editor, Extensions, Keymap, Place};
 
+mod input;
 mod marks;
 mod rows;
 mod theme;
@@ -32,6 +33,8 @@ pub(crate) struct CodeEditors {
     ours: bool,
     /// The themes that have a style sheet, by name, and it.
     themes: Vec<(String, String)>,
+    /// The keys, when they aren't VS Code's for this system.
+    keys: Option<Keymap>,
 }
 
 /// One of them.
@@ -53,6 +56,7 @@ struct View {
     widest: f32,
     /// The main cursor is to be in view.
     reveal: bool,
+    doing: input::Doing,
 }
 
 /// What an editor is made of.
@@ -194,6 +198,7 @@ impl Document {
             height: 0.0,
             widest: 0.0,
             reveal: false,
+            doing: input::Doing::default(),
         });
     }
 

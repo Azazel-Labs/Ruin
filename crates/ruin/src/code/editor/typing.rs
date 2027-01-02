@@ -26,6 +26,7 @@ struct Pair {
 impl Editor {
     /// Types text, a character at a time, as if each were a key.
     pub fn type_text(&mut self, text: &str) {
+        self.compose("", 0);
         for character in grapheme::all(&plain(text)) {
             if character == "\n" {
                 self.enter();

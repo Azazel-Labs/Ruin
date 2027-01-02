@@ -19,6 +19,10 @@ impl Document {
     /// [`KeyOutcome::Ignored`] when the user isn't editing a field, the field is a password's (input methods
     /// stay off there), or another user is composing in it.
     pub fn compose(&mut self, user: User, text: &str, cursor: Option<(usize, usize)>) -> KeyOutcome {
+        #[cfg(feature = "code-editor")]
+        if let Some(out) = self.compose_in_code(user, text, cursor.map(|c| c.1)) {
+            return out;
+        }
         let Some(e) = self.selection(user) else {
             return KeyOutcome::Ignored;
         };
@@ -81,6 +85,8 @@ impl Document {
 
     /// Takes back `user`'s composition, if they have one: the field shows its value again.
     pub(crate) fn end_compose(&mut self, user: User) {
+        #[cfg(feature = "code-editor")]
+        self.end_compose_in_code(user);
         let Some(e) = self.fields.edits[user.index()] else {
             return;
         };
@@ -123,6 +129,10 @@ impl Document {
     /// Where `user`'s caret was drawn in field `field` by the last update, on the page: a line as tall as the
     /// field's text box (a text area's caret's line), for a host to put an input method's candidates by.
     pub(crate) fn caret_rect(&self, user: User, field: NodeId) -> Option<Rect> {
+        #[cfg(feature = "code-editor")]
+        if let Some(caret) = self.code_caret_rect(field) {
+            return Some(caret);
+        }
         let f = &self.fields.list[self.field_index(field)?];
         let text = self.seen_text_rect(field, f.inner)?;
         let field_rect = self.drawn_rect(field)?;

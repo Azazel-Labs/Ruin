@@ -14,6 +14,7 @@ pub(super) struct Marks {
     current: Vec<NodeId>,
     selected: Vec<NodeId>,
     carets: Vec<NodeId>,
+    composing: Vec<NodeId>,
 }
 
 /// Where one goes, and the style it has.
@@ -42,7 +43,8 @@ impl Document {
             }));
         }
         let Some((frame, _)) = &self.current else { return false };
-        let (mut selected, mut carets) = (Vec::new(), Vec::new());
+        let (mut selected, mut carets, mut composing) = (Vec::new(), Vec::new(), Vec::new());
+        let composed = view.editor.composing();
         // Half of a letter shows that a selection goes on to the next line.
         let half = frame
             .styles
@@ -58,6 +60,15 @@ impl Document {
             let Some(text) = Rows::of(frame, row.node) else {
                 continue;
             };
+            for range in composed.iter().filter(|r| r.start.line == row.line) {
+                for [left, right] in letters::joined(text.pieces(0, range.start.at..range.end.at)) {
+                    composing.push(Mark {
+                        x: left,
+                        y,
+                        style: Some(format!("width: {}px", right - left)),
+                    });
+                }
+            }
             for s in found {
                 let (start, end) = (s.start(), s.end());
                 if !s.is_empty() {
@@ -94,6 +105,7 @@ impl Document {
         } = view.boxes;
         changed |= self.place_code_marks(&mut view.marks.current, under, "ruin-code-current", &current);
         changed |= self.place_code_marks(&mut view.marks.selected, under, "ruin-code-selected", &selected);
+        changed |= self.place_code_marks(&mut view.marks.composing, over, "ruin-code-composing", &composing);
         if self.place_code_marks(&mut view.marks.carets, over, "ruin-code-caret", &carets) {
             changed = true;
             // One that moved is seen at once.

@@ -14,6 +14,9 @@ const MOST_COLORED: usize = 2_000;
 /// How tall a line is before there's a layout to say so, in pixels.
 const GUESS: f32 = 19.0;
 
+/// How wide what's beside the longest number is, in pixels.
+pub(super) const BESIDE_DIGITS: f32 = 32.0;
+
 /// A line in view.
 pub(super) struct Row {
     /// Which it is.
@@ -148,7 +151,7 @@ impl Document {
     fn size_code(&mut self, view: &View, count: usize) -> bool {
         let digits = count.max(1).ilog10() + 1;
         let style = format!(
-            "--ruin-code-gutter: calc({}ch + 32px); tab-size: {}",
+            "--ruin-code-gutter: calc({}ch + {BESIDE_DIGITS}px); tab-size: {}",
             digits.max(3),
             view.editor.tabs().width
         );

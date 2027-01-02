@@ -36,6 +36,9 @@ mod access_key;
 mod adjust;
 mod context;
 mod keys;
+pub(in crate::document) use keys::action;
+#[cfg(feature = "code-editor")]
+pub(in crate::document) use keys::types;
 mod pad;
 mod pointer;
 mod swipe;
@@ -63,7 +66,7 @@ use crate::document::focus::{FocusFrom, Key, KeyOutcome, User};
 use crate::document::{Document, KeyboardMode, NodeId};
 
 /// Commands follow the same keyboard layouts as the built-in editing shortcuts.
-pub(super) fn command_letter(key: &str, code: &str) -> Option<char> {
+pub(crate) fn command_letter(key: &str, code: &str) -> Option<char> {
     keys::shortcut_letter(key, code)
 }
 
@@ -758,7 +761,7 @@ impl Document {
         let moved = matches!(input, Input::PointerMove(_));
         // A navigation key going down is the focused element's, logged before what it does.
         let key = match input {
-            Input::Key(k) if k.down => keys::action(k.key, k.code, k.mods),
+            Input::Key(k) if k.down => action(k.key, k.code, k.mods),
             Input::Nav { key, down: true, shift } => Some((key, shift)),
             _ => None,
         };
@@ -1042,7 +1045,7 @@ impl Document {
         if self.keyboard_mode(user) != KeyboardMode::Host {
             return None;
         }
-        self.text_input_of(user, self.editing(user)?)
+        self.text_input_of(user, self.typing_in(user)?)
     }
 
     /// The field `user` would be typing into on the host's keyboard if they lifted their finger now, as
@@ -1063,7 +1066,7 @@ impl Document {
         }
         // Where the touch pressed: beside its own place, if it was adjusted.
         let (x, y) = self.users[user.index()].pointer?;
-        let field = self.focusable_at(user, x, y).filter(|&n| self.is_text_field(n))?;
+        let field = self.focusable_at(user, x, y).filter(|&n| self.types_into(n))?;
         self.text_input_of(user, field)
     }
 
@@ -1151,6 +1154,10 @@ impl Document {
         if let Some(out) = self.select_text(user, text) {
             return out;
         }
+        #[cfg(feature = "code-editor")]
+        if let Some(out) = self.type_in_code(user, text) {
+            return out;
+        }
         // Native controls retain ownership even when they decline empty/control-only text.
         if let Some(field) = self.editing(user) {
             if self.insert_text(user, text) {
@@ -1191,6 +1198,10 @@ impl Document {
 
     /// [`Document::paste`], within an input that tells what came of it.
     fn insert_pasted(&mut self, user: User, text: &str) -> KeyOutcome {
+        #[cfg(feature = "code-editor")]
+        if let Some(out) = self.paste_in_code(user, text) {
+            return out;
+        }
         let Some(selection) = self.selection(user) else {
             return KeyOutcome::Ignored;
         };
@@ -1276,6 +1287,8 @@ impl Document {
     /// Moves what goes on while no input comes in by `dt` seconds, to `now`: held directions repeat, flings
     /// and swipes glide, the right stick scrolls. Called by [`Document::set_time`].
     pub(crate) fn advance_input(&mut self, now: f64, dt: f64) {
+        #[cfg(feature = "code-editor")]
+        self.advance_code_drags(dt as f32);
         if !self.input.moving() || dt <= 0.0 {
             return;
         }

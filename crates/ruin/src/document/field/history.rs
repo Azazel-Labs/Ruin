@@ -149,11 +149,19 @@ impl Document {
 
     /// Whether the field `user` is editing has a change to undo.
     pub fn can_undo_text(&self, user: User) -> bool {
+        #[cfg(feature = "code-editor")]
+        if self.can_replay_code(user, false) {
+            return true;
+        }
         self.text_history(user).is_some_and(|h| h.steps.can_undo())
     }
 
     /// Whether the field `user` is editing has a change to redo.
     pub fn can_redo_text(&self, user: User) -> bool {
+        #[cfg(feature = "code-editor")]
+        if self.can_replay_code(user, true) {
+            return true;
+        }
         self.text_history(user).is_some_and(|h| h.steps.can_redo())
     }
 
@@ -173,6 +181,10 @@ impl Document {
 
     /// The key path already logs its outcome. Menu actions use as_typed for the same event.
     pub(in crate::document) fn replay_text(&mut self, user: User, redo: bool) -> KeyOutcome {
+        #[cfg(feature = "code-editor")]
+        if let Some(out) = self.replay_code(user, redo) {
+            return out;
+        }
         let Some(field) = self.editing(user) else {
             return KeyOutcome::Ignored;
         };
