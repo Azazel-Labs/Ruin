@@ -87,6 +87,11 @@ impl Lengths<'_> {
             Size::MinContent => crate::flow::Dimension::min_content(),
             Size::MaxContent => crate::flow::Dimension::max_content(),
             Size::FitContent => crate::flow::Dimension::fit_content(),
+            Size::FitContentLimit(l) => match self.of(l.length()) {
+                Lp::Px(v) => crate::flow::Dimension::fit_content_px(v),
+                Lp::Fraction(f) => crate::flow::Dimension::fit_content_percent(f),
+                Lp::Calc(h) => crate::flow::Dimension::fit_content_calc(h),
+            },
             Size::Stretch => crate::flow::Dimension::stretch(),
             Size::Content => crate::flow::Dimension::content(),
             Size::TwoRows => self.dimension(Size::Length(Size::TWO_ROWS)),
@@ -507,7 +512,11 @@ impl Placement {
         };
         let anchored = |l: Length| matches!(l, Length::Calc(c) if c.has_anchor());
         let auto = |v: LengthAuto| matches!(v, LengthAuto::Length(l) if anchored(l));
-        let size = |v: Size| matches!(v, Size::Length(l) if anchored(l));
+        let size = |v: Size| match v {
+            Size::Length(l) => anchored(l),
+            Size::FitContentLimit(l) => anchored(l.length()),
+            _ => false,
+        };
         if !(p.inset.iter().any(|&v| auto(v)) || p.margin.iter().any(|&v| auto(v)) || p.sizes.iter().any(|&v| size(v)))
         {
             return p;
@@ -528,11 +537,13 @@ impl Placement {
             );
         }
         for (i, v) in p.sizes.iter_mut().enumerate() {
-            if let Size::Length(l) = *v {
-                let initial = if i < 4 { Size::Auto } else { Size::None };
-                *v =
-                    settle(l, AnchorProp::Size { vertical: i % 2 == 1 }, positioned, rtl).map_or(initial, Size::Length);
-            }
+            let initial = if i < 4 { Size::Auto } else { Size::None };
+            let at = |l| settle(l, AnchorProp::Size { vertical: i % 2 == 1 }, positioned, rtl);
+            *v = match *v {
+                Size::Length(l) => at(l).map_or(initial, Size::Length),
+                Size::FitContentLimit(l) => at(l.length()).map_or(initial, |v| Size::FitContentLimit(v.into())),
+                s => s,
+            };
         }
         p
     }

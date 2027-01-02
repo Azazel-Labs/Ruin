@@ -257,6 +257,7 @@ fn snap_boxes(style: &mut ComputedStyle, ctx: &LengthCtx) {
     };
     let least = [within([1, 3], CELL.0), within([0, 2], CELL.1)];
     let sized = |s: Size, down: bool| match s {
+        Size::FitContentLimit(l) => Size::FitContentLimit(size(l.length(), down, ctx).into()),
         Size::Length(l) => Size::Length(match (size(l, down, ctx), least[usize::from(down)]) {
             (Length::Px(v), Some(least)) if v > 0.0 => Length::Px(v.max(least)),
             (l, _) => l,
@@ -270,9 +271,11 @@ fn snap_boxes(style: &mut ComputedStyle, ctx: &LengthCtx) {
     style.min_height = sized(style.min_height, true);
     style.max_height = sized(style.max_height, true);
     // Along a row or a column, by the parent's direction: whole rows are whole columns too.
-    if let Size::Length(l) = style.flex_basis {
-        style.flex_basis = Size::Length(size(l, true, ctx));
-    }
+    style.flex_basis = match style.flex_basis {
+        Size::Length(l) => Size::Length(size(l, true, ctx)),
+        Size::FitContentLimit(l) => Size::FitContentLimit(size(l.length(), true, ctx).into()),
+        s => s,
+    };
 }
 
 fn snap_tracks(style: &mut ComputedStyle, ctx: &LengthCtx) {

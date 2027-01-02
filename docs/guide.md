@@ -504,11 +504,13 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `table-layout: auto | fixed` and `visibility: collapse`. Columns are as wide as what's in them needs. A table's
   `overflow` cuts what's in its cells, not its captions, and never scrolls it: put it in a box that does. See
   [tables](tables.md).
-- **Layout:** `display: block | flow-root | contents | flex | grid | grid-lanes | inline-block | inline-flex | inline-grid | inline-grid-lanes | ruby | ruby-text | math | none` and `display: -ruin-layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
+- **Layout:** `display: block | flow-root | contents | flex | grid | grid-lanes | inline-block | inline-flex | inline-grid | inline-grid-lanes | ruby | ruby-text | math | none` and `display: -ruin-layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content`, `fit-content(20em)` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
   flex and alignment property (with `safe` and `unsafe`, with `baseline` and `last baseline`, which line a row's boxes up by their first
   or last lines of text, and `flex-wrap: balance` with `flex-line-count`), `order` for laying out, drawing and hit testing flex and grid items
   (Tab still follows the document). The `align-*` properties take `start` and `end`. Only `justify-*` and the second
   value of a `place-*` shorthand also take `left` and `right`.
+  On `width`, `height` and `flex-basis`, `fit-content(20em)` sets the available space for the margin box
+  to 20em, bounded by the content's minimum and maximum sizes. Percentages and `calc()` also work as the argument.
   On an item in a grid with `place-items: center`, `place-self: auto` keeps it centered and
   `place-self: normal` restores the grid's default behavior, usually stretching the item to fill its cell.
   Ruin supports grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`, `grid`,

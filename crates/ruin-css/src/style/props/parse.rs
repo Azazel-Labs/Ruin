@@ -147,8 +147,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             .enumerate()
             .for_each(|(s, v)| out.push(Decl::Inset(s, v))),
         "top" | "right" | "bottom" | "left" => push(out, Decl::Inset(side(name), i.length_auto().ok_or(None)?)),
-        "width" => push(out, Decl::Width(i.size(false).ok_or(None)?)),
-        "height" => push(out, Decl::Height(i.size(false).ok_or(None)?)),
+        "width" => push(out, Decl::Width(i.preferred_size().ok_or(None)?)),
+        "height" => push(out, Decl::Height(i.preferred_size().ok_or(None)?)),
         "min-width" => push(out, Decl::MinWidth(i.size(false).ok_or(None)?)),
         "min-height" => push(out, Decl::MinHeight(i.size(false).ok_or(None)?)),
         "max-width" => push(out, Decl::MaxWidth(i.size(true).ok_or(None)?)),

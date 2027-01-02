@@ -41,6 +41,7 @@ pub(crate) const CORNER_SHAPES: &str =
 pub(crate) const CORNER_SHAPE_PAIR: &str =
     "[round | squircle | square | bevel | scoop | notch | superellipse(<number> | infinity | -infinity)]{1,2}";
 pub(crate) const LEN_AUTO: &str = "<length> | <percentage> | auto";
+pub(crate) const PREFERRED_SIZE: &str = "<length> | <percentage> | auto | min-content | max-content | fit-content | fit-content(<length-percentage>) | stretch";
 pub(crate) const SIZE: &str = "<length> | <percentage> | auto | min-content | max-content | fit-content | stretch";
 pub(crate) const MAX_SIZE: &str = "<length> | <percentage> | none | min-content | max-content | fit-content | stretch";
 pub(crate) const CONTENT: &str = "[safe | unsafe]? <start | end | flow-start | flow-end | flex-start | flex-end | center | left | \
@@ -94,14 +95,14 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("right", "box", LEN_AUTO),
     p("bottom", "box", LEN_AUTO),
     p("left", "box", LEN_AUTO),
-    p("width", "box", SIZE),
-    p("height", "box", SIZE),
+    p("width", "box", PREFERRED_SIZE),
+    p("height", "box", PREFERRED_SIZE),
     p("min-width", "box", SIZE),
     p("min-height", "box", SIZE),
     p("max-width", "box", MAX_SIZE),
     p("max-height", "box", MAX_SIZE),
-    p("inline-size", "box", SIZE),
-    p("block-size", "box", SIZE),
+    p("inline-size", "box", PREFERRED_SIZE),
+    p("block-size", "box", PREFERRED_SIZE),
     p("min-inline-size", "box", SIZE),
     p("min-block-size", "box", SIZE),
     p("max-inline-size", "box", MAX_SIZE),
@@ -324,7 +325,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "flex-basis",
         "flex",
-        "content | <length> | <percentage> | auto | min-content | max-content | fit-content | stretch",
+        "content | <length> | <percentage> | auto | min-content | max-content | fit-content | fit-content(<length-percentage>) | stretch",
     ),
     p("justify-content", "flex", CONTENT),
     p("align-content", "flex", ALIGN_CONTENT),

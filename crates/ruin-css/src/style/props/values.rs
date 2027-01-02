@@ -785,7 +785,7 @@ pub(crate) fn flex_basis(i: &mut Input<'_, '_>) -> Option<Size> {
     if i.eat_ident("content") {
         return Some(Size::Content);
     }
-    i.size(false)
+    i.preferred_size()
 }
 
 pub(crate) fn item_align(

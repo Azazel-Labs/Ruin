@@ -384,14 +384,13 @@ pub(super) fn align_and_position_item(
         }
     }
 
-    // A size that is a sizing keyword (min-content, max-content, fit-content,
-    // fit-content(...), stretch) either resolves to an exact size or is resolved
-    // by measuring the item under the corresponding available space constraint
+    // A sizing keyword resolves to an exact size or to the space to measure in.
     let keyword_width = inherent_size.width.is_none().then(|| {
         resolve_sizing_keyword(
             size_style.width,
             room.width,
             containing_block_size.width,
+            margin.left.unwrap_or_default() + margin.right.unwrap_or_default(),
             |val, basis| tree.calc(val, basis),
         )
     });
@@ -400,6 +399,7 @@ pub(super) fn align_and_position_item(
             size_style.height,
             room.height,
             containing_block_size.height,
+            margin.top.unwrap_or_default() + margin.bottom.unwrap_or_default(),
             |val, basis| tree.calc(val, basis),
         )
     });

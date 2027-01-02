@@ -641,3 +641,44 @@ fn a_box_with_both_sides_given_keeps_them_whatever_its_ratio() {
         }
     }
 }
+
+#[test]
+fn fit_content_uses_the_given_space_between_the_intrinsic_widths() {
+    for (limit, width) in [
+        ("100px", 100.0),
+        ("50%", 100.0),
+        ("calc(60% - 20px)", 100.0),
+        ("30px", 60.0),
+        ("180px", 120.0),
+    ] {
+        let p = page(
+            r#"<div id="a"><i></i><i></i></div>"#,
+            &format!(
+                "body {{ margin: 0 }} #a {{ width: fit-content({limit}) }}
+                 i {{ display: inline-block; width: 60px; height: 10px }}"
+            ),
+            fixed(200.0, 100.0),
+        );
+        assert_eq!(p.by_id("a").rect.w, width, "{limit}");
+    }
+}
+
+#[test]
+fn fit_content_limits_the_margin_box_for_width_and_flex_basis() {
+    for (display, size) in [
+        ("block", "width: fit-content(125px)"),
+        ("block", "width: fit-content(calc(50% + 25px))"),
+        ("flex", "flex: 0 0 fit-content(125px)"),
+        ("grid", "width: fit-content(125px)"),
+    ] {
+        let p = page(
+            r#"<section><div id="a"><i></i><i></i></div></section>"#,
+            &format!(
+                "body {{ margin: 0 }} section {{ display: {display} }} #a {{ {size}; margin-right: 25px }}
+                 i {{ display: inline-block; width: 60px; height: 10px }}"
+            ),
+            fixed(200.0, 100.0),
+        );
+        assert_eq!(p.by_id("a").rect.w, 100.0, "{display}: {size}");
+    }
+}

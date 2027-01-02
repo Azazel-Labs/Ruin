@@ -277,3 +277,22 @@ fn gutters_and_fields_have_their_words() {
     taken("field-sizing", &["fixed", "content"]);
     refused("field-sizing", &["auto", "fixed content"]);
 }
+
+#[test]
+fn a_fit_content_argument_is_a_single_nonnegative_length_or_percentage() {
+    assert_eq!(
+        parse_str("width", "FIT-CONTENT(35%)").unwrap(),
+        [Decl::Width(Size::FitContentLimit(Length::Percent(35.0).into()))]
+    );
+    assert_eq!(
+        parse_str("flex-basis", "fit-content(10px)").unwrap(),
+        [Decl::FlexBasis(Size::FitContentLimit(Length::Px(10.0).into()))]
+    );
+    assert_eq!(
+        parse_str("width", "fit-content").unwrap(),
+        [Decl::Width(Size::FitContent)]
+    );
+    for value in ["", "auto", "10", "-1px", "-5%", "1px 2px", "50%, 10px"] {
+        assert!(parse_str("width", &format!("fit-content({value})")).is_err(), "{value}");
+    }
+}

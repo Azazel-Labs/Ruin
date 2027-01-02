@@ -946,7 +946,7 @@ mod values {
             Rotate3d(a, b, c, d), Perspective(a), Matrix3d(a),
         }
         enum LengthAuto { Auto, Length(a) }
-        enum Size { Auto, None, Length(a), MinContent, MaxContent, FitContent, Stretch, Content, TwoRows }
+        enum Size { Auto, None, Length(a), MinContent, MaxContent, FitContent, Stretch, Content, TwoRows, FitContentLimit(a) }
         enum Track { Single(a), Repeat(a, b), Names(a), Subgrid }
         struct GridAreas { rows, columns, areas }
         enum TrackSize { MinMax(a, b), FitContent(a) }

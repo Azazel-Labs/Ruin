@@ -601,6 +601,58 @@ fn intern(ops: Vec<Op>) -> Option<Length> {
     Some(Length::Calc(Calc(id as u32)))
 }
 
+/// The length in `fit-content()`. Its unit and four bytes of value fit alongside the
+/// tag of [`Length`] in a `Size`, so a style's seven sizes still take eight bytes each.
+/// A calculation keeps its existing handle. A plain length needs no interned program.
+#[derive(Clone, Copy, PartialEq)]
+pub struct SizeLimit {
+    unit: u8,
+    value: [u8; 4],
+}
+
+impl From<Length> for SizeLimit {
+    fn from(length: Length) -> Self {
+        let (unit, bits) = if let Length::Calc(c) = length {
+            (UNITS, c.0)
+        } else {
+            let (u, v) = unit(length);
+            (u, v.to_bits())
+        };
+        Self {
+            unit: unit as u8,
+            value: bits.to_ne_bytes(),
+        }
+    }
+}
+
+impl SizeLimit {
+    /// The argument as a length, including percentages and calculations.
+    pub fn length(self) -> Length {
+        let unit = self.unit as usize;
+        if unit == UNITS {
+            Length::Calc(Calc(u32::from_ne_bytes(self.value)))
+        } else {
+            of_unit(unit, f32::from_ne_bytes(self.value))
+        }
+    }
+}
+
+impl std::fmt::Debug for SizeLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.length().fmt(f)
+    }
+}
+
+// A cooked page must carry the program of a calculation, never an index into this process's table.
+impl crate::cook::wire::Wire for SizeLimit {
+    fn write(&self, w: &mut crate::cook::wire::Writer<'_>) {
+        self.length().write(w);
+    }
+    fn read(r: &mut crate::cook::wire::Reader<'_>) -> Option<Self> {
+        Length::read(r).map(Self::from)
+    }
+}
+
 /// Its unit, then how many.
 impl crate::cook::wire::Wire for Length {
     fn write(&self, w: &mut crate::cook::wire::Writer<'_>) {

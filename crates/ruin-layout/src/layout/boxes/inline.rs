@@ -547,7 +547,13 @@ impl<M: Measure> View<'_, M> {
             // `position: relative` moves it from there alone.
             let moved = self.relative_shift(k, within);
             let room = (width - margin.left - margin.right).max(0.0);
-            let (known, room) = match resolve_sizing_keyword(ks.size.width, Some(room), Some(width), calc) {
+            let (known, room) = match resolve_sizing_keyword(
+                ks.size.width,
+                Some(room),
+                Some(width),
+                margin.horizontal_axis_sum(),
+                calc,
+            ) {
                 Some(SizingKeywordResolution::Measure(room)) => (None, room),
                 Some(SizingKeywordResolution::Exact(width)) => (Some(width), AvailableSpace::Definite(width)),
                 None => (None, AvailableSpace::Definite(room)),
@@ -618,7 +624,7 @@ impl<M: Measure> View<'_, M> {
             };
             let clear = ks.clear;
             let margin = ks.margin.resolve_or_zero(Size::ZERO.map(Some), calc);
-            let width = match resolve_sizing_keyword(ks.size.width, None, None, calc) {
+            let width = match resolve_sizing_keyword(ks.size.width, None, None, margin.horizontal_axis_sum(), calc) {
                 Some(SizingKeywordResolution::Measure(room)) => room,
                 Some(SizingKeywordResolution::Exact(width)) => AvailableSpace::Definite(width),
                 None => room,

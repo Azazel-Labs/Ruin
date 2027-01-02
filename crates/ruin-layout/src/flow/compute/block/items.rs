@@ -243,7 +243,9 @@ pub(crate) fn determine_content_based_container_width(
         };
         let width = known_dimensions.width.unwrap_or_else(|| {
             let item_available_width =
-                match resolve_sizing_keyword(item.size_style.width, None, None, |val, basis| tree.calc(val, basis)) {
+                match resolve_sizing_keyword(item.size_style.width, None, None, item_x_margin_sum, |val, basis| {
+                    tree.calc(val, basis)
+                }) {
                     Some(SizingKeywordResolution::Measure(available_width)) => available_width,
                     Some(SizingKeywordResolution::Exact(width)) => AvailableSpace::Definite(width),
                     None => available_space.width.maybe_sub(item_x_margin_sum),
@@ -325,6 +327,7 @@ pub(crate) fn block_item_known_dimensions(
             width_style,
             Some(stretch_width),
             Some(container_inner_width),
+            item_non_auto_margin.horizontal_axis_sum(),
             |val, basis| tree.calc(val, basis),
         )
         .map(|resolution| match resolution {

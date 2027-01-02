@@ -73,6 +73,7 @@ pub(crate) fn determine_hypothetical_cross_size(
             child.size_style.cross(constants.dir),
             cross_stretch_size,
             constants.node_inner_size.cross(constants.dir),
+            child.margin.cross_axis_sum(constants.dir),
             |val, basis| tree.calc(val, basis),
         ) {
             Some(SizingKeywordResolution::Measure(available)) => available,

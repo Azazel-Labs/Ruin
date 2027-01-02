@@ -1130,5 +1130,12 @@ html { view-transition-name: none; }
            border: 2.9px solid #0000ff; }
 </style>
 <div class="t" id="crisp" data-color="9 40 #ffffff~0; 10 40 #0000ff~0; 11 40 #0000ff~0; 12 40 #00aa00~0; 67 40 #00aa00~0; 69 40 #0000ff~0; 70 40 #ffffff~0; 40 19 #ffffff~0; 40 20 #0000ff~0; 40 59 #0000ff~0; 40 60 #ffffff~0"><i></i></div>
+<!-- A fit-content() width includes the margin in the given space. -->
+<style>
+#fit-limit { background: linear-gradient(red, red) 0 0 / 84px 64px no-repeat #fff; }
+#fit-limit div { width: fit-content(96px); margin-right: 12px; height: 64px; background: #00aa00; }
+#fit-limit i { display: inline-block; width: 50px; height: 10px; }
+</style>
+<div class="t" id="fit-limit" data-color="83 12 #00aa00; 85 12 #ffffff"><div data-size="84 64"><i></i><i></i></div></div>
 </body>
 </html>

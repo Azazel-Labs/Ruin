@@ -16,8 +16,8 @@ pub use parse::*;
 
 use std::sync::Arc;
 
-pub use crate::style::calc::Calc;
 use crate::style::calc::{self, Value};
+pub use crate::style::calc::{Calc, SizeLimit};
 use crate::style::token::{Tok, Token, lowercase};
 
 /// A length as written. Computed styles keep lengths in this form: relative units resolve against the element's own
@@ -29,6 +29,8 @@ use crate::style::token::{Tok, Token, lowercase};
 /// the nearest query container's content box (`cqi` is `cqw` and `cqb` is `cqh` in horizontal writing), and of
 /// the viewport on an axis with none, as in CSS. `ex`, `ch`, `cap` and `ic` are of the element's font, as
 /// [`FontUnits`] has it, and their root forms (`rex` and so on) of the root's.
+// A byte for the unit lets Size carry either a Length or a SizeLimit in eight bytes.
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Length {
     Px(f32),
@@ -376,6 +378,8 @@ pub enum Size {
     /// The height of a `textarea` that's given none, which only Ruin's own style sheet sets: two rows of text, or
     /// as many as there are with `field-sizing: content`.
     TwoRows,
+    /// `fit-content(<length-percentage>)`, using the argument as the available space.
+    FitContentLimit(SizeLimit),
 }
 
 impl Size {

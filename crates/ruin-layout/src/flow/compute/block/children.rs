@@ -143,13 +143,13 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
             if let Some(float_direction) = item.float.float_direction() {
                 has_active_floats = true;
 
-                // A float with `width: auto` is shrink-to-fit (fit-content) sized: the available
-                // space clamped between its min-content and max-content sizes.
+                // A float with `width: auto` is shrink-to-fit sized.
                 let available_width = (container_inner_width - item_non_auto_x_margin_sum).max(0.0);
                 let (item_known_width, item_available_width) = match resolve_sizing_keyword(
                     item.size_style.width,
                     Some(available_width),
                     Some(container_inner_width),
+                    item_non_auto_x_margin_sum,
                     |val, basis| tree.calc(val, basis),
                 ) {
                     Some(SizingKeywordResolution::Measure(available)) => (None, available),

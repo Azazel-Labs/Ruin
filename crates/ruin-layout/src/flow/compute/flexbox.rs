@@ -476,10 +476,11 @@ impl<Tree: LayoutPartialTree> AlgoConstants<Tree> {
         style: Dimension,
         stretch_size: Option<f32>,
         basis: Option<f32>,
+        margins: f32,
         calc: impl Fn(CalcHandle, f32) -> f32,
     ) -> Option<SizingKeywordResolution> {
         if Tree::HAS_SIZE_KEYWORDS {
-            resolve_sizing_keyword(style, stretch_size, basis, calc)
+            resolve_sizing_keyword(style, stretch_size, basis, margins, calc)
         } else {
             None
         }

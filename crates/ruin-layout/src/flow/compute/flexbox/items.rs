@@ -506,11 +506,9 @@ pub(crate) fn determine_flex_base_size(
                 .maybe_sub(child.margin.main_axis_sum(dir))
                 .maybe_max(0.0);
 
-            // A flex basis that is a sizing keyword (min-content, max-content, fit-content,
-            // fit-content(...), stretch) is used in place of the main size property: `stretch`
-            // resolves to an exact (definite) size while the other keywords determine the
-            // available space constraint the item is measured under. A keyword that cannot be
-            // resolved in the current context behaves as `content`.
+            // A sizing keyword in the basis overrides the main size. Stretch resolves
+            // to a definite size, the others to the space to measure in. An unresolved
+            // keyword behaves as `content`.
             let keyword_main_available_space = if flex_basis_style.is_content() {
                 // A flex basis of `content` indicates an automatic size based on the item's
                 // content: the item is measured (ignoring its main size property) under the
@@ -521,6 +519,7 @@ pub(crate) fn determine_flex_base_size(
                     flex_basis_style,
                     main_stretch_size,
                     percent_resolution_main_size,
+                    child.margin.main_axis_sum(dir),
                     |val, basis| tree.calc(val, basis),
                 ) {
                     Some(SizingKeywordResolution::Exact(size)) => {
@@ -543,6 +542,7 @@ pub(crate) fn determine_flex_base_size(
                         child.size_style.main(dir),
                         main_stretch_size,
                         percent_resolution_main_size,
+                        child.margin.main_axis_sum(dir),
                         |val, basis| tree.calc(val, basis),
                     ) {
                         Some(SizingKeywordResolution::Exact(size)) => {
