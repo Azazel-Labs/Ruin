@@ -115,9 +115,9 @@ func buy() -> void:
 ```
 
 ```html
-<h1>{gold} gold</h1>
-<button accesskey="b pad:north" on:activated="{buy()}" disabled="{gold &lt; 12}">Buy a lamp for 12</button>
-<ul>{for item in bag}<li>{item}</li>{/for}</ul>
+<h1>{{gold}} gold</h1>
+<button accesskey="b pad:north" on:activated="{{buy()}}" disabled="{{gold &lt; 12}}">Buy a lamp for 12</button>
+<ul>{{for item in bag}}<li>{{item}}</li>{{/for}}</ul>
 ```
 
 1. Write `hud.html`, and beside it a script `hud.gd` that extends `RuinView`. The script's name is how it finds the page.
@@ -163,7 +163,7 @@ Its signals say what the user did, each with the element's `id`:
 ```gdscript
 @onready var hud: RuinView = $Hud
 @onready var play := hud.get_element("play")
-@onready var potion := hud.get_row("shop", "potion") # <ul id="shop">{for item in shop key item.name}<li>
+@onready var potion := hud.get_row("shop", "potion") # <ul id="shop">{{for item in shop key item.name}}<li>
 
 func pause() -> void:
 	play.text = "Resume"
@@ -315,12 +315,12 @@ glow and tonemapping. It works with MSAA on both.
 A page can say itself what it shows, and the game give it the values:
 
 ```html
-<p>{gold} gold</p>
+<p>{{gold}} gold</p>
 <ul>
-  {for item in shop}<li class:dear="{item.price > gold}">{item.name}: {money(item.price)}
-    <button on:activated="{buy(item)}">Buy</button></li>{/for}
+  {{for item in shop}}<li class:dear="{{item.price > gold}}">{{item.name}}: {{money(item.price)}}
+    <button on:activated="{{buy(item)}}">Buy</button></li>{{/for}}
 </ul>
-<input type="range" value="{volume}">
+<input type="range" value="{{volume}}">
 ```
 
 ```gdscript
@@ -333,7 +333,7 @@ func _ready() -> void:
 	value_changed.connect(func(_id, _value): print(get_data("volume")))
 ```
 
-**Or let your script be the page.** With no `set_data` at all, `{gold}` is the `gold` of the script that extends
+**Or let your script be the page.** With no `set_data` at all, `{{gold}}` is the `gold` of the script that extends
 `RuinView`:
 
 ```gdscript
@@ -355,9 +355,9 @@ Nothing is registered, and nothing has to say that it changed: Ruin reads the va
 differs, and sets `volume` when the slider moves. When they're on another node, the player say, it's `$Hud.bind_object(self)`
 in its `_ready`.
 
-- **A list** is an Array of Dictionaries, of plain values, or of objects with a script of their own: `{item.price}` is
-  an `Item`'s `price`. A Dictionary is a list of its entries, `{entry.key}` and `{entry.value}`.
-- **`buy(item)` gets the item itself,** and `buy(row)`, with `{for item, row in shop}`, its place in the list by now.
+- **A list** is an Array of Dictionaries, of plain values, or of objects with a script of their own: `{{item.price}}` is
+  an `Item`'s `price`. A Dictionary is a list of its entries, `{{entry.key}}` and `{{entry.value}}`.
+- **`buy(item)` gets the item itself,** and `buy(row)`, with `{{for item, row in shop}}`, its place in the list by now.
 - **A function that says what to show** can read your variables: `func can_buy(price)` may compare it with `gold`.
 - **A wrong name is a warning** with its line: ``hud.html:3:4: `helth`: hud.gd has no `helth`. Did you mean `health`?``
 
@@ -367,7 +367,7 @@ cheaper for a list of thousands, which is only read when you give it.
 With `set_data`, set a value again whenever it may have changed: only what reads it is written to the page, and rows are added, removed
 and changed in place. A function works out what to show from its arguments, and a handler does something when an element
 is used. Both are given what you gave `set_data`: an int is an int, and `buy(item)` gets your own Dictionary, so
-`shop.erase(item)` works. For its place in the Array write `{for item, row in shop}` and `buy(row)`: it's the place
+`shop.erase(item)` works. For its place in the Array write `{{for item, row in shop}}` and `buy(row)`: it's the place
 the item has now, even if the Array changed after the page was drawn. In C# there's less to do: [your class is the page](#your-class-is-the-page). A name the page reads and the game never gave is a warning with its line.
 [docs/binding.md](../../docs/binding.md) has everything markup can say.
 
@@ -460,12 +460,12 @@ public partial class Shop : RuinPage
 
 <!-- examples/godot/project/shop/shop.html -->
 ```html
-<h1>{gold} gold</h1>
-{for item in items}<div class="item">
-  <span>{item.name}, {item.price} gold</span>
-  <button on:activated="{buy(item)}" disabled="{item.price > gold}">Buy</button>
-</div>{/for}
-{if !items}<p>Sold out</p>{/if}
+<h1>{{gold}} gold</h1>
+{{for item in items}}<div class="item">
+  <span>{{item.name}}, {{item.price}} gold</span>
+  <button on:activated="{{buy(item)}}" disabled="{{item.price > gold}}">Buy</button>
+</div>{{/for}}
+{{if !items}}<p>Sold out</p>{{/if}}
 ```
 
 `AddChild(new Shop())` shows it, or add the class to a scene as any node. That's all of it: [the scene](project/shop.tscn)
@@ -473,18 +473,18 @@ is `godot --path project res://shop.tscn`.
 
 - **The page is found by the class's name.** `PauseMenu.cs` shows `PauseMenu.html`, `pause_menu.html` or `pause-menu.html` in
   the same folder, unless you set `Page`. It fills its parent, or the screen, unless you give it a size or anchors.
-- **An ordinary property is enough,** or a field, private ones too. `{max_health}` and `{maxHealth}` are both `MaxHealth`.
+- **An ordinary property is enough,** or a field, private ones too. `{{max_health}}` and `{{maxHealth}}` are both `MaxHealth`.
   Each frame, Ruin reads the ones the page uses and compares them with what it shows, so there's nothing to call when one
   changes, and `bool Low => Health < 20` works. You can set them before the page is open, or without one.
-- **Lists** are anything C# can go through: a `List<T>`, an array, a LINQ query. `{item.name}` is the object's `Name`.
+- **Lists** are anything C# can go through: a `List<T>`, an array, a LINQ query. `{{item.name}}` is the object's `Name`.
 - **`buy(item)` gives your method the object itself,** out of your list. Numbers, texts and bools go as they are.
-- **`buy(row)` gives its place,** an `int`: `{for item, row in items}` names it. It's the place of what was pressed, even if
+- **`buy(row)` gives its place,** an `int`: `{{for item, row in items}}` names it. It's the place of what was pressed, even if
   the list has changed since it was drawn, and nothing is called for an item that's gone.
-- **A `Dictionary`** is a list of its entries: `{for entry in prices}`, then `{entry.key}`, and `{entry.value}` or
-  `{entry.value.price}`. `buy(entry.key)` gives the key.
-- **`{percent(health, max)}`** shows what your `Percent` returns.
-- **`value="{volume}"`** goes both ways: a slider moves, and `Volume` is set. If its setter clamps it, the slider follows.
-- **`style:width="{health + '%'}"`** sets a style, every frame if you like ([how](../../docs/binding.md#what-markup-can-say)).
+- **A `Dictionary`** is a list of its entries: `{{for entry in prices}}`, then `{{entry.key}}`, and `{{entry.value}}` or
+  `{{entry.value.price}}`. `buy(entry.key)` gives the key.
+- **`{{percent(health, max)}}`** shows what your `Percent` returns.
+- **`value="{{volume}}"`** goes both ways: a slider moves, and `Volume` is set. If its setter clamps it, the slider follows.
+- **`style:width="{{health + '%'}}"`** sets a style, every frame if you like ([how](../../docs/binding.md#what-markup-can-say)).
 - **A button by its id** is `this["pause"].Pressed += Pause;`, at any time, before the page is open too.
 - **A wrong name is a warning** with its line: ``hud.html:3:4: `helth`: Hud has no Helth. Did you mean Health?``
 

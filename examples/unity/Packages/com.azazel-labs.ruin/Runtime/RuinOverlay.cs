@@ -49,8 +49,8 @@ namespace Ruin.Unity
         public Document Document { get; private set; }
 
         /// <summary>
-        /// What the page's markup reads (<c>{gold}</c>, <c>{for item in shop}</c>) and calls
-        /// (<c>on:activated="{buy(item.id)}"</c>), or null until the page is open.
+        /// What the page's markup reads (<c>{{gold}}</c>, <c>{{for item in shop}}</c>) and calls
+        /// (<c>on:activated="{{buy(item.id)}}"</c>), or null until the page is open.
         /// Give it every name the page uses in the frame you first ask for it: the page is bound to it at the next update,
         /// and shows what changed at each one after.
         /// </summary>

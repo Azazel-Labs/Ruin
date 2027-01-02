@@ -25,7 +25,7 @@ impl Shop {
         format!("{gold} g")
     }
 
-    // on:activated="{buy(i)}" calls this.
+    // on:activated="{{buy(i)}}" calls this.
     fn buy(&mut self, i: usize) {
         self.gold -= self.shop.remove(i).price;
     }

@@ -1,1 +1,1 @@
-Reading a missing field such as `{player.name}` in a component now warns at the call and leaves the view usable. Give the field a default with `{player.name ?? 'Guest'}` to make it optional. Front ends can read the current paths with `ComponentLibrary::missing_fields`.
+Reading a missing field such as `{{player.name}}` in a component now warns at the call and leaves the view usable. Give the field a default with `{{player.name ?? 'Guest'}}` to make it optional. Front ends can read the current paths with `ComponentLibrary::missing_fields`.

@@ -90,7 +90,7 @@ public partial class RuinPage : Control
 
     /// <summary>
     /// The row with this key in the list whose <c>id</c> is <paramref name="list"/>, wherever it is by now:
-    /// <c>this["shop", "potion"]</c> for <c>&lt;ul id="shop"&gt;{for item in shop key item.name}&lt;li&gt;</c>.
+    /// <c>this["shop", "potion"]</c> for <c>&lt;ul id="shop"&gt;{{for item in shop key item.name}}&lt;li&gt;</c>.
     /// </summary>
     public RuinElement this[string list, string key] => new(this, $"{list} {key}") { Row = (list, key) };
 
@@ -101,7 +101,7 @@ public partial class RuinPage : Control
     public T GetElementValue<[MustBeVariant] T>(string id) => GetElementValue(id).As<T>();
 
     /// <summary>
-    /// Gives the page's markup a list of your own objects, for <c>{for item in shop}</c>: each field is a name its
+    /// Gives the page's markup a list of your own objects, for <c>{{for item in shop}}</c>: each field is a name its
     /// rows read, and how to get it.
     /// <code>page.SetList("shop", shop.Items, ("name", i => i.Name), ("price", i => i.Price));</code>
     /// </summary>

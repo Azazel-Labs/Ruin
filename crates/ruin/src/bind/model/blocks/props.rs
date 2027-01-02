@@ -10,7 +10,7 @@ pub(in crate::bind::model) struct Input {
     attribute: bool,
 }
 
-/// The input of `props` that a template reads as `name`: `{showHealth}` is the attribute `showHealth`, which is
+/// The input of `props` that a template reads as `name`: `{{showHealth}}` is the attribute `showHealth`, which is
 /// `showhealth` in the tree.
 pub(super) fn input_of<'a>(props: &'a HashMap<String, Input>, name: &str) -> Option<&'a Input> {
     props.get(name).or_else(|| {
@@ -103,7 +103,7 @@ impl Model {
             };
             let mut input = input;
             if binding.is_some() {
-                let bad = || format!("give `{attr}` a writable name or field in braces");
+                let bad = || format!("give `{attr}` a writable name or field in double braces");
                 let Expr::Name(target, path) = &mut input else {
                     return Err(bad());
                 };
@@ -250,7 +250,7 @@ impl Model {
         outer: Option<&Scope>,
     ) -> Result<Repeat, String> {
         let (src, key) = header.split_once(" key ").map_or((header, None), |(s, k)| (s, Some(k)));
-        let bad = || "write `{for item in items}` or `{for item, i in items key item.id}`".to_owned();
+        let bad = || "write `{{for item in items}}` or `{{for item, i in items key item.id}}`".to_owned();
         let (names, list) = src.split_once(" in ").ok_or_else(bad)?;
         let (item, index) = names
             .split_once(',')
@@ -346,7 +346,7 @@ fn substitute(
 }
 
 // Compile the field paths once. Guard each record by its own presence so
-// `{player.name}` never borrows the name of a different player.
+// `{{player.name}}` never borrows the name of a different player.
 fn project_field(mut input: Expr, name: &str, field: &str) -> Result<Expr, String> {
     match &mut input {
         Expr::Name(target, path) => {

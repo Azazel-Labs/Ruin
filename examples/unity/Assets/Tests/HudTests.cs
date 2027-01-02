@@ -387,8 +387,8 @@ public sealed unsafe class HudTests
     {
         string file = Path.Combine(Application.temporaryCachePath, "ruin-values.html");
         File.WriteAllText(file,
-            "<p id=gold>{money(gold)}</p>{for item in shop}<p>{item.name}</p>{/for}"
-            + "<button id=buy on:activated='{buy(shop, 5)}'>Buy</button>");
+            "<p id=gold>{{money(gold)}}</p>{{for item in shop}}<p>{{item.name}}</p>{{/for}}"
+            + "<button id=buy on:activated='{{buy(shop, 5)}}'>Buy</button>");
         var shop = new GameObject("Shop");
         var over = shop.AddComponent<RuinOverlay>();
         over.page = file;

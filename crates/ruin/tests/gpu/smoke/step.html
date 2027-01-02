@@ -1,7 +1,7 @@
 <template name="step-button" state="pressed: false">
   <style>b { background: #0a0 } em { display: block; width: 20px; height: 20px; background: #f00 }</style>
-  <input hidden id="initial" value="{amount}">
-  <button id="step" on:activated="{emit('increment', step ?? 1); pressed = true}"><slot name="label">?</slot></button>
-  <i class:ok="{pressed}"></i>
+  <input hidden id="initial" value="{{amount}}">
+  <button id="step" on:activated="{{emit('increment', step ?? 1); pressed = true}}"><slot name="label">?</slot></button>
+  <i class:ok="{{pressed}}"></i>
   <b></b>
 </template>

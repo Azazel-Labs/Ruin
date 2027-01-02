@@ -117,7 +117,7 @@ pub fn view(game, ui) {
     );
     files.save(
         "components.html",
-        r#"<template name="x-name"><input id="edit" value="{value}" on:edited="{emit('change')}"></template>"#,
+        r#"<template name="x-name"><input id="edit" value="{{value}}" on:edited="{{emit('change')}}"></template>"#,
     );
     let mut p = files.open();
     assert_eq!(p.ui.problems(), "");
@@ -147,9 +147,9 @@ pub fn view(game, ui) {
     files.save(
         "components.html",
         r#"
-        <template name="x-pick">{for item in rows key item.name}
-            <button on:activated="{emit('choose', item)}">{item.name}</button>
-        {/for}</template>
+        <template name="x-pick">{{for item in rows key item.name}}
+            <button on:activated="{{emit('choose', item)}}">{{item.name}}</button>
+        {{/for}}</template>
     "#,
     );
     let mut p = files.open();
@@ -175,8 +175,8 @@ pub fn view(game, ui) {
 "#,
     );
     files.save("components.html", r#"
-        <template name="x-item"><button on:activated="{emit('pick', player)}">{player.name}</button></template>
-        <template name="x-chooser"><x-item player="{selected ?? guest}" on:pick="{emit('choose', $event.name)}"/></template>
+        <template name="x-item"><button on:activated="{{emit('pick', player)}}">{{player.name}}</button></template>
+        <template name="x-chooser"><x-item player="{{selected ?? guest}}" on:pick="{{emit('choose', $event.name)}}"/></template>
     "#);
     let mut p = files.open();
     assert_eq!(p.ui.problems(), "");
@@ -210,11 +210,11 @@ pub fn view(game, ui) {
         "components.html",
         r#"
         <template name="x-pick">
-          <button on:activated="{emit('choose')}">{label}</button>
-          {if active}<b>Picked {label}</b>{/if}
+          <button on:activated="{{emit('choose')}}">{{label}}</button>
+          {{if active}}<b>Picked {{label}}</b>{{/if}}
           <slot></slot>
         </template>
-        <template name="x-parts">{for row in rows}<span>{row.name} {row.quantity + 1}</span>{/for}</template>
+        <template name="x-parts">{{for row in rows}}<span>{{row.name}} {{row.quantity + 1}}</span>{{/for}}</template>
     "#,
     );
     let mut p = files.open();
@@ -244,7 +244,7 @@ pub fn view(game, ui) {
 }
 "#,
     );
-    files.save("components.html",r#"<template name="x-card"><b>[{title ?? 'Hero'}] level {level ?? 1}</b>{if showHealth ?? true}<p>Visible</p>{/if}</template>"#);
+    files.save("components.html",r#"<template name="x-card"><b>[{{title ?? 'Hero'}}] level {{level ?? 1}}</b>{{if showHealth ?? true}}<p>Visible</p>{{/if}}</template>"#);
     let p = files.open();
     assert_eq!(p.ui.problems(), "");
     assert!(
@@ -264,14 +264,14 @@ pub fn view(game, ui) {
 }
 "#;
     let mut files = components("required-warning", main);
-    let template = r#"<template name="x-card">{title ?? 'Hero'}<button on:activated="{emit('add')}">Add {count}</button></template>"#;
+    let template = r#"<template name="x-card">{{title ?? 'Hero'}}<button on:activated="{{emit('add')}}">Add {{count}}</button></template>"#;
     files.save("components.html", template);
     let mut p = files.open();
     assert_eq!(p.ui.problems(), "");
     files.save(
         "components.html",
         &template
-            .replace("{title ?? 'Hero'}", "{title}{title}")
+            .replace("{{title ?? 'Hero'}}", "{{title}}{{title}}")
             .replace("Add", "More"),
     );
     reload(&mut p);
@@ -304,7 +304,7 @@ pub fn view(game, ui) {
 }
 "#;
     let mut files = components("missing-player-name", main);
-    files.save("components.html", r#"<template name="x-card">{player.name}{player.name ?? 'Guest'}{player.name}<button on:activated="{emit('load')}">Load</button></template>"#);
+    files.save("components.html", r#"<template name="x-card">{{player.name}}{{player.name ?? 'Guest'}}{{player.name}}<button on:activated="{{emit('load')}}">Load</button></template>"#);
     let mut p = files.open();
     let warning = "ui/main.rnx:5:5: warning[missing-component-field]";
     let problems = p.ui.problems();
@@ -517,7 +517,7 @@ pub fn view(game, ui) {
     <x-counter count={ui.n} on:add={|step| ui.n += step} />
 }
 "#;
-    let template = r#"<template name="x-counter"><input id="draft"><button on:activated="{emit('add', 1)}">Count {count}</button></template>"#;
+    let template = r#"<template name="x-counter"><input id="draft"><button on:activated="{{emit('add', 1)}}">Count {{count}}</button></template>"#;
     let mut files = components("watch-html", main);
     files.save("components.html", template);
     let mut p = files.open();
@@ -538,7 +538,7 @@ pub fn view(game, ui) {
     assert_eq!(doc.value(input), Some("Saved"));
     p.click("Total 1");
     assert!(p.has("Total 4"));
-    files.save("components.html", &template.replace("{count}", "{missing}"));
+    files.save("components.html", &template.replace("{{count}}", "{{missing}}"));
     reload(&mut p);
     assert!(p.ui.problems().contains("missing"), "{}", p.ui.problems());
     let button = p.page.get(ruin::Role::Button, "Total 4");

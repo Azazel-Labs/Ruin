@@ -357,7 +357,7 @@ impl Was {
 }
 
 /// Reads the files that a page opened from disk names after it was opened, such as the picture of a bound
-/// `src="{item.icon}"`.
+/// `src="{{item.icon}}"`.
 #[cfg(all(feature = "window", feature = "derive"))]
 pub(crate) struct Later(PageFiles);
 

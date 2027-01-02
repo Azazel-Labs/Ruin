@@ -1374,7 +1374,7 @@ RuinNode ruin_document_element(RuinDocument *doc, RuinText id);
 // again or the element made anew, the page is searched. `RUIN_NO_NODE` when there's none.
 //
 // With a `key`, it's the row with that key in the list whose `id` is `id`: the first element in it whose `data-key`
-// attribute is `key`, as `{for …}` puts on each row it makes when the list has one. A `key` with a null `ptr` is none.
+// attribute is `key`, as `{{for …}}` puts on each row it makes when the list has one. A `key` with a null `ptr` is none.
 //
 // Safety:
 // `doc` is null or a live document; `id` and `key` are readable.
@@ -1633,7 +1633,7 @@ typedef struct RuinProblem {
 // Looks the page over and returns how many problems it has, for `ruin_document_problem` to read one by one: those
 // `ruin_document_diagnostics` lists, and likely mistakes besides, such
 // as a file the page names that it was never given, a class close to one in a rule, characters no font has, or
-// `{gold}` on a page no model was bound to. Call it once the page has its files, its model and an update, while you work on the page: it reads all of it, so not each frame.
+// `{{gold}}` on a page no model was bound to. Call it once the page has its files, its model and an update, while you work on the page: it reads all of it, so not each frame.
 // Returns 0 for a null or unusable document too, with the reason in
 // `ruin_last_error`.
 //
@@ -6578,7 +6578,7 @@ typedef struct RuinModelValue {
 
 // A page-thread model. It owns its values, lists and records, reactive bindings and its translator, not its
 // document. Bind once; use a new model for a new/reloaded document or new markup. Values support text, attribute,
-// class, visibility and field bindings; lists (`ruin_model_set_list`) are what `{for …}` copies its element for; and
+// class, visibility and field bindings; lists (`ruin_model_set_list`) are what `{{for …}}` copies its element for; and
 // markup calls the host's own functions (`ruin_model_function`) and handlers (`ruin_model_handler`).
 typedef struct RuinModel RuinModel;
 
@@ -6636,11 +6636,11 @@ RuinStr ruin_model_problems(RuinModel *model);
 //
 // Functions and handlers of the host's that markup calls by name.
 //
-// A function works out what to show: `{money(gold)}` calls `money` with the value of `gold` and shows its answer.
+// A function works out what to show: `{{money(gold)}}` calls `money` with the value of `gold` and shows its answer.
 // Name it with `ruin_model_function` before `ruin_model_bind`. It's called during bind and flush, and again only when
 // an argument differs or `ruin_model_function_changed` says to.
 //
-// A handler is called by an event: `<button on:activated="{buy(item.id)}">`. Name it with `ruin_model_handler`,
+// A handler is called by an event: `<button on:activated="{{buy(item.id)}}">`. Name it with `ruin_model_handler`,
 // then after `ruin_model_take_events` ask `ruin_model_next_call` for the calls the frame's events made, and do what
 // each says. No callback is running then, so anything can be called, `ruin_model_set` included.
 //
@@ -6664,7 +6664,7 @@ typedef struct RuinAnswer RuinAnswer;
 // out and changes nothing: do not call the model or the document from it, throw, or longjmp out of it.
 typedef void (*RuinFunction)(const RuinCall *call, RuinAnswer *answer, void *data);
 
-// The row's number: `row` in `{for item, row in items}`.
+// The row's number: `row` in `{{for item, row in items}}`.
 #define RUIN_PART_ROW 1u
 
 // The row itself: `item`.
@@ -6717,7 +6717,7 @@ RuinStatus ruin_answer_text(RuinAnswer *answer, RuinText text);
 // `answer` is null or the running callback's. `message` is readable.
 RuinStatus ruin_answer_fail(RuinAnswer *answer, RuinText message);
 
-// Names a handler that takes `arg_count` arguments, for `on:activated="{name(...)}"` and the other events. A name can
+// Names a handler that takes `arg_count` arguments, for `on:activated="{{name(...)}}"` and the other events. A name can
 // have one for each number of arguments. Their calls are read with `ruin_model_next_call`, and `arg_count` in the call says
 // which it is.
 // Safety:
@@ -6769,7 +6769,7 @@ RuinStr ruin_model_take_problems(RuinModel *model);
 
 // model_lists ---------------------------------------------------------------------------------------------------------
 //
-// Lists and records for markup: what `{for item in items}` copies its element for, and what `{item.name}`
+// Lists and records for markup: what `{{for item in items}}` copies its element for, and what `{{item.name}}`
 // reads. A list is given whole, as a table: the fields' names once, then each row's values in the fields' order.
 // Giving the same table again changes nothing, and only what differs is written to the page, so a host can hand its
 // list over whenever it may have changed. One value of a long list can be set on its own.
@@ -6778,7 +6778,7 @@ RuinStr ruin_model_take_problems(RuinModel *model);
 
 // Names a list, or replaces the one that has the name: `row_count` records of `field_count` fields. `fields` is the
 // fields' names, and `values` has `row_count * field_count` values, a row at a time. With no fields, it's a list of
-// plain values, one for each row, which markup reads as `{item}`. Everything is copied. Rows no longer there are
+// plain values, one for each row, which markup reads as `{{item}}`. Everything is copied. Rows no longer there are
 // taken off the page at its end, and new ones added.
 // Safety:
 // `model` is null or live and exclusively used on its owning thread. `fields` and `values` are readable for their
@@ -6807,8 +6807,8 @@ RuinStatus ruin_model_get_list_value(RuinModel *model, RuinText name, size_t row
 size_t ruin_model_list_len(RuinModel *model, RuinText name);
 
 // Names a record, or replaces the one that has the name: a value for each of `field_count` fields, which markup reads
-// as `{hero.name}`. Everything is copied. With no fields there's nothing, such as an enemy when none is near: its fields show
-// nothing, and `{if enemy}` is false.
+// as `{{hero.name}}`. Everything is copied. With no fields there's nothing, such as an enemy when none is near: its fields show
+// nothing, and `{{if enemy}}` is false.
 // Safety:
 // As `ruin_model_set_list`: `fields` and `values` are both readable for `field_count`.
 RuinChange ruin_model_set_record(
@@ -6821,7 +6821,7 @@ RuinChange ruin_model_set_record(
 // model_uses ----------------------------------------------------------------------------------------------------------
 //
 // The names a page's markup uses, for a host that finds its values by them, before it binds the page: a class whose
-// `Gold` is the page's `{gold}`, say. A host that knows what its page shows needs none of this.
+// `Gold` is the page's `{{gold}}`, say. A host that knows what its page shows needs none of this.
 //
 //     size_t count = 0;
 //     ruin_model_find_uses(model, doc, 0, &count);
@@ -6844,28 +6844,28 @@ typedef struct RuinUse {
     size_t arg_count;
 } RuinUse;
 
-// `{gold}`
+// `{{gold}}`
 #define RUIN_USE_VALUE 0u
 
-// `{hero.name}`: a field of it.
+// `{{hero.name}}`: a field of it.
 #define RUIN_USE_FIELD 1u
 
-// `value="{gold}"` or `checked="{on}"`: a control that writes it too.
+// `value="{{gold}}"` or `checked="{{on}}"`: a control that writes it too.
 #define RUIN_USE_EDITED 2u
 
-// `{for item in shop}`
+// `{{for item in shop}}`
 #define RUIN_USE_LIST 3u
 
-// `{item}` or `buy(item)` in such a list: a record of it, whole. The name is the list's.
+// `{{item}}` or `buy(item)` in such a list: a record of it, whole. The name is the list's.
 #define RUIN_USE_ITEM 4u
 
-// `{item.price}` in such a list: a field of its records. The name is the list's.
+// `{{item.price}}` in such a list: a field of its records. The name is the list's.
 #define RUIN_USE_ITEM_FIELD 5u
 
-// `{money(gold)}`: a function.
+// `{{money(gold)}}`: a function.
 #define RUIN_USE_FUNCTION 6u
 
-// `on:activated="{buy(item)}"`: a handler.
+// `on:activated="{{buy(item)}}"`: a handler.
 #define RUIN_USE_HANDLER 7u
 
 // Finds every name the markup of `root` (0: the whole document) and what's in it uses, in the page's order, known to

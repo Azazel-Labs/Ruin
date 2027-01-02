@@ -18,7 +18,7 @@ page:bind {
     functions = {
         money = function(gold) return gold .. " g" end,
     },
-    -- on:activated="{buy(i)}" calls this. Markup counts rows from 0, and Lua from 1.
+    -- on:activated="{{buy(i)}}" calls this. Markup counts rows from 0, and Lua from 1.
     handlers = {
         buy = function(i)
             local item = table.remove(game.shop, i + 1)

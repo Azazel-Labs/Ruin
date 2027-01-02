@@ -342,7 +342,7 @@ impl<'a> Compiler<'a> {
         let mut parts = Vec::new();
         while let Some((&token, tail)) = tokens.split_first() {
             if let Token::Control(n, body) = token {
-                let error = |msg: &str| BindError::at(doc, n, format!("`{{{body}}}`: {msg}"));
+                let error = |msg: &str| BindError::at(doc, n, format!("`{{{{{body}}}}}`: {msg}"));
                 if depth > 0 && (body.starts_with('/') || body.starts_with("else")) {
                     break;
                 }
@@ -361,24 +361,23 @@ impl<'a> Compiler<'a> {
                         let branch = self.sequence(model, tokens, scope, depth + 1)?;
                         arms.push((test, branch));
                         let Some((&Token::Control(_, next), rest)) = tokens.split_first() else {
-                            return Err(error("missing `{/if}` in the same parent"));
+                            return Err(error("missing `{{/if}}` in the same parent"));
                         };
                         *tokens = rest;
                         if next == "/if" {
                             break;
                         }
                         if condition.is_none() {
-                            return Err(error("expected `{/if}` after `{else}`"));
+                            return Err(error("expected `{{/if}}` after `{{else}}`"));
                         }
-                        condition = if next == "else" {
-                            None
-                        } else {
-                            Some(
-                                after(next, "else")
-                                    .and_then(|s| after(s, "if"))
-                                    .ok_or_else(|| error("expected `{else if condition}`, `{else}` or `{/if}`"))?,
-                            )
-                        };
+                        condition =
+                            if next == "else" {
+                                None
+                            } else {
+                                Some(after(next, "else").and_then(|s| after(s, "if")).ok_or_else(|| {
+                                    error("expected `{{else if condition}}`, `{{else}}` or `{{/if}}`")
+                                })?)
+                            };
                     }
                     parts.push(Part::If(arms));
                 } else if let Some(header) = after(body, "for") {
@@ -386,13 +385,13 @@ impl<'a> Compiler<'a> {
                     let inner = model.shadow(&repeat.scope);
                     repeat.body = self.sequence(&inner, tokens, Some(&repeat.scope), depth + 1)?;
                     let Some((&Token::Control(_, "/for"), rest)) = tokens.split_first() else {
-                        return Err(error("missing `{/for}` in the same parent"));
+                        return Err(error("missing `{{{{/for}}}}` in the same parent"));
                     };
                     *tokens = rest;
                     parts.push(Part::For(Box::new(repeat)));
                 } else if body == "/raw" {
                     return Err(error(
-                        "put `{raw}` before it, in the same text: an element between them isn't taken",
+                        "put `{{{{raw}}}}` before it, in the same text: an element between them isn't taken",
                     ));
                 } else {
                     return Err(error("unexpected block marker"));
@@ -422,7 +421,7 @@ impl<'a> Compiler<'a> {
             };
             if let Token::Text(_, text) = token {
                 piece.kind = NodeKind::Text(text.into());
-                if text.contains('{') {
+                if crate::dom::markup::braces_start(text).is_some() {
                     let segs = model
                         .segments(doc, n, text, scope)
                         .map_err(|m| BindError::at(doc, n, m))?;

@@ -53,7 +53,7 @@ fn opened(html: &str, give: impl FnOnce(&mut Bindings, &Model)) -> (Document, Bi
 fn only_the_row_whose_record_changed_is_worked_out() {
     for key in ["", " key item.id"] {
         let html = format!(
-            "<ul>{{for item, i in shop{key}}}<li class:low='{{item.price < 2}}'>{{i}} <b>{{item.name}}</b></li>{{/for}}</ul>"
+            "<ul>{{{{for item, i in shop{key}}}}}<li class:low='{{{{item.price < 2}}}}'>{{{{i}}}} <b>{{{{item.name}}}}</b></li>{{{{/for}}}}</ul>"
         );
         let mut shop = None;
         let (mut doc, mut binds, _model) = opened(&html, |b, m| {
@@ -91,11 +91,14 @@ fn only_the_row_whose_record_changed_is_worked_out() {
 #[test]
 fn a_row_that_reads_no_index_only_moves() {
     let mut shop = None;
-    let (mut doc, mut binds, _model) = opened("{for item in shop key item.id}<p>{item.name}</p>{/for}", |b, m| {
-        let list = b.var(hundred());
-        m.data("shop", &list);
-        shop = Some(list);
-    });
+    let (mut doc, mut binds, _model) = opened(
+        "{{for item in shop key item.id}}<p>{{item.name}}</p>{{/for}}",
+        |b, m| {
+            let list = b.var(hundred());
+            m.data("shop", &list);
+            shop = Some(list);
+        },
+    );
     let shop = shop.unwrap();
     let turn = || {
         shop.update(|d| {
@@ -113,11 +116,11 @@ fn a_row_that_reads_no_index_only_moves() {
 
 #[test]
 fn a_component_is_worked_out_when_what_it_was_given_changes() {
-    let html = "<template name='x-row'><b>{name}</b></template>\
-                <template name='x-page'><h1>{title}</h1>\
-                {for item in shop key item.id}<x-row name='{item.name}'></x-row><u>{item.price}</u>{/for}\
-                <x-row name='{title}'></x-row></template>\
-                <x-page shop='{shop}' title='{title}'></x-page>";
+    let html = "<template name='x-row'><b>{{name}}</b></template>\
+                <template name='x-page'><h1>{{title}}</h1>\
+                {{for item in shop key item.id}}<x-row name='{{item.name}}'></x-row><u>{{item.price}}</u>{{/for}}\
+                <x-row name='{{title}}'></x-row></template>\
+                <x-page shop='{{shop}}' title='{{title}}'></x-page>";
     let (mut shop, mut title) = (None, None);
     let (mut doc, mut binds, _model) = opened(html, |b, m| {
         let (list, t) = (b.var(hundred()), b.var("Shop".to_owned()));
@@ -136,7 +139,7 @@ fn a_component_is_worked_out_when_what_it_was_given_changes() {
 fn what_was_typed_in_a_row_is_set_back_when_the_list_is_written() {
     let mut shop = None;
     let (mut doc, mut binds, _model) = opened(
-        "{for item in shop key item.id}<input id='f{item.id}' value='{item.name}'>{/for}",
+        "{{for item in shop key item.id}}<input id='f{{item.id}}' value='{{item.name}}'>{{/for}}",
         |b, m| {
             let list = b.var(hundred());
             m.data("shop", &list);
@@ -154,11 +157,11 @@ fn what_was_typed_in_a_row_is_set_back_when_the_list_is_written() {
 
 #[test]
 fn any_change_shows_what_a_new_page_does() {
-    let html = "<template name='x-tag'><i class:low='{of == text}'>{text}{n}</i></template>\
-         <main>{for item, i in shop key item.id}{if item.done}<s>{item.name}</s>{/if}\
-         <p style:opacity='{item.price / 100}'>{i + 1}{item.name ?? 'none'} {gold}</p>\
-         {for tag in item.tags}<x-tag text='{tag}' n='{i}' of='{best}'></x-tag>{/for}\
-         <input value=\"{item.name ?? 'x'}\"><details open='{item.done}'><summary>{double(item.price)}</summary></details>{/for}</main>";
+    let html = "<template name='x-tag'><i class:low='{{of == text}}'>{{text}}{{n}}</i></template>\
+         <main>{{for item, i in shop key item.id}}{{if item.done}}<s>{{item.name}}</s>{{/if}}\
+         <p style:opacity='{{item.price / 100}}'>{{i + 1}}{{item.name ?? 'none'}} {{gold}}</p>\
+         {{for tag in item.tags}}<x-tag text='{{tag}}' n='{{i}}' of='{{best}}'></x-tag>{{/for}}\
+         <input value=\"{{item.name ?? 'x'}}\"><details open='{{item.done}}'><summary>{{double(item.price)}}</summary></details>{{/for}}</main>";
     let page = |shop: &Data, gold: f64, best: &str| {
         let mut vars = None;
         let (doc, mut binds, model) = opened(html, |b, m| {
@@ -221,9 +224,9 @@ fn any_change_shows_what_a_new_page_does() {
 
 #[test]
 fn what_is_written_as_json_changes_with_any_part_of_it() {
-    let html = "<template name='as-json'><p data-all='{json(it)}'></p></template>
-        <ul>{for item in shop key item.id}<li data-it='{json(item)}' data-in='{json([item.tags, {n: item.name}])}'>
-        <as-json it='{item}'/><as-json it='{ {tags: item.tags} }'/></li>{/for}</ul>";
+    let html = "<template name='as-json'><p data-all='{{json(it)}}'></p></template>
+        <ul>{{for item in shop key item.id}}<li data-it='{{json(item)}}' data-in='{{json([item.tags, {n: item.name}])}}'>
+        <as-json it='{{item}}'/><as-json it='{{ {tags: item.tags} }}'/></li>{{/for}}</ul>";
     let mut shop = None;
     let (mut doc, mut binds, _model) = opened(html, |b, m| {
         let list = b.var(Data::List(vec![record(1, "a", 2.0), record(2, "b", 3.0)]));

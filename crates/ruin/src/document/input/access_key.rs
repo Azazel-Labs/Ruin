@@ -213,7 +213,7 @@ impl Document {
                 continue;
             };
             // Markup's holes are filled later.
-            if a.value.contains('{') && a.value.contains('}') {
+            if crate::dom::markup::braces_start(&a.value).is_some() {
                 continue;
             }
             for token in a.value.split_ascii_whitespace() {

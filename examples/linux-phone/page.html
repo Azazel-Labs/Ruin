@@ -33,21 +33,21 @@
       <label class="native-row"><span class="bed squash" aria-hidden="true"></span><span class="native-label">Squash<small>Feed on Sundays</small></span><input type="checkbox" role="switch" id="squash" checked></label>
       <label class="native-row"><span class="bed beets" aria-hidden="true"></span><span class="native-label">Beetroot<small>Thin the rows</small></span><input type="checkbox" role="switch" id="beets"></label>
     </section>
-    <p class="native-hint" id="done">{done} of 3 done today</p>
+    <p class="native-hint" id="done">{{done}} of 3 done today</p>
   </div>
   <div>
     <h2>The shed</h2>
     <section class="native-group">
-      <label class="native-row"><span class="native-label">Padlock code</span><input type="password" id="code" value="{code}" placeholder="4 digits" style="width: 110px"></label>
+      <label class="native-row"><span class="native-label">Padlock code</span><input type="password" id="code" value="{{code}}" placeholder="4 digits" style="width: 110px"></label>
     </section>
-    <p class="native-hint" id="code-hint">{hint}</p>
+    <p class="native-hint" id="code-hint">{{hint}}</p>
     <h2>Diary</h2>
     <div class="write">
-      <input id="note" value="{note}" placeholder="What happened today?" aria-label="A new note">
-      <button id="add" class="native-primary" on:activated="{add()}">Add</button>
+      <input id="note" value="{{note}}" placeholder="What happened today?" aria-label="A new note">
+      <button id="add" class="native-primary" on:activated="{{add()}}">Add</button>
     </div>
     <section class="native-group" id="notes">
-      {for entry in notes}<div class="native-row"><span class="native-label note">{entry.text}<small>{entry.day}</small></span></div>{/for}
+      {{for entry in notes}}<div class="native-row"><span class="native-label note">{{entry.text}}<small>{{entry.day}}</small></span></div>{{/for}}
     </section>
   </div>
 </main>

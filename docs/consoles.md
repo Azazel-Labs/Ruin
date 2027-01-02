@@ -134,8 +134,8 @@ Page->Bind(this);
 GEngine->GameViewport->AddViewportWidgetContent(SNew(SRuinPage).Page(Page));
 ```
 
-`Bind` is all that joins the page to the game: `{gold}` shows this object's `UPROPERTY() int32 Gold`, and
-`on:activated="{buy(row)}"` calls its `UFUNCTION() void Buy(int32 Row)`. A Blueprint's variables, functions and events
+`Bind` is all that joins the page to the game: `{{gold}}` shows this object's `UPROPERTY() int32 Gold`, and
+`on:activated="{{buy(row)}}"` calls its `UFUNCTION() void Buy(int32 Row)`. A Blueprint's variables, functions and events
 are found the same way, as [the other plugin finds them](../examples/unreal/README.md#your-class-is-the-page). A game that
 would rather do it by hand has `SetText`, `SetClass`, and `OnActivated`, which says which player pressed what.
 

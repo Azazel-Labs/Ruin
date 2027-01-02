@@ -1,5 +1,5 @@
-//! A script whose variables and functions are its page's, by their names: `{gold}` is its `gold`, and
-//! `on:activated="{buy(item)}"` calls its `buy`. The page says which names it uses, and only those are read, each frame.
+//! A script whose variables and functions are its page's, by their names: `{{gold}}` is its `gold`, and
+//! `on:activated="{{buy(item)}}"` calls its `buy`. The page says which names it uses, and only those are read, each frame.
 
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -14,8 +14,8 @@ use crate::view::RuinView;
 
 #[godot_api(secondary)]
 impl RuinView {
-    /// Makes an object's variables and functions the page's values, functions and handlers, by their names: `{gold}` is
-    /// its `gold`, `{for item in shop}` goes through its `shop`, and `on:activated="{buy(item)}"` calls its `buy`
+    /// Makes an object's variables and functions the page's values, functions and handlers, by their names: `{{gold}}` is
+    /// its `gold`, `{{for item in shop}}` goes through its `shop`, and `on:activated="{{buy(item)}}"` calls its `buy`
     /// with the item itself. They're read each frame, so nothing has to say that one changed. A script that extends
     /// RuinView is bound to itself, with no need for this: it's for one on another node, as `$Hud.bind(self)`. What
     /// `set_data`, `set_function` and `set_handler` gave wins. Null lets go of the object, and of the view's own script.

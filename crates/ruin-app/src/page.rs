@@ -33,7 +33,7 @@ pub struct Rect {
     pub height: f32,
 }
 
-/// A handler that the page's markup calls: `on:activated="{buy(i)}"`.
+/// A handler that the page's markup calls: `on:activated="{{buy(i)}}"`.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct Call {
     pub name: String,
@@ -105,7 +105,7 @@ fn arguments(values: &[Data], origins: &Origins) -> Vec<Argument> {
 /// What the input since the last time asks of the app.
 #[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
 pub struct Taken {
-    /// The values that the user changed, by typing into a field with `value="{name}"`, say.
+    /// The values that the user changed, by typing into a field with `value="{{name}}"`, say.
     pub changed: HashMap<String, Value>,
     /// The handlers to call, oldest first.
     pub calls: Vec<Call>,
@@ -129,7 +129,7 @@ impl From<MouseButton> for Button {
     }
 }
 
-/// A function that works out what a page shows: `{money(gold)}`. It changes nothing, and doesn't use the page.
+/// A function that works out what a page shows: `{{money(gold)}}`. It changes nothing, and doesn't use the page.
 #[uniffi::export(with_foreign)]
 pub trait Function: Send + Sync {
     fn call(&self, arguments: Vec<Argument>) -> Result<Value, PageError>;
@@ -403,7 +403,7 @@ impl Page {
         })
     }
 
-    /// Names a value for the page's markup, `{name}`, or changes it.
+    /// Names a value for the page's markup, `{{name}}`, or changes it.
     pub fn set(&self, name: &str, value: Value) -> Result<(), PageError> {
         self.with(|p| {
             let value = Data::from(value);
@@ -442,7 +442,7 @@ impl Page {
         self.with(|p| Ok(p.values.get(name).map(|n| n.value())))
     }
 
-    /// Names a function that works out what the page shows, `{name(gold)}`, from this many arguments, or
+    /// Names a function that works out what the page shows, `{{name(gold)}}`, from this many arguments, or
     /// from any number of them.
     pub fn set_function(
         &self,
@@ -467,7 +467,7 @@ impl Page {
         })
     }
 
-    /// Names a handler for the page's events, `on:activated="{name(i)}"`, of this many arguments, or of
+    /// Names a handler for the page's events, `on:activated="{{name(i)}}"`, of this many arguments, or of
     /// any number of them. [`Page::take`] says when to call it.
     pub fn set_handler(&self, name: &str, arguments: Option<u32>) -> Result<(), PageError> {
         self.with(|p| {

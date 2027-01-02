@@ -1010,7 +1010,7 @@ public final class RuinElementRef: Hashable, CustomStringConvertible, @unchecked
     }
 
     /// The row with `key` in the list whose `id` is `list`: `<ul id="shop">` with
-    /// `{for item in shop key item.name}<li>` in it.
+    /// `{{for item in shop key item.name}}<li>` in it.
     public init(list: String, key: String) {
         id = list
         self.key = key

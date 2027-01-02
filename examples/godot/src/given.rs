@@ -90,7 +90,7 @@ pub enum Wanted {
 #[derive(Default)]
 pub struct Named {
     fields: Vec<Field>,
-    /// Whether it goes through it with `{for …}`, as it can a Dictionary's entries.
+    /// Whether it goes through it with `{{for …}}`, as it can a Dictionary's entries.
     pub listed: bool,
 }
 

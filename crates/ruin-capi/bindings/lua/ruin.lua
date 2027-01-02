@@ -7,7 +7,7 @@
 --     page:bind {
 --         state = game,
 --         functions = { money = function(n) return n .. " g" end },            -- {money(gold)}
---         handlers = { buy = function(i) table.remove(game.shop, i + 1) end }, -- on:activated="{buy(i)}"
+--         handlers = { buy = function(i) table.remove(game.shop, i + 1) end }, -- on:activated="{{buy(i)}}"
 --     }
 --     page:update(400, 300) -- once a frame, after the frame's input
 --
@@ -486,14 +486,14 @@ end
 
 --- Connects the page's markup to a Lua table and functions.
 ---
---- `state`'s names are what markup reads: a number, string or boolean as `{gold}`, a table with string keys as a
---- record, `{hero.name}`, and an array as a list, `{for item in shop}`, of records or plain values. Change it
---- however you like: the page follows at the next `update`. What the user types into a field with `value="{name}"`
+--- `state`'s names are what markup reads: a number, string or boolean as `{{gold}}`, a table with string keys as a
+--- record, `{{hero.name}}`, and an array as a list, `{{for item in shop}}`, of records or plain values. Change it
+--- however you like: the page follows at the next `update`. What the user types into a field with `value="{{name}}"`
 --- is written back into it. Functions, and tables inside records, are left out; every name the page uses must be
 --- there by now, an empty table for an empty list.
 ---
---- `functions` work out what a page shows, `{money(gold)}`, and change nothing. `handlers` are called for the page's
---- events, `on:activated="{buy(i)}"`, during `update`, and may do anything. Both name their parameters. A whole record,
+--- `functions` work out what a page shows, `{{money(gold)}}`, and change nothing. `handlers` are called for the page's
+--- events, `on:activated="{{buy(i)}}"`, during `update`, and may do anything. Both name their parameters. A whole record,
 --- `buy(item)`, is given as your own table, and `buy(row)` its place, from 0, even if you changed the list since the page was
 --- drawn. Nothing is called for an item that's gone.
 ---@param with { state?: table, functions?: table<string, function>, handlers?: table<string, function> }
@@ -890,7 +890,7 @@ ElementRef.__index = ElementRef
 ---     page:element(play).text = "Resume"
 ---     if page:element(potion).exists then ... end
 ---
---- With a `key`, it's the row whose `data-key` that is: `{for item in shop key item.name}<li>` in `<ul id="shop">`.
+--- With a `key`, it's the row whose `data-key` that is: `{{for item in shop key item.name}}<li>` in `<ul id="shop">`.
 --- It remembers which element it found, so finding that again costs little. For something that may be any element, keep the element
 --- itself: it's that one alone, and nothing once it's gone.
 ---@param id string

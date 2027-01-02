@@ -10,8 +10,8 @@ fn shop(rows: &[(&str, f64)]) -> Data {
 #[test]
 fn data_is_a_value_a_record_or_a_list() {
     let mut doc = open(
-        "<p>{gold} {hero.name} {shop}</p><ul>{for item, i in shop}<li class:low='{item.price < 5}'>\
-         {i + 1}. {item.name}: {item.price * 2}</li>{/for}</ul>{for tag in tags}<p>{tag}</p>{/for}",
+        "<p>{{gold}} {{hero.name}} {{shop}}</p><ul>{{for item, i in shop}}<li class:low='{{item.price < 5}}'>\
+         {{i + 1}}. {{item.name}}: {{item.price * 2}}</li>{{/for}}</ul>{{for tag in tags}}<p>{{tag}}</p>{{/for}}",
     );
     let mut binds = Bindings::new();
     let gold = binds.var(Data::from(3));
@@ -43,7 +43,7 @@ fn data_is_a_value_a_record_or_a_list() {
 
 #[test]
 fn a_control_writes_data_and_keeps_its_kind() {
-    let mut doc = open("<input id=name value='{name}'><input id=level type=range value='{level}'>");
+    let mut doc = open("<input id=name value='{{name}}'><input id=level type=range value='{{level}}'>");
     doc.set_event_log(true);
     let mut binds = Bindings::new();
     let (name, level) = (binds.var(Data::from("Ada")), binds.var(Data::from(30)));
@@ -73,7 +73,7 @@ fn a_control_writes_data_and_keeps_its_kind() {
 
 #[test]
 fn a_kind_of_data_markup_cant_use_is_reported() {
-    let mut doc = open("<p>{gold.coins}</p><p>{shop.name}</p>{for x in gold}<p></p>{/for}<p>{gold}</p>");
+    let mut doc = open("<p>{{gold.coins}}</p><p>{{shop.name}}</p>{{for x in gold}}<p></p>{{/for}}<p>{{gold}}</p>");
     let mut binds = Bindings::new();
     let (gold, items) = (binds.var(Data::from(3)), binds.var(shop(&[])));
     let model = Model::new(&binds);
@@ -90,7 +90,7 @@ fn a_kind_of_data_markup_cant_use_is_reported() {
 
 #[test]
 fn names_given_after_the_page_is_bound_show_when_they_come() {
-    let mut doc = open("<p id=m>{message}</p><ul>{for x in xs}<li>{x}</li>{/for}</ul>");
+    let mut doc = open("<p id=m>{{message}}</p><ul>{{for x in xs}}<li>{{x}}</li>{{/for}}</ul>");
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
     model.set_accepts_late_names(true);

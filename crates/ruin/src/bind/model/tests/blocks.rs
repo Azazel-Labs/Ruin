@@ -29,21 +29,19 @@ fn retired_bindings_are_errors_and_never_run() {
         assert!(result.errors[0].message.contains("ruin upgrade"));
         assert!(result.bindings.is_empty());
     }
-    let mut doc = open("<p id='old' title='{{name}}'>{{name}}</p><p id='new' data-key='demo'>{name}</p>");
+    let mut doc = open("<p id='both' title='{{name}}' data-key='demo'>{{name}}</p>");
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
     model.value("name", &binds.var("Ada".to_owned()));
     let root = doc.tree().root();
-    let result = model.bind(&mut binds, &mut doc, root);
-    assert_eq!(result.errors.len(), 2);
-    assert_eq!(doc.text_content(doc.element_by_id("old").unwrap()), "{{name}}");
-    assert_eq!(doc.text_content(doc.element_by_id("new").unwrap()), "Ada");
+    assert!(model.bind(&mut binds, &mut doc, root).errors.is_empty());
+    assert_fresh(&mut doc, "<p id='both' title='Ada' data-key='demo'>Ada</p>");
 }
 
 #[test]
 fn alternatives_replace_only_the_active_siblings() {
     let mut doc = open(
-        "<div id='p'><b id='first'>Start</b>{if score > 10}<p>{score}</p><i>High</i>{else if score}Low{else}<b>Empty</b>{/if}<i id='last'>End</i></div>",
+        "<div id='p'><b id='first'>Start</b>{{if score > 10}}<p>{{score}}</p><i>High</i>{{else if score}}Low{{else}}<b>Empty</b>{{/if}}<i id='last'>End</i></div>",
     );
     let mut binds = Bindings::new();
     let score = binds.var(0);
@@ -73,7 +71,7 @@ fn alternatives_replace_only_the_active_siblings() {
 #[test]
 fn comparisons_and_controls_inside_a_branch() {
     let mut doc = open(
-        r#"<div>{ if hp < 10 && hp >= 0 }<textarea id="note">careful</textarea><select id="mode" value="{mode}"><option value="A">A</option><option value="B">B</option></select>{ else }OK{ /if }</div>"#,
+        r#"<div>{{ if hp < 10 && hp >= 0 }}<textarea id="note">careful</textarea><select id="mode" value="{{mode}}"><option value="A">A</option><option value="B">B</option></select>{{ else }}OK{{ /if }}</div>"#,
     );
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
     let mut binds = Bindings::new();
@@ -96,7 +94,7 @@ fn comparisons_and_controls_inside_a_branch() {
 #[test]
 fn a_nested_call_identifies_both_drawn_rows() {
     let mut doc = open(
-        r#"<div>{for p, i in players key p}{for t, j in tools key t}<button id="{p}-{t}" on:activated="{equip(p, i, t, j)}">{p} {t}</button>{/for}{/for}</div>"#,
+        r#"<div>{{for p, i in players key p}}{{for t, j in tools key t}}<button id="{{p}}-{{t}}" on:activated="{{equip(p, i, t, j)}}">{{p}} {{t}}</button>{{/for}}{{/for}}</div>"#,
     );
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
@@ -129,7 +127,7 @@ fn a_nested_call_identifies_both_drawn_rows() {
 #[test]
 fn inline_text_and_attributes_follow_changes() {
     let mut doc = open(
-        r#"<p id="p" title="HP {hp}/{max}" class:low="{hp < 2}">{hp} {if hp}alive{else}gone{/if} {'}'}</p><button id="heal" disabled="{hp == max}">Heal</button>"#,
+        r#"<p id="p" title="HP {{hp}}/{{max}}" class:low="{{hp < 2}}">{{hp}} {{if hp}}alive{{else}}gone{{/if}} {{'}'}}</p><button id="heal" disabled="{{hp == max}}">Heal</button>"#,
     );
     let mut binds = Bindings::new();
     let hp = binds.var(0);
@@ -157,7 +155,7 @@ fn inline_text_and_attributes_follow_changes() {
 #[test]
 fn named_components_keep_whole_records_and_caller_slots() {
     let mut doc = open(
-        r#"<template name="player-card"><p title="{player.name}">{label} {player.name}</p>{if player.online}<slot></slot>{/if}{for item in player.inventory}<i>{player.name}: {item}</i>{/for}</template><section id="list">{for p, index in players key p.name}<player-card id="card-{p.name}" player="{p}" label="Hi"><b>{index}</b></player-card>{/for}</section>"#,
+        r#"<template name="player-card"><p title="{{player.name}}">{{label}} {{player.name}}</p>{{if player.online}}<slot></slot>{{/if}}{{for item in player.inventory}}<i>{{player.name}}: {{item}}</i>{{/for}}</template><section id="list">{{for p, index in players key p.name}}<player-card id="card-{{p.name}}" player="{{p}}" label="Hi"><b>{{index}}</b></player-card>{{/for}}</section>"#,
     );
     let mut binds = Bindings::new();
     let player = |name: &str, online: bool| {
@@ -190,7 +188,7 @@ fn named_components_keep_whole_records_and_caller_slots() {
 #[test]
 fn branch_controls_and_events_follow_keyed_rows() {
     let mut doc = open(
-        r#"<div>{if open}<input id="field" value="{name}">{for x, i in rows key x}{if x}<button id="pick-{x}" on:activated="{pick(x, i)}">{x}</button>{/if}{/for}{/if}</div>"#,
+        r#"<div>{{if open}}<input id="field" value="{{name}}">{{for x, i in rows key x}}{{if x}}<button id="pick-{{x}}" on:activated="{{pick(x, i)}}">{{x}}</button>{{/if}}{{/for}}{{/if}}</div>"#,
     );
     let mut binds = Bindings::new();
     let name = binds.var("A".to_owned());
@@ -228,11 +226,11 @@ fn branch_controls_and_events_follow_keyed_rows() {
 #[test]
 fn bad_blocks_give_source_locations_and_leave_the_markup() {
     for html in [
-        "{if ok}yes",
-        "{else}no",
-        "{for i in xs}x{/if}",
-        "{if ok}a{else}b{else}c{/if}",
-        "{if ok}<p>{/if}</p>",
+        "{{if ok}}yes",
+        "{{else}}no",
+        "{{for i in xs}}x{{/if}}",
+        "{{if ok}}a{{else}}b{{else}}c{{/if}}",
+        "{{if ok}}<p>{{/if}}</p>",
         "<template name='x-a'><x-a/></template><x-a/>",
     ] {
         let mut doc = open(html);
@@ -253,7 +251,7 @@ fn passing_inputs_on_cannot_expand_without_limit() {
     let mut html = String::from("<x-0 n='1'/>");
     for i in 0..16 {
         html.push_str(&format!(
-            "<template name='x-{i}'><x-{} n='{{n + n}}'/></template>",
+            "<template name='x-{i}'><x-{} n='{{{{n + n}}}}'/></template>",
             i + 1
         ));
     }

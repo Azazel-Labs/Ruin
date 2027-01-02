@@ -297,7 +297,7 @@ fn the_binding_guides_shop_runs_from_its_script() {
 
 #[test]
 fn a_page_shows_state_as_it_changes_and_across_a_reload() {
-    let html = "<button id=go>Go</button><p id=out>{count} for {hero.name}</p><script type=text/rhai id=hud>
+    let html = "<button id=go>Go</button><p id=out>{{count}} for {{hero.name}}</p><script type=text/rhai id=hud>
 state.count = state.count ?? 1;
 state.hero = #{ name: \"Ada\" };
 on(by_id(\"go\"), \"activated\", || state.count += 1);
@@ -316,8 +316,8 @@ on(by_id(\"go\"), \"activated\", || state.count += 1);
 #[test]
 fn markup_calls_the_scripts_functions_and_handlers() {
     let html =
-        "<p id=out>{twice(n)} {pick(n)} {pick(n, 1)}</p><button id=go on:activated='{go(n, 2)}'>Go</button>
-<p id=bad>{broken(n)}</p><p>{state(1)}</p><script type=text/rhai id=hud>
+        "<p id=out>{{twice(n)}} {{pick(n)}} {{pick(n, 1)}}</p><button id=go on:activated='{{go(n, 2)}}'>Go</button>
+<p id=bad>{{broken(n)}}</p><p>{{state(1)}}</p><script type=text/rhai id=hud>
 state.n = 3;
 fn twice(n) { n * 2 }
 fn pick(n) { `one ${n}` }
@@ -345,8 +345,8 @@ on(\"go\", |n, by| state.n = n * by);
 
 #[test]
 fn a_name_the_script_never_sets_is_reported_where_its_read() {
-    let html = "<p>{count}</p>
-<p>{cuont}</p><script type=text/rhai>state.count = 1;</script>";
+    let html = "<p>{{count}}</p>
+<p>{{cuont}}</p><script type=text/rhai>state.count = 1;</script>";
     let (_doc, mut s) = start(html);
     let problems = s.take_problems();
     assert_eq!(problems.len(), 1, "{problems:?}");

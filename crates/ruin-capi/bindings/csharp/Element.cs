@@ -330,7 +330,7 @@ namespace Ruin
 
         /// <summary>
         /// The row with <paramref name="key"/> in the list whose <c>id</c> is <paramref name="list"/>: <c>&lt;ul id="shop"&gt;</c>
-        /// with <c>{for item in shop key item.name}&lt;li&gt;</c> in it.
+        /// with <c>{{for item in shop key item.name}}&lt;li&gt;</c> in it.
         /// </summary>
         public static ElementRef Row(string list, string key) =>
             new ElementRef(

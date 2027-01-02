@@ -124,8 +124,8 @@ A page can say what it shows and calls ([docs/binding.md](../../docs/binding.md)
 those, by their names:
 
 ```html
-<h1>{gold} gold</h1>
-{for item, row in items}<div>{item.name} <button on:activated="{buy(row)}">Buy</button></div>{/for}
+<h1>{{gold}} gold</h1>
+{{for item, row in items}}<div>{{item.name}} <button on:activated="{{buy(row)}}">Buy</button></div>{{/for}}
 ```
 ```rust
 use bevy_ruin::bind::{Bind, calls};

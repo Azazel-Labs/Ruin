@@ -36,10 +36,10 @@ static bool translate(const RuinTranslation *r, RuinTranslationOutput *out, void
 }
 int main(void) {
     RuinDocument *doc = ruin_document_from_html(
-        RUIN_STR("<p id='items'>{t('items', count: count)}</p>"
-        "<input id='input' value='{name}' placeholder=\"{t_attr('input','placeholder')}\">"
-        "<p id='echo'>{name}</p><p id='literal'>{t('literal')}</p>"
-        "<p id='empty'>{t('empty')}</p><p id='missing'>{t('missing')}</p>"));
+        RUIN_STR("<p id='items'>{{t('items', count: count)}}</p>"
+        "<input id='input' value='{{name}}' placeholder=\"{{t_attr('input','placeholder')}}\">"
+        "<p id='echo'>{{name}}</p><p id='literal'>{{t('literal')}}</p>"
+        "<p id='empty'>{{t('empty')}}</p><p id='missing'>{{t('missing')}}</p>"));
     assert(doc);
     RuinModel *model = ruin_model_new(doc);
     Locale locale = {false, 0};

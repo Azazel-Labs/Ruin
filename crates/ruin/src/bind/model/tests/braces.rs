@@ -1,6 +1,47 @@
-//! Values with braces of their own: objects, `json(...)`, and text between `{raw}` and `{/raw}`.
+//! Values with braces of their own: objects, `json(...)`, and text between `{{raw}}` and `{{/raw}}`, and single braces, which are text.
 use super::*;
 use crate::bind::model::markup;
+
+/// What `ruin check` says of single braces on a page.
+fn leftovers(page: &str) -> Vec<String> {
+    let mut doc = Document::from_html("page.html", page);
+    let found = doc.lints().into_iter().filter(|d| d.code == "single-braces");
+    found
+        .map(|d| page[d.span.start as usize..d.span.end as usize].to_string())
+        .collect()
+}
+
+#[test]
+fn a_check_warns_of_single_braces_that_were_meant_to_be_two() {
+    let page = r#"<p title="{gold}">{{gold}} {gold} {gold > 3 ? 'rich' : ''}, then {gold}</p>
+        {{for item in shop.items}}<b title="{item.name}">{for i in shop.items}{ if item.sold }x{/if}</b>{{/for}}
+        <button on:activated="{buy({a: 1})}" class:low="{unheard}">x</button>"#;
+    let meant = [
+        "{gold}",
+        "{gold}",
+        "{gold > 3 ? 'rich' : ''}",
+        "{gold}",
+        "{item.name}",
+        "{for i in shop.items}",
+        "{ if item.sold }",
+        "{buy({a: 1})}",
+        "{unheard}",
+    ];
+    assert_eq!(leftovers(page), meant);
+    // What a component is given and has of its own is known too.
+    let component = r#"<template name="x-sign" state="open: false"><i>{open} {title} {other}</i></template>
+        <x-sign title="Inn"></x-sign>"#;
+    assert_eq!(leftovers(component), ["{open}", "{title}"]);
+}
+
+#[test]
+fn a_check_leaves_a_pages_own_braces_alone() {
+    let page = r#"<style>p { color: red }</style><script>if (gold) { gold }</script><script>{gold}</script>
+        <p data-options='{"gold": 3, "deep": {"a": [1]}}' onclick="{gold}" title="{0} {} { } {">{{gold}} {0} {1} { alone</p>
+        <pre>fn main() { print("{gold}") }</pre><code>{gold}</code>
+        <p>{name} {gold, silver} {gold: 3} {'gold'} {{raw}}{gold}{{/raw}} {{json({a: gold})}} {/if} {else} {for gold}</p>"#;
+    assert_eq!(leftovers(page), Vec::<String>::new());
+}
 
 #[test]
 fn objects_and_lists_are_written_as_json() {
@@ -12,7 +53,7 @@ fn objects_and_lists_are_written_as_json() {
         ),
         ("json({})", "{}"),
         ("json([])", "[]"),
-        ("json('{a}')", r#""{a}""#),
+        ("json('{{a}}')", r#""{{a}}""#),
         ("json(missing)", "null"),
         ("json(1 / 0)", "null"),
         ("json(score > 1 ? {a: 1} : [2])", r#"{"a":1}"#),
@@ -48,8 +89,8 @@ fn objects_and_lists_are_written_as_json() {
 #[test]
 fn an_attribute_follows_the_values_in_its_json() {
     let mut doc = open(
-        r#"<p id="a" data-options="{json({speed: speed, deep: {shop: shop}})}" title="at {json([speed])}!"></p>
-           <p id="b">{if speed > 3}{has({min: speed})}{else}{json({slow: speed})}{/if}</p>"#,
+        r#"<p id="a" data-options="{{json({speed: speed, deep: {shop: shop}})}}" title="at {{json([speed])}}!"></p>
+           <p id="b">{{if speed > 3}}{{has({min: speed})}}{{else}}{{json({slow: speed})}}{{/if}}</p>"#,
     );
     let mut binds = Bindings::new();
     let speed = binds.var(3u32);
@@ -77,9 +118,9 @@ fn an_attribute_follows_the_values_in_its_json() {
 #[test]
 fn a_component_takes_an_object() {
     let mut doc = open(
-        r#"<template name="x-card"><b>{who.name}{who.at.x}{if who.none}!{/if}{json(who.at)}</b></template>
-           <template name="x-none"><i>{who.name}</i></template>
-           <x-card id="a" who="{ {name: name, at: {x: 1}, none: null} }"></x-card><x-none id="b" who="{null}"></x-none>"#,
+        r#"<template name="x-card"><b>{{who.name}}{{who.at.x}}{{if who.none}}!{{/if}}{{json(who.at)}}</b></template>
+           <template name="x-none"><i>{{who.name}}</i></template>
+           <x-card id="a" who="{{ {name: name, at: {x: 1}, none: null} }}"></x-card><x-none id="b" who="{{null}}"></x-none>"#,
     );
     let mut binds = Bindings::new();
     let name = binds.var("Ada".to_owned());
@@ -93,7 +134,7 @@ fn a_component_takes_an_object() {
     binds.flush(&mut doc);
     assert_eq!(text(&doc, "a"), r#"Mira1{"x":1}"#);
 
-    let html = r#"<template name="x-card"><b>{who.age}</b></template><x-card who="{ {name: 'Ada'} }"></x-card>"#;
+    let html = r#"<template name="x-card"><b>{{who.age}}</b></template><x-card who="{{ {name: 'Ada'} }}"></x-card>"#;
     let mut doc = open(html);
     let mut binds = Bindings::new();
     let root = doc.tree().root();
@@ -104,15 +145,10 @@ fn a_component_takes_an_object() {
 #[test]
 fn whats_raw_stays_as_it_is() {
     let mut doc = open(
-        r#"<template name="x-code"><pre>{text}</pre></template>
-           <p id="a" title='{raw}{"speed": {"x": 1}}{/raw}' lang="{gold}{raw}{gold}{/raw}">{raw}fn main() { run('{{x}}'); }{/raw} costs {gold}, {raw}{if}{/raw}{raw}{/raw}.</p>
-           <div id="b">{for n in gold_bars}{raw}{n}{/raw}={n} {/for}</div>
-           <x-code id="c" text="{raw}{a}{/raw}{gold}"></x-code><b id="d">{raw}</b>"#,
-    );
-    assert!(
-        doc.diagnostics()
-            .iter()
-            .all(|d| d.code != "old-binding" && d.code != "braces-in-attribute")
+        r#"<template name="x-code"><pre>{{text}}</pre></template>
+           <p id="a" title='{{raw}}{"speed": {{"x": 1}}{{/raw}}' lang="{{gold}}{{raw}}{{gold}}{{/raw}}">{{raw}}fn main() { run('{{{{x}}}}'); }{{/raw}} costs {{gold}}, {{raw}}{{if}}{{/raw}}{{raw}}{{/raw}}.</p>
+           <div id="b">{{for n in gold_bars}}{{raw}}{{n}}{{/raw}}={{n}} {{/for}}</div>
+           <x-code id="c" text="{{raw}}{{a}}{{/raw}}{{gold}}"></x-code><b id="d">{{raw}}</b>"#,
     );
     let mut binds = Bindings::new();
     let gold = binds.var(5u32);
@@ -125,22 +161,22 @@ fn whats_raw_stays_as_it_is() {
     bind(&model, &mut binds, &mut doc);
     let text = |doc: &Document, id| doc.text_content(doc.element_by_id(id).unwrap());
     let a = doc.element_by_id("a").unwrap();
-    assert_eq!(doc.attr(a, "title"), Some(r#"{"speed": {"x": 1}}"#));
-    assert_eq!(doc.attr(a, "lang"), Some("5{gold}"));
-    assert_eq!(text(&doc, "a"), "fn main() { run('{{x}}'); } costs 5, {if}.");
-    assert_eq!(text(&doc, "b"), "{n}=1 {n}=2 ");
-    assert_eq!(text(&doc, "c"), "{a}5");
+    assert_eq!(doc.attr(a, "title"), Some(r#"{"speed": {{"x": 1}}"#));
+    assert_eq!(doc.attr(a, "lang"), Some("5{{gold}}"));
+    assert_eq!(text(&doc, "a"), "fn main() { run('{{{{x}}}}'); } costs 5, {{if}}.");
+    assert_eq!(text(&doc, "b"), "{{n}}=1 {{n}}=2 ");
+    assert_eq!(text(&doc, "c"), "{{a}}5");
     assert_eq!(text(&doc, "d"), "7");
     gold.set(6);
     binds.flush(&mut doc);
-    assert_eq!(text(&doc, "a"), "fn main() { run('{{x}}'); } costs 6, {if}.");
-    assert_eq!(text(&doc, "c"), "{a}6");
+    assert_eq!(text(&doc, "a"), "fn main() { run('{{{{x}}}}'); } costs 6, {{if}}.");
+    assert_eq!(text(&doc, "c"), "{{a}}6");
 }
 
 /// Each is looked at once, however many there are: this took the square of their number.
 #[test]
 fn many_lone_raws_take_no_longer_than_other_values() {
-    let many = "{raw}".repeat(100_000);
+    let many = "{{raw}}".repeat(100_000);
     let found = markup::fields(&many)
         .map(|f| f.unwrap().body)
         .filter(|b| *b == "raw")
@@ -159,15 +195,15 @@ fn many_lone_raws_take_no_longer_than_other_values() {
 fn inputs_of_inputs_have_a_limit() {
     let more = " + 1".repeat(250);
     for (levels, fine) in [(2, true), (30, false)] {
-        let mut html = String::from("<template name='x-0'><b>{t}</b></template>");
+        let mut html = String::from("<template name='x-0'><b>{{t}}</b></template>");
         for i in 1..levels {
             html += &format!(
-                "<template name='x-{i}'><x-{} t='{{t{more}}}'></x-{}></template>",
+                "<template name='x-{i}'><x-{} t='{{{{t{more}}}}}'></x-{}></template>",
                 i - 1,
                 i - 1
             );
         }
-        let mut doc = open(&format!("{html}<x-{0} t='{{a}}'></x-{0}>", levels - 1));
+        let mut doc = open(&format!("{html}<x-{0} t='{{{{a}}}}'></x-{0}>", levels - 1));
         let mut binds = Bindings::new();
         let model = Model::new(&binds);
         model.value("a", &binds.var(1u32));
@@ -203,10 +239,10 @@ fn expressions_have_limits() {
         expr::eval(&of("", more, 256).unwrap(), &Names);
     }
     // An attribute of a component is joined as `+` joins.
-    let (one, many) = ("{a}", "{a}".repeat(100_000));
+    let (one, many) = ("{{a}}", "{{a}}".repeat(100_000));
     for (value, fine) in [(one.repeat(200), true), (many, false)] {
         let mut doc = open(&format!(
-            "<template name='x-a'><b>{{t}}</b></template><x-a t='{value}'></x-a>"
+            "<template name='x-a'><b>{{{{t}}}}</b></template><x-a t='{value}'></x-a>"
         ));
         let mut binds = Bindings::new();
         let model = Model::new(&binds);
@@ -217,20 +253,12 @@ fn expressions_have_limits() {
 }
 
 #[test]
-fn json_and_lone_raws_say_what_to_write() {
+fn lone_raws_and_unclosed_braces_say_what_to_write() {
     for (html, why) in [
-        (
-            r#"<p data-options='{"speed": 3}'></p>"#,
-            r#"`{"speed": 3}` is JSON: write `{json({"speed": 3})}`, or put `{raw}` before it and `{/raw}` after"#,
-        ),
-        (
-            r#"<p data-options='{"deep": {"loop": true}}'></p>"#,
-            r#"write `{json({"deep": {"loop": true}})}`"#,
-        ),
-        ("<p>{raw}{<b>a</b>}{/raw}</p>", "in the same text"),
-        ("<p>{raw} a</p>", "in the same text"),
-        ("<p>a {/raw}</p>", "in the same text"),
-        ("<p>a { b</p>", "write `{'{'}` to show one"),
+        ("<p>{{raw}}{<b>a</b>}{{/raw}}</p>", "in the same text"),
+        ("<p>{{raw}} a</p>", "in the same text"),
+        ("<p>a {{/raw}}</p>", "in the same text"),
+        ("<p>a {{ b</p>", "write `{{'{{'}}` to show two braces"),
     ] {
         let mut doc = open(html);
         let mut binds = Bindings::new();
@@ -239,9 +267,51 @@ fn json_and_lone_raws_say_what_to_write() {
         assert!(errors.iter().any(|e| e.message.contains(why)), "{html}: {errors:#?}");
     }
     // What it says to write is right.
-    let mut doc = open(r#"<p id="a" data-options='{json({"deep": {"loop": true}})}'></p>"#);
+    let mut doc = open(r#"<p id="a">a {{'{{'}} b {{'}}'}}</p>"#);
     let mut binds = Bindings::new();
     bind(&Model::new(&binds), &mut binds, &mut doc);
-    let a = doc.element_by_id("a").unwrap();
-    assert_eq!(doc.attr(a, "data-options"), Some(r#"{"deep":{"loop":true}}"#));
+    assert_eq!(doc.text_content(doc.element_by_id("a").unwrap()), "a {{ b }}");
+}
+
+#[test]
+fn single_braces_are_text() {
+    for text in [
+        "{gold}",
+        "{0} of {1}",
+        r#"{"deep": {"loop": {"a": 1}}}"#,
+        "fn main() { if gold { run({a: 1}); } }",
+        "a { b",
+        "}} a }",
+        "{ {gold} }",
+    ] {
+        let mut doc = open(&format!("<p id='a' title='{text}'>{text}</p>"));
+        let mut binds = Bindings::new();
+        let model = Model::new(&binds);
+        model.value("gold", &binds.var(5u32));
+        bind(&model, &mut binds, &mut doc);
+        let a = doc.element_by_id("a").unwrap();
+        assert_eq!(doc.attr(a, "title"), Some(text));
+        assert_eq!(doc.text_content(a), text);
+    }
+}
+
+/// The closing braces are those after the object's own, with a space before them or not.
+#[test]
+fn an_object_may_end_right_before_the_closing_braces() {
+    for (html, shown) in [
+        ("{{json({a: {b: 1}})}}", r#"{"a":{"b":1}}"#),
+        ("{{json({a: {b: 1}})}}}", r#"{"a":{"b":1}}}"#),
+        ("{{ {a: 1} ? 'yes' : 'no' }}", "yes"),
+        ("{{ gold > 9 ? 1 : {a: {b: 1}}}}", "true"),
+        ("{{json({a: '}}'})}}{{'}'}}", r#"{"a":"}}"}}"#),
+        ("{{'{'}}{{gold}}}", "{5}"),
+        ("{{gold}}}", "5}"),
+    ] {
+        let mut doc = open(&format!("<p id='a'>{html}</p>"));
+        let mut binds = Bindings::new();
+        let model = Model::new(&binds);
+        model.value("gold", &binds.var(5u32));
+        bind(&model, &mut binds, &mut doc);
+        assert_eq!(doc.text_content(doc.element_by_id("a").unwrap()), shown, "{html}");
+    }
 }

@@ -12,11 +12,11 @@
 </head>
 <body>
   <h1>Inventory</h1>
-  {for item in inventory key item.id}
-    <inventory-item gear="{item}" on:equip="{equip(item.id)}">
-      <span slot="title">{item.name}</span>
-      <p>{item.description}</p>
+  {{for item in inventory key item.id}}
+    <inventory-item gear="{{item}}" on:equip="{{equip(item.id)}}">
+      <span slot="title">{{item.name}}</span>
+      <p>{{item.description}}</p>
     </inventory-item>
-  {/for}
+  {{/for}}
 </body>
 </html>

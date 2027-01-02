@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use ruin_css::sort::Sort as _;
 
 use super::*;
+use crate::dom::markup::braces_start;
 
 #[derive(Default)]
 struct Content {
@@ -76,7 +77,7 @@ impl Instance {
         let mut slots = HashMap::<String, Content>::new();
         for child in doc.tree().children(host) {
             let name = doc.attr(child, "slot").unwrap_or_default();
-            if name.contains(['{', '}']) {
+            if braces_start(name).is_some() {
                 return Err("a slot assignment needs a fixed name".into());
             }
             slots.entry(name.into()).or_default().nodes.push(child);
@@ -196,7 +197,7 @@ impl Instance {
         };
         let field = markup::next(handler)?
             .filter(|s| s.open == 0 && s.end == handler.len())
-            .ok_or_else(|| format!("give `on:{event}` one call in braces"))?;
+            .ok_or_else(|| format!("give `on:{event}` one call in double braces"))?;
         let mut caller = self.caller.clone();
         if let Some(payload) = args.get(1) {
             // Keep the emitter's lexical loop level even across a chain of listeners.
@@ -224,7 +225,7 @@ impl Compiler<'_> {
             return Err(BindError::at(doc, n, "put `<slot>` inside a component template"));
         };
         let name = doc.attr(n, "name").unwrap_or_default();
-        if name.contains(['{', '}']) {
+        if braces_start(name).is_some() {
             return Err(BindError::at(doc, n, "a slot needs a fixed name"));
         }
         if let Some(info) = &instance.inspecting {

@@ -11,7 +11,7 @@ use crate::atomic::AtomicU64;
 use crate::dom::NodeKind;
 use crate::{Change, SetError};
 
-/// The attribute that tells the rows of a list apart: `data-key`, which `{for …}` puts on each row it makes.
+/// The attribute that tells the rows of a list apart: `data-key`, which `{{for …}}` puts on each row it makes.
 const KEY: &str = "data-key";
 
 /// An element by its name, to keep in a variable: it's found again when the page was loaded again, or the element was
@@ -58,7 +58,7 @@ impl ElementRef {
     }
 
     /// The row with this key in the list with the `id` `list`: `<ul id="shop">` with
-    /// `{for item in shop key item.name}<li>` in it. A key that's a number is written as `{{ }}` shows it.
+    /// `{{for item in shop key item.name}}<li>` in it. A key that's a number is written as `{{ }}` shows it.
     ///
     /// ```
     /// use ruin::{Document, ElementRef};
@@ -190,7 +190,7 @@ impl Document {
     }
 
     /// The row with `key` in the list with the `id` `list`: the first element in it whose `data-key` is `key`, which
-    /// `{for …}` puts on each row when the list has a `data-key`. [`ElementRef::row`] keeps it.
+    /// `{{for …}}` puts on each row when the list has a `data-key`. [`ElementRef::row`] keeps it.
     pub fn row_by_key(&self, list: &str, key: &str) -> Option<NodeId> {
         self.find_element(list, Some(key), None)
     }

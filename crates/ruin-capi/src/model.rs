@@ -72,7 +72,7 @@ impl RuinModelValue {
 
 /// A page-thread model. It owns its values, lists and records, reactive bindings and its translator, not its
 /// document. Bind once; use a new model for a new/reloaded document or new markup. Values support text, attribute,
-/// class, visibility and field bindings; lists (`ruin_model_set_list`) are what `{for …}` copies its element for; and
+/// class, visibility and field bindings; lists (`ruin_model_set_list`) are what `{{for …}}` copies its element for; and
 /// markup calls the host's own functions (`ruin_model_function`) and handlers (`ruin_model_handler`).
 #[cfg_attr(abi, thread(owner))]
 pub struct RuinModel {

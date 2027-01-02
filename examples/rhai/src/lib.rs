@@ -5,14 +5,14 @@
 //! Each block runs in its own scope, where `state` is a map that survives hot reloads: a block sets what it keeps
 //! there, and its new code finds it again.
 //!
-//! What's in `state`, the page's markup shows: after `state.count += 1`, `{count}` is one more, with nothing else to
-//! write. An array is what `{for …}` copies its element for, a map's fields are read as `{hero.name}`, and what's
-//! typed in a field with `value="{name}"` is in `state.name`. A name markup reads needs a value by the end of the
+//! What's in `state`, the page's markup shows: after `state.count += 1`, `{{count}}` is one more, with nothing else to
+//! write. An array is what `{{for …}}` copies its element for, a map's fields are read as `{{hero.name}}`, and what's
+//! typed in a field with `value="{{name}}"` is in `state.name`. A name markup reads needs a value by the end of the
 //! block's top level.
 //!
 //! The page's markup can call the block's functions. One declared with `fn` works out what to show, from its arguments:
-//! `{money(gold)}` calls `fn money(n) { ... }`. One given to `on` runs for an event:
-//! `<button on:activated="{buy(item)}">` calls the closure of `on("buy", |item| ...)`.
+//! `{{money(gold)}}` calls `fn money(n) { ... }`. One given to `on` runs for an event:
+//! `<button on:activated="{{buy(item)}}">` calls the closure of `on("buy", |item| ...)`.
 //!
 //! A block can also read and change the page's elements:
 //!
@@ -25,7 +25,7 @@
 //! - `on(play, event, |e| ...)`: calls the closure when the event (one of [`EVENTS`](ruin::script::EVENTS), or an event of the app's own
 //!   by its name, such as `knob-change`) reaches the element or something inside it. `e` is a map with the event's
 //!   `kind`, `node`, and where it has them, `x` and `y`, or an app's event's `detail`.
-//! - `on(name, |a, b| ...)`: names a handler for `on:activated="{name(a, b)}"`.
+//! - `on(name, |a, b| ...)`: names a handler for `on:activated="{{name(a, b)}}"`.
 //! - `each_frame(|dt| ...)`: calls the closure each frame with the seconds since the last.
 //! - `print(...)` and `debug(...)`: lines for [`Rhai::output`].
 //!
@@ -43,7 +43,7 @@
 //!
 //! let mut doc = Document::from_html(
 //!     "hud.html",
-//!     "<p id=score>{points} points</p><script type=text/rhai>
+//!     "<p id=score>{{points}} points</p><script type=text/rhai>
 //!         state.points = state.points ?? 10;
 //!     </script>",
 //! );
