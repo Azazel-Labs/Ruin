@@ -108,9 +108,9 @@ fn a_shadow_is_drawn_from_however_far() {
     }
 }
 
-/// Two far shadows in one filter: what shows is the second one's of the first one's, or of the icon itself.
+/// More far shadows than one in a filter: what shows is the last one's of the others', or of the icon itself.
 #[test]
-fn one_filter_has_two_far_shadows() {
+fn one_filter_has_some_far_shadows() {
     let at = |left: f32, filter: &str| {
         let css = format!(
             "{BASE} #a {{ position: absolute; left: {left}px; top: 5px; width: 20px; height: 20px; background: #00f; filter: {filter} }}"
@@ -130,6 +130,15 @@ fn one_filter_has_two_far_shadows() {
         (
             -9000.0,
             "drop-shadow(9000px 9000px 0 lime) drop-shadow(20px -9000px 0 red)",
+        ),
+        // Two of these leave the third too little room to look on every side of them, so all three are moved.
+        (
+            -2000.0,
+            "drop-shadow(1000px 0 0 lime) drop-shadow(1020px 1000px 0 lime) drop-shadow(0 -1000px 0 red)",
+        ),
+        (
+            -1780.0,
+            "drop-shadow(900px 0 0 lime) drop-shadow(0 900px 0 lime) drop-shadow(900px 450px 0 lime) drop-shadow(0 -1350px 0 red)",
         ),
     ] {
         assert!(at(left, filter) == red, "{filter}");
