@@ -1004,6 +1004,7 @@ impl Built {
         }
         out.gaps.clear();
         out.continuations.clear();
+        out.cut_short = None;
         (out.cells, out.lines_left_out) = (0, false);
         out.faded.clear();
         #[cfg(feature = "math")]

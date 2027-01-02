@@ -749,6 +749,8 @@ pub struct LayoutResult {
     gaps: Vec<(u32, Gaps)>,
     /// Each continuation of a broken box relative to its first fragment, in box order.
     continuations: Vec<(u32, Rect)>,
+    /// The first box that isn't in all its columns (see [`LayoutResult::cut_short`]).
+    cut_short: Option<NodeId>,
     /// How many cells there are between those that aren't left out, and whether any are (see [`MOST_CELLS`]).
     cells: usize,
     lines_left_out: bool,

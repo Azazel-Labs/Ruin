@@ -3282,8 +3282,8 @@ differences, not a claim of complete browser compatibility. The
   its annotations side by side, rather than as one line of text.
 - **Multi-column layout:** columns are laid out in horizontal writing modes only: a multi-column box in a
   vertical one is a block of one column. The content is laid out once as one column, then moved into the columns.
-  A broken box paints slices of one background and border. The clip also cuts off outer shadows, and
-  `box-decoration-break: clone` is unsupported. In columns of limited height, a tall empty block or a grid or
+  A broken box paints slices of one background and border, and its shadow goes round each but not where the box is
+  cut. `box-decoration-break: clone` is unsupported. In columns of limited height, a tall empty block or a grid or
   flex box of plain blocks can split across columns. Contiguous grid and flex items stacked in source order can
   break at item boundaries and between lines. In contiguous rows of a grid, a row flexbox or a grid-lanes
   container with row tracks, each row shares its items' break requests when it fits in a column. Spanning or

@@ -67,6 +67,74 @@ fn a_broken_box_paints_and_takes_clicks_only_in_its_fragments() {
 }
 
 #[test]
+fn a_broken_box_is_drawn_again_as_it_gains_and_loses_pieces() {
+    for css in [
+        "background: #fc8",
+        "border: 2px solid",
+        "background: #fc8; box-shadow: 0 0 4px red",
+    ] {
+        let page = format!(
+            "<style>#m {{ width: 400px; font-size: 16px; line-height: 34px; columns: 3; column-gap: 5px; \
+             height: 40px; column-fill: auto }} #b {{ {css} }}</style><div id='m'><div id='b'>ab c<div id='x'>d ef</div></div></div>"
+        );
+        let mut doc = Document::from_html("multicol.html", &page);
+        let (b, x) = (doc.element_by_id("b").unwrap(), doc.element_by_id("x").unwrap());
+        doc.update(viewport());
+        let pieces = |doc: &Document| {
+            let layout = &doc.current().unwrap().layout;
+            layout.continuations(layout.box_index(b).unwrap()).count()
+        };
+        let before = pieces(&doc);
+        for height in ["200px", "90px", "auto"] {
+            step(&mut doc, |d| _ = d.set_style(x, "height", Some(height)).unwrap());
+            assert!(height == "auto" || pieces(&doc) != before, "{css} {height}");
+        }
+    }
+}
+
+/// The shadow goes round the pieces together, and isn't where the box is cut; and what's under each piece is filtered.
+#[test]
+fn a_broken_box_has_its_shadow_and_its_backdrop() {
+    let draw = |css: &str| {
+        let page = format!(
+            "<style>#p {{ height: 90px; background: #0f0 }} #m {{ position: absolute; left: 20px; top: 10px; width: 220px; \
+             height: 50px; columns: 2; column-gap: 20px; column-fill: auto }} #b {{ height: 80px; {css} }}</style>\
+             <div id='p'><div id='m'><div id='b'></div></div></div>"
+        );
+        let mut doc = Document::from_html("multicol.html", &page);
+        doc.update(viewport());
+        let frame = doc.current().unwrap().clone();
+        doc.render(&frame, 1.0)
+    };
+    let (red, green, white) = ([255, 0, 0, 255], [0, 255, 0, 255], [255; 4]);
+    let image = draw("background: #fff; box-shadow: 0 0 0 4px #f00");
+    for (x, y, want) in [
+        // Over the first piece, beside both, under the last, and at neither cut.
+        (60, 7, red),
+        (17, 40, red),
+        (122, 40, red),
+        (138, 30, red),
+        (242, 30, red),
+        (180, 42, red),
+        (60, 62, green),
+        (180, 7, green),
+        (60, 40, white),
+        (180, 30, white),
+    ] {
+        assert_eq!(image.pixel(x, y), want, "{x}, {y}");
+    }
+    let image = draw("backdrop-filter: invert(1)");
+    for (x, y, want) in [
+        (60, 40, [255, 0, 255, 255]),
+        (180, 30, [255, 0, 255, 255]),
+        (130, 30, green),
+        (180, 60, green),
+    ] {
+        assert_eq!(image.pixel(x, y), want, "backdrop at {x}, {y}");
+    }
+}
+
+#[test]
 fn text_in_the_second_column_is_hit_where_it_is_drawn() {
     let page = PAGE.replace(
         r#"a<br>b<br>c<br><span id="s">d</span><h2 id="h">Head</h2><p id="p">e<br>f<br>g</p>"#,

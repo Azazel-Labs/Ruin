@@ -580,7 +580,8 @@ impl<'a> Builder<'a> {
     }
 
     /// A broken box has one background positioning area and one border. Slice that
-    /// decoration into columns so a gradient continues and only the ends have caps.
+    /// decoration into columns so a gradient continues and only the ends have caps. What it draws outside its border box,
+    /// its shadows, is cut off where the box is cut and nowhere else.
     fn column_decor(&mut self, b: &BoxLayout, style: &ComputedStyle, rest: impl Iterator<Item = Rect> + Clone) {
         let ctx = self.ctx(style);
         let first = Rect::new(0.0, 0.0, b.rect.w, b.rect.h);
@@ -588,8 +589,12 @@ impl<'a> Builder<'a> {
         // A square-cornered solid fill takes one command per piece, with no clip.
         let corners = radii(style, Rect::new(0.0, 0.0, first.w, height), &ctx);
         let solid = b.border == [0.0; 4] && corners == [0.0; 4] && plain::plain_box(style) && !self.has_tracks(b.node);
+        let moving = self.track(b.node, Animatable::BoxShadow);
+        let out = moving.map_or(0.0, |k| shadow::reach(&self.media.tracks[k]));
+        let out = self.ink_outset(b.node, style).max(out);
+        let last = rest.clone().count();
         let mut consumed = 0.0;
-        for part in std::iter::once(first).chain(rest) {
+        for (k, part) in std::iter::once(first).chain(rest).enumerate() {
             let clip = Rect::new(b.rect.x + part.x, b.rect.y + part.y, part.w, part.h);
             if solid {
                 if let Some(color) = self.bg_fill(b.node, style) {
@@ -603,11 +608,27 @@ impl<'a> Builder<'a> {
             }
             let rect = Rect::new(clip.x, clip.y - consumed, clip.w, height);
             let shape = RRect::new(rect, corners);
+            if let Some(backdrop) = self.box_backdrop(b.node, style, clip) {
+                self.cmds.push(Cmd::PushClip(RRect::new(clip, [0.0; 4])));
+                self.backdrop_in(style, shape, backdrop);
+                self.cmds.push(Cmd::PopClip);
+            }
+            let (top, bottom) = (if k == 0 { out } else { 0.0 }, if k == last { out } else { 0.0 });
+            let clip = Rect::new(clip.x - out, clip.y - top, clip.w + 2.0 * out, clip.h + top + bottom);
             self.cmds.push(Cmd::PushClip(RRect::new(clip, [0.0; 4])));
             self.decorate_shaped(b.node, style, &ctx, shape, b.border, &BgEdges::of(b));
             self.cmds.push(Cmd::PopClip);
             consumed += part.h;
         }
+    }
+
+    /// What's under a border box `shape`, filtered (`backdrop`) and cut to its shape, under all it draws.
+    fn backdrop_in(&mut self, style: &ComputedStyle, shape: RRect, backdrop: Cmd) {
+        let clip = match Shaped::of(style, shape) {
+            Some(shaped) => shaped.clip(shape.rect),
+            None => Cmd::PushClip(shape),
+        };
+        self.cmds.extend([clip, backdrop, Cmd::PopClip]);
     }
 
     /// A box's shadows, background and border, if it's visible, and a canvas's host slot. Returns whether its
@@ -647,12 +668,7 @@ impl<'a> Builder<'a> {
             let ctx = self.ctx(style);
             let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
             if let Some(backdrop) = self.box_backdrop(b.node, style, b.rect) {
-                // What's under the border box, filtered, cut to its shape, under all it draws.
-                let clip = match Shaped::of(style, shape) {
-                    Some(shaped) => shaped.clip(shape.rect),
-                    None => Cmd::PushClip(shape),
-                };
-                self.cmds.extend([clip, backdrop, Cmd::PopClip]);
+                self.backdrop_in(style, shape, backdrop);
             }
             let (end, shaped) = self.decorate_shaped(b.node, style, &ctx, shape, b.border, &BgEdges::of(b));
             radius_end = end;
@@ -845,11 +861,13 @@ impl<'a> Builder<'a> {
                 if !clips && self.draws_by_kind(b.node) {
                     return None;
                 }
-                grow(
-                    b.rect,
-                    self.ink_outset(b.node, style).max(self.effect_reach(b.node, style)),
-                    &mut out,
-                );
+                let by = self.ink_outset(b.node, style).max(self.effect_reach(b.node, style));
+                grow(b.rect, by, &mut out);
+                if self.layout.has_continuations() {
+                    for r in self.layout.continuations(i) {
+                        grow(Rect::new(b.rect.x + r.x, b.rect.y + r.y, r.w, r.h), by, &mut out);
+                    }
+                }
                 // What's clipped in the box doesn't clip these.
                 if !clips {
                     for line in self.rule_lines(b.node, style) {

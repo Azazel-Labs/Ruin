@@ -186,7 +186,7 @@ impl PaintIndex {
         if !old.same_marks(i, new, j) {
             return true;
         }
-        if !old.same_table_mark(i, new, j) || !old.same_gaps(i, new, j) {
+        if !old.same_table_mark(i, new, j) || !old.same_gaps(i, new, j) || !old.same_pieces(i, new, j) {
             return true;
         }
         let Some(bc) = self.boxes.get(i) else {

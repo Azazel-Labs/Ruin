@@ -7,6 +7,10 @@ use super::*;
 /// down the page in `f32` may be off by.
 const SLACK: f32 = 0.05;
 
+/// The most pieces a page's boxes have in columns after their first: each is drawn by itself, and a box could have as many as
+/// there are columns. Past them, a box is drawn in the columns that there were pieces for, and the page's author is told.
+pub(crate) const MOST_PIECES: usize = 1 << 14;
+
 /// The multi-column box whose content is being read out (`root`): its plan, among [`Boxes::plans`], and where
 /// its content box's top is on the page.
 #[derive(Clone, Copy, Debug)]
@@ -48,6 +52,14 @@ impl LayoutResult {
         !self.continuations.is_empty()
     }
 
+    /// Whether box `i` is in as many pieces as box `j` in `new`, each in the same place from its first.
+    #[doc(hidden)]
+    #[inline]
+    pub fn same_pieces(&self, i: usize, new: &LayoutResult, j: usize) -> bool {
+        (self.continuations.is_empty() && new.continuations.is_empty())
+            || self.continuations(i).eq(new.continuations(j))
+    }
+
     /// The remaining pieces of a border box, relative to its first fragment.
     #[doc(hidden)]
     pub fn continuations(&self, i: usize) -> impl Iterator<Item = Rect> + Clone + '_ {
@@ -58,11 +70,32 @@ impl LayoutResult {
             .map(|&(_, rect)| rect)
     }
 
-    fn continue_box(&mut self, columns: &[Col], first: &Col, y: f32, bottom: f32, width: f32, expand: bool) {
+    /// The first box that isn't in all the columns it reaches, as the page has too many pieces (see [`MOST_PIECES`]).
+    #[doc(hidden)]
+    pub fn cut_short(&self) -> Option<NodeId> {
+        self.cut_short
+    }
+
+    /// Adds the pieces of box `node`, the next one read out, in the `columns` after its first.
+    #[allow(clippy::too_many_arguments)]
+    fn continue_box(
+        &mut self,
+        node: NodeId,
+        columns: &[Col],
+        first: &Col,
+        y: f32,
+        bottom: f32,
+        width: f32,
+        expand: bool,
+    ) {
         let index = self.boxes.len() as u32;
         let at = columns.partition_point(|c| c.start <= first.start);
         for c in &columns[at..] {
             if c.start + SLACK >= bottom {
+                break;
+            }
+            if self.continuations.len() >= MOST_PIECES {
+                self.cut_short.get_or_insert(node);
                 break;
             }
             let h = c.fragment_end(bottom, expand) - c.start;
@@ -114,7 +147,7 @@ impl Walk<'_> {
                 );
             }
             if let Some(i) = c.anchor {
-                return self.place_parallel(rect, c, plan.columns[i], height, pitch);
+                return self.place_parallel(child, rect, c, plan.columns[i], height, pitch);
             }
         }
         let col = plan.column_at(rect.y - c.y + SLACK);
@@ -143,9 +176,9 @@ impl Walk<'_> {
             };
             let expand = boxes.style(child).size.height.is_auto() && (container(child) || container(node));
             let bottom = rect.bottom() - c.y;
-            if matches!(boxes.kind(child), Kind::Element(_) | Kind::TextBox(..)) {
+            if let Kind::Element(dom) | Kind::TextBox(dom, _) = boxes.kind(child) {
                 self.out
-                    .continue_box(&plan.columns, col, moved.y - c.y, bottom, rect.w, expand);
+                    .continue_box(dom, &plan.columns, col, moved.y - c.y, bottom, rect.w, expand);
             }
             Placed {
                 rect: Rect::new(
@@ -189,7 +222,15 @@ impl Walk<'_> {
     }
 
     /// Break plain boxes at the column edges without contributing breaks to their in-flow siblings.
-    fn place_parallel(&mut self, rect: Rect, c: Cols, first: Col, height: f32, pitch: f32) -> Placed {
+    fn place_parallel(
+        &mut self,
+        child: crate::flow::NodeId,
+        rect: Rect,
+        c: Cols,
+        first: Col,
+        height: f32,
+        pitch: f32,
+    ) -> Placed {
         let y = rect.y - c.y - first.start;
         // A negative inset can reach earlier columns, but never a column before the first one.
         let earliest = -(c.anchor.unwrap_or(0) as f32);
@@ -203,7 +244,13 @@ impl Walk<'_> {
         );
         let left = height - (y - start);
         let cuts = ((rect.h - left - SLACK) / height).ceil() as u32;
-        if cuts > boxes::MOST_COLUMNS {
+        let room = MOST_PIECES.saturating_sub(self.out.continuations.len());
+        if cuts as usize > room
+            && let Kind::Element(dom) | Kind::TextBox(dom, _) = self.boxes.kind(child)
+        {
+            self.out.cut_short.get_or_insert(dom);
+        }
+        if cuts > boxes::MOST_COLUMNS || cuts as usize > room {
             return Placed {
                 rect: moved,
                 origin: (moved.x, moved.y),

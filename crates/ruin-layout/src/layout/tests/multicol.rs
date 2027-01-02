@@ -68,6 +68,29 @@ fn tall_items_continue_through_columns_in_both_directions() {
     }
 }
 
+/// However many boxes there are in however many columns, a page's are in so many pieces and no more.
+#[test]
+fn a_page_has_so_many_pieces_of_boxes() {
+    let boxes = "<i></i>".repeat(100);
+    for css in [
+        "#g { display: grid } i { grid-area: 1/1 }",
+        "#g { position: relative } i { position: absolute; top: 0; width: 1px }",
+    ] {
+        let p = multicol(
+            &format!("<div id='m'><div id='g'>{boxes}</div></div>"),
+            &format!(
+                "#m {{ width: 900px; height: 1px; columns: 900; column-gap: 0; column-fill: auto }} {css} i {{ height: 900px }}"
+            ),
+        );
+        let pieces: usize = (0..p.result.boxes.len())
+            .map(|i| p.result.continuations(i).count())
+            .sum();
+        let most = columns::MOST_PIECES;
+        assert!(pieces <= most && pieces + 900 > most, "{css}: {pieces}");
+        assert!(p.result.cut_short().is_some(), "{css}");
+    }
+}
+
 #[test]
 fn columns_keep_images_scroll_areas_and_size_contained_boxes_whole() {
     for child in [

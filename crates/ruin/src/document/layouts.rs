@@ -154,7 +154,8 @@ impl Document {
         }
     }
 
-    /// The elements whose gaps `layout` has no lines in, as the page would have too many, as warnings.
+    /// The elements whose gaps `layout` has no lines in, as the page would have too many, and the first that isn't in every
+    /// column for the same reason, as warnings.
     pub(crate) fn line_diagnostics(&self, layout: &LayoutResult, out: &mut Vec<Diagnostic>) {
         for (n, cells) in layout.without_lines() {
             let node = self.tree.node(n);
@@ -167,6 +168,17 @@ impl Document {
             out.push(
                 Diagnostic::warning("too-many-lines", node.source.unwrap_or(self.page), node.span, message)
                     .with_help("cells with nothing in them count too: give it fewer rows or columns"),
+            );
+        }
+        if let Some(n) = layout.cut_short() {
+            let node = self.tree.node(n);
+            let message = format!(
+                "`{}` isn't drawn in every column it reaches: the page's boxes are in too many pieces",
+                self.selector(n)
+            );
+            out.push(
+                Diagnostic::warning("too-many-pieces", node.source.unwrap_or(self.page), node.span, message)
+                    .with_help("give the columns more height, or the boxes in them less"),
             );
         }
     }

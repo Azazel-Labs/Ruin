@@ -71,6 +71,11 @@ impl AnimatedShadow {
     }
 }
 
+/// How far outside its box the moving shadows of `track` may draw.
+pub(crate) fn reach(track: &Track) -> f32 {
+    shadow::reach(track)
+}
+
 pub(crate) fn animated_shadows(cmds: &mut Vec<Cmd>, track: &Track, base: RRect, clip_out: RRect, inset: bool) {
     let count = shadow::lists(track).map(<[_]>::len).max().unwrap_or(0);
     let reach = if inset { 0.0 } else { shadow::reach(track) };
