@@ -14,6 +14,7 @@ use super::hooks::{Hooks, Provided, Scope};
 use super::markup::Site;
 use super::node::{Call, Child, Node, shown};
 use super::program::{PATIENCE, Program};
+use super::report::Problems;
 use super::value::{text_of, type_name, value};
 
 /// How many components may be in each other. More is most likely one that shows itself without an end.
@@ -78,20 +79,20 @@ pub(super) struct Built {
     pub page: Vec<Shown>,
     /// Those that ran, each after the ones in it.
     ran: Vec<(u32, Instance)>,
-    pub warnings: Vec<String>,
+    pub warnings: Problems,
 }
 
 struct Build<'a> {
     tree: &'a mut Tree,
     program: &'a Program,
     ran: Vec<(u32, Instance)>,
-    warnings: Vec<String>,
+    warnings: Problems,
     depth: usize,
 }
 
 impl Tree {
     /// Runs the app with `props`. Until [`Tree::accept`], everything is as it was.
-    pub fn build(&mut self, program: &Program, props: &[(String, Value)]) -> Result<Built, String> {
+    pub fn build(&mut self, program: &Program, props: &[(String, Value)]) -> Result<Built, Problems> {
         self.build += 1;
         let mut given = Object::new();
         for (name, v) in props {
@@ -108,7 +109,7 @@ impl Tree {
             tree: self,
             program,
             ran: vec![],
-            warnings: vec![],
+            warnings: Problems::default(),
             depth: 0,
         };
         let mut page = vec![];
@@ -146,7 +147,7 @@ impl Tree {
     }
 
     /// Runs the effects of component `id`, and gives what went wrong in one.
-    pub fn run_effects(&mut self, program: &Program, id: u32) -> Result<(), String> {
+    pub fn run_effects(&mut self, program: &Program, id: u32) -> Result<(), Problems> {
         let Some(instance) = self.instances.get_mut(&id) else {
             return Ok(());
         };
@@ -170,7 +171,7 @@ impl Tree {
     }
 
     /// Ends every component, as the page goes away.
-    pub fn end(&mut self, program: &Program) -> Result<(), String> {
+    pub fn end(&mut self, program: &Program) -> Result<(), Problems> {
         let mut result = Ok(());
         let mut all: Vec<_> = std::mem::take(&mut self.instances).into_iter().collect();
         all.sort_by_key(|(id, _)| *id);
@@ -210,7 +211,7 @@ impl Build<'_> {
         index: usize,
         context: Option<&Rc<Provided>>,
         out: &mut Vec<Shown>,
-    ) -> Result<(), String> {
+    ) -> Result<(), Problems> {
         match child {
             Child::Nothing => {}
             Child::Text(text) => match out.last_mut() {
@@ -246,7 +247,7 @@ impl Build<'_> {
         parent: u32,
         context: Option<&Rc<Provided>>,
         out: &mut Vec<Shown>,
-    ) -> Result<(), String> {
+    ) -> Result<(), Problems> {
         for (index, child) in children.iter().enumerate() {
             self.expand(child, parent, index, context, out)?;
         }
@@ -260,7 +261,7 @@ impl Build<'_> {
         index: usize,
         context: Option<&Rc<Provided>>,
         out: &mut Vec<Shown>,
-    ) -> Result<(), String> {
+    ) -> Result<(), Problems> {
         let site = &call.site;
         let Some(function) = &call.function else {
             let id = self.id(parent, index, call.key.as_ref(), Sort::BuiltIn(site.tag.clone()), site);
@@ -297,7 +298,7 @@ impl Build<'_> {
         let (scope, result) = scope.during(|| self.tree.takes.call(function, Some(&call.props)));
         let made = match (result, &scope.blame) {
             (Ok(made), _) => made,
-            (Err(_), Some(blame)) => return Err(self.program.at("component", site, blame.clone())),
+            (Err(_), Some((code, blame))) => return Err(self.program.at(code, site, blame.clone())),
             (Err(e), None) => return Err(self.program.explain(&e, site)),
         };
         let inside = match returned(&made) {
@@ -326,7 +327,7 @@ impl Build<'_> {
             }
             let message = format!("two of these have the key `{key}`, so what they remember can't be told apart");
             let warning = self.program.at("same-key", site, message);
-            self.warnings.push(warning.replacen("error[", "warning[", 1));
+            self.warnings.append(&warning.into_warnings());
         }
         self.place(parent, Step::Index(index as u32), kind).0
     }
@@ -405,7 +406,7 @@ impl Takes {
     }
 
     /// Calls a handler or an effect, of `site`. One that returns an `Err` didn't go well.
-    pub fn run(&self, program: &Program, site: &Site, f: &Value, given: Option<&Value>) -> Result<Value, String> {
+    pub fn run(&self, program: &Program, site: &Site, f: &Value, given: Option<&Value>) -> Result<Value, Problems> {
         let result = self.call(f, given).map_err(|e| program.explain(&e, site))?;
         returned(&result).map_err(|why| {
             let what = if given.is_some() { "a handler" } else { "an effect" };

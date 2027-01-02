@@ -5,10 +5,11 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, OnceLock};
 
+use ruin::dom::diag;
 use ruin::epaper::{Inks, Sheet};
 use ruin::{
-    ColorScheme, Document, MediaPreferences, MediaResolution, MediaScreen, PadKind, Platform, Severity, UpdateRate,
-    User, Viewport,
+    ColorScheme, Diagnostic, Document, MediaPreferences, MediaResolution, MediaScreen, PadKind, Platform, Severity,
+    UpdateRate, User, Viewport,
 };
 
 mod canvases;
@@ -45,6 +46,7 @@ mod playground;
 #[cfg(test)]
 mod radar_tests;
 mod record;
+mod rnx;
 mod sample_files;
 mod samples;
 #[cfg(test)]
@@ -106,6 +108,8 @@ struct Args {
     encoder: record::Encoder,
     capture: capture::CaptureArgs,
     look: Look,
+    /// What a page in `.rnx` files is given.
+    rnx: rnx::Given,
 }
 
 /// Another system's look, to see on this one: `--platform`, `--color-scheme`, `--paper` and `--pad`.
@@ -240,6 +244,7 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             ..Default::default()
         },
         look: Look::default(),
+        rnx: rnx::Given::default(),
     };
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -257,6 +262,8 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
                     .filter(|s: &f32| *s > 0.0 && *s <= 8.0)
                     .ok_or_else(|| format!("bad --scale `{v}`: expected a number from 0 to 8"))?;
             }
+            "--prop" => args.rnx.prop(&it.next().ok_or("--prop needs name=value")?)?,
+            "--in" => args.rnx.page = Some(it.next().ok_or("--in needs a page")?.into()),
             "--time" => {
                 let v = it.next().ok_or("--time needs a number of seconds")?;
                 args.time = v
@@ -482,7 +489,13 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match run(args) {
+    let has_rnx = args.command != "view" && args.page.as_deref().is_some_and(rnx::is_one);
+    let ran = if has_rnx {
+        rnx::with_room(|| run(args))
+    } else {
+        run(args)
+    };
+    match ran {
         Ok(code) => code,
         Err(e) => {
             eprintln!("ruin: {e}");
@@ -597,7 +610,13 @@ fn view(args: Args) -> Result<ExitCode, String> {
         .page
         .clone()
         .ok_or_else(|| help::mistake("view", "view needs a page"))?;
+    let given = args.rnx.clone();
     let mut options = view_options(args, &page)?;
+    if rnx::is_one(&page) {
+        std::fs::metadata(&page).map_err(|e| format!("can't read {}: {e}", page.display()))?;
+        ruin::rnx::App::run(move || given.app(&page).overlay(true), options)?;
+        return Ok(ExitCode::SUCCESS);
+    }
     let name = page.to_string_lossy().into_owned();
     // A sample built from Rust, unless there's a file by that name, or one of Ruin's own examples a small
     // app drives (which isn't reloaded when its file changes).
@@ -679,6 +698,7 @@ fn record(args: &Args) -> Result<ExitCode, String> {
         gpu: args.gpu,
         encoder: args.encoder,
         look: args.look,
+        rnx: args.rnx.clone(),
     })?;
     Ok(ExitCode::SUCCESS)
 }
@@ -692,7 +712,12 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
     let name = page.to_string_lossy().into_owned();
     let built = samples::SAMPLES.iter().any(|(n, html)| *n == name && html.is_empty()) && !page.exists();
     let mut browser = None;
-    let mut own = if args.browser {
+    let mut rnx = None;
+    let mut own = if rnx::is_one(&page) {
+        let (doc, page) = args.rnx.open(&page)?;
+        rnx = Some(page);
+        Some(doc)
+    } else if args.browser {
         use ruin::components::browser::{Browser, url};
         let address = if url::scheme(&name).is_some_and(|s| s == "http" || s == "https") {
             name.clone()
@@ -733,13 +758,14 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
             doc.update(args.viewport);
         }
     }
+    let own = rnx.map(|mut page| page.mistakes(doc, args.viewport));
     // Loaded at 0 s, when its animations start, and drawn `--time` seconds on.
     if args.time > 0.0 {
         doc.update(args.viewport);
         doc.set_time(args.time);
     }
     let frame = doc.frame(args.viewport);
-    let mut diagnostics = doc.diagnostics();
+    let mut diagnostics = if own.is_some() { vec![] } else { doc.diagnostics() };
     diagnostics.extend(frame.diagnostics.iter().cloned());
     if args.command == "check" {
         diagnostics.extend(doc.lints());
@@ -754,13 +780,20 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
         doc.update(args.viewport);
         diagnostics.extend(doc.small_text_lints(ruin::DECK_TEXT_HEIGHT / args.scale));
     }
+    // In one list with those of its files, where the page has any.
+    let (mut all, mut sources) = own.unwrap_or_default();
+    for d in diagnostics {
+        let source = sources.push(doc.sources().get(d.source).clone());
+        all.push(Diagnostic { source, ..d });
+    }
+    let diagnostics = all;
     let errors = diagnostics.iter().filter(|d| d.severity == Severity::Error).count();
     match args.command.as_str() {
         "check" => {
             if args.json {
-                println!("{}", doc.render_diagnostics_json(&diagnostics));
+                println!("{}", diag::render_json(&diagnostics, &sources));
             } else {
-                print!("{}", doc.render_diagnostics(&diagnostics));
+                print!("{}", diag::render_text(&diagnostics, &sources));
                 let warnings = diagnostics.len() - errors;
                 println!(
                     "{}: {errors} error{}, {warnings} warning{}",
@@ -784,7 +817,7 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         _ => {
-            eprint!("{}", doc.render_diagnostics(&diagnostics));
+            eprint!("{}", diag::render_text(&diagnostics, &sources));
             let out = args.out.clone().unwrap_or_else(|| page.with_extension("png"));
             if out.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("svg")) {
                 if args.gpu || args.overdraw || args.look.paper.is_some() {

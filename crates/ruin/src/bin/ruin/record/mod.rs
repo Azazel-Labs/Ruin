@@ -63,6 +63,8 @@ pub struct Options {
     pub encoder: Encoder,
     /// The system and color scheme the page is drawn for.
     pub look: crate::Look,
+    /// What a page in `.rnx` files is given.
+    pub rnx: crate::rnx::Given,
 }
 
 /// What writes an animated WebP.
@@ -762,8 +764,13 @@ pub fn run(o: &Options) -> Result<(), String> {
     }
     let name = o.page.to_string_lossy().into_owned();
     let built = samples::SAMPLES.iter().any(|(n, html)| *n == name && html.is_empty()) && !o.page.exists();
+    let mut app: Option<Box<dyn samples::App>> = None;
     let mut doc = if built {
         samples::document(&name, "")
+    } else if crate::rnx::is_one(&o.page) {
+        let (doc, page) = o.rnx.open(&o.page)?;
+        app = Some(Box::new(page));
+        doc
     } else {
         Document::open(&o.page).map_err(|e| format!("can't read {}: {e}", o.page.display()))?
     };
@@ -780,7 +787,9 @@ pub fn run(o: &Options) -> Result<(), String> {
             doc.set_keyboard_layout(*user, layout);
         }
     }
-    let mut app = samples::app_name(&o.page, PageFrom::when(built)).and_then(|n| samples::app(&n, &mut doc));
+    if app.is_none() {
+        app = samples::app_name(&o.page, PageFrom::when(built)).and_then(|n| samples::app(&n, &mut doc));
+    }
     let canvases = app.as_mut().and_then(|app| app.canvases(&mut doc));
     let full = (o.viewport.width, o.viewport.height);
     for step in scripts.iter().flat_map(|(_, steps)| steps) {

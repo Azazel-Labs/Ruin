@@ -196,3 +196,19 @@ fn what_is_in_an_option_can_have_its_name() {
     );
     assert_eq!(p.text("is"), "Tern is home");
 }
+
+/// Windows gives a program's main thread 1 MB of stack, where an app may well open its page, and unoptimized code takes the most
+/// of it. More than that and the test ends with an overflowed stack.
+#[test]
+fn a_deep_page_fits_on_the_main_thread_of_windows() {
+    let opens = || {
+        let app = app("
+            fn Deep({ n }) { if n == 0 { <b>end</b> } else { <div><Deep n={n - 1}/></div> } }
+            pub fn App() { <Deep n={80}/> }");
+        let (doc, ui) = app.open().unwrap();
+        assert_eq!(ui.problems(), "");
+        assert_eq!(doc.text_content(ui.root()), "end");
+    };
+    let thread = std::thread::Builder::new().stack_size(1 << 20).spawn(opens);
+    thread.unwrap().join().unwrap();
+}

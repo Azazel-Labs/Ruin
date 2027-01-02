@@ -3,13 +3,14 @@
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use ruin::bind::{ComponentLibrary, Data};
 use ruin::reconcile::{Element, Reconciler};
-use ruin::{Document, EditError, NodeId};
+use ruin::{Document, EditError, NodeId, Severity};
 
 use super::hooks::Ref;
-use super::markup::Kind;
+use super::markup::{Kind, Site};
 use super::node::{Node, is_input};
 use super::tree::Shown;
 
@@ -20,9 +21,16 @@ pub(super) struct Told {
     pub nodes: HashMap<NodeId, Rc<Node>>,
     pub autofocused: HashSet<NodeId>,
     pub refs: Vec<(Ref, NodeId)>,
-    pub errors: String,
-    pub warnings: String,
+    /// What's wrong with HTML components, and with which.
+    pub wrong: Vec<Wrong>,
     warned: HashSet<(Rc<str>, u32, u32, String)>,
+}
+
+pub(super) struct Wrong {
+    pub site: Arc<Site>,
+    pub severity: Severity,
+    pub code: &'static str,
+    pub message: String,
 }
 
 impl Told {
@@ -110,20 +118,27 @@ impl Told {
         });
         if let Err(errors) = result {
             for error in errors {
-                self.errors.push_str(&format!("error[component]: {error}\n"));
+                self.wrong(site, error.to_string());
             }
             return;
         }
         // Rows from the same call site can each lack different fields.
-        let place = format!("{}:{}:{}", site.file, site.line, site.column);
         let mut warn = |kind: &str, name: &str, help: String| {
             let at = (Rc::from(&*site.file), site.line, site.column, name.to_owned());
             if self.warned.insert(at) {
-                self.warnings.push_str(&format!(
-                    "{place}: warning[missing-component-{kind}]: missing required {kind} `{name}` on `<{}>`. {help} or \
-                     add a default with `??`.\n",
+                let message = format!(
+                    "missing required {kind} `{name}` on `<{}>`. {help} or add a default with `??`.",
                     site.tag
-                ));
+                );
+                self.wrong.push(Wrong {
+                    site: site.clone(),
+                    severity: Severity::Warning,
+                    code: match kind {
+                        "input" => "missing-component-input",
+                        _ => "missing-component-field",
+                    },
+                    message,
+                });
             }
         };
         for name in library.missing_inputs(host) {
@@ -134,12 +149,19 @@ impl Told {
         }
         for name in site.given.iter().filter_map(|(n, _)| n.strip_prefix("bind:")) {
             if !library.editable(host, name) {
-                self.errors.push_str(&format!(
-                    "{place}: error[component]: `bind:{name}` needs an editable control in `<{}>`\n",
-                    site.tag
-                ));
+                let message = format!("`bind:{name}` needs an editable control in `<{}>`", site.tag);
+                self.wrong(site, message);
             }
         }
+    }
+
+    fn wrong(&mut self, site: &Arc<Site>, message: String) {
+        self.wrong.push(Wrong {
+            site: site.clone(),
+            severity: Severity::Error,
+            code: "component",
+            message,
+        });
     }
 }
 
