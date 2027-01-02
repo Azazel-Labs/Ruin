@@ -404,6 +404,7 @@ dependencies = [
  "ruin-css",
  "smallvec",
  "unicode-bidi",
+ "warpforge",
 ]
 
 [[package]]
@@ -415,6 +416,7 @@ dependencies = [
  "ruin-css",
  "ruin-layout",
  "smallvec",
+ "warpforge",
 ]
 
 [[package]]
@@ -587,6 +589,12 @@ name = "unwind_safe"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0976c77def3f1f75c4ef892a292c31c0bbe9e3d0702c63044d7c76db298171a3"
+
+[[package]]
+name = "warpforge"
+version = "0.61.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af42538fa23858fb521e7601df8b6bedaff5a744ee962027cfa4a1053f4f767a"
 
 [[package]]
 name = "with_builtin_macros"

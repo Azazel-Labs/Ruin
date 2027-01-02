@@ -1,0 +1,1 @@
+Pages are drawn about a quarter faster without a GPU, on processors with AVX2, which most PCs have, and look exactly the same. Blurs, shadows, gradients, pictures and turned boxes all gain, and nothing has to be turned on.

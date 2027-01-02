@@ -735,6 +735,7 @@ dependencies = [
  "ruin-css",
  "smallvec",
  "unicode-bidi",
+ "warpforge",
 ]
 
 [[package]]
@@ -746,6 +747,7 @@ dependencies = [
  "ruin-css",
  "ruin-layout",
  "smallvec",
+ "warpforge",
 ]
 
 [[package]]
@@ -975,6 +977,12 @@ name = "voladdress"
 version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "75f4a9a7c7e717541992e2405d44d12fb019db4117ec9fcca84b784060b27084"
+
+[[package]]
+name = "warpforge"
+version = "0.61.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af42538fa23858fb521e7601df8b6bedaff5a744ee962027cfa4a1053f4f767a"
 
 [[package]]
 name = "weezl"

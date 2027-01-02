@@ -1,6 +1,7 @@
 //! What the CPU renderer draws a row at a time ([`cpu`]'s `rows`) is what it draws pixel by pixel, to the last bit.
 
 use super::*;
+use warpforge::wide::{Level, limit};
 
 struct Rng(u32);
 
@@ -71,19 +72,29 @@ impl Rng {
             "path" => [1.0, 1.0, 0.7, 2.5][self.below(4) as usize],
             _ => 1.0,
         };
+        let turn = match what {
+            "turned" => [0.0, 0.2, -0.45, 0.007][self.below(4) as usize],
+            _ => 0.0,
+        };
         cmds.push(Cmd::PushTransform([
             scale,
-            0.0,
-            0.0,
+            turn,
+            -turn,
             scale,
             self.coord(6.0),
             self.coord(6.0),
         ]));
         for _ in 0..3 {
             let shape = self.shape();
+            // A clip inside, turned with what it clips.
+            let inside = what == "turned" && self.below(3) == 0;
+            if inside {
+                cmds.push(Cmd::PushClip(self.shape()));
+            }
             let cmd = match what {
-                "gradient" => {
-                    let paint = match self.below(3) {
+                "gradient" | "turned" => {
+                    let paint = match self.below(3 + u32::from(what == "turned")) {
+                        3 => Paint::Solid(self.color()),
                         0 => Paint::Radial {
                             center: [self.coord(90.0), self.coord(60.0)],
                             // None at all is a gradient whose places aren't numbers.
@@ -122,6 +133,9 @@ impl Rng {
                 _ => self.image(shape),
             };
             cmds.push(cmd);
+            if inside {
+                cmds.push(Cmd::PopClip);
+            }
         }
         cmds.push(Cmd::PopTransform);
         if faded {
@@ -208,7 +222,10 @@ impl Rng {
 fn rows_are_as_pixels(what: &str, seed: u32) {
     let mut rng = Rng(seed);
     let mut engine = TextEngine::new();
+    // Each level of this processor in turn. Other tests may set another meanwhile: all draw the same.
+    let levels: Vec<Level> = Level::supported().collect();
     for round in 0..400 {
+        limit(levels[round % levels.len()]);
         let list = rng.list(what);
         let [each, rows] = [true, false].map(|per_pixel| {
             let mut renderer = cpu::Renderer::new();
@@ -228,9 +245,58 @@ fn rows_are_as_pixels(what: &str, seed: u32) {
     }
 }
 
+/// What's drawn a layer at a time (mixed, masked, filtered, blurred) comes out the same on any processor: at each level this
+/// one has, as at the least.
+#[test]
+fn layers_draw_the_same_at_every_level() {
+    let css = "body { margin: 0; background: linear-gradient(40deg, #f4f5f7, #26a 60%, #fc3); font: 15px Inter }
+        p { display: inline-block; width: 61px; height: 33px; margin: 2.25px; background: #a3c8 }
+        .g { background: linear-gradient(90deg, #0b5c, #fc3, #a11) } .r { background: #2a6; border-radius: 9px; rotate: 11deg }
+        .f { filter: saturate(1.6) hue-rotate(40deg) } .s { filter: drop-shadow(3px 5px 4px #14203c99) contrast(0.7) }
+        .b { filter: blur(2.5px) } .w { filter: blur(9px) } .k { backdrop-filter: blur(3px) grayscale(1) }
+        .m { mask-image: linear-gradient(90deg, #000, transparent) } .o { opacity: 0.6 }";
+    let mixed: String = [
+        "normal",
+        "multiply",
+        "screen",
+        "overlay",
+        "darken",
+        "lighten",
+        "color-dodge",
+        "color-burn",
+        "hard-light",
+        "soft-light",
+        "difference",
+        "exclusion",
+        "hue",
+        "saturation",
+        "color",
+        "luminosity",
+        "plus-lighter",
+    ]
+    .iter()
+    .map(|mode| format!("<p class='g' style='mix-blend-mode: {mode}'>{mode}</p>"))
+    .collect();
+    let kinds = ["f", "s", "s r", "b", "w", "k", "m", "m r", "o"].map(|k| format!("<p class='r {k}'>Words</p>"));
+    let (list, _, mut engine) = draw_with_engine(&(mixed + &kinds.concat()), css, 330.0, 260.0);
+    let mut drawn = Level::supported().map(|level| {
+        limit(level);
+        (level, cpu::render(&list, &mut engine))
+    });
+    let (_, least) = drawn.next().expect("the least level");
+    for (level, image) in drawn {
+        cpu_spans::assert_same(&least, &image, level.name());
+    }
+}
+
 #[test]
 fn gradients_by_the_row_draw_as_pixels_do() {
     rows_are_as_pixels("gradient", 0x9e37_79b9);
+}
+
+#[test]
+fn turned_shapes_by_the_row_draw_as_pixels_do() {
+    rows_are_as_pixels("turned", 0x510e_527f);
 }
 
 #[test]

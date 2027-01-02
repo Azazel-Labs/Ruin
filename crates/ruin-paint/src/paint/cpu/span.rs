@@ -230,7 +230,8 @@ impl Whole {
 
 /// [`blend`]s `c`, covering `cov`, into each of `row`: what's alike for all of them worked out once, and four of them at a
 /// time, which the compiler does side by side.
-fn blend_all(row: &mut [[f32; 4]], c: [f32; 4], cov: f32) {
+#[inline(always)]
+pub(super) fn blend_all(row: &mut [[f32; 4]], c: [f32; 4], cov: f32) {
     let (c, k) = (c.map(|v| v * cov), 1.0 - c[3] * cov);
     let (row4, rest) = row.as_chunks_mut::<4>();
     for d in row4 {
@@ -324,9 +325,9 @@ impl Raster {
         let row = &mut self.layers.last_mut().expect("layer").px[i..i + b - a];
         if cov == 1.0 && c[3] == 1.0 {
             // What `blend` leaves: `c * 1 + d * 0`.
-            row.fill(c);
+            wide::fill(row, c);
         } else {
-            blend_all(row, c, cov);
+            wide::mix_flat(row, c, cov);
         }
     }
 
@@ -389,36 +390,17 @@ impl Raster {
         let x1 = x0 + cov.len();
         let (a, b) = (whole.0.clamp(x0, x1), whole.1.clamp(x0, x1));
         let (a, b) = if a < b { (a, b) } else { (x1, x1) };
-        for x in (x0..a).chain(b..x1) {
-            let v = cov[x - x0];
-            if v > 0.0 {
-                self.put(x, y, c, v);
+        for (from, to) in [(x0, a), (b, x1)] {
+            if from < to {
+                self.put_clipped(y, from, &cov[from - x0..to - x0], c);
             }
+        }
+        if a == b {
+            return;
         }
         let i = self.at(a, y);
         let row = &mut self.layers.last_mut().expect("layer").px[i..i + b - a];
-        let put = |d: &mut [f32; 4], v: f32| {
-            if v > 0.0 {
-                // `put`'s coverage, the clips' being 1.
-                let v = v * alpha;
-                if v > 0.0 {
-                    blend(d, c, v);
-                }
-            }
-        };
-        // Four pixels at a time, passing over four the mask covers nothing of, as much of a shape's box is.
-        let (row4, row_rest) = row.as_chunks_mut::<4>();
-        let (cov4, cov_rest) = cov[a - x0..b - x0].as_chunks::<4>();
-        for (d, v) in row4.iter_mut().zip(cov4) {
-            if (v[0] > 0.0) | (v[1] > 0.0) | (v[2] > 0.0) | (v[3] > 0.0) {
-                for (d, &v) in d.iter_mut().zip(v) {
-                    put(d, v);
-                }
-            }
-        }
-        for (d, &v) in row_rest.iter_mut().zip(cov_rest) {
-            put(d, v);
-        }
+        wide::mix_mask(row, &cov[a - x0..b - x0], c, alpha);
     }
 }
 

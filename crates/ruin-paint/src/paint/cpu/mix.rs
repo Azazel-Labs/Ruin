@@ -10,6 +10,7 @@ use crate::style::computed::BlendMode;
 /// Both are mixed as 8-bit values, as a GPU's (and a browser's) layers hold them: the dodges, the burns and
 /// saturation divide by small differences, which would turn the rounding between f32 and 8 bits into visibly
 /// different pixels.
+#[inline(always)]
 pub fn mixed(mode: BlendMode, b: [f32; 4], s: [f32; 4]) -> [f32; 4] {
     if mode == BlendMode::Normal || s[3] <= 0.0 {
         return s;
@@ -39,11 +40,13 @@ pub fn mixed(mode: BlendMode, b: [f32; 4], s: [f32; 4]) -> [f32; 4] {
 }
 
 /// `c` rounded to 8 bits a channel.
+#[inline(always)]
 fn eight_bit(c: [f32; 4]) -> [f32; 4] {
     c.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() / 255.0)
 }
 
 /// `B(Cb, Cs)`: backdrop color `cb` and source `cs` (straight, 0 to 1) mixed by `mode`.
+#[inline(always)]
 pub fn blended(mode: BlendMode, cb: [f32; 3], cs: [f32; 3]) -> [f32; 3] {
     let each = |f: fn(f32, f32) -> f32| [f(cb[0], cs[0]), f(cb[1], cs[1]), f(cb[2], cs[2])];
     match mode {
@@ -93,11 +96,13 @@ pub fn blended(mode: BlendMode, cb: [f32; 3], cs: [f32; 3]) -> [f32; 3] {
     }
 }
 
+#[inline(always)]
 fn screen(b: f32, s: f32) -> f32 {
     b + s - b * s
 }
 
 /// `B(Cb, Cs)` for `hard-light`: `overlay` is it with the two swapped.
+#[inline(always)]
 fn hard_light(b: f32, s: f32) -> f32 {
     if s <= 0.5 {
         b * 2.0 * s
@@ -106,15 +111,18 @@ fn hard_light(b: f32, s: f32) -> f32 {
     }
 }
 
+#[inline(always)]
 fn lum(c: [f32; 3]) -> f32 {
     0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
 }
 
+#[inline(always)]
 fn set_lum(c: [f32; 3], l: f32) -> [f32; 3] {
     let d = l - lum(c);
     clip_color(c.map(|v| v + d))
 }
 
+#[inline(always)]
 fn clip_color(c: [f32; 3]) -> [f32; 3] {
     let l = lum(c);
     let n = c[0].min(c[1]).min(c[2]);
@@ -129,12 +137,14 @@ fn clip_color(c: [f32; 3]) -> [f32; 3] {
     c
 }
 
+#[inline(always)]
 fn sat(c: [f32; 3]) -> f32 {
     c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2])
 }
 
 /// `c` with saturation `s`: its largest channel `s`, its smallest 0 and its middle in proportion (all 0 when
 /// they're equal).
+#[inline(always)]
 fn set_sat(c: [f32; 3], s: f32) -> [f32; 3] {
     let (n, x) = (c[0].min(c[1]).min(c[2]), c[0].max(c[1]).max(c[2]));
     if x <= n {

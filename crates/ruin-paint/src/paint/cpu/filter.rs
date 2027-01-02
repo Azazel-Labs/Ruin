@@ -164,6 +164,19 @@ impl Raster {
         for y in area.y0..area.y1 {
             // Where the clips cover the row whole, their coverage is 1 and isn't worked out.
             let (a, b) = self.inside(y, area);
+            if let Some(m) = &m
+                && a <= area.x0
+                && area.x1 <= b
+                && space != Blend::Linear
+                && !self.per_pixel
+            {
+                let row = y * w + area.x0..y * w + area.x1;
+                if alpha > 0.0 {
+                    let px = &px[row.clone()];
+                    wide::mix_filtered(&mut self.layers.last_mut().expect("base layer").px[row], px, m, alpha);
+                }
+                continue;
+            }
             for x in area.x0..area.x1 {
                 let c = px[y * w + x];
                 let c = m.map_or(c, |m| space.in_srgb(c, |c| apply_matrix(&m, c)));
@@ -249,7 +262,27 @@ impl Raster {
                     area = shows(grown(area, dx.abs().max(dy.abs()) + reach), i + 1);
                     let b = blur_area;
                     let (mut out, rest) = self.new_layer();
+                    let by_row = !self.per_pixel && space != Blend::Linear && dx.abs().max(dy.abs()) < 1_048_576.0;
                     for y in area.y0..area.y1 {
+                        if by_row {
+                            // The blurred row over it, and where in the area it starts.
+                            let sy = y as i64 - dy as i64;
+                            let (a, b1) = (
+                                (b.x0 as i64 + dx as i64).max(area.x0 as i64),
+                                (b.x1 as i64 + dx as i64).min(area.x1 as i64),
+                            );
+                            let from: &[[f32; 4]] = match sy >= b.y0 as i64 && sy < b.y1 as i64 && a < b1 {
+                                true => {
+                                    let row = sy as usize * w;
+                                    &source.0[row + (a - dx as i64) as usize..row + (b1 - dx as i64) as usize]
+                                }
+                                false => &[],
+                            };
+                            let at = if from.is_empty() { 0 } else { a as usize - area.x0 };
+                            let row = y * w + area.x0..y * w + area.x1;
+                            wide::cast_row(&mut out[row.clone()], &cur[row], from, at, (&shadow, m.as_ref(), only));
+                            continue;
+                        }
                         let sy = y as f32 - dy;
                         for x in area.x0..area.x1 {
                             let sx = x as f32 - dx;
