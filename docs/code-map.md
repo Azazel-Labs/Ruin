@@ -29,7 +29,7 @@ CPU, and embeds it.
 
 - **`ruin`** is the crate people add. `document` is the page and all it does with input, focus, scrolling, text fields and
   the rest: about a hundred files side by side, so search their first lines. `render` is the draw data and `gpu` is wgpu's. The
-  ways to write UI are `im`, `widgets`, `components`, `bind` and `rnx`. `window`, `terminal`, `surface` and `cast` are places to
+  ways to write UI are `im`, `widgets`, `components` and `bind`. `window`, `terminal`, `surface` and `cast` are places to
   show a page. `reflector` is the inspector, `remote` is the inspector from another machine, and `src/bin/ruin` is the
   command.
 - **`ruin/src/history.rs`** keeps an application’s undo and redo steps. Each step holds one edit or a committed group.
@@ -56,10 +56,6 @@ CPU, and embeds it.
   end has. `markup` turns the markup in a file into calls that Rune compiles, and keeps a `Site` for each tag: what it is and
   where. `node.rs` is what those calls make, `tree.rs` runs the components and keeps each one's hooks, and `tell.rs` tells
   the reconciler what came out. `ui.rs` is the frame that ties them together. `src/bin/ruin/rnx.rs` opens one for the command.
-  `format/` is `ruin fmt`: it reads a file into a `Doc`, what its lines are made of before it's known where they end, and
-  prints that. `editor/` is what an editor asks about these files, as `editor::Editor`: `scan.rs` reads one that's cut off
-  where someone is typing, `outline.rs` has what each file declares, `meaning.rs` what a name is, and `infer.rs` what a value
-  could be. `src/bin/ruin/lsp.rs` is that as a language server, and `plugins/vscode` the extension that starts it.
 - `ruin-css/src/dom/markup/components.rs` finds component links and checks the linked files.
   `ruin/src/document/component_files.rs` loads the definitions beside their links before binding.
 - `ruin-css/src/dom/markup/bindings.rs` identifies retired bindings for the parser and model.

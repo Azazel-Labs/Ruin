@@ -1,7 +1,7 @@
 //! Application-owned input survives the C event reader without lossy OTHER events.
 #![allow(unsafe_code)]
 use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
-use ruin_capi::{controls::*, density::*, document::*, domain::*, events::*, ffi::*, input::*, markup::*};
+use ruin_capi::{density::*, document::*, domain::*, events::*, ffi::*, input::*};
 /// What a borrowed string says, read while its document still has it.
 fn bytes<'a>(RuinStr { ptr, len }: RuinStr) -> &'a [u8] {
     // SAFETY: each test reads it before the call that frees it.
@@ -39,10 +39,7 @@ fn custom_input_exports_keys_context_and_borrowed_utf8() {
             RUIN_MOD_SHIFT,
         );
         let mut key = RuinEvent::default();
-        // After the key itself, which everything is told.
         assert!(ruin_document_event(doc, 1, &mut key, size_of::<RuinEvent>()));
-        assert_eq!((key.kind, key.key, key.down), (RUIN_EVENT_KEYBOARD, RUIN_NAV_DOWN, 1));
-        assert!(ruin_document_event(doc, 2, &mut key, size_of::<RuinEvent>()));
         assert_eq!((key.kind, key.key, key.shift), (RUIN_EVENT_KEY, RUIN_NAV_DOWN, 1));
         assert_eq!((key.mods, text.mods), (RUIN_MOD_SHIFT, 0), "as each happened");
         ruin_document_pointer_down(doc, 10.0, 12.0, RUIN_BUTTON_SECONDARY);
@@ -72,10 +69,10 @@ fn custom_input_exports_keys_context_and_borrowed_utf8() {
             RUIN_PRESS_DOWN,
             RUIN_MOD_SHIFT,
         );
-        assert_eq!(ruin_document_event_count(doc), 3);
-        assert!(ruin_document_event(doc, 1, &mut key, size_of::<RuinEvent>()));
+        assert_eq!(ruin_document_event_count(doc), 2);
+        assert!(ruin_document_event(doc, 0, &mut key, size_of::<RuinEvent>()));
         assert_eq!(key.key, RUIN_NAV_CONTEXT_MENU);
-        assert!(ruin_document_event(doc, 2, &mut context, size_of::<RuinEvent>()));
+        assert!(ruin_document_event(doc, 1, &mut context, size_of::<RuinEvent>()));
         assert_eq!(
             (context.kind, context.node, context.user, context.keyboard),
             (RUIN_EVENT_CONTEXT_MENU, b, 2, 1)
@@ -243,54 +240,5 @@ fn c_closes_or_turns_off_a_fields_right_click_menu() {
             RUIN_CHANGE_FAILED
         );
         assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
-    }
-}
-
-#[test]
-fn a_double_click_keys_and_a_form_that_is_not_filled_in_are_told() {
-    // SAFETY: the test owns the document, and every pointer passed is to a live local.
-    unsafe {
-        let doc = ruin_document_from_html(RuinStr::of(
-            "<body style='margin:0'><form id=f><div id=card style='height:40px'>Card</div>\
-              <input id=name required><button id=go>Go</button></form></body>",
-        ));
-        ruin_document_update(doc, 400, 300, 2.0);
-        let element = |id| ruin_document_element(doc, RuinStr::of(id));
-        let (form, card, name, go) = (element("f"), element("card"), element("name"), element("go"));
-        ruin_document_set_event_log(doc, true);
-        for _ in 0..2 {
-            ruin_document_pointer_down(doc, 20.0, 20.0, RUIN_BUTTON_PRIMARY);
-            ruin_document_pointer_up(doc, 20.0, 20.0, RUIN_BUTTON_PRIMARY);
-        }
-        let of = |kind| {
-            let all = (0..ruin_document_event_count(doc)).map(|i| {
-                let mut e = RuinEvent::default();
-                assert!(ruin_document_event(doc, i, &mut e, size_of::<RuinEvent>()));
-                e
-            });
-            all.filter(|e| e.kind == kind).collect::<Vec<_>>()
-        };
-        let clicks = of(RUIN_EVENT_CLICKED);
-        let clicks: Vec<_> = clicks.iter().map(|e| (e.node, e.x, e.y, e.count)).collect();
-        assert_eq!(clicks, [(card, 20.0, 20.0, 1), (card, 20.0, 20.0, 2)]);
-
-        let (key, code) = (RuinStr::of("F5"), RuinStr::of("F5"));
-        ruin_document_key(doc, key, code, RUIN_PRESS_DOWN, RUIN_MOD_SHIFT);
-        ruin_document_key(doc, key, code, RUIN_PRESS_UP, RUIN_MOD_SHIFT);
-        let keys = of(RUIN_EVENT_KEYBOARD);
-        assert_eq!(
-            keys.iter().map(|e| (e.down, e.repeat, e.key)).collect::<Vec<_>>(),
-            [(1, 0, RUIN_NAV_OTHER), (0, 0, RUIN_NAV_OTHER)]
-        );
-        assert_eq!((bytes(keys[0].text), bytes(keys[0].name)), (&b"F5"[..], &b"F5"[..]));
-        assert_eq!(keys[0].mods, RUIN_MOD_SHIFT);
-
-        assert_eq!(ruin_document_submits_form(doc, go), form);
-        assert_eq!(ruin_document_submits_form(doc, card), RUIN_NO_NODE);
-        assert!(!ruin_document_report_validity(doc, form));
-        assert_eq!(ruin_document_focused(doc, 1), name);
-        ruin_document_set_value(doc, name, RuinStr::of("Ada"));
-        assert!(ruin_document_report_validity(doc, form));
-        ruin_document_free(doc);
     }
 }

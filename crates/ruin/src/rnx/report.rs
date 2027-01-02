@@ -5,7 +5,6 @@ use std::ops::Range;
 use ruin::dom::CodeSite;
 use ruin::dom::diag::{Source, render_text};
 use ruin::{Diagnostic, Severity, Sources, Span};
-use rune::Value;
 
 use super::markup::Site;
 use super::value::with_article;
@@ -15,8 +14,6 @@ use super::value::with_article;
 pub(super) struct Problems {
     pub list: Vec<Diagnostic>,
     pub sources: Sources,
-    /// What the `Err` has that it's about, when a function of the app returned one.
-    pub returned: Option<Value>,
 }
 
 impl Problems {
@@ -31,17 +28,7 @@ impl Problems {
         let mut sources = Sources::default();
         let source = sources.push(Source::of_site(&site, ""));
         let list = vec![Diagnostic::error(code, source, Span::default(), message)];
-        Problems {
-            list,
-            sources,
-            returned: None,
-        }
-    }
-
-    /// It's about an `Err` with `why`.
-    pub fn of_returned(mut self, why: Value) -> Problems {
-        self.returned = Some(why);
-        self
+        Problems { list, sources }
     }
 
     /// Adds `others`, which are in `sources`.
@@ -54,12 +41,6 @@ impl Problems {
 
     pub fn append(&mut self, others: &Problems) {
         self.add(&others.list, &others.sources);
-    }
-
-    /// The first `many`, as what comes after them is often only said because of them.
-    pub fn first(mut self, many: usize) -> Problems {
-        self.list.truncate(many);
-        self
     }
 
     pub fn is_empty(&self) -> bool {
@@ -115,12 +96,6 @@ pub(super) fn plain(message: &str, written: &str) -> String {
             };
         }
     }
-    if let Some(path) = message.strip_prefix("Missing item ") {
-        return match path.trim_matches('`').rsplit_once("::") {
-            Some((of, name)) => format!("`{of}` has no `{name}`"),
-            None => format!("there's no `{}` here", path.trim_matches('`')),
-        };
-    }
     if message.starts_with("Missing variable `") {
         // Rune knows its variables by number there.
         return format!("`{written}` can't be read here, as this `while let` gives its own the same name: use another");
@@ -150,11 +125,7 @@ pub(super) fn report(
         .map_or(span.end, |i| span.start + i);
     let mut d = Diagnostic::error(code, source, Span::new(span.start, end), message);
     d.help = help;
-    Problems {
-        list: vec![d],
-        sources,
-        returned: None,
-    }
+    Problems { list: vec![d], sources }
 }
 
 /// A mistake at an element's tag.

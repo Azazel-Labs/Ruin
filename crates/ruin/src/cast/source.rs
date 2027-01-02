@@ -7,7 +7,6 @@ use crate::document::{AccessAction, Document, KeyOutcome, User};
 use crate::dom::{NodeId, NodeKind, Place, SourceId, Touch, Tree};
 use crate::hash::SlimMap;
 use crate::paint::Translate;
-use crate::style::component::Component;
 
 use super::{Ask, Change, Step, attr_goes, pseudo_name, tag_goes};
 
@@ -88,9 +87,6 @@ fn goes(doc: &Document, node: NodeId) -> bool {
     }
 }
 
-/// What an element sent says of the components whose own styles reach it ([`Document::styled_by`]), by number.
-pub(super) const STYLED_BY: &str = "data-ruin-styled-by";
-
 /// To a thousandth of a pixel, as it's written: what's compared is what was sent.
 fn round(v: f32) -> f32 {
     (v * 1000.0).round() / 1000.0
@@ -115,11 +111,6 @@ fn look(doc: &Document, node: NodeId) -> What {
     if !e.classes.is_empty() {
         let all: Vec<&str> = e.classes.iter().map(|&c| name(c)).collect();
         attrs.push(("class".into(), all.join(" ")));
-    }
-    let styled = doc.tree().styled_by(node);
-    if !styled.is_empty() {
-        let all: Vec<String> = styled.iter().map(|c| c.index().to_string()).collect();
-        attrs.push((STYLED_BY.into(), all.join(" ")));
     }
     let checked = doc.checked(node);
     let field = matches!(tag.as_str(), "input" | "textarea" | "select") && checked.is_none() && !secret;
@@ -303,20 +294,10 @@ impl Source {
                 .zip(doc.author_sheets())
                 .map(|(s, (n, ..))| {
                     let css = doc.sheet_alone(n);
+                    // DEBT(until a cast says which elements are written in a component's template): these reach what the
+                    // page puts in the component's slots too.
                     let css = match doc.sheet_component(n) {
-                        // DEBT(until a cast says which elements are written in a component's template): these reach what
-                        // the page puts in the component's slots too.
-                        Some(Component::Template { tag, .. }) => {
-                            format!("@scope ({}) {{\n{css}\n}}", doc.atoms().name(tag)).into()
-                        }
-                        // DEBT(until a cast says how near each component's styles are): of two whose rules are as
-                        // specific, the nearer element's wins, not that of the one that uses the other. And `body`
-                        // itself is no component's.
-                        Some(Component::Named(name)) => {
-                            let of = format!("[{STYLED_BY}~=\"{}\"]", name.index());
-                            // A rule in a scope reaches what's below its root, and so that's the parent.
-                            format!("@scope (:has(> {of})) to (:scope :not({of})) {{\n{css}\n}}").into()
-                        }
+                        Some(tag) => format!("@scope ({tag}) {{\n{css}\n}}").into(),
                         None => css,
                     };
                     match s.media.as_deref().filter(|m| !m.is_empty()) {

@@ -7,21 +7,20 @@ use ruin::bind::ComponentLibrary;
 use ruin::document::EventCursor;
 use ruin::reconcile::Reconciler;
 use ruin::{Change, Diagnostic, Document, EditError, Event, FocusFrom, NodeId, Severity, Sources, User};
-use rune::ToValue;
+use rune::runtime::Function;
+use rune::{ToValue, Value};
 
 use super::app::{App, open_page};
+use super::events::{self, Happening, Sent};
 use super::files::changed_at;
 use super::hooks::is_same;
 use super::node::Node;
 use super::page::{Attached, InPage, Lender, Refers};
 use super::program::Program;
 use super::report::Problems;
-use super::tasks::{Whose, is_end};
 use super::tell::Told;
 use super::tree::{Shown, Tree};
-use super::value::value;
-
-mod hear;
+use super::value::{component_value, value};
 
 /// How often the files are looked at for a change.
 const LOOK: Duration = Duration::from_millis(250);
@@ -46,20 +45,15 @@ pub struct Ui {
     page: Watched,
     looked: Instant,
     reconciler: Reconciler,
-    /// One more for each `<Portal>`, by its id.
-    portals: HashMap<u32, Reconciler>,
     components: ComponentLibrary,
     tree: Tree,
     /// The elements that have handlers.
     nodes: HashMap<NodeId, Rc<Node>>,
-    /// What's around the elements at the top of a `<Portal>` as it's written, which is where their events go on.
-    around: HashMap<NodeId, NodeId>,
     autofocused: HashSet<NodeId>,
     /// The elements that have a `ref`.
     attached: HashMap<NodeId, Attached>,
     /// How far the page's events were handled.
     heard: EventCursor,
-    hearing: hear::Hearing,
     lender: Lender,
     overlay: Option<NodeId>,
     /// Why the page's own HTML isn't what's in its file.
@@ -94,8 +88,7 @@ impl Ui {
     }
 
     /// All but the effects, and what they lead to.
-    fn start(app: App, doc: &mut Document, root: NodeId, mut tree: Tree) -> Ui {
-        tree.root = root.index();
+    fn start(app: App, doc: &mut Document, root: NodeId, tree: Tree) -> Ui {
         doc.set_event_log(true);
         // What happened before isn't this page's.
         let mut heard = EventCursor::default();
@@ -120,15 +113,12 @@ impl Ui {
             watched: vec![],
             looked: Instant::now(),
             reconciler: Reconciler::new(root),
-            portals: HashMap::new(),
             components,
             tree,
             nodes: HashMap::new(),
-            around: HashMap::new(),
             autofocused: HashSet::new(),
             attached: HashMap::new(),
             heard,
-            hearing: hear::Hearing::default(),
             lender: Lender::default(),
             overlay: None,
             rejected: None,
@@ -159,7 +149,6 @@ impl Ui {
     /// the page follows.
     pub fn frame(&mut self, doc: &mut Document) {
         let events = self.heard.read(doc).to_vec();
-        self.look_at_pointers(doc);
         self.hear(doc, &events);
         self.hear_motion(doc);
         if self.looked.elapsed() >= LOOK {
@@ -234,7 +223,6 @@ impl Ui {
             Problems::of_file("page", &name, e.to_string())
         })?;
         self.page = page_files(&self.app, &page);
-        let _ = page.set_time(doc.time());
         let root = Ui::place(&page);
         let mut next = Ui::start(self.app.clone(), &mut page, root, self.tree.clone());
         if next.broken.is_some() {
@@ -244,8 +232,6 @@ impl Ui {
             return Err(next.problems);
         }
         self.detach(doc);
-        // What goes on may have elements of the page that goes. Effects begin again in the next.
-        self.tree.takes.tasks.end();
         doc.replace_page(*page);
         next.settle(doc);
         *self = next;
@@ -257,55 +243,82 @@ impl Ui {
     /// those in [`Document::events`] so far.
     pub fn handle(&mut self, doc: &mut Document, events: &[Event]) {
         self.heard.read(doc);
-        self.look_at_pointers(doc);
         self.hear(doc, events);
         self.hear_motion(doc);
     }
 
+    fn hear(&mut self, doc: &mut Document, events: &[Event]) {
+        for event in events {
+            let actions = self
+                .components
+                .take_events_with_payload(doc, std::slice::from_ref(event));
+            // An HTML component's own are for who shows it: they're called with what it sends, and nothing around hears.
+            let edits = self.components.take_edits().into_iter();
+            let edits = edits.map(|(host, name, v)| {
+                let edit = Happening::new("edit", vec![("value", component_value(v))], event.mods);
+                (host, format!("bind:{name}"), value(edit))
+            });
+            let actions = actions.into_iter().map(|(action, payload)| {
+                let given = payload.map_or_else(|| value(()), component_value);
+                (action.host, format!("on:{}", action.name), given)
+            });
+            for (host, name, given) in edits.chain(actions).collect::<Vec<_>>() {
+                self.call(doc, event.user, host, &name, &given);
+            }
+            if let Some(sent) = events::of(doc, event) {
+                self.dispatch(doc, &sent);
+            }
+        }
+    }
+
+    fn hear_motion(&mut self, doc: &mut Document) {
+        for sent in events::of_motion(doc) {
+            self.dispatch(doc, &sent);
+        }
+    }
+
+    fn dispatch(&mut self, doc: &mut Document, sent: &Sent) {
+        let given = value(sent.happening.clone());
+        let mut at = Some(sent.node);
+        while let Some(node) = at {
+            sent.happening.is_at(node);
+            self.call(doc, sent.user, node, &sent.name, &given);
+            if !sent.bubbles || sent.happening.is_stopped() {
+                return;
+            }
+            at = doc.tree().get(node).and_then(|n| n.parent());
+        }
+    }
+
+    /// Calls the handler that `node` has for `name`, if it has one.
+    fn call(&mut self, doc: &mut Document, user: User, node: NodeId, name: &str, given: &Value) {
+        let Some(n) = self.nodes.get(&node).cloned() else {
+            return;
+        };
+        let Some((_, handler)) = n.handlers.iter().find(|(n, _)| **n == *name) else {
+            return;
+        };
+        let Some(program) = &self.program else { return };
+        let takes = &mut self.tree.takes;
+        let run = || takes.run(program, &n.site, handler, Some(given));
+        self.failed = self.lender.lend(doc, user, run).err();
+        self.stale = true;
+    }
+
     /// Builds the page again if something may have changed since it was. What handlers and effects then do to the page, such
     /// as opening a dialog, has handlers of its own, which run as well.
-    ///
-    /// Timers and `async` code go on first, by [`Document::time`]. When they next do is in [`Document::next_frame_at`].
     pub fn update(&mut self, doc: &mut Document) {
         if std::mem::take(&mut self.waits) {
             self.stale |= self.program.is_some();
-        } else {
-            self.go_on(doc);
         }
-        self.follow(doc);
-        let next = self.tree.goes_on_at(doc.time());
-        if next.is_finite() {
-            doc.wake_at(next);
-        }
-    }
-
-    /// Goes on with what the time has come for.
-    fn go_on(&mut self, doc: &mut Document) {
-        let Some(program) = &self.program else { return };
-        let (tree, now) = (&mut self.tree, doc.time());
-        if tree.goes_on_at(now) > now {
-            return;
-        }
-        let tasks = tree.takes.tasks.clone();
-        let (is_more, ran) = self.lender.lend(doc, User::FIRST, tasks, || tree.go_on(program, now));
-        self.stale |= is_more;
-        if let Err(e) = ran {
-            self.failed = Some(e);
-            self.report(doc);
-        }
-    }
-
-    /// Has the page follow what changed, until nothing does.
-    fn follow(&mut self, doc: &mut Document) {
         for _ in 0..AGAIN {
             if self.stale || self.tree.changed.get() {
                 self.stale = true;
                 self.build(doc);
                 self.report(doc);
             }
-            self.look_around(doc);
             let events = self.heard.read(doc).to_vec();
-            if events.is_empty() && !self.stale {
+            if events.is_empty() {
                 return;
             }
             self.hear(doc, &events);
@@ -339,15 +352,15 @@ impl Ui {
             if let Err(e) = told {
                 self.broken = Some(program.at("page", &program.main, e.to_string()));
             }
-            let (ends, due) = self.tree.accept(built, (!self.waits).then(|| doc.time()));
+            let (ends, due) = self.tree.accept(built);
             if self.waits {
                 return;
             }
             let (tree, attached) = (&mut self.tree, &mut self.attached);
-            let ran = self.lender.lend(doc, User::FIRST, tree.takes.tasks.clone(), || {
+            let ran = self.lender.lend(doc, User::FIRST, || {
                 let mut result = attach(tree, &program, attached, refs);
                 for (site, end) in ends {
-                    result = tree.takes.end(&program, &site, &end).and(result);
+                    result = tree.takes.run(&program, &site, &end, None).and(result);
                 }
                 for id in due {
                     result = tree.run_effects(&program, id).and(result);
@@ -379,13 +392,10 @@ impl Ui {
         let known = std::mem::take(&mut self.autofocused);
         let mut told = Told::default();
         self.reconciler.begin(doc)?;
-        let result = told.tell_all(doc, &mut self.reconciler, &mut self.components, self.root, page);
+        let result = told.tell_all(doc, &mut self.reconciler, &mut self.components, page);
         self.reconciler.end(doc);
-        told.tell_portals(doc, &mut self.portals, &mut self.components);
         self.components.finish(doc);
         self.nodes = told.nodes;
-        self.around = told.around;
-        self.hearing.measures(told.measured);
         self.warnings = Problems::default();
         let mut errors = Problems::default();
         for wrong in told.wrong {
@@ -413,9 +423,9 @@ impl Ui {
     fn detach(&mut self, doc: &mut Document) {
         let Some(program) = &self.program else { return };
         let (tree, attached) = (&mut self.tree, &mut self.attached);
-        let _ = self.lender.lend(doc, User::FIRST, tree.takes.tasks.clone(), || {
-            attach(tree, program, attached, vec![])
-        });
+        let _ = self
+            .lender
+            .lend(doc, User::FIRST, || attach(tree, program, attached, vec![]));
     }
 
     fn reload(&mut self, doc: &mut Document) {
@@ -435,22 +445,14 @@ impl Ui {
                 return;
             }
         };
-        for file in self.program.iter().flat_map(|p| &p.files) {
-            let now = program.file(&file.name);
-            if now.is_none() {
-                doc.set_stylesheet(&file.name, "");
-            }
-            for (component, _) in &file.compiled.styles {
-                if now.is_none_or(|f| f.compiled.styles.iter().all(|(c, _)| c != component)) {
-                    doc.set_component_stylesheet(component, &file.name, "");
-                }
+        let was = self.program.iter().flat_map(|p| &p.files).map(|f| f.name.clone());
+        for name in was.collect::<Vec<_>>() {
+            if program.file(&name).is_none() {
+                doc.set_stylesheet(&name, "");
             }
         }
         for file in &program.files {
             doc.set_stylesheet(&file.name, &file.compiled.css);
-            for (component, css) in &file.compiled.styles {
-                doc.set_component_stylesheet(component, &file.name, css);
-            }
             doc.set_source_text(&file.name, &file.text);
         }
         self.program = Some(Rc::new(program));
@@ -460,8 +462,7 @@ impl Ui {
 
     /// Brings [`Ui::problems`] up to date, and what shows them.
     fn report(&mut self, doc: &mut Document) {
-        let reconcilers = [&self.reconciler].into_iter().chain(self.portals.values());
-        let ruins: Vec<_> = reconcilers.flat_map(Reconciler::diagnostics).cloned().collect();
+        let ruins = self.reconciler.diagnostics().to_vec();
         let mut pages = doc.diagnostics();
         if self.app.page.is_none() {
             // Another page's own are for who made that, but for what's in the `<style>` of our files.
@@ -472,7 +473,6 @@ impl Ui {
         let mut all = Problems::default();
         let parts = [&self.rejected, &self.broken, &self.failed];
         parts.into_iter().flatten().for_each(|p| all.append(p));
-        all.append(&self.tree.caught());
         all.append(&self.warnings);
         all.add(&pages, doc.sources());
         all.add(&ruins, doc.sources());
@@ -503,29 +503,15 @@ impl Ui {
         self.detach(doc);
         if let Some(program) = &self.program {
             let tree = &mut self.tree;
-            let _ = self
-                .lender
-                .lend(doc, User::FIRST, tree.takes.tasks.clone(), || tree.end(program));
+            let _ = self.lender.lend(doc, User::FIRST, || tree.end(program));
             for file in &program.files {
                 doc.set_stylesheet(&file.name, "");
-                for (component, _) in &file.compiled.styles {
-                    doc.set_component_stylesheet(component, &file.name, "");
-                }
             }
         }
-        self.portals.values_mut().for_each(|ui| ui.clear(doc));
         self.reconciler.clear(doc);
         if let Some(overlay) = self.overlay {
             let _ = doc.remove(overlay);
         }
-    }
-
-    /// What's told when something can go on that isn't a matter of time: what the app's own `async` functions wait for, such
-    /// as [`background`](super::background) work, is there. It may be told from any thread, and should have the app call
-    /// [`Ui::update`] soon. [`App::run`] has one for its window. Without one, a page that waits for such a thing asks for a
-    /// frame 20 times a second.
-    pub fn wake_with(&mut self, waker: std::task::Waker) {
-        self.tree.takes.tasks.wakes(waker);
     }
 
     /// The element that the app is in.
@@ -560,15 +546,15 @@ fn attach(
     for a in gone {
         a.clear();
         if let Some(end) = &a.end {
-            result = tree.takes.end(program, &a.site, end).and(result);
+            result = tree.takes.run(program, &a.site, end, None).map(drop).and(result);
         }
     }
     for mut a in new {
         let element = value(InPage(a.node));
         match &a.refers {
             Refers::To(r) => r.set(element),
-            Refers::Calls(f) => match tree.takes.run(program, &Whose::handler(&a.site), f, Some(&element)) {
-                Ok(end) => a.end = is_end(&end).then_some(end),
+            Refers::Calls(f) => match tree.takes.run(program, &a.site, f, Some(&element)) {
+                Ok(end) => a.end = end.borrow_ref::<Function>().is_ok().then(|| end.clone()),
                 Err(e) => result = Err(e),
             },
         }

@@ -68,46 +68,6 @@ pub unsafe extern "C" fn ruin_document_is_valid(doc: *mut RuinDocument, node: Ru
     }
 }
 
-/// The form that `node` submits: the one a button is in when it's for that (not `type="button"` or `"reset"`, and not
-/// disabled), and the one a text field is in, for Enter in it. [`RUIN_NO_NODE`] for anything else. Ruin sends a form nowhere
-/// but to close its dialog: on [`RUIN_EVENT_ACTIVATED`](crate::events::RUIN_EVENT_ACTIVATED) or
-/// [`RUIN_EVENT_SUBMITTED`](crate::events::RUIN_EVENT_SUBMITTED), ask this, then [`ruin_document_report_validity`], and
-/// read what the form says.
-///
-/// # Safety
-///
-/// `doc` is null or a live document.
-#[unsafe(no_mangle)]
-#[cfg_attr(abi, element(get))]
-pub unsafe extern "C" fn ruin_document_submits_form(doc: *mut RuinDocument, node: RuinNode) -> RuinNode {
-    // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with(doc, RUIN_NO_NODE, |d| {
-            let n = d.node(node)?;
-            Ok(d.doc.submits_form(n).map_or(RUIN_NO_NODE, handle_of))
-        })
-    }
-}
-
-/// [`ruin_document_is_valid`], which also shows the current user what isn't filled in as it asks, as HTML's
-/// `reportValidity()` does: every invalid control matches `:user-invalid`, and the first gets the focus and is scrolled to.
-/// True for what's neither a control nor a form, as nothing is wrong with it.
-///
-/// # Safety
-///
-/// `doc` is null or a live document.
-#[unsafe(no_mangle)]
-#[cfg_attr(abi, element(method))]
-pub unsafe extern "C" fn ruin_document_report_validity(doc: *mut RuinDocument, node: RuinNode) -> bool {
-    // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with(doc, false, |d| {
-            let n = d.node(node)?;
-            Ok(d.doc.report_validity(d.user, n))
-        })
-    }
-}
-
 /// The option a select has chosen (the first, when it's `multiple`): [`RUIN_NO_NODE`] when it has none, or the
 /// node isn't a select.
 ///

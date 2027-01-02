@@ -39,7 +39,6 @@ mod classes;
 mod clip_boxes;
 mod clip_path_animation;
 mod code_made;
-mod component_styles;
 mod containers;
 mod containment;
 mod content_images;

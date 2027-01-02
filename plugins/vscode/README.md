@@ -1,7 +1,7 @@
 # Ruin for VS Code
 
-Pages in [RNX (Rune + HTML)](https://github.com/Azazel-Labs/Ruin/blob/main/docs/rnx.md), which mixes HTML
-and Rune in `.rnx` files, with all the help you have for `.tsx`:
+Pages in `.rnx` files, [Rune with HTML and CSS in it](https://github.com/Azazel-Labs/Ruin/blob/main/docs/rnx.md), with all the
+help you have for `.tsx`:
 
 - **Colors** for the code, the markup and the CSS, each as its own language, and for `rnx` blocks in Markdown.
 - **Mistakes as you type**, the same ones `ruin check` tells, with a fix to pick where there is one.

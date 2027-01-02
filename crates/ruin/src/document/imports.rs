@@ -352,10 +352,10 @@ impl Document {
         self.imports.waiting = waiting;
     }
 
-    /// The component that sheet `i` styles, if it styles one alone.
+    /// The tag of the component that sheet `i` styles, if it styles one alone.
     #[cfg(feature = "cast")]
-    pub(crate) fn sheet_component(&self, i: usize) -> Option<crate::style::component::Component> {
-        self.sheets[i].component
+    pub(crate) fn sheet_component(&self, i: usize) -> Option<&str> {
+        self.sheets[i].component.map(|c| self.atoms.name(c.tag))
     }
 
     /// The text of sheet `i` as a page would have it that's given each of its sheets, in order.

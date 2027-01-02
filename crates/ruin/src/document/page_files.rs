@@ -4,7 +4,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use crate::cook::Cooked;
-#[cfg(all(feature = "window-software", feature = "derive"))]
+#[cfg(all(feature = "window", feature = "derive"))]
 use crate::document::Diagnostic;
 use crate::document::Document;
 use crate::document::data_address::{self, data_address};
@@ -358,10 +358,10 @@ impl Was {
 
 /// Reads the files that a page opened from disk names after it was opened, such as the picture of a bound
 /// `src="{{item.icon}}"`.
-#[cfg(all(feature = "window-software", feature = "derive"))]
+#[cfg(all(feature = "window", feature = "derive"))]
 pub(crate) struct Later(PageFiles);
 
-#[cfg(all(feature = "window-software", feature = "derive"))]
+#[cfg(all(feature = "window", feature = "derive"))]
 impl Later {
     /// For `doc`, which [`Document::open`] has just opened.
     pub(crate) fn new(doc: &mut Document) -> Later {
@@ -390,7 +390,7 @@ impl Later {
 }
 
 /// Whether `path`, from [`beside`], is of a file in `folder` or a folder in it. `folder` ends with its `/`, if it has one.
-#[cfg(all(feature = "window-software", feature = "derive"))]
+#[cfg(all(feature = "window", feature = "derive"))]
 fn is_in(folder: &str, path: &str) -> bool {
     path.strip_prefix(folder).is_some_and(|rest| {
         // Windows leaves out dots and spaces at the end of a name.

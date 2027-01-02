@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
-  "name": "RNX",
+  "name": "Rune with HTML and CSS",
   "scopeName": "source.rnx",
   "patterns": [
     {

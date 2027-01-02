@@ -904,7 +904,6 @@ The events used most:
 | Event | When |
 |---|---|
 | `activated` | a button or link was clicked, or pressed with a key or a gamepad |
-| `clicked` | anything was clicked or tapped, a button or not |
 | `submitted` | Enter was pressed in a text field |
 | `edited` | what a control holds changed. The value that it's bound to by name is written first, so the handler sees the new one |
 | `focused` | the element got the focus |

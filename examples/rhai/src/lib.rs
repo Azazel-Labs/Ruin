@@ -449,7 +449,6 @@ fn event_map(event: &Event) -> Dynamic {
         EventKind::Press { x, y }
         | EventKind::TouchAdjusted { x, y }
         | EventKind::Drag { x, y }
-        | EventKind::Clicked { x, y, .. }
         | EventKind::Drop { x, y }
         | EventKind::ContextMenu { x, y, .. } => Some((x, y)),
         _ => None,
@@ -458,21 +457,8 @@ fn event_map(event: &Event) -> Dynamic {
         map.insert("x".into(), Dynamic::from_float(x as FLOAT));
         map.insert("y".into(), Dynamic::from_float(y as FLOAT));
     }
-    match &event.kind {
-        EventKind::Custom { detail, .. } => {
-            map.insert("detail".into(), detail.to_string().into());
-        }
-        EventKind::Clicked { count, .. } => {
-            map.insert("count".into(), Dynamic::from_int((*count).into()));
-        }
-        EventKind::Keyboard {
-            key, down, repeat, ..
-        } => {
-            map.insert("key".into(), key.to_string().into());
-            map.insert("down".into(), (*down).into());
-            map.insert("repeat".into(), (*repeat).into());
-        }
-        _ => {}
+    if let EventKind::Custom { detail, .. } = &event.kind {
+        map.insert("detail".into(), detail.to_string().into());
     }
     Dynamic::from_map(map)
 }

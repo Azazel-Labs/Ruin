@@ -3,19 +3,15 @@
 use crate::parts::{crowns, use_game, use_say, Panel, Traits};
 
 pub fn Yard() {
-    <style>
-        .yard { display: grid; grid-template-columns: 1fr 340px; gap: 20px; align-items: start; }
-        ul { display: flex; flex-direction: column; gap: 12px; }
-    </style>
     let game = use_game();
     <div class="yard">
         <Panel title="Built to order">
-            <ul>
+            <ul class="models">
                 {for m in game.models() { <Model key={m.kind} model={m} /> }}
             </ul>
         </Panel>
         <Panel title="Names on the stern">
-            <ul>
+            <ul class="names">
                 {for b in game.boats() { <Name key={b.id} boat={b} /> }}
             </ul>
         </Panel>
@@ -23,30 +19,23 @@ pub fn Yard() {
 }
 
 /// A kind of boat, and once it's asked for, what it'll be called.
-fn Model({ model: Model }) {
-    <style>
-        li {
-            display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 16px;
-            border-radius: 10px; border: 1px solid var(--line); background: var(--water);
-        }
-        .row { align-self: stretch; align-items: baseline; justify-content: space-between; }
-        p { color: var(--mist); }
-        .price { color: var(--lamp); font-weight: 600; }
-    </style>
+fn Model({ model }) {
     let game = use_game();
     let say = use_say();
     let buying = use_state(false);
-    let buy = |e| {
-        match game.buy(model.kind, e.data.name) {
+    let name = use_state("");
+    let buy = || {
+        match game.buy(model.kind, name.value) {
             Ok(_) => {
-                say(`${e.data.name.trim()} is in the harbour`, false);
+                say(`${name.value} is in the harbour`, false);
                 buying.value = false;
+                name.value = "";
             }
             Err(why) => say(why, true),
         }
     };
     let short = model.price - game.crowns;
-    <li>
+    <li class="model">
         <div class="row">
             <h3>{model.kind}</h3>
             <span class="price">{crowns(model.price)}</span>
@@ -54,11 +43,18 @@ fn Model({ model: Model }) {
         <p>{model.about}</p>
         <Traits of={model} />
         {if buying.value {
-            <form class="row" onsubmit={buy}>
-                <input name="name" aria-label="The new boat's name" placeholder="What's she called?" autofocus />
-                <button class="main">Launch</button>
-                <button type="button" class="quiet" onclick={|| buying.value = false}>Cancel</button>
-            </form>
+            <div class="row">
+                <input
+                    aria-label="The new boat's name"
+                    placeholder="What's she called?"
+                    autofocus
+                    value={name.value}
+                    oninput={|e| name.value = e.value}
+                    onsubmit={buy}
+                />
+                <button class="main" onclick={buy}>Launch</button>
+                <button class="quiet" onclick={|| buying.value = false}>Cancel</button>
+            </div>
         } else {
             <button disabled={short > 0} onclick={|| buying.value = true}>
                 {if short > 0 { `${crowns(short)} short` } else { `Buy a ${model.kind.to_lowercase()}` }}
@@ -67,10 +63,10 @@ fn Model({ model: Model }) {
     </li>
 }
 
-fn Name({ boat: Boat }) {
+fn Name({ boat }) {
     let game = use_game();
     let say = use_say();
-    // What's typed is the page's until it's sent: the game knows a name only once it's a good one. Escape forgets it.
+    // What's typed is the page's until Enter: the game knows a name only once it's a good one.
     let typed = use_state(None);
     let name = typed.value.unwrap_or(boat.name);
     let rename = || {
@@ -82,15 +78,25 @@ fn Name({ boat: Boat }) {
             Err(why) => say(why, true),
         }
     };
-    <li>
-        <form class="row" onsubmit={rename}>
-            <input
-                aria-label={`Name of ${boat.name}`}
-                value={name}
-                oninput={|e| typed.value = Some(e.value)}
-                onkeydown={|e| if e.key == "Escape" { typed.value = None }}
-            />
-            {if typed.value.is_some() { <button class="main">Paint it</button> }}
-        </form>
+    <li class="row">
+        <input
+            aria-label={`Name of ${boat.name}`}
+            value={name}
+            oninput={|e| typed.value = Some(e.value)}
+            onsubmit={rename}
+        />
+        {if typed.value.is_some() { <button class="main" onclick={rename}>Paint it</button> }}
     </li>
 }
+
+<style>
+    .yard { display: grid; grid-template-columns: 1fr 340px; gap: 20px; align-items: start; }
+    .models, .names { display: flex; flex-direction: column; gap: 12px; }
+    .model {
+        display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 16px; border-radius: 10px;
+        border: 1px solid var(--line); background: var(--water);
+    }
+    .model .row { align-self: stretch; align-items: baseline; justify-content: space-between; }
+    .model p { color: var(--mist); }
+    .price { color: var(--lamp); font-weight: 600; }
+</style>

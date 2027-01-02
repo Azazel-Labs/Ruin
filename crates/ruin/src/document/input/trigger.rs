@@ -168,9 +168,8 @@ impl Document {
     }
 
     /// The element clicked by a press on `down` let go on `up`: the nearest around both.
-    pub(super) fn clicked(&self, down: Option<NodeId>, up: Option<NodeId>) -> Option<NodeId> {
+    fn clicked(&self, down: Option<NodeId>, up: Option<NodeId>) -> Option<NodeId> {
         let (down, up) = (down?, up?);
-        self.tree.get(down)?;
         std::iter::once(down)
             .chain(self.tree.ancestors(down))
             .find(|&n| self.tree.is_inside(up, n))
@@ -191,7 +190,7 @@ impl Document {
     }
 
     /// What keys go to with nothing focused: the body, or the root element of a page without one.
-    pub(super) fn unfocused_target(&self) -> Option<NodeId> {
+    fn unfocused_target(&self) -> Option<NodeId> {
         self.body().or_else(|| {
             self.tree
                 .children(self.tree.root())

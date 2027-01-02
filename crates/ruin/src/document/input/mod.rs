@@ -776,18 +776,6 @@ impl Document {
             Input::Nav { key, down: true, shift } => Some((key, shift)),
             _ => None,
         };
-        if let Input::Key(k) = input
-            && let Some(node) = self.focused(user).or_else(|| self.unfocused_target())
-        {
-            let kind = crate::document::EventKind::Keyboard {
-                key: k.key.into(),
-                code: k.code.into(),
-                down: k.down,
-                repeat: k.repeat,
-                nav: key.map(|(key, _)| key),
-            };
-            self.emit_event(crate::document::Event::new(user, node, kind));
-        }
         if let Some((key, shift)) = key
             && let Some(node) = self.focused(user)
         {

@@ -171,17 +171,10 @@ impl Document {
         Some(self.films.next().min(self.wake)).filter(|t| t.is_finite())
     }
 
-    /// Has the host draw a frame at `time`, though nothing on the page moves before it: a toast's time is up then, or a
-    /// timer of a front end's. The soonest one asked for counts, until the clock comes to it, and
-    /// [`Document::next_frame_at`] says it.
-    ///
-    /// ```
-    /// # use ruin::document::{Document, Viewport};
-    /// let mut doc = Document::from_html("page.html", "<p>Nothing moves here.</p>");
-    /// doc.wake_at(2.5);
-    /// assert_eq!(doc.next_frame_at(), Some(2.5));
-    /// ```
-    pub fn wake_at(&mut self, time: f64) {
+    /// Has the host draw a frame at `time`, though nothing on the page moves before it: a toast's time is up then, say.
+    /// The soonest one asked for counts, until the clock comes to it.
+    #[cfg(any(feature = "im", feature = "widgets"))]
+    pub(crate) fn wake_at(&mut self, time: f64) {
         self.wake = self.wake.min(time);
     }
 

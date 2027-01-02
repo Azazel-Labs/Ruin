@@ -17,12 +17,8 @@ pub enum On {
     Release,
     /// [`EventKind::Drag`]: `on:drag`.
     Drag,
-    /// [`EventKind::Clicked`]: `on:click`.
-    Click,
     /// [`EventKind::Key`]: `on:key`.
     Key,
-    /// [`EventKind::Keyboard`]: `on:keyboard`.
-    Keyboard,
     /// [`EventKind::Text`]: `on:text`.
     Text,
     /// [`EventKind::Focused`]: `on:focus`.
@@ -57,8 +53,6 @@ impl On {
             (On::Press, EventKind::Press { .. })
                 | (On::Release, EventKind::Release)
                 | (On::Drag, EventKind::Drag { .. })
-                | (On::Click, EventKind::Clicked { .. })
-                | (On::Keyboard, EventKind::Keyboard { .. })
                 | (On::Key, EventKind::Key { .. })
                 | (On::Text, EventKind::Text { .. })
                 | (On::Focus, EventKind::Focused)

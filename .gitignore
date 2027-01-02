@@ -25,7 +25,6 @@ __pycache__/
 /examples/ios/vision/out
 /examples/rhai/target
 /examples/rune/target
-/examples/rune/logbook.txt
 /bench/thorvg/subprojects/*/
 /bench/thorvg/subprojects/.wraplock
 /conform/lottie/thorvg/subprojects/*/

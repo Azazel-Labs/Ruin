@@ -1,4 +1,4 @@
-# Low Tide: a game's UI in RNX (Rune + HTML)
+# Low Tide: a game's UI in Rune, with HTML and CSS in it
 
 A small game about raising what's left of old ships, and a UI for it with everything in one place: the markup, its style
 and what the buttons do, in [Rune](https://rune-rs.github.io), a scripting language that a Rust game can embed. The game
@@ -15,11 +15,7 @@ what you had typed in the search box.
 
 ```rust
 fn Boat({ boat, pick }) {
-    <style>
-        li { padding: 14px; border-radius: 10px; background: var(--water); }
-        h3 { font-size: 16px; }
-    </style>
-    <li>
+    <li class="boat">
         <h3>{boat.name}</h3>
         {if boat.wreck.is_some() {
             <Meter label={`${boat.name}'s trip`} value={boat.done} />
@@ -28,13 +24,14 @@ fn Boat({ boat, pick }) {
         }}
     </li>
 }
+
+<style>
+    .boat { padding: 14px; border-radius: 10px; background: var(--water); }
+</style>
 ```
 
-Its `<style>` is for this component alone, so it can say `li` and mean just that one.
-
-That's RNX, which mixes HTML and Rune as TSX mixes HTML and TypeScript. Ruin reads its `.rnx` files when it's built
-with the feature `rnx`, and [docs/rnx.md](../../docs/rnx.md) has all of it: components, hooks, events, and how to put it in a
-program of yours.
+That's an `.rnx` file, to Rune what `.tsx` is to TypeScript. Ruin reads them when it's built with the feature `rnx`, and
+[docs/rnx.md](../../docs/rnx.md) has all of it: components, hooks, events, and how to put it in a program of yours.
 
 ## How the game and its page meet
 
@@ -97,20 +94,18 @@ and a loop that doesn't end, which is stopped.
 
 | | |
 |---|---|
-| [main.rnx](ui/main.rnx) | the header with the money, which counts up frame by frame, which screen is open, and Alt+1 to Alt+4 to change it. A screen that fails keeps it to itself, and what's said at the bottom of the page goes by a reducer |
-| [title.rnx](ui/title.rnx) | a form, and what the game says of the name in it |
+| [main.rnx](ui/main.rnx) | the header and which screen is open |
+| [title.rnx](ui/title.rnx) | a form that checks what's typed |
 | [harbour.rnx](ui/harbour.rnx) | the bay, with boats that move as the game's clock runs |
-| [store.rnx](ui/store.rnx) | a list with a search, filters and an order, which has its own type |
-| [yard.rnx](ui/yard.rnx) | a form to buy a boat with, and one for the name of each |
-| [logbook.rnx](ui/logbook.rnx) | what happened, newest first, and a button that waits for Rust to write it to a file while the game goes on |
+| [store.rnx](ui/store.rnx) | a list with a search, filters and an order |
+| [yard.rnx](ui/yard.rnx) | buying a boat, and changing the name of one |
+| [logbook.rnx](ui/logbook.rnx) | what happened, newest first |
 | [settings.rnx](ui/settings.rnx) | a dialog |
-| [parts.rnx](ui/parts.rnx) | components that the others share, such as a tip that's over the rest of the page |
+| [parts.rnx](ui/parts.rnx) | components that the others share |
 
 `cargo test` plays it without a window ([tests/play.rs](tests/play.rs)). The pictures are made with
 `cargo test --release --test film -- --ignored`, then
 `python ../../scripts/webp-anim.py target/film/game low-tide.webp --fps 15 --size 1100x720`, and the same with
 `target/film/mistake` and `mistake.webp`.
-
-The files are laid out with `ruin fmt`, which the tests check.
 
 Saved games are left out: the game's state is a Rust struct, so how to keep it is up to your game.

@@ -489,8 +489,6 @@ pub struct Tree {
     pub(super) letters: SlimMap<NodeId, Letter>,
     /// Where code built nodes ([`Tree::site`]): nothing until a site is set.
     sites: Sites,
-    /// The components whose own styles reach each element ([`Tree::styled_by`]).
-    pub(super) styled: super::styled::Styled,
     /// Elements' custom states, as `:state()` matches them ([`Tree::custom_states`]): nothing until one is set.
     pub(crate) states: SlimMap<NodeId, Packed<Atom, 2>>,
     /// The elements over the page and their places there ([`Tree::top_layer`]), from the lowest.
@@ -543,7 +541,6 @@ impl Tree {
             defined: Vec::new(),
             upgraded: SlimMap::default(),
             sites: Sites::default(),
-            styled: super::styled::Styled::default(),
             touched: Touched::default(),
         };
         t.root = t.create(NodeKind::Document, Span::default());
@@ -853,7 +850,6 @@ impl Tree {
                 .filter(|g| g.get() < LAST_GENERATION)
                 .map_or(NonZeroU32::MIN, |g| g.saturating_add(1));
             self.sites.set(n.index as usize, None);
-            self.styled.clear(n.index as usize);
             if !self.states.is_empty() {
                 self.states.remove(&n);
             }
@@ -874,7 +870,6 @@ impl Tree {
         let copy = self.create(self.node(id).kind.clone(), self.node(id).span);
         self.node_mut(copy).source = self.node(id).source;
         self.sites.set(copy.index(), self.sites.of(id.index()));
-        self.styled.copy(id.index(), copy.index());
         if self.is_upgraded(id) {
             self.upgraded.insert(copy, ());
         }
@@ -896,9 +891,6 @@ impl Tree {
         self.node_mut(copy).source = original.source;
         if let Some(site) = from.site(id) {
             self.set_site(copy, site.clone());
-        }
-        if !from.styled_by(id).is_empty() {
-            self.set_styled_by(copy, from.styled_by(id));
         }
         if from.is_upgraded(id) {
             self.upgraded.insert(copy, ());

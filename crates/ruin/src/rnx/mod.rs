@@ -1,5 +1,5 @@
-//! Pages in RNX (Rune + HTML), a language that mixes HTML with [Rune](https://rune-rs.github.io), a small language made for Rust, as
-//! TSX mixes it with TypeScript. Its files end in `.rnx`. Needs the feature `rnx`.
+//! Pages written in `.rnx` files: [Rune](https://rune-rs.github.io), a small language that looks like Rust, with HTML and
+//! CSS in it, as `.tsx` is TypeScript with them. Needs the feature `rnx`.
 //!
 //! ```text
 //! pub fn App({ name }) {
@@ -31,34 +31,25 @@
 //! and is shown over it in a debug build: see [`Ui::problems`].
 //!
 //! `docs/rnx.md` in the repository has the language, and `examples/rune` a game made with it. It's made of what any front
-//! end has, [`reconcile`](crate::document::reconcile) and [`bind`](mod@crate::bind), and nothing of Ruin's knows it's there.
+//! end has, [`reconcile`](crate::document::reconcile) and [`bind`](crate::bind), and nothing of Ruin's knows it's there.
 
 mod app;
-mod background;
 mod check;
-#[doc(hidden)]
-pub mod editor;
 mod events;
 mod files;
-mod form;
-mod format;
 mod hooks;
 mod markup;
 mod node;
 mod page;
 mod program;
 mod report;
-mod tasks;
 mod tell;
 mod tree;
-mod types;
 mod ui;
 mod value;
 
 pub use app::App;
-pub use background::background;
 pub use files::Files;
-pub use format::{WIDTH, format};
 pub use ui::Ui;
 
 pub use crate::__rnx_files as files;

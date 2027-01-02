@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 /// The `.rnx` files an app is made of, the main one first.
 ///
-/// A path is enough for files on disk: what the main one has as modules is found beside it. [`files!`](crate::rnx::files!)
+/// A path is enough for files on disk: what the main one has as modules is found beside it. [`files!`](crate::rnx::files)
 /// puts them in the program, and [`Files::new`] takes their texts.
 #[derive(Clone, Debug)]
 pub struct Files {
@@ -13,8 +13,6 @@ pub struct Files {
     /// Where `main` is from, when it's read from disk.
     root: Option<PathBuf>,
     texts: Vec<(PathBuf, String)>,
-    /// What an editor has of those on disk, by their whole paths, that isn't saved yet.
-    edited: Vec<(PathBuf, String)>,
 }
 
 impl Files {
@@ -30,7 +28,6 @@ impl Files {
             texts: vec![(main.clone(), text.into())],
             main,
             root: None,
-            edited: vec![],
         }
     }
 
@@ -40,7 +37,7 @@ impl Files {
         self
     }
 
-    /// What [`files!`](crate::rnx::files!) makes. With the folder of their `package` they're read from there instead.
+    /// What [`files!`](crate::rnx::files) makes. With the folder of their `package` they're read from there instead.
     #[doc(hidden)]
     pub fn embedded(package: Option<&str>, texts: &[(&str, &str)]) -> Files {
         let main = PathBuf::from(texts.first().expect("an app has a file").0);
@@ -48,14 +45,7 @@ impl Files {
             root: package.map(PathBuf::from).filter(|root| root.join(&main).is_file()),
             main,
             texts: texts.iter().map(|(n, t)| (n.into(), (*t).to_owned())).collect(),
-            edited: vec![],
         }
-    }
-
-    /// Has `texts`, by their paths on disk, instead of what's in those files.
-    pub(super) fn edited(mut self, texts: Vec<(PathBuf, String)>) -> Files {
-        self.edited = texts;
-        self
     }
 
     /// The main file, as the others are found from it.
@@ -70,17 +60,14 @@ impl Files {
 
     pub(super) fn has(&self, path: &Path) -> bool {
         match self.on_disk(path) {
-            Some(path) => self.edited.iter().any(|(n, _)| *n == path) || path.is_file(),
+            Some(path) => path.is_file(),
             None => self.texts.iter().any(|(n, _)| n == path),
         }
     }
 
     pub(super) fn read(&self, path: &Path) -> Result<String, String> {
         match self.on_disk(path) {
-            Some(path) => match self.edited.iter().find(|(n, _)| *n == path) {
-                Some((_, text)) => Ok(text.clone()),
-                None => std::fs::read_to_string(path).map_err(|e| e.to_string()),
-            },
+            Some(path) => std::fs::read_to_string(path).map_err(|e| e.to_string()),
             None => {
                 let text = self.texts.iter().find(|(n, _)| n == path);
                 text.map(|(_, t)| t.clone())
@@ -102,7 +89,6 @@ impl<P: AsRef<Path>> From<P> for Files {
                 .to_owned(),
             root: Some(folder.unwrap_or(Path::new("")).to_owned()),
             texts: vec![],
-            edited: vec![],
         }
     }
 }

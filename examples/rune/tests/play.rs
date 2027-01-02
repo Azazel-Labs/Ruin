@@ -60,9 +60,6 @@ fn a_boat_goes_out_and_what_it_brings_is_sold() {
     assert!(!p.has("Halcyon is"), "what was said is gone: {}", p.page.snapshot());
     p.click("Store 2");
     p.click("Sell for 35");
-    // The money counts up to it.
-    assert!(!p.has("275 crowns"), "{}", p.page.snapshot());
-    p.wait(1.0);
     assert!(
         p.has("Sold for 35 crowns") && p.has("275 crowns"),
         "{}",
@@ -119,63 +116,8 @@ fn a_boat_is_bought_and_another_gets_a_new_name() {
     // The game's clock goes on, and what's typed stays.
     p.wait(1.0);
     p.click("Paint it");
-    p.page.click(name);
-    p.page.press("End");
-    p.type_text("x");
-    assert_eq!(p.page.document().value(name), Some("Tern IIx"));
-    p.page.press("Escape");
-    p.follow();
-    assert_eq!(p.page.document().value(name), Some("Tern II"));
-    p.page.press_with("1", ruin::Modifiers::ALT);
-    p.follow();
-    assert!(
-        p.has("Your boats") && p.has("Tern II") && p.has("Gannet"),
-        "{}",
-        p.page.snapshot()
-    );
-}
-
-#[test]
-fn a_tip_is_there_while_the_pointer_is() {
-    let mut p = ada();
-    p.click("Boatyard");
-    let tips = |p: &Player| -> Vec<_> {
-        let tree = p.page.document().tree();
-        let all = tree.descendants(tree.root());
-        all.filter(|&n| p.page.document().attr(n, "role") == Some("tooltip"))
-            .collect()
-    };
-    assert!(tips(&p).is_empty());
-    let item = p.page.get_by_text("14 knots");
-    let speed = p.page.document().tree().node(item).first_child().unwrap();
-    p.page.hover(speed);
-    p.follow();
-    let doc = p.page.document();
-    let [tip] = tips(&p)[..] else {
-        panic!("{}", p.page.snapshot())
-    };
-    assert_eq!(doc.attr(speed, "aria-describedby"), doc.attr(tip, "id"));
-    assert!(p.has("How soon she's at a wreck"), "{}", p.page.snapshot());
-    let (at, below) = (doc.element_rect(tip).unwrap(), doc.element_rect(speed).unwrap());
-    // Its own style then moves it up by its height.
-    assert_eq!((at.x, at.y), (below.x, below.y - 6.0));
-    let heading = p.page.get(Role::Heading, "Low Tide");
-    p.page.hover(heading);
-    p.follow();
-    assert!(tips(&p).is_empty());
-}
-
-#[test]
-fn what_is_said_goes_by_itself() {
-    let mut p = ada();
-    p.click("Send out");
-    for _ in 0..2 {
-        p.click("Halcyon 22 m, 12 left, 2 h");
-    }
-    let said = |p: &Player| p.page.snapshot().matches("Halcyon is 22 m down").count();
-    assert_eq!(said(&p), 2, "{}", p.page.snapshot());
-    p.wait(4.2);
-    assert_eq!(said(&p), 0, "{}", p.page.snapshot());
+    p.click("Harbour");
+    assert!(p.has("Tern II") && p.has("Gannet"), "{}", p.page.snapshot());
 }
 
 #[test]
@@ -195,52 +137,4 @@ fn time_stops_and_goes_as_fast_as_the_settings_say() {
     p.follow();
     p.wait(10.1);
     assert!(p.has("Day 1, 15:0"), "{}", p.page.snapshot());
-}
-
-#[test]
-fn the_log_is_kept_in_a_file_while_the_boats_sail() {
-    let mut p = ada();
-    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("log");
-    std::fs::create_dir_all(&folder).unwrap();
-    p.game.borrow_mut::<Game>().unwrap().folder = folder.clone();
-    p.click("Send out");
-    p.click("Marguerite 8 m, 14 left, 1 h");
-    p.click("Logbook");
-    p.click("Keep a copy");
-    for _ in 0..100 {
-        if p.has("It's all in logbook.txt") {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        p.wait(0.1);
-    }
-    assert!(p.has("It's all in logbook.txt"), "{}", p.page.snapshot());
-    let kept = std::fs::read_to_string(folder.join("logbook.txt")).unwrap();
-    assert!(
-        kept.starts_with("Day 1, 07:00  Ada took over the harbour") && kept.ends_with("Tern left for Marguerite.\n"),
-        "{kept}"
-    );
-    // A folder that isn't there.
-    p.game.borrow_mut::<Game>().unwrap().folder = folder.join("none");
-    p.click("Keep a copy");
-    std::thread::sleep(std::time::Duration::from_millis(200));
-    p.wait(0.1);
-    assert!(p.has("The log couldn't be kept"), "{}", p.page.snapshot());
-}
-
-/// As `ruin fmt ui` does it.
-#[test]
-fn the_files_are_laid_out() {
-    for file in std::fs::read_dir("ui").unwrap() {
-        let path = file.unwrap().path();
-        if path.extension().is_some_and(|e| e == "rnx") {
-            let text = std::fs::read_to_string(&path).unwrap();
-            let new = ruin::rnx::format(&path.display().to_string(), &text, ruin::rnx::WIDTH);
-            assert!(
-                new == Ok(text),
-                "run `ruin fmt ui`: {} isn't as it lays it out",
-                path.display()
-            );
-        }
-    }
 }

@@ -136,7 +136,7 @@ fn what_is_wrong_with_a_call_is_a_problem_with_its_place() {
     let mut doc = Document::from_html(
         "hud.html",
         "<p>{{nothing(1)}}</p>\n<p>{{money()}}</p>\n<button on:activated='{{nobody()}}'></button>\n\
-         <button on:tapped='{{buy(1)}}'></button>\n<button on:press='{{1 + 1}}'></button>\n\
+         <button on:clicked='{{buy(1)}}'></button>\n<button on:press='{{1 + 1}}'></button>\n\
          <button on:press='{{buy(gold, 2)}}'></button>\n<p id=ok>{{money(name)}}!</p>",
     );
     let mut binds = Bindings::new();
@@ -152,7 +152,7 @@ fn what_is_wrong_with_a_call_is_a_problem_with_its_place() {
         ("hud.html:1:4: ", "no function `nothing`"),
         ("hud.html:2:4: ", "`money` takes 1 argument, not 0"),
         ("hud.html:3:1: ", "no handler `nobody`"),
-        ("hud.html:4:1: ", "no event `tapped`"),
+        ("hud.html:4:1: ", "no event `clicked`"),
         ("hud.html:5:1: ", "as in `buy(item.id)`"),
         ("hud.html:6:1: ", "`buy` takes 1 argument, not 2"),
     ]) {

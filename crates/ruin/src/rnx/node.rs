@@ -11,8 +11,6 @@ use super::events;
 use super::hooks::{self, Ref};
 use super::markup::{Found, Given, Kind, Site};
 use super::page::{self, Refers};
-use super::tasks;
-use super::tree;
 use super::value::{attr_of, component_data, text_of, type_name, value};
 
 /// Something that's shown. A list and what shows nothing stay, as what comes after them is told apart by its place.
@@ -23,8 +21,6 @@ pub(super) enum Child {
     Element(Rc<Node>),
     Component(Rc<Call>),
     List(Rc<[Child]>),
-    /// The same, of a list or an iterator of the code's, whose items may move.
-    Each(Rc<[Child]>),
 }
 
 /// An element with all of its values worked out.
@@ -48,9 +44,9 @@ pub(super) struct Call {
     pub props: Value,
 }
 
-/// The components that are ours: `Provide` gives its props to every [`hooks::use_context`] in it, `Fragment` is `<>` with a
-/// key, `Portal` has what's in it elsewhere in the page, and `ErrorBoundary` shows something else when what's in it fails.
-pub(super) const BUILT_IN: [&str; 4] = ["Provide", "Fragment", "Portal", "ErrorBoundary"];
+/// The components that are ours: `Provide` gives its props to every [`hooks::use_context`] in it, and `Fragment` is `<>`
+/// with a key.
+pub(super) const BUILT_IN: [&str; 2] = ["Provide", "Fragment"];
 
 /// What Rune has of something that's shown.
 #[derive(Any, Clone)]
@@ -86,8 +82,6 @@ pub(super) fn module(found: Arc<OnceLock<Table>>) -> Result<Module, ContextError
     hooks::install(&mut m, found)?;
     events::install(&mut m)?;
     page::install(&mut m)?;
-    tree::install(&mut m)?;
-    tasks::install(&mut m)?;
     Ok(m)
 }
 
@@ -95,7 +89,6 @@ pub(super) fn module(found: Arc<OnceLock<Table>>) -> Result<Module, ContextError
 pub(super) struct Table {
     pub sites: Vec<Arc<Site>>,
     pub signatures: Vec<super::markup::Signature>,
-    pub types: Vec<super::types::Alias>,
 }
 
 impl From<Found> for Table {
@@ -103,7 +96,6 @@ impl From<Found> for Table {
         Table {
             sites: found.sites.into_iter().map(Arc::new).collect(),
             signatures: found.signatures,
-            types: found.types,
         }
     }
 }
@@ -151,7 +143,7 @@ fn key_of(site: &Site, given: &[Value]) -> Result<Option<Rc<str>>, VmError> {
     }
 }
 
-pub(super) fn wrong(name: &str, what: &str, value: &Value) -> VmError {
+fn wrong(name: &str, what: &str, value: &Value) -> VmError {
     // `oninput={|text| …}`, where the text is in what it's given.
     let hint = if events::is_event(value) {
         ": its `.value` may be what's meant"
@@ -330,7 +322,7 @@ pub(super) fn shown(value: Value, place: &str) -> Result<Child, VmError> {
         Ok(()) if is_object => {}
         Ok(()) => {
             let all: Result<Rc<[Child]>, VmError> = list.iter().map(|v| shown(v.clone(), place)).collect();
-            return Ok(Child::Each(all?));
+            return Ok(Child::List(all?));
         }
     }
     Err(VmError::panic(format!("{name} can't be shown in {place}")))

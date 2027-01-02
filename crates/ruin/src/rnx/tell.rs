@@ -11,27 +11,19 @@ use ruin::{Document, EditError, NodeId, Severity};
 
 use super::markup::{Kind, Site};
 use super::node::{Node, is_input};
-use super::page::{self, Attached, Refers};
-use super::tree::{Portal, Shown, Target};
+use super::page::Attached;
+use super::tree::Shown;
 
 /// What the page has of ours once it's told.
 #[derive(Default)]
-pub(super) struct Told<'a> {
+pub(super) struct Told {
     /// The elements that have handlers.
     pub nodes: HashMap<NodeId, Rc<Node>>,
     pub autofocused: HashSet<NodeId>,
     /// The elements that have a `ref`, in the page's order.
     pub refs: Vec<Attached>,
-    /// Those that hear it when they scroll, or have another size.
-    pub measured: Vec<NodeId>,
     /// What's wrong with HTML components, and with which.
     pub wrong: Vec<Wrong>,
-    /// The elements at the top of a `<Portal>`, with the one that this is written in.
-    pub around: HashMap<NodeId, NodeId>,
-    /// The portals still to tell, with the elements that they're written in.
-    portals: Vec<(&'a Portal, NodeId)>,
-    /// Where the one that's being told goes.
-    top: Option<NodeId>,
     warned: HashSet<(Rc<str>, u32, u32, String)>,
 }
 
@@ -42,132 +34,40 @@ pub(super) struct Wrong {
     pub message: String,
 }
 
-impl<'a> Told<'a> {
-    /// Also writes what's between an HTML component's tags into its slots, each with a reconciler of its own. `inside` is the
-    /// element that the children are written in.
-    pub fn tell_all(
+impl Told {
+    /// Also writes what's between an HTML component's tags into its slots, each with a reconciler of its own.
+    pub fn tell_all<'a>(
         &mut self,
         doc: &mut Document,
         ui: &mut Reconciler,
         components: &mut ComponentLibrary,
-        inside: NodeId,
         children: impl IntoIterator<Item = &'a Shown>,
     ) -> Result<(), EditError> {
         for child in children {
-            let (id, node, children, styled_by) = match child {
+            let (id, node, children) = match child {
                 Shown::Text(text) => {
                     ui.text(doc, text)?;
                     continue;
                 }
-                Shown::Portal(portal) => {
-                    self.portals.push((portal, inside));
-                    continue;
-                }
-                Shown::Element {
-                    id,
-                    node,
-                    children,
-                    styled_by,
-                } => (*id, node, children, styled_by),
+                Shown::Element { id, node, children } => (*id, node, children),
             };
             let site = &node.site;
             let attrs: Vec<_> = node.attrs().collect();
-            let styled_by: Vec<&str> = styled_by.iter().map(|c| &**c).collect();
             let element = Element::new(&site.tag)
                 .attrs(&attrs)
-                .styled_by(&styled_by)
                 .at(&site.file, site.line, site.column)
                 .within(&site.function)
                 .key(id);
             let id = ui.open(doc, &element)?;
-            if self.top.is_some() && doc.tree().get(id).and_then(|n| n.parent()) == self.top {
-                self.around.insert(id, inside);
-            }
             if site.kind == Kind::Template {
                 self.template(doc, components, id, node, children);
             } else {
-                self.tell_all(doc, ui, components, id, children)?;
+                self.tell_all(doc, ui, components, children)?;
             }
             ui.close(doc);
             self.sync(doc, id, node);
         }
         Ok(())
-    }
-
-    /// The rest: what's in a portal goes where that says, with a reconciler of its own, which `known` has from the last time.
-    pub fn tell_portals(
-        &mut self,
-        doc: &mut Document,
-        known: &mut HashMap<u32, Reconciler>,
-        components: &mut ComponentLibrary,
-    ) {
-        let mut before = std::mem::take(known);
-        loop {
-            let mut left = vec![];
-            let count = self.portals.len();
-            for (portal, inside) in std::mem::take(&mut self.portals) {
-                let Some(target) = self.target(doc, &portal.to) else {
-                    left.push((portal, inside));
-                    continue;
-                };
-                let same = before.remove(&portal.id);
-                let same = same.and_then(|mut ui| {
-                    if ui.root() == target {
-                        return Some(ui);
-                    }
-                    ui.clear(doc);
-                    None
-                });
-                let mut ui = same.unwrap_or_else(|| Reconciler::at_end(target));
-                self.top = Some(target);
-                let told = ui.begin(doc).and_then(|()| {
-                    let told = self.tell_all(doc, &mut ui, components, inside, &portal.inside);
-                    ui.end(doc);
-                    told
-                });
-                if let Err(e) = told {
-                    self.wrong(&portal.site, e.to_string());
-                }
-                self.top = None;
-                known.insert(portal.id, ui);
-            }
-            // One may go in an element that's in another.
-            let is_done = left.len() == count;
-            self.portals.splice(0..0, left);
-            if is_done {
-                break;
-            }
-        }
-        for (portal, _) in std::mem::take(&mut self.portals) {
-            let message = match &portal.to {
-                Target::Nowhere => continue,
-                Target::Body => "the page has no `<body>` for this `<Portal>`".to_owned(),
-                Target::Id(id) => format!("no element of the page has the id `{id}`, for this `<Portal>` to go in"),
-                Target::Ref(_) | Target::Node(_) => {
-                    "the element that this `<Portal>` goes in isn't in the page".to_owned()
-                }
-            };
-            self.wrong(&portal.site, message);
-        }
-        before.values_mut().for_each(|ui| ui.clear(doc));
-    }
-
-    fn target(&self, doc: &Document, to: &Target) -> Option<NodeId> {
-        let node = match to {
-            Target::Nowhere => None,
-            Target::Body => doc.body(),
-            Target::Id(id) => doc.element_by_id(id),
-            Target::Node(node) => Some(*node),
-            Target::Ref(r) => {
-                // What's told just now is in its refs only once the page is done.
-                let now = self
-                    .refs
-                    .iter()
-                    .find(|a| matches!(&a.refers, Refers::To(other) if other.is_same(r)));
-                now.map(|a| a.node).or_else(|| page::element(&r.get()))
-            }
-        };
-        node.filter(|&n| doc.tree().get(n).is_some())
     }
 
     fn sync(&mut self, doc: &mut Document, id: NodeId, node: &Rc<Node>) {
@@ -191,13 +91,6 @@ impl<'a> Told<'a> {
                 end: None,
             });
         }
-        if node
-            .handlers
-            .iter()
-            .any(|(n, _)| matches!(&**n, "onscroll" | "onresize"))
-        {
-            self.measured.push(id);
-        }
         if !node.handlers.is_empty() {
             self.nodes.insert(id, node.clone());
         }
@@ -209,7 +102,7 @@ impl<'a> Told<'a> {
         library: &mut ComponentLibrary,
         host: NodeId,
         node: &Node,
-        children: &'a [Shown],
+        children: &[Shown],
     ) {
         let site = &node.site;
         let fixed = site
@@ -221,20 +114,13 @@ impl<'a> Told<'a> {
         let inputs: Vec<_> = fixed.chain(given).collect();
         let mut slots = vec![];
         for child in children {
-            if let Shown::Portal(portal) = child {
-                self.portals.push((portal, host));
-                continue;
-            }
             let name = child.slot();
             if !slots.contains(&name) {
                 slots.push(name);
             }
         }
         let result = library.show_with(doc, host, &inputs, &slots, |library, doc, name, out| {
-            let those = children
-                .iter()
-                .filter(|c| !matches!(c, Shown::Portal(_)) && c.slot() == name);
-            self.tell_all(doc, out, library, host, those)
+            self.tell_all(doc, out, library, children.iter().filter(|child| child.slot() == name))
         });
         if let Err(errors) = result {
             for error in errors {
@@ -288,7 +174,7 @@ impl<'a> Told<'a> {
 impl Shown {
     fn slot(&self) -> &str {
         match self {
-            Shown::Text(_) | Shown::Portal(_) => "",
+            Shown::Text(_) => "",
             Shown::Element { node, .. } => node.attr("slot").unwrap_or(""),
         }
     }

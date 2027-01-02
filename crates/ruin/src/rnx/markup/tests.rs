@@ -1,5 +1,4 @@
 use super::*;
-use crate::rnx::types::Type;
 
 fn compiled(text: &str) -> (String, Found) {
     let mut found = Found::default();
@@ -74,19 +73,11 @@ fn a_spread_keeps_its_place_among_the_attributes() {
 }
 
 #[test]
-fn a_comment_can_be_among_the_attributes() {
-    let expected = r#"::ruin::component(0, A, ["a", {b}, ], [])"#;
-    becomes("<A // it's <one>\n  a=\"a\" /* c=\"c\" */ b={b} // > {\n/>", expected);
-    is_wrong("<p id=\"a\" /* b>", "/*", "never closed");
-    is_wrong("<p {/* b */}>", "{", "needs no braces");
-}
-
-#[test]
 fn a_component_names_its_props_where_its_arguments_are() {
     becomes(
         "fn A({ name: String, big = f(1, 2), note?, children, ..rest }) { name }",
         "fn A(__props){ let __props = ::ruin::props(0, __props); let name = __props[\"name\"]; \
-         let big = match __props.get(\"big\") { Some(given) => given, None => {f(1, 2)} }; \
+         let big = match __props.get(\"big\") { Some(given) => given, None => { f(1, 2)} }; \
          let note = __props[\"note\"]; let children = __props[\"children\"]; let rest = __props[\"..\"]; name }",
     );
     let (_, found) = compiled("fn A({ name: String, big = 1, of?: Vec<game::Boat>, }) {}");
@@ -117,11 +108,8 @@ fn a_hook_is_known_by_its_name() {
         "fn A() { let open = ::ruin::use_state(\"A.open\", false); ::ruin::use_effect(\"A#1\", || 1, []); \
          ::ruin::use_effect(\"A#2\", || 2); let r = ::ruin::use_ref(\"A.r\", ); }",
     );
-    // What ends the line before is a comment's.
-    becomes("// Of it.\nuse_state(1)", "// Of it. ::ruin::use_state(\"#1\", 1)");
     for code in [
         "a.use_state(1)",
-        "a. /* of it */ use_state(1)",
         "my::use_state(1)",
         "fn use_state(a) {}",
         "let use_state = 1;",
@@ -214,30 +202,6 @@ fn a_style_keeps_its_place() {
     assert_eq!(c.css.find("p {"), text.find("p {"));
     assert_eq!(c.css.trim(), "p { color: red }");
     assert!(!c.code.contains("red"));
-}
-
-#[test]
-fn a_style_in_a_component_is_for_what_is_written_in_it() {
-    let text = "<style>a {}</style>\nfn a() {\n  <style>b {}</style>\n  <p>x<style>c {}</style> y</p>\n}\n\
-                fn b() { <i/> }\nfn c() { <b/> <style>\n d {} </style> }";
-    let mut found = Found::default();
-    let c = compile("a.rnx", text, &mut found).unwrap();
-    assert_eq!(c.css.trim(), "a {}");
-    let [(a, in_a), (third, in_c)] = &c.styles[..] else {
-        panic!("{:?}", c.styles)
-    };
-    assert_eq!((&**a, &**third), ("a.rnx:a", "a.rnx:c"));
-    for (css, rule) in [(in_a, "b {}"), (in_a, "c {}"), (in_c, "d {}")] {
-        assert_eq!(css.find(rule), text.find(rule));
-    }
-    assert_eq!(in_a.split_whitespace().collect::<String>(), "b{}c{}");
-    let of: Vec<_> = found.sites.iter().map(|s| (&*s.tag, s.styled_by.as_deref())).collect();
-    assert_eq!(of, [("p", Some("a.rnx:a")), ("i", None), ("b", Some("a.rnx:c"))]);
-    assert!(!c.code.contains("{}"), "{}", c.code);
-    assert!(c.code.contains(r#"["x", " y", ]"#), "{}", c.code);
-    let wrong = compile("a.rnx", "fn a() { <style media='print'>a {}</style> }", &mut found).unwrap_err();
-    assert_eq!(wrong.span, 9..15);
-    assert!(wrong.help.unwrap().contains("for this component"));
 }
 
 #[test]

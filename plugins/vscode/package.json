@@ -1,7 +1,7 @@
 {
   "name": "ruin",
   "displayName": "Ruin",
-  "description": "RNX (Rune + HTML): colors, mistakes as you type, completion, rename and one layout",
+  "description": "Pages in .rnx files, Rune with HTML and CSS in it: colors, mistakes as you type, completion, rename and one layout",
   "version": "0.1.0",
   "publisher": "azazel-labs",
   "license": "MIT-0",
@@ -24,7 +24,7 @@
     "languages": [
       {
         "id": "rnx",
-        "aliases": ["RNX", "rnx"],
+        "aliases": ["Rune with HTML and CSS", "rnx"],
         "extensions": [".rnx"],
         "configuration": "./language-configuration.json"
       },

@@ -106,7 +106,6 @@ pub struct Element<'a> {
     pub key: Option<ElementKey<'a>>,
     pub attrs: &'a [(&'a str, &'a str)],
     pub place: Option<Place<'a>>,
-    pub styled_by: &'a [&'a str],
 }
 
 /// Where in the author's file an element is written.
@@ -130,7 +129,6 @@ impl<'a> Element<'a> {
             key: None,
             attrs: &[],
             place: None,
-            styled_by: &[],
         }
     }
 
@@ -143,13 +141,6 @@ impl<'a> Element<'a> {
     /// Its attributes, `class`, `id` and `style` too. Of one given twice the first counts.
     pub fn attrs(mut self, attrs: &'a [(&'a str, &'a str)]) -> Element<'a> {
         self.attrs = attrs;
-        self
-    }
-
-    /// The components whose own styles reach it ([`Document::set_component_stylesheet`]): the one it's written in first,
-    /// and then, for the element a component is made of, the one that uses it. See [`Document::set_styled_by`].
-    pub fn styled_by(mut self, components: &'a [&'a str]) -> Element<'a> {
-        self.styled_by = components;
         self
     }
 
@@ -201,8 +192,6 @@ pub struct Reconciler {
     spare: Vec<Open>,
     /// The attributes that an element had, while they're compared.
     old_attrs: Vec<(Atom, u64)>,
-    /// Whether it builds after what's in the root, and not before.
-    at_end: bool,
     /// Counts builds, from 1.
     build: u32,
     changed: bool,
@@ -227,8 +216,6 @@ struct Slot {
     attrs: Vec<(Atom, u64)>,
     children: Kids,
     place: At,
-    /// A hash of the components that were said to style it, 0 for none.
-    styled_by: u64,
 }
 
 /// A [`Place`], its names by their index. Lines count from 1, so all zeros is none.
@@ -277,21 +264,11 @@ impl Reconciler {
             stack: Vec::new(),
             spare: Vec::new(),
             old_attrs: Vec::new(),
-            at_end: false,
             build: 0,
             changed: false,
             names: vec!["".into()],
             name_ids: SlimMap::default(),
             problems: Vec::new(),
-        }
-    }
-
-    /// The same, after what's in `root` already: for what goes over a page that something else makes, such as the dialogs
-    /// and menus of a component that's deep in it. Several can share a root, and each leaves what the others built alone.
-    pub fn at_end(root: NodeId) -> Reconciler {
-        Reconciler {
-            at_end: true,
-            ..Reconciler::new(root)
         }
     }
 
@@ -312,17 +289,6 @@ impl Reconciler {
         self.changed = false;
         self.problems.clear();
         self.enter(ROOT);
-        if self.at_end {
-            let (tree, root) = (doc.tree(), self.root());
-            let ours = self.slots[ROOT as usize].children.iter();
-            let first = ours
-                .map(|&s| self.slots[s as usize].node)
-                .find(|&n| is_in(doc, n, root));
-            self.stack[0].last = match first {
-                Some(first) => tree.node(first).prev_sibling(),
-                None => tree.node(root).last_child(),
-            };
-        }
         Ok(())
     }
 
@@ -366,7 +332,6 @@ impl Reconciler {
         }
         let node = self.slots[s as usize].node;
         self.set_place(doc, s, element.place);
-        self.set_styled_by(doc, s, element.styled_by, new);
         if twice {
             self.report_twice(doc, element, node);
         }
@@ -670,24 +635,6 @@ impl Reconciler {
         }
     }
 
-    fn set_styled_by(&mut self, doc: &mut Document, s: u32, components: &[&str], new: bool) {
-        let mut h = FastHasher::default();
-        for name in components {
-            write_str(&mut h, name);
-        }
-        let said = if components.is_empty() { 0 } else { h.finish() };
-        let slot = &mut self.slots[s as usize];
-        if slot.styled_by == said {
-            return;
-        }
-        slot.styled_by = said;
-        if new {
-            doc.name_styled_by(slot.node, components);
-        } else {
-            self.changed |= doc.set_styled_by(slot.node, components).changed();
-        }
-    }
-
     fn set_place(&mut self, doc: &mut Document, s: u32, place: Option<Place<'_>>) {
         let was = self.slots[s as usize].place;
         let at = match place {
@@ -763,7 +710,6 @@ impl Slot {
             attrs: Vec::new(),
             children: Kids::Empty,
             place: At::default(),
-            styled_by: 0,
         }
     }
 }

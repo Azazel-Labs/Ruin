@@ -638,23 +638,6 @@ pub unsafe extern "C" fn ruin_document_next_frame_at(doc: *mut RuinDocument) -> 
     unsafe { with(doc, -1.0, |d| Ok(d.doc.next_frame_at().unwrap_or(-1.0))) }
 }
 
-/// Has the host draw a frame when the document's clock comes to `seconds`, though nothing on the page moves before it: for
-/// a timer of a front end's own. The soonest one asked for counts, and [`ruin_document_next_frame_at`] says it.
-///
-/// # Safety
-///
-/// `doc` is null or a live document.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_wake_at(doc: *mut RuinDocument, seconds: f64) {
-    // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with(doc, (), |d| {
-            d.doc.wake_at(seconds);
-            Ok(())
-        });
-    }
-}
-
 /// Brings the document's frame up to date for a target `width` by `height` pixels at `scale` pixels per CSS pixel
 /// (the page lays out `width / scale` CSS pixels wide), doing only the work what changed since the last update
 /// needs, and returns what changed. Input sent since is part of it. Call it once a frame, then

@@ -3,10 +3,9 @@
 use std::ops::Range;
 
 use super::text::{comment, entities, literal, said};
-use super::{Compiler, Given, Kind, Mistake, Site, VOID, is_style};
+use super::{Compiler, Given, Kind, Mistake, Site, VOID};
 use crate::rnx::events;
 use crate::rnx::node::BUILT_IN;
-use crate::rnx::types::Literal;
 
 impl Compiler<'_> {
     /// An element, from its `<`.
@@ -19,6 +18,9 @@ impl Compiler<'_> {
         }
         let tag = self.name(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ':'));
         let span = start..self.at;
+        if tag == "style" {
+            return self.style(start);
+        }
         if tag.is_empty() {
             // `<>…</>`: a list of what's in it.
             self.at += 1;
@@ -38,13 +40,11 @@ impl Compiler<'_> {
             kind: if component { Kind::Component } else { Kind::Element },
             fixed: vec![],
             given: vec![],
-            written: vec![],
             key: None,
             file: self.file.into(),
             line: self.line(start) as u32,
             column: self.text[..start].chars().rev().take_while(|&c| c != '\n').count() as u32 + 1,
             function: self.function.as_str().into(),
-            styled_by: None,
         };
         let call = if component { "component" } else { "element" };
         self.write(&format!("::ruin::{call}({}, ", self.found.sites.len()), start);
@@ -82,15 +82,6 @@ impl Compiler<'_> {
                 self.write(&format!("|{arg}| {path} = {arg}.value, "), a.span.start);
             }
             site.given.push((a.name.as_str().into(), kind));
-            if component {
-                let literal = match &a.value {
-                    Value::Nothing => Some(Literal::Bool(true)),
-                    Value::Text(text) => Some(Literal::Text(text.clone())),
-                    Value::Code(code, _) => Literal::of(&code[1..code.len() - 1]),
-                    Value::Spread(..) => None,
-                };
-                site.written.push((a.span.clone(), literal));
-            }
         }
         self.write("], ", start);
         self.found.sites.push(site);
@@ -123,17 +114,6 @@ impl Compiler<'_> {
             self.space();
             let at = self.at;
             let rest = self.rest();
-            if rest.starts_with("//") {
-                self.at += rest.find('\n').unwrap_or(rest.len());
-                continue;
-            }
-            if let Some(comment) = rest.strip_prefix("/*") {
-                let Some(end) = comment.find("*/") else {
-                    return self.mistake(at..at + 2, "this comment is never closed");
-                };
-                self.at += end + 4;
-                continue;
-            }
             if rest.starts_with('>') || rest.starts_with("/>") {
                 return Ok(attrs);
             }
@@ -159,10 +139,15 @@ impl Compiler<'_> {
                 .strip_prefix("on:")
                 .is_some_and(|n| !n.is_empty() && (tag.contains('-') || n.contains('-')));
             if handler && !emitted && !events::NAMES.contains(&name.as_str()) {
+                let lower = name.to_lowercase();
                 return Err(Mistake {
                     span,
                     message: format!("there's no `{name}`"),
-                    help: Some(events::instead(&name)),
+                    help: Some(if events::NAMES.contains(&lower.as_str()) {
+                        format!("it's `{lower}`, as HTML has it")
+                    } else {
+                        format!("a handler is one of {}", events::NAMES.join(", "))
+                    }),
                 });
             }
             if !component && let Some((_, html)) = REACTS.iter().find(|(react, _)| *react == name) {
@@ -230,11 +215,7 @@ impl Compiler<'_> {
                 Value::Nothing if !component => Value::Text(String::new()),
                 value => value,
             };
-            attrs.push(Attr {
-                name,
-                value,
-                span: at..self.at,
-            });
+            attrs.push(Attr { name, value, span });
         }
     }
 
@@ -246,15 +227,10 @@ impl Compiler<'_> {
         let dots = self.rest().len() - self.rest().trim_start_matches('.').len();
         if !matches!(dots, 2 | 3) {
             let name = self.rest().split('}').next().unwrap_or_default().trim().to_owned();
-            let help = if name.starts_with("/*") {
-                "a comment needs no braces here".to_owned()
-            } else {
-                format!("give an attribute by its name: `{name}={{{name}}}`")
-            };
             return Err(Mistake {
                 span: open..open + 1,
                 message: format!("code among the attributes of `<{tag}>` is a spread, `{{..props}}`"),
-                help: Some(help),
+                help: Some(format!("give an attribute by its name: `{name}={{{name}}}`")),
             });
         }
         self.at += dots;
@@ -311,8 +287,6 @@ impl Compiler<'_> {
                 return self.mistake(opened, format!("this `<{tag}>` is never closed"));
             } else if rest.starts_with("<!--") {
                 self.at += self.through(4, "-->");
-            } else if is_style(rest) {
-                self.style()?;
             } else if rest.starts_with("</") {
                 self.at += 2;
                 let name = self.name(|c| c != '>' && c != '<' && c != '\n');
@@ -353,29 +327,20 @@ impl Compiler<'_> {
         }
     }
 
-    /// `<style>` and its CSS, from its `<`. It goes to a style sheet: the page's, or that of the component it's in.
-    pub(super) fn style(&mut self) -> Result<(), Mistake> {
-        let start = self.at;
-        self.at += "<style".len();
+    /// `<style>` and its CSS, which goes to the file's style sheet.
+    fn style(&mut self, start: usize) -> Result<(), Mistake> {
         self.space();
         if self.peek() != Some('>') {
-            let whose = if self.inside {
-                "this component"
-            } else {
-                "the whole page"
-            };
-            return Err(Mistake {
-                span: start..start + "<style".len(),
-                message: "a `<style>` here takes no attributes".into(),
-                help: Some(format!("its rules are for {whose}, and `@media` in them says when")),
-            });
+            return self.mistake(
+                start..self.at,
+                "a `<style>` here takes no attributes: its rules are for the whole page",
+            );
         }
         self.at += 1;
         let Some(len) = self.rest().find("</style>") else {
             return self.mistake(start..start + 6, "this `<style>` is never closed");
         };
-        let function = self.inside.then(|| self.function.clone());
-        self.styles.push((function, self.at..self.at + len));
+        self.css.push(self.at..self.at + len);
         self.at += len + "</style>".len();
         Ok(())
     }

@@ -88,7 +88,7 @@ pub use input::{
 };
 pub use orbit3d::Orbited;
 pub use pads::{PadKind, PlayingWith};
-#[cfg(all(feature = "window-software", feature = "derive"))]
+#[cfg(all(feature = "window", feature = "derive"))]
 pub(crate) use page_files::Later;
 pub use page_files::PageFiles;
 pub use players::PlayerInput;
@@ -123,7 +123,6 @@ mod clock;
 mod code_made;
 pub mod commands;
 mod component_files;
-mod component_styles;
 mod containers;
 mod controls;
 mod cook;

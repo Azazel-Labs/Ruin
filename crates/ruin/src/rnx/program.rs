@@ -40,8 +40,6 @@ struct Loader<'a> {
     found: Found,
     /// What's wrong with the markup of one, or with reading it.
     wrong: Option<Problems>,
-    /// Whether the main file has to have an `App`, as it's going to run.
-    has_app: bool,
 }
 
 impl Loader<'_> {
@@ -55,7 +53,7 @@ impl Loader<'_> {
             .map_err(|e| Problems::of_file("read", &name, format!("it can't be read: {e}")))?;
         let mut compiled = markup::compile(&name, &text, &mut self.found)
             .map_err(|m| report("markup", &name, &text, m.span, m.message, m.help))?;
-        if self.files.is_empty() && self.has_app {
+        if self.files.is_empty() {
             if !text.contains("App") {
                 let message = "the page is what `App` shows, and there's none: `pub fn App() { … }`";
                 return Err(Problems::of_file("rune", &name, message));
@@ -87,119 +85,6 @@ impl SourceLoader for Loader<'_> {
     }
 }
 
-/// How many mistakes are told at once.
-const SHOWN: usize = 5;
-
-fn main_name(files: &Files) -> String {
-    files.main().display().to_string().replace('\\', "/")
-}
-
-fn of_all(name: &str, e: &dyn std::fmt::Display) -> Problems {
-    Problems::of_file("rune", name, e.to_string())
-}
-
-/// What the files can use: Rune's own, ours and the app's.
-fn context(table: &Arc<OnceLock<node::Table>>, modules: &[MakeModule]) -> Result<Context, ContextError> {
-    let mut context = Context::with_default_modules()?;
-    context.install(node::module(table.clone())?)?;
-    for module in modules {
-        context.install(module()?)?;
-    }
-    Ok(context)
-}
-
-type Built = (Option<Unit>, Diagnostics, Vec<File>, Found);
-
-/// Has Rune compile `files`. There's no unit when it found something.
-fn build(context: &Context, files: &Files, read: &mut Vec<PathBuf>, has_app: bool) -> Result<Built, Problems> {
-    let mut loader = Loader {
-        from: files,
-        read,
-        files: vec![],
-        found: Found::default(),
-        wrong: None,
-        has_app,
-    };
-    let mut sources = rune::Sources::new();
-    let main = loader.source(files.main())?;
-    sources.insert(main).map_err(|e| of_all(&main_name(files), &e))?;
-    // Rune warns of an `if` without an `else` in a list, which is how a UI says "only then".
-    let mut diagnostics = Diagnostics::without_warnings();
-    let unit = rune::prepare(&mut sources)
-        .with_context(context)
-        .with_diagnostics(&mut diagnostics)
-        .with_source_loader(&mut loader)
-        .build();
-    match loader.wrong {
-        Some(wrong) => Err(wrong),
-        None => Ok((unit.ok(), diagnostics, loader.files, loader.found)),
-    }
-}
-
-/// What's wrong with `files`, whose markup has no mistake, as an editor shows it: nothing of theirs runs. What only the app
-/// has, its own types and components, isn't held against them.
-pub(super) fn look_at(files: &Files) -> Result<(), Problems> {
-    let of_all = |e: &dyn std::fmt::Display| of_all(&main_name(files), e);
-    let mut apps: Vec<Vec<String>> = vec![];
-    let (diagnostics, compiled, mut found) = loop {
-        let stand_ins: Vec<_> = apps.iter().map(|path| stand_in(path.clone())).collect();
-        let context = context(&Arc::default(), &stand_ins).map_err(|e| of_all(&e))?;
-        let (_, diagnostics, compiled, found) = build(&context, files, &mut vec![], false)?;
-        // Rune goes on only once it has what's named. One is often in another, as in `game::Port::new()`.
-        let known = apps.len();
-        for path in missing(&diagnostics) {
-            let is_ours = compiled.iter().any(|f| f.name.ends_with(&format!("{}.rnx", path[0])));
-            if path.len() > 1 && !is_ours && !apps.contains(&path) {
-                apps.push(path);
-            }
-        }
-        if apps.len() == known || known > 100 {
-            break (diagnostics, compiled, found);
-        }
-    };
-    let is_ours = |message: &str, written: &str| {
-        // What stands in for the app's type is no type.
-        let first = written.split("::").next().unwrap_or_default().trim();
-        !apps.iter().any(|p| {
-            p.iter()
-                .any(|name| name == first || message.ends_with(&format!("{}::{name}", p[0])))
-        })
-    };
-    let mut all = compile_errors(&diagnostics, &compiled, is_ours);
-    match check::types(&mut found, &compiled) {
-        Err(wrong) => all.append(&wrong),
-        Ok(()) => {
-            if let Err(wrong) = check::all(&mut found, &compiled, |_| true, None) {
-                all.append(&wrong);
-            }
-        }
-    }
-    if all.is_empty() { Ok(()) } else { Err(all) }
-}
-
-/// The paths that Rune didn't find anything at.
-fn missing(found: &Diagnostics) -> Vec<Vec<String>> {
-    let fatal = found.diagnostics().iter().filter_map(|d| match d {
-        RuneDiagnostic::Fatal(f) => match f.kind() {
-            FatalDiagnosticKind::CompileError(e) => Some(e.to_string()),
-            _ => None,
-        },
-        _ => None,
-    });
-    let paths = fatal.filter_map(|m| m.strip_prefix("Missing item ").map(|p| p.trim_matches('`').to_owned()));
-    paths.map(|p| p.split("::").map(str::to_owned).collect()).collect()
-}
-
-/// Something at `path`, as the app will have it.
-fn stand_in(path: Vec<String>) -> MakeModule {
-    Rc::new(move || {
-        let (name, of) = path.split_last().expect("a path has a name");
-        let mut module = Module::with_item(of.iter().map(String::as_str))?;
-        module.function(name.as_str(), || ()).build()?;
-        Ok(module)
-    })
-}
-
 /// A version of the files that compiled.
 pub(super) struct Program {
     unit: Arc<Unit>,
@@ -218,22 +103,49 @@ impl Program {
         components: &ComponentLibrary,
         doc: &Document,
     ) -> Result<Program, Problems> {
-        let name = main_name(files);
+        let name = files.main().display().to_string().replace('\\', "/");
+        let whole = |e: &dyn std::fmt::Display| Problems::of_file("rune", &name, e.to_string());
         let table = Arc::new(OnceLock::new());
-        let context = context(&table, modules).map_err(|e| of_all(&name, &e))?;
-        let runtime = context.runtime().map_err(|e| of_all(&name, &e))?;
-        let (unit, diagnostics, files, mut found) = build(&context, files, read, true)?;
-        let Some(unit) = unit else {
-            return Err(compile_errors(&diagnostics, &files, |_, _| true).first(SHOWN));
+        let context = || -> Result<Context, ContextError> {
+            let mut context = Context::with_default_modules()?;
+            context.install(node::module(table.clone())?)?;
+            for module in modules {
+                context.install(module()?)?;
+            }
+            Ok(context)
         };
-        check::types(&mut found, &files)?;
-        check::all(&mut found, &files, |tag| doc.is_defined(tag), Some((components, doc)))
-            .map_err(|wrong| wrong.first(SHOWN))?;
+        let context = context().map_err(|e| whole(&e))?;
+        let runtime = context.runtime().map_err(|e| whole(&e))?;
+        let mut loader = Loader {
+            from: files,
+            read,
+            files: vec![],
+            found: Found::default(),
+            wrong: None,
+        };
+        let mut sources = rune::Sources::new();
+        let main = loader.source(files.main())?;
+        sources.insert(main).map_err(|e| whole(&e))?;
+        // Rune warns of an `if` without an `else` in a list, which is how a UI says "only then".
+        let mut diagnostics = Diagnostics::without_warnings();
+        let unit = rune::prepare(&mut sources)
+            .with_context(&context)
+            .with_diagnostics(&mut diagnostics)
+            .with_source_loader(&mut loader)
+            .build();
+        if let Some(wrong) = loader.wrong {
+            return Err(wrong);
+        }
+        let (files, mut found) = (loader.files, loader.found);
+        let Ok(unit) = unit else {
+            return Err(compile_errors(&diagnostics, &files));
+        };
+        check::all(&mut found.sites, &found.signatures, &files, components, doc)?;
         let _ = table.set(found.into());
         let unit = Arc::new(unit);
         let mut vm = Vm::new(Arc::<RuntimeContext>::new(runtime), unit.clone());
         let app = budget::with(PATIENCE, || vm.call(["__app"], ())).call();
-        let app = app.map_err(|e| of_all(&name, &e))?;
+        let app = app.map_err(|e| whole(&e))?;
         Ok(Program {
             unit,
             main: Arc::new(main_site(&files[0])),
@@ -249,15 +161,6 @@ impl Program {
     /// What's wrong with element or component `site`.
     pub fn at(&self, code: &'static str, site: &Site, message: String) -> Problems {
         at_site(code, site, self.file(&site.file).map_or("", |f| &f.text), message)
-    }
-
-    /// What's wrong with what component `site` is given as `prop`.
-    pub fn at_prop(&self, code: &'static str, site: &Site, prop: Option<&str>, message: String) -> Problems {
-        let given = site.given.iter().position(|(name, _)| Some(&**name) == prop);
-        let (Some(i), Some(file)) = (given, self.file(&site.file)) else {
-            return self.at(code, site, message);
-        };
-        report(code, &site.file, &file.text, site.written[i].0.clone(), message, None)
     }
 
     /// What went wrong in the code: where that is, or when Rune can't tell, the element or component it's for.
@@ -286,46 +189,38 @@ fn main_site(file: &File) -> Site {
         kind: Kind::Component,
         fixed: vec![],
         given: vec![],
-        written: vec![],
         key: None,
         file: file.name.as_str().into(),
         line: before.matches('\n').count() as u32 + 1,
         // As a tag's, whose name is after its `<`.
         column: (before.chars().rev().take_while(|&c| c != '\n').count() as u32).max(1),
         function: "".into(),
-        styled_by: None,
     }
 }
 
-/// What Rune found, but for what `is_ours` says no to: that's given the message, and the code it's about.
-fn compile_errors(found: &Diagnostics, files: &[File], is_ours: impl Fn(&str, &str) -> bool) -> Problems {
-    let mut told = Problems::default();
-    for d in found.diagnostics() {
-        let RuneDiagnostic::Fatal(f) = d else { continue };
-        let FatalDiagnosticKind::CompileError(e) = f.kind() else {
-            told.append(&of_all(&files[0].name, f));
-            continue;
-        };
-        let file = &files[f.source_id().into_index()];
-        let (span, message) = (e.span(), e.to_string());
-        let span = span.start.into_usize()..span.end.into_usize();
-        if is_ours(&message, &file.text[file.compiled.place(span.clone())]) {
-            told.append(&file.report("rune", span, &message));
+/// The first few of what Rune found.
+fn compile_errors(found: &Diagnostics, files: &[File]) -> Problems {
+    let fatal = found.diagnostics().iter().filter_map(|d| match d {
+        RuneDiagnostic::Fatal(f) => Some(f),
+        _ => None,
+    });
+    let all = fatal.map(|f| match f.kind() {
+        FatalDiagnosticKind::CompileError(e) => {
+            let file = &files[f.source_id().into_index()];
+            let span = e.span();
+            file.report("rune", span.start.into_usize()..span.end.into_usize(), &e.to_string())
         }
-    }
+        _ => Problems::of_file("rune", &files[0].name, f.to_string()),
+    });
+    let mut told = Problems::default();
+    all.take(5).for_each(|p| told.append(&p));
     told
 }
 
 impl File {
     /// `message` about the piece `span` of the compiled code, at the place in the file that's from.
     fn report(&self, code: &'static str, span: Range<usize>, message: &str) -> Problems {
-        let mut span = self.compiled.place(span);
-        // `<Panel/>` is a call in there, of which only the start is at the same place.
-        let is_in_word = |c: char| c.is_alphanumeric() || c == '_';
-        if self.text.get(span.clone()).is_some_and(|s| s.ends_with(is_in_word)) {
-            let rest = &self.text[span.end..];
-            span.end += rest.find(|c| !is_in_word(c)).unwrap_or(rest.len());
-        }
+        let span = self.compiled.place(span);
         let written = self.text.get(span.clone()).unwrap_or_default();
         let message = plain(message, written);
         report(code, &self.name, &self.text, span, message, None)

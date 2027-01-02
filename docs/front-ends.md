@@ -28,7 +28,6 @@ typed text and transitions.
 | | Rust, [`ruin::reconcile`](https://docs.rs/ruin/latest/ruin/reconcile/) | C |
 |---|---|---|
 | Make one, for the element your page goes in | `Reconciler::new(root)` | `ruin_reconciler_new`, `_free` |
-| The same, after what's in that element already: a dialog of a component that's deep in the page | `Reconciler::at_end(root)` | `ruin_reconciler_at_end` |
 | Start saying the page | `begin` | `ruin_reconciler_begin` |
 | An element, with its key, attributes and place | `open`, given an `Element` | `ruin_reconciler_open`, given a `RuinElement` |
 | Text | `text` | `ruin_reconciler_text` |
@@ -36,11 +35,9 @@ typed text and transitions.
 | The end of the page, and whether it changed | `end` | `ruin_reconciler_end` |
 | Stop halfway, when the author's code failed | `cancel` | `ruin_reconciler_cancel` |
 | Its style sheet | `Document::set_stylesheet` | `ruin_document_set_stylesheet` |
-| One component's own styles, and the elements they're for | `Document::set_component_stylesheet`, `Element::styled_by` | `ruin_document_set_component_stylesheet`, `ruin_document_set_styled_by` |
 | The author's file, to show in errors | `Document::set_source_text` | `ruin_document_set_source_text` |
 | What's wrong | `Reconciler::diagnostics`, `Document::diagnostics` | `ruin_reconciler_diagnostics`, `ruin_document_diagnostics` |
 | What the user did | `Document::events` | `ruin_document_event` |
-| Draw at this time, for a timer of yours | `Document::wake_at` | `ruin_document_wake_at` |
 
 They're calls one after another, with no callbacks, as many languages can't give C a function of theirs, or only a few.
 

@@ -175,7 +175,7 @@ impl Memo {
 /// Whether the sheet's scopes without a selector are of `n`.
 fn owns(sheet: &StyleSheet, tree: &Tree, n: NodeId) -> bool {
     match &sheet.component {
-        Some(component) => component.starts_at(tree, n),
+        Some(component) => tree.element(n).is_some_and(|e| e.tag == component.tag),
         None => n == owner(sheet, tree),
     }
 }

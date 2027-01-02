@@ -3,47 +3,32 @@
 use crate::parts::use_game;
 
 pub fn Title({ enter }) {
-    <style>
-        main {
-            position: relative; height: 100%; display: grid; place-items: center; overflow: hidden;
-            background: linear-gradient(#06141b, #123b46 62%, #1d5560);
-        }
-        .card { position: relative; z-index: 1; width: 480px; display: flex; flex-direction: column; gap: 12px; }
-        .card > button { align-self: flex-start; }
-        h1 { font-size: 64px; line-height: 1; letter-spacing: -2px; }
-        p { color: var(--mist); font-size: 17px; }
-        .wrong { min-height: 22px; font-size: 14px; color: var(--rust); }
-        label { margin-top: 16px; font-weight: 600; }
-        .moon {
-            position: absolute; right: 14%; top: 12%; width: 110px; height: 110px; border-radius: 50%;
-            background: #ffe3b5; box-shadow: 0 0 90px 20px rgb(255 190 110 / 45%);
-        }
-        .sea {
-            position: absolute; left: -10%; right: -10%; bottom: -60px; height: 150px; border-radius: 50% 50% 0 0;
-            background: var(--deep); animation: tide 9s ease-in-out infinite alternate;
-        }
-        @keyframes tide { to { transform: translateY(28px); } }
-    </style>
     let game = use_game();
+    let name = use_state("");
     let wrong = use_state("");
-    let begin = |e| {
-        match game.begin(e.data.name) {
+    let begin = || {
+        match game.begin(name.value) {
             Ok(_) => enter(),
             Err(why) => wrong.value = why,
         }
     };
-    <main>
+    <main class="title">
         <div class="moon"></div>
-        <div class="card">
+        <div class="title-card">
             <h1>Low Tide</h1>
-            <p>
-                The old harbour master has retired to somewhere dry. There's a boat, a chart, and six wrecks in the bay.
-            </p>
+            <p>The old harbour master has retired to somewhere dry. There's a boat, a chart, and six wrecks in the bay.</p>
             <label for="name">Who's taking over?</label>
-            <form class="row" onsubmit={begin}>
-                <input id="name" name="name" placeholder="Your name" autofocus />
-                <button class="main">Take the keys</button>
-            </form>
+            <div class="row">
+                <input
+                    id="name"
+                    placeholder="Your name"
+                    autofocus
+                    value={name.value}
+                    oninput={|e| name.value = e.value}
+                    onsubmit={begin}
+                />
+                <button class="main" onclick={begin}>Take the keys</button>
+            </div>
             <p class="wrong" role="alert">{wrong.value}</p>
             {if game.player != "" {
                 <button class="quiet" onclick={enter}>Back to {game.player}’s harbour</button>
@@ -52,3 +37,27 @@ pub fn Title({ enter }) {
         <div class="sea"></div>
     </main>
 }
+
+<style>
+    .title {
+        position: relative; height: 100%; display: grid; place-items: center; overflow: hidden;
+        background: linear-gradient(#06141b, #123b46 62%, #1d5560);
+    }
+    .title-card { position: relative; z-index: 1; width: 480px; display: flex; flex-direction: column; gap: 12px; }
+    .title h1 { font-size: 64px; line-height: 1; letter-spacing: -2px; }
+    .title-card > p { color: var(--mist); font-size: 17px; }
+    .title-card label { margin-top: 16px; font-weight: 600; }
+    .title-card .wrong { min-height: 22px; font-size: 14px; color: var(--rust); }
+    .title-card > button { align-self: flex-start; }
+    .row { display: flex; gap: 8px; }
+    .row input { flex: 1; min-width: 0; }
+    .moon {
+        position: absolute; right: 14%; top: 12%; width: 110px; height: 110px; border-radius: 50%;
+        background: #ffe3b5; box-shadow: 0 0 90px 20px rgb(255 190 110 / 45%);
+    }
+    .sea {
+        position: absolute; left: -10%; right: -10%; bottom: -60px; height: 150px; border-radius: 50% 50% 0 0;
+        background: var(--deep); animation: tide 9s ease-in-out infinite alternate;
+    }
+    @keyframes tide { to { transform: translateY(28px); } }
+</style>

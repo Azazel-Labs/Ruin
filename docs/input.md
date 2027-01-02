@@ -358,9 +358,6 @@ libraries already have both. With winit, `ruin::winit` [does all of this](guide.
   way; one that left an element since hidden, or no longer that way, goes to the nearest. When the focus can't
   move, the arrows, Page Up and Down, Home, End and Space scroll the scroll container of the focus or the
   pointer (`Scrolled`). Otherwise they're `Ignored`, yours to scroll with.
-- Every key of a keyboard is logged first, down and up, as `EventKind::Keyboard { key, code, down, repeat, nav }`, with the web's
-  names, on the focused element or, without one, the root. `nav` is the `Key` it is here, if it's one. A gamepad's buttons and
-  `Input::Nav` have no such event.
 - Every navigation key that goes down is logged too, as `EventKind::Key { key, shift }` on the focused element,
   for a widget that moves through its own items. Inside an element with `navkeys="app"` (a tree view, a list
   box), arrows, Home/End and PageUp/PageDown do nothing else: the focus stays, and the widget acts on them.
@@ -381,10 +378,6 @@ libraries already have both. With winit, `ruin::winit` [does all of this](guide.
   `ruin_document_event`; key operations use `RUIN_NAV_*`. `RuinEvent.text` is a length-delimited UTF-8
   view, without a NUL terminator, valid until document update, log disable or destruction. Copy it to retain
   it.
-- A press let go on the same element, or a tap, logs `EventKind::Clicked { x, y, count }` on it, whatever it is; let go on another,
-  on the nearest element around both, as the web does. `count` is 2 for a double click. Nothing in a disabled control is clicked.
-  A button, link or control is `Activated` after it, and that's the one to act on, as keys and gamepads log it too. From C these
-  are `RUIN_EVENT_CLICKED` and `RUIN_EVENT_KEYBOARD`.
 - The secondary button (a right click, a pen's barrel button) logs `EventKind::ContextMenu { x, y, keyboard: false }` on the
   element under it, where a context menu opens. Every event's `mods` says which modifier keys the user held then,
   for a click that adds to a selection, and `Document::modifiers(user)` which they hold now. Context Menu and Shift+F10 log the same event with

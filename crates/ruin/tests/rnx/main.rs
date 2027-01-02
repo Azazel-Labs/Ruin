@@ -3,19 +3,13 @@
 //! What compiling does to a file by itself is tested beside it, in `src/rnx/markup/tests.rs`.
 #![allow(unused_crate_dependencies, reason = "the package's other tests have them")]
 
-mod boundaries;
 mod components;
 mod events;
 mod hooks;
-mod keys;
 mod mistakes;
-mod portals;
 mod refs;
 mod reload;
-mod styles;
 mod templates;
-mod time;
-mod types;
 
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};

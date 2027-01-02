@@ -50,7 +50,7 @@ impl Markup {
         }
         let starts = self.tree.descendants(template).map(|n| self.tree.node(n).span.start);
         let first = self.tree.node(template).span.start;
-        Some(crate::style::component::Component::Template {
+        Some(crate::style::component::Component {
             tag: atoms.intern(name),
             source,
             starts: [first, starts.fold(first, u32::max)],

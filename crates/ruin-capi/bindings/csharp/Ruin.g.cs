@@ -1643,8 +1643,8 @@ namespace Ruin
         public uint user;
 
         /// <summary>
-        /// For `RUIN_EVENT_PRESS`, `RUIN_EVENT_DRAG`, `RUIN_EVENT_CLICKED`, `RUIN_EVENT_DROP`,
-        /// `RUIN_EVENT_CONTEXT_MENU`, `RUIN_EVENT_TOUCH_ADJUSTED` and `RUIN_EVENT_WHEEL`, where, in target pixels.
+        /// For `RUIN_EVENT_PRESS`, `RUIN_EVENT_DRAG`, `RUIN_EVENT_DROP`, `RUIN_EVENT_CONTEXT_MENU`,
+        /// `RUIN_EVENT_TOUCH_ADJUSTED` and `RUIN_EVENT_WHEEL`, where, in target pixels.
         /// </summary>
         public float x;
         public float y;
@@ -1655,8 +1655,8 @@ namespace Ruin
         public uint dropped;
 
         /// <summary>
-        /// For `RUIN_EVENT_KEY` and `RUIN_EVENT_KEYBOARD`, a `RUIN_NAV_*` operation; for `RUIN_EVENT_NAV_BLOCKED`, the
-        /// way it was blocked; zero otherwise.
+        /// For `RUIN_EVENT_KEY`, a `RUIN_NAV_*` operation; for `RUIN_EVENT_NAV_BLOCKED`, the way it was blocked;
+        /// zero otherwise.
         /// </summary>
         public uint key;
 
@@ -1672,8 +1672,8 @@ namespace Ruin
         public uint keyboard;
 
         /// <summary>
-        /// For `RUIN_EVENT_TEXT`, for `RUIN_EVENT_CUSTOM`'s detail and `RUIN_EVENT_KEYBOARD`'s key, UTF-8 bytes owned by
-        /// the document, not NUL-terminated.
+        /// For `RUIN_EVENT_TEXT`, and for `RUIN_EVENT_CUSTOM`'s detail, UTF-8 bytes owned by the document, not
+        /// NUL-terminated.
         /// Valid until the next document update, disabling its log, or freeing it. Copy to retain it.
         /// </summary>
         public RuinStr text;
@@ -1704,8 +1704,8 @@ namespace Ruin
         public uint mods;
 
         /// <summary>
-        /// For `RUIN_EVENT_CUSTOM`, its name, and for `RUIN_EVENT_KEYBOARD`, which key it is, as `text` is held: UTF-8
-        /// bytes owned by the document, not NUL-terminated.
+        /// For `RUIN_EVENT_CUSTOM`, its name, as `text` is held: UTF-8 bytes owned by the document, not
+        /// NUL-terminated.
         /// </summary>
         public RuinStr name;
 
@@ -1715,22 +1715,6 @@ namespace Ruin
         /// element is gone by now. Held as `text` is.
         /// </summary>
         public RuinStr id;
-
-        /// <summary>
-        /// For `RUIN_EVENT_CLICKED`, which click in a row it was: 2 for the second of a double click, 3 for a third, and
-        /// then from 1 again.
-        /// </summary>
-        public uint count;
-
-        /// <summary>
-        /// For `RUIN_EVENT_KEYBOARD`, 1 when the key went down and 0 when it came up.
-        /// </summary>
-        public uint down;
-
-        /// <summary>
-        /// For `RUIN_EVENT_KEYBOARD`, 1 when it's the key repeating while it's held.
-        /// </summary>
-        public uint repeat;
     }
 
     /// <summary>
@@ -1798,7 +1782,7 @@ namespace Ruin
 
     public static partial class RuinSizes
     {
-        public const int RuinEvent = 136;
+        public const int RuinEvent = 120;
         public const int RuinAnimationEvent = 40;
     }
 
@@ -6064,16 +6048,6 @@ namespace Ruin
         public static extern double ruin_document_next_frame_at(RuinDocument* doc);
 
         /// <summary>
-        /// Has the host draw a frame when the document's clock comes to `seconds`, though nothing on the page moves before it: for
-        /// a timer of a front end's own. The soonest one asked for counts, and `ruin_document_next_frame_at` says it.
-        ///
-        /// Safety:
-        /// `doc` is null or a live document.
-        /// </summary>
-        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void ruin_document_wake_at(RuinDocument* doc, double seconds);
-
-        /// <summary>
         /// Brings the document's frame up to date for a target `width` by `height` pixels at `scale` pixels per CSS pixel
         /// (the page lays out `width / scale` CSS pixels wide), doing only the work what changed since the last update
         /// needs, and returns what changed. Input sent since is part of it. Call it once a frame, then
@@ -8051,31 +8025,6 @@ namespace Ruin
         public static extern bool ruin_document_is_valid(RuinDocument* doc, ulong node);
 
         /// <summary>
-        /// The form that `node` submits: the one a button is in when it's for that (not `type="button"` or `"reset"`, and not
-        /// disabled), and the one a text field is in, for Enter in it. `RUIN_NO_NODE` for anything else. Ruin sends a form nowhere
-        /// but to close its dialog: on `RUIN_EVENT_ACTIVATED` or
-        /// `RUIN_EVENT_SUBMITTED`, ask this, then `ruin_document_report_validity`, and
-        /// read what the form says.
-        ///
-        /// Safety:
-        /// `doc` is null or a live document.
-        /// </summary>
-        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern ulong ruin_document_submits_form(RuinDocument* doc, ulong node);
-
-        /// <summary>
-        /// `ruin_document_is_valid`, which also shows the current user what isn't filled in as it asks, as HTML's
-        /// `reportValidity()` does: every invalid control matches `:user-invalid`, and the first gets the focus and is scrolled to.
-        /// True for what's neither a control nor a form, as nothing is wrong with it.
-        ///
-        /// Safety:
-        /// `doc` is null or a live document.
-        /// </summary>
-        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        [return: MarshalAs(UnmanagedType.U1)]
-        public static extern bool ruin_document_report_validity(RuinDocument* doc, ulong node);
-
-        /// <summary>
         /// The option a select has chosen (the first, when it's `multiple`): `RUIN_NO_NODE` when it has none, or the
         /// node isn't a select.
         ///
@@ -9129,7 +9078,7 @@ namespace Ruin
 
         /// <summary>
         /// The press ended: let go, cancelled, or taken over by a scroll or a gesture. Whether it was a click is
-        /// `RUIN_EVENT_CLICKED`'s to say.
+        /// `RUIN_EVENT_ACTIVATED`'s to say.
         /// </summary>
         public const uint RUIN_EVENT_RELEASE = 6;
 
@@ -9224,21 +9173,6 @@ namespace Ruin
         /// A dialog closed: `ruin_document_dialog_return_value` has what with.
         /// </summary>
         public const uint RUIN_EVENT_CLOSE = 23;
-
-        /// <summary>
-        /// The user's primary button (or a tap) went down and was let go on the element, at `x`, `y`: on anything, not only what
-        /// does something by itself. `count` is 2 for the second of a double click. A button's `RUIN_EVENT_ACTIVATED` follows,
-        /// which a key or a gamepad gives it as well, so a button listens for that one.
-        /// </summary>
-        public const uint RUIN_EVENT_CLICKED = 24;
-
-        /// <summary>
-        /// A key of the keyboard, whichever it is, went down or came up (`down`) on the focused element, or on the body when
-        /// nothing is: `text` is what it means on the user's layout (`a`, `Enter`) and `name` which key it is (`KeyA`), as
-        /// `ruin_document_key` was given them. A navigation key has its operation in `key`, and a `RUIN_EVENT_KEY` follows on
-        /// what's focused as it goes down; the others have `RUIN_NAV_OTHER`.
-        /// </summary>
-        public const uint RUIN_EVENT_KEYBOARD = 25;
 
         /// <summary>
         /// For `RUIN_EVENT_SCENE`: the primary button (or a touch) went down on the node, at `x`, `y`.
@@ -11676,17 +11610,6 @@ namespace Ruin
         public static extern RuinReconciler* ruin_reconciler_new(RuinDocument* doc, ulong root);
 
         /// <summary>
-        /// The same as `ruin_reconciler_new`, after what's in `root` already: for what goes over a page that something else
-        /// makes, such as the dialogs and menus of a component that's deep in it. Several can share a root, and each leaves what the
-        /// others built alone. Returns null on a failure.
-        ///
-        /// Safety:
-        /// `doc` is null or a live document.
-        /// </summary>
-        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinReconciler* ruin_reconciler_at_end(RuinDocument* doc, ulong root);
-
-        /// <summary>
         /// Frees a reconciler; null does nothing. What it built stays in the page (`ruin_reconciler_clear` removes it).
         ///
         /// Safety:
@@ -11790,35 +11713,6 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinChange ruin_document_set_source_text(RuinDocument* doc, RuinStr file, RuinStr text);
-
-        /// <summary>
-        /// Gives `component`, one of a front end's own, styles that reach its elements alone: those that
-        /// `ruin_document_set_styled_by` names it for. So its rules can be short, `button` or `.name`, whatever the rest of the
-        /// page has. What's wrong with them is reported in `file`, the author's, at the line and column it has in `css`: put spaces
-        /// and newlines for what's around it in the file. Given again, they take the place of those it had, and an empty `css`
-        /// takes those away.
-        ///
-        /// A component's rule wins over one of the page's that's as specific. `@keyframes`, `@font-face` and `@property` name
-        /// things for the whole page.
-        ///
-        /// Safety:
-        /// `doc` is null or a live document; `component`, `file` and `css` are readable.
-        /// </summary>
-        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_document_set_component_stylesheet(RuinDocument* doc, RuinStr component, RuinStr file, RuinStr css);
-
-        /// <summary>
-        /// Says which of a front end's components have their own styles reach element `node`
-        /// (`ruin_document_set_component_stylesheet`), in place of those it had: the component it's written in first, and then,
-        /// for the element a component is made of, the one that uses it. Of two whose rules are as specific, the later wins, so
-        /// whoever uses a component can style it. Call it after `ruin_reconciler_open` for the element; the same names as it has
-        /// are no change. No `count` is none.
-        ///
-        /// Safety:
-        /// `doc` is null or a live document; `components` is null when `count` is 0, or has `count` readable strings.
-        /// </summary>
-        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_document_set_styled_by(RuinDocument* doc, ulong node, RuinStr* components, nuint count);
 
         // immediate_site ------------------------------------------------------------------------------------------
         //

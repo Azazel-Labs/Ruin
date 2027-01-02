@@ -18,7 +18,6 @@ use crate::style::computed::TouchAction;
 
 use super::{Button, Gesture, Pointer, PointerKind, Response};
 use crate::document::focus::{ButtonTurn, KeyOutcome, User};
-use crate::document::select::PageSelection;
 use crate::document::snap::{SNAP_FLICK, SNAP_THROW, SnapIntent};
 use crate::document::touch_select::ToolPress;
 use crate::document::{Document, NodeId};
@@ -118,8 +117,6 @@ struct Track {
     held: Option<NodeId>,
     /// The text it selects if it lies still long enough; `None` where it selects none.
     hold: Option<Hold>,
-    /// What its double click selected, or its triple click, for it to go on from there word by word.
-    words: Option<PageSelection>,
     /// The axis (0 for x, 1 for y) its scroll keeps to.
     rail: Option<usize>,
     /// Its last places while down, with their times, for its speed.
@@ -187,25 +184,12 @@ pub(super) struct Pointers {
     pub(super) untaken: f32,
     /// The touch the last input adjusted, for the event log.
     pub(super) adjusted: Option<super::adjust::Adjusted>,
-    /// What the last input clicked, where, and which click in a row it was, for the event log.
-    clicked: Option<(NodeId, (f32, f32), u8)>,
 }
 
 impl Pointers {
-    /// Whether `user`'s last press was the second of a double click.
+    /// Whether `user`'s last press with a mouse or pen was the second of a double click.
     pub(super) fn clicked_twice(&self, user: User) -> bool {
         self.clicks[user.index()].count == 2
-    }
-
-    /// Counts a press of `user`'s: 2 for the second of a double click, 3 for a third, and then from 1 again. `near` is how
-    /// far apart two can be.
-    fn count_click(&mut self, user: User, at: (f32, f32), time: f64, near: f32) -> u8 {
-        let c = &mut self.clicks[user.index()];
-        let near = (c.at.0 - at.0).hypot(c.at.1 - at.1) <= near;
-        let again = c.count > 0 && time - c.time <= MULTI_CLICK_TIME && near;
-        let count = if again { c.count % 3 + 1 } else { 1 };
-        *c = Clicks { time, at, count };
-        count
     }
 }
 
@@ -294,7 +278,6 @@ impl Document {
             caught: ((0.0, 0.0), 0.0),
             held: None,
             hold: None,
-            words: None,
             rail: None,
             samples: [(0.0, 0.0, 0.0); SAMPLES],
             sampled: 0,
@@ -482,9 +465,7 @@ impl Document {
         if t.drag == Drag::SelectText {
             // A pointer that barely moves while it clicks selects nothing.
             let far = (p.x - t.start.0).hypot(p.y - t.start.1) > self.density.multi_click_px;
-            if let Some(words) = t.words {
-                self.drag_page_words(user, words, p.x, p.y);
-            } else if far || self.has_page_selection(user) {
+            if far || self.has_page_selection(user) {
                 self.drag_page_selection(user, p.x, p.y);
             }
             r.taken = true;
@@ -842,8 +823,13 @@ impl Document {
             return self.press_scrollbar(i, node, bar, at);
         }
         let time = self.event_time(&p);
-        let near = self.density.multi_click_px;
-        let count = self.input.pointers.count_click(user, at, time, near);
+        let c = &mut self.input.pointers.clicks[u];
+        let near = (c.at.0 - at.0).hypot(c.at.1 - at.1) <= self.density.multi_click_px;
+        let again = c.count > 0 && time - c.time <= MULTI_CLICK_TIME && near;
+        c.count = if again { c.count % 3 + 1 } else { 1 };
+        c.time = time;
+        c.at = at;
+        let count = c.count;
         let mut r = self.press(user, true);
         let field = self
             .focused(user)
@@ -881,7 +867,6 @@ impl Document {
             r.taken = true;
         } else if !aimed && origin.is_some_and(|o| self.start_page_selection(user, o, p.x, p.y, count)) {
             self.input.pointers.tracks[i].drag = Drag::SelectText;
-            self.input.pointers.tracks[i].words = self.selections.of(user).filter(|_| count > 1);
         } else {
             self.clear_page_selection(user);
         }
@@ -944,10 +929,8 @@ impl Document {
                 let outcome = self.drop_drag(user).outcome;
                 return Response::taken(outcome);
             }
-            // Text selected isn't a click: a link it was dragged over isn't followed. A double click that selects a word is
-            // one though.
-            let swept = far || self.input.pointers.clicks[u].count == 1;
-            if t.drag == Drag::SelectText && self.settle_page_selection(user) && swept {
+            // Text selected isn't a click: a link it was dragged over isn't followed.
+            if t.drag == Drag::SelectText && self.settle_page_selection(user) {
                 self.cancel_press(user);
                 return Response::over(true);
             }
@@ -966,12 +949,8 @@ impl Document {
             Drag::Handle | Drag::Tool(_) => self.let_go_of_tool(user, t.drag, p).unwrap_or(Response::over(true)),
             Drag::None if !t.stopped_fling && self.tap_touch_selection(user, p.x, p.y) => Response::over(true),
             Drag::None if !t.stopped_fling => {
-                // A tap: focus where it landed, then click. A finger's second tap lands further off than a mouse's.
-                let time = self.event_time(&p);
-                let near = self.density.slop_px.max(self.density.multi_click_px) * 2.0;
-                self.input.pointers.count_click(user, (p.x, p.y), time, near);
+                // A tap: focus where it landed, then click. A slider goes to it, as to a mouse's press.
                 let mut down = self.press(user, true);
-                // A slider goes to it, as to a mouse's press.
                 if let Some(range) = t.target.and_then(|o| self.range_at(o)) {
                     down.taken = true;
                     if self.range_to(user, range, p.x, p.y) {
@@ -989,13 +968,7 @@ impl Document {
                     ..Response::IGNORED
                 }
             }
-            Drag::Free | Drag::Behavior(_) => {
-                // A finger that went elsewhere since clicks nothing, not even what's around both.
-                if self.users[u].press_target != self.hovered(user) {
-                    self.cancel_press(user);
-                }
-                self.press(user, false)
-            }
+            Drag::Free | Drag::Behavior(_) => self.press(user, false),
             Drag::Scroll(scroller) => {
                 self.let_go_scrolling(user, &t, scroller);
                 Response::over(true)
@@ -1269,14 +1242,9 @@ impl Document {
         }
         let target = u.press_target.take();
         self.set_pressed(user, None);
-        // A click: let go over what it went down on, or over something else in what's around both, such as a button's
-        // picture and its label.
-        match self.clicked(target, hovered) {
+        // A click: let go over what it went down on.
+        match target.filter(|&n| Some(n) == hovered) {
             Some(n) => {
-                if self.events.enabled() && !self.in_disabled(n) {
-                    let count = self.input.pointers.clicks[user.index()].count.max(1);
-                    self.input.pointers.clicked = Some((n, at.unwrap_or_default(), count));
-                }
                 let outcome = self.activate(user, n);
                 Response {
                     taken: outcome != KeyOutcome::Ignored || self.on_element(Some(n)),
@@ -1286,11 +1254,6 @@ impl Document {
             }
             None => Response::IGNORED,
         }
-    }
-
-    /// What the last input clicked, where, and which click in a row it was.
-    pub(crate) fn take_clicked(&mut self) -> Option<(NodeId, (f32, f32), u8)> {
-        self.input.pointers.clicked.take()
     }
 
     /// What a touch landing on `node` may do: its `touch-action`, narrowed by its ancestors' up to the nearest

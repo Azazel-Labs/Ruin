@@ -481,41 +481,6 @@ namespace Ruin
         }
 
         /// <summary>
-        /// The form that `node` submits: the one a button is in when it's for that (not `type="button"` or `"reset"`, and not
-        /// disabled), and the one a text field is in, for Enter in it. `RUIN_NO_NODE` for anything else. Ruin sends a form nowhere
-        /// but to close its dialog: on `RUIN_EVENT_ACTIVATED` or
-        /// `RUIN_EVENT_SUBMITTED`, ask this, then `ruin_document_report_validity`, and
-        /// read what the form says.
-        ///
-        /// In C: `ruin_document_submits_form`.
-        /// </summary>
-        public Element SubmitsForm
-        {
-            get
-            {
-                var doc = Ask();
-                var r = RuinNative.ruin_document_submits_form(doc, node);
-                Answered("ruin_document_submits_form");
-                return At(r, "SubmitsForm");
-            }
-        }
-
-        /// <summary>
-        /// `ruin_document_is_valid`, which also shows the current user what isn't filled in as it asks, as HTML's
-        /// `reportValidity()` does: every invalid control matches `:user-invalid`, and the first gets the focus and is scrolled to.
-        /// True for what's neither a control nor a form, as nothing is wrong with it.
-        ///
-        /// In C: `ruin_document_report_validity`.
-        /// </summary>
-        public bool ReportValidity()
-        {
-            var doc = Ask();
-            var r = RuinNative.ruin_document_report_validity(doc, node);
-            Answered("ruin_document_report_validity");
-            return r;
-        }
-
-        /// <summary>
         /// The option a select has chosen (the first, when it's `multiple`): `RUIN_NO_NODE` when it has none, or the
         /// node isn't a select.
         ///
@@ -1212,8 +1177,8 @@ namespace Ruin
         public uint user => said.user;
 
         /// <summary>
-        /// For `RUIN_EVENT_PRESS`, `RUIN_EVENT_DRAG`, `RUIN_EVENT_CLICKED`, `RUIN_EVENT_DROP`,
-        /// `RUIN_EVENT_CONTEXT_MENU`, `RUIN_EVENT_TOUCH_ADJUSTED` and `RUIN_EVENT_WHEEL`, where, in target pixels.
+        /// For `RUIN_EVENT_PRESS`, `RUIN_EVENT_DRAG`, `RUIN_EVENT_DROP`, `RUIN_EVENT_CONTEXT_MENU`,
+        /// `RUIN_EVENT_TOUCH_ADJUSTED` and `RUIN_EVENT_WHEEL`, where, in target pixels.
         /// </summary>
         public float x => said.x;
 
@@ -1225,8 +1190,8 @@ namespace Ruin
         public uint dropped => said.dropped;
 
         /// <summary>
-        /// For `RUIN_EVENT_KEY` and `RUIN_EVENT_KEYBOARD`, a `RUIN_NAV_*` operation; for `RUIN_EVENT_NAV_BLOCKED`, the
-        /// way it was blocked; zero otherwise.
+        /// For `RUIN_EVENT_KEY`, a `RUIN_NAV_*` operation; for `RUIN_EVENT_NAV_BLOCKED`, the way it was blocked;
+        /// zero otherwise.
         /// </summary>
         public uint key => said.key;
 
@@ -1242,8 +1207,8 @@ namespace Ruin
         public uint keyboard => said.keyboard;
 
         /// <summary>
-        /// For `RUIN_EVENT_TEXT`, for `RUIN_EVENT_CUSTOM`'s detail and `RUIN_EVENT_KEYBOARD`'s key, UTF-8 bytes owned by
-        /// the document, not NUL-terminated.
+        /// For `RUIN_EVENT_TEXT`, and for `RUIN_EVENT_CUSTOM`'s detail, UTF-8 bytes owned by the document, not
+        /// NUL-terminated.
         /// Valid until the next document update, disabling its log, or freeing it. Copy to retain it.
         /// </summary>
         public RuinStr text => said.text;
@@ -1276,8 +1241,8 @@ namespace Ruin
         public uint mods => said.mods;
 
         /// <summary>
-        /// For `RUIN_EVENT_CUSTOM`, its name, and for `RUIN_EVENT_KEYBOARD`, which key it is, as `text` is held: UTF-8
-        /// bytes owned by the document, not NUL-terminated.
+        /// For `RUIN_EVENT_CUSTOM`, its name, as `text` is held: UTF-8 bytes owned by the document, not
+        /// NUL-terminated.
         /// </summary>
         public RuinStr name => said.name;
 
@@ -1287,21 +1252,5 @@ namespace Ruin
         /// element is gone by now. Held as `text` is.
         /// </summary>
         public RuinStr id => said.id;
-
-        /// <summary>
-        /// For `RUIN_EVENT_CLICKED`, which click in a row it was: 2 for the second of a double click, 3 for a third, and
-        /// then from 1 again.
-        /// </summary>
-        public uint count => said.count;
-
-        /// <summary>
-        /// For `RUIN_EVENT_KEYBOARD`, 1 when the key went down and 0 when it came up.
-        /// </summary>
-        public uint down => said.down;
-
-        /// <summary>
-        /// For `RUIN_EVENT_KEYBOARD`, 1 when it's the key repeating while it's held.
-        /// </summary>
-        public uint repeat => said.repeat;
     }
 }

@@ -5,7 +5,6 @@
 //! lent to it instead: while a handler runs, the document is in [`PAGE`], and a blank one is where it was.
 
 use std::cell::RefCell;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use ruin::{Change, Document, Event, EventKind, FocusFrom, KeyOutcome, NodeId, Rect, SetError, User};
@@ -14,14 +13,12 @@ use rune::{Any, ContextError, Module, Value};
 
 use super::hooks::Ref;
 use super::markup::Site;
-use super::tasks::Tasks;
 use super::value::{text_of, type_name, value};
 
 struct Page {
     doc: Box<Document>,
     /// Who did what the handler is about.
     user: User,
-    tasks: Rc<Tasks>,
 }
 
 thread_local! {
@@ -45,11 +42,10 @@ struct GiveBack<'a> {
 
 impl Lender {
     /// Runs `f`, in which the elements of `doc` can be asked and told things, as `user` does.
-    /// What goes on after it is in `tasks`.
-    pub fn lend<T>(&mut self, doc: &mut Document, user: User, tasks: Rc<Tasks>, f: impl FnOnce() -> T) -> T {
+    pub fn lend<T>(&mut self, doc: &mut Document, user: User, f: impl FnOnce() -> T) -> T {
         let mut lent = self.blank.take().unwrap_or_else(|| Box::new(Document::new()));
         std::mem::swap(doc, &mut *lent);
-        let outer = PAGE.replace(Some(Page { doc: lent, user, tasks }));
+        let outer = PAGE.replace(Some(Page { doc: lent, user }));
         let _back = GiveBack {
             doc,
             blank: &mut self.blank,
@@ -66,25 +62,6 @@ impl Drop for GiveBack<'_> {
             *self.blank = Some(page.doc);
         }
     }
-}
-
-/// What goes on in the page whose code runs, and the time there.
-pub(super) fn tasks() -> Option<(Rc<Tasks>, f64)> {
-    PAGE.with_borrow(|page| page.as_ref().map(|p| (p.tasks.clone(), p.doc.time())))
-}
-
-/// Who did what the code that runs is about.
-pub(super) fn user() -> User {
-    PAGE.with_borrow(|page| page.as_ref().map_or(User::FIRST, |p| p.user))
-}
-
-/// What runs from here on is about what `user` did.
-pub(super) fn act_as(user: User) {
-    PAGE.with_borrow_mut(|page| {
-        if let Some(page) = page {
-            page.user = user;
-        }
-    });
 }
 
 /// An element in the page.
@@ -144,7 +121,7 @@ struct Here<'a> {
 
 fn here<T>(node: NodeId, f: impl FnOnce(Here<'_>) -> Result<T, VmError>) -> Result<T, VmError> {
     PAGE.with_borrow_mut(|page| {
-        let Some(Page { doc, user, .. }) = page else {
+        let Some(Page { doc, user }) = page else {
             return Err(VmError::panic(
                 "an element is asked and told things in a handler or an effect, and not while the page is built",
             ));
@@ -315,7 +292,7 @@ fn as_object(rect: Rect) -> Value {
 type Method = fn(Here<'_>, &[Value]) -> Answer;
 
 /// What an element can be told, each with whether it did something. Those of the web's have its names, as Rune writes them.
-const METHODS: [(&str, Method); 20] = [
+const METHODS: [(&str, Method); 19] = [
     ("focus", |mut e, _| e.focus()),
     ("blur", |e, _| {
         let has = e.doc.focused(e.user) == Some(e.node);
@@ -396,21 +373,6 @@ const METHODS: [(&str, Method); 20] = [
         Ok(e.doc
             .attr(e.node, &name)
             .map_or_else(|| value(()), |v| value(v.to_owned())))
-    }),
-    ("set_style", |e, args| {
-        let [name, to] = args else {
-            return Err(VmError::panic(
-                "it takes a property and its value, or `()` to take it away",
-            ));
-        };
-        let (name, to) = (
-            text_given(std::slice::from_ref(name))?,
-            text_given(std::slice::from_ref(to))?,
-        );
-        match e.doc.set_style(e.node, &name.unwrap_or_default(), to.as_deref()) {
-            Change::Failed(why) => Err(VmError::panic(why.to_string())),
-            change => Ok(value(change.changed())),
-        }
     }),
     ("emit", |e, args| {
         let (name, detail) = match args {

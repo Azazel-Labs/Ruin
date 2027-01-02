@@ -1,6 +1,6 @@
 [package]
 name = "ruin-rune"
-description = "A game's UI written in RNX (Rune + HTML), drawn by Ruin"
+description = "A game's UI written in Rune with HTML and CSS in it, drawn by Ruin"
 version = "0.0.0"
 edition = "2024"
 license = "MIT-0"
