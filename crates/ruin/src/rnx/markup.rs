@@ -30,7 +30,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
-use super::types::{Alias, Literal};
+use super::types::{Alias, Literal, Type};
 use branch::Branch;
 pub(super) use props::{Needed, Prop, Signature};
 pub(super) use text::quoted;
@@ -151,23 +151,7 @@ const HOOKS: [&str; 12] = [
 
 /// Compiles `text`, the file named `file`. Its elements are added to `found`, which all files of a UI share.
 pub(super) fn compile(file: &str, text: &str, found: &mut Found) -> Result<Compiled, Mistake> {
-    let mut c = Compiler {
-        file,
-        text,
-        at: 0,
-        out: Compiled::default(),
-        styles: vec![],
-        found,
-        function: String::new(),
-        inside: false,
-        binding: None,
-        hooks: HashMap::new(),
-        stops_at_comma: false,
-        stops_at: None,
-        gap: 0..0,
-        called: vec![],
-        defined: vec![],
-    };
+    let mut c = Compiler::new(file, text, found);
     let first = c.found.sites.len();
     c.code(None)?;
     // By the function it's in, and none for the page's.
@@ -204,6 +188,24 @@ pub(super) fn compile(file: &str, text: &str, found: &mut Found) -> Result<Compi
         c.out.code.push_str(&format!("\nuse ::ruin::{{{}}};", times.join(", ")));
     }
     Ok(c.out)
+}
+
+/// The props of the function whose `fn` ends at `at` of `text`, when it names them as a component does.
+pub(super) fn signature_at(text: &str, at: usize) -> Option<Signature> {
+    let mut found = Found::default();
+    let mut c = Compiler::new("", text, &mut found);
+    c.at = at;
+    c.signature().ok().flatten()?;
+    found.signatures.pop()
+}
+
+/// What the type is whose `type` is at `at` of `text`.
+pub(super) fn alias_at(text: &str, at: usize) -> Option<Type> {
+    let mut found = Found::default();
+    let mut c = Compiler::new("", text, &mut found);
+    c.at = at;
+    c.type_alias().ok()?.then_some(())?;
+    found.types.pop().map(|t| t.of)
 }
 
 /// `text` as spaces, its lines kept.
@@ -253,6 +255,26 @@ enum Before {
 }
 
 impl<'a> Compiler<'a> {
+    fn new(file: &'a str, text: &'a str, found: &'a mut Found) -> Compiler<'a> {
+        Compiler {
+            file,
+            text,
+            at: 0,
+            out: Compiled::default(),
+            styles: vec![],
+            found,
+            function: String::new(),
+            inside: false,
+            binding: None,
+            hooks: HashMap::new(),
+            stops_at_comma: false,
+            stops_at: None,
+            gap: 0..0,
+            called: vec![],
+            defined: vec![],
+        }
+    }
+
     fn rest(&self) -> &'a str {
         &self.text[self.at..]
     }

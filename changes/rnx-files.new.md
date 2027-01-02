@@ -28,6 +28,11 @@ meant to be. Habits from JavaScript, `===`, `null`, `(e) => …` and `export` am
 `ruin fmt` lays these files out, markup, code and CSS together, as Prettier does `.tsx`. `--check` is for a build, and `ruin fmt -`
 for an editor that formats as you save. It never changes what a page does, down to the spaces between words.
 
+Your editor knows them as well as it knows `.tsx`. `ruin lsp` is a language server with mistakes as you type and fixes for them,
+completion of props, fields, hooks, classes and CSS that brings a component's `use` along, go to definition, and rename across
+files. [The VS Code extension](https://github.com/Azazel-Labs/Ruin/blob/main/plugins/vscode/README.md) adds the colors, and tags
+that close themselves.
+
 The `ruin` command knows these files too: `ruin view ui/main.rnx` opens a page as you write it, and `ruin render`, `ruin record`
 and `ruin check` (with `--json` for an editor) draw one and say what's wrong with it. `--prop name=Ada` gives `App` a prop, and
 `--in page.html` has the page it goes in.

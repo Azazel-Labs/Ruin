@@ -34,38 +34,33 @@ pub(super) fn types(found: &mut Found, files: &[File]) -> Result<(), Problems> {
     Ok(())
 }
 
-/// Says which elements are HTML components, and what's wrong with any of them, as a message with its place.
+/// Says which elements are HTML components, and what's wrong with any of them, as messages with their places. `is_defined`
+/// says whether an element with a `-` in its name is one of the page's or the app's, which an editor doesn't know.
 pub(super) fn all(
     found: &mut Found,
     files: &[File],
-    components: &ComponentLibrary,
-    doc: &Document,
+    is_defined: impl Fn(&str) -> bool,
+    library: Option<(&ComponentLibrary, &Document)>,
 ) -> Result<(), Problems> {
     let mut interfaces = HashMap::new();
+    let mut wrong = Problems::default();
     for site in &mut found.sites {
-        if site.kind == Kind::Element && components.contains(&site.tag) {
+        let source = files.iter().find(|f| *f.name == *site.file).map_or("", |f| &f.text);
+        if site.kind == Kind::Element && library.is_some_and(|(l, _)| l.contains(&site.tag)) {
             site.kind = Kind::Template;
         }
         let has = |prefix: &str| site.given.iter().any(|(n, _)| n.starts_with(prefix));
         let error = match site.kind {
-            Kind::Component => {
-                let Err((at, message)) = of_component(site, &found.signatures, &found.types, files) else {
-                    continue;
-                };
-                let source = files.iter().find(|f| *f.name == *site.file).map_or("", |f| &f.text);
-                return Err(match at {
-                    Some(i) => report(
-                        "component",
-                        &site.file,
-                        source,
-                        site.written[i].0.clone(),
-                        message,
-                        None,
-                    ),
-                    None => at_site("component", site, source, message),
-                });
-            }
-            Kind::Element if ruin::dom::markup::is_custom_element_name(&site.tag) && !doc.is_defined(&site.tag) => {
+            Kind::Component => match of_component(site, &found.signatures, &found.types, files) {
+                Ok(()) => None,
+                Err((None, message)) => Some(message),
+                Err((Some(i), message)) => {
+                    let at = site.written[i].0.clone();
+                    wrong.append(&report("component", &site.file, source, at, message, None));
+                    None
+                }
+            },
+            Kind::Element if ruin::dom::markup::is_custom_element_name(&site.tag) && !is_defined(&site.tag) => {
                 Some(format!(
                     "unknown component `<{}>`: define it in the page or a linked component file",
                     site.tag
@@ -77,25 +72,26 @@ pub(super) fn all(
             }
             Kind::Element => None,
             Kind::Template => {
+                let (components, doc) = library.expect("it's what said so");
                 if !interfaces.contains_key(&site.tag) {
-                    let info = components.describe(doc, &site.tag).map_err(|errors| {
-                        let mut all = Problems::default();
-                        for e in errors {
-                            all.append(&Problems::of_file("component", &site.file, e.to_string()));
+                    match components.describe(doc, &site.tag) {
+                        Ok(info) => interfaces.insert(site.tag.clone(), Some(info)),
+                        Err(errors) => {
+                            let errors = errors.iter().map(|e| e.to_string());
+                            errors.for_each(|e| wrong.append(&Problems::of_file("component", &site.file, e)));
+                            interfaces.insert(site.tag.clone(), None)
                         }
-                        all
-                    })?;
-                    interfaces.insert(site.tag.clone(), info);
+                    };
                 }
-                of_template(site, &interfaces[&site.tag])
+                let info = interfaces[&site.tag].as_ref();
+                info.and_then(|info| of_template(site, info))
             }
         };
         if let Some(message) = error {
-            let source = files.iter().find(|f| *f.name == *site.file).map_or("", |f| &f.text);
-            return Err(at_site("component", site, source, message));
+            wrong.append(&at_site("component", site, source, message));
         }
     }
-    Ok(())
+    if wrong.is_empty() { Ok(()) } else { Err(wrong) }
 }
 
 /// A component that names its props, against what it's given: what's wrong, and with which of them. What's an
