@@ -1,0 +1,663 @@
+{
+ "schema": 1,
+ "version": "0.215.0",
+ "tag": "v0.215.0",
+ "commit": "cd6781e7bc07e663f1d4f4e5cf86f4250efb9bc8",
+ "date": "2026-12-24T06:18:48-05:00",
+ "measured": "2026-12-24T13:55:34+00:00",
+ "platform": "windows-x64",
+ "harness": {
+  "commit": "cd6781e7bc07e663f1d4f4e5cf86f4250efb9bc8",
+  "tree": "e75e81a1b38dafc534b88817c1ca89a938267a43",
+  "lock_adjusted": false
+ },
+ "run": "https://github.com/Azazel-Labs/Ruin/actions/runs/51592199364",
+ "machine": {
+  "os": "Microsoft Windows Server 2025 Datacenter",
+  "arch": "AMD64",
+  "cores": 4,
+  "image": "win25-vs2026 20261213.340.1",
+  "runner": "GitHub Actions 1000027451",
+  "runner_environment": "github-hosted",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "cpu": "AMD EPYC 7763 64-Core Processor",
+  "memory_gb": 16.0
+ },
+ "libraries": {
+  "dear-imgui-rs": "0.23.0",
+  "dear-imgui-wgpu": "0.23.0",
+  "egui": "0.37.0",
+  "egui-wgpu": "0.37.0",
+  "glyphux": "0.14.1",
+  "glyphux-gpu": "0.14.1",
+  "wgpu": "30.0.2"
+ },
+ "software": {
+  "1x": {
+   "environment": {
+    "adapter": "Microsoft Basic Render Driver / Dx12 / Cpu / 10.0.26100.33648 /",
+    "device": "Microsoft Basic Render Driver",
+    "device type": "Cpu",
+    "backend": "Dx12",
+    "driver": "10.0.26100.33648",
+    "driver info": "",
+    "vendor id": "0x1414",
+    "device id": "0x008c",
+    "software requested": "true",
+    "scale": "1",
+    "smoke (no clocks)": "false",
+    "viewport": "1280x720 logical; resize alternates 960/1280",
+    "completion": "submission and wait included; capture/presentation excluded"
+   },
+   "results": [
+    {
+     "scene": "idle",
+     "backend": "ruin-cpu",
+     "update_us": 0.0,
+     "render_us": 0.0,
+     "complete_us": 0.1,
+     "p99_us": 0.2,
+     "allocations": 0.0,
+     "completed": 0,
+     "frames": 120,
+     "adapted": "the CPU renderer draws the whole list each frame (it keeps its drawing from 0.32)"
+    },
+    {
+     "scene": "idle",
+     "backend": "egui-wgpu",
+     "update_us": 0.0,
+     "render_us": 0.0,
+     "complete_us": 0.1,
+     "p99_us": 0.3,
+     "allocations": 0.0,
+     "completed": 0,
+     "frames": 120
+    },
+    {
+     "scene": "idle",
+     "backend": "imgui-wgpu",
+     "update_us": 0.0,
+     "render_us": 0.0,
+     "complete_us": 0.1,
+     "p99_us": 0.2,
+     "allocations": 0.0,
+     "completed": 0,
+     "frames": 120
+    },
+    {
+     "scene": "redraw",
+     "backend": "ruin-cpu",
+     "update_us": 11.2,
+     "render_us": 9894.0,
+     "complete_us": 9905.3,
+     "p99_us": 12829.3,
+     "allocations": 284.0,
+     "completed": 120,
+     "frames": 120,
+     "adapted": "the CPU renderer draws the whole list each frame (it keeps its drawing from 0.32)"
+    },
+    {
+     "scene": "redraw",
+     "backend": "egui-wgpu",
+     "update_us": 968.1,
+     "render_us": 274728.1,
+     "complete_us": 275595.4,
+     "p99_us": 289147.5,
+     "allocations": 1134.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "redraw",
+     "backend": "imgui-wgpu",
+     "update_us": 390.9,
+     "render_us": 401603.9,
+     "complete_us": 401914.1,
+     "p99_us": 441919.7,
+     "allocations": 146.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "hover",
+     "backend": "ruin-cpu",
+     "update_us": 68.9,
+     "render_us": 9978.3,
+     "complete_us": 10032.0,
+     "p99_us": 12362.2,
+     "allocations": 285.0,
+     "completed": 120,
+     "frames": 120,
+     "adapted": "the CPU renderer draws the whole list each frame (it keeps its drawing from 0.32)"
+    },
+    {
+     "scene": "hover",
+     "backend": "egui-wgpu",
+     "update_us": 1086.8,
+     "render_us": 277988.0,
+     "complete_us": 278922.0,
+     "p99_us": 309710.4,
+     "allocations": 1143.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "hover",
+     "backend": "imgui-wgpu",
+     "update_us": 396.0,
+     "render_us": 398436.3,
+     "complete_us": 398933.1,
+     "p99_us": 449237.9,
+     "allocations": 146.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "numbers",
+     "backend": "ruin-cpu",
+     "update_us": 284.3,
+     "render_us": 10208.6,
+     "complete_us": 10483.9,
+     "p99_us": 13045.0,
+     "allocations": 261.0,
+     "completed": 120,
+     "frames": 120,
+     "adapted": "the CPU renderer draws the whole list each frame (it keeps its drawing from 0.32)"
+    },
+    {
+     "scene": "numbers",
+     "backend": "egui-wgpu",
+     "update_us": 2605.6,
+     "render_us": 268974.8,
+     "complete_us": 271567.5,
+     "p99_us": 297773.7,
+     "allocations": 4590.008,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "numbers",
+     "backend": "imgui-wgpu",
+     "update_us": 395.8,
+     "render_us": 392476.4,
+     "complete_us": 392894.1,
+     "p99_us": 472253.3,
+     "allocations": 146.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "scroll",
+     "backend": "ruin-cpu",
+     "update_us": 72.0,
+     "render_us": 7854.1,
+     "complete_us": 7983.7,
+     "p99_us": 10606.3,
+     "allocations": 172.442,
+     "completed": 120,
+     "frames": 120,
+     "adapted": "the CPU renderer draws the whole list each frame (it keeps its drawing from 0.32)"
+    },
+    {
+     "scene": "scroll",
+     "backend": "egui-wgpu",
+     "update_us": 127.1,
+     "render_us": 17583.5,
+     "complete_us": 17745.1,
+     "p99_us": 20048.6,
+     "allocations": 276.558,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "scroll",
+     "backend": "imgui-wgpu",
+     "update_us": 115.7,
+     "render_us": 163557.9,
+     "complete_us": 163686.7,
+     "p99_us": 175011.4,
+     "allocations": 151.017,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "resize",
+     "backend": "ruin-cpu",
+     "update_us": 324.7,
+     "render_us": 8916.1,
+     "complete_us": 9170.3,
+     "p99_us": 12749.8,
+     "allocations": 301.0,
+     "completed": 120,
+     "frames": 120,
+     "adapted": "the CPU renderer draws the whole list each frame (it keeps its drawing from 0.32)"
+    },
+    {
+     "scene": "resize",
+     "backend": "egui-wgpu",
+     "update_us": 2702.1,
+     "render_us": 258196.2,
+     "complete_us": 261040.5,
+     "p99_us": 326820.3,
+     "allocations": 4604.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "resize",
+     "backend": "imgui-wgpu",
+     "update_us": 393.1,
+     "render_us": 352583.7,
+     "complete_us": 353011.9,
+     "p99_us": 463930.9,
+     "allocations": 156.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "spinners",
+     "backend": "ruin-cpu",
+     "update_us": 59.7,
+     "render_us": 8407.3,
+     "complete_us": 8468.2,
+     "p99_us": 10838.4,
+     "allocations": 36.333,
+     "completed": 120,
+     "frames": 120,
+     "adapted": "the CPU renderer draws the whole list each frame (it keeps its drawing from 0.32)"
+    },
+    {
+     "scene": "spinners",
+     "backend": "egui-wgpu",
+     "update_us": 417.0,
+     "render_us": 94518.7,
+     "complete_us": 95076.9,
+     "p99_us": 217325.5,
+     "allocations": 191.167,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "spinners",
+     "backend": "imgui-wgpu",
+     "update_us": 163.9,
+     "render_us": 184272.1,
+     "complete_us": 184406.3,
+     "p99_us": 255273.9,
+     "allocations": 146.017,
+     "completed": 120,
+     "frames": 120
+    }
+   ],
+   "ratios": {
+    "idle": {
+     "ruin-cpu/imgui-wgpu": 1.0,
+     "ruin-cpu/egui-wgpu": 1.0
+    },
+    "redraw": {
+     "ruin-cpu/imgui-wgpu": 0.0246,
+     "ruin-cpu/egui-wgpu": 0.0359
+    },
+    "hover": {
+     "ruin-cpu/imgui-wgpu": 0.0251,
+     "ruin-cpu/egui-wgpu": 0.036
+    },
+    "numbers": {
+     "ruin-cpu/imgui-wgpu": 0.0267,
+     "ruin-cpu/egui-wgpu": 0.0386
+    },
+    "scroll": {
+     "ruin-cpu/imgui-wgpu": 0.0488,
+     "ruin-cpu/egui-wgpu": 0.4499
+    },
+    "resize": {
+     "ruin-cpu/imgui-wgpu": 0.026,
+     "ruin-cpu/egui-wgpu": 0.0351
+    },
+    "spinners": {
+     "ruin-cpu/imgui-wgpu": 0.0459,
+     "ruin-cpu/egui-wgpu": 0.0891
+    }
+   },
+   "devices": [
+    {
+     "libraries": [
+      "ruin-cpu"
+     ],
+     "name": "none: Ruin's CPU renderer draws on the CPU"
+    },
+    {
+     "libraries": [
+      "egui-wgpu",
+      "imgui-wgpu"
+     ],
+     "name": "Microsoft Basic Render Driver",
+     "device_type": "Cpu",
+     "backend": "Dx12",
+     "driver": "10.0.26100.33648",
+     "driver_info": null
+    }
+   ]
+  },
+  "2x": {
+   "environment": {
+    "adapter": "Microsoft Basic Render Driver / Dx12 / Cpu / 10.0.26100.33648 /",
+    "device": "Microsoft Basic Render Driver",
+    "device type": "Cpu",
+    "backend": "Dx12",
+    "driver": "10.0.26100.33648",
+    "driver info": "",
+    "vendor id": "0x1414",
+    "device id": "0x008c",
+    "software requested": "true",
+    "scale": "2",
+    "smoke (no clocks)": "false",
+    "viewport": "1280x720 logical; resize alternates 960/1280",
+    "completion": "submission and wait included; capture/presentation excluded"
+   },
+   "results": [
+    {
+     "scene": "idle",
+     "backend": "ruin-cpu",
+     "update_us": 0.0,
+     "render_us": 0.1,
+     "complete_us": 0.1,
+     "p99_us": 0.1,
+     "allocations": 0.0,
+     "completed": 0,
+     "frames": 120,
+     "adapted": "the CPU renderer draws the whole list each frame (it keeps its drawing from 0.32)"
+    },
+    {
+     "scene": "idle",
+     "backend": "egui-wgpu",
+     "update_us": 0.0,
+     "render_us": 0.1,
+     "complete_us": 0.1,
+     "p99_us": 0.1,
+     "allocations": 0.0,
+     "completed": 0,
+     "frames": 120
+    },
+    {
+     "scene": "idle",
+     "backend": "imgui-wgpu",
+     "update_us": 0.0,
+     "render_us": 0.0,
+     "complete_us": 0.1,
+     "p99_us": 0.1,
+     "allocations": 0.0,
+     "completed": 0,
+     "frames": 120
+    },
+    {
+     "scene": "redraw",
+     "backend": "ruin-cpu",
+     "update_us": 19.9,
+     "render_us": 43639.8,
+     "complete_us": 43658.1,
+     "p99_us": 49237.0,
+     "allocations": 292.0,
+     "completed": 120,
+     "frames": 120,
+     "adapted": "the CPU renderer draws the whole list each frame (it keeps its drawing from 0.32)"
+    },
+    {
+     "scene": "redraw",
+     "backend": "egui-wgpu",
+     "update_us": 990.6,
+     "render_us": 738353.9,
+     "complete_us": 739260.8,
+     "p99_us": 844558.7,
+     "allocations": 1134.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "redraw",
+     "backend": "imgui-wgpu",
+     "update_us": 407.4,
+     "render_us": 1466273.2,
+     "complete_us": 1466629.1,
+     "p99_us": 1779513.0,
+     "allocations": 146.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "hover",
+     "backend": "ruin-cpu",
+     "update_us": 101.0,
+     "render_us": 42542.0,
+     "complete_us": 42659.6,
+     "p99_us": 49909.8,
+     "allocations": 293.0,
+     "completed": 120,
+     "frames": 120,
+     "adapted": "the CPU renderer draws the whole list each frame (it keeps its drawing from 0.32)"
+    },
+    {
+     "scene": "hover",
+     "backend": "egui-wgpu",
+     "update_us": 1016.0,
+     "render_us": 742039.4,
+     "complete_us": 743036.7,
+     "p99_us": 851097.2,
+     "allocations": 1143.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "hover",
+     "backend": "imgui-wgpu",
+     "update_us": 410.4,
+     "render_us": 1400331.1,
+     "complete_us": 1400723.3,
+     "p99_us": 1596300.2,
+     "allocations": 146.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "numbers",
+     "backend": "ruin-cpu",
+     "update_us": 384.5,
+     "render_us": 42828.0,
+     "complete_us": 43185.5,
+     "p99_us": 51773.7,
+     "allocations": 277.0,
+     "completed": 120,
+     "frames": 120,
+     "adapted": "the CPU renderer draws the whole list each frame (it keeps its drawing from 0.32)"
+    },
+    {
+     "scene": "numbers",
+     "backend": "egui-wgpu",
+     "update_us": 2605.5,
+     "render_us": 714659.6,
+     "complete_us": 717237.1,
+     "p99_us": 797816.4,
+     "allocations": 4590.008,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "numbers",
+     "backend": "imgui-wgpu",
+     "update_us": 420.1,
+     "render_us": 1439238.7,
+     "complete_us": 1439663.7,
+     "p99_us": 1606568.4,
+     "allocations": 146.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "scroll",
+     "backend": "ruin-cpu",
+     "update_us": 77.0,
+     "render_us": 33849.0,
+     "complete_us": 33916.5,
+     "p99_us": 39288.8,
+     "allocations": 183.192,
+     "completed": 120,
+     "frames": 120,
+     "adapted": "the CPU renderer draws the whole list each frame (it keeps its drawing from 0.32)"
+    },
+    {
+     "scene": "scroll",
+     "backend": "egui-wgpu",
+     "update_us": 211.7,
+     "render_us": 59859.1,
+     "complete_us": 59995.2,
+     "p99_us": 73908.6,
+     "allocations": 272.133,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "scroll",
+     "backend": "imgui-wgpu",
+     "update_us": 127.5,
+     "render_us": 729537.4,
+     "complete_us": 729678.9,
+     "p99_us": 829165.1,
+     "allocations": 151.017,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "resize",
+     "backend": "ruin-cpu",
+     "update_us": 456.7,
+     "render_us": 40161.6,
+     "complete_us": 40613.9,
+     "p99_us": 49412.8,
+     "allocations": 311.0,
+     "completed": 120,
+     "frames": 120,
+     "adapted": "the CPU renderer draws the whole list each frame (it keeps its drawing from 0.32)"
+    },
+    {
+     "scene": "resize",
+     "backend": "egui-wgpu",
+     "update_us": 2718.9,
+     "render_us": 568737.3,
+     "complete_us": 571450.6,
+     "p99_us": 722522.7,
+     "allocations": 4604.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "resize",
+     "backend": "imgui-wgpu",
+     "update_us": 420.3,
+     "render_us": 1163047.9,
+     "complete_us": 1163504.2,
+     "p99_us": 1568122.5,
+     "allocations": 157.5,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "spinners",
+     "backend": "ruin-cpu",
+     "update_us": 90.3,
+     "render_us": 36827.6,
+     "complete_us": 36902.5,
+     "p99_us": 42957.8,
+     "allocations": 38.325,
+     "completed": 120,
+     "frames": 120,
+     "adapted": "the CPU renderer draws the whole list each frame (it keeps its drawing from 0.32)"
+    },
+    {
+     "scene": "spinners",
+     "backend": "egui-wgpu",
+     "update_us": 498.5,
+     "render_us": 168605.1,
+     "complete_us": 169084.8,
+     "p99_us": 249563.8,
+     "allocations": 193.85,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "spinners",
+     "backend": "imgui-wgpu",
+     "update_us": 180.7,
+     "render_us": 764799.0,
+     "complete_us": 765203.4,
+     "p99_us": 886840.5,
+     "allocations": 146.017,
+     "completed": 120,
+     "frames": 120
+    }
+   ],
+   "ratios": {
+    "idle": {
+     "ruin-cpu/imgui-wgpu": 1.0,
+     "ruin-cpu/egui-wgpu": 1.0
+    },
+    "redraw": {
+     "ruin-cpu/imgui-wgpu": 0.0298,
+     "ruin-cpu/egui-wgpu": 0.0591
+    },
+    "hover": {
+     "ruin-cpu/imgui-wgpu": 0.0305,
+     "ruin-cpu/egui-wgpu": 0.0574
+    },
+    "numbers": {
+     "ruin-cpu/imgui-wgpu": 0.03,
+     "ruin-cpu/egui-wgpu": 0.0602
+    },
+    "scroll": {
+     "ruin-cpu/imgui-wgpu": 0.0465,
+     "ruin-cpu/egui-wgpu": 0.5653
+    },
+    "resize": {
+     "ruin-cpu/imgui-wgpu": 0.0349,
+     "ruin-cpu/egui-wgpu": 0.0711
+    },
+    "spinners": {
+     "ruin-cpu/imgui-wgpu": 0.0482,
+     "ruin-cpu/egui-wgpu": 0.2182
+    }
+   },
+   "devices": [
+    {
+     "libraries": [
+      "ruin-cpu"
+     ],
+     "name": "none: Ruin's CPU renderer draws on the CPU"
+    },
+    {
+     "libraries": [
+      "egui-wgpu",
+      "imgui-wgpu"
+     ],
+     "name": "Microsoft Basic Render Driver",
+     "device_type": "Cpu",
+     "backend": "Dx12",
+     "driver": "10.0.26100.33648",
+     "driver_info": null
+    }
+   ]
+  }
+ },
+ "hardware": {
+  "key": "amd-epyc-7763+warp",
+  "cpu_key": "amd-epyc-7763",
+  "cpu": "AMD EPYC 7763",
+  "gpu": {
+   "name": "Microsoft Basic Render Driver",
+   "device_type": "Cpu",
+   "backend": "Dx12",
+   "driver": "10.0.26100.33648",
+   "driver_info": null,
+   "key": "warp",
+   "label": "WARP (on AMD EPYC 7763)"
+  }
+ }
+}

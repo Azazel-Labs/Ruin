@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="626" viewBox="0 0 960 626" font-family="Segoe UI, Arial, sans-serif" text-anchor="middle" role="img">
+<title>Drawing alone · Ruin and ThorVG on the CPU</title>
+<rect width="100%" height="100%" rx="12" fill="#ffffff"/>
+<text x="14.0" y="27" fill="#1f2328" font-size="19" font-weight="700" text-anchor="start">Drawing alone · Time to draw a frame on the CPU</text>
+<text x="946.0" y="27" fill="#1f2328" font-size="17" font-weight="600" text-anchor="end">main at fcc07455e, 2027-01-02</text>
+<text x="14.0" y="50" fill="#59636e" font-size="14" font-weight="400" text-anchor="start">The same shapes, text and places, handed to both</text>
+<text x="946.0" y="50" fill="#59636e" font-size="14" font-weight="400" text-anchor="end">Intel Xeon 6973P-C</text>
+<text x="14.0" y="104" fill="#1f2328" font-size="17" font-weight="700" text-anchor="start">Scene</text>
+<text x="398.5" y="80" fill="#59636e" font-size="15" font-weight="600" text-anchor="middle">1280 × 720</text>
+<text x="307.2" y="104" fill="#0969da" font-size="17" font-weight="700" text-anchor="middle">Ruin</text>
+<path d="M216.0 122V586" stroke="#d1d9e0" opacity=".65"/>
+<text x="489.8" y="104" fill="#ad3878" font-size="17" font-weight="700" text-anchor="middle">ThorVG</text>
+<path d="M398.5 122V586" stroke="#d1d9e0" opacity=".65"/>
+<text x="763.5" y="80" fill="#59636e" font-size="15" font-weight="600" text-anchor="middle">2560 × 1440</text>
+<text x="672.2" y="104" fill="#0969da" font-size="17" font-weight="700" text-anchor="middle">Ruin</text>
+<path d="M581.0 122V586" stroke="#d1d9e0" opacity=".65"/>
+<text x="854.8" y="104" fill="#ad3878" font-size="17" font-weight="700" text-anchor="middle">ThorVG</text>
+<path d="M763.5 122V586" stroke="#d1d9e0" opacity=".65"/>
+<path d="M14 122H946" stroke="#d1d9e0"/>
+<text x="14.0" y="147" fill="#1f2328" font-size="16" font-weight="600" text-anchor="start">Move boxes</text>
+<text x="14.0" y="167" fill="#59636e" font-size="14" font-weight="400" text-anchor="start">400 rounded boxes</text>
+<text x="228.0" y="157" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">1,809 µs</text>
+<rect x="350.5" y="141" width="36" height="22" rx="6" fill="#daf5e4"/>
+<text x="368.5" y="157" fill="#116132" font-size="15" font-weight="700" text-anchor="middle">1×</text>
+<text x="410.5" y="157" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">2,617 µs</text>
+<text x="569.0" y="157" fill="#297529" font-size="15" font-weight="600" text-anchor="end">1.45×</text>
+<text x="593.0" y="157" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">4,030 µs</text>
+<rect x="715.5" y="141" width="36" height="22" rx="6" fill="#daf5e4"/>
+<text x="733.5" y="157" fill="#116132" font-size="15" font-weight="700" text-anchor="middle">1×</text>
+<text x="775.5" y="157" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">5,900 µs</text>
+<text x="934.0" y="157" fill="#2a7528" font-size="15" font-weight="600" text-anchor="end">1.46×</text>
+<path d="M14 180H946" stroke="#d1d9e0"/>
+<text x="14.0" y="205" fill="#1f2328" font-size="16" font-weight="600" text-anchor="start">Recolor one box</text>
+<text x="14.0" y="225" fill="#59636e" font-size="14" font-weight="400" text-anchor="start">1 of 1,000 boxes</text>
+<text x="228.0" y="215" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">9.54 µs</text>
+<rect x="350.5" y="199" width="36" height="22" rx="6" fill="#daf5e4"/>
+<text x="368.5" y="215" fill="#116132" font-size="15" font-weight="700" text-anchor="middle">1×</text>
+<text x="410.5" y="215" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">24.7 µs</text>
+<text x="569.0" y="215" fill="#4d730f" font-size="15" font-weight="600" text-anchor="end">2.59×</text>
+<text x="593.0" y="215" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">17.7 µs</text>
+<rect x="715.5" y="199" width="36" height="22" rx="6" fill="#daf5e4"/>
+<text x="733.5" y="215" fill="#116132" font-size="15" font-weight="700" text-anchor="middle">1×</text>
+<text x="775.5" y="215" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">26.5 µs</text>
+<text x="934.0" y="215" fill="#2c7527" font-size="15" font-weight="600" text-anchor="end">1.5×</text>
+<path d="M14 238H946" stroke="#d1d9e0"/>
+<text x="14.0" y="263" fill="#1f2328" font-size="16" font-weight="600" text-anchor="start">Turn shapes</text>
+<text x="14.0" y="283" fill="#59636e" font-size="14" font-weight="400" text-anchor="start">200 curved shapes</text>
+<text x="228.0" y="273" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">3,274 µs</text>
+<text x="386.5" y="273" fill="#187537" font-size="15" font-weight="600" text-anchor="end">1.14×</text>
+<text x="410.5" y="273" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">2,867 µs</text>
+<rect x="533.0" y="257" width="36" height="22" rx="6" fill="#daf5e4"/>
+<text x="551.0" y="273" fill="#116132" font-size="15" font-weight="700" text-anchor="middle">1×</text>
+<text x="593.0" y="273" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">7,553 µs</text>
+<text x="751.5" y="273" fill="#1a7535" font-size="15" font-weight="600" text-anchor="end">1.17×</text>
+<text x="775.5" y="273" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">6,452 µs</text>
+<rect x="898.0" y="257" width="36" height="22" rx="6" fill="#daf5e4"/>
+<text x="916.0" y="273" fill="#116132" font-size="15" font-weight="700" text-anchor="middle">1×</text>
+<path d="M14 296H946" stroke="#d1d9e0"/>
+<text x="14.0" y="321" fill="#1f2328" font-size="16" font-weight="600" text-anchor="start">Turn lines</text>
+<text x="14.0" y="341" fill="#59636e" font-size="14" font-weight="400" text-anchor="start">200 curved lines</text>
+<text x="228.0" y="331" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">4,837 µs</text>
+<text x="386.5" y="331" fill="#297529" font-size="15" font-weight="600" text-anchor="end">1.45×</text>
+<text x="410.5" y="331" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">3,343 µs</text>
+<rect x="533.0" y="315" width="36" height="22" rx="6" fill="#daf5e4"/>
+<text x="551.0" y="331" fill="#116132" font-size="15" font-weight="700" text-anchor="middle">1×</text>
+<text x="593.0" y="331" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">11,036 µs</text>
+<text x="751.5" y="331" fill="#3b741b" font-size="15" font-weight="600" text-anchor="end">1.76×</text>
+<text x="775.5" y="331" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">6,274 µs</text>
+<rect x="898.0" y="315" width="36" height="22" rx="6" fill="#daf5e4"/>
+<text x="916.0" y="331" fill="#116132" font-size="15" font-weight="700" text-anchor="middle">1×</text>
+<path d="M14 354H946" stroke="#d1d9e0"/>
+<text x="14.0" y="379" fill="#1f2328" font-size="16" font-weight="600" text-anchor="start">Move gradients</text>
+<text x="14.0" y="399" fill="#59636e" font-size="14" font-weight="400" text-anchor="start">60 big shapes</text>
+<text x="228.0" y="389" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">6,647 µs</text>
+<text x="386.5" y="389" fill="#2a7528" font-size="15" font-weight="600" text-anchor="end">1.46×</text>
+<text x="410.5" y="389" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">4,554 µs</text>
+<rect x="533.0" y="373" width="36" height="22" rx="6" fill="#daf5e4"/>
+<text x="551.0" y="389" fill="#116132" font-size="15" font-weight="700" text-anchor="middle">1×</text>
+<text x="593.0" y="389" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">21,559 µs</text>
+<text x="751.5" y="389" fill="#23752e" font-size="15" font-weight="600" text-anchor="end">1.33×</text>
+<text x="775.5" y="389" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">16,266 µs</text>
+<rect x="898.0" y="373" width="36" height="22" rx="6" fill="#daf5e4"/>
+<text x="916.0" y="389" fill="#116132" font-size="15" font-weight="700" text-anchor="middle">1×</text>
+<path d="M14 412H946" stroke="#d1d9e0"/>
+<text x="14.0" y="437" fill="#1f2328" font-size="16" font-weight="600" text-anchor="start">Move a page of text</text>
+<text x="14.0" y="457" fill="#59636e" font-size="14" font-weight="400" text-anchor="start">120 lines at 14 px</text>
+<text x="228.0" y="447" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">1,318 µs</text>
+<rect x="350.5" y="431" width="36" height="22" rx="6" fill="#daf5e4"/>
+<text x="368.5" y="447" fill="#116132" font-size="15" font-weight="700" text-anchor="middle">1×</text>
+<text x="410.5" y="447" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">15,748 µs</text>
+<text x="569.0" y="447" fill="#7f6a00" font-size="15" font-weight="600" text-anchor="end">11.9×</text>
+<text x="593.0" y="447" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">3,024 µs</text>
+<rect x="715.5" y="431" width="36" height="22" rx="6" fill="#daf5e4"/>
+<text x="733.5" y="447" fill="#116132" font-size="15" font-weight="700" text-anchor="middle">1×</text>
+<text x="775.5" y="447" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">55,331 µs</text>
+<text x="934.0" y="447" fill="#816800" font-size="15" font-weight="600" text-anchor="end">18.3×</text>
+<path d="M14 470H946" stroke="#d1d9e0"/>
+<text x="14.0" y="495" fill="#1f2328" font-size="16" font-weight="600" text-anchor="start">Zoom text</text>
+<text x="14.0" y="515" fill="#59636e" font-size="14" font-weight="400" text-anchor="start">10 lines, up to 3×</text>
+<text x="228.0" y="505" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">3,961 µs</text>
+<text x="386.5" y="505" fill="#4e730f" font-size="15" font-weight="600" text-anchor="end">2.69×</text>
+<text x="410.5" y="505" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">1,472 µs</text>
+<rect x="533.0" y="489" width="36" height="22" rx="6" fill="#daf5e4"/>
+<text x="551.0" y="505" fill="#116132" font-size="15" font-weight="700" text-anchor="middle">1×</text>
+<text x="593.0" y="505" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">15,842 µs</text>
+<text x="751.5" y="505" fill="#56720c" font-size="15" font-weight="600" text-anchor="end">3.87×</text>
+<text x="775.5" y="505" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">4,091 µs</text>
+<rect x="898.0" y="489" width="36" height="22" rx="6" fill="#daf5e4"/>
+<text x="916.0" y="505" fill="#116132" font-size="15" font-weight="700" text-anchor="middle">1×</text>
+<path d="M14 528H946" stroke="#d1d9e0"/>
+<text x="14.0" y="553" fill="#1f2328" font-size="16" font-weight="600" text-anchor="start">Zoom a picture</text>
+<text x="14.0" y="573" fill="#59636e" font-size="14" font-weight="400" text-anchor="start">A campfire, full window</text>
+<text x="228.0" y="563" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">4,687 µs</text>
+<text x="386.5" y="563" fill="#58710c" font-size="15" font-weight="600" text-anchor="end">4.2×</text>
+<text x="410.5" y="563" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">1,117 µs</text>
+<rect x="533.0" y="547" width="36" height="22" rx="6" fill="#daf5e4"/>
+<text x="551.0" y="563" fill="#116132" font-size="15" font-weight="700" text-anchor="middle">1×</text>
+<text x="593.0" y="563" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">29,927 µs</text>
+<text x="751.5" y="563" fill="#6a6e06" font-size="15" font-weight="600" text-anchor="end">6.94×</text>
+<text x="775.5" y="563" fill="#1f2328" font-size="16" font-weight="700" text-anchor="start">4,311 µs</text>
+<rect x="898.0" y="547" width="36" height="22" rx="6" fill="#daf5e4"/>
+<text x="916.0" y="563" fill="#116132" font-size="15" font-weight="700" text-anchor="middle">1×</text>
+<path d="M14 586H946" stroke="#d1d9e0"/>
+<text x="480.0" y="612" fill="#59636e" font-size="14" font-weight="400" text-anchor="middle">1× is the faster of the two. Each is timed on one thread and on several, and the faster setting is shown.</text>
+</svg>

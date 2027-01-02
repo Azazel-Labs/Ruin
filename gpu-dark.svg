@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="412" viewBox="0 0 960 412" font-family="Segoe UI, Arial, sans-serif" text-anchor="middle" role="img">
+<title>GPU mode · Coming soon · Offscreen and on-screen comparisons</title>
+<rect width="100%" height="100%" rx="12" fill="#0d1117"/>
+<text x="14.0" y="27" fill="#f0f6fc" font-size="19" font-weight="700" text-anchor="start">GPU mode · Time to draw a frame</text>
+<text x="14.0" y="51" fill="#a1adb9" font-size="15" font-weight="400" text-anchor="start">We’ll time each scene until the GPU finishes drawing it offscreen.</text>
+<rect x="811" y="12" width="134" height="30" rx="15" fill="#65b0ff" opacity=".13"/>
+<text x="878.0" y="32" fill="#65b0ff" font-size="16" font-weight="700" text-anchor="middle">Coming soon</text>
+<text x="14.0" y="84" fill="#f0f6fc" font-size="16" font-weight="600" text-anchor="start">Render size</text>
+<path d="M206 96V174" stroke="#303a46"/>
+<text x="298.5" y="84" fill="#65b0ff" font-size="17" font-weight="700" text-anchor="middle">Ruin</text>
+<text x="298.5" y="121" fill="#a1adb9" font-size="18" font-weight="400" text-anchor="middle">–</text>
+<text x="298.5" y="160" fill="#a1adb9" font-size="18" font-weight="400" text-anchor="middle">–</text>
+<path d="M391 96V174" stroke="#303a46"/>
+<text x="483.5" y="84" fill="#ff995a" font-size="17" font-weight="700" text-anchor="middle">Dear ImGui</text>
+<text x="483.5" y="121" fill="#a1adb9" font-size="18" font-weight="400" text-anchor="middle">–</text>
+<text x="483.5" y="160" fill="#a1adb9" font-size="18" font-weight="400" text-anchor="middle">–</text>
+<path d="M576 96V174" stroke="#303a46"/>
+<text x="668.5" y="84" fill="#53d7b5" font-size="17" font-weight="700" text-anchor="middle">egui</text>
+<text x="668.5" y="121" fill="#a1adb9" font-size="18" font-weight="400" text-anchor="middle">–</text>
+<text x="668.5" y="160" fill="#a1adb9" font-size="18" font-weight="400" text-anchor="middle">–</text>
+<path d="M761 96V174" stroke="#303a46"/>
+<text x="853.5" y="84" fill="#ff8dcc" font-size="17" font-weight="700" text-anchor="middle">RmlUi</text>
+<text x="853.5" y="121" fill="#a1adb9" font-size="18" font-weight="400" text-anchor="middle">–</text>
+<text x="853.5" y="160" fill="#a1adb9" font-size="18" font-weight="400" text-anchor="middle">–</text>
+<path d="M14 96H946" stroke="#303a46"/>
+<path d="M14 135H946" stroke="#303a46"/>
+<path d="M14 174H946" stroke="#303a46"/>
+<text x="14.0" y="121" fill="#f0f6fc" font-size="15" font-weight="600" text-anchor="start">1280 × 720 (1× scale)</text>
+<text x="14.0" y="160" fill="#f0f6fc" font-size="15" font-weight="600" text-anchor="start">2560 × 1440 (2× scale)</text>
+<text x="14.0" y="205" fill="#f0f6fc" font-size="18" font-weight="700" text-anchor="start">On screen · Time from input to visible change</text>
+<text x="946.0" y="205" fill="#a1adb9" font-size="15" font-weight="400" text-anchor="end">Each compared with Ruin on the same machine</text>
+<text x="14.0" y="235" fill="#a1adb9" font-size="15" font-weight="400" text-anchor="start">Linux · Web pages</text>
+<text x="220.0" y="235" fill="#f0f6fc" font-size="16" font-weight="600" text-anchor="start">Chrome   ·   Firefox   ·   WebKitGTK</text>
+<text x="14.0" y="265" fill="#a1adb9" font-size="15" font-weight="400" text-anchor="start">Linux · Desktop apps</text>
+<text x="220.0" y="265" fill="#f0f6fc" font-size="16" font-weight="600" text-anchor="start">Flutter (Impeller)   ·   Dioxus (WebKitGTK)</text>
+<text x="14.0" y="295" fill="#a1adb9" font-size="15" font-weight="400" text-anchor="start">macOS · Web pages</text>
+<text x="220.0" y="295" fill="#f0f6fc" font-size="16" font-weight="600" text-anchor="start">Safari</text>
+<path d="M14 311H946" stroke="#303a46"/>
+<text x="14.0" y="339" fill="#f0f6fc" font-size="17" font-weight="700" text-anchor="start">Planned profiling PC</text>
+<text x="946.0" y="339" fill="#a1adb9" font-size="15" font-weight="400" text-anchor="end">Linux x64 · 5.6 L all-aluminum case</text>
+<text x="14.0" y="367" fill="#a1adb9" font-size="14" font-weight="400" text-anchor="start">Processor</text>
+<text x="14.0" y="390" fill="#f0f6fc" font-size="17" font-weight="600" text-anchor="start">Intel Core i5-14400F</text>
+<text x="253.0" y="367" fill="#a1adb9" font-size="14" font-weight="400" text-anchor="start">Graphics</text>
+<text x="253.0" y="390" fill="#f0f6fc" font-size="17" font-weight="600" text-anchor="start">GeForce GTX 1650 · 4 GB</text>
+<text x="548.0" y="367" fill="#a1adb9" font-size="14" font-weight="400" text-anchor="start">Memory</text>
+<text x="548.0" y="390" fill="#f0f6fc" font-size="17" font-weight="600" text-anchor="start">16 GB DDR4</text>
+<text x="740.0" y="367" fill="#a1adb9" font-size="14" font-weight="400" text-anchor="start">Storage</text>
+<text x="740.0" y="390" fill="#f0f6fc" font-size="17" font-weight="600" text-anchor="start">512 GB NVMe SSD</text>
+</svg>

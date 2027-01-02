@@ -1,0 +1,715 @@
+{
+ "schema": 1,
+ "version": "0.221.0",
+ "tag": "v0.221.0",
+ "commit": "e65f4eccdc7b5726f02a0fba5cf16bbed999c18d",
+ "date": "2026-12-29T19:50:36-05:00",
+ "measured": "2026-12-30T03:08:05+00:00",
+ "platform": "windows-x64",
+ "harness": {
+  "commit": "15b802c74670393cd2d3ce690b3567a0b9922288",
+  "tree": "c6bcdf89692359425b9a58e46eff450abfe883af",
+  "lock_adjusted": true
+ },
+ "run": "https://github.com/Azazel-Labs/Ruin/actions/runs/52666713082",
+ "machine": {
+  "os": "Microsoft Windows Server 2025 Datacenter",
+  "arch": "AMD64",
+  "cores": 4,
+  "image": "win25-vs2026 20261213.340.1",
+  "runner": "GitHub Actions 1000052006",
+  "runner_environment": "github-hosted",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "memory_gb": 16.0
+ },
+ "libraries": {
+  "dear-imgui-rs": "0.23.0",
+  "dear-imgui-wgpu": "0.23.0",
+  "egui": "0.37.0",
+  "egui-wgpu": "0.37.0",
+  "glyphux": "0.24.3",
+  "glyphux-gpu": "0.24.3",
+  "wgpu": "30.0.2"
+ },
+ "software": {
+  "1x": {
+   "environment": {
+    "adapter": "Microsoft Basic Render Driver / Dx12 / Cpu / 10.0.26100.33648 /",
+    "device": "Microsoft Basic Render Driver",
+    "device type": "Cpu",
+    "backend": "Dx12",
+    "driver": "10.0.26100.33648",
+    "driver info": "",
+    "vendor id": "0x1414",
+    "device id": "0x008c",
+    "software requested": "true",
+    "scale": "1",
+    "smoke (no clocks)": "false",
+    "viewport": "1280x720 logical; resize alternates 960/1280",
+    "completion": "submission and wait included; capture/presentation excluded"
+   },
+   "results": [
+    {
+     "scene": "idle",
+     "backend": "ruin-cpu",
+     "update_us": 0.0,
+     "render_us": 0.0,
+     "complete_us": 0.1,
+     "p99_us": 0.1,
+     "allocations": 0.0,
+     "completed": 0,
+     "frames": 120
+    },
+    {
+     "scene": "idle",
+     "backend": "egui-wgpu",
+     "update_us": 0.1,
+     "render_us": 0.1,
+     "complete_us": 0.1,
+     "p99_us": 0.3,
+     "allocations": 0.0,
+     "completed": 0,
+     "frames": 120
+    },
+    {
+     "scene": "idle",
+     "backend": "imgui-wgpu",
+     "update_us": 0.0,
+     "render_us": 0.1,
+     "complete_us": 0.1,
+     "p99_us": 0.1,
+     "allocations": 0.0,
+     "completed": 0,
+     "frames": 120
+    },
+    {
+     "scene": "redraw",
+     "backend": "ruin-cpu",
+     "update_us": 0.4,
+     "render_us": 0.7,
+     "complete_us": 1.1,
+     "p99_us": 3.5,
+     "allocations": 0.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "redraw",
+     "backend": "egui-wgpu",
+     "update_us": 949.0,
+     "render_us": 20173.1,
+     "complete_us": 21054.8,
+     "p99_us": 37068.6,
+     "allocations": 1134.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "redraw",
+     "backend": "imgui-wgpu",
+     "update_us": 426.8,
+     "render_us": 37773.8,
+     "complete_us": 38146.2,
+     "p99_us": 61280.9,
+     "allocations": 146.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "hover",
+     "backend": "ruin-cpu",
+     "update_us": 4.8,
+     "render_us": 40.9,
+     "complete_us": 45.7,
+     "p99_us": 78.4,
+     "allocations": 2.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "hover",
+     "backend": "egui-wgpu",
+     "update_us": 942.5,
+     "render_us": 17034.6,
+     "complete_us": 17982.5,
+     "p99_us": 28023.6,
+     "allocations": 1143.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "hover",
+     "backend": "imgui-wgpu",
+     "update_us": 427.3,
+     "render_us": 40324.6,
+     "complete_us": 40714.4,
+     "p99_us": 69587.3,
+     "allocations": 146.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "numbers",
+     "backend": "ruin-cpu",
+     "update_us": 147.5,
+     "render_us": 873.6,
+     "complete_us": 1047.1,
+     "p99_us": 2726.5,
+     "allocations": 6.225,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "numbers",
+     "backend": "egui-wgpu",
+     "update_us": 2430.3,
+     "render_us": 18191.6,
+     "complete_us": 20698.7,
+     "p99_us": 29158.8,
+     "allocations": 4590.008,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "numbers",
+     "backend": "imgui-wgpu",
+     "update_us": 430.6,
+     "render_us": 40303.8,
+     "complete_us": 40621.9,
+     "p99_us": 57244.8,
+     "allocations": 146.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "scroll",
+     "backend": "ruin-cpu",
+     "update_us": 4.9,
+     "render_us": 49.3,
+     "complete_us": 54.2,
+     "p99_us": 278.2,
+     "allocations": 2.825,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "scroll",
+     "backend": "egui-wgpu",
+     "update_us": 167.1,
+     "render_us": 1787.8,
+     "complete_us": 2034.2,
+     "p99_us": 3644.9,
+     "allocations": 276.558,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "scroll",
+     "backend": "imgui-wgpu",
+     "update_us": 84.6,
+     "render_us": 17786.2,
+     "complete_us": 17870.6,
+     "p99_us": 26179.9,
+     "allocations": 151.017,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "resize",
+     "backend": "ruin-cpu",
+     "update_us": 237.3,
+     "render_us": 1891.2,
+     "complete_us": 2131.1,
+     "p99_us": 2829.4,
+     "allocations": 22.067,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "resize",
+     "backend": "egui-wgpu",
+     "update_us": 2258.5,
+     "render_us": 16443.9,
+     "complete_us": 18714.8,
+     "p99_us": 29412.3,
+     "allocations": 4604.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "resize",
+     "backend": "imgui-wgpu",
+     "update_us": 416.3,
+     "render_us": 36458.1,
+     "complete_us": 36795.3,
+     "p99_us": 51450.1,
+     "allocations": 156.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "spinners",
+     "backend": "ruin-cpu",
+     "update_us": 39.4,
+     "render_us": 938.6,
+     "complete_us": 986.2,
+     "p99_us": 1938.9,
+     "allocations": 20.383,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "spinners",
+     "backend": "egui-wgpu",
+     "update_us": 331.4,
+     "render_us": 7284.4,
+     "complete_us": 7674.4,
+     "p99_us": 17058.9,
+     "allocations": 191.167,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "spinners",
+     "backend": "imgui-wgpu",
+     "update_us": 103.3,
+     "render_us": 15141.2,
+     "complete_us": 15243.6,
+     "p99_us": 20471.1,
+     "allocations": 146.017,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "photo",
+     "backend": "ruin-cpu",
+     "update_us": 2.9,
+     "render_us": 2819.1,
+     "complete_us": 2823.0,
+     "p99_us": 3545.4,
+     "allocations": 5.067,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "thumbnails",
+     "backend": "ruin-cpu",
+     "update_us": 2.6,
+     "render_us": 2898.4,
+     "complete_us": 2901.0,
+     "p99_us": 3850.2,
+     "allocations": 5.058,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "covers",
+     "backend": "ruin-cpu",
+     "update_us": 2.9,
+     "render_us": 3264.3,
+     "complete_us": 3274.4,
+     "p99_us": 4227.7,
+     "allocations": 5.067,
+     "completed": 120,
+     "frames": 120
+    }
+   ],
+   "ratios": {
+    "idle": {
+     "ruin-cpu/imgui-wgpu": 1.0,
+     "ruin-cpu/egui-wgpu": 1.0
+    },
+    "redraw": {
+     "ruin-cpu/imgui-wgpu": 0.0,
+     "ruin-cpu/egui-wgpu": 0.0001
+    },
+    "hover": {
+     "ruin-cpu/imgui-wgpu": 0.0011,
+     "ruin-cpu/egui-wgpu": 0.0025
+    },
+    "numbers": {
+     "ruin-cpu/imgui-wgpu": 0.0258,
+     "ruin-cpu/egui-wgpu": 0.0506
+    },
+    "scroll": {
+     "ruin-cpu/imgui-wgpu": 0.003,
+     "ruin-cpu/egui-wgpu": 0.0266
+    },
+    "resize": {
+     "ruin-cpu/imgui-wgpu": 0.0579,
+     "ruin-cpu/egui-wgpu": 0.1139
+    },
+    "spinners": {
+     "ruin-cpu/imgui-wgpu": 0.0647,
+     "ruin-cpu/egui-wgpu": 0.1285
+    }
+   },
+   "devices": [
+    {
+     "libraries": [
+      "ruin-cpu"
+     ],
+     "name": "none: Ruin's CPU renderer draws on the CPU"
+    },
+    {
+     "libraries": [
+      "egui-wgpu",
+      "imgui-wgpu"
+     ],
+     "name": "Microsoft Basic Render Driver",
+     "device_type": "Cpu",
+     "backend": "Dx12",
+     "driver": "10.0.26100.33648",
+     "driver_info": null
+    }
+   ]
+  },
+  "2x": {
+   "environment": {
+    "adapter": "Microsoft Basic Render Driver / Dx12 / Cpu / 10.0.26100.33648 /",
+    "device": "Microsoft Basic Render Driver",
+    "device type": "Cpu",
+    "backend": "Dx12",
+    "driver": "10.0.26100.33648",
+    "driver info": "",
+    "vendor id": "0x1414",
+    "device id": "0x008c",
+    "software requested": "true",
+    "scale": "2",
+    "smoke (no clocks)": "false",
+    "viewport": "1280x720 logical; resize alternates 960/1280",
+    "completion": "submission and wait included; capture/presentation excluded"
+   },
+   "results": [
+    {
+     "scene": "idle",
+     "backend": "ruin-cpu",
+     "update_us": 0.1,
+     "render_us": 0.1,
+     "complete_us": 0.1,
+     "p99_us": 0.2,
+     "allocations": 0.0,
+     "completed": 0,
+     "frames": 120
+    },
+    {
+     "scene": "idle",
+     "backend": "egui-wgpu",
+     "update_us": 0.1,
+     "render_us": 0.0,
+     "complete_us": 0.1,
+     "p99_us": 0.3,
+     "allocations": 0.0,
+     "completed": 0,
+     "frames": 120
+    },
+    {
+     "scene": "idle",
+     "backend": "imgui-wgpu",
+     "update_us": 0.0,
+     "render_us": 0.0,
+     "complete_us": 0.1,
+     "p99_us": 0.1,
+     "allocations": 0.0,
+     "completed": 0,
+     "frames": 120
+    },
+    {
+     "scene": "redraw",
+     "backend": "ruin-cpu",
+     "update_us": 0.3,
+     "render_us": 0.5,
+     "complete_us": 0.8,
+     "p99_us": 3.3,
+     "allocations": 0.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "redraw",
+     "backend": "egui-wgpu",
+     "update_us": 741.2,
+     "render_us": 35453.6,
+     "complete_us": 36280.2,
+     "p99_us": 47998.4,
+     "allocations": 1134.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "redraw",
+     "backend": "imgui-wgpu",
+     "update_us": 288.7,
+     "render_us": 96296.4,
+     "complete_us": 96582.0,
+     "p99_us": 140785.7,
+     "allocations": 146.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "hover",
+     "backend": "ruin-cpu",
+     "update_us": 8.2,
+     "render_us": 75.1,
+     "complete_us": 83.5,
+     "p99_us": 164.6,
+     "allocations": 6.058,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "hover",
+     "backend": "egui-wgpu",
+     "update_us": 747.0,
+     "render_us": 35669.0,
+     "complete_us": 36451.9,
+     "p99_us": 46723.2,
+     "allocations": 1143.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "hover",
+     "backend": "imgui-wgpu",
+     "update_us": 286.5,
+     "render_us": 96253.5,
+     "complete_us": 96601.3,
+     "p99_us": 110963.1,
+     "allocations": 146.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "numbers",
+     "backend": "ruin-cpu",
+     "update_us": 124.7,
+     "render_us": 1272.1,
+     "complete_us": 1399.6,
+     "p99_us": 1522.3,
+     "allocations": 6.075,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "numbers",
+     "backend": "egui-wgpu",
+     "update_us": 1968.3,
+     "render_us": 35615.2,
+     "complete_us": 37735.3,
+     "p99_us": 49455.3,
+     "allocations": 4590.008,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "numbers",
+     "backend": "imgui-wgpu",
+     "update_us": 290.9,
+     "render_us": 95951.1,
+     "complete_us": 96275.0,
+     "p99_us": 111988.4,
+     "allocations": 146.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "scroll",
+     "backend": "ruin-cpu",
+     "update_us": 16.7,
+     "render_us": 131.6,
+     "complete_us": 150.0,
+     "p99_us": 339.4,
+     "allocations": 8.55,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "scroll",
+     "backend": "egui-wgpu",
+     "update_us": 146.2,
+     "render_us": 3828.7,
+     "complete_us": 3967.5,
+     "p99_us": 5621.1,
+     "allocations": 272.133,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "scroll",
+     "backend": "imgui-wgpu",
+     "update_us": 99.7,
+     "render_us": 50071.2,
+     "complete_us": 50165.7,
+     "p99_us": 63504.4,
+     "allocations": 151.017,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "resize",
+     "backend": "ruin-cpu",
+     "update_us": 203.3,
+     "render_us": 3723.2,
+     "complete_us": 3920.3,
+     "p99_us": 5175.9,
+     "allocations": 24.058,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "resize",
+     "backend": "egui-wgpu",
+     "update_us": 1941.9,
+     "render_us": 34781.5,
+     "complete_us": 36697.1,
+     "p99_us": 44606.0,
+     "allocations": 4604.0,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "resize",
+     "backend": "imgui-wgpu",
+     "update_us": 283.1,
+     "render_us": 95127.8,
+     "complete_us": 95404.3,
+     "p99_us": 123026.2,
+     "allocations": 157.5,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "spinners",
+     "backend": "ruin-cpu",
+     "update_us": 35.7,
+     "render_us": 1106.6,
+     "complete_us": 1142.1,
+     "p99_us": 1694.6,
+     "allocations": 22.467,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "spinners",
+     "backend": "egui-wgpu",
+     "update_us": 406.8,
+     "render_us": 10846.0,
+     "complete_us": 11462.1,
+     "p99_us": 15941.3,
+     "allocations": 193.85,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "spinners",
+     "backend": "imgui-wgpu",
+     "update_us": 157.4,
+     "render_us": 54113.6,
+     "complete_us": 54283.6,
+     "p99_us": 68311.1,
+     "allocations": 146.017,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "photo",
+     "backend": "ruin-cpu",
+     "update_us": 6.0,
+     "render_us": 10419.4,
+     "complete_us": 10424.1,
+     "p99_us": 13878.0,
+     "allocations": 5.058,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "thumbnails",
+     "backend": "ruin-cpu",
+     "update_us": 5.5,
+     "render_us": 10386.1,
+     "complete_us": 10395.0,
+     "p99_us": 13825.3,
+     "allocations": 5.067,
+     "completed": 120,
+     "frames": 120
+    },
+    {
+     "scene": "covers",
+     "backend": "ruin-cpu",
+     "update_us": 5.6,
+     "render_us": 12258.1,
+     "complete_us": 12261.6,
+     "p99_us": 16486.8,
+     "allocations": 5.058,
+     "completed": 120,
+     "frames": 120
+    }
+   ],
+   "ratios": {
+    "idle": {
+     "ruin-cpu/imgui-wgpu": 1.0,
+     "ruin-cpu/egui-wgpu": 1.0
+    },
+    "redraw": {
+     "ruin-cpu/imgui-wgpu": 0.0,
+     "ruin-cpu/egui-wgpu": 0.0
+    },
+    "hover": {
+     "ruin-cpu/imgui-wgpu": 0.0009,
+     "ruin-cpu/egui-wgpu": 0.0023
+    },
+    "numbers": {
+     "ruin-cpu/imgui-wgpu": 0.0145,
+     "ruin-cpu/egui-wgpu": 0.0371
+    },
+    "scroll": {
+     "ruin-cpu/imgui-wgpu": 0.003,
+     "ruin-cpu/egui-wgpu": 0.0378
+    },
+    "resize": {
+     "ruin-cpu/imgui-wgpu": 0.0411,
+     "ruin-cpu/egui-wgpu": 0.1068
+    },
+    "spinners": {
+     "ruin-cpu/imgui-wgpu": 0.021,
+     "ruin-cpu/egui-wgpu": 0.0996
+    }
+   },
+   "devices": [
+    {
+     "libraries": [
+      "ruin-cpu"
+     ],
+     "name": "none: Ruin's CPU renderer draws on the CPU"
+    },
+    {
+     "libraries": [
+      "egui-wgpu",
+      "imgui-wgpu"
+     ],
+     "name": "Microsoft Basic Render Driver",
+     "device_type": "Cpu",
+     "backend": "Dx12",
+     "driver": "10.0.26100.33648",
+     "driver_info": null
+    }
+   ]
+  }
+ },
+ "hardware": {
+  "key": "intel-xeon-platinum-8573c+warp",
+  "cpu_key": "intel-xeon-platinum-8573c",
+  "cpu": "Intel Xeon Platinum 8573C",
+  "gpu": {
+   "name": "Microsoft Basic Render Driver",
+   "device_type": "Cpu",
+   "backend": "Dx12",
+   "driver": "10.0.26100.33648",
+   "driver_info": null,
+   "key": "warp",
+   "label": "WARP (on Intel Xeon Platinum 8573C)"
+  }
+ }
+}
