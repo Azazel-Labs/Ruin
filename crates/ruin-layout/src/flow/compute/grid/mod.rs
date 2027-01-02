@@ -613,6 +613,14 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
         subgrids.finish(tree, &mut items, gap, &columns, &rows, inherited);
     }
 
+    tree.note_content_end(
+        node,
+        Size {
+            width: Some(tracks_end(&columns)),
+            height: Some(tracks_end(&rows)),
+        },
+    );
+
     // 9. Size, Align, and Position Grid Items
 
     let container_alignment_styles = InBothAbsAxis {
@@ -1021,6 +1029,11 @@ fn size_tracks<Tree: LayoutGridContainer>(
                 .definite_value(parent_size, |val, basis| tree.calc(val, basis))
         },
     );
+}
+
+/// Where the last of `tracks`, which are placed, ends.
+fn tracks_end(tracks: &[GridTrack]) -> f32 {
+    tracks.iter().fold(0.0, |end, t| f32_max(end, t.offset + t.base_size))
 }
 
 /// Puts a grid's columns where they go in it, `width` being that of its border box.

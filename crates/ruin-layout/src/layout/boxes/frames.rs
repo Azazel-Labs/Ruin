@@ -150,6 +150,14 @@ impl Boxes {
         }
     }
 
+    /// Box `n`'s style in the frame it lays its content out in.
+    pub(crate) fn own_style(&self, n: NodeId) -> &Style {
+        match self.nodes[index(n)].inner {
+            NONE => self.style(n),
+            s => &self.styles[s as usize],
+        }
+    }
+
     /// Box `n`'s border box size in its own frame (its layout's is in its holder's).
     pub(crate) fn own_size(&self, n: NodeId) -> Size<f32> {
         let node = &self.nodes[index(n)];

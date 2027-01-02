@@ -19,6 +19,7 @@ mod inline;
 #[cfg(feature = "math")]
 mod math;
 mod multicol;
+mod over;
 mod ruby;
 mod subgrids;
 pub(crate) use custom::CustomBox;
@@ -492,6 +493,8 @@ pub(crate) struct Boxes {
     plans: Vec<Plan>,
     /// Where the lines and items of each flex box with lines in its gaps went.
     flex_lines: SlimMap<NodeId, FlexLines>,
+    /// How far what's in each scroll container goes past its content box.
+    overs: over::Overs,
     /// What each subgrid has from the grid it's an item of.
     inherited_tracks: SlimMap<NodeId, subgrids::Given>,
     /// Boxes of a fixed size that something inside changed in, to lay out again on their own.
@@ -597,6 +600,7 @@ impl Default for Boxes {
             float_shapes: FloatShapes::default(),
             plans: Vec::new(),
             flex_lines: SlimMap::default(),
+            overs: over::Overs::default(),
             inherited_tracks: SlimMap::default(),
             relayout: Vec::new(),
             track: false,
@@ -763,6 +767,7 @@ impl Boxes {
         self.float_shapes.clear();
         self.plans.clear();
         self.flex_lines.clear();
+        self.overs.clear();
         self.inherited_tracks.clear();
     }
 
@@ -1005,6 +1010,7 @@ impl Boxes {
     /// Has box `n`, which nothing will reach again, no longer count among those that float or clear floats, clamp lines or
     /// are pulled over another: while any does, layout keeps less, or a page is read out in more parts (see [`Boxes::floaters`]).
     pub(crate) fn retire(&mut self, n: NodeId) {
+        self.forget_over(n);
         let style = self.style_at(n);
         if floats_matter(style) || style.clamp.is_some() || pulls(style) {
             self.set_style(n, Style::default());

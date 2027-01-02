@@ -113,6 +113,19 @@ pub trait LayoutPartialTree: TraversePartialTree {
     /// Set the node's unrounded layout
     fn set_unrounded_layout(&mut self, node_id: NodeId, layout: &Layout);
 
+    /// Told how far `node_id`, which is relatively positioned, was moved from where the flow it's in put it
+    #[inline(always)]
+    fn note_relative_offset(&mut self, node_id: NodeId, by: Point<f32>) {
+        let _ = (node_id, by);
+    }
+
+    /// Told where what's in the flow of `node_id` ends, from its border box's top left, as its layout is done: a grid's
+    /// tracks, and down a block container, its last bottom margin. Other layouts leave it out.
+    #[inline(always)]
+    fn note_content_end(&mut self, node_id: NodeId, end: Size<Option<f32>>) {
+        let _ = (node_id, end);
+    }
+
     /// Compute the specified node's size or full layout given the specified constraints
     fn compute_child_layout(&mut self, node_id: NodeId, inputs: LayoutInput) -> LayoutOutput;
 }

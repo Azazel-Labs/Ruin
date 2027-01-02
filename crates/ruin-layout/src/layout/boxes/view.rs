@@ -371,6 +371,9 @@ where
         if inputs.run_mode == RunMode::PerformHiddenLayout {
             return crate::flow::compute_hidden_layout(self, n);
         }
+        if inputs.run_mode == RunMode::PerformLayout {
+            self.boxes.lay_out_scroller(n);
+        }
         // A size-contained box is sized as if empty in the axes it holds, and its content laid out in that size.
         let style = self.boxes.style_at(n);
         let sized = crate::flow::Contain::INLINE_SIZE.union(crate::flow::Contain::BLOCK_SIZE);
@@ -449,7 +452,7 @@ where
             && self.node(n).len == 0
             && self.boxes.style_at(n).display != crate::flow::Display::None
             && !self.boxes.is_table(n)
-            && !self.empty_tracks(n)
+            && !self.boxes.empty_tracks(n)
         {
             self.boxes.nodes[index(n)].widths.see(inputs.known_dimensions.width);
             let kind = self.boxes.nodes[index(n)].kind;
@@ -525,17 +528,6 @@ where
         output
     }
 
-    /// Whether `n` is a grid with nothing in it that has rows or columns all the same, which take their room.
-    fn empty_tracks(&self, n: NodeId) -> bool {
-        let style = self.boxes.style_at(n);
-        matches!(
-            style.display,
-            crate::flow::Display::Grid | crate::flow::Display::GridLanes
-        ) && self.node(n).len == 0
-            && matches!(self.boxes.kind(n), Kind::Element(_))
-            && !(style.grid_template_rows.is_empty() && style.grid_template_columns.is_empty())
-    }
-
     /// Lays `n` out as its display has it (see [`View::uncached_layout`]).
     fn layout_of_its_kind(
         &mut self,
@@ -601,7 +593,7 @@ where
                 None => crate::flow::compute_grid_layout(self, n, inputs),
             },
             (crate::flow::Display::GridLanes, true, ..) => crate::flow::compute_grid_lanes_layout(self, n, inputs),
-            (display, ..) if self.empty_tracks(n) => match display {
+            (display, ..) if self.boxes.empty_tracks(n) => match display {
                 crate::flow::Display::GridLanes => crate::flow::compute_grid_lanes_layout(self, n, inputs),
                 _ => crate::flow::compute_grid_layout(self, n, inputs),
             },
@@ -1005,6 +997,13 @@ where
         {
             self.boxes.uniform_grids += 1;
         }
+        self.boxes.note_content_end(
+            n,
+            Size {
+                width: edges.last().map(|e| e[1]),
+                height: Some(y),
+            },
+        );
         let mut output = LayoutOutput::from_outer_size(size);
         output.baselines = baselines;
         output.oof_positioning_area = Some(crate::flow::OofPositioningArea {
@@ -1076,6 +1075,14 @@ where
             self.boxes.margin_moved |= old.margin.bottom != layout.margin.bottom;
         }
         *old = *layout;
+    }
+
+    fn note_relative_offset(&mut self, n: NodeId, by: Point<f32>) {
+        self.boxes.note_relative_offset(n, by);
+    }
+
+    fn note_content_end(&mut self, n: NodeId, end: Size<Option<f32>>) {
+        self.boxes.note_content_end(n, end);
     }
 
     fn compute_child_layout(&mut self, n: NodeId, inputs: LayoutInput) -> LayoutOutput {

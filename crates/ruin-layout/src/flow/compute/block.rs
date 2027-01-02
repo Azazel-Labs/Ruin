@@ -849,6 +849,10 @@ fn compute_inner(
             block_ctx,
         );
 
+    // Where its last bottom margin ends, before its floats are taken in.
+    let in_flow_end = intrinsic_outer_height - resolved_content_box_inset.bottom;
+    let mut in_flow_shift = 0.0;
+
     // Root BFCs contain floats: the content height extends to the bottom margin edge of any
     // floated descendant, and the container's bottom padding and border sit below that
     if (block_ctx.is_bfc_root() || establishes_new_bfc) && !holds_no_floats {
@@ -900,6 +904,7 @@ fn compute_inner(
         let free_space = container_inner_height - inflow_content_height;
         let group_offset = compute_block_align_content_offset(align_content, free_space);
         baselines = baselines.shifted(group_offset);
+        in_flow_shift = group_offset;
         for item in items.iter_mut() {
             if let Some(layout) = item.final_layout.as_mut() {
                 layout.location.y += group_offset;
@@ -909,6 +914,16 @@ fn compute_inner(
                 item.static_position.y += group_offset;
             }
         }
+    }
+
+    if run_mode == RunMode::PerformLayout {
+        tree.note_content_end(
+            node_id,
+            Size {
+                width: None,
+                height: Some(in_flow_end + in_flow_shift),
+            },
+        );
     }
 
     // Determine whether this node can be collapsed through

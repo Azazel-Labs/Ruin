@@ -1007,6 +1007,7 @@ impl Built {
         out.cut_short = None;
         (out.cells, out.lines_left_out) = (0, false);
         out.faded.clear();
+        self.boxes.read_overs(&mut out.overs);
         #[cfg(feature = "math")]
         out.math.clear();
         out.tables.clear();
