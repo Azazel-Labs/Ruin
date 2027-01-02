@@ -619,6 +619,10 @@ pub type Outline = Arc<[Vec<OutlineSegment>]>;
 /// `language` as the shaper has it.
 fn spoken(language: Language) -> Option<glyphux_gpu::shaping::harfrust::Language> {
     use glyphux_gpu::shaping::harfrust::Language as ShapingLanguage;
+    // Most pages don't say.
+    if language == Language::UNKNOWN {
+        return None;
+    }
     let Some(tag) = language.as_str().strip_prefix('@') else {
         return ShapingLanguage::new(language.as_str());
     };

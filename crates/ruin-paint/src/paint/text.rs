@@ -402,7 +402,7 @@ impl<'a> Builder<'a> {
 
     /// A single line continuing a word in an inline box keeps the word's subpixel
     /// position. A multiline paragraph has its own origin, like a standalone block.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn inline_fraction(&self, t: &TextLayout) -> f32 {
         // Ruby, math and table boxes position their text within their own formatting contexts.
         if !self
@@ -414,6 +414,10 @@ impl<'a> Builder<'a> {
         {
             return 0.0;
         }
+        self.fraction_in_line(t)
+    }
+
+    fn fraction_in_line(&self, t: &TextLayout) -> f32 {
         // Carry the preceding text's fraction across an uninterrupted word, including
         // through unboxed spans. A standalone box snaps like its block counterpart.
         let mut before = self.tree.node(t.owner).prev_sibling();

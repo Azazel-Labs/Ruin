@@ -47,7 +47,7 @@ An unknown name falls back to decimal.
 
 The [W3C collection](https://w3c.github.io/predefined-counter-styles/) provides 134 more names in its
 stylesheet, in addition to the styles above. Ruin uses its published Urdu example with a space after
-the full stop. The [definitions](../crates/ruin-css/src/style/counters/named/predefined/ready.rs) include
+the full stop. The [definitions](../crates/ruin-css/src/style/counters/named/predefined/ready.txt) include
 each style's symbols, range and marker punctuation. See the [W3C license](../crates/ruin-css/src/style/counters/named/predefined/LICENSE-counter-styles).
 
 ```css
