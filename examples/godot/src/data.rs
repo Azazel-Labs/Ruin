@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
+use godot::classes::Node;
 use godot::prelude::*;
 use ruin::bind::{BindError, Binding, Bindings, Data, Model, Origin, Part, Record as _, Use, Used};
 use ruin::{Document, Event, EventCursor};
@@ -12,6 +13,7 @@ use ruin::{Document, Event, EventCursor};
 use crate::by_name::ByName;
 use crate::edits::Typed;
 use crate::given::{AllGiven, Given, Wanted, to_data, to_variant};
+use crate::language;
 use crate::view::RuinView;
 
 #[godot_api(secondary)]
@@ -335,6 +337,10 @@ pub struct PageData {
     given: Rc<RefCell<AllGiven>>,
     /// Whether the game has named anything: a page it named nothing for stays as it's written.
     named: bool,
+    /// Whether the open page asks a translator for its words.
+    asks: bool,
+    /// Whether its words, and Ruin's own on it, are to be asked for again.
+    language_changed: bool,
     /// The handlers events called, to call once the view is let go of.
     called: Rc<RefCell<Vec<Called>>>,
     /// The open page's bindings, once it's bound: when there's first a value for it.
@@ -374,6 +380,8 @@ impl Default for PageData {
             model,
             given: Rc::default(),
             named: false,
+            asks: false,
+            language_changed: true,
             called: Rc::default(),
             bound: None,
             seen: EventCursor::default(),
@@ -517,13 +525,34 @@ impl PageData {
         true
     }
 
+    /// The player's language may be another: the next frame asks for every word again.
+    pub fn language_changed(&mut self) {
+        self.language_changed = true;
+    }
+
+    /// Has the page `doc`, whose markup isn't filled in yet, show the words Godot has for `node`.
+    pub fn open(&mut self, node: &Gd<Node>, doc: &Document) {
+        let node = node.clone();
+        self.model.translate(move |asked| language::from_godot(&node, asked));
+        self.asks = !Model::messages(doc, doc.tree().root()).is_empty();
+        self.language_changed = true;
+    }
+
+    /// Puts the page in the player's language when that changed.
+    pub fn follow_language(&mut self, node: &Gd<Node>, doc: &mut Document) {
+        if std::mem::take(&mut self.language_changed) {
+            self.model.locale_changed();
+            language::follow(node, doc, self.asks);
+        }
+    }
+
     /// Lets go of the page, for the next one to be bound.
     pub fn close(&mut self) {
         for b in self.bound.take().into_iter().flatten() {
             self.binds.remove(b);
         }
         self.seen = EventCursor::default();
-        (self.told, self.follows) = (false, false);
+        (self.told, self.follows, self.asks) = (false, false, false);
         (self.script, self.uses) = (None, None);
     }
 
@@ -561,7 +590,7 @@ impl PageData {
 
     /// Writes what changed to the page, binding it first if it isn't yet, and returns what's wrong.
     pub fn flush(&mut self, doc: &mut Document) -> Vec<BindError> {
-        if !self.named {
+        if !self.named && !self.asks {
             return Vec::new();
         }
         self.given.borrow_mut().show();

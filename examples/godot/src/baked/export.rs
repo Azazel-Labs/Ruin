@@ -4,13 +4,15 @@ use godot::classes::{EditorExportPlugin, EditorPlugin, IEditorExportPlugin, IEdi
 
 use super::*;
 use crate::export_pages::RuinPageExport;
+use crate::language::RuinPageWords;
 
-/// Gives the editor [`RuinShaderExport`], and what cooks the game's pages.
+/// Gives the editor [`RuinShaderExport`], what cooks the game's pages and what lists their words for translators.
 #[derive(GodotClass)]
 #[class(tool, internal, init, base = EditorPlugin)]
 struct RuinEditorPlugin {
     export: Option<Gd<RuinShaderExport>>,
     pages: Option<Gd<RuinPageExport>>,
+    words: Option<Gd<RuinPageWords>>,
     base: Base<EditorPlugin>,
 }
 
@@ -23,6 +25,9 @@ impl IEditorPlugin for RuinEditorPlugin {
         let pages = RuinPageExport::new_gd();
         self.base_mut().add_export_plugin(&pages);
         self.pages = Some(pages);
+        let words = RuinPageWords::new_gd();
+        self.base_mut().add_translation_parser_plugin(&words);
+        self.words = Some(words);
     }
 
     fn exit_tree(&mut self) {
@@ -31,6 +36,9 @@ impl IEditorPlugin for RuinEditorPlugin {
         }
         if let Some(pages) = self.pages.take() {
             self.base_mut().remove_export_plugin(&pages);
+        }
+        if let Some(words) = self.words.take() {
+            self.base_mut().remove_translation_parser_plugin(&words);
         }
     }
 }

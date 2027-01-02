@@ -24,6 +24,7 @@ mod input;
 mod inspector;
 mod jobs;
 mod keyboard;
+mod language;
 mod listen;
 mod page;
 mod panel;

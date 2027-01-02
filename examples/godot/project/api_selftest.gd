@@ -536,6 +536,55 @@ func it_reads_aloud() -> void:
 	view.queue_free()
 
 
+## A page's words are the project's translations, found by their keys, as in a CSV, or by the words themselves, as in a PO file.
+func it_speaks_the_players_language() -> void:
+	var was := TranslationServer.get_locale()
+	var german := Translation.new()
+	german.locale = "de"
+	german.add_message("title", "Einstellungen")
+	german.add_message("gold", "{count} Gold")
+	german.add_message("search.placeholder", "Suchen")
+	german.add_message("button", "Knopf")
+	var arabic := Translation.new()
+	arabic.locale = "ar"
+	arabic.add_message("Settings", "الإعدادات", "title")
+	arabic.add_plural_message("{count} coin", ["بلا", "واحدة", "اثنتان", "{count} قطع", "{count} قطعة", "{count} قطعة نقدية"], "coins")
+	arabic.add_message("button", "زر", "Ruin")
+	for translation: Translation in [german, arabic]:
+		TranslationServer.add_translation(translation)
+
+	var view := RuinView.new()
+	view.gpu = false
+	view.load_html("""<html id=h lang=en><h1 id=title>{{t('title', 'Settings')}}</h1><p id=own>{{t('own', "As it's written")}}</p>
+		<p id=gold>{{t('gold', '{count} gold', count: 5)}}</p><input id=search placeholder="{{t_attr('search', 'placeholder', 'Search')}}">
+		<p id=coins>{{t('coins', '{count} coin', plural: '{count} coins', count: 1)}}|{{t('coins', '{count} coin', plural: '{count} coins', count: 3)}}</p>
+		<button id=ok>OK</button></html>""")
+	add_child(view)
+	view.size = Vector2(300, 200)
+	var said := []
+	view.spoken.connect(func(text, _interrupts, _language): said.append(text))
+	var shows := func(what: String, title: String, gold: String, search: String, coins: String, page: Array, button: String) -> void:
+		await frames(3)
+		check(what, [view.get_element_text("title"), view.get_element_text("gold"), view.get_element_attribute("search", "placeholder"),
+			view.get_element_text("coins"), view.get_element_text("own")], [title, gold, search, coins, "As it's written"])
+		check(what + ", as the page says", [view.get_element_attribute("h", "lang"), view.get_element_attribute("h", "dir")], page)
+		said.clear()
+		view.focus_element("ok")
+		view.read_focus()
+		check(what + ", Ruin's own words", said.back() if said else "", "OK, " + button)
+	await shows.call("a language the game isn't in", "Settings", "5 gold", "Search", "1 coin|3 coins", ["en", ""], "button")
+	TranslationServer.set_locale("de_AT")
+	await shows.call("words by their keys", "Einstellungen", "5 Gold", "Suchen", "1 coin|3 coins", ["de-AT", "ltr"], "Knopf")
+	TranslationServer.set_locale("ar")
+	await shows.call("words by the page's own", "الإعدادات", "5 gold", "Search", "واحدة|3 قطع", ["ar", "rtl"], "زر")
+	view.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	await shows.call("a page that isn't translated", "Settings", "5 gold", "Search", "1 coin|3 coins", ["en", ""], "button")
+	view.queue_free()
+	for translation: Translation in [german, arabic]:
+		TranslationServer.remove_translation(translation)
+	TranslationServer.set_locale(was)
+
+
 func frames(n := 2) -> void:
 	for i in n:
 		await get_tree().process_frame
@@ -758,6 +807,7 @@ func play() -> void:
 	await a_script_is_its_page()
 	await elements_to_keep()
 	await it_reads_aloud()
+	await it_speaks_the_players_language()
 	view.page = PAGE
 	await frames()
 

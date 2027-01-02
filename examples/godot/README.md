@@ -419,6 +419,30 @@ The view sends what they hold as `InputEventJoypadButton`s and `InputEventJoypad
 project's input actions work as they are, and so do `Input.get_joy_axis(0, JOY_AXIS_LEFT_X)` and the rest. What a camera turns
 by is `take_look()`, each frame. The controls hide while the player uses a gamepad or a keyboard, and come back at a touch.
 
+### Translation
+
+A page's words are translated as the rest of the game's are, by the project's translations. Write them in the page, with a key
+beside each ([localization.md](../../docs/localization.md)):
+
+```html
+<button>{{t('repair', 'Repair all of it')}}</button>
+<p>{{t('crew', '{count} hand', plural: '{count} hands', count: crew)}}</p>
+```
+
+**For translators.** In Project Settings, Localization, Template Generation takes a page as it takes a scene, and puts its words in
+the POT file. A message's key is its context, that of `t_attr('repair', 'title')` is `repair.title`, and the words Ruin says
+itself, such as Copy in a text field's menu, are there with the context `Ruin`. A translation in a CSV file has the page's keys
+in its first column.
+
+**In the game.** Nothing to call: the page has the player's language when it opens, and changes with
+`TranslationServer.set_locale`. What has no translation shows the page's own words. The node's `auto_translate_mode` and
+translation domain count as they do for a Label, and Godot picks the plural that `count` needs. It writes a number as `1250`:
+give the page text for one written the language's way.
+
+**`lang` and `dir`.** A page that has keys gets the language's `lang` on its `html` element, and `dir="rtl"` for Arabic or
+Hebrew, so its layout turns around. While the game isn't translated to the player's language, it has its own. Put `dir="ltr"`
+on an element inside it that should never turn.
+
 ### Screen readers
 
 In Godot 4.5 and newer a screen reader reads the page as part of the game: what each thing on it is, its name, value and
@@ -582,6 +606,12 @@ godot --headless --path project res://csharp-selftest.tscn  # Godot's .NET build
 godot --headless --path project res://binding-selftest.tscn  # the same, for a class that is its page
 ```
 
+And one has the editor list a page's words for translators:
+
+```sh
+python translation_test.py path/to/godot
+```
+
 The next checks the drawing:
 
 ```sh
@@ -646,6 +676,7 @@ layer), an image, inline SVG, a dashed border and styled text.
 | [input.rs](src/input.rs) | Godot input events, key names and cursors in Ruin's terms |
 | [access.rs](src/access.rs) | The page for screen readers: Godot's accessibility elements, kept as the page is |
 | [voice.rs](src/voice.rs) | The page read aloud |
+| [language.rs](src/language.rs) | The page in the player's language, and its words in the editor's POT file |
 | [inspector.rs](src/inspector.rs) | Optional inspector surface; its input goes through `ruin::reflector`'s router |
 | [selftest.rs](src/selftest.rs) | `RuinSelftest` |
 | [addons/ruin](project/addons/ruin) | The C# node, and [csharp.py](csharp.py), which generates its API |
@@ -672,4 +703,3 @@ works with Godot's default thread model. With the render thread separate, the ca
 ## Not done yet
 
 - `<canvas>` elements for the game to draw in are skipped (Ruin's host items).
-- No input-method composition: text comes from key events' unicode.
