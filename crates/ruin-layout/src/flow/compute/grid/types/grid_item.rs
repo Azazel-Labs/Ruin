@@ -1066,10 +1066,20 @@ impl GridItem {
         } else {
             Size::ZERO
         };
+        // A control's own width stands in for `auto`, so a minimum of its own, or clipping its text, lets it be narrower.
+        let as_auto = self.stretches_auto_width
+            && axis == AbstractAxis::Inline
+            && (self.overflow.get(axis).is_scroll_container()
+                || self
+                    .min_size
+                    .get(axis)
+                    .maybe_resolve(Some(0.0), |val, basis| tree.calc(val, basis))
+                    .is_some());
         self.size
             .maybe_resolve(grid_area_size, |val, basis| tree.calc(val, basis))
             .maybe_add(box_sizing_adjustment)
             .get(axis)
+            .filter(|_| !as_auto)
             .map(|size| {
                 // A definite preferred size is clamped by the minimum and maximum sizes. For a replaced element (but
                 // not a form control), an indefinite percentage maximum size is resolved against zero. The spec also
@@ -1091,7 +1101,7 @@ impl GridItem {
                 // A preferred size that is a sizing keyword other than `stretch` does not behave as auto,
                 // so the minimum contribution is the min-content contribution.
                 let size = self.size.get(axis);
-                (size.is_sizing_keyword() && !size.is_stretch())
+                (size.is_sizing_keyword() && !size.is_stretch() && !as_auto)
                     .then(|| self.min_content_contribution_cached(axis, tree, grid_area_size, grid_area_size))
             })
             .or_else(|| {

@@ -114,3 +114,27 @@ fn a_block_alone_in_two_elements_follows_the_width_of_the_page() {
         assert_eq!(random_changes::unlike_fresh(&mut doc, size), 0, "{width}");
     }
 }
+
+/// The space a line breaks at isn't part of an inline element's box, unless it's preserved.
+#[test]
+fn an_inline_box_ends_where_its_text_does() {
+    let w = |css: &str, span: &str| {
+        let css = format!("body {{ margin: 0; font-family: monospace }} div {{ {css} }}");
+        let html = format!("<body><style>{css}</style><div><span id='a'>{span}</span></div></body>");
+        let mut doc = Document::from_html("inline_end.html", &html);
+        step(&mut doc, |_| {});
+        doc.element_rect(doc.element_by_id("a").unwrap()).unwrap()
+    };
+    let five = w("", "xxxxx").w;
+    for css in [
+        "width: 6.5ch",
+        "width: 6.5ch; text-align: right",
+        "width: 6.5ch; direction: rtl",
+    ] {
+        let r = w(css, "xxxxx xx");
+        assert!((r.w - five).abs() < 0.1, "{css}: {r:?}, not {five}");
+    }
+    // One of only that space has a place, with no width.
+    let alone = w("width: 6.5ch", "xxxxx</span><span id='b'> </span><span>xx");
+    assert!((alone.w - five).abs() < 0.1, "{alone:?}");
+}

@@ -324,11 +324,27 @@ impl Document {
             for span in t.content.spans.iter().filter(|s| s.node == node) {
                 for line in &p.lines {
                     let shift = t.shift(line);
-                    for g in &p.glyphs[line.glyphs.clone()] {
+                    let glyphs = &p.glyphs[line.glyphs.clone()];
+                    if !glyphs.iter().any(|g| span.range.contains(&(g.cluster as usize))) {
+                        continue;
+                    }
+                    // The spaces a line ends with take no room, where its text ends.
+                    let written = t.written(line);
+                    let gone = glyphs.iter().filter(|g| g.cluster as usize >= written);
+                    let end = if line.rtl {
+                        gone.map(|g| g.x + g.advance).reduce(f32::max)
+                    } else {
+                        gone.map(|g| g.x).reduce(f32::min)
+                    };
+                    for g in glyphs {
                         if span.range.contains(&(g.cluster as usize)) {
+                            let (x, advance) = match end {
+                                Some(end) if g.cluster as usize >= written => (end, 0.0),
+                                _ => (g.x, g.advance),
+                            };
                             // Vertical text's glyphs are turned onto the page.
                             let y = line.top + t.moved(g.cluster as usize).1;
-                            let r = t.rect_to_page(Rect::new(g.x + shift, y, g.advance, line.height));
+                            let r = t.rect_to_page(Rect::new(x + shift, y, advance, line.height));
                             let r = Rect::new(t.rect.x + r.x, t.rect.y + r.y, r.w, r.h);
                             found = Some(found.map_or(r, |f| {
                                 let (x, y) = (f.x.min(r.x), f.y.min(r.y));

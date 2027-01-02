@@ -78,18 +78,7 @@ pub(crate) fn span_fragments<'a>(
         .then(|| glyphs.iter().position(|g| span.range.contains(&(g.cluster as usize))))
         .flatten();
     let mut first = true;
-    // Spaces a line ends with aren't there, unless they're preserved.
-    let text = &t.content.text[line.range.clone()];
-    let collapses = |at: usize| {
-        let runs = &t.content.runs;
-        let run = runs.get(runs.partition_point(|r| r.range.end <= at));
-        run.is_none_or(|r| r.spaces == crate::text::SpaceHandling::Hang)
-    };
-    let gone = text
-        .char_indices()
-        .rev()
-        .take_while(|&(at, c)| crate::layout::is_control(c) || c == ' ' && collapses(line.range.start + at));
-    let written = gone.last().map_or(line.range.end, |(at, _)| line.range.start + at);
+    let written = t.written(line);
     std::iter::from_fn(move || {
         loop {
             let (piece, alone) = match pieces.next() {

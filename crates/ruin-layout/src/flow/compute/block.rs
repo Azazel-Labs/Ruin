@@ -62,7 +62,13 @@ fn align_contents(items: &mut [BlockItem], align_content: AlignContent, free_spa
 /// distribution keywords (`space-*`, `stretch`) invoke their single-subject fallbacks. This is
 /// used both by block layout and by inline formatting contexts (line boxes) which are laid out
 /// outside this module.
-pub fn compute_block_align_content_offset(align_content: AlignContent, free_space: f32) -> f32 {
+///
+/// Content taller than its box starts at the box's start, so that all of it can be scrolled to, unless the alignment is
+/// `unsafe` (<https://drafts.csswg.org/css-align-3/#distribution-block>).
+pub fn compute_block_align_content_offset(mut align_content: AlignContent, free_space: f32) -> f32 {
+    if align_content.safety == AlignmentSafety::Default {
+        align_content.safety = AlignmentSafety::Safe;
+    }
     let keyword = apply_alignment_fallback(free_space, 1, align_content);
     compute_alignment_offset(free_space, 1, 0.0, keyword, false, true)
 }

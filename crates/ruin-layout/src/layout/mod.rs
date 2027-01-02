@@ -616,6 +616,22 @@ impl TextLayout {
         self.content.run_styles.iter().map(|r| r.of(self))
     }
 
+    /// Where what's written on `line` ends in the text: the spaces a line ends with aren't there, unless they're
+    /// preserved.
+    #[doc(hidden)]
+    pub fn written(&self, line: &Line) -> usize {
+        let runs = &self.content.runs;
+        let collapses = |at: usize| {
+            let run = runs.get(runs.partition_point(|r| r.range.end <= at));
+            run.is_none_or(|r| r.spaces == crate::text::SpaceHandling::Hang)
+        };
+        let gone = self.content.text[line.range.clone()]
+            .char_indices()
+            .rev()
+            .take_while(|&(at, c)| is_control(c) || c == ' ' && collapses(line.range.start + at));
+        gone.last().map_or(line.range.end, |(at, _)| line.range.start + at)
+    }
+
     /// How far to move a line's glyphs (from the paragraph) right to align them.
     #[inline]
     pub fn shift(&self, line: &Line) -> f32 {

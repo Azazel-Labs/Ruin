@@ -308,11 +308,14 @@ pub(crate) fn determine_container_main_size(
                         index += count;
                     }
                     let max_content_size = widest_line_length + main_content_box_inset;
-                    return f32_max(size, max_content_size.min(main_axis_available_space));
+                    return f32_max(
+                        size,
+                        max_content_size.min(main_axis_available_space + main_content_box_inset),
+                    );
                 }
 
                 if constants.wraps() && lines.len() > 1 {
-                    f32_max(size, main_axis_available_space)
+                    f32_max(size, main_axis_available_space + main_content_box_inset)
                 } else {
                     // One line fits its content: min(max-content, max(min-content, available)), as browsers size
                     // a container that nothing else sizes. Items count for their content (not their flex basis) and
@@ -390,8 +393,14 @@ fn intrinsic_main_size(
     // loop over the flex lines as:
     //   "The flex container’s max-content size is the largest sum of the afore-calculated sizes of all items within a single line."
     let mut main_size = 0.0;
+    // A row's max-content width has every item on one line, whatever lines its `max-width` broke them into.
+    let on_one_line = constants.is_row
+        && constants.wraps()
+        && !constants.balances()
+        && available_space.width == AvailableSpace::MaxContent;
+    let mut one_line = 0.0;
 
-    for line in lines.iter_mut() {
+    for (line_index, line) in lines.iter_mut().enumerate() {
         for item in line.items.iter_mut() {
             let style_min = constants.limit(item.min_size).main(constants.dir);
             let margin_sum = item.margin.main_axis_sum(constants.dir);
@@ -596,24 +605,9 @@ fn intrinsic_main_size(
         let mut largest_item_size = 0.0f32;
         let item_main_size_sum = line
             .items
-            .iter_mut()
+            .iter()
             .map(|item| {
-                let flex_fraction = item.content_flex_fraction;
-                // let flex_fraction = line_flex_fraction;
-
-                let flex_contribution = if item.content_flex_fraction > 0.0 {
-                    f32_max(1.0, item.flex_grow) * flex_fraction
-                } else if item.content_flex_fraction < 0.0 {
-                    let scaled_shrink_factor = f32_max(1.0, item.flex_shrink) * item.inner_flex_basis;
-                    if scaled_shrink_factor == 0.0 {
-                        0.0
-                    } else {
-                        scaled_shrink_factor * flex_fraction
-                    }
-                } else {
-                    0.0
-                };
-                let size = item.flex_basis + flex_contribution + item.margin.main_axis_sum(constants.dir);
+                let size = contributed_main_size(item, constants);
                 if floor_by_largest_item {
                     largest_item_size = f32_max(largest_item_size, size);
                 }
@@ -621,11 +615,32 @@ fn intrinsic_main_size(
             })
             .sum::<f32>();
 
-        let gap_sum = sum_axis_gaps(constants.gap.main(constants.dir), line.items.len());
-        main_size = f32_max(main_size, f32_max(largest_item_size, item_main_size_sum + gap_sum))
+        let gap = constants.gap.main(constants.dir);
+        if on_one_line {
+            let between_lines = if line_index > 0 { gap } else { 0.0 };
+            one_line += between_lines + item_main_size_sum + sum_axis_gaps(gap, line.items.len());
+            main_size = f32_max(main_size, f32_max(largest_item_size, one_line));
+        } else {
+            let gap_sum = sum_axis_gaps(gap, line.items.len());
+            main_size = f32_max(main_size, f32_max(largest_item_size, item_main_size_sum + gap_sum));
+        }
     }
 
     main_size + main_content_box_inset
+}
+
+/// What `item` adds to its container's intrinsic main size, its margins included: its flex base size, grown or shrunk by
+/// its flex fraction.
+fn contributed_main_size(item: &FlexItem, constants: &AlgoConstants<impl LayoutPartialTree>) -> f32 {
+    let flex_fraction = item.content_flex_fraction;
+    let flex_contribution = if flex_fraction > 0.0 {
+        f32_max(1.0, item.flex_grow) * flex_fraction
+    } else if flex_fraction < 0.0 {
+        f32_max(1.0, item.flex_shrink) * item.inner_flex_basis * flex_fraction
+    } else {
+        0.0
+    };
+    item.flex_basis + flex_contribution + item.margin.main_axis_sum(constants.dir)
 }
 
 /// Resolve the flexible lengths of the items within a flex line.

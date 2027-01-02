@@ -132,7 +132,7 @@ impl AlignContentKeyword {
 pub enum AlignmentSafety {
     /// No overflow-position keyword specified. Behaves as `Unsafe`, except for absolutely
     /// positioned boxes, whose alignment is adjusted to minimize overflow of their
-    /// containing block.
+    /// containing block, and for the content of a block container, where it behaves as `Safe`.
     #[default]
     Default,
     /// Keeps the requested alignment even when the subject overflows the alignment

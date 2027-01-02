@@ -682,3 +682,88 @@ fn fit_content_limits_the_margin_box_for_width_and_flex_basis() {
         assert_eq!(p.by_id("a").rect.w, 100.0, "{display}: {size}");
     }
 }
+
+/// A control in a grid gets narrower than its text when it has a minimum of its own or clips, as any other item does.
+#[test]
+fn a_control_in_a_grid_is_as_narrow_as_its_minimum_lets_it() {
+    let w = |html: &str| {
+        let css = "body { margin: 0 } .g { display: grid; grid-template-columns: 1fr; width: 50px }
+            button { padding: 0; border: 0; margin: 0; width: auto }";
+        page(&format!("<div class='g'>{html}</div>"), css, fixed(400.0, 300.0))
+            .by_id("b")
+            .rect
+            .w
+    };
+    let text = "a button with a good deal of text".replace(' ', "_");
+    let button = |style: &str| w(&format!("<button id='b' style='{style}'>{text}</button>"));
+    assert_eq!(button("min-width: 0"), 50.0);
+    assert_eq!(button("min-width: 70px"), 70.0);
+    assert_eq!(button("overflow: hidden"), 50.0);
+    assert!(button("") > 100.0);
+    assert_eq!(
+        w("<input id='b' style='min-width: 0; padding: 0; border: 0; margin: 0'>"),
+        50.0
+    );
+}
+
+/// A row that wraps is as wide as all its items side by side, when it's sized to its content, and no wider than its limit.
+#[test]
+fn a_wrapping_row_sized_to_its_content_has_one_line() {
+    let w = |outer: &str, row: &str| {
+        let css = "body { margin: 0 } .o > div { display: flex; flex-wrap: wrap } .o > div > div { width: 80px; height: 10px }";
+        let items = "<div></div><div></div><div></div>";
+        let html = format!("<div class='o' style='{outer}'><div id='a' style='{row}'>{items}</div></div>");
+        page(&html, css, fixed(600.0, 400.0)).by_id("a").rect.w
+    };
+    assert_eq!(w("", "width: max-content; max-width: 150px"), 150.0);
+    assert_eq!(w("", "width: max-content; gap: 5px; max-width: 200px"), 200.0);
+    assert_eq!(w("width: max-content", "max-width: 150px"), 150.0);
+    assert_eq!(w("float: left", "max-width: 150px"), 150.0);
+    assert_eq!(w("", "width: max-content; gap: 5px"), 250.0);
+    // One sized to fit takes the room there is, its padding in it.
+    for (outer, row, wide) in [
+        ("width: 150px", "width: fit-content; padding: 0 10px", 150.0),
+        (
+            "position: relative; width: 150px",
+            "position: absolute; padding: 0 10px",
+            150.0,
+        ),
+        (
+            "position: relative; width: 200px",
+            "position: absolute; padding: 0 10px; max-width: 100%",
+            200.0,
+        ),
+        (
+            "position: relative; width: 400px",
+            "position: absolute; padding: 0 10px; max-width: 200px; box-sizing: border-box",
+            200.0,
+        ),
+        (
+            "position: relative; width: 400px",
+            "position: absolute; padding: 0 10px; max-width: 200px",
+            220.0,
+        ),
+    ] {
+        assert_eq!(w(outer, row), wide, "{outer} / {row}");
+    }
+}
+
+/// What's taller than its block starts at the block's top, however it's aligned, so it can be scrolled to, unless that's
+/// `unsafe`.
+#[test]
+fn content_taller_than_its_block_starts_at_its_top() {
+    let y = |align: &str, tall: f32| {
+        let html =
+            format!("<div id='a' style='align-content: {align}'><div id='b' style='height: {tall}px'></div></div>");
+        page(&html, "body { margin: 0 } #a { height: 100px }", fixed(400.0, 300.0))
+            .by_id("b")
+            .rect
+            .y
+    };
+    for align in ["center", "end", "safe center", "safe end"] {
+        assert_eq!(y(align, 150.0), 0.0, "{align}");
+    }
+    assert_eq!(y("unsafe center", 150.0), -25.0);
+    assert_eq!(y("unsafe end", 150.0), -50.0);
+    assert_eq!((y("center", 50.0), y("end", 50.0)), (25.0, 50.0));
+}
