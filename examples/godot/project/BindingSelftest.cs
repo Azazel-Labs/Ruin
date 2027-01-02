@@ -127,7 +127,8 @@ public partial class BindingSelftest : Node
         Check("a list", page["shop"].Text, "Lamp 12BuyRope 3Buy");
         Check("a field that's an array", page["tags"].Text, "a;b;");
         Check("a query", page["cheap"].Text, "Rope;");
-        Check("dictionaries", (page["stock"].Text, page["prices"].Text), ("0 b Axe 7;1 a Saw 8;", "Oil 4;Ink 9;"));
+        Check("dictionaries", (page["stock"].Text, page["prices"].Text), ("0 b Axe 7;1 a Saw 8;", "Oil 4;Ink 9;2"));
+        Check("how many each has", page["counts"].Text, "2 1 36 12 2");
         Check("what the game gives itself", page["given"].Text, "the game's");
         Check("places in a list", page["places"].Text, "2 Lamp b none");
 

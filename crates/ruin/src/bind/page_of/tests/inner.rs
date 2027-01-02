@@ -215,3 +215,43 @@ fn whats_nothing_yet_can_be_typed_in() {
     let axe = &party.heroes[0].bag[0];
     assert_eq!((axe.note.as_deref(), axe.worth), (Some("sharp"), Some(2.5)));
 }
+
+#[derive(Bind)]
+struct Solo {
+    hero: Hero,
+    hit: String,
+}
+
+#[calls]
+impl Solo {
+    fn hit(&mut self, thing: Thing) {
+        self.hit = thing.name;
+    }
+}
+
+#[test]
+fn one_place_of_an_inner_list_is_the_item_that_was_shown_there() {
+    let late = |change: fn(&mut Vec<Thing>)| {
+        let html = r#"<input id="n" value="{{hero.bag[0].count}}"><button id="b" on:activated="{{hit(hero.bag[0])}}">Hit</button>"#;
+        let mut doc = Document::from_html("solo.html", html);
+        doc.set_event_log(true);
+        let mut solo = Solo {
+            hero: party().heroes.remove(0),
+            hit: String::new(),
+        };
+        let mut page = PageOf::new(&mut doc, &solo);
+        doc.update(VIEW);
+        change(&mut solo.hero.bag);
+        let button = doc.element_by_id("b").unwrap();
+        press(&mut doc, button);
+        retype(&mut doc, "n", "8");
+        page.take_events(&doc, &mut solo);
+        assert_eq!(page.take_problems(), Vec::<String>::new());
+        let bag = solo.hero.bag.iter().map(|t| format!("{}{}", t.name, t.count));
+        format!("{} {}", bag.collect::<Vec<_>>().join(" "), solo.hit)
+    };
+    assert_eq!(late(|_| ()), "Axe8 Bow2 Cup3 Axe");
+    assert_eq!(late(|bag| bag.reverse()), "Cup3 Bow2 Axe8 Axe");
+    assert_eq!(late(|bag| _ = bag.remove(0)), "Bow2 Cup3 ");
+    assert_eq!(late(Vec::clear), " ");
+}

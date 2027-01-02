@@ -245,6 +245,59 @@ static class ByNameTests
         Check(said.Count == 0, string.Join("\n", said));
     }
 
+    sealed class Ledger
+    {
+        public Dictionary<string, int> Prices = new Dictionary<string, int> { ["Oil"] = 4, ["Ink"] = 9 };
+        public Dictionary<int, string> Names = new Dictionary<int, string> { [7] = "a" };
+        public Dictionary<string, int> Rope = new Dictionary<string, int> { ["length"] = 12 };
+        public object Words = new List<string> { "a", "b", "c" };
+        public int Got;
+        public void Take(int n) => Got = n;
+    }
+
+    /// <summary><c>prices.length</c> is how many a dictionary has, wherever the page asks.</summary>
+    public static void HowManyADictionaryHas()
+    {
+        const string loop = "{{for e in prices}}<i>{{e.key}} {{e.value}};</i>{{/for}}";
+        foreach (var (html, first, then) in new[]
+        {
+            ("{{prices.length}}: " + loop, "2: Oil 4;Ink 9;", "3: Oil 4;Ink 9;Nut 1;"),
+            (loop + " {{prices.length}}", "Oil 4;Ink 9; 2", "Oil 4;Ink 9;Nut 1; 3"),
+            ("{{prices.length}}", "2", "3"),
+            ("{{prices.length}} {{prices.Ink}}", "2 9", "3 9"),
+            ("{{prices.Ink}} {{prices.length}}", "9 2", "9 3"),
+            ("{{names.length}} {{rope.length}}", "1 12", "1 12"),
+            ("{{words.length}}: {{for w in words}}{{w}}{{/for}}", "3: abc", "3: abc"),
+        })
+        {
+            using var doc = Document.FromHtml($"<p id=p>{html}</p>");
+            var game = new Ledger();
+            var said = new List<string>();
+            using var model = Model.Of(doc, game, said.Add);
+            Frame(doc, model);
+            Is(Shown(doc, "p"), first);
+            game.Prices["Nut"] = 1;
+            Frame(doc, model);
+            Is(Shown(doc, "p"), then);
+            Check(said.Count == 0, string.Join("\n", said));
+        }
+
+        using var typed = Document.FromHtml("<input id=i value='{{prices.length}}'><button id=b on:activated='{{take(prices.length)}}'>Take</button>");
+        var own = new Ledger();
+        var wrong = new List<string>();
+        using var of = Model.Of(typed, own, wrong.Add);
+        Frame(typed, of);
+        typed.Element("b").Focus();
+        Press(typed, "Enter");
+        of.TakeEvents();
+        Is($"{own.Got}", "2");
+        typed.Element("i").Focus();
+        typed.Text("5");
+        Frame(typed, of);
+        Check(own.Prices.Count == 2, "a count was set as an entry");
+        Check(wrong.Count == 1 && wrong[0].Contains("how many a dictionary has can't be set"), string.Join("\n", wrong));
+    }
+
     sealed class Mixed
     {
         public List<Item> Items = new List<Item>();

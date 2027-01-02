@@ -164,6 +164,9 @@ impl Named {
                 .keys
                 .iter()
                 .try_fold(value.clone(), |of, (key, name)| part(&of, key, name));
+            // How many a Dictionary has, unless it has that key. Of one that the page goes through, the page counts them.
+            let count = || !self.listed && f.path == "length" && value.get_type() == VariantType::DICTIONARY;
+            let found = found.or_else(|| count().then(|| (value.to::<AnyDictionary>().len() as i64).to_variant()));
             let data = match found {
                 // It's there, which is all that markup can say of it.
                 Some(v) if v.get_type() == VariantType::OBJECT => {

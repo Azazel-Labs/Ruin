@@ -583,7 +583,7 @@ class Page:
         name, path, keys = _place(edit.origin)
         drawn = self._drawn[name]
         try:
-            # A place that the page names itself, `items[0]`, is what's there.
+            # With no list on the way, it's where it says.
             here = _path_now(drawn, _to_page(self._values[name]), path, keys) if keys else path
             if here is None:
                 return

@@ -42,6 +42,8 @@ class Shop extends RuinView:
 	var shop: Array = [{"name": "Lamp", "price": 12}, {"name": "Rope", "price": 3}]
 	var items: Array[Item] = [Item.new("Map", 40), Item.new("Key", 2)]
 	var prices := {"Oil": 4, "Salt": 1}
+	var ages := {"Ada": 36, "Bo": 40, "Cy": 7}
+	var rope := {"length": 12}
 	var hero := Item.new("Ada", 7)
 	var nobody: Item = null
 	var count := 3
@@ -112,6 +114,7 @@ const SCRIPT := """<p id=gold>{{gold}}{{low ? ' low' : ''}}</p><p id=max>{{maxHe
 		on:activated="{{buy(item)}}"></button><button id="{{'drop-' + item.name}}" on:activated="{{drop(row)}}"></button></p>{{/for}}</div>
 	<div id=items>{{for item, row in items}}<p>{{item.name}} {{item.price}} {{item.kind.of}};<button id="{{'sell-' + item.name}}"
 		on:activated="{{sell(item, row)}}"></button></p>{{/for}}</div>
+	<p id=counts>{{prices.length}} {{ages.length}} {{ages.Bo}} {{rope.length}}</p>
 	<div id=prices>{{for entry in prices}}<p>{{entry.key}} {{entry.value}};<button id="{{'take-' + entry.key}}"
 		on:activated="{{take(entry.key)}}"></button></p>{{/for}}</div>
 	<p id=first>{{items.length}} {{items[0].name}} {{items[1].price}} {{items[2].name ?? 'none'}}
@@ -184,6 +187,7 @@ func a_script_is_its_page() -> void:
 	check("its list", view.get_element_text("shop"), "Lamp;Rope;")
 	check("its objects", view.get_element_text("items"), "Map 40 tool;Key 2 tool;")
 	check("its dictionary", view.get_element_text("prices"), "Oil 4;Salt 1;")
+	check("how many its dictionaries have", view.get_element_text("counts"), "2 3 40 12")
 	check("places in its list", view.get_element_text("first").strip_edges(), "2 Map 2 none")
 	check("one of them, and none", view.get_element_text("hero"), "Ada tool none")
 
@@ -408,6 +412,26 @@ func typed_in_a_list_in_a_list(view: Hud) -> void:
 			var pressed := heard.filter(func(h): return h is not Array)
 			var place := 0 if how == "as it was" else 2
 			check("what was pressed, %s%s" % [how, keys[1]], [pressed.size(), pressed], [0, []] if gone else [2, [axe, place]])
+
+	# One place of a list is the item that was shown there.
+	for how: String in ["as it was", "reversed", "gone", "emptied"]:
+		var axe := {"name": "axe", "count": 1}
+		var bow := {"name": "bow", "count": 2}
+		var bag := [axe, bow]
+		view.load_html("""<input id=n type=number value="{{hero.bag[0].count}}"><button id=b on:activated="{{drop(hero.bag[0])}}"></button>""")
+		view.set_data("hero", {"bag": bag})
+		await frames()
+		heard.clear()
+		match how:
+			"reversed": bag.reverse()
+			"gone": bag.erase(axe)
+			"emptied": bag.clear()
+		view.activate_element("b")
+		type_in(view, "n", KEY_8, "8")
+		await frames()
+		var gone := how in ["gone", "emptied"]
+		check("a place typed in, " + how, [axe.count, bow.count], [1 if gone else 18, 2])
+		check("a place pressed, " + how, heard.filter(func(h): return h is not Array), [] if gone else [axe])
 
 
 func type_in(view: RuinView, id: String, code: Key, letter: String) -> void:

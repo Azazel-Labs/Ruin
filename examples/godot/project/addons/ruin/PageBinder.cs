@@ -116,14 +116,25 @@ internal sealed class PageBinder
             }
             shown.Listed |= what == "list";
             string at = use["field"].AsString();
-            // `items.length` is how many a list has, which the page counts itself.
-            if (at.Length > 0 && !(what == "field" && at == "length" && shown.IsList))
+            if (what == "field" && at == "length")
+            {
+                shown.Length ??= place;
+            }
+            else if (at.Length > 0)
             {
                 shown.AddField(at, place);
             }
             if (what == "edited" && !shown.Member.CanSet)
             {
                 Say(place, name, $"{Class}.{shown.Member.Name} can't be set, so what's typed there is lost. Give it a setter");
+            }
+        }
+        foreach (var shown in _shown.Values)
+        {
+            // `items.length` is how many a list has, which the page counts itself. Only all of its uses say what's a list.
+            if (shown.Length is string place && !shown.Listed && !shown.IsList)
+            {
+                shown.AddField("length", place);
             }
         }
     }
@@ -317,6 +328,9 @@ internal sealed class PageBinder
         /// <summary>Whether the page goes through it with <c>{{for …}}</c>, as it can a dictionary's entries.</summary>
         public bool Listed;
 
+        /// <summary>Where the page first asks for its <c>length</c>.</summary>
+        public string? Length;
+
         /// <summary>Whether its type says that it's a list, and no dictionary.</summary>
         public bool IsList => Member.Type != typeof(string) && typeof(IEnumerable).IsAssignableFrom(Member.Type)
             && !typeof(IDictionary).IsAssignableFrom(Member.Type) && !typeof(Godot.Collections.Dictionary).IsAssignableFrom(Member.Type);
@@ -420,9 +434,17 @@ internal sealed class PageBinder
 
         private static object? ReadField(object record, string name, Member? member) => record switch
         {
-            Godot.Collections.Dictionary d => d.TryGetValue(name, out var v) ? v.Obj : null,
-            IDictionary d => d[name],
+            Godot.Collections.Dictionary d => d.TryGetValue(name, out var v) ? v.Obj : name == "length" ? d.Count : null,
+            IDictionary d => Counts(d, name) ? d.Count : d[name],
             _ => member?.Get(record),
+        };
+
+        /// <summary>Whether a field of a dictionary is how many it has: <c>length</c>, unless it has such a key.</summary>
+        private static bool Counts(object record, string name) => name == "length" && record switch
+        {
+            Godot.Collections.Dictionary d => !d.ContainsKey(name),
+            IDictionary d => !d.Contains(name),
+            _ => false,
         };
 
         /// <summary>Reads it, and says whether the page is to be given another value.</summary>
@@ -565,6 +587,11 @@ internal sealed class PageBinder
             read = null;
             if (record is Godot.Collections.Dictionary or IDictionary)
             {
+                if (Counts(record, path))
+                {
+                    wrong = "how many a dictionary has can't be set, so what's typed there is lost";
+                    return false;
+                }
                 if (!Slots.Keeps(record))
                 {
                     wrong = "the dictionary is read-only, so what's typed there is lost";

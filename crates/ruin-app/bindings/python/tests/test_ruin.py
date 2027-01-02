@@ -133,6 +133,34 @@ class Pages(unittest.TestCase):
         page.update(600, 400)
         self.assertEqual((lamp["name"], rope["name"], page.text("all")), ("lamp", "ropes", "2 ropes none map"))
 
+    def test_one_place_in_a_list_is_the_item_that_was_shown_there(self):
+        for place in ("bag[0]", "hero.bag[0]"):
+            for how in ("same", "reversed", "gone", "emptied"):
+                with self.subTest(place=place, how=how):
+                    page = ruin.Page(
+                        f"""<input id="n" type="number" value="{{{{{place}.count}}}}">
+                        <button id="b" on:activated="{{{{take({place})}}}}">Take</button>"""
+                    )
+                    axe, bow, taken = {"name": "axe", "count": 1}, {"name": "bow", "count": 2}, []
+                    bag = [axe, bow]
+                    page["bag"], page["hero"] = bag, {"bag": bag}
+                    page.handler("take")(taken.append)
+                    page.update(600, 400)
+                    page.click("b")
+                    page.click("n")
+                    page.press("End")
+                    self.assertTrue(page.type("8"))
+                    if how == "reversed":
+                        bag.reverse()
+                    elif how == "gone":
+                        bag.remove(axe)
+                    elif how == "emptied":
+                        bag.clear()
+                    page.update(600, 400)
+                    there = how in ("same", "reversed")
+                    self.assertEqual((axe["count"], bow["count"]), (18 if there else 1, 2))
+                    self.assertEqual([item["name"] for item in taken], ["axe"] if there else [])
+
     def test_what_the_user_types_in_an_item_is_in_your_own_object(self):
         class Kind(enum.Enum):
             TOOL = "tool"

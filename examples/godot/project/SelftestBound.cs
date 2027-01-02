@@ -36,6 +36,9 @@ public partial class SelftestBound : RuinPage
     private int _secret = 42;
     public Dictionary<string, Thing> Stock { get; } = new() { ["b"] = new("Axe", 7), ["a"] = new("Saw", 8) };
     public Dictionary<string, int> Prices { get; } = new() { ["Oil"] = 4, ["Ink"] = 9 };
+    public Dictionary<string, int> Ages { get; } = new() { ["Ada"] = 36 };
+    public Dictionary<string, int> Rope { get; } = new() { ["length"] = 12 };
+    public Godot.Collections.Dictionary Drawer { get; } = new() { ["a"] = 1, ["b"] = 2 };
 
     public struct Gem
     {

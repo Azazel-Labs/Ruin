@@ -703,13 +703,15 @@ An `{{else}}` before the `{{/for}}` is for a list with nothing in it, and for a 
 <button on:activated="{{play(queue[0])}}" disabled="{{queue.length == 0}}">Play</button>
 ```
 
-- **It follows the place, not the item.** When the list is sorted, `items[0]` is whatever is first now.
+- **It follows the place, not the item.** When the list is sorted, `items[0]` is whatever is first now. What's typed and pressed there
+  is still for the item that was shown at the time.
 - **Where there's nothing, it's nothing,** as a field that a record lacks is. `??` says what to show instead.
 - **It's used like any name:** shown, given to a component, gone through with `{{for}}`, typed in, and given to a handler, which gets the
   program's own item.
 - **The number is written in the page.** For a place that changes, such as `items[selected]`, give the page the item itself, or
   mark it in the loop: `{{for item, i in items}}<li class:on="{{i == selected}}">`.
 - **A record with a `length` of its own** has that one: `{{rope.length}}` is the rope's. A text has none.
+- **A map has one too,** whether the page goes through its entries or not: `{{prices.length}}`, unless it has an entry of that name.
 - In C# and C++, and for `Record` and `ruin_model_set_…`, this is for a list that the page knows by name. A list inside a record needs
   `Data`, `PageOf` or a script.
 

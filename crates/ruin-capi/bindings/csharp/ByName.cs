@@ -508,6 +508,12 @@ namespace Ruin
                     edited |= use == RuinNative.RUIN_USE_EDITED;
                     if (use == RuinNative.RUIN_USE_LIST || use == RuinNative.RUIN_USE_ITEM || use == RuinNative.RUIN_USE_ITEM_FIELD)
                     {
+                        if (!listed && fields.IndexOf("length") is int at && at >= 0)
+                        {
+                            // Asked before the page said that it's a list: it's how many it has, and no field of an item.
+                            fields.RemoveAt(at);
+                            places.RemoveAt(at);
+                        }
                         kind = Kind.List;
                         listed = true;
                     }
@@ -536,9 +542,14 @@ namespace Ruin
                     return At(kind == Kind.Value ? Now() : Object(row), field);
                 }
 
+                /// <summary>What a dictionary has for a key, or for <c>length</c>, unless it has that key, how many it has.</summary>
+                static object Held(IDictionary d, string key) => Counts(d, key) ? d.Count : d[key];
+
+                static bool Counts(IDictionary d, string key) => key == "length" && !d.Contains(key);
+
                 public static object At(object own, string field)
                 {
-                    return own == null || field.Length == 0 ? own : own is IDictionary d ? d[field] : Member.Find(own.GetType(), field)?.Get(own);
+                    return own == null || field.Length == 0 ? own : own is IDictionary d ? Held(d, field) : Member.Find(own.GetType(), field)?.Get(own);
                 }
 
                 /// <summary>
@@ -816,6 +827,11 @@ namespace Ruin
                     }
                     if (record is IDictionary d)
                     {
+                        if (Counts(d, fields[f]))
+                        {
+                            wrong = "how many a dictionary has can't be set, so what's typed there is lost";
+                            return false;
+                        }
                         if (!Scalar.Read(typed, HeldIn(d, fields[f]), out value))
                         {
                             return false;
@@ -943,7 +959,7 @@ namespace Ruin
                 /// <summary>Field <paramref name="f"/> of a record, or a plain value itself.</summary>
                 object Read(object record, int f) =>
                     record == null || fields.Count == 0 ? record
-                    : record is IDictionary d ? d[fields[f]]
+                    : record is IDictionary d ? Held(d, fields[f])
                     : members[f]?.Get(record);
 
                 void Keep(ref int at, object now)

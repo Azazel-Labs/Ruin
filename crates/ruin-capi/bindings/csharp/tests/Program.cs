@@ -53,6 +53,7 @@ static unsafe partial class Program
         Run("a method is given the row that was pressed, though the list has changed", ByNameTests.RowsAreThoseDrawn);
         Run("in a list with a data-key, the key alone says which item was pressed", ByNameTests.AKeySaysWhichWasPressed);
         Run("one place in a list is read, typed in and given to a method", ByNameTests.OnePlaceInAList);
+        Run("a dictionary's length is how many it has, wherever the page asks", ByNameTests.HowManyADictionaryHas);
         Run("a method is given an item of a list that was empty", ByNameTests.ListsStartEmpty);
         Run("a field of a plain value in a list is said to be wrong", ByNameTests.PlainValuesHaveNoFields);
         Run("a dictionary is a list of its entries", ByNameTests.DictionariesAreLists);
