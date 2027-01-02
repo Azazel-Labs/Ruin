@@ -216,7 +216,10 @@ fn whats_nothing_yet_can_be_typed_in() {
     enter(&mut party, "wAxe", "2.5");
     enter(&mut party, "gAxe", "B");
     let axe = &party.heroes[0].bag[0];
-    assert_eq!((axe.note.as_deref(), axe.worth, axe.grade), (Some("sharp"), Some(2.5), Some('B')));
+    assert_eq!(
+        (axe.note.as_deref(), axe.worth, axe.grade),
+        (Some("sharp"), Some(2.5), Some('B'))
+    );
     // Two letters aren't one, so it keeps what it had.
     doc.update(VIEW);
     retype(&mut doc, "gAxe", "BC");
