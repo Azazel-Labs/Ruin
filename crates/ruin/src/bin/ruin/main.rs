@@ -32,6 +32,7 @@ mod level_editor_tests;
 mod library_tests;
 #[cfg(test)]
 mod loot_tests;
+mod lsp;
 #[cfg(test)]
 mod map_frames_tests;
 #[cfg(test)]
@@ -402,6 +403,8 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
                 let width = v.parse().ok().filter(|w| (20..=1000).contains(w));
                 args.fmt.width = Some(width.ok_or_else(|| format!("bad --width `{v}`: expected 20 to 1000"))?);
             }
+            // What editors give every one of these: it's the only way there is.
+            "--stdio" if args.command == "lsp" => {}
             "-" if args.command == "fmt" => args.fmt.input = true,
             "--json" => args.json = true,
             "--access" => args.access = true,
@@ -500,7 +503,8 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let has_rnx = args.command == "fmt" || (args.command != "view" && args.page.as_deref().is_some_and(rnx::is_one));
+    let has_rnx = matches!(&*args.command, "fmt" | "lsp")
+        || (args.command != "view" && args.page.as_deref().is_some_and(rnx::is_one));
     let ran = if has_rnx {
         rnx::with_room(|| run(args))
     } else {
@@ -560,6 +564,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
         "render" | "check" | "dump" => draw(&args),
         "cook" => cook(&args),
         "fmt" => fmt::run(&args.fmt),
+        "lsp" => lsp::run(),
         "upgrade" => upgrade::run(args.page.as_deref(), args.from.as_deref(), args.write),
         other => Err(help::unknown_command(other)),
     }

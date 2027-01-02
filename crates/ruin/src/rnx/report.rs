@@ -56,6 +56,12 @@ impl Problems {
         self.add(&others.list, &others.sources);
     }
 
+    /// The first `many`, as what comes after them is often only said because of them.
+    pub fn first(mut self, many: usize) -> Problems {
+        self.list.truncate(many);
+        self
+    }
+
     pub fn is_empty(&self) -> bool {
         self.list.is_empty()
     }
@@ -108,6 +114,12 @@ pub(super) fn plain(message: &str, written: &str) -> String {
                 _ => format!("{} has no method `{method}`", with_article(of)),
             };
         }
+    }
+    if let Some(path) = message.strip_prefix("Missing item ") {
+        return match path.trim_matches('`').rsplit_once("::") {
+            Some((of, name)) => format!("`{of}` has no `{name}`"),
+            None => format!("there's no `{}` here", path.trim_matches('`')),
+        };
     }
     if message.starts_with("Missing variable `") {
         // Rune knows its variables by number there.
