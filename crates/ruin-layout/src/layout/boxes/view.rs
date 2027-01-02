@@ -718,6 +718,24 @@ where
         })
     }
 
+    /// Puts `n`, the item `order` of a uniform grid, at `at`.
+    fn put_item(
+        &mut self,
+        n: NodeId,
+        at: [f32; 2],
+        size: Size<f32>,
+        padding: crate::flow::Rect<f32>,
+        border: crate::flow::Rect<f32>,
+        order: usize,
+    ) {
+        let mut layout = Layout::with_order(order as u32);
+        layout.location = Point { x: at[0], y: at[1] };
+        layout.size = size;
+        layout.padding = padding;
+        layout.border = border;
+        self.set_unrounded_layout(n, &layout);
+    }
+
     pub(crate) fn uniform_grid_in(
         &mut self,
         n: NodeId,
@@ -949,12 +967,7 @@ where
                     if !o.in_flow {
                         return None;
                     }
-                    let mut layout = Layout::with_order(i as u32);
-                    layout.location = Point { x: left, y: top };
-                    layout.size = item_size;
-                    layout.padding = item_padding;
-                    layout.border = item_border;
-                    self.set_unrounded_layout(k, &layout);
+                    self.put_item(k, [left, top], item_size, item_padding, item_border, i);
                     if !baseline_hidden && (i == 0 || i + 1 == once.len()) {
                         include_grid_item(&mut baselines, o.baselines, top, item_size.height);
                     }
@@ -978,12 +991,7 @@ where
                 if !output.oof_candidates.is_empty() {
                     return None;
                 }
-                let mut layout = Layout::with_order(i as u32);
-                layout.location = Point { x: left, y: top };
-                layout.size = item_size;
-                layout.padding = item_padding;
-                layout.border = item_border;
-                self.set_unrounded_layout(k, &layout);
+                self.put_item(k, [left, top], item_size, item_padding, item_border, i);
                 if !baseline_hidden && (i == 0 || i + 1 == once.len()) {
                     include_grid_item(&mut baselines, output.baselines, top, item_size.height);
                 }

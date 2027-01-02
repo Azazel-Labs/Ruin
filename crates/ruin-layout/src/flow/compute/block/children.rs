@@ -891,7 +891,7 @@ fn relative_offset(
 ) -> Point<f32> {
     let offset = resolve_relative_offset(item, parent_size, direction, tree);
     if item.position == Position::Relative {
-        tree.note_relative_offset(item.node_id.into(), offset);
+        tree.note_relative_offset(item.node_id, offset);
     }
     offset
 }

@@ -619,32 +619,22 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
     let rooms = lanes.rooms(last);
     let turned = down == AbstractAxis::Inline && direction.is_rtl();
     let along = |line: Line<f32>| {
-        if turned {
-            let end = stack[0].offset;
-            Line {
-                start: end - line.end,
-                end: end - line.start,
-            }
-        } else {
-            let start = stack[1].offset;
-            line.map(|at| start + at)
+        if !turned {
+            return line.map(|at| stack[1].offset + at);
+        }
+        let end = stack[0].offset;
+        Line {
+            start: end - line.end,
+            end: end - line.start,
         }
     };
     let container_alignment_styles = InBothAbsAxis {
         horizontal: constants.justify_items,
         vertical: constants.align_items,
     };
-    let extent = along(Line { start: 0.0, end: last });
-    let tracks_down = along(Line {
-        start: 0.0,
-        end: lanes.length(),
-    });
-    tree.note_content_end(
-        node,
-        Size::NONE
-            .with(across, Some(tracks_end(&tracks)))
-            .with(down, Some(tracks_down.end)),
-    );
+    let up_to = |end: f32| along(Line { start: 0.0, end });
+    let extent = up_to(last);
+    note_end(tree, node, across, [tracks_end(&tracks), up_to(lanes.length()).end]);
     let mut stacks = Vec::with_capacity(items.len());
     for (index, item) in items.iter_mut().enumerate() {
         let placed = lanes.placed[index];

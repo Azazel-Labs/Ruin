@@ -603,23 +603,15 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
 
     // 8. Track Alignment
 
-    // Align columns
     place_columns(&constants, container_border_box.width, &mut columns, inherited);
-    // Align rows
     place_rows(&constants, container_border_box.height, &mut rows, inherited);
+    let ends = [tracks_end(&columns), tracks_end(&rows)];
+    note_end(tree, node, AbstractAxis::Inline, ends);
 
     if !subgrids.is_empty() {
         let gap = used_gap(tree, node, inherited, inner_node_size);
         subgrids.finish(tree, &mut items, gap, &columns, &rows, inherited);
     }
-
-    tree.note_content_end(
-        node,
-        Size {
-            width: Some(tracks_end(&columns)),
-            height: Some(tracks_end(&rows)),
-        },
-    );
 
     // 9. Size, Align, and Position Grid Items
 
@@ -1029,6 +1021,12 @@ fn size_tracks<Tree: LayoutGridContainer>(
                 .definite_value(parent_size, |val, basis| tree.calc(val, basis))
         },
     );
+}
+
+/// Tells `tree` where the tracks of grid `node` end: the ones along `axis`, then the others.
+fn note_end<Tree: LayoutGridContainer>(tree: &mut Tree, node: NodeId, axis: AbstractAxis, ends: [f32; 2]) {
+    let end = Size::NONE.with(axis, Some(ends[0]));
+    tree.note_content_end(node, end.with(axis.other(), Some(ends[1])));
 }
 
 /// Where the last of `tracks`, which are placed, ends.
