@@ -1,6 +1,6 @@
-"""Paints the textures examples/hero.html draws: the quest panel's frame and button (hero-*.png) and the MOBA ability
-bar's frame, slot frame, icon sheet, portrait and ring (moba-*.png). They're drawn at 2x, as the README's picture is
-rendered at scale 2. Needs Pillow and NumPy.
+"""Paints the textures examples/hero.html draws: the quest panel's frame and button (hero-frame.webp and
+hero-button.png) and the MOBA ability bar's frame, slot frame, icon sheet, portrait and ring (moba-*.webp). They're
+drawn at 2x, as the README's picture is rendered at scale 2. Needs Pillow and NumPy.
 
     python scripts/hero-art.py examples
 """
@@ -12,6 +12,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 out = sys.argv[1] if len(sys.argv) > 1 else "examples"
+# WebP as small as it gets with every pixel kept: the `ruin` crate carries these pictures.
+LOSSLESS = {"lossless": True, "quality": 100, "method": 6, "exact": True}
 random.seed(7)
 
 def noise(img, amt, box=None):
@@ -60,7 +62,7 @@ for cx, cy in [(12, 12), (S - 13, 12), (12, S - 13), (S - 13, S - 13)]:
     d.ellipse([cx - 5, cy - 5, cx + 5, cy + 5], fill=(31, 197, 142, 255))
     d.ellipse([cx - 3, cy - 3, cx - 1, cy - 1], fill=(170, 255, 220, 255))
 noise(img, 10)
-img.save(out + "/hero-frame.png")
+img.save(out + "/hero-frame.webp", **LOSSLESS)
 
 # The button: a chunky green gem, lit on top, with a dark lip below.
 W, H = 64, 56
@@ -175,12 +177,12 @@ for cx, cy in [(15, 15), (112, 15), (15, 112), (112, 112)]:
     d.polygon([(cx, cy - 6), (cx + 6, cy), (cx, cy + 6), (cx - 6, cy)], fill=(38, 180, 190, 255))
     d.polygon([(cx, cy - 6), (cx + 6, cy), (cx, cy)], fill=(140, 245, 250, 255))
     d.polygon([(cx - 6, cy), (cx, cy + 6), (cx, cy)], fill=(14, 96, 110, 255))
-img.save(out + "/moba-frame.png")
+img.save(out + "/moba-frame.webp", **LOSSLESS)
 
 # An ability's frame: 96 px, corners cut 10, slice 20; no middle, so the icon shows, shadowed by the frame.
 s = frame(96, 10, [(0, 2, "#05070b"), (2, 3, "#fff2c2"), (3, 9, "metal"), (9, 11, "#120c05"),
                    (11, 12, "#d8b56a")], None, None, inner_shadow=9)
-down(s).save(out + "/moba-slot.png")
+down(s).save(out + "/moba-slot.webp", **LOSSLESS)
 
 
 # Icons, 80 px each on one sheet.
@@ -273,7 +275,7 @@ icons = [
 sheet = Image.new("RGBA", (80 * len(icons), 80))
 for i, a in enumerate(icons):
     sheet.paste(down(a), (80 * i, 0))
-sheet.save(out + "/moba-icons.png")
+sheet.save(out + "/moba-icons.webp", **LOSSLESS)
 
 # The portrait: a hooded figure, eyes lit, against a teal glow; 128 px.
 n = 128
@@ -303,7 +305,7 @@ for ex in (56, 72):
     rgb = rgb + hexc("#ff8a1a") * soft[..., None] * 1.6
     rgb = mix(rgb, hexc("#fff0c0"), sharp)
 rgb = np.clip(rgb + grain(x.shape, 0.05)[..., None], 0, 1)
-down(np.dstack([rgb, np.ones(x.shape)])).save(out + "/moba-face.png")
+down(np.dstack([rgb, np.ones(x.shape)])).save(out + "/moba-face.webp", **LOSSLESS)
 
 # Its ring: gold, beveled, with a plate for the level at the bottom; 160 px, the portrait's 128 inside.
 n = 160
@@ -326,4 +328,4 @@ a[plate_rim] = 1
 rgb[plate] = hexc("#0b121d")
 a[plate] = 1
 rgb = np.clip(rgb + grain(x.shape, 0.04)[..., None], 0, 1)
-down(np.dstack([rgb * a[..., None], a])).save(out + "/moba-ring.png")
+down(np.dstack([rgb * a[..., None], a])).save(out + "/moba-ring.webp", **LOSSLESS)

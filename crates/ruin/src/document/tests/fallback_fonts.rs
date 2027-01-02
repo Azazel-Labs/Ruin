@@ -20,7 +20,7 @@ fn a_fallback_font_draws_what_the_built_in_lacks() {
     };
     step(&mut doc, |_| {});
     assert!(missing(&doc) > 0, "Inter has no Arabic");
-    let font = FallbackFont::new(include_bytes!("../../../fonts/NotoSansArabic.ttf").to_vec());
+    let font = FallbackFont::new(include_bytes!("../../../fonts/NotoSansArabic.woff2").to_vec());
     step(&mut doc, |d| assert!(d.add_fallback_font(&font)));
     assert_eq!(missing(&doc), 0);
     assert!(!doc.add_fallback_font(&font), "added once");
@@ -34,7 +34,7 @@ fn a_fallback_font_grows_only_lines_of_normal_height() {
         "<style>p { font-size: 20px }</style>
          <p id='alone'>Hxg</p> <p id='mixed'>Hxg \u{0633}\u{0644}</p>",
     );
-    let font = FallbackFont::new(include_bytes!("../../../fonts/NotoSansArabic.ttf").to_vec());
+    let font = FallbackFont::new(include_bytes!("../../../fonts/NotoSansArabic.woff2").to_vec());
     assert!(doc.add_fallback_font(&font));
     let mut heights = |line_height: &str| {
         ["alone", "mixed"].map(|id| {

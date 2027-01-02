@@ -35,8 +35,8 @@ const RESTART_MS = 5000;
 // Fonts for the scripts the built-in Inter lacks, as `ruin render` and `ruin view` have them: fetched the first
 // time a page has text in one, since a page in the browser can't read the fonts installed here.
 const FALLBACKS = [
-  { url: "fonts/NotoSansArabic.ttf", script: /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/ },
-  { url: "fonts/NotoSansHebrew.ttf", script: /[\u0590-\u05ff\ufb1d-\ufb4f]/ },
+  { url: "fonts/NotoSansArabic.woff2", script: /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/ },
+  { url: "fonts/NotoSansHebrew.woff2", script: /[\u0590-\u05ff\ufb1d-\ufb4f]/ },
 ];
 
 // The longest a frame spends taking in files that arrived, in milliseconds: decoding a big image takes a while, so a page

@@ -13,7 +13,7 @@ const URDU: &str = "اردو";
 
 fn doc(html: &str) -> Document {
     let mut doc = Document::from_html("rtl.html", html);
-    let font = include_bytes!("../../../fonts/NotoSansArabic.ttf");
+    let font = include_bytes!("../../../fonts/NotoSansArabic.woff2");
     assert!(doc.add_fallback_font(&FallbackFont::new(font.to_vec())));
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
     step(&mut doc, |_| ());

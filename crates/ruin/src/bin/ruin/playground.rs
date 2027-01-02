@@ -869,8 +869,8 @@ Host: 127.0.0.1:8642
         assert_eq!((font.status, font.content_type), (200, "font/ttf"));
         assert_eq!(font.body, ruin::text::INTER);
         assert_eq!(get("/dashboard.css").content_type, "text/css; charset=utf-8");
-        let picture = get("/hero-frame.png");
-        assert_eq!((picture.status, picture.content_type), (200, "image/png"));
+        let picture = get("/hero-frame.webp");
+        assert_eq!((picture.status, picture.content_type), (200, "image/webp"));
         assert_eq!(get("/fonts/missing.ttf").status, 404);
     }
 
@@ -895,7 +895,7 @@ Host: 127.0.0.1:8642
             "fonts/Inter-OFL.txt",
             "dashboard.css",
             "loader.json",
-            "hero-frame.png",
+            "hero-frame.webp",
         ] {
             assert!(dir.join(name).is_file(), "{name}");
         }

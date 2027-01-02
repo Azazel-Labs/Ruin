@@ -49,10 +49,10 @@ fn errors(s: &mut Session) -> Vec<&'static str> {
 fn a_page_is_shown_before_its_images_and_takes_each_as_it_comes() {
     let mut s = Session::new();
     let html = r#"<img id="a" src="hero-button.png"><img src="hero-button.png">
-        <div style="background: url('moba-icons.png#xywh=0,0,80,80')"></div>"#;
+        <div style="background: url('moba-icons.webp#xywh=0,0,80,80')"></div>"#;
     load(&mut s, html);
     // Each file once, without its region, and only the first time it's asked.
-    assert_eq!(s.files_to_fetch(), ["hero-button.png", "moba-icons.png"]);
+    assert_eq!(s.files_to_fetch(), ["hero-button.png", "moba-icons.webp"]);
     assert!(s.files_to_fetch().is_empty());
     page(&mut s).update(320.0, 200.0, 0.0);
     assert_eq!(height_of(&mut s, "a"), 0.0);
@@ -68,13 +68,13 @@ fn a_page_is_shown_before_its_images_and_takes_each_as_it_comes() {
     // The page loaded again (an edit in the playground) has what came from its first frame; what's still on its way is
     // asked for again.
     load(&mut s, &format!("{html}<p>more</p>"));
-    assert_eq!(s.files_to_fetch(), ["moba-icons.png"]);
+    assert_eq!(s.files_to_fetch(), ["moba-icons.webp"]);
     page(&mut s).update(320.0, 200.0, 0.0);
     assert!(height_of(&mut s, "a") > 0.0);
     // A page that doesn't name it lets it go.
     load(&mut s, "<p>none</p>");
     load(&mut s, html);
-    assert_eq!(s.files_to_fetch(), ["hero-button.png", "moba-icons.png"]);
+    assert_eq!(s.files_to_fetch(), ["hero-button.png", "moba-icons.webp"]);
 }
 
 #[test]

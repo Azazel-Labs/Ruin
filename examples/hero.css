@@ -154,7 +154,7 @@ h1 span { color: #ff4f2b; }
 /* A game panel framed by one 96 px texture cut in nine, and a button by another, drawn at half size for the
    picture's scale 2. */
 .quest { position: absolute; left: 1030px; top: 250px; width: 196px; padding: 0 2px 2px; transform: rotate(6deg);
-  border: 18px solid transparent; border-image: url("hero-frame.png") 36 fill / 18px round; color: #fff4dc;
+  border: 18px solid transparent; border-image: url("hero-frame.webp") 36 fill / 18px round; color: #fff4dc;
   filter: drop-shadow(6px 6px 0 #141414); }
 .quest p { margin: 0; }
 .qk { font-size: 11px; font-weight: 800; letter-spacing: 0.12em; color: #ffc531; }
@@ -185,12 +185,12 @@ h1 span { color: #ff4f2b; }
 /* A MOBA's ability bar, from painted textures (moba-*.png): its frame drawn 22 px wide over a 10 px border, so the
    content sits on the frame's dark inner rim. */
 .moba { position: absolute; left: 946px; top: 462px; width: 262px; padding: 6px 8px 8px 30px;
-  border: 10px solid transparent; border-image: url("moba-frame.png") 44 fill / 22px; transform: rotate(-3deg) scale(1.14);
+  border: 10px solid transparent; border-image: url("moba-frame.webp") 44 fill / 22px; transform: rotate(-3deg) scale(1.14);
   filter: drop-shadow(6px 6px 0 #141414); color: #f2e6c8; }
 .portrait { position: absolute; left: -58px; top: 2px; width: 80px; height: 80px; }
 .portrait .face { position: absolute; left: 8px; top: 8px; width: 64px; height: 64px; border-radius: 50%;
-  background: url("moba-face.png"); background-size: 64px 64px; }
-.portrait .ring { position: absolute; left: 0; top: 0; width: 80px; height: 80px; background: url("moba-ring.png");
+  background: url("moba-face.webp"); background-size: 64px 64px; }
+.portrait .ring { position: absolute; left: 0; top: 0; width: 80px; height: 80px; background: url("moba-ring.webp");
   background-size: 80px 80px; }
 .portrait b { position: absolute; left: 28px; top: 66px; width: 24px; text-align: center; font-size: 10px;
   font-weight: 900; color: #ffd98a; }
@@ -198,7 +198,7 @@ h1 span { color: #ff4f2b; }
 /* Rounded under the cut corners of their frames, so the icons don't show past them. */
 .ab { position: relative; width: 44px; height: 44px; border-radius: 8px; background-size: 44px 44px; }
 .ab .fr, .sp .fr { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border: 10px solid transparent;
-  border-image: url("moba-slot.png") 20 / 10px; }
+  border-image: url("moba-slot.webp") 20 / 10px; }
 .sp .fr { border-width: 6px; border-image-width: 6px; }
 .ab kbd { position: absolute; left: 3px; bottom: 3px; min-width: 9px; padding: 0 2px; border-radius: 2px;
   background: #05080d; border: 1px solid #8a6a2a; font-size: 8px; font-weight: 900; line-height: 10px;

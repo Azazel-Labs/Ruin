@@ -16,7 +16,7 @@ const overlay = document.createElement("canvas");
 document.body.append(canvas);
 const ruin = await playground(canvas, overlay);
 // The fallback fonts the playground's host gives every page (see ruin_host.js).
-for (const font of ["fonts/NotoSansArabic.ttf", "fonts/NotoSansHebrew.ttf"]) {
+for (const font of ["fonts/NotoSansArabic.woff2", "fonts/NotoSansHebrew.woff2"]) {
   ruin.add_fallback_font(new Uint8Array(await (await fetch(font)).arrayBuffer()));
 }
 const field = (f) => typeof f === "number" ? String(f) : String(f).replace(/\u001b/g, "\u001b0").replace(/\u001f/g, "\u001b1");

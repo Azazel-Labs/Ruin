@@ -334,7 +334,7 @@ mod tests {
         assert_eq!(lints(&mut doc), [("no-glyph", said)]);
         let mut doc = Document::from_html("t.html", "<p>\u{645}\u{631}</p>");
         assert_eq!(lints(&mut doc).len(), 1);
-        let arabic = include_bytes!("../../../fonts/NotoSansArabic.ttf").to_vec();
+        let arabic = include_bytes!("../../../fonts/NotoSansArabic.woff2").to_vec();
         assert!(doc.add_fallback_font(&crate::text::FallbackFont::new(arabic)));
         assert_eq!(lints(&mut doc), []);
     }

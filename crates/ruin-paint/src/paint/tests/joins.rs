@@ -43,7 +43,7 @@ fn joined_letters_have_no_seam() {
         for size in [24.0f32, 40.0, 64.0, 96.0, 160.0, 220.0] {
             let what = format!("{size}px at weight {weight}");
             let mut engine = TextEngine::new();
-            let font = include_bytes!("../../../../ruin/fonts/NotoSansArabic.ttf");
+            let font = include_bytes!("../../../../ruin/fonts/NotoSansArabic.woff2");
             assert!(engine.add_fallback_face(&FallbackFont::new(font.to_vec())));
             let css = format!(
                 "{BASE} p {{ margin: 0; padding: 0 9px; font-size: {size}px; font-weight: {weight}; color: #000 }}"

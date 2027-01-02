@@ -90,7 +90,7 @@ fn the_examples_have_none() {
     let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let dir = here.join("../../examples");
     // As `ruin` draws them: in Noto where Inter lacks a script.
-    let fonts = ["fonts/NotoSansArabic.ttf", "fonts/NotoSansHebrew.ttf"]
+    let fonts = ["fonts/NotoSansArabic.woff2", "fonts/NotoSansHebrew.woff2"]
         .map(|f| crate::text::FallbackFont::new(std::fs::read(here.join(f)).unwrap()));
     for entry in std::fs::read_dir(&dir).unwrap() {
         let path = entry.unwrap().path();

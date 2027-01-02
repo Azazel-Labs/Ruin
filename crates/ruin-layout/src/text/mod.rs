@@ -145,9 +145,13 @@ pub struct FallbackFont {
 }
 
 impl FallbackFont {
-    /// The font file `data`, its face (and its weight axis, if it has one) read from its tables.
+    /// The font file `data`, its face (and its weight axis, if it has one) read from its tables. A WOFF or WOFF2 file is
+    /// unpacked here.
     pub fn new(data: impl Into<Arc<Vec<u8>>>) -> FallbackFont {
-        let data = data.into();
+        let mut data = data.into();
+        if let Ok(std::borrow::Cow::Owned(unpacked)) = font_file(&data) {
+            data = Arc::new(unpacked);
+        }
         let info = system::describe(&mut data.as_slice())
             .into_iter()
             .next()

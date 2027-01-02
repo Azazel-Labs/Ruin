@@ -5,7 +5,7 @@ use crate::text::FallbackFont;
 
 fn doc(html: &str) -> Document {
     let mut doc = Document::from_html("scripts.html", html);
-    let font = include_bytes!("../../../fonts/NotoSansArabic.ttf");
+    let font = include_bytes!("../../../fonts/NotoSansArabic.woff2");
     assert!(doc.add_fallback_font(&FallbackFont::new(font.to_vec())));
     step(&mut doc, |_| ());
     doc

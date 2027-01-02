@@ -15,8 +15,8 @@ fn urdu_is_drawn_in_nastaliq() {
     let fonts = FONTS.get_or_init(|| {
         let dir = std::env::temp_dir().join(format!("ruin-nastaliq-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let arabic = include_bytes!("../../../../ruin/fonts/NotoSansArabic.ttf");
-        std::fs::write(dir.join("Nastaliq.ttf"), arabic).unwrap();
+        let arabic = include_bytes!("../../../../ruin/fonts/NotoSansArabic.woff2");
+        std::fs::write(dir.join("Nastaliq.ttf"), font_file(arabic).unwrap()).unwrap();
         system::Fonts::scan(std::slice::from_ref(&dir)).all_as("noto nastaliq urdu")
     });
     let mut e = TextEngine::new();
@@ -30,7 +30,7 @@ fn urdu_is_drawn_in_nastaliq() {
     assert!(!drawn(&mut e, "ar") && !drawn(&mut e, ""));
     assert!(drawn(&mut e, "ur") && drawn(&mut e, "ur-PK") && drawn(&mut e, "ks"));
     // A host that brings fonts for Arabic's letters is asked first.
-    let own = FallbackFont::new(include_bytes!("../../../../ruin/fonts/NotoSansArabic.ttf").to_vec());
+    let own = FallbackFont::new(include_bytes!("../../../../ruin/fonts/NotoSansArabic.woff2").to_vec());
     assert!(e.add_fallback_face(&own));
     let runs = urdu(&mut e, text, "ur");
     let font = e.layout(text, &runs, &unwrapped()).glyphs.last().unwrap().font;
@@ -41,7 +41,7 @@ fn urdu_is_drawn_in_nastaliq() {
 #[test]
 fn layouts_are_kept_apart_by_language() {
     let mut e = TextEngine::new();
-    let own = FallbackFont::new(include_bytes!("../../../../ruin/fonts/NotoSansArabic.ttf").to_vec());
+    let own = FallbackFont::new(include_bytes!("../../../../ruin/fonts/NotoSansArabic.woff2").to_vec());
     assert!(e.add_fallback_face(&own));
     let digits = |e: &mut TextEngine, language: &str| {
         let runs = urdu(e, "۴۶۷", language);

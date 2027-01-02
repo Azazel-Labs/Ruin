@@ -684,12 +684,12 @@ pub fn app_name(page: &std::path::Path, from: PageFrom) -> Option<String> {
 /// machine and on the web, where installed fonts can't be read.
 pub const FALLBACK_FONTS: &[(&str, &[u8])] = &[
     (
-        "fonts/NotoSansArabic.ttf",
-        include_bytes!("../../../fonts/NotoSansArabic.ttf"),
+        "fonts/NotoSansArabic.woff2",
+        include_bytes!("../../../fonts/NotoSansArabic.woff2"),
     ),
     (
-        "fonts/NotoSansHebrew.ttf",
-        include_bytes!("../../../fonts/NotoSansHebrew.ttf"),
+        "fonts/NotoSansHebrew.woff2",
+        include_bytes!("../../../fonts/NotoSansHebrew.woff2"),
     ),
 ];
 
