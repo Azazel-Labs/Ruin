@@ -18,7 +18,8 @@ numbers for one release and share its link.
 When a release is tagged `vX.Y.Z`, the [Bench workflow](../../.github/workflows/bench.yml) runs on that tag:
 
 1. **measure** (Linux and Windows): three rounds of the preparation suite and a memory run (Linux), the
-   completed-frame suite on the software adapter at 1x and 2x, and RmlUi and ThorVG (Linux). [record.py](record.py) turns
+   completed-frame suite on the software adapter at 1x and 2x, and RmlUi and ThorVG (Linux), and [drawing alone](drawing.sh) in Ruin and ThorVG,
+   with their pictures compared (Linux). [record.py](record.py) turns
    each runner's results into one record.
 2. **video** (Linux): `--video`, untimed: every scene's first frames in Ruin, one after another, each under a
    caption naming it. Skipped when a later release is stored already, as only the newest release's video is kept.
@@ -230,7 +231,9 @@ timed stages have none, and releases from before `Document::update_timings` have
   A ring past the newest release is [main](#where-main-is), and its commit is under the title.
   To redraw the images from stored records, run
   `cargo run --locked -p ruin-charts -- bench-data` with the data branch in `bench-data/`. This reads
-  `index.json` and the records it names and writes only the six SVGs.
+  `index.json` and the records it names and writes only the eight SVGs.
+- `drawing.svg` and `drawing-dark.svg`: [drawing alone](../README.md#drawing-alone-against-thorvg) in Ruin and ThorVG, the
+  newest release's times at both scales. `drawing/<scene>.png` has what each of them drew and where they differ.
 - `index.json`: every version measured, oldest first, with its `records` (each one's platform, hardware key,
   file, harness, CPU, device label and type, and when it was measured) and `platforms` (each platform's first
   record on a GitHub-hosted runner, for Every machine and for pages from before setups); `setups`, every hardware

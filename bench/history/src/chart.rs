@@ -6,7 +6,7 @@ use std::fmt::Write;
 pub const WIDTH: u32 = 960;
 const ROW: u32 = 85;
 const SPAN: u32 = 37;
-type Scene = (&'static str, &'static str, &'static str);
+pub type Scene = (&'static str, &'static str, &'static str);
 
 pub struct Suite {
     pub name: &'static str,
@@ -90,13 +90,13 @@ pub const GPU: Suite = Suite {
 #[derive(Clone, Copy)]
 pub struct Theme {
     paper: &'static str,
-    ink: &'static str,
-    muted: &'static str,
-    grid: &'static str,
+    pub ink: &'static str,
+    pub muted: &'static str,
+    pub grid: &'static str,
     fastest: &'static str,
     badge: &'static str,
     multipliers: [[u8; 3]; 4],
-    colors: [&'static str; 4],
+    pub colors: [&'static str; 4],
 }
 
 pub const LIGHT: Theme = Theme {
@@ -244,7 +244,7 @@ impl Column {
 }
 
 impl Chart {
-    fn blank(title: &str, height: u32, theme: Theme) -> Self {
+    pub fn blank(title: &str, height: u32, theme: Theme) -> Self {
         let svg = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{height}" viewBox="0 0 {WIDTH} {height}" font-family="Segoe UI, Arial, sans-serif" text-anchor="middle" role="img">
 <title>{title}</title>
@@ -260,12 +260,12 @@ impl Chart {
         }
     }
 
-    fn text(&mut self, (x, y): (f64, u32), label: &str, size: u32, color: &str, weight: u32, anchor: &str) {
+    pub fn text(&mut self, (x, y): (f64, u32), label: &str, size: u32, color: &str, weight: u32, anchor: &str) {
         let label = label.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
         writeln!(self.svg, r#"<text x="{x:.1}" y="{y}" fill="{color}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}">{label}</text>"#).unwrap();
     }
 
-    fn divider(&mut self, y: u32, theme: Theme) {
+    pub fn divider(&mut self, y: u32, theme: Theme) {
         writeln!(self.svg, r#"<path d="M14 {y}H946" stroke="{}"/>"#, theme.grid).unwrap();
     }
 
@@ -349,6 +349,11 @@ impl Chart {
             self.text((center, y), &duration(us), 16, theme.ink, 700, "middle");
             return;
         };
+        self.compared((left, right, y), us, best, theme);
+    }
+
+    /// A time at `left`, and how many times the fastest one it is at `right`.
+    pub fn compared(&mut self, (left, right, y): (f64, f64, u32), us: f64, best: f64, theme: Theme) {
         self.text((left, y), &duration(us), 16, theme.ink, 700, "start");
         if us == best {
             writeln!(

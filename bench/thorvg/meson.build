@@ -6,3 +6,5 @@ thorvg = dependency('thorvg-1',
   fallback: ['thorvg', 'thorvg_dep'],
   default_options: ['engines=cpu', 'loaders=lottie,ttf', 'tools=', 'bindings=', 'tests=false'])
 executable('ruin-thorvg', 'main.cpp', dependencies: [thorvg, dependency('threads')])
+# The same engine on drawing alone, from the scenes ruin-bench --drawing writes.
+executable('ruin-thorvg-drawing', 'drawing.cpp', dependencies: [thorvg, dependency('threads')])

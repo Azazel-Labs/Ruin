@@ -5,7 +5,9 @@ same run. Run it on the runner that measured, so the machine it describes is the
 
     python bench/history/record.py --out linux-x64.json --platform linux-x64 --version 0.99.0 --tag v0.99.0 \\
         --commit SHA --date ISO --harness-commit SHA --harness-tree SHA --lock bench/Cargo.lock \\
-        [--prepare DIR] [--software DIR ...] [--rmlui DIR ...] [--thorvg DIR ...] [--run-url URL] [--build-fix NAME ...]
+        [--prepare DIR] [--software DIR ...] [--rmlui DIR ...] [--thorvg DIR ...] [--drawing DIR] [--run-url URL] [--build-fix NAME ...]
+
+`--drawing DIR` holds drawing alone, Ruin against ThorVG, as drawing.sh leaves it: a directory for each scale.
 
 `--prepare DIR` holds the preparation suite's `round-N.json` files and `memory.json`; `--software`, `--rmlui` and
 `--thorvg` take `SCALE=DIR` pairs (such as `1x=rendered/1x`), each holding a `results.json` and an `environment.txt`.
@@ -304,6 +306,34 @@ def merge(software: dict, rmlui: dict, thorvg: dict | None = None) -> dict:
     return software
 
 
+def drawing(directory: Path) -> dict:
+    """Drawing alone by scale: each library's time in each scene, the median of its rounds, on the number of threads it's
+    faster with (`each` has both), and how far apart the two libraries' pictures were."""
+    out = {}
+    for scale in sorted(p for p in directory.iterdir() if p.is_dir()) if directory.is_dir() else []:
+        times: dict = {}
+        for path in sorted(scale.glob("*/results.json")):
+            for row in json.loads(path.read_text(encoding="utf-8")):
+                by = times.setdefault((row["scene"], row["backend"]), {})
+                by.setdefault(row["threads"], []).append(row["complete_us"])
+        pictures = scale / "pictures" / "pictures.json"
+        # Times of pictures that nobody compared say nothing.
+        if not times or not pictures.exists():
+            continue
+        rows = []
+        for (scene, backend), by in times.items():
+            each = {threads: round(statistics.median(us), 3) for threads, us in by.items()}
+            threads = min(each, key=each.get)
+            rows.append({"scene": scene, "backend": backend, "complete_us": each[threads], "threads": threads,
+                         "each": {str(k): v for k, v in sorted(each.items())}})
+        out[scale.name] = {
+            "results": rows,
+            "ratios": ratios(rows, "backend", ["ruin-cpu"], ["thorvg-sw"], "complete_us"),
+            "pictures": json.loads(pictures.read_text(encoding="utf-8")),
+        }
+    return out
+
+
 def summary(record: dict) -> str:
     lines = [f"## Ruin {record['version']} against the others ({record['platform']})", ""]
     lines.append(f"On {record['machine'].get('cpu')}, {record['machine'].get('cores')} cores. Ratios are Ruin's time "
@@ -322,6 +352,14 @@ def summary(record: dict) -> str:
         for scene, r in suite["ratios"].items():
             cells = [r.get(f"ruin-cpu/{o}") for o in ("imgui-wgpu", "egui-wgpu", "rmlui-gl3", "thorvg-sw")]
             lines.append(f"| {scene} | " + " | ".join("" if c is None else f"{c:.2f}" for c in cells) + " |")
+    for scale, suite in record.get("drawing", {}).items():
+        lines += ["", f"Drawing alone at {scale}, in µs (threads), and how many pixels the two drew differently:", "",
+                  "| Scene | Ruin | ThorVG | Ruin / ThorVG | Pixels |", "|---|--:|--:|--:|--:|"]
+        by = {(r["scene"], r["backend"]): ", ".join(f"{us:.0f} ({n})" for n, us in r["each"].items()) for r in suite["results"]}
+        for picture in suite["pictures"]:
+            scene = picture["scene"]
+            lines.append(f"| {scene} | {by.get((scene, 'ruin-cpu'), '')} | {by.get((scene, 'thorvg-sw'), '')} | "
+                         f"{suite['ratios'].get(scene, {}).get('ruin-cpu/thorvg-sw', '')} | {picture['different_percent']:.2f}% |")
     missing = [(f"{m['scene']} / {m['library']}", m["why"]) for m in record.get("prepare", {}).get("unavailable", [])]
     for scale, suite in record.get("software", {}).items():
         missing += [(f"{m['scene']} / {m['backend']} ({scale})", m["why"]) for m in suite.get("unavailable", [])]
@@ -350,6 +388,7 @@ def main() -> None:
     p.add_argument("--rmlui", action="append", default=[])
     p.add_argument("--thorvg", action="append", default=[],
                    help="SCALE=DIR of ThorVG's runner (bench/thorvg), on its CPU engine")
+    p.add_argument("--drawing", type=Path, help="drawing alone, Ruin against ThorVG (drawing.sh)")
     p.add_argument("--rendered", action="append", default=[],
                    help="SCALE=DIR of a completed-frame run on a hardware adapter (--rendered), such as a GPU's")
     p.add_argument("--run-url", default="")
@@ -377,6 +416,8 @@ def main() -> None:
     software = merge(completed(args.software), completed(args.rmlui), completed(args.thorvg))
     if software:
         record["software"] = software
+    if args.drawing and (drawn := drawing(args.drawing)):
+        record["drawing"] = drawn
     rendered = merge(completed(args.rendered), {})
     if rendered:
         record["rendered"] = rendered

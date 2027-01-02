@@ -18,7 +18,7 @@ class Chart(unittest.TestCase):
         self.data = Path(folder.name)
 
     def store(self, version, times, *, platform="linux-x64", cpu="A & B", harness="one",
-              hosted="github-hosted", software=None, rendered=None, main=None):
+              hosted="github-hosted", software=None, rendered=None, main=None, drawing=None, pictures=None):
         record = {
             "schema": 1, "version": version, "platform": platform, "commit": "abc", "date": "2026-12-01",
             "machine": {"cpu": cpu, "runner_environment": hosted}, "harness": {"tree": harness},
@@ -27,12 +27,14 @@ class Chart(unittest.TestCase):
         }
         if rendered is not None:
             record["rendered"] = rendered
+        if drawing:
+            record["drawing"] = {"1x": {"results": drawing}}
         if main:
             record |= {"commit": main[0], "date": main[1], "tag": None}
         path = self.data / "record.json"
         path.write_text(json.dumps(record), encoding="utf-8")
         subprocess.run([sys.executable, "-B", STORE, "--data", self.data,
-                        "--main" if main else "--record", path], check=True, stdout=subprocess.DEVNULL)
+                        "--main" if main else "--record", path, *(["--drawing", pictures] if pictures else [])], check=True, stdout=subprocess.DEVNULL)
 
     def test_latest_linux_release_and_backfill(self):
         self.store("0.221.0", {"ruin": 777}, platform="windows-x64")
@@ -104,6 +106,24 @@ class Chart(unittest.TestCase):
             for label in ["One column", "17 µs", "42 µs", "999 µs", "ThorVG", "65 µs"]:
                 self.assertNotIn(label, labels)
             self.assertNotIn("14,500 µs", (self.data / ("frames" + suffix)).read_text(encoding="utf-8"))
+
+    def test_drawing_alone_is_a_table_of_ruin_and_thorvg(self):
+        def times(ruin):
+            return [{"scene": "boxes", "backend": lib, "complete_us": us} for lib, us in [("ruin-cpu", ruin), ("thorvg-sw", 300)]]
+
+        with tempfile.TemporaryDirectory() as pictures:
+            picture = Path(pictures) / "boxes.png"
+            picture.write_bytes(b"new")
+            self.store("0.220.0", {"ruin": 17}, drawing=times(600), pictures=pictures)
+            # An earlier release measured later changes neither the table nor the pictures.
+            picture.write_bytes(b"old")
+            self.store("0.219.0", {"ruin": 17}, drawing=times(150), pictures=pictures)
+        self.assertEqual((self.data / "drawing" / "boxes.png").read_bytes(), b"new")
+        for name in ("drawing.svg", "drawing-dark.svg"):
+            labels = [node.text for node in ET.parse(self.data / name).findall("{*}text")]
+            for label in ["v0.220.0", "ThorVG", "Move boxes", "600 µs", "2×", "300 µs", "1×", "–"]:
+                self.assertIn(label, labels)
+            self.assertNotIn("150 µs", labels)
 
     def test_gpu_preview_only_changes_for_the_planned_pc(self):
         cpu = "Intel(R) Core(TM) i5-14400F"

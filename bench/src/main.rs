@@ -9,6 +9,7 @@
 //! cargo run --release -- --smoke       # a few frames of each, to check they run; no timings
 //! cargo run --release -- --memory      # the heap each library holds in each scene, instead of timings
 //! cargo run --release -- --stages --json stages.json # each frame's time stage by stage, and the thread of each
+//! cargo run --release -- --drawing --out DIR # drawing alone, on the scenes ThorVG's runner draws too (see drawing)
 //! cargo run --release -- --video DIR   # one video of every scene's first frames in Ruin, untimed (needs ffmpeg)
 //! ```
 //!
@@ -23,6 +24,8 @@ extern crate ruin as sprig;
 
 mod app_sheet;
 mod compat;
+#[cfg(ruin_drawing)]
+mod drawing;
 mod egui_scenes;
 #[cfg(ruin_gizmos)]
 mod gizmos;
@@ -234,9 +237,21 @@ fn run() {
     // --local: timings on this machine, asked for by whoever runs bench/local.py on it.
     let local = args.iter().any(|a| a == "--local");
     assert!(
-        smoke || memory || local || video_dir.is_some() || std::env::var_os("CI").is_some(),
+        smoke
+            || memory
+            || local
+            || video_dir.is_some()
+            || args.iter().any(|a| a == "--drawing-pictures")
+            || std::env::var_os("CI").is_some(),
         "timings run in cloud CI or through bench/local.py; use --smoke, --memory or --video otherwise"
     );
+    if args.iter().any(|a| a.starts_with("--drawing")) {
+        #[cfg(ruin_drawing)]
+        drawing::run(&args);
+        #[cfg(not(ruin_drawing))]
+        eprintln!("Drawing alone: unavailable, no display list to make by hand with today's commands");
+        return;
+    }
     TRACK.store(memory, Ordering::Relaxed);
     TIMING.store(!smoke && !memory && video_dir.is_none(), Ordering::Relaxed);
     // Configure the allocator before any ImGui context, including completed-render comparisons.

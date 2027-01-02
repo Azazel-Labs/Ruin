@@ -14,6 +14,7 @@ fn sample() -> Chart {
         changed: false,
         prepare: Times::new(),
         complete,
+        drawing: Default::default(),
     };
     Chart::new(&[release], &chart::COMPLETE, chart::DARK)
 }
@@ -51,6 +52,7 @@ fn latest_times_compare_libraries_and_trends_compare_releases() {
                 changed: false,
                 prepare: Times::new(),
                 complete: Times::from([("hover".into(), row)]),
+                drawing: Default::default(),
             }
         })
         .collect();
@@ -88,6 +90,7 @@ fn only_exact_ties_share_the_fastest_marker() {
             changed: false,
             prepare: row,
             complete: Times::new(),
+            drawing: Default::default(),
         };
         let chart = Chart::new(&[release], &chart::PREPARE, chart::LIGHT);
         assert_eq!(chart.svg.matches(">1×</text>").count(), winners);

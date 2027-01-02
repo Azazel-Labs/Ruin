@@ -377,7 +377,7 @@ jobs:
         run: |
           command -v meson >/dev/null || sudo apt-get install -y meson ninja-build
           meson setup bench/target/thorvg bench/thorvg
-          meson compile -C bench/target/thorvg ruin-thorvg
+          meson compile -C bench/target/thorvg ruin-thorvg ruin-thorvg-drawing
       - name: Validate and measure ThorVG on the CPU
         if: runner.os == 'Linux' && hashFiles('ruin/bench/thorvg/meson.build') != ''
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
@@ -390,6 +390,11 @@ jobs:
             cat "$OUT/rendered/thorvg-${scale}x/environment.txt" >> "$GITHUB_STEP_SUMMARY"
             cat "$OUT/rendered/thorvg-${scale}x/results.md" >> "$GITHUB_STEP_SUMMARY"
           done
+      - name: Time drawing alone in Ruin and ThorVG, and compare what they drew
+        if: runner.os == 'Linux' && hashFiles('ruin/bench/thorvg/drawing.cpp') != ''
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
+        working-directory: ruin
+        run: ../harness/bench/history/drawing.sh "$OUT/drawing" ../harness/crates/ruin/fonts/InterVariable.ttf
       - name: Make the history record
         env:
           PLATFORM: ${{ matrix.platform }}
@@ -397,16 +402,17 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python="python3"; [ "$RUNNER_OS" = Windows ] && python="python"
-          prepare=(); rmlui=(); thorvg=(); gpu=()
+          prepare=(); rmlui=(); thorvg=(); drawing=(); gpu=()
           [ -d "$OUT/prepare" ] && prepare=(--prepare "$OUT/prepare")
           [ -d "$OUT/rendered/rmlui-1x" ] && rmlui=(--rmlui "1x=$OUT/rendered/rmlui-1x" --rmlui "2x=$OUT/rendered/rmlui-2x")
           [ -d "$OUT/rendered/thorvg-1x" ] && thorvg=(--thorvg "1x=$OUT/rendered/thorvg-1x" --thorvg "2x=$OUT/rendered/thorvg-2x")
+          [ -d "$OUT/drawing" ] && drawing=(--drawing "$OUT/drawing")
           [ -d "$OUT/gpu/1x" ] && gpu=(--rendered "1x=$OUT/gpu/1x" --rendered "2x=$OUT/gpu/2x")
           read -ra source < ruin/.bench-source
           lock=(); [ -n "${LOCK_ADJUSTED:-}" ] && lock=("$LOCK_ADJUSTED")
           "$python" harness/bench/history/record.py --out "$OUT/record/${REF//\//-}-$PLATFORM.json" --platform "$PLATFORM" \
             "${source[@]}" --lock ruin/bench/Cargo.lock "${lock[@]}" --run-url "$RUN_URL" \
-            "${prepare[@]}" --software "1x=$OUT/rendered/1x" --software "2x=$OUT/rendered/2x" "${rmlui[@]}" "${thorvg[@]}" "${gpu[@]}" \
+            "${prepare[@]}" --software "1x=$OUT/rendered/1x" --software "2x=$OUT/rendered/2x" "${rmlui[@]}" "${thorvg[@]}" "${drawing[@]}" "${gpu[@]}" \
             >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
@@ -605,10 +611,11 @@ jobs:
               git read-tree FETCH_HEAD && git checkout-index -qa
             fi
             video=(); [ -f ../video/scenes.mp4 ] && video=(--video ../video --video-version "${VIDEO#v}")
+            drawing=(); [ -d ../records/drawing/1x/pictures ] && drawing=(--drawing ../records/drawing/1x/pictures)
             records=()
             for record in ../records/record/*.json; do [ -f "$record" ] && records+=("$kind" "$record"); done
             for batch in ../batches/*.json; do [ -f "$batch" ] && records+=(--batch "$batch"); done
-            python3 ../harness/bench/history/store.py --data . --charts ../harness/target/debug/ruin-charts "${video[@]}" "${records[@]}"
+            python3 ../harness/bench/history/store.py --data . --charts ../harness/target/debug/ruin-charts "${video[@]}" "${drawing[@]}" "${records[@]}"
             git add -A
             tree=$(git write-tree)
             commit=$(git commit-tree "$tree" -m "Record the bench results of Ruin $REFS")

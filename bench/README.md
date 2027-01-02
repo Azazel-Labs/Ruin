@@ -136,6 +136,7 @@ library’s frame time changed from its first result. The ring at its end is
 finds no change and draws nothing, so its time against another's wouldn't compare two drawings.
 [ThorVG](thorvg/README.md) is measured beside them, but it draws shapes and text that are already placed and has no
 layout or controls. Its times at 1× and 2× are in the performance history, without a place among the UI libraries.
+The two are compared fairly in [drawing alone](#drawing-alone-against-thorvg).
 
 <a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median completed frame times by Ruin release for Ruin, Dear ImGui, egui and RmlUi at 1× on Linux. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
 
@@ -249,6 +250,51 @@ We’ll run the same scenes at 1× and 2× scale. The clock starts with the upda
 GPU finishes drawing offscreen. The README will show the 1× medians. The existing `--rendered` test
 uses wgpu for Ruin, Dear ImGui and egui. [RmlUi](rmlui/README.md) needs a run on the card with its
 GL3 renderer.
+
+### Drawing alone, against ThorVG
+
+[ThorVG](https://github.com/thorvg/thorvg) is a fast, widely used engine for drawing vector shapes, text and Lottie.
+It isn't a UI library, so this test takes the UI away. Ruin and ThorVG are handed the same shapes, lines of text, colors
+and places, and the clock covers drawing and nothing else. Ruin has no page, styles or layout here: its CPU renderer gets
+a display list made by hand.
+
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=drawing-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/drawing-dark.svg"><img alt="Drawing alone. Median time for Ruin and ThorVG to draw a frame of each scene on the CPU, at 1280 by 720 and 2560 by 1440. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/drawing.svg"></picture></a>
+
+- **The scenes** ([scenes.rs](src/drawing/scenes.rs)) are boxes that drift, one box of a thousand that changes color,
+  curved shapes and lines that turn, gradients, a page of text that moves, text that grows and a picture zoomed to fill
+  the window. They're made before the clock starts and written to files that ThorVG's runner reads. No two frames are
+  alike, so neither side can show a picture it kept.
+- **A frame** runs from making its changes until every pixel is drawn: Ruin's `cpu::Renderer::render`, and ThorVG's
+  `Canvas::update`, `draw` and `sync`. Both redraw only what changed. Text is shaped before the clock on both sides.
+- **Threads.** Each is timed on every thread and on one, three turns each, by turns on the same machine. The chart shows
+  each side's faster setting. The run's summary and the records have both.
+- **The pictures are compared every time** ([pictures.rs](src/drawing/pictures.rs)). Two engines never smooth an edge in
+  quite the same way, so a few pixels along edges may differ. More than that, and the run fails.
+- **What still differs.** ThorVG is built with AVX2, its default. Ruin is built for any x86-64 processor. The rest is how
+  each of them works, so it's in the times:
+  - ThorVG turns a shape into runs of pixels and fills each run at once, so big shapes cost it little. Ruin works out
+    every pixel of a big or curved shape by itself, as its GPU shader does, and takes far longer.
+  - Ruin keeps the letters it has drawn at a size and draws them again from memory. ThorVG fills a line's outlines anew
+    each frame, as one shape, and a longer line costs it more for each letter. Zoomed text is a new size in every frame,
+    so there Ruin has no letters to keep.
+
+What each drew when last measured, with Ruin on the left, ThorVG in the middle and where they differ on the right:
+[boxes](https://github.com/Azazel-Labs/Ruin/blob/bench-data/drawing/boxes.png),
+[one box](https://github.com/Azazel-Labs/Ruin/blob/bench-data/drawing/one-box.png),
+[shapes](https://github.com/Azazel-Labs/Ruin/blob/bench-data/drawing/curves.png),
+[lines](https://github.com/Azazel-Labs/Ruin/blob/bench-data/drawing/lines.png),
+[gradients](https://github.com/Azazel-Labs/Ruin/blob/bench-data/drawing/gradients.png),
+[text](https://github.com/Azazel-Labs/Ruin/blob/bench-data/drawing/text.png),
+[zoomed text](https://github.com/Azazel-Labs/Ruin/blob/bench-data/drawing/zoom-text.png) and
+[the picture](https://github.com/Azazel-Labs/Ruin/blob/bench-data/drawing/picture.png).
+
+To check the pictures on your own computer, with both built and nothing timed:
+
+```sh
+cd bench && cargo run --release -- --drawing --smoke --out results/ruin
+target/thorvg/ruin-thorvg-drawing --smoke --scenes results/ruin --font ../crates/ruin/fonts/InterVariable.ttf --out results/thorvg
+cargo run --release -- --drawing-pictures results/ruin results/thorvg --out results/pictures
+```
 
 ### Comparing pages on screen
 

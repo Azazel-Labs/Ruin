@@ -25,11 +25,15 @@ The [number scenes](../README.md#completed-rendering-and-the-software-fallback) 
 button, the first column or all 128 buttons. Smoke runs check each label against the expected text on every
 frame, including the buttons that keep their original labels.
 
+[drawing.cpp](drawing.cpp) is a second runner, `ruin-thorvg-drawing`, for
+[drawing alone](../README.md#drawing-alone-against-thorvg). It reads scenes that `ruin-bench --drawing` wrote, with every
+shape, line of text, color and place in them, so both libraries draw the same things and neither lays anything out.
+
 Build from the Ruin root:
 
 ```sh
 meson setup bench/target/thorvg bench/thorvg
-meson compile -C bench/target/thorvg ruin-thorvg
+meson compile -C bench/target/thorvg ruin-thorvg ruin-thorvg-drawing
 ```
 
 For local correctness only, pass `--smoke` (four warmup and four checked frames, no clock reads):

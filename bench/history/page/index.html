@@ -78,7 +78,7 @@
 <body>
 <main>
   <h1>Ruin performance history</h1>
-  <p class="sub">Ruin, Dear ImGui, egui, RmlUi and ThorVG measured in the same run.
+  <p class="sub">Ruin, Dear ImGui, egui and RmlUi, and ThorVG's drawing, measured in the same run.
     <a href="../">Playground</a> · <a href="https://github.com/Azazel-Labs/Ruin/tree/main/bench">The bench</a> ·
     <a id="data-link" href="#">The data</a></p>
 
@@ -133,6 +133,9 @@
   <p><b>Raw times move with the runner.</b> GitHub's hosted runners are shared virtual machines whose CPU model changes from
     run to run (each version's CPU is listed above). A change in raw time between two versions can be the machine. The other
     libraries' times, which don't change between Ruin releases, show how much the machine moved.</p>
+  <p><b>ThorVG draws, and isn't a UI library.</b> Among the completed frames its shapes and labels are placed by hand, so its
+    time has no styles or layout in it and Ruin's has. <b>Drawing alone</b> is the fair comparison: both are handed the same
+    shapes, text and places, and their pictures are compared each time.</p>
   <p><b>Allocations are exact</b> and don't depend on the machine: they're counted, not timed. Memory held is also counted,
     though it depends on the allocator's platform.</p>
   <p><b>A harness change resets the comparison.</b> Older releases are measured by laying today's harness over their source,
@@ -216,6 +219,18 @@ for (const scale of ["1x", "2x"]) {
   SUITES["rendered-" + scale] = {
     ...SUITES["software-" + scale], name: `Completed frames, hardware adapter (GPU), ${scale}`,
     rows: r => r.rendered?.[scale]?.results, missing: r => r.rendered?.[scale]?.unavailable, setupOnly: true,
+  };
+}
+// Drawing alone: the same shapes and text handed to both, each on the number of threads it's faster with.
+const DRAWINGS = {
+  "boxes": "Move 400 boxes", "one-box": "Recolor one box of 1,000", "curves": "Turn 200 shapes", "lines": "Turn 200 lines",
+  "gradients": "Move 60 gradients", "text": "Move a page of text", "zoom-text": "Zoom text", "picture": "Zoom a picture",
+};
+for (const scale of ["1x", "2x"]) {
+  SUITES["drawing-" + scale] = {
+    name: `Drawing alone, against ThorVG, ${scale}`, key: "backend", ruin: ["ruin-cpu"], others: ["thorvg-sw"],
+    rows: r => r.drawing?.[scale]?.results, missing: () => null, video: "drawing", titles: DRAWINGS,
+    measures: [["ratio:thorvg-sw", "Time ÷ ThorVG's"], ["complete_us", "Median drawing (µs)"]],
   };
 }
 const NOTES = {
@@ -446,7 +461,7 @@ async function render() {
       ? (it.rec ? value(it.rec, suite, scene, lib, measure) : null)
       : commitValue(it.point, it.anchorRec, suite, scene, lib, measure)));
     const segment = segmentFor(suite.video, scene);
-    card.innerHTML = `<div class="card-head"><h3>${esc(segment?.title || scene)}</h3>${segment
+    card.innerHTML = `<div class="card-head"><h3>${esc(segment?.title || suite.titles?.[scene] || scene)}</h3>${segment
       ? `<button class="watch" title="Play what this scene draws, in the video above" aria-label="Watch what ${esc(segment.title)} draws">`
         + `<svg viewBox="0 0 8 9" aria-hidden="true"><path d="M0 0L8 4.5L0 9Z"/></svg>Watch</button>` : ""}</div>`;
     card.querySelector(".watch")?.addEventListener("click", () => watch(segment, true));

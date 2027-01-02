@@ -40,6 +40,8 @@
 //! - `ruin_change`: setters that answer with a `Change`; before, one that can fail returned a `Result`.
 //! - `ruin_gizmos`: `ruin::view3d::gizmo`, handles in a 3D view.
 //! - `ruin_layers`: `RenderCore::passes_changed`, which layers draw what they drew, for a host to keep.
+//! - `ruin_drawing`: the CPU renderer's commands as the drawing suite makes them by hand (glyph runs with an origin,
+//!   gradients on paths), and pages that can turn kerning and optical sizes off.
 //! - `ruin_recorder`: `ruin::render::FrameRecorder`, a page's last frames recorded with what each cost.
 //! - `ruin_cost_source`: it takes a `CostSource` for where the costs are from; before, a `bool`.
 //!
@@ -216,6 +218,16 @@ fn main() {
                 && has("pub fn of_list(list: &DisplayList, engine: &mut dyn GlyphSource)"),
         ),
         ("ruin_cost_source", cost_source),
+        (
+            "ruin_drawing",
+            one_crate
+                && paint.contains("pub struct GlyphRun")
+                && paint.contains("origin: [f32; 2],")
+                && paint.contains("Gradient(Arc<PathGradient>)")
+                && paint.contains("pub text_fields: TextFields,")
+                && style.contains("\"font-optical-sizing\"")
+                && has("pub fn serial() -> Pool"),
+        ),
         ("ruin_overlaid", overlaid),
         ("ruin_sprig", !one_crate),
     ];

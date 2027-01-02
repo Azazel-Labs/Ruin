@@ -426,7 +426,7 @@ fn elapsed(start: Option<Instant>) -> f64 {
 }
 
 /// Simple opaque BMP artifacts, with no additional image-encoder dependency.
-fn save_bmp(path: &Path, image: &ruin::Image) {
+pub(crate) fn save_bmp(path: &Path, image: &ruin::Image) {
     use std::io::Write;
     let stride = (image.width * 3).next_multiple_of(4);
     let size = stride * image.height;

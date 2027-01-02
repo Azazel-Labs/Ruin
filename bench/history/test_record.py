@@ -29,3 +29,25 @@ class Preparation(unittest.TestCase):
         self.assertEqual((old["held"], old["peak"]), (5, 8))
         self.assertNotIn("starting", old)
         self.assertNotIn("running", old)
+
+
+class Drawing(unittest.TestCase):
+    def test_each_side_has_the_median_of_its_rounds_on_the_threads_it_is_faster_with(self):
+        runs = {"ruin-1": ("ruin-cpu", 4, 30), "ruin-2": ("ruin-cpu", 4, 10), "ruin-3": ("ruin-cpu", 4, 20),
+                "ruin-one-1": ("ruin-cpu", 1, 50), "thorvg-1": ("thorvg-sw", 4, 80), "thorvg-one-1": ("thorvg-sw", 1, 40)}
+        with tempfile.TemporaryDirectory() as folder:
+            for scale in ("1x", "2x"):
+                for run, (backend, threads, us) in runs.items():
+                    path = Path(folder) / scale / run / "results.json"
+                    path.parent.mkdir(parents=True)
+                    path.write_text(json.dumps([dict(scene="boxes", backend=backend, threads=threads, complete_us=us)]))
+            pictures = Path(folder) / "1x" / "pictures"
+            pictures.mkdir()
+            (pictures / "pictures.json").write_text(json.dumps([dict(scene="boxes", different_percent=.1)]))
+            drawn = record.drawing(Path(folder))
+        # Nobody compared the pictures at 2x, so its times aren't kept.
+        self.assertEqual(list(drawn), ["1x"])
+        ruin, thorvg = drawn["1x"]["results"]
+        self.assertEqual((ruin["complete_us"], ruin["threads"], ruin["each"]), (20, 4, {"1": 50, "4": 20}))
+        self.assertEqual((thorvg["complete_us"], thorvg["threads"]), (40, 1))
+        self.assertEqual(drawn["1x"]["ratios"], {"boxes": {"ruin-cpu/thorvg-sw": .5}})

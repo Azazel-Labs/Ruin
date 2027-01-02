@@ -1,6 +1,7 @@
 //! The README charts from the same records as the performance history page.
 
 mod chart;
+mod drawing;
 mod history;
 #[cfg(test)]
 mod tests;
@@ -42,6 +43,13 @@ fn write(data: &Path) -> Result<(), String> {
             println!("Ruin drew {name} ({} points)", chart.points.len());
             files.push((data.join(name), chart.svg));
         }
+    }
+    for (suffix, theme) in [("", chart::LIGHT), ("-dark", chart::DARK)] {
+        let name = format!("drawing{suffix}.svg");
+        let chart = drawing::chart(&history.hosted, theme);
+        verify(&name, &chart).map_err(|e| format!("{name}: {e}"))?;
+        println!("Ruin drew {name}");
+        files.push((data.join(name), chart.svg));
     }
     // Keep the previous set intact if any chart failed to render.
     for (path, svg) in files {

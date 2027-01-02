@@ -3,42 +3,17 @@
 // ThorVG draws vector scenes and has no layout or controls, so this places every shape and line of text where the
 // Rust harness's page puts them, and changes them as its scenes do. Lottie spinners are ThorVG's own ground: there it
 // plays the same spinner.json that Ruin does.
-#include <thorvg.h>
-#include <algorithm>
-#include <chrono>
-#include <cmath>
+#include "common.h"
 #include <cstdio>
 #include <cstdlib>
-#include <filesystem>
-#include <fstream>
 #include <iostream>
-#include <iterator>
-#include <stdexcept>
-#include <string>
 #include <thread>
-#include <vector>
 
-static void require(bool ok, const std::string& message) {
-    if (!ok) throw std::runtime_error(message);
-}
-static void check(tvg::Result result, const std::string& what) {
-    require(result == tvg::Result::Success, what + " failed (ThorVG result " + std::to_string(int(result)) + ")");
-}
-using Clock = std::chrono::steady_clock;
-static double percentile(std::vector<double> v, double p) {
-    std::sort(v.begin(), v.end());
-    return v[std::min(v.size() - 1, size_t(std::ceil(p * v.size())) - 1)];
-}
 static std::string label(int i, int frame = -1) {
     char text[32];
     if (frame < 0) std::snprintf(text, sizeof(text), "Item %03d", i);
     else std::snprintf(text, sizeof(text), "%06d", (i * 7919 + frame * 104729) % 1000000);
     return text;
-}
-static std::string slurp(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    require(bool(in), "can't read " + path.string());
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
 // The page, in logical pixels (bench/src/rendered/app.rs, and bench/src/scenes.rs for the spinners).
@@ -74,13 +49,6 @@ static void button_shape(tvg::Shape* shape, float w) {
     check(shape->appendRect(0.5f, 0.5f, w - 1, BUTTON - 1, 3.5f, 3.5f), "button box");
 }
 
-struct Pixels {
-    std::vector<uint32_t> data;
-    uint32_t stride, width, height;
-    uint32_t at(float x, float y, float scale) const {
-        return data[size_t(y * scale) * stride + size_t(x * scale)];
-    }
-};
 static bool near(uint32_t argb, Rgb c, int tolerance = 2) {
     const int r = (argb >> 16) & 255, g = (argb >> 8) & 255, b = argb & 255;
     return std::abs(r - c.r) <= tolerance && std::abs(g - c.g) <= tolerance && std::abs(b - c.b) <= tolerance;
@@ -90,7 +58,6 @@ static std::string hex(uint32_t argb) {
     std::snprintf(text, sizeof(text), "#%06x", argb & 0xffffff);
     return text;
 }
-static void write_bmp(const std::filesystem::path& path, const Pixels& p);
 static void capture(const std::filesystem::path& path, const Pixels& p) {
     size_t changed = 0;
     for (uint32_t y = 0; y < p.height; ++y) for (uint32_t x = 0; x < p.width; ++x) {
@@ -101,29 +68,6 @@ static void capture(const std::filesystem::path& path, const Pixels& p) {
     require(changed > 100, "blank capture");
     write_bmp(path, p);
 }
-static void write_bmp(const std::filesystem::path& path, const Pixels& p) {
-    std::ofstream out(path, std::ios::binary);
-    const unsigned stride = (p.width * 3 + 3) & ~3u;
-    unsigned char header[54] = {};
-    const auto word = [&](int offset, unsigned value) {
-        for (int i = 0; i < 4; ++i) header[offset + i] = static_cast<unsigned char>(value >> (8 * i));
-    };
-    header[0] = 'B'; header[1] = 'M';
-    word(2, 54 + stride * p.height); word(10, 54); word(14, 40);
-    word(18, p.width); word(22, p.height);
-    header[26] = 1; header[28] = 24; word(34, stride * p.height);
-    out.write(reinterpret_cast<const char*>(header), sizeof(header));
-    std::vector<unsigned char> row(stride);
-    for (int y = int(p.height) - 1; y >= 0; --y) {
-        for (uint32_t x = 0; x < p.width; ++x) {
-            const uint32_t pixel = p.data[size_t(y) * p.stride + x];
-            row[x * 3] = pixel & 255; row[x * 3 + 1] = (pixel >> 8) & 255; row[x * 3 + 2] = (pixel >> 16) & 255;
-        }
-        out.write(reinterpret_cast<const char*>(row.data()), row.size());
-    }
-    require(bool(out), "write capture failed");
-}
-
 int main(int argc, char** argv) try {
     bool smoke = false, local = false, partial = true;
     float scale = 1;

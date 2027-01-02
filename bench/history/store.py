@@ -59,6 +59,8 @@ hand.
   hardware results arrive. `frames.svg` shows frame preparation in the bench guide. All three have dark
   versions and use Linux x64 releases from 0.219.0 onward. Choose
   **All releases** in the performance history to include the earlier records.
+- `drawing.svg` and `drawing-dark.svg` compare drawing alone in Ruin and ThorVG, and `drawing/` has what each drew when it
+  was last measured: Ruin's picture, ThorVG's, and where they differ.
 - `runs/<version>/<platform>@<hardware>.json`: one runner's numbers for that version, on one hardware setup: its
   CPU model and graphics device, such as `amd-epyc-9v74+llvmpipe` (see `bench/history/README.md` on `main`).
 - `main/<platform>.json`: main as last measured, in the same form. Each day's run replaces it.
@@ -322,6 +324,7 @@ def main() -> None:
     p.add_argument("--batch", type=Path, action="append", default=[], help="a batch.py batch; repeat for each")
     p.add_argument("--video", type=Path, help="the --video output directory: scenes.mp4 and scenes.json")
     p.add_argument("--video-version", help="the version the video shows; needed when the records are of several")
+    p.add_argument("--drawing", type=Path, help="what Ruin and ThorVG each drew, side by side (drawing.sh's 1x/pictures)")
     p.add_argument("--migrate", action="store_true", help="only move records to this layout and rewrite the index")
     args = p.parse_args()
 
@@ -370,6 +373,13 @@ def main() -> None:
             print(f"the video now shows {version}")
         else:
             print(f"the video stays as it is: a later version than {version} is stored")
+    # An earlier release measured again leaves the newest one's pictures.
+    newest = max((d.name for d in (args.data / "runs").iterdir() if d.is_dir()), key=version_key, default=None)
+    if args.drawing and (of_main or newest in by_version):
+        out = args.data / "drawing"
+        out.mkdir(exist_ok=True)
+        for picture in sorted(args.drawing.glob("*.png")):
+            shutil.copyfile(picture, out / picture.name)
     # What earlier versions of this script kept: a clip per scene and library, for each version.
     for old in [args.data / "clips", *(args.data / "runs").glob("*/clips.json")]:
         if old.is_dir():

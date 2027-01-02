@@ -16,6 +16,8 @@ pub struct Release {
     pub changed: bool,
     pub prepare: Times,
     pub complete: Times,
+    // Drawing alone, Ruin against ThorVG, at 1× and 2×.
+    pub drawing: [Times; 2],
 }
 
 fn read(path: &Path) -> Result<Value, String> {
@@ -170,6 +172,9 @@ fn release(data: &Path, name: &str, entry: &Value, source: Source) -> Result<Opt
         }
     };
     let complete = times(suite, "backend", "complete_us").map_err(|e| format!("{path}: {e}"))?;
+    let drawn =
+        |scale| times(record.at("drawing").at(scale), "backend", "complete_us").map_err(|e| format!("{path}: {e}"));
+    let drawing = [drawn("1x")?, drawn("2x")?];
     let mut libraries = BTreeMap::new();
     if let Value::Object(pairs) = record.at("libraries") {
         for (name, value) in pairs {
@@ -192,6 +197,7 @@ fn release(data: &Path, name: &str, entry: &Value, source: Source) -> Result<Opt
         changed: false,
         prepare,
         complete,
+        drawing,
     };
     Ok(Some((release, (field(entry, "harness")?.to_owned(), libraries))))
 }
